@@ -492,6 +492,29 @@ public sealed partial class DistanceJoint3D : Joint3D
     [Export] public float RestLength { get; set; }
 }
 
+/// <summary>How a rigid body of a 1.x scene moves.</summary>
+public enum RigidBodyMode
+{
+    /// <summary>Simulated: gravity, forces, contacts.</summary>
+    Dynamic,
+
+    /// <summary>
+    /// Moved by code (its node transform or <c>LinearVelocity</c>); pushes dynamic bodies but is not pushed back.
+    /// Moving the node turns into a velocity for the step, so contacts respond properly.
+    /// </summary>
+    Kinematic,
+}
+
+/// <summary>What a frozen rigid body of a 1.x scene becomes (Godot's <c>FreezeMode</c>).</summary>
+public enum FreezeMode
+{
+    /// <summary>Immovable, like a static body: dynamic bodies rest on it; moving it by code teleports it.</summary>
+    Static,
+
+    /// <summary>Moved by code (its node transform or <c>LinearVelocity</c>), pushing dynamic bodies without being pushed.</summary>
+    Kinematic,
+}
+
 /// <summary>A <c>Generic6DofJoint3D</c> of a 1.x scene.</summary>
 public sealed partial class Generic6DofJoint3D : Joint3D
 {

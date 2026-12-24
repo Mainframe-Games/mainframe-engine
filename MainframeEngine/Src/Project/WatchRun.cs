@@ -14,8 +14,8 @@ namespace MainframeEngine;
 /// <remarks>
 /// The values are the ones <c>--watch &lt;file&gt;</c> names (<c>{"watch":[{"node":"Player","values":["position","Health"]}]}</c>:
 /// node paths from the current scene; <c>position</c> and <c>rotation</c> are the global ones, any other name an
-/// <see cref="ExportAttribute"/> property). Without a file: the global position and rotation of every physics body
-/// that can move (not a plain <see cref="StaticBody3D"/> or <see cref="StaticBody2D"/>). In a scene of entities an entry
+/// <see cref="ExportAttribute"/> property). Without a file: the global position and rotation of every body of the scene's entities
+/// that can move. In a scene of entities an entry
 /// may say which <c>entity</c> stands for the node (<see cref="WatchedEntities"/>). A line is written before the
 /// tick it is keyed by runs, so it holds the state the step before left. It is a development run: it allocates.
 /// </remarks>
@@ -129,9 +129,7 @@ internal sealed class WatchRun : IDisposable
         _json.WriteStartObject("values");
         if (_tree.CurrentScene is { } nodes)
         {
-            if (_watch is null)
-                WriteBodies(nodes, nodes);
-            else
+            if (_watch is not null)
                 WriteWatched(nodes);
         }
         else if (scene is not null)
@@ -150,21 +148,6 @@ internal sealed class WatchRun : IDisposable
         EndLine();
         if (++_updates % FlushEveryUpdates == 0)
             _file.Flush();
-    }
-
-    private void WriteBodies(Node scene, Node node)
-    {
-        if (node is PhysicsBody3D and (not StaticBody3D or AnimatableBody3D) or PhysicsBody2D and (not StaticBody2D or AnimatableBody2D))
-        {
-            _json.WriteStartObject(ReferenceEquals(node, scene) ? "." : scene.GetPathTo(node).ToString());
-            WriteValue(node, "position");
-            WriteValue(node, "rotation");
-            _json.WriteEndObject();
-        }
-
-        var children = node.Children;
-        for (var i = 0; i < children.Count; i++)
-            WriteBodies(scene, children[i]);
     }
 
     private void WriteWatched(Node scene)
@@ -195,12 +178,6 @@ internal sealed class WatchRun : IDisposable
             case ("rotation", Node3D n):
                 var q = n.GlobalRotation;
                 Write(q.X, q.Y, q.Z, q.W);
-                return;
-            case ("position", Node2D n):
-                Write(n.GlobalPosition);
-                return;
-            case ("rotation", Node2D n):
-                _json.WriteNumberValue(n.GlobalRotation);
                 return;
         }
 

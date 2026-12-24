@@ -88,54 +88,6 @@ public struct BodyJoint3D(Entity a, Entity b, JointKind3D kind = JointKind3D.Pin
     {
     }
 
-    /// <summary>What <paramref name="node"/> is, between no bodies.</summary>
-    /// <param name="node">One of the engine's joints.</param>
-    /// <exception cref="ArgumentException">It is of a type without a counterpart.</exception>
-    public static BodyJoint3D From(Joint3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        var joint = new BodyJoint3D
-        {
-            Enabled = node.Enabled,
-            BodiesCollide = !node.ExcludeNodesFromCollision,
-            BreakForce = node.BreakForce,
-            BreakTorque = node.BreakTorque,
-        };
-        switch (node)
-        {
-            case PinJoint3D:
-                break;
-            case HingeJoint3D hinge:
-                joint.Kind = JointKind3D.Hinge;
-                joint.Axis = AxisOf(hinge.UseLimit, hinge.LowerAngle, hinge.UpperAngle, hinge.MotorEnabled, hinge.MotorTargetVelocity, hinge.MotorMaxTorque,
-                    hinge.SpringEnabled, hinge.SpringTargetAngle, hinge.SpringFrequency, hinge.SpringDampingRatio);
-                break;
-            case SliderJoint3D slider:
-                joint.Kind = JointKind3D.Slider;
-                joint.SliderTurns = slider.AllowTwist;
-                joint.Axis = AxisOf(slider.UseLimit, slider.LowerDistance, slider.UpperDistance, slider.MotorEnabled, slider.MotorTargetVelocity, slider.MotorMaxForce,
-                    slider.SpringEnabled, slider.SpringTargetPosition, slider.SpringFrequency, slider.SpringDampingRatio);
-                break;
-            case ConeTwistJoint3D cone:
-                (joint.Kind, joint.Swing, joint.Twist) = (JointKind3D.Cone, cone.SwingSpan, cone.TwistSpan);
-                break;
-            case DistanceJoint3D distance:
-                (joint.Kind, joint.AnchorB) = (JointKind3D.Distance, distance.AnchorB);
-                joint.Axis = JointAxis.Between(distance.MinLength, distance.MaxLength).WithSpring(distance.SpringFrequency, distance.SpringDampingRatio, distance.RestLength);
-                break;
-            case WeldJoint3D:
-                joint.Kind = JointKind3D.Weld;
-                break;
-            case Generic6DofJoint3D:
-                joint.Kind = JointKind3D.Axes;
-                break;
-            default:
-                throw new ArgumentException($"{node.GetType().Name} has no counterpart.", nameof(node));
-        }
-
-        return joint;
-    }
-
     internal static JointAxis AxisOf(bool limited, float lower, float upper, bool motor, float speed, float max, bool spring, float target, float frequency, float damping) =>
         AxisOf(limited ? JointAxisMode.Limited : JointAxisMode.Free, lower, upper, motor, speed, max, spring, target, frequency, damping);
 
@@ -246,28 +198,6 @@ public struct JointAxes3D
     /// <summary>Nothing moves.</summary>
     public JointAxes3D()
     {
-    }
-
-    /// <summary>The axes of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static JointAxes3D From(Generic6DofJoint3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new JointAxes3D
-        {
-            X = BodyJoint3D.AxisOf(node.LinearXMode, node.LinearXLower, node.LinearXUpper, node.LinearXMotorEnabled, node.LinearXMotorTargetVelocity, node.LinearXMotorMaxForce,
-                node.LinearXSpringEnabled, node.LinearXSpringTarget, node.LinearXSpringFrequency, node.LinearXSpringDampingRatio),
-            Y = BodyJoint3D.AxisOf(node.LinearYMode, node.LinearYLower, node.LinearYUpper, node.LinearYMotorEnabled, node.LinearYMotorTargetVelocity, node.LinearYMotorMaxForce,
-                node.LinearYSpringEnabled, node.LinearYSpringTarget, node.LinearYSpringFrequency, node.LinearYSpringDampingRatio),
-            Z = BodyJoint3D.AxisOf(node.LinearZMode, node.LinearZLower, node.LinearZUpper, node.LinearZMotorEnabled, node.LinearZMotorTargetVelocity, node.LinearZMotorMaxForce,
-                node.LinearZSpringEnabled, node.LinearZSpringTarget, node.LinearZSpringFrequency, node.LinearZSpringDampingRatio),
-            TurnX = BodyJoint3D.AxisOf(node.AngularXMode, node.AngularXLower, node.AngularXUpper, node.AngularXMotorEnabled, node.AngularXMotorTargetVelocity, node.AngularXMotorMaxTorque,
-                node.AngularXSpringEnabled, node.AngularXSpringTarget, node.AngularXSpringFrequency, node.AngularXSpringDampingRatio),
-            TurnY = BodyJoint3D.AxisOf(node.AngularYMode, node.AngularYLower, node.AngularYUpper, node.AngularYMotorEnabled, node.AngularYMotorTargetVelocity, node.AngularYMotorMaxTorque,
-                node.AngularYSpringEnabled, node.AngularYSpringTarget, node.AngularYSpringFrequency, node.AngularYSpringDampingRatio),
-            TurnZ = BodyJoint3D.AxisOf(node.AngularZMode, node.AngularZLower, node.AngularZUpper, node.AngularZMotorEnabled, node.AngularZMotorTargetVelocity, node.AngularZMotorMaxTorque,
-                node.AngularZSpringEnabled, node.AngularZSpringTarget, node.AngularZSpringFrequency, node.AngularZSpringDampingRatio),
-        };
     }
 
     internal readonly JointAxis Linear(int i) => i switch { 0 => X, 1 => Y, _ => Z };

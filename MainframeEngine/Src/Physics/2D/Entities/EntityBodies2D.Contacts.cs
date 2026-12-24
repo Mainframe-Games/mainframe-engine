@@ -76,10 +76,5 @@ internal sealed unsafe partial class EntityBodies2D
         _inTriggers.End(_world, static (trigger, other) => new TriggerEntered(trigger, other), static (trigger, other) => new TriggerExited(trigger, other));
     }
 
-    private Entity EntityWith(B2ShapeId shape)
-    {
-        var body = b2Shape_GetBody(shape);
-        var entity = _space.EntityOf(body);
-        return entity.IsNull ? PhysicsSpace2D.NodeOf(body)?.Entity ?? Entity.Null : entity;
-    }
+    private Entity EntityWith(B2ShapeId shape) => _space.EntityOf(b2Shape_GetBody(shape));
 }

@@ -3,8 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Several shapes as one, for a body with one <see cref="Ecs.Collider2D"/>: a hammer of a handle and a head. Under a body node each part can have a
-/// <see cref="CollisionShape2D"/> of its own instead. Only static and kinematic bodies may have one with a concave part. Queries take the shapes one by one.
+/// Several shapes as one, for a body with one <see cref="Ecs.Collider2D"/>: a hammer of a handle and a head. Only static and kinematic bodies may have one with a concave part. Queries take the shapes one by one.
 /// </summary>
 [EditorIcon("shape")]
 public sealed class CompoundShape2D : Shape2D

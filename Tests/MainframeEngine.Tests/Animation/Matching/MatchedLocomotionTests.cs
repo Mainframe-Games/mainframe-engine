@@ -191,7 +191,7 @@ public class MatchedLocomotionTests(ITestOutputHelper output)
                 if (!scene.Legs.IsFootPlanted(foot))
                     continue;
                 var contact = scene.Legs.PlantedPosition(foot);
-                Assert.True(scene.Harness.Query.RayCast(contact + Vector3.UnitY, contact - Vector3.UnitY, scene.Body, out var hit));
+                Assert.True(scene.Harness.Query.RayCast(contact + Vector3.UnitY, contact - Vector3.UnitY, out var hit, exclude: scene.Body));
                 worstHeight = MathF.Max(worstHeight, MathF.Abs(contact.Y - hit.Position.Y));
             }
         });

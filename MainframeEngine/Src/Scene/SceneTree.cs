@@ -451,10 +451,6 @@ public sealed partial class SceneTree
             var steps = 0;
             var paused = Paused;
             var stepServers = !paused && (!EditMode || _runningSimulations > 0); // G7.5: a running simulation steps in edit mode
-            if (stepServers && _accumulator + tolerance >= step)
-                foreach (var server in Servers.FixedStepServers)
-                    server.BeforeFixedSteps();
-
             var physicsStart = System.Diagnostics.Stopwatch.GetTimestamp();
             while (_accumulator + tolerance >= step && steps < MaxPhysicsStepsPerFrame)
             {
@@ -473,11 +469,7 @@ public sealed partial class SceneTree
             PhysicsProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(physicsStart).TotalSeconds;
             PhysicsInterpolationFraction = (float)Math.Clamp(_accumulator / step, 0, 1);
             if (stepServers)
-            {
                 _world?.StepFraction = PhysicsInterpolationFraction;
-                foreach (var server in Servers.FixedStepServers)
-                    server.AfterFixedSteps(PhysicsInterpolationFraction);
-            }
 
             // Godot's rule (main.cpp, Main::iteration): process sees the frame's time minus the physics steps it dropped, so a
             // long hitch (a load, the first frame) reads as at most the steps physics ran, not the whole stall.

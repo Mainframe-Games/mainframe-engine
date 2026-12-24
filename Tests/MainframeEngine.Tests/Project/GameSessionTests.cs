@@ -325,7 +325,7 @@ public sealed class GameSessionTreeSnapshotTests
     {
         var root = new Node { Name = "root" };
         var a = new Node { Name = "A" };
-        a.AddChild(new Node2D { Name = "A1" });
+        a.AddChild(new Node3D { Name = "A1" });
         a.AddChild(new Node { Name = "A2" });
         root.AddChild(a);
         root.AddChild(new Node3D { Name = "B" });
@@ -333,7 +333,7 @@ public sealed class GameSessionTreeSnapshotTests
         var nodes = GameSession.SnapshotTree(root, out var truncated);
         Assert.False(truncated);
         Assert.Equal(
-            [new(0, "root", "Node"), new(1, "A", "Node"), new(2, "A1", "Node2D"), new(2, "A2", "Node"), new EditorLinkTreeNode(1, "B", "Node3D")],
+            [new(0, "root", "Node"), new(1, "A", "Node"), new(2, "A1", "Node3D"), new(2, "A2", "Node"), new EditorLinkTreeNode(1, "B", "Node3D")],
             nodes);
 
         for (var i = 0; i < EditorLinkProtocol.MaxTreeNodes; i++)
@@ -421,7 +421,7 @@ public sealed class GameSessionEditorLinkTests
             Assert.Equal(60f, Wait.For(server, seen, m => m.Type == EditorLinkMessageType.Status && m.Status.State == GameRunState.Paused).Status.FramesPerSecond);
 
             // The remote scene tree: a snapshot on request, depth-first from the root.
-            tree.Root.AddChild(new Node2D { Name = "World" });
+            tree.Root.AddChild(new Node3D { Name = "World" });
             Assert.Equal(1, server.SendCommand(new EditorLinkCommand(EditorCommandKind.RequestTree)));
             EditorLinkMessage snapshot = default;
             Assert.True(Wait.Until(() =>
@@ -438,7 +438,7 @@ public sealed class GameSessionEditorLinkTests
             }));
             Assert.False(snapshot.TreeTruncated);
             Assert.Equal(0, snapshot.Tree![0].Depth);
-            Assert.Contains(new EditorLinkTreeNode(1, "World", nameof(Node2D)), snapshot.Tree);
+            Assert.Contains(new EditorLinkTreeNode(1, "World", nameof(Node3D)), snapshot.Tree);
 
             // The world: its archetypes, the entities of one, and one of them.
             var target = tree.World.Spawn(new Countdown());

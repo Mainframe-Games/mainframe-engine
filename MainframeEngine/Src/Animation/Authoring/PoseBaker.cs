@@ -138,7 +138,7 @@ public static class PoseBaker
                 return;
             if (script.Root == PoseRootMode.InPlace)
             {
-                _notes.Add("Arcs are ignored with root \"inPlace\" (the game's CharacterBody3D does the jumping); use root \"motion\" to keep them.");
+                _notes.Add("Arcs are ignored with root \"inPlace\" (the game's character does the jumping); use root \"motion\" to keep them.");
                 return;
             }
 

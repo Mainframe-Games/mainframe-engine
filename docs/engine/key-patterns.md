@@ -65,11 +65,11 @@ namespaces — qualify the latter.
 
 ## Physics
 
-`PhysicsServer3D` (Jolt 5.7.0 through `mfjolt`) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
+`PhysicsServer3D` (Jolt 5.7.0 through `mfjolt`) and `PhysicsServer2D` (Box2D.NET 3.1.654, in pixels,
 `EngineOptions.Physics2D.PixelsPerMeter` = 100) are registered in `base.OnLoad()` and step on the tree's fixed tick.
-Bodies are nodes with `CollisionShape3D/2D` children holding `Shape3D/2D` resources; move characters with
-`CharacterBody*.MoveAndSlide()` from `OnPhysicsProcess`; query through `GetWorld3D().DirectSpaceState`. Moving bodies'
-transforms are interpolated render poses outside `OnPhysicsProcess`. Signals fire after the step on the main thread.
+A body is an entity with `Body3D` and `Collider3D` (`Shape3D` resources), or their 2D twins; a character has a `Character3D` too, and a system in `FixedUpdate` writes its
+`BodyVelocity3D`. Query through `ResMut<PhysicsDirectSpaceState3D>`. `LocalTransform` is the simulation's place, `GlobalTransform` the interpolated one for drawing.
+Contacts and triggers are events, sent after the step.
 Keep every Jolt/Box2D call inside `Src/Physics`. Box2D.NET allocates
 inside its own step; engine code must not. See `docs/physics/physics.md`.
 

@@ -8,7 +8,7 @@ using static Box2D.NET.B2Types;
 namespace MainframeEngine;
 
 /// <summary>
-/// The collision shapes of a <see cref="TileMap"/>'s chunk, for the bodies of nodes and of entities. Full-tile squares merge into one
+/// The collision shapes of a <see cref="TileMap"/>'s chunk. Full-tile squares merge into one
 /// rectangle per run of cells (rows, then equal runs below), other polygons become convex pieces of at most eight points.
 /// </summary>
 internal sealed class TileShapes

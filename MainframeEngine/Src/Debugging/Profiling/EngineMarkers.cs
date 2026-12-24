@@ -145,16 +145,15 @@ internal static class EngineCounters
             state.Uploaded = uploaded;
         }
 
-        var root = tree.Root;
         int bodies = 0, awake = 0;
         long physicsAllocated = 0;
-        if (servers.Get<PhysicsServer3D>()?.FindSpace(root.World3D) is { } space3D)
+        if (servers.Get<PhysicsServer3D>()?.Space is { } space3D)
         {
             bodies += space3D.ObjectCount;
             awake += space3D.ActiveBodyCount;
         }
 
-        if (servers.Get<PhysicsServer2D>()?.FindSpace(root.World2D) is { } space2D)
+        if (servers.Get<PhysicsServer2D>()?.Space is { } space2D)
         {
             bodies += space2D.ObjectCount;
             awake += space2D.ActiveBodyCount;

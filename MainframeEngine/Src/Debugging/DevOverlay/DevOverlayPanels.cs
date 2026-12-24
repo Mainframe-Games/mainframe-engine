@@ -269,7 +269,7 @@ internal static class DevOverlayPanels
             .Bind("joints", stats, static s => s.Joints)
             .Bind("activeJoints", stats, static s => s.ActiveJoints)
             .Bind("broken", stats, static s => s.BrokenPerSecond));
-        RefreshAt(overlay, panel, () => stats.Refresh(root));
+        RefreshAt(overlay, panel, () => stats.Refresh());
     }
 
     private static void AddNetwork(DevOverlay overlay, DevOverlaySources sources)

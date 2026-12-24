@@ -71,7 +71,6 @@ classDiagram
 | `InputEvent*`, `InputRouter` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) | SDL/Silk input → tree |
 | `IServer`, `ServerRegistry`, `RenderServer` | [Servers/](../../MainframeEngine/Src/Servers/) | |
 | `SubViewport` | [Scene/SubViewport.cs](../../MainframeEngine/Src/Scene/SubViewport.cs) | offscreen view with its own world |
-| `Joint3D` (+6), `Joint2D` (+6) | [Physics/3D/](../../MainframeEngine/Src/Physics/3D/), [Physics/2D/](../../MainframeEngine/Src/Physics/2D/) | joints — see [Physics joints and ragdolls](../physics/physics-joints.md) |
 
 ## The tree
 
@@ -221,7 +220,7 @@ records each one (name, delegate type, parameter types, add/remove accessors) so
 panel and scene files can connect **by name**:
 
 ```csharp
-area.Connect("BodyEntered", player, nameof(Player.OnHit), ConnectFlags.Persist);
+button.Connect("Pressed", player, nameof(Player.OnHit), ConnectFlags.Persist);
 ```
 
 - The target method must be public or marked `[SignalHandler]`, and its parameters must accept the

@@ -99,15 +99,16 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 
 | Suite | Covers |
 |---|---|
-| `Physics3DTests` | free fall, rest and sleep, static moves, layer/mask OR semantics (incl. runtime changes on resting bodies), gravity scale, axis locks, contact monitor, areas (static/character bodies, mask, `Monitoring`), removal and `QueueFree` during signals, dispatch order, main-thread dispatch, lifecycle, shape rebuilds, kinematic pushing, server disposal, default server registration |
-| `Physics3DQueryTests` | raycasts (closest, exclude, mask, misses, moved bodies, areas ignored), shape casts, overlaps, concave/height-map shapes, every shape with scale, `MoveAndSlide` (floor, walls, 30° slope, steep slope, ceiling, snap down a step, recovery, pushing crates), interpolation (exact lerp, physics pose in `OnPhysicsProcess`, teleport, pause) |
-| `Physics2DTests` | the same behaviours on Box2D in pixels |
+| `EntityBodies3DTests`, `EntityBodies2DTests` | free fall, rest and sleep, writing and reading, parents, pushing, interpolation, despawning, shape changes, the default server |
+| `EntityCharacters3DTests`, `EntityCharacters2DTests` | floor, walls, slopes, ceiling, snap down a step, stairs, recovery, platforms, pushing crates, crowds |
+| `EntityQueries3DTests`, `EntityQueries2DTests` | rays (closest, exclude, mask, misses, from inside), shape casts, overlaps, concave/height-map shapes, every shape with scale, layer/mask OR semantics, locked axes |
+| `EntityContacts3DTests`, `EntityContacts2DTests` | contact and trigger events, their order, despawned bodies |
 | `PhysicsSerializationTests` | every 3D/2D shape round-trips through `.mfscene` in a collider (shared resources stay shared), every type is registered |
 | `Navigation/` suites (G3a) | grid A* and JPS (optimality against Dijkstra on 200 seeded grids, golden maze), point graphs, maps and sync points, bakes, the RLE data, agents, avoidance; `NavigationAllocationTests`: **0 bytes** over 300 ticks of 64 agents that avoid each other on a grid with cell edits and the debug draw ([Navigation → Tests](../navigation/navigation.md#tests)) |
-| `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, monitors, areas, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
-| `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `EntityRagdollTests`, `BoneDriveTests`, `JointAllocationTests` | joints, breaking, ragdolls and their drives ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
+| `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, contacts, triggers, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
+| `Joints3DTests`, `EntityJoints3DTests`, `EntityJoints2DTests`, `EntityRagdollTests`, `BoneDriveTests`, `JointAllocationTests` | joints, breaking, ragdolls and their drives ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
 | `JobSystem/` (#242) | the [job system](../engine/jobs.md): every chunk once, dependencies, completion on the caller, failures, stale handles, the thread index, worker-count changes, profiler zones per thread; `ScheduleAndCompleteAllocateNothing`: **0 bytes** on the caller and the workers (`JobScheduler.WorkerAllocatedBytes`: `GC.GetAllocatedBytesForCurrentThread` sees one thread) over 100 rounds of a three-job chain |
-| `DebugDrawTests`, `FixedStepHookTests` | `DebugLines` primitives and cap, server debug draw; `BeforeFixedSteps`/`AfterFixedSteps` order and pause |
+| `DebugDrawTests` | `DebugLines` primitives and cap, server debug draw |
 
 Skeletal animation (ADR 0207/0208) has its suites under [`Animation/`](../../Tests/MainframeEngine.Tests/Animation/):
 `CharacterEntityTests` (the generated `character.glb`: skeleton, skin, clips, loop modes and events, CPU skinning, posed

@@ -396,7 +396,7 @@ object, so a game can remove one (a felled tree) and remember that in its save.
 - **Limits.** One full prefab per object: keep to about 2,000 per terrain (the dock warns above that). Forests of
   thousands of trees are a [`Forest`](procedural-trees.md#trees-of-entities), not
   terrain objects (ADR 0274).
-- **Trees.** The tree inspector's Bake Variants writes tree scenes (a `StaticBody3D` with the baked tree and its trunk
+- **Trees.** The tree inspector's Bake Variants writes tree scenes (a static body with the baked tree and its trunk
   capsule) and a `ScatterObjectType` listing them; add it to `ObjectTypes` and the Objects mode scatters them
   ([Procedural trees → Variants and scatter scenes](procedural-trees.md#variants-and-scatter-scenes), G8b.7).
 

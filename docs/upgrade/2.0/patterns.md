@@ -16,11 +16,11 @@ then.
 | `OnProcess(gameTime)` | An `Update` system, `Res<Time>` | Order was tree order and `ProcessPriority`; now schedule order | [MF2003](#MF2003) |
 | `OnPhysicsProcess(delta)` | A `FixedUpdate` system | Same 60 Hz tick, same step cap | [MF2003](#MF2003) |
 | `OnInput(event)`, `OnUnhandledInput(event)` | A system reading [`ActionInput`](../../engine/ecs.md#input) events | The UI and nodes still consume events first; a button needs an action in the input map; read in the next `Update`, not at once | |
-| `GetWorld3D().DirectSpaceState`, `Camera3D.ProjectRayOrigin` in a node | `ResMut<PhysicsDirectSpaceState3D>`, `Res<SceneView>` | The camera is the last frame's | |
+| `GetWorld3D().DirectSpaceState`, `Camera3D.ProjectRayOrigin` in a node | `ResMut<PhysicsDirectSpaceState3D>`, `Res<SceneView>` | The camera is the last frame's; bodies are where the last step left them, also those that the game has moved since | [MF2011](#MF2011) |
 | `[Signal]` events | `Events<T>` queues, or change detection | Signals fired at once; events are read later in the frame | [MF2005](#MF2005) |
 | Groups | Tag components | Query order differs from group order | [MF2006](#MF2006) |
 | `GetNode<T>(path)`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |
-| `Node3D` parent and child | `Parent`/`Children`, `LocalTransform`/`GlobalTransform` | Propagation happens once per frame at a fixed point | |
+| `Node3D` and `Node2D`, parent and child | `Parent`/`Children`, `LocalTransform`/`GlobalTransform`, in 2D `LocalTransform2D`/`GlobalTransform2D` | Propagation happens once per frame at a fixed point | |
 | `PackedScene.Instantiate()` | A prefab spawned through `Commands` | Spawned entities appear at the next sync point | [MF2007](#MF2007) |
 | `PackedScene.Pack`, `SceneSaver.Save` | [`EntityScene.FromWorld(…).Save`](../../assets/entity-scenes.md#saving) | Every component is written; there is no `Owner` that leaves some out | [MF2007](#MF2007) |
 | `ISceneLoadable` | None: start a task in the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems), and have a system take its result | The loading screen does not wait for it | |
@@ -29,9 +29,15 @@ then.
 | `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
 | Autoloads | What the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems) makes: resources, entities and systems | The setup runs after a start scene of entities is loaded, not before | [MF2014](#MF2014) |
 | `Timer` | [`Countdown`](../../engine/ecs.md#countdowns) | `TimedOut` for one step instead of a signal | `mfe scene upgrade`, with `Autostart` |
-| `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
+| `StaticBody3D`, `RigidBody3D`, `AnimatableBody3D`, `CollisionShape3D` and their 2D twins | [`Body3D`, `Collider3D`, `BodyVelocity3D`](../../physics/physics.md#bodies-of-entities), `Body2D` and so on | One collider for a body: several shapes are a `CompoundShape3D`. `Freeze` is another `Mode`; `Teleport` is a written `LocalTransform`; `ApplyImpulse` is on the space, or a changed velocity; the drawn place is in `GlobalTransform` | `mfe scene upgrade` |
+| `CharacterBody3D`, `CharacterBody2D`, `MoveAndSlide` | [`Character3D`, `Character2D`](../../physics/physics.md#characters-of-entities) on a kinematic body; a system writes its velocity in `FixedUpdate` | The step after the system moves it, so `OnFloor` and the others are of the step before. `Velocity` has gravity added by the system, as before | `mfe scene upgrade`; the system is the game's |
+| `GetSlideCollision`, `KinematicCollision3D`, `KinematicCollision2D` | `Floor`, `FloorNormal`, `WallNormal` of the character, or [`ContactBegan`](../../physics/physics.md#contacts-and-triggers-of-entities) events | Hits are not listed one by one | By hand |
+| `Area3D`, `Area2D` | [`Trigger3D`, `Trigger2D`](../../physics/physics.md#contacts-and-triggers-of-entities) with a collider; `TriggerEntered` and `TriggerExited` events | Read later in the frame; a trigger does not notice other triggers | `mfe scene upgrade` |
+| `BodyEntered` and `BodyExited` of a `RigidBody3D` or `RigidBody2D`, `ContactMonitor` | `ReportsContacts` on the body, [`ContactBegan` and `ContactEnded`](../../physics/physics.md#contacts-and-triggers-of-entities) | Read later in the frame | `mfe scene upgrade` |
+| `PhysicsServer3D.Spaces`, `FindSpace`, a world of physics for each viewport | `PhysicsServer3D.Space`, `PhysicsServer2D.Space` | There is one space; `ObjectCount` counts entities | |
+| `IFixedStepServer.BeforeFixedSteps`, `AfterFixedSteps` | A system in `PreUpdate`, or `FixedStep` alone | The time left over is `SceneTree.PhysicsInterpolationFraction` | |
 | `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
-| `Collider` of `RayHit3D`, `ShapeCastHit3D`, `KinematicCollision3D` and their 2D twins | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
+| `Collider` and `Shape` of `RayHit3D`, `ShapeCastHit3D` and their 2D twins; `IntersectShape` with a list of nodes | `Entity`; a list of entities | The part of a compound shape is not named | [MF2011](#MF2011) |
 | `AnimationPlayer` | [`Animator`](../../animation/entities.md#clips) | A system writes the clip's name. Property tracks set [fields of components](../../animation/entities.md#values), audio tracks play the target's emitter, method tracks are `ClipEvent`s for a system to read | `mfe scene upgrade` |
 | `Skeleton3D`, `MeshInstance3D.Skeleton` and `Skin`, `BoneAttachment3D` | [`Skeleton`](../../animation/entities.md#a-skeleton) of a `Rig`, `Skinned`, `BoneAttachment` | Poses are read and written on the `SkeletonPose` of `Skeletons.PoseOf`, not on a node; `SkeletonUpdated` is gone: bones are worked out after `PostUpdate` | `mfe scene upgrade` |
 | `RootMotionTrack`, `CharacterBody3D.ApplyRootMotion` | `Animator.RootBone` with `FixedStep`, and a [system](../../animation/entities.md#clips) that moves the body | The game's system adds gravity, as the game's node did | `mfe scene upgrade`; the system is the game's |
@@ -83,7 +89,7 @@ then.
 | `Path2D`, `PathFollow2D` | A `Curve2D` and a [`PathFollower2D`](../../navigation/paths.md#pathfollower3d) that is a child of the entity where the path was | Signals are its `Event`; `HOffset` and `VOffset` are `Offset` | `mfe scene upgrade` |
 | `RemoteTransform2D` | A `Parent`, or a system that copies the place; for a bone that a body moves, the `CanvasBone` on the body | None |  |
 | `Marker2D` | An entity with a `LocalTransform2D` | The editor's cross is not drawn | `mfe scene upgrade` |
-| `Visible`, `Modulate`, `TopLevel`, `Material` and the other members that `Node2D` had from `CanvasItem`; its `Draw` signal | The fields of the component that is drawn, its `DrawOrder` and its `CanvasLook`; an entity without a `Parent` for `TopLevel` | A `Node2D` that is left (a physics body) only has a place |  |
+| `Visible`, `Modulate`, `TopLevel`, `Material` and the other members that `Node2D` had from `CanvasItem`; its `Draw` signal | The fields of the component that is drawn, its `DrawOrder` and its `CanvasLook`; an entity without a `Parent` for `TopLevel` | None |  |
 | `SceneViewport.RootCanvas`, `CanvasLayers`, `CanvasEnvironment`, `ActiveCamera2D`; `CanvasCuller`, `CanvasFrame.Append` | `EntityCanvas` and the resource `CanvasView` | What was drawn is in `CanvasServer.Frame` |  |
 | `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart, nor have `ScreenEntered` and `ScreenExited`; `DefaultSource` is `MarkerBoard`'s | `mfe scene upgrade` |
 | `[Replicated]` members and `[Rpc]` methods of nodes, `MultiplayerSpawner`, `MultiplayerSynchronizer`, `NetworkNode` | [`Networked` and `[Replicated]` components](../../networking/replication-of-entities.md), messages that systems read as events | A client that calls the server sends a message, read at the start of the next frame | [MF2013](#MF2013) |
@@ -380,29 +386,31 @@ steps, other numbers in proportion. Code that sets them is changed by hand. Bodi
 
 <a id="MF2011"></a>
 
-### MF2011: A physics hit can be an entity
+### MF2011: A physics hit is an entity
 
-**Why:** entities can have bodies in 2.0 ([Bodies of entities](../../physics/physics.md#bodies-of-entities)), in the same space as the nodes'. A ray that hits one has no
-node to name.
+**Why:** bodies are [components of entities](../../physics/physics.md#bodies-of-entities) in 2.0, so a ray has no node to name.
 
 **Before:**
 
 ```csharp
-if (space.RayCast(from, to, out var hit))
-    Log.Info(hit.Collider.Name);
+if (GetWorld3D()!.DirectSpaceState.RayCast(from, to, out var hit, exclude: this) && hit.Collider is Enemy enemy)
+    enemy.Damage(10);
 ```
 
 **After:**
 
 ```csharp
-if (space.RayCast(from, to, out var hit) && hit.Collider is { } body)
-    Log.Info(body.Name);
+[System(Schedule.FixedUpdate)]
+static void Shoot(Entity self, in Gun gun, ResMut<PhysicsDirectSpaceState3D> space, EventWriter<Damaged> damaged)
+{
+    if (space.Value.RayCast(gun.From, gun.To, out var hit, exclude: self))
+        damaged.Send(new Damaged(hit.Entity, 10)); // a system of the enemies reads it
+}
 ```
 
-**Automated:** no; the compiler warns (CS8602) where `Collider` is used without a check. Code that tests its type (`hit.Collider is Enemy enemy`) needs no change. The same
-goes for `ShapeCastHit3D`, `KinematicCollision3D` and the 2D types.
+**Automated:** no; code that uses `Collider` does not compile. The same goes for `ShapeCastHit3D`, the 2D types, and `IntersectShape` and `IntersectPoint`, which fill a `List<Entity>`.
 
-**Sameness:** a game without `Body3D` or `Body2D` components never sees null.
+**Sameness:** a query sees the bodies as the last step left them. In 1.x it also saw static and dynamic bodies where the game had moved them since.
 
 <a id="MF2012"></a>
 

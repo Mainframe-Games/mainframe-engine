@@ -21,7 +21,7 @@ public class ProceduralStairsTests(ITestOutputHelper output)
             {
                 var from = start + (i - 1) * tread;
                 var to = start + 2f * count * tread + landing - (i - 1) * tread;
-                harness.AddStaticBox(new Vector3(0, i * rise / 2f, (from + to) / 2f), new Vector3(4, i * rise, to - from), name: $"Stair{i}");
+                harness.AddStaticBox(new Vector3(0, i * rise / 2f, (from + to) / 2f), new Vector3(4, i * rise, to - from));
             }
         }
 
@@ -102,7 +102,7 @@ public class ProceduralStairsTests(ITestOutputHelper output)
         using var scene = new GaitScene(ground: h =>
         {
             h.AddFloor(size: 200f);
-            h.AddStaticBox(new Vector3(0, top / 2f, edge + 5f), new Vector3(4, top, 10), name: "Kerb");
+            h.AddStaticBox(new Vector3(0, top / 2f, edge + 5f), new Vector3(4, top, 10));
         });
         scene.Legs.SetDirection(Vector3.UnitZ);
         var cut = 0f;
@@ -133,7 +133,7 @@ public class ProceduralStairsTests(ITestOutputHelper output)
         using var scene = new GaitScene(ground: h =>
         {
             h.AddFloor(size: 200f);
-            h.AddStaticBox(new Vector3(0, 0.3f, edge + 5f), new Vector3(4, 0.6f, 10), name: "Ledge");
+            h.AddStaticBox(new Vector3(0, 0.3f, edge + 5f), new Vector3(4, 0.6f, 10));
         });
         var blocked = scene.World.ReadEvents<WalkerBlocked>();
         var stopped = scene.World.ReadEvents<WalkerStopped>();
