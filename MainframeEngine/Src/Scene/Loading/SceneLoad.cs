@@ -187,6 +187,7 @@ public sealed class SceneLoad
         token.ThrowIfCancellationRequested();
 
         SetStage(SceneLoadStage.Preparing);
+        WalkableEntities3D.Prepare(scene.Prefab, token);
         Ecs.Terrains.Prepare(scene.Prefab, token);
         _prepared = 1;
         Ecs.TreeInstances.Prepare(scene.Prefab, token);

@@ -1,4 +1,5 @@
 using System.Numerics;
+using DotRecast.Detour;
 
 namespace MainframeEngine;
 
@@ -28,6 +29,7 @@ public sealed class NavigationMesh : Resource
     private Vector3[] _vertices = [];
     private int[][] _polygons = [];
     private string _detourData = "";
+    private DtMeshData? _prepared;
 
     /// <summary>The baked polygons' vertices (metres around the entity).</summary>
     [Export]
@@ -73,6 +75,14 @@ public sealed class NavigationMesh : Resource
     /// <summary>The voxel height (metres; Godot's 0.25).</summary>
     [Export(Range = "0.01,10,0.01")]
     public float CellHeight { get; set; } = 0.25f;
+
+    /// <summary>
+    /// The width of a tile (metres; a whole number of <see cref="CellSize"/>s), or 0 for ground that stands alone. Meshes with the same width and layers whose entities
+    /// are a whole number of widths apart are one ground: paths cross from one to the next, and each can come and go
+    /// (docs/navigation/navigation.md#ground-in-tiles). The tile is the square around its entity.
+    /// </summary>
+    [Export(Range = "0,1024,1")]
+    public float TileSize { get; set; }
 
     /// <summary>Agents need this much headroom (metres; Godot's 1.5).</summary>
     [ExportGroup("Agents")]
@@ -181,8 +191,25 @@ public sealed class NavigationMesh : Resource
         Touch();
     }
 
+    /// <summary>Reads the tile ahead of the sync that needs it: on a worker, before an entity has the mesh.</summary>
+    internal void Prepare()
+    {
+        if (IsBaked && _prepared is null)
+            _prepared = RecastBaker.Read(_detourData, Math.Clamp(VerticesPerPolygon, 3, 6), out _);
+    }
+
+    /// <summary>The Detour tile, which the caller may change: another call reads it again.</summary>
+    internal DtMeshData? TakeTile(out string? error)
+    {
+        error = null;
+        var data = _prepared ?? RecastBaker.Read(_detourData, Math.Clamp(VerticesPerPolygon, 3, 6), out error);
+        _prepared = null;
+        return data;
+    }
+
     private void Touch()
     {
+        _prepared = null;
         Version++;
         EmitChanged();
     }

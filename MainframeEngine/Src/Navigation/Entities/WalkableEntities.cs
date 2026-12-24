@@ -225,18 +225,46 @@ internal sealed class WalkableEntities2D
 /// <summary>The <see cref="WalkableArea3D"/>s and <see cref="WalkableGrid3D"/>s of a world, for the <see cref="NavigationMap3D"/> they are on.</summary>
 internal sealed class WalkableEntities3D
 {
-    private readonly EntityParts<MapMesh3D> _meshes = new(static () => new MapMesh3D(), static mesh => mesh.Apply(null, Transform3D.Identity));
+    private readonly EntityParts<MapMesh3D> _meshes;
+    private readonly Dictionary<DetourTiles3D.Kind, DetourTiles3D> _tileGrounds = [];
     private readonly EntityParts<MapGrid> _grids = new(static () => new MapGrid { Grid = new AStarGrid2D() }, static grid => grid.Settings = default);
     private World? _world;
     private Query? _areas;
     private Query? _tiles;
 
+    public WalkableEntities3D()
+    {
+        _meshes = new EntityParts<MapMesh3D>(static () => new MapMesh3D(), mesh =>
+        {
+            NoteChange(mesh);
+            mesh.Apply(null, 1, Transform3D.Identity);
+        });
+    }
+
     public List<MapMesh3D> Meshes => _meshes.InUse;
 
     public List<MapGrid> Grids => _grids.InUse;
 
+    /// <summary>What changed in the last <see cref="Update"/>, on the map.</summary>
+    public List<MapChange3D> Changes { get; } = [];
+
     /// <summary>The cell whose middle is the zero of the map (<see cref="World3D.OriginCell"/>).</summary>
     public WorldCell Origin { get; set; }
+
+    /// <summary>Reads the tiles of the ground in <paramref name="prefab"/>, on a worker.</summary>
+    public static void Prepare(Prefab prefab, CancellationToken token)
+    {
+        foreach (var part in prefab.Parts)
+        {
+            if (Array.IndexOf(part.Ids, ComponentType<WalkableArea3D>.Id) is not (>= 0 and var column))
+                continue;
+            foreach (ref readonly var area in System.Runtime.InteropServices.MemoryMarshal.Cast<byte, WalkableArea3D>(part.Columns[column]))
+            {
+                token.ThrowIfCancellationRequested();
+                area.Mesh.Value?.Prepare();
+            }
+        }
+    }
 
     /// <inheritdoc cref="WalkableEntities2D.IsIn"/>
     public bool IsIn(World? world)
@@ -245,6 +273,9 @@ internal sealed class WalkableEntities3D
         {
             _meshes.Clear();
             _grids.Clear();
+            _tileGrounds.Clear();
+            Changes.Clear();
+            Changes.Add(MapChange3D.Everywhere);
             _world = world;
             _areas = world?.Query<WalkableArea3D, LocalTransform>();
             _tiles = world?.Query<WalkableGrid3D, LocalTransform>();
@@ -256,7 +287,17 @@ internal sealed class WalkableEntities3D
     /// <summary>In the map's sync. Returns whether something changed.</summary>
     public bool Update()
     {
-        var changed = false;
+        var changed = Changes.Count > 0; // the world is another one
+        foreach (var tiles in _tileGrounds.Values)
+        {
+            var at = new Transform3D(Basis.Identity, tiles.Cell.RelativeTo(Origin));
+            if (at == tiles.Placed)
+                continue;
+            tiles.Place(at);
+            Changes.Add(MapChange3D.Everywhere);
+            changed = true;
+        }
+
         _meshes.Begin();
         foreach (var chunk in _areas!)
         {
@@ -269,11 +310,29 @@ internal sealed class WalkableEntities3D
                 var part = _meshes.Meet(area.Slot, chunk.Entities[i], out var slot);
                 if (slot != area.Slot)
                     chunk.Column<WalkableArea3D>()[i].Slot = slot;
-                changed |= part.Layers != area.Layers | part.Apply(mesh, EntityPlace.Transform3D(chunk, i, Origin));
-                part.Layers = area.Layers;
+                if (mesh is { TileSize: > 0f, IsBaked: true })
+                {
+                    var tiles = TilesOf(mesh, area.Layers);
+                    var place = EntityPlace.Transform3D(chunk, i, tiles.Cell);
+                    if (!ReferenceEquals(part.Tiles, tiles) || part.Place != place)
+                        NoteChange(part); // where it was
+                    if (!part.ApplyTile(mesh, tiles, place))
+                        continue;
+                }
+                else
+                {
+                    if (part.Tiles is not null)
+                        NoteChange(part);
+                    if (!part.Apply(mesh, area.Layers, EntityPlace.Transform3D(chunk, i, Origin)))
+                        continue;
+                }
+
+                NoteChange(part);
+                changed = true;
             }
         }
 
+        var gridsChanged = false;
         _grids.Begin();
         foreach (var chunk in _tiles!)
         {
@@ -289,10 +348,54 @@ internal sealed class WalkableEntities3D
                     chunk.Column<WalkableGrid3D>()[i].Slot = slot;
                 var place = EntityPlace.In3D(chunk, i, Origin);
                 var settings = new MapGrid.GridSettings(cells, cells!.Version, grid.CellSize, grid.DiagonalMode, grid.Heuristic, grid.Jumping);
-                changed |= part.Apply(settings, grid.Layers, new Vector2(place.X, place.Z), place.Y);
+                gridsChanged |= part.Apply(settings, grid.Layers, new Vector2(place.X, place.Z), place.Y);
             }
         }
 
-        return _meshes.End() | _grids.End() | changed;
+        if (_grids.End() | gridsChanged)
+        {
+            Changes.Add(MapChange3D.Everywhere);
+            changed = true;
+        }
+
+        changed |= _meshes.End();
+        if (changed)
+            ForgetTiles();
+        return changed;
+    }
+
+    // Ground whose tiles are all gone, as that of a level that was left.
+    private void ForgetTiles()
+    {
+        foreach (var (kind, tiles) in _tileGrounds)
+        {
+            if (tiles.Count == 0 && !_meshes.InUse.Exists(mesh => ReferenceEquals(mesh.Tiles, tiles)))
+                _tileGrounds.Remove(kind);
+        }
+    }
+
+    private DetourTiles3D TilesOf(NavigationMesh mesh, uint layers)
+    {
+        var kind = new DetourTiles3D.Kind(mesh.TileSize, layers, Math.Clamp(mesh.VerticesPerPolygon, 3, 6));
+        if (_tileGrounds.TryGetValue(kind, out var tiles))
+            return tiles;
+        tiles = new DetourTiles3D(kind, Origin);
+        _tileGrounds.Add(kind, tiles);
+        return tiles;
+    }
+
+    // A tile changes its own square; the size of other ground is not known.
+    private void NoteChange(MapMesh3D part)
+    {
+        if (part.Tiles is not { } tiles)
+        {
+            if (part.Mesh is not null)
+                Changes.Add(MapChange3D.Everywhere);
+            return;
+        }
+
+        var middle = tiles.Placed.TransformPoint(part.Place.Origin);
+        var half = new Vector2(part.Mesh!.TileSize / 2f);
+        Changes.Add(new MapChange3D(new Vector2(middle.X, middle.Z) - half, new Vector2(middle.X, middle.Z) + half));
     }
 }

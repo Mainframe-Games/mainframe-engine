@@ -10,11 +10,12 @@ namespace MainframeEngine;
 /// transform (queries go to the space of the mesh and back). Loaded by the map at a sync; queries reuse their buffers
 /// (DotRecast's span overloads): 0 bytes per query.
 /// </summary>
-internal sealed class DetourMesh3D
+internal class DetourMesh3D
 {
     private const int MaxPolys = 1024;
     private readonly DtQueryDefaultFilter _filter = new();
     private DtNavMesh? _mesh;
+    private MapPart? _owner;
     private Lane[] _lanes = []; // by thread index, 0 the main thread's; empty while nothing is loaded
     private Transform3D _toLocal = Transform3D.Identity;
     private Transform3D _toGlobal = Transform3D.Identity;
@@ -28,7 +29,14 @@ internal sealed class DetourMesh3D
         public readonly DtStraightPath[] Straight = new DtStraightPath[MaxPolys];
     }
 
+    public DetourMesh3D(MapPart? owner = null) => _owner = owner;
+
     public bool IsLoaded => _lanes.Length > 0;
+
+    /// <summary>The navigation layers it is on.</summary>
+    public uint Layers { get; set; } = 1;
+
+    protected DtNavMesh? Mesh => _mesh;
 
     /// <summary>Lets threads 0 to <paramref name="count"/> − 1 search at the same time (main thread, no search running).</summary>
     public void PrepareThreads(int count)
@@ -43,7 +51,7 @@ internal sealed class DetourMesh3D
 
     public int Version { get; private set; } = -1;
 
-    public Transform3D Placed { get; private set; }
+    public Transform3D Placed { get; private set; } = Transform3D.Identity;
 
     /// <summary>Loads <paramref name="mesh"/>'s tile (main thread, at a sync). False (and a reason) when it has none or it is corrupt.</summary>
     public bool Load(NavigationMesh mesh, in Transform3D global, out string? error)
@@ -51,22 +59,26 @@ internal sealed class DetourMesh3D
         Version = mesh.Version;
         Place(global);
         _lanes = [];
-        var nvp = Math.Clamp(mesh.VerticesPerPolygon, 3, 6);
-        if (RecastBaker.Read(mesh.DetourData, nvp, out error) is not { } data)
+        if (mesh.TakeTile(out error) is not { } data)
             return false;
         var nav = new DtNavMesh();
-        if (nav.Init(data, nvp, 0).Failed())
+        if (nav.Init(data, Math.Clamp(mesh.VerticesPerPolygon, 3, 6), 0).Failed())
         {
             error = "Detour could not load the tile";
             return false;
         }
 
+        Use(nav, mesh);
+        return true;
+    }
+
+    protected void Use(DtNavMesh nav, NavigationMesh mesh)
+    {
         _mesh = nav;
         _lanes = [new Lane(nav)];
         // Nearest-polygon searches look this far: two agent radii across, an agent height up and down.
         _extents = new RcVec3f(MathF.Max(mesh.AgentRadius * 2f, mesh.CellSize * 4f), MathF.Max(mesh.AgentHeight, mesh.CellHeight * 4f),
             MathF.Max(mesh.AgentRadius * 2f, mesh.CellSize * 4f));
-        return true;
     }
 
     public void Unload()
@@ -106,7 +118,7 @@ internal sealed class DetourMesh3D
     /// crossing of every polygon edge.
     /// </summary>
     public GridPathStatus FindPath(Vector3 start, Vector3 target, bool allowPartial, NavigationPathPostprocessing post,
-        NavigationPath3D result, MapPart owner, int thread = 0)
+        NavigationPath3D result, int thread = 0)
     {
         if (!ClosestPoint(start, out _, out var startPoly, thread))
             return GridPathStatus.InvalidPoint;
@@ -119,7 +131,7 @@ internal sealed class DetourMesh3D
         {
             if (!allowPartial)
                 return GridPathStatus.NotFound;
-            endPoly = 0;
+            endPoly = FindTowards(query, localTarget, from, _filter, out to);
         }
 
         var partial = endPoly == 0 || Horizontal(FromRc(to), FromRc(localTarget)) > 0.05f;
@@ -148,15 +160,31 @@ internal sealed class DetourMesh3D
         var options = post == NavigationPathPostprocessing.CorridorFunnel ? 0 : DtStraightPathOptions.DT_STRAIGHTPATH_ALL_CROSSINGS;
         if (query.FindStraightPath(from, to, path, count, straight, out var corners, straight.Length, options).Failed() || corners == 0)
             return GridPathStatus.NotFound;
-        var points = result.MeshPoints(corners, owner);
+        var points = result.MeshPoints(corners);
+        var parts = result.Flat.PartBuffer;
         for (var i = 0; i < corners; i++)
+        {
             points[i] = _toGlobal.TransformPoint(FromRc(straight[i].pos));
+            parts[i] = straight[i].refs != 0 ? OwnerOf(straight[i].refs) : OwnerOf(path[count - 1]); // the end has no polygon of its own
+        }
+
+        result.Flat.NameOwners();
         return partial ? GridPathStatus.Partial : GridPathStatus.Found;
+    }
+
+    /// <summary>Whose ground a polygon is.</summary>
+    protected virtual MapPart? OwnerOf(long poly) => _owner;
+
+    /// <summary>A polygon to go to for a target that is on none: 0 for the one the path starts on.</summary>
+    protected virtual long FindTowards(DtNavMeshQuery query, RcVec3f target, RcVec3f from, IDtQueryFilter filter, out RcVec3f point)
+    {
+        point = target;
+        return 0;
     }
 
     private static float Horizontal(Vector3 a, Vector3 b) => new Vector2(a.X - b.X, a.Z - b.Z).Length();
 
-    private static RcVec3f ToRc(Vector3 v) => new(v.X, v.Y, v.Z);
+    protected static RcVec3f ToRc(Vector3 v) => new(v.X, v.Y, v.Z);
 
-    private static Vector3 FromRc(RcVec3f v) => new(v.X, v.Y, v.Z);
+    protected static Vector3 FromRc(RcVec3f v) => new(v.X, v.Y, v.Z);
 }

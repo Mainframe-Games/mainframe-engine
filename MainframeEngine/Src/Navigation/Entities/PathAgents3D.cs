@@ -34,6 +34,12 @@ internal sealed class PathAgents3D : PathAgents<PathAgent3D, NavigationPath3D>
 
     protected override Vector3 TargetOf(in PathAgent3D agent) => agent.Target;
 
+    protected override PathAgentState StateOf(in PathAgent3D agent) => agent.State;
+
+    // One that stood at the end of the loaded ground goes on when more comes.
+    protected override bool IsOutdated(NavigationPath3D path, in PathProgress progress, PathAgentState state) =>
+        (!progress.Done || state != PathAgentState.Arrived) && _map!.HasChangedFor(path, progress.Iteration);
+
     protected override uint MapIteration => _map!.IterationId;
 
     protected override int CountOf(NavigationPath3D path) => path.Count;
@@ -50,8 +56,8 @@ internal sealed class PathAgents3D : PathAgents<PathAgent3D, NavigationPath3D>
         foreach (var region in _map!.Grids)
             foreach (var scratch in _scratch)
                 scratch.GridFor(region.Grid);
-        foreach (var region in _map.Meshes)
-            region.Runtime.PrepareThreads(_scratch.Length);
+        foreach (var surface in _map.Surfaces)
+            surface.PrepareThreads(_scratch.Length);
     }
 
     protected override void StepAgent(ref PathAgent3D agent, in ChunkView view, int row, NavigationPath3D? path, int thread)
