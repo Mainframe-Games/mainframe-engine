@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 
 namespace MainframeEngine;
 
-/// <summary>What a light-probe bake does (ADR 0170); the <see cref="LightProbeVolume"/> exports fill it.</summary>
+/// <summary>What a light-probe bake does (ADR 0170); from a <see cref="LightProbeBakeSettings"/>.</summary>
 public sealed record ProbeBakeSettings
 {
     /// <summary>Rays per probe for the sky visibility (and the validity test).</summary>
@@ -90,7 +90,7 @@ internal static class ProbeBaker
 
     /// <summary>
     /// The bake hash from a scene's <see cref="ProbeBakeScene.ContentHash"/> (or a fingerprint of the same inputs), plus the
-    /// ground heights when they came from <see cref="LightProbeVolume.GroundHeight"/> (a new heightfield makes the bake stale).
+    /// ground heights when they came from <see cref="LightProbeBakeSettings.GroundHeight"/> (a new heightfield makes the bake stale).
     /// </summary>
     internal static string Hash(byte[] contentHash, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground = null)
     {
@@ -126,7 +126,7 @@ internal static class ProbeBaker
 
     /// <summary>
     /// Bakes with <paramref name="ground"/> as the ground under each column (terrain-following, from
-    /// <see cref="LightProbeVolume.GroundHeight"/>); null: the scene's terrain, else the grid origin's height.
+    /// <see cref="LightProbeBakeSettings.GroundHeight"/>); null: the scene's terrain, else the grid origin's height.
     /// </summary>
     internal static ProbeBakeResult Bake(ProbeBakeScene scene, ProbeGrid grid, ProbeBakeSettings settings, float[]? ground,
         IProgress<float>? progress, CancellationToken cancellation) =>

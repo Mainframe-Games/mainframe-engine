@@ -194,7 +194,7 @@ public abstract class GeometryInstance3D : VisualInstance3D
 
     /// <summary>
     /// True when the node casts into the fine shadow passes over a range of its own rather than where it is drawn
-    /// (ADR 0179: a <see cref="TreeScatter"/>'s coarse shadow level casts from where its finer casting levels end).
+    /// (ADR 0179: a <see cref="Ecs.Forest"/>'s coarse shadow level casts from where its finer casting levels end).
     /// </summary>
     internal virtual bool HasShadowRange => false;
 
@@ -233,7 +233,7 @@ public abstract class GeometryInstance3D : VisualInstance3D
 
     /// <summary>
     /// How the instance takes part in baked global illumination (Godot's <c>gi_mode</c>; ADR 0170): <see cref="GIMode.Static"/>
-    /// (default) instances occlude and bounce light in a <see cref="LightProbeVolume"/> bake; every lit surface, static or
+    /// (default) instances occlude and bounce light in a <see cref="Ecs.LightProbeBake"/> bake; every lit surface, static or
     /// not, samples the probes.
     /// </summary>
     [Export]

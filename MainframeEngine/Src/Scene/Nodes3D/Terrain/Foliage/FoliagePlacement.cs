@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The instances of one foliage tile (ADR 0157): transforms in the tile node's space (its origin is the tile's corner),
+/// The instances of one foliage tile (ADR 0157): transforms in the tile's space (its origin is the tile's corner),
 /// sorted by a per-instance hash key uniform in [0, 1), so any prefix is an even random sample of the whole tile and
 /// drawing the first <c>f · Count</c> draws the instances whose keys are below <c>f</c> (in expectation); and their bounds.
 /// </summary>

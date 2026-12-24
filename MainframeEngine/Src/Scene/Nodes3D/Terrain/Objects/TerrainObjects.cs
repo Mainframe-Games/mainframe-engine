@@ -8,7 +8,7 @@ namespace MainframeEngine;
 /// that need collision, scripts or removal. List it in <see cref="TerrainData.ObjectTypes"/> (append new ones at the end:
 /// instances store the index). Each instance is one of <see cref="Scenes"/> (variant = a hash of its id), placed on the
 /// ground by its terrain. The placement fields steer the Terrain dock's Scatter brush; changing them moves nothing that is
-/// already placed, except <see cref="SinkMeters"/>, which the terrain applies when it places each node.
+/// already placed, except <see cref="SinkMeters"/>, which the terrain applies when it places each object.
 /// </summary>
 [EditorIcon("cube")]
 public sealed class ScatterObjectType : Resource
@@ -82,19 +82,6 @@ public sealed class ScatterObjectType : Resource
 /// <param name="YawDegrees">Rotation about up.</param>
 /// <param name="Scale">Uniform scale.</param>
 public readonly record struct TerrainObject(int Id, int Type, float X, float Z, float YawDegrees, float Scale);
-
-/// <summary>
-/// Implemented by a scattered scene's root to learn its object id and terrain (both set before it enters the tree), so
-/// game code can remove it (<see cref="Terrain3D.RemoveObject"/>) or keep its state by id in a save game.
-/// </summary>
-public interface ITerrainObject
-{
-    /// <summary>The object's id (<see cref="TerrainObject.Id"/>).</summary>
-    int TerrainObjectId { get; set; }
-
-    /// <summary>The terrain that spawned it.</summary>
-    Terrain3D? Terrain { get; set; }
-}
 
 /// <summary>On the entity of an object scattered on a <see cref="Ecs.Terrain"/>, so that systems can remove it (<see cref="TerrainData.RemoveObject"/>) or keep its state by id in a save game.</summary>
 /// <param name="id">The object's id (<see cref="TerrainObject.Id"/>).</param>

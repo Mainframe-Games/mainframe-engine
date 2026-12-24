@@ -26,7 +26,7 @@ public interface IWaterBody3D
 /// registered <see cref="IWaterBody3D"/>, plus wading helpers for character controllers. Where bodies overlap, the
 /// highest surface wins.
 /// </summary>
-/// <remarks>For nodes on the main thread; systems take it as <c>Res&lt;WaterQueries&gt;</c>, on any thread. No query allocates. A world has a handful of bodies, so the
+/// <remarks>Systems take it as <c>Res&lt;WaterQueries&gt;</c>, on any thread. No query allocates. A world has a handful of bodies, so the
 /// registry is a list tested against <see cref="IWaterBody3D.WaterBounds"/> first.</remarks>
 public sealed class WaterQueries
 {

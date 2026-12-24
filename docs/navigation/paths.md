@@ -7,7 +7,7 @@ closest-point grid and the Forest's rails ([ADR 0243](../../memory/decisions/024
 This doc replaces the proposal; "Changes from the proposal" at the end lists where the build differs.
 
 Every moving-along-a-line feature (camera rails, patrols, lifts, conveyors, traffic) uses these nodes instead of
-hand-written splines. Out of scope: mesh generation along a path (`River3D` is the one ribbon generator), a 1D value
+hand-written splines. Out of scope: mesh generation along a path (a [`River`](../worlds/water.md#rivers) is the one ribbon generator), a 1D value
 `Curve` (G6.3), spline types other than cubic Bézier (Catmull-Rom input becomes Bézier through `SetSmoothPoints`),
 navigation along paths (`AStar3D` covers waypoint graphs) and network prediction of followers beyond replicating
 `Progress`.
@@ -25,7 +25,7 @@ navigation along paths (`AStar3D` covers waypoint graphs) and network prediction
 | `CurveBaker` (internal) | `MainframeEngine/Src/Resources/CurveBaker.cs` | The bake both curves share: adaptive subdivision, equal-arc resampling, tangents |
 | `PathMotion` (internal) | `MainframeEngine/Src/Scene/Nodes3D/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
 | `AnimatableBody3D`, `AnimatableBody2D` | `MainframeEngine/Src/Physics/3D/CollisionObject3D.cs`, `…/2D/CollisionObject2D.cs` | Kinematic bodies moved by their node; carry characters |
-| `CurveTerrainFit` | `MainframeEngine/Src/Scene/Nodes3D/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `River3D.FitToTerrain`) |
+| `CurveTerrainFit` | `MainframeEngine/Src/Scene/Nodes3D/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `Rivers.FitToTerrain`) |
 | `CurveEditor`, `CurveEditing`, `ICurveTarget` (`Curve2DTarget`, `Curve3DTarget`) | [`MainframeEngine.Editor/Src/Viewport/Curves/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport/Curves) (editor repo) | The editor's curve tool, 2D and 3D |
 
 A follower must be a direct child of a `Path3D` (Godot). Anything under the follower rides along:
@@ -220,7 +220,7 @@ adds:
 | Tilt Handles (`rotate`) | The selected point's tilt ring: a circle around the curve's tangent through its untilted up vector, with a handle at the tilt. Dragging it rolls the curve there ("Tilt 30.0°" by the mouse; snaps to the rotate step) |
 | Snap to Ground (`mountain`) | New and dragged points go onto the scene's first `Terrain3D` under the mouse (`Terrain3D.Raycast`), Height Above it |
 | Lower / Raise (`minus`, `plus`) and the value | Height Above the terrain, in 0.5 m steps |
-| Fit to Ground (`arrow-bar-to-down`) | Every point onto the terrain, Height Above it, in one undo step (`CurveTerrainFit.Fit`, which `River3D.FitToTerrain` uses too) |
+| Fit to Ground (`arrow-bar-to-down`) | Every point onto the terrain, Height Above it, in one undo step (`CurveTerrainFit.Fit`, which `Rivers.FitToTerrain` uses too) |
 
 Without a terrain the two terrain buttons say so in their tooltips. Each gesture, including a tilt drag and Fit to
 Ground, is one `SetCurvePointsAction`.

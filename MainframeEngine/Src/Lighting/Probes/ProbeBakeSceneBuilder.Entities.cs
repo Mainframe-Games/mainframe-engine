@@ -9,7 +9,7 @@ internal sealed partial class ProbeBakeSceneBuilder
 {
     /// <summary>
     /// Adds the entities of <paramref name="world"/> that a bake traces: the first terrain when there is none yet, trees, forests, and meshes and multimeshes that are
-    /// <see cref="GIMode.Static"/>, except those with a skeleton. The sun and the environment are the world's when the nodes had none.
+    /// <see cref="GIMode.Static"/>, except those with a skeleton.
     /// </summary>
     /// <remarks>Entities are in no order that would be the same in the next run, so what is hashed goes by where it is.</remarks>
     /// <param name="world">The world, with its transforms worked out.</param>
@@ -110,8 +110,6 @@ internal sealed partial class ProbeBakeSceneBuilder
     // The sun of the day and night cycle, else the first light that is on.
     private void FindSun(World world, WorldCell origin)
     {
-        if (_sunFound)
-            return;
         foreach (var chunk in world.Query<DayCycle>())
         {
             var sun = chunk.ReadColumn<DayCycle>()[0].Sun;

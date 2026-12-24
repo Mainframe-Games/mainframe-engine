@@ -6,6 +6,7 @@ using MainframeEngine.Serialization;
 using MainframeEngine.Tests.Animation.Humanoid;
 using MainframeEngine.Tests.Scene;
 using MainframeEngine.Tests.TestAssets;
+using MainframeEngine.Trees;
 
 namespace MainframeEngine.Tests.Ecs;
 
@@ -80,6 +81,50 @@ public sealed class NodeSceneConverterTests : IDisposable
         bell.CustomAttenuationCurve = [1f, 0f];
         Assert.Null(NodeSceneConverter.Convert(bell, out problems));
         Assert.Contains("CustomAttenuationCurve", Assert.Single(problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GroundWaterAndTreesConvert()
+    {
+        var root = new Node3D { Name = "Level" };
+        root.AddChild(new Terrain3D { Name = "Ground", Data = TerrainData.Create(TerrainProfile.Realistic, 32, 1f, 16), Position = new Vector3(4, 0, 0), LodBias = 2f, MacroTextureResolution = 512 });
+        var bed = new Curve3D();
+        bed.AddPoint(Vector3.Zero);
+        bed.AddPoint(new Vector3(10, 0, 0));
+        root.AddChild(new River3D { Name = "Stream", Curve = bed, MaxSpeed = 3f, CarveId = "abc" });
+        root.AddChild(new Ocean3D { Name = "Sea", Extent = 500f });
+        root.AddChild(new SprayCards3D { Name = "Mist", Count = 3 });
+        root.AddChild(new TreeScatter { Name = "Wood", Species = [new TreeSpecies { Preset = "Bush 2" }], PlacementData = [1f, 0f, 1f, 0.5f, 1.5f, 0f], Lod1Distance = 20f, ShadowMaxLod = 2 });
+        root.AddChild(new Tree3D { Name = "Lone", Preset = "Bush 1", Seed = 4, Style = TreeStyle.LowPoly, CastShadows = false });
+        root.AddChild(new LightProbeVolume
+        {
+            Name = "Probes",
+            Size = new Vector3(8f, 4f, 8f),
+            Bounces = 2,
+            Layout = ProbeLayout.TerrainFollowing,
+            LayerHeights = [1f, 3f],
+            Terrain = "../Ground",
+            BakeWhenStale = true,
+            Energy = 0.5f,
+            OcclusionTint = System.Drawing.Color.FromArgb(255, 0, 255, 0),
+        });
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var ids = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+        var ground = world.Read<MainframeEngine.Ecs.Terrain>(ids["Ground"]);
+        Assert.Equal((32, 2f, 512), (ground.Data.Value!.SizeMeters, ground.LodBias, ground.MacroTextureResolution));
+        Assert.Equal((3f, "abc"), (world.Read<River>(ids["Stream"]).MaxSpeed, world.Read<River>(ids["Stream"]).CarveId.ToString()));
+        Assert.Equal((500f, 3), (world.Read<Ocean>(ids["Sea"]).Extent, world.Read<SprayCards>(ids["Mist"]).Count));
+        var wood = world.Read<Forest>(ids["Wood"]);
+        Assert.Equal((20f, 2, new TreePlacement(new Vector3(1, 0, 1), 0.5f, 1.5f, 0)), (wood.Lod1Distance, wood.ShadowMaxLod, wood.Trees.Value![0]));
+        var lone = world.Read<TreeInstance>(ids["Lone"]);
+        Assert.Equal(("Bush 1", 4, TreeStyle.LowPoly, false), (lone.Species.Value!.Preset, lone.Species.Value.Seeds[0], lone.Species.Value.Style, lone.CastsShadows));
+        var bake = world.Read<LightProbeBake>(ids["Probes"]);
+        Assert.Equal((new Vector3(8f, 4f, 8f), true, ids["Ground"]), (bake.Size, bake.WhenStale, bake.Terrain));
+        Assert.Equal((2, ProbeLayout.TerrainFollowing), (bake.Settings.Value!.Bounces, bake.Settings.Value.Layout));
+        Assert.Equal([1f, 3f], bake.Settings.Value.LayerHeights);
+        Assert.Equal((0.5f, new Color(0f, 1f, 0f)), (world.Read<LightProbes>(ids["Probes"]).Energy, world.Read<LightProbes>(ids["Probes"]).OcclusionTint));
     }
 
     [Fact]

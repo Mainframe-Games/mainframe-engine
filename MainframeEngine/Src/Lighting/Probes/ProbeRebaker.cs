@@ -12,7 +12,7 @@ namespace MainframeEngine;
 /// with its surroundings). Each pass ends on the main thread: the work set is published, blurred like the bake, into
 /// <see cref="LightProbeData"/> and its texture's texels. A relightable bake (#261, ADR 0300) re-records the work set's
 /// relight hits instead of bouncing and swaps in a new <see cref="ProbeRelightData"/>; its relighter re-integrates the
-/// bounce. Owned by a <see cref="LightProbeVolume"/>; main thread. Allocation-free per frame (the arrays are allocated
+/// bounce. Owned by a <see cref="Ecs.LightProbeBake"/>; main thread. Allocation-free per frame (the arrays are allocated
 /// when it is made and when a work set begins).
 /// </summary>
 internal sealed class ProbeRebaker : IJobChunk

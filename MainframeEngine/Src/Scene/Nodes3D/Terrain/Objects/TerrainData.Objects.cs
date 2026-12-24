@@ -32,7 +32,7 @@ public sealed partial class TerrainData
     /// <summary>Bumped by every add and removal.</summary>
     internal int ObjectsVersion => _objectsVersion;
 
-    /// <summary>Raised after an object is added or removed (the terrain spawns or frees its node).</summary>
+    /// <summary>Raised after an object is added or removed (the terrain spawns or despawns its entity).</summary>
     public event Action<TerrainObjectChange>? ObjectsChanged;
 
     /// <summary>The index of the object type named <paramref name="name"/> (<see cref="ScatterObjectType.Name"/>), or −1.</summary>

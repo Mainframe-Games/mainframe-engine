@@ -476,7 +476,7 @@ public sealed class FoliageMaterial3D : Material
     /// Where an instance casts into the fine shadow passes when that differs from where it is drawn (ADR 0179): camera
     /// distances in [<see cref="InstanceShadowBegin"/>, <see cref="InstanceShadowEnd"/>) (m; an end of 0 is unbounded).
     /// −1 (default) follows <see cref="InstanceVisibilityBegin"/> and <see cref="InstanceVisibilityEnd"/>. A
-    /// <see cref="TreeScatter"/> sets it on its coarse shadow level, which casts from where its finer casting levels end:
+    /// <see cref="Ecs.Forest"/> sets it on its coarse shadow level, which casts from where its finer casting levels end:
     /// every tree casts one level at every distance, in every cascade. The coarse passes (the far shadow) ignore it.
     /// </summary>
     [Export(Range = "-1,10000,0.1")]

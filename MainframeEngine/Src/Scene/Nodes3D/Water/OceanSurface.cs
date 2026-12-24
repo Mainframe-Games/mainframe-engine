@@ -2,12 +2,23 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>The settings of an <see cref="Ocean3D"/> or an <see cref="Ecs.Ocean"/>.</summary>
+/// <summary>The settings of an <see cref="Ecs.Ocean"/>.</summary>
 internal readonly record struct OceanSettings(float BaseSpacing, int PatchQuads, float Extent, float FallbackDepth, float LodBias);
 
 /// <summary>
-/// The sea without a node or an entity: the clipmap grid around a camera, as five multimeshes, and the answers to water queries. <see cref="Ocean3D"/> says how the grid is made.
+/// The sea of an <see cref="Ecs.Ocean"/>: a geometry clipmap around a camera, as five multimeshes, and the answers to water queries.
 /// </summary>
+/// <remarks>
+/// <para>Level L of the grid has cells of <see cref="OceanSettings.BaseSpacing"/> × 2ᴸ and is a ring of 4 × <see cref="OceanSettings.PatchQuads"/> cells a side around the
+/// level inside it, each level snapped to twice its spacing around the camera. A ring's hole sits at one of four one-cell offsets from its centre (the inner level's snap), so
+/// the grid is four ring meshes and one full patch (the first drawn level), each drawn as instances of one <see cref="MultiMesh"/>. There are no skirts (the water is blended
+/// without depth writes, so a skirt under a coarser level shows through it, #296): a level morphs into the next towards its outer edge, whose odd vertices sit on the coarser
+/// grid's and whose waves are filtered at the coarser cell, so the levels meet without a crack or a step. Levels run until the grid reaches <see cref="OceanSettings.Extent"/>;
+/// levels whose cells are under a quarter of a pixel straight below the camera are skipped.</para>
+/// <para>Queries answer within ±<see cref="OceanSettings.Extent"/> of the grid's centre: the unfiltered wave height (the render drops waves under a few pixels, a sub-pixel
+/// difference), <see cref="OceanSettings.FallbackDepth"/> as the column (the ocean knows no bed) and no flow. Where a higher water body overlaps (a lagoon from the terrain's
+/// water layer), it wins.</para>
+/// </remarks>
 internal sealed class OceanSurface : IWaterBody3D
 {
     /// <summary>The most levels a grid has.</summary>

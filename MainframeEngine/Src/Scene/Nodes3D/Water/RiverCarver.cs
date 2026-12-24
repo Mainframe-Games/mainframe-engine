@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The channel a <see cref="River3D"/> carves into a <see cref="TerrainData"/> height layer (plain C#, no tree): for
+/// The channel a <see cref="Ecs.River"/> carves into a <see cref="TerrainData"/> height layer (plain C#, no tree): for
 /// every height vertex near the river, the nearest centreline segment gives the lateral distance <c>r</c>, the half
 /// width <c>hw</c>, the depth <c>D</c> and the surface height <c>y</c>, then
 /// <list type="bullet">

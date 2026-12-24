@@ -251,11 +251,11 @@ sequenceDiagram
   squares in canvas groups faded by `Modulate` and `SelfModulate`; pixel checks against Godot's values, no golden), the forest-slice
   scenes (ADR 0151) `vertex-colors`, `multimesh` (`--count` instances, default 1 000; self-checked) and `foliage-wind`
   (`--count 1`: no wind) ([Materials & meshes → testing](../rendering/materials-and-meshes.md#testing)), and `terrain` (G8a: a
-  Realistic `Terrain3D` noise hill with LOD levels under a low sun; self-checked, plus a 0 B gate while the camera orbits;
+  Realistic `Terrain` noise hill with LOD levels under a low sun; self-checked, plus a 0 B gate while the camera orbits;
   [Terrain → testing](../worlds/terrain.md#testing)), `water` (ADR 0159: a carved stream and a pond with `WaterMaterial3D`
   under the procedural sky; self-checked, plus a 0 B gate while the camera orbits; [Water → tests](../worlds/water.md#tests)),
   `water-refraction`, `water-ssr` and `water-fall` (ADR 0173: a bent striped bed, a pillar reflected only with SSR, also
-  under TAA and in a post-processed sub-viewport, a River3D fall with spray; self-checked, goldens, 0 B gates with TAA),
+  under TAA and in a post-processed sub-viewport, a `River` fall with spray; self-checked, goldens, 0 B gates with TAA),
   `water-underwater` (#486: blended particles and glass under a clear pool show through it; pixel checks, golden),
   `terrain-faceted` (G8a.4: the Faceted `TerrainMaterial3D` default palette with a path, sand, rock, a banded and tinted
   lawn and a box's shadow on the facets; self-checked surfaces and tags, golden, a 0 B orbit gate that repaints a cell
@@ -264,12 +264,12 @@ sequenceDiagram
   tiles sharing the material, one packed copy of the layers self-checked, compared with the one-terrain golden), `terrain-blend` (ADR 0175: that ground with its macro texture
   and two rows of sunk boulders, `TerrainBlend` 1 and 0; self-checks the macro's heights and colours, golden, 0 B orbit
   gate) and the tree scenes (ADR 0158) `tree-realistic`,
-  `tree-lowpoly` (an oak and a pine `Tree3D`; `--count 1`: no wind) and `tree-forest` (a `TreeScatter`; `--count` trees,
+  `tree-lowpoly` (an oak and a pine `TreeInstance`; `--count 1`: no wind) and `tree-forest` (a `Forest`; `--count` trees,
   default 160; a CPU device flies through at most 120 without sun shadows; with `--perf` or `--alloc` a fly-through;
   self-checked) ([Procedural trees → testing](../worlds/procedural-trees.md#testing)), `forest-mini` (G8d.15: the Forest's frame
   in miniature from engine assets only, no `Examples/Forest` content: a 32 × 32 m splat terrain of three generated
   layers, six Ez Tree trees (pine, aspen) with G8e.5's clusters, per-instance levels and impostors, grass, a carved
-  `River3D`, a baked terrain-following probe volume, the physical sky, height and volumetric fog, histogram auto exposure,
+  `River`, a baked terrain-following probe volume, the physical sky, height and volumetric fog, histogram auto exposure,
   staggered PCSS cascades with contact shadows, under TAAU 0.75; self-checks the terrain under each tree, the stream as
   water, the splat tags, the grass, the bake and the sky's LUTs; golden at frame 90; a 0 B gate over 300 frames with the
   camera walking round the glade, on lavapipe without sun shadows; `ForestMiniTests`, [Forest → tests](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#tests)), and the post-processing scenes (ADR 0163)

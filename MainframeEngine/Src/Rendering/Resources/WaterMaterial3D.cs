@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The built-in water material (G8c, ADR 0159): flowing ripples, sky reflection, sun glints, depth colour and foam for
-/// <see cref="River3D"/> ribbons and terrain ponds. By default it is the low-tier look of docs/proposals/water.md: the
+/// <see cref="Ecs.River"/> ribbons and terrain ponds. By default it is the low-tier look of docs/proposals/water.md: the
 /// surface is alpha-blended over what lies behind it and drawn after the opaques. With <see cref="RefractionEnabled"/>
 /// (ADR 0173) it reads the view's scene copy instead: refraction, the true column, caustics and screen-space reflections.
 /// </summary>
@@ -195,7 +195,7 @@ public sealed class WaterMaterial3D : Material
     public float SurfBands { get; set { if (field == value) return; field = value; Touch(); } } = 3f;
 
     /// <summary>
-    /// The bank band where the mesh's UV.u nears 0 or 1 (a <see cref="River3D"/> ribbon's edges). Turn it off for a plain
+    /// The bank band where the mesh's UV.u nears 0 or 1 (a <see cref="Ecs.River"/> ribbon's edges). Turn it off for a plain
     /// mesh such as a sea <see cref="PlaneMesh"/>, whose u runs across its whole width.
     /// </summary>
     [Export]
@@ -236,7 +236,7 @@ public sealed class WaterMaterial3D : Material
     public float WindResponse { get; set { if (field == value) return; field = value; Touch(); } }
 
     /// <summary>
-    /// Displaces the vertices by the waves (<c>Water.vk.vert</c>), not only the normals. Meant for <see cref="Ocean3D"/>'s
+    /// Displaces the vertices by the waves (<c>Water.vk.vert</c>), not only the normals. Meant for <see cref="Ecs.Ocean"/>'s
     /// grid: waves shorter than a few pixels or grid cells (the mesh's instance scale) stay in the normals only.
     /// </summary>
     [Export]

@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Water;
 
@@ -142,12 +143,11 @@ public sealed class Curve3DTests
         curve.SetPointWidth(1, 3.5f);
         curve.SetPointDepth(0, 0.6f);
         curve.SetPointTilt(1, 0.25f);
-        var root = new Node3D { Name = "Root" };
-        var river = new River3D { Name = "River", Curve = curve };
-        root.AddChild(river);
-        river.Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetNode<River3D>("River").Curve!;
+        using var world = new World();
+        var river = world.Spawn(new LocalTransform(Vector3.Zero), new River(ResourceHandle.Of(curve)));
+        using var loaded = new World();
+        var there = EntityScene.Parse(EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["River"] = river }).ToJson()).Spawn(loaded);
+        var copy = loaded.Read<River>(there["River"]).Curve.Value!;
         Assert.Equal(curve.Points, copy.Points);
         Assert.Equal(curve.BakeInterval, copy.BakeInterval);
         Assert.Equal(3.5f, copy.GetPointWidth(1));

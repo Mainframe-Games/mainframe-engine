@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>The cards of a <see cref="SprayCards3D"/> or an <see cref="Ecs.SprayCards"/>.</summary>
+/// <summary>The cards of an <see cref="Ecs.SprayCards"/>.</summary>
 internal readonly record struct SprayShape(int Count, Vector3 Extents, float CardSize, float Drift, int Seed)
 {
     public static SprayShape Default => new(8, new Vector3(1.5f, 0.4f, 1f), 1.6f, 0.6f, 1);

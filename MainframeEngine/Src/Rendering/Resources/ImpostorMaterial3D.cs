@@ -9,7 +9,7 @@ namespace MainframeEngine;
 /// nearest of the <see cref="Frames"/>² baked views; the fragment shader blends them, alpha-tests, reconstructs the surface
 /// from the baked depth and lights it live with the foliage model (PBR, translucency on leaves, the vertex AO, SSAO, fog).
 /// Its shadow caster faces the light and takes the view nearest it. Supports the per-instance visibility range of
-/// <see cref="FoliageMaterial3D"/>, so it cross-fades with the mesh levels of a <see cref="TreeScatter"/>.
+/// <see cref="FoliageMaterial3D"/>, so it cross-fades with the mesh levels of a <see cref="Ecs.Forest"/>.
 /// </summary>
 [EditorIcon("palette")]
 public sealed class ImpostorMaterial3D : Material
@@ -306,7 +306,7 @@ public sealed class ImpostorMaterial3D : Material
     /// Where an instance casts into the fine shadow passes when that differs from where it is drawn (ADR 0179): camera
     /// distances in [<see cref="InstanceShadowBegin"/>, <see cref="InstanceShadowEnd"/>) (m; an end of 0 is unbounded).
     /// −1 (default) follows <see cref="InstanceVisibilityBegin"/> and <see cref="InstanceVisibilityEnd"/>. A
-    /// <see cref="TreeScatter"/> sets it on its coarse shadow level, which casts from where its finer casting levels end:
+    /// <see cref="Ecs.Forest"/> sets it on its coarse shadow level, which casts from where its finer casting levels end:
     /// every tree casts one level at every distance, in every cascade. The coarse passes (the far shadow) ignore it.
     /// </summary>
     [Export(Range = "-1,10000,0.1")]

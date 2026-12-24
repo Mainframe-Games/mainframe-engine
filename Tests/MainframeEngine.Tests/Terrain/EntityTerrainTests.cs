@@ -192,19 +192,6 @@ public sealed class EntityTerrainTests : IDisposable
     }
 
     [Fact]
-    public void AConvertedNodeIsTheSameTerrain()
-    {
-        var root = new Node3D { Name = "Level" };
-        root.AddChild(new Terrain3D { Name = "Ground", Data = Hills(32), Position = new Vector3(4, 0, 0), LodBias = 2f, MacroTextureResolution = 512 });
-        var scene = NodeTwins.Convert(root, out var problems);
-        Assert.Empty(problems);
-        scene!.Spawn(World);
-        _h.Run(1);
-        var ground = Terrains.At(10, 10)!;
-        Assert.Equal((new Vector3(4, 0, 0), 2f, 512), (ground.Position, ground.LodBias, ground.MacroTextureResolution));
-    }
-
-    [Fact]
     public void SteadyFramesAllocateNothing()
     {
         var data = Hills();

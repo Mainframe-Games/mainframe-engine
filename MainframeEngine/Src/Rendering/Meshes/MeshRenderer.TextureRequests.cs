@@ -75,7 +75,7 @@ internal sealed unsafe partial class MeshRenderer
                 continue;
             if (material is { Splat: { } splat, Material: TerrainSplatMaterial3D terrain })
             {
-                RequestLayers(splat.Arrays, terrain, material.Terrain ?? terrain.Ground, mesh.Mesh, distance, layerPixelsPerMetre, frame);
+                RequestLayers(splat.Arrays, terrain, terrain.Ground, mesh.Mesh, distance, layerPixelsPerMetre, frame);
                 continue;
             }
 
