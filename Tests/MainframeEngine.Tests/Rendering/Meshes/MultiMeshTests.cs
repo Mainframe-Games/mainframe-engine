@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
@@ -84,5 +85,5 @@ public sealed class MultiMeshTests
     [InlineData(15f, 10f, 20f, true)]
     [InlineData(25f, 10f, 20f, false)]
     public void VisibilityRangesAreHalfOpenAndZeroIsUnbounded(float distance, float begin, float end, bool visible) =>
-        Assert.Equal(visible, GeometryInstance3D.IsInVisibilityRange(distance, begin, end));
+        Assert.Equal(visible, VisibilityRange.Holds(distance, begin, end));
 }

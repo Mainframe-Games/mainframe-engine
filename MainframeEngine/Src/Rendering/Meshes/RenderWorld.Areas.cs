@@ -91,7 +91,6 @@ internal sealed partial class RenderWorld
         }
 
         _strays.Clear();
-        Version++;
         RowVersion++;
     }
 

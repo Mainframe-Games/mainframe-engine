@@ -415,16 +415,4 @@ public sealed class PostProcessingTests
         Assert.False(history.HistoryValid);
         Assert.Equal(c, history.PreviousViewProjection);
     }
-
-    [Fact]
-    public void ANodesMotionHistoryGivesLastFramesModel()
-    {
-        var motion = new MotionHistory();
-        var a = Matrix4x4.CreateTranslation(1, 0, 0);
-        var b = Matrix4x4.CreateTranslation(2, 0, 0);
-        Assert.Equal(a, motion.Previous(a, 7)); // first frame: no motion
-        Assert.Equal(a, motion.Previous(b, 8));
-        Assert.Equal(a, motion.Previous(b, 8)); // another surface of the node, same frame
-        Assert.Equal(a, motion.Previous(a, 10)); // not drawn on frame 9: no motion
-    }
 }

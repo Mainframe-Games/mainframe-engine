@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine.Tests.Scene;
@@ -134,20 +135,20 @@ public sealed class EditModeTests : IDisposable
     public void CameraOverrideRendersTheViewportInsteadOfItsCamerasAndGetsTheAspect()
     {
         var viewport = new SubViewport { Name = "View" };
-        var sceneCamera = new Camera3D { Name = "Cam", Current = true };
-        viewport.AddChild(sceneCamera);
         _tree.Root.AddChild(viewport);
+        using var world = new World();
+        new EntityCamera(viewport, world).Show(new CameraView(), Matrix4x4.Identity);
+        var sceneCamera = viewport.ViewCamera!.SyncRenderCamera(1f);
         var editorCamera = new PerspectiveCamera { Position = new Vector3(1, 2, 3) };
 
-        Assert.Same(sceneCamera.RenderCamera, RenderServer.GetRenderCamera(viewport, new Extent2D(200, 100)));
+        Assert.Same(sceneCamera, RenderServer.GetRenderCamera(viewport, new Extent2D(200, 100)));
 
         viewport.CameraOverride = editorCamera;
         Assert.Same(editorCamera, RenderServer.GetRenderCamera(viewport, new Extent2D(200, 100)));
         Assert.Equal(2f, editorCamera.AspectRatio);
-        Assert.True(sceneCamera.Current); // the scene's camera flags are untouched
 
         viewport.CameraOverride = null;
-        Assert.Same(sceneCamera.RenderCamera, RenderServer.GetRenderCamera(viewport, new Extent2D(200, 100)));
+        Assert.Same(sceneCamera, RenderServer.GetRenderCamera(viewport, new Extent2D(200, 100)));
     }
 
     [Fact]

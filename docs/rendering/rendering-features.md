@@ -75,14 +75,13 @@ In `MeshRenderer.Prepare`, per instance and view, only for meshes with levels (`
   not divide by it.
 - `allowed = threshold / bias / (k · maxScale / distance)` in mesh units, where `maxScale` is the model matrix's largest
   axis scale, `threshold` is `RenderServer.MeshLodThreshold` (`rendering.meshLodThreshold` in `project.mfproj`, default
-  1 px, 0 = always level 0) and `bias` is `GeometryInstance3D.LodBias` (default 1, higher keeps detail).
+  1 px, 0 = always level 0) and `bias` is `MeshInstance.LodBias` (default 1, higher keeps detail).
 - Each surface draws its coarsest level with `Error ≤ allowed` (`LodSelection.Select`).
 - **Shadow casters** draw the level the view's camera picked, computed before the camera cull, so shadows match the lit
   surface even for instances outside the view.
-- **Visibility ranges** (`VisibilityRangeBegin`/`End`, Godot's) were already on `GeometryInstance3D`; they hide an
+- A **`VisibilityRange`** hides an
   instance and its shadow, at once or dithered over a fade band ([below](#visibility-range-fade-309)).
-- `MeshDrawStats.LodSurfaceInstances` counts surface instances drawn above level 0; `GeometryInstance3D.RenderLod`
-  (internal) is the coarsest level the last prepared view drew.
+- `MeshDrawStats.LodSurfaceInstances` counts surface instances drawn above level 0.
 
 ### Sort keys
 
@@ -95,7 +94,7 @@ In `MeshRenderer.Prepare`, per instance and view, only for meshes with levels (`
 ### Authored LODs on import
 
 Sibling mesh nodes named `<name>_LOD0` … `<name>_LOD7` (any case; `_`, `.`, `-` or a space before `LOD`) merge into one
-`MeshInstance3D` named `<name>` at LOD0's place (`ModelLods.Merge`, before clips resolve their node paths). Surfaces pair
+mesh named `<name>` at LOD0's place (`ModelLods.Merge`, before clips resolve their node paths). Surfaces pair
 by index; a level keeps a surface's chain only while every earlier level had that surface; gaps close up (LOD0, LOD2 →
 levels 0, 1). Other levels' vertices move into LOD0's space with their offsets kept (Unity's LOD groups). Their nodes and
 children are dropped. Skinned meshes and groups without `_LOD0` stay as they are (a warning).
@@ -127,7 +126,7 @@ UV seams and normals kept):
   a model do not crack apart at their shared edges.
 - `MeshSimplifier.IsAvailable` is false where the library is not shipped (`Problem` says why); `GenerateLods` then throws.
 
-On import (`ModelLods.Generate`, after the authored `_LODn` merge): every `MeshInstance3D` mesh without a `Skin`, once per
+On import (`ModelLods.Generate`, after the authored `_LODn` merge): every mesh without a `Skin`, once per
 shared mesh, surface by surface; surfaces that already have levels (authored) and skinned surfaces are skipped. Without
 the library one warning is logged and the model imports without generated levels.
 
@@ -138,20 +137,19 @@ The selection costs about 2.4 ns per instance (measured on a busy M5). Meshes wi
 
 ## Visibility-range fade (#309)
 
-A node and its far stand-in (a building shell and its block, a lamp and its billboard) blend instead of swapping in one
+A mesh and its far stand-in (a building shell and its block, a lamp and its billboard) blend instead of swapping in one
 frame: Godot's `visibility_range_fade_mode = Self` and Unreal's dithered LOD transition, on the foliage cross-fade's
 convention (ADR 0172, `include/foliage.slang`).
 
 ### Model
 
-- `GeometryInstance3D.VisibilityRangeBeginMargin`, `VisibilityRangeEndMargin` and `VisibilityRangeFadeMode`
-  (`Disabled`, default: the plain range, margins ignored; `Self`). With `Self` the band is centred on each end, as in
+- `VisibilityRange.BeginMargin` and `EndMargin`, 0 by default: without one that end is a plain cut. The band is centred on its end, as in
   Godot: the instance draws over `[begin − mb, end + me)` and its share of the pixels ramps over `[begin − mb, begin + mb]`
   and `[end − me, end + me]`.
-- `GeometryInstance3D.VisibilityFade(distance, begin, end, mb, me)` gives the pair `(fadeIn, fadeOut)`; a fragment
+- `VisibilityRange.FadeAt(distance)` (internal) gives the pair `(fadeIn, fadeOut)`; a fragment
   whose dither threshold `t` satisfies `t < fadeIn && t ≥ fadeOut` is drawn. An instance ending at `d` and a stand-in
   beginning at `d` with the same margin keep complementary pixels at every distance, so nothing doubles up and nothing is
-  missing. Both measure the distance to their bounds' centre: give them the same `CustomAabb` when their bounds differ.
+  missing. Both measure the distance to their bounds' centre, so a stand-in should have the same bounds.
 - Thresholds: `ditherThreshold` (`include/alpha_dither.slang`: interleaved gradient noise per jittered frame with TAA,
   which averages it into a fade; a stable 4 × 4 Bayer pattern without) in the colour and prepass shaders; the Bayer
   pattern in the shadow casters (no TAA there; the shadow filter softens it). `include/visibility_fade.slang` holds
@@ -180,9 +178,9 @@ convention (ADR 0172, `include/foliage.slang`).
 
 ### Limits
 
-Multimeshes (the pair is per node; per-instance levels use `FoliageMaterial3D.InstanceVisibility`), foliage, terrain,
-water, impostors and spatial shaders switch at the outer edges of the bands; the object-ID pass picks the whole node.
-No `Dependencies` mode and no hysteresis with `Disabled`.
+Multimeshes (the pair is per entity; per-instance levels use `FoliageMaterial3D.InstanceVisibility`), foliage, terrain,
+water, impostors and spatial shaders switch at the outer edges of the bands; the object-ID pass picks the whole entity.
+No `Dependencies` mode and no hysteresis.
 
 ## Decals (G6.5)
 

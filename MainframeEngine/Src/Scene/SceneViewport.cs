@@ -13,7 +13,6 @@ namespace MainframeEngine;
 [EditorIcon("device-desktop")]
 public class SceneViewport : Node
 {
-    private readonly List<Camera3D> _cameras3D = [];
     private readonly List<Camera2D> _cameras2D = [];
 
     public SceneViewport()
@@ -158,23 +157,14 @@ public class SceneViewport : Node
     }
 
     /// <summary>
-    /// A camera that renders this viewport instead of <see cref="ActiveCamera3D"/> (tools: the editor's own camera,
+    /// A camera that renders this viewport instead of the scene's (tools: the editor's own camera,
     /// which must not touch the scene's cameras or their <c>Current</c> flags). A <see cref="PerspectiveCamera"/>
     /// gets the view's aspect ratio each frame. Null (default) uses the scene's cameras.
     /// </summary>
     public ICamera? CameraOverride { get; set; }
 
-    /// <summary>
-    /// The camera the 3D world is rendered with: the last camera made <see cref="Camera3D.Current"/>, or the
-    /// first one to enter the viewport.
-    /// </summary>
-    public Camera3D? ActiveCamera3D { get; private set; }
-
-    /// <summary>The camera of an entity (<see cref="Ecs.CameraView"/>), used when there is no <see cref="ActiveCamera3D"/>; the root viewport's only.</summary>
-    internal EntityCamera? EntityCamera { get; set; }
-
-    /// <summary>What the 3D world is seen through: <see cref="ActiveCamera3D"/>, else the camera of an entity.</summary>
-    internal IViewCamera? ViewCamera => ActiveCamera3D as IViewCamera ?? EntityCamera;
+    /// <summary>What the 3D world is seen through: the camera of an entity (<see cref="Ecs.CameraView"/>). Of the root viewport and of an <see cref="OffscreenView"/>.</summary>
+    internal EntityCamera? ViewCamera { get; set; }
 
     /// <summary>The active 2D camera (used when there is no 3D camera).</summary>
     public Camera2D? ActiveCamera2D { get; private set; }
@@ -192,37 +182,6 @@ public class SceneViewport : Node
     public void SetInputAsHandled() => IsInputHandled = true;
 
     internal void BeginInput() => IsInputHandled = false;
-
-    internal void AddCamera(Camera3D camera)
-    {
-        _cameras3D.Add(camera);
-        if (camera.Current)
-            MakeCurrent(camera);
-        else
-            ActiveCamera3D ??= camera;
-    }
-
-    internal void RemoveCamera(Camera3D camera)
-    {
-        _cameras3D.Remove(camera);
-        if (ReferenceEquals(ActiveCamera3D, camera))
-            ActiveCamera3D = _cameras3D.Count > 0 ? FindCurrent(_cameras3D) : null;
-    }
-
-    /// <summary>Only one camera per viewport is current: the others lose the flag.</summary>
-    internal void MakeCurrent(Camera3D camera)
-    {
-        foreach (var other in _cameras3D)
-            if (!ReferenceEquals(other, camera))
-                other.ClearCurrentFlag();
-        ActiveCamera3D = camera;
-    }
-
-    internal void ClearCurrent(Camera3D camera)
-    {
-        if (ReferenceEquals(ActiveCamera3D, camera))
-            ActiveCamera3D = FindCurrent(_cameras3D, except: camera) ?? camera;
-    }
 
     // 2D cameras follow Godot: a camera is active only once made current (Camera2D makes itself current on entering a
     // viewport without one when Enabled); when the current one leaves, the next enabled camera takes over.
@@ -254,25 +213,4 @@ public class SceneViewport : Node
                 other.ClearCurrentFlag();
         ActiveCamera2D = camera;
     }
-
-    private static T? FindCurrent<T>(List<T> cameras, T? except = null) where T : Node, ICurrentCamera
-    {
-        T? fallback = null;
-        foreach (var camera in cameras)
-        {
-            if (ReferenceEquals(camera, except))
-                continue;
-            if (camera.Current)
-                return camera;
-            fallback ??= camera;
-        }
-
-        return fallback;
-    }
-}
-
-/// <summary>Cameras that can be made current in a viewport.</summary>
-internal interface ICurrentCamera
-{
-    bool Current { get; }
 }

@@ -71,7 +71,7 @@ internal sealed class OffscreenViews(SceneTree tree, World world)
             _studio = null;
             if (View is not { } view)
                 return;
-            (view.Viewport.CanvasEntities, view.Viewport.EntityCamera) = (null, null);
+            (view.Viewport.CanvasEntities, view.Viewport.ViewCamera) = (null, null);
             view.Viewport.DrawFor(null);
             view.Shown = default;
             View = null;
@@ -88,7 +88,7 @@ internal sealed class OffscreenViews(SceneTree tree, World world)
             {
                 if (_studio is null)
                 {
-                    (viewport.World3D, viewport.EntityCamera, viewport.HasNoCamera) = (new World3D(), null, false);
+                    (viewport.World3D, viewport.ViewCamera, viewport.HasNoCamera) = (new World3D(), null, false);
                     _studio = new Studio(tree.Servers, viewport, view.World);
                 }
 

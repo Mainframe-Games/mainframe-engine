@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -121,7 +122,7 @@ internal sealed class TreeBatch : IMultiMeshRange
     public bool IsDrawn(Vector3 camera, in Matrix4x4 model, in Aabb bounds)
     {
         if (Origins is not { } origins)
-            return GeometryInstance3D.IsInVisibilityRange(Vector3.Distance(camera, bounds.Center), Begin, End);
+            return VisibilityRange.Holds(Vector3.Distance(camera, bounds.Center), Begin, End);
         if (Begin >= float.MaxValue)
             return false;
         var near = Begin > 0f ? MathF.Max(Begin - _margin, 0f) : 0f;

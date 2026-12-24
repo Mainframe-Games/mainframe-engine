@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
@@ -22,7 +23,7 @@ public abstract class RenderCullingCases : IDisposable
     private readonly JobScheduler _jobs = new(0, "Culling test");
     private readonly RenderCulling _culling;
     private readonly List<Item> _items = [];
-    private readonly List<MeshInstance3D> _nodes = [];
+    private readonly List<Entity> _rows = [];
     private readonly Random _random = new(362);
     private readonly float _size;
     private readonly bool _areas;
@@ -45,9 +46,7 @@ public abstract class RenderCullingCases : IDisposable
             _culling.SetInfo(set, Info(set));
         for (var i = 0; i < Count; i++)
         {
-            var node = new MeshInstance3D();
-            _world.Add(node);
-            _nodes.Add(node);
+            _rows.Add(_world.Add(i, (uint)i + 1));
             _items.Add(null!);
             Place(i);
         }
@@ -56,25 +55,25 @@ public abstract class RenderCullingCases : IDisposable
             _world.MoveToAreas();
     }
 
-    // Puts a node somewhere with something to draw. With areas, half of the world has neither ranges nor nodes to ask, and in a part all
-    // have ranges: the chunks that can be skipped.
+    // Puts an instance somewhere with something to draw. With areas, half of the world has neither ranges nor what faces the camera, and in a
+    // part all have ranges: the chunks that can be skipped.
     private void Place(int index)
     {
         var random = _random;
-        var node = _nodes[index];
+        var row = _rows[index];
         var model = Matrix4x4.CreateTranslation((random.NextSingle() - 0.5f) * _size, random.NextSingle() * 5f, (random.NextSingle() - 0.5f) * _size);
-        var asks = !_areas || model.M41 > 0f && model.M43 > 0f;
+        var varied = !_areas || model.M41 > 0f && model.M43 > 0f;
         var allRanged = _areas && model.M41 > 0f && model.M43 < 0f;
         var bounds = new Aabb(-Vector3.One, Vector3.One).Transform(model);
         var flags = random.Next(10) switch
         {
             0 => RenderInstanceFlags.None,
-            1 when asks => RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame,
+            1 when varied => RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.FacesCamera,
             1 or 2 or 3 => RenderInstanceFlags.Visible | RenderInstanceFlags.Ready,
             _ => RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows,
         };
         var range = new RenderRange { LodBias = 1f, MaxScale = 1f, WholeEnd = float.PositiveInfinity };
-        if (asks && random.Next(4) == 0 || allRanged)
+        if (varied && random.Next(4) == 0 || allRanged)
         {
             flags |= RenderInstanceFlags.HasRange;
             range.End = 60f;
@@ -86,8 +85,9 @@ public abstract class RenderCullingCases : IDisposable
         }
 
         var set = random.Next(Sets);
-        _world.Write(node, model, bounds, range, 1, moves: false);
-        ref var instance = ref _world.Instance(node);
+        if (_world.Write(row, model, bounds, range, 1, moves: false))
+            _world.AddStrays([row]);
+        ref var instance = ref _world.Instance(row);
         instance.Set = set;
         instance.Flags = flags;
         instance.CasterLod = (ShadowCasterLod)random.Next(allRanged && model.M43 < -_size / 4f ? 2 : 3);
@@ -102,8 +102,8 @@ public abstract class RenderCullingCases : IDisposable
         for (var i = 0; i < 50; i++)
         {
             var index = _random.Next(_items.Count);
-            _world.Remove(_nodes[index]);
-            _nodes.RemoveAt(index);
+            _world.Remove(_rows[index]);
+            _rows.RemoveAt(index);
             _items.RemoveAt(index);
         }
 
@@ -134,6 +134,8 @@ public abstract class RenderCullingCases : IDisposable
 
     private static bool IsDrawn(Item item) => (item.Flags & RenderInstanceFlags.Ready) != 0;
 
+    private static bool Faces(Item item) => (item.Flags & RenderInstanceFlags.FacesCamera) != 0;
+
     private static bool InRange(Item item, Vector3 camera) => (item.Flags & RenderInstanceFlags.HasRange) == 0
         || Vector3.Distance(camera, item.Bounds.Center) < item.Range.End;
 
@@ -159,7 +161,7 @@ public abstract class RenderCullingCases : IDisposable
         var lens = Lens();
         for (var repeat = 0; repeat < 4; repeat++)
         {
-            var seen = _items.Where(i => IsDrawn(i) && !IsFading(i, lens.CameraPosition)).ToList();
+            var seen = _items.Where(i => IsDrawn(i) && !Faces(i) && !IsFading(i, lens.CameraPosition)).ToList();
             var inView = seen.Where(i => InRange(i, lens.CameraPosition) && lens.Frustum.Intersects(i.Bounds)).ToList();
             var placed = PlaceView(lens, out var batches);
 
@@ -172,7 +174,7 @@ public abstract class RenderCullingCases : IDisposable
 
             var rows = Enumerable.Range(0, _culling.SliceCount).SelectMany(s => _culling.OneByOne(s).ToArray()).ToList();
             Assert.Equal(inView.Count(i => i.Set == BlendedSet), rows.Count(r => r.ColourOnly));
-            Assert.Equal(_items.Count(i => (i.Flags & RenderInstanceFlags.PerFrame) != 0 || IsDrawn(i) && IsFading(i, lens.CameraPosition)), rows.Count(r => !r.ColourOnly));
+            Assert.Equal(_items.Count(i => Faces(i) || IsDrawn(i) && IsFading(i, lens.CameraPosition)), rows.Count(r => !r.ColourOnly));
 
             var casters = seen.Where(i => (i.Flags & RenderInstanceFlags.CastsShadows) != 0
                 && MeshRenderer.CasterPasses(i.CasterLod, InRange(i, lens.CameraPosition)) != 0).ToList();
@@ -199,7 +201,7 @@ public abstract class RenderCullingCases : IDisposable
             * Matrix4x4.CreateOrthographicOffCenter(-size, size, -size, size, 100f, -100f);
         var pass = new ShadowPass { Coarse = coarse, Frustum = new Frustum(projection), LightPosition = light, LightRange = range };
         var mask = coarse ? MeshRenderer.CoarsePasses : MeshRenderer.FinePasses;
-        var expected = _items.Where(i => IsDrawn(i) && (i.Flags & RenderInstanceFlags.CastsShadows) != 0 && !IsFading(i, lens.CameraPosition)
+        var expected = _items.Where(i => IsDrawn(i) && !Faces(i) && (i.Flags & RenderInstanceFlags.CastsShadows) != 0 && !IsFading(i, lens.CameraPosition)
                 && (MeshRenderer.CasterPasses(i.CasterLod, InRange(i, lens.CameraPosition)) & mask) != 0 && pass.Frustum.Intersects(i.Bounds)
                 && (range == 0f || MeshRenderer.SphereIntersects(i.Bounds, light, range)))
             .SelectMany(i => Expected(i, Info(i.Set).Casters, lens)).Order(StringComparer.Ordinal).ToList();

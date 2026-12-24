@@ -40,7 +40,7 @@ What the [GPU culls](gpu-scene.md#texture-streaming) makes its requests a few fr
 
 For each surface whose material is a `StandardMaterial3D`, and each of its albedo, normal, emission and ORM textures:
 
-- `d` = distance from the camera to the node's world AABB (a `MultiMeshInstance3D`'s whole bounds). With lookahead,
+- `d` = distance from the camera to the entity's world AABB (a multimesh's whole bounds). With lookahead,
   `d' = max(near, d − speed × 0.5 s)`. `speed` is the main camera's smoothed speed (`CameraSpeedTracker`, time constant
   0.2 s; a jump faster than 150 m/s is a cut and resets it). Sub-viewports look ahead by nothing.
 - `metresPerUv` = `sqrt(Σ triangle area / Σ UV0 area)` of the surface in model space (`TextureMipRequest.MetresPerUv`),

@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>The <see cref="CameraView"/> that a viewport is seen through, copied once a frame when transforms are final.</summary>
-internal sealed class EntityCamera : IViewCamera
+internal sealed class EntityCamera
 {
     private readonly Query _query;
     private PerspectiveCamera _camera = new(); // one for each entity: the renderer takes another one for a cut
@@ -18,9 +18,9 @@ internal sealed class EntityCamera : IViewCamera
 
     public SceneViewport Viewport { get; }
 
-    SceneViewport? IViewCamera.Viewport => Viewport;
-
     public Transform3D GlobalTransform { get; private set; } = Transform3D.Identity;
+
+    public Vector3 Eye => GlobalTransform.Origin;
 
     public float Fov => _camera.FieldOfView;
 
@@ -74,19 +74,31 @@ internal sealed class EntityCamera : IViewCamera
         _camera.Far = best.Far;
         Attributes = best.Attributes.Value;
         ShadowQualityLimit = best.ShadowQualityLimit < ShadowQuality.Low ? ShadowQuality.Low : best.ShadowQualityLimit;
-        Viewport.EntityCamera = this;
+        Viewport.ViewCamera = this;
     }
 
     public void Clear()
     {
         _entity = default;
         Attributes = null;
-        Viewport.EntityCamera = null;
+        Viewport.ViewCamera = null;
     }
 
+    /// <summary>The camera math at the global transform, for a view of <paramref name="aspectRatio"/>.</summary>
     public ICamera SyncRenderCamera(float aspectRatio)
     {
-        Camera3D.Place(_camera, GlobalTransform, aspectRatio);
+        CameraProjection.Place(_camera, GlobalTransform, aspectRatio);
         return _camera;
     }
+
+    /// <summary>The frustum in the viewport, without the TAA jitter.</summary>
+    public Frustum ViewFrustum()
+    {
+        var render = SyncRenderCamera(CameraProjection.AspectOf(Viewport.Size));
+        return new Frustum(render.ViewMatrix * render.ProjectionMatrix);
+    }
+
+    /// <summary>The ray through <paramref name="pixel"/> of the viewport (framebuffer pixels).</summary>
+    public (Vector3 Origin, Vector3 Direction) RayThrough(Vector2 pixel) =>
+        CameraProjection.ProjectRay(SyncRenderCamera(CameraProjection.AspectOf(Viewport.Size)), pixel, Viewport.Size);
 }

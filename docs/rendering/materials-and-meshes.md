@@ -3,15 +3,14 @@
 ## Purpose
 
 How geometry is described and drawn: `Mesh` resources (explicit `ArrayMesh`es and generated primitives),
-`StandardMaterial3D`, `Texture2D`, and the nodes that place them (`MeshInstance3D`, `Sprite3D`). The render
+`StandardMaterial3D`, `Texture2D`, and the components that place them (`MeshInstance`, `MultiMeshInstance`). The render
 server never draws these one by one. Every frame it culls them, sorts them, and draws each run of equal
 pipeline + material + mesh as **one instanced draw**. A shared, state-hashed pipeline cache means a thousand
 materials with the same fixed-function state cost one `VkPipeline`. The same machinery renders shadow casters,
 the object-ID picking pass and offscreen `SubViewport`s.
 
 Before M3, every `ShapeBase` (`Box3d`, `Quad`) built its own pipeline, descriptor pool and UBOs. It uploaded the
-1200-byte lights UBO per object and drew a flat colour. Those types are gone: old scenes load them as
-`MeshInstance3D`s (see [Compatibility](#compatibility)).
+1200-byte lights UBO per object and drew a flat colour. Those types are gone (see [Compatibility](#compatibility)).
 
 Decisions: [ADR 0013 Assimp for import](../../memory/decisions/0013-assimp-for-model-import.md),
 [0014 Blinn-Phong now, PBR later](../../memory/decisions/0014-blinn-phong-now-pbr-later.md),
@@ -42,8 +41,8 @@ Decisions: [ADR 0013 Assimp for import](../../memory/decisions/0013-assimp-for-m
 | `OrmPacker` | [OrmPacker.cs](../../MainframeEngine/Src/Rendering/Resources/OrmPacker.cs) | Separate occlusion/roughness/metallic maps → one linear ORM texture (ADR 0158) |
 | `Texture2DArray`, `Texture2DArrayGpu` (internal) | [Texture2DArray.cs](../../MainframeEngine/Src/Rendering/Resources/Texture2DArray.cs) | Layers of one size on a `2D_ARRAY` image (ADR 0151) |
 | `MultiMesh` | [MultiMesh.cs](../../MainframeEngine/Src/Rendering/Resources/MultiMesh.cs) | Many transforms of one mesh (ADR 0151) |
-| `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D` | [Scene/Nodes3D/GeometryInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/GeometryInstance3D.cs) | Nodes; `MaterialOverride`, `CastShadows`, `ObjectId`, `VisibilityRangeBegin/End` (+ margins, fade mode), `CustomAabb` |
-| `MultiMeshInstance3D`, `MultiMeshGpu` (internal) | [MultiMeshInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/MultiMeshInstance3D.cs), [MultiMeshGpu.cs](../../MainframeEngine/Src/Rendering/Meshes/MultiMeshGpu.cs) | Draws a `MultiMesh` from a persistent instance buffer |
+| `MeshInstance`, `MultiMeshInstance`, `VisibilityRange`, `FacesCamera` | [MeshComponents.cs](../../MainframeEngine/Src/Rendering/Meshes/MeshComponents.cs) | Components: what an entity shows, from where, and whether it faces the camera |
+| `MultiMeshGpu` (internal) | [MultiMeshGpu.cs](../../MainframeEngine/Src/Rendering/Meshes/MultiMeshGpu.cs) | Draws a `MultiMesh` from a persistent instance buffer |
 | `MeshVertex`, `MeshVertexExt`, `MeshInstanceData`, `VertexLayouts` | [Rendering/Meshes/MeshVertex.cs](../../MainframeEngine/Src/Rendering/Meshes/MeshVertex.cs) | 32-byte vertex; 20-byte second stream; 84-byte instance (G6.5's decal mask); vertex input layouts |
 | `Aabb`, `Frustum` | [Aabb.cs](../../MainframeEngine/Src/Rendering/Meshes/Aabb.cs) | Bounds, transformed bounds, frustum culling |
 | `PipelineKey`, `PipelineStateCache`, `ShaderSetId` | [PipelineStateCache.cs](../../MainframeEngine/Src/Rendering/Meshes/PipelineStateCache.cs) | State-hash cache of mesh pipelines |
@@ -391,50 +390,47 @@ layers (wave 2):
   the format); its layers cannot be read or replaced as RGBA8. The terrain packs these
   ([Texture compression → Terrain arrays](../assets/texture-compression.md#terrain-arrays)).
 
-## Nodes
+## Components
 
-| Node | Draws | Notes |
+| Component | Draws | Notes |
 |---|---|---|
-| `GeometryInstance3D` | — | Base: `MaterialOverride` (all surfaces), `MaterialOverlay` (drawn over every surface, with its next passes), batched by the server (never calls `Draw`), `ObjectId` = `NodeId` |
-| `MeshInstance3D` | `Mesh` | Primitives, imported models, procedural meshes |
-| `Sprite3D` | a `QuadMesh` sized `Texture` px × `PixelSize` | `Modulate`, `Shaded` (default unshaded), `DoubleSided` (default true), `AlphaCut` (`Disabled` = blend, `Discard` = cutout), `Offset`, `Billboard` (`Disabled`/`Enabled`/`FixedY`; see [Billboards](#billboards-adr-0199)), `FlipH`/`FlipV` (UV flips) |
-| `MultiMeshInstance3D` | every instance of its `Multimesh` | One render item; see [MultiMesh](#multimesh-adr-0151) |
+| `MeshInstance` | its `Mesh` | `Material` (all surfaces), `Overlay` (over every surface, with its next passes), `Visible`, `CastsShadows`, `ShadowCasterLod`, `LodBias`, `GIMode`; [render world](render-world.md#entities) |
+| `MultiMeshInstance` | every instance of its `MultiMesh` | One render item; see [MultiMesh](#multimesh-adr-0151) |
+| `FacesCamera` | the `MeshInstance` beside it, turned to the camera | See [Billboards](#billboards-adr-0199) |
+| `VisibilityRange` | either, only from some distances | below |
 
-Every `GeometryInstance3D` has Godot's **visibility range** (`VisibilityRangeBegin`, `VisibilityRangeEnd`, 0 =
-unbounded): the instance draws, in the main pass and the shadow passes, only while the distance from the view's
-camera to the centre of its world AABB is in [begin, end). `VisibilityRangeFadeMode.Self` with
-`VisibilityRangeBeginMargin`/`EndMargin` dithers the instance in and out over a band of ± the margin around each end
+With a **`VisibilityRange`** (`Begin`, `End`; 0 = unbounded) an entity is drawn, in the main pass and the shadow passes, only while the
+distance from the view's camera to the centre of its world AABB is in [begin, end). A `BeginMargin` or `EndMargin` dithers a mesh in and
+out over a band of ± the margin around that end
 ([Rendering features: visibility-range fade](rendering-features.md#visibility-range-fade-309)). The counter
 `MeshDrawStats.OutOfRange` counts the skipped instances.
 
-`GeometryInstance3D.CustomAabb` (Godot's `custom_aabb`, runtime only) replaces the node's local bounds — the mesh's, or a
-multimesh's over all its instances — for frustum culling, shadow-caster culling and the visibility range. Levels of
-detail of one object have different bounds, so their range distances would differ and, near a switch, two levels (or
+Levels of detail of one object have different bounds, so their range distances would differ and, near a switch, two levels (or
 none) would draw; trees and forests give every level the union of their bounds (ADR 0158).
 
 ### MultiMesh (ADR 0151)
 
-`MultiMesh` (a resource) holds one `Mesh` and many transforms; `MultiMeshInstance3D.Multimesh` draws it:
+`MultiMesh` (a resource) holds one `Mesh` and many transforms; the `Instances` of a `MultiMeshInstance` draw it:
 
 - `InstanceCount` (resizing resets every transform to identity), `VisibleInstanceCount` (-1 = all; draws the first
   n), `SetInstanceTransform`/`GetInstanceTransform`, the bulk `SetTransforms(ReadOnlySpan<Transform3D>, start)`, and
   `Transforms` (serialized). `GetAabb()` is the mesh's bounds under every drawn transform, cached per version, or
   `CustomAabb` when set.
-- A `MultiMeshInstance3D` is **one render item**: frustum-culled by the world AABB of all its instances, one draw
+- A `MultiMeshInstance` is **one render item**: frustum-culled by the world AABB of all its instances, one draw
   item per surface (never merged with other items), one instanced draw per surface with `instanceCount` = the drawn
-  instances, materials resolved as for `MeshInstance3D`.
+  instances, materials resolved as for `MeshInstance`.
 - Its instances live in a **persistent device-local buffer** (`MultiMeshGpu`) in the 84-byte `MeshInstanceData`
-  layout, in world space (instance transform × node transform) with the node's object id. It is rebuilt only when
-  the multimesh's version, the node's transform or the mesh's bounds change. With the same multimesh and instance
+  layout, in world space (instance transform × the entity's) with the entity's object id. It is rebuilt only when
+  the multimesh's version, the entity's transform or the mesh's bounds change. With the same multimesh and instance
   count the buffer is rewritten in place through the upload queue (0 B; the copy is recorded after earlier frames'
   reads); otherwise a new buffer replaces the old one, which the deletion queue frees after frames in flight. A static multimesh costs one comparison per frame. A
-  moving node re-uploads every frame it moves. The buffer belongs to the node: two nodes sharing a `MultiMesh` have
+  moving entity uploads it again every frame it moves. The buffer belongs to the entity: two that share a `MultiMesh` have
   one each.
-- Shadow casters draw the same buffer instanced (one run per surface per pass); the object-ID pass writes the node's
-  id for every instance, so picking selects the node.
+- Shadow casters draw the same buffer instanced (one run per surface per pass); the object-ID pass writes the entity's
+  id for every instance, so picking selects the entity.
 - **Motion vectors** (#300, Unreal's per-instance previous transforms): with `MultiMesh.KeepPreviousTransforms` (saved,
   off by default), a rebuild in the frame right after the last update writes the other buffer of a pair and binds last
-  frame's at binding 3, so instances moved every frame (crowds, traffic) and a moving node write their own motion and
+  frame's at binding 3, so instances moved every frame (crowds, traffic) and a moving entity write their own motion and
   stay sharp under TAA. A frame without a rebuild binds the instances again (zero velocity); a multimesh not updated
   in the frame before, or whose instance count changed, moves without a trail. Reusing an instance index for an
   unrelated object draws one frame of wrong motion. Off, instances are drawn as still. The pair costs a second buffer
@@ -446,24 +442,23 @@ none) would draw; trees and forests give every level the union of their bounds (
 - **GPU instances** (GPU-driven rendering phase 2): `MultiMesh.GpuInstances` (a `GpuInstanceSource`, runtime only)
   draws a list of `MeshInstanceData` and a count that a compute pass writes, with one indirect draw per surface in
   every pass, instead of the transforms; see [Compute → GPU instance sources](../shaders/compute.md#gpu-instance-sources).
-- Instances with a negative-determinant transform are not drawn mirrored (only the node's transform picks the
+- Instances with a negative-determinant transform are not drawn mirrored (only the entity's transform picks the
   winding). No per-instance colour yet.
 - **Custom data** (ADR 0205, Godot's `use_custom_data`): with `UseCustomData`, each instance has a `Vector4`
   (`SetInstanceCustomData`, `CustomData`, saved) that spatial shaders read as `INSTANCE_CUSTOM`. It travels in
   `MeshInstanceData`'s padding as four halves (offset 68), with the instance index (`INSTANCE_ID`, offset 76); plain
   instances carry zeros. The 80-byte layout is unchanged.
 
-A node's material for surface *i* is resolved in this order: `MaterialOverride`, then the mesh surface's material,
+The material for surface *i* is resolved in this order: the component's `Material`, then the mesh surface's material,
 then `StandardMaterial3D.Default`.
 
-GPU references are resolved when the node is first drawn, and again when the following change:
+Entities with the same mesh, material and overlay share an `EntityLook`, which holds the GPU references. They are resolved when it is
+first drawn, and again when the following change:
 
-- its mesh object, or the mesh's upload generation;
-- its override or overlay;
-- any material's next pass (`Material.ChainGeneration`);
-- a subclass stamp (Sprite3D).
+- the mesh's upload generation;
+- any material's next pass (`Material.ChainGeneration`).
 
-**Extra passes** (`GeometryInstance3D.GpuExtraPasses`) are resolved with the materials:
+**Extra passes** (`EntityLook.Extras`) are resolved with the materials:
 
 1. each surface material's next-pass chain;
 2. then the overlay and its chain, over every surface.
@@ -472,27 +467,26 @@ An extra pass becomes a draw item in the opaque or transparent list, chosen by i
 tests depth closer-or-equal (`DepthConvention.CloserOrEqual`, `GreaterOrEqual` under reversed depth, ADR 0288), so it lands exactly on the surface drawn before it. Extra passes cast no shadow, and the
 object-ID pass skips them.
 
-The references are released when the node is freed, or at server shutdown.
+The references are released when no entity has the look any more, or at server shutdown.
 
 ## Frame
 
 ```mermaid
 flowchart LR
-    P["RenderServer.PrepareFrame (before BeginFrame)<br/>sync node → MeshGpu/MaterialGpu (uploads join the frame)<br/>cull vs camera frustum · build keys · sort"] --> S["RenderShadows<br/>cull casters per pass · write their instances · one instanced draw per run per pass"]
+    P["RenderServer.PrepareFrame (before BeginFrame)<br/>sync looks → MeshGpu/MaterialGpu (uploads join the frame)<br/>cull vs camera frustum · build keys · sort"] --> S["RenderShadows<br/>cull casters per pass · write their instances · one instanced draw per run per pass"]
     S --> O["RenderOffscreen<br/>SubViewports (HDR pass → ID pass → tonemap)<br/>root object-ID pass when picks are pending"]
     O --> D["RenderPrepass (when a post effect needs it, ADR 0163)<br/>opaque/cutout runs → scene depth + velocity"]
-    D --> M["RenderMain (scene pass)<br/>sky · visuals with priority &lt; 0 · opaque/cutout runs · other visuals · transparent back to front"]
+    D --> M["RenderMain (scene pass)<br/>sky · opaque/cutout runs · Spine · transparent back to front"]
 ```
 
 ### Build (`MeshRenderer.Prepare`, once per view per frame)
 
-For every `GeometryInstance3D` in the world that is visible in the tree and has a mesh. Most are taken from the
-[render world](render-world.md), which reads only changed nodes and culls on all cores into batches of equal draws; the steps
-below are the same, but one draw item stands for the whole batch. Skinned meshes, sprites, multimeshes, blended materials and
-fading instances go through them one by one:
+For every visible mesh of an entity. Most are taken from the [render world](render-world.md), which reads only what changed and culls on
+all cores into batches of equal draws; the steps below are the same, but one draw item stands for the whole batch. Skinned meshes,
+billboards, multimeshes, blended materials and fading instances go through them one by one:
 
-1. **Sync**: compare against the node's resolved references. When they differ, acquire the new `MeshGpu` and
-   `MaterialGpu`s and release the old ones (reference-counted, shared across nodes). Each mesh and material is then
+1. **Sync**: compare against the look's resolved references. When they differ, acquire the new `MeshGpu` and
+   `MaterialGpu`s and release the old ones (reference-counted, shared across looks). Each mesh and material is then
    refreshed at most once per frame: re-upload on a version change, rewrite the material set if one of its textures
    was re-uploaded.
 2. **Shadow casters**, main view only (batched instances have none: each pass finds them in the render world): one entry per surface whose material casts shadows, with its world bounds, at the
@@ -627,10 +621,10 @@ allocator's pools are freeable and their live counts are exact.
 
 ## Picking (object IDs)
 
-`RenderServer.PickAsync(x, y)` returns a `Task<PickResult>` (`ObjectId`, `Node`, `Hit`) for a pixel of the main
+`RenderServer.PickAsync(x, y)` returns a `Task<PickResult>` (`ObjectId`, `Entity`, `Hit`) for a pixel of the main
 view: framebuffer pixels, origin top-left. `RequestPick` and `TryGetPickResult` are the polling form, and
 `SubViewport.PickAsync`/`RequestPick` pick within an offscreen view. `SubViewport.RequestPickRegion(x, y, w, h)` and
-`TryGetPickRegionResult(handle, nodes)` return the distinct nodes a rectangle shows (the editor's box selection): one
+`TryGetPickRegionResult(handle, entities)` return the distinct entities a rectangle shows (the editor's box selection): one
 region per frame slot is copied with one `vkCmdCopyImageToBuffer` into a transient readback `GpuBuffer` sized w × h ids,
 scanned and released (deletion queue) once the frame's fence has signalled.
 
@@ -641,7 +635,7 @@ scanned and released (deletion queue) once the frame's fence has signalled.
    colour-write → transfer-read barrier (`RenderTarget.End`; MoltenVK does not honour the pass's outgoing dependency
    between encoders). A `TRANSFER → HOST` barrier makes them visible to the CPU after the fence.
 3. `PrepareFrame` completes the requests once `DeletionQueue.CompletedFrame` passes that frame, about two frames
-   later. It resolves each id through `SceneTree.Find(NodeId)`.
+   later. An id is that of an entity (`PickResult.IdOf`); one that is gone by then is a miss.
 
 The frame never waits. Tasks complete on the render thread, at the start of `PrepareFrame`, after every result has
 been gathered: continuations run inline on the main thread and may pick again or change the tree. The root view
@@ -706,7 +700,7 @@ then gets the shadow maps for its own world and camera (the editor's view). Up t
 
 Measured on an Apple M5 with MoltenVK:
 
-- **10 000 `MeshInstance3D`s**, one mesh and one material, with a shadow-casting sun:
+- **10 000 meshes**, one mesh and one material, with a shadow-casting sun:
   - 2 colour draws (the boxes and the floor) and up to 2 shadow draws per cascade.
   - 8.3 ms per frame (≈120 fps, the display rate with VSync off) in both Debug and Release, with validation off.
   - **0 B** of managed allocation per frame (render test `TenThousandInstancesAllocateNothingPerFrame`).
@@ -747,7 +741,7 @@ Measured on an Apple M5 with MoltenVK:
     multimesh and a stream-less bark column at t = 1.5 s, a sun and a point light with swaying shadows; the still
     run must differ); allocation gates for 50 000 multimesh instances and the foliage scene; 50 000 instances cost
     the CPU no more than one (within 1 ms, Release).
-  - The pre-M3 `lit-shapes`, `multi-light` and `spine` goldens still match after the port to `MeshInstance3D`.
+  - The pre-M3 `lit-shapes`, `multi-light` and `spine` goldens still match.
   - ADR 0205 ([SpatialShaderTests.cs](../../Tests/MainframeEngine.RenderTests/SpatialShaderTests.cs)): `spatial-shaders` and
     `spatial-shaders-taa` (a procedural world-space ground, multimesh stalks swaying by `TIME` and `INSTANCE_CUSTOM` with
     swaying shadows, a dissolve cutout from a `.mfres` with cut shadows, a rim next pass and overlay; picks through a
@@ -760,7 +754,7 @@ Measured on an Apple M5 with MoltenVK:
 
 `MeshSurface.Lods` holds coarser levels (`MeshLod`: index-only or with their own geometry) appended after the surfaces in
 `MeshGpu`'s buffers; `MeshRenderer.Prepare` picks one per instance and view by projected error
-(`GeometryInstance3D.LodBias`, `rendering.meshLodThreshold`), shadows use the same level, and authored `<name>_LODn`
+(`MeshInstance.LodBias`, `rendering.meshLodThreshold`), shadows use the same level, and authored `<name>_LODn`
 nodes merge on import. [Decals](rendering-features.md#decals) project albedo, normal, ORM and emission onto opaque `StandardMaterial3D` and
 terrain surfaces before lighting: each view keeps the 32 nearest decals in a UBO and atlas at set 0 bindings 8 and 9, and
 every instance carries a mask of the decals its bounds touch. Both are documented in
@@ -768,24 +762,23 @@ every instance carries a mask of the decals its bounds touch. Both are documente
 
 ## Billboards (ADR 0199)
 
-`Sprite3D.Billboard` turns the sprite toward the camera: `Enabled` faces it fully, `FixedY` turns about world Y only and
-stays upright (Godot's `billboard` and `BILLBOARD_FIXED_Y`, with `billboard_keep_scale`). The node's position and the
+`FacesCamera` turns a mesh toward the camera ([how to use it](render-world.md#billboards)): `Enabled` faces it fully, `FixedY` turns about world Y only and
+stays upright (Godot's `billboard` and `BILLBOARD_FIXED_Y`, with `billboard_keep_scale`). The entity's position and the
 lengths of its basis (its scale) are kept, and its rotation is ignored.
 
-It is done on the CPU. `MeshRenderer.Prepare` replaces a billboarded node's model matrix with
+It is done on the CPU. `MeshRenderer.Prepare` replaces a billboard's model matrix with
 `Billboard.Face(model, mode, view)` for each view it prepares, before culling. The draw and caster items carry that
-matrix, and every instance writer uses it. So the colour pass, depth prepass, motion vectors (`MotionHistory` stores
-the billboarded matrix), object-ID picking and shadow casters see the same quad, with no shader or pipeline changes.
+matrix, and every instance writer uses it. So the colour pass, depth prepass, motion vectors, object-ID picking and shadow casters see the same quad, with no shader or pipeline changes.
 Shadows come from the casters of the view that collects them (the main view), so a billboard's shadow is the quad as
-the main camera sees it. This is Godot's behaviour (`MAIN_CAM_INV_VIEW_MATRIX`), and a lit sprite's normal faces the
-camera. `FixedY` looking straight down takes its facing from the camera's right vector. `FlipH`/`FlipV` set the
-private material's `UvScale`/`UvOffset`, so cutout shadows and picking flip too. Render test: `sprite-billboard`.
+the main camera sees it. This is Godot's behaviour (`MAIN_CAM_INV_VIEW_MATRIX`), and a lit quad's normal faces the
+camera. `FixedY` looking straight down takes its facing from the camera's right vector. To flip a picture, set the
+material's `UvScale`/`UvOffset`: cutout shadows and picking flip too. Render test: `sprite-billboard`.
 `SpineModel.Billboard` shares `Billboard.Face` (ADR 0204, [Spine → Billboards](../2d/spine.md#billboards)).
 
 ## Skinned meshes (ADR 0207)
 
-A surface with `Joints`/`Weights` drawn by a `MeshInstance3D` whose `Skeleton` resolves is pre-skinned on the GPU each
-frame: `MeshRenderer.Prepare` swaps the node's shared `MeshGpu` for a per-instance view whose vertices are that frame
+A surface with `Joints`/`Weights` drawn by a `MeshInstance` with a `Skinned` is pre-skinned on the GPU each
+frame: `MeshRenderer.Prepare` swaps the shared `MeshGpu` for a per-instance view whose vertices are that frame
 slot's output of `Skinning/Skin.vk.comp`, culls it with its posed bounds, and queues it for
 `RenderServer.SkinMeshes()` (after `BeginFrame`, before shadows). The lit, outline, object-ID, shadow and sub-viewport
 pipelines draw the view like any mesh; the prepass uses `MeshDepthSkinned` for the previous pose. Details:
@@ -800,17 +793,13 @@ pipelines draw the view like any mesh; the prepass uses `MeshDepthSkinned` for t
   No `MetallicSpecular`, per-channel texture selection or `AoLightAffect` yet (G6.1).
 - Decals reach only opaque `StandardMaterial3D` and terrain surfaces, not `MultiMesh` instances, foliage, water or spatial
   shaders; at most 32 per view.
-- Billboards are a node feature (`Sprite3D.Billboard`); `StandardMaterial3D` has no `BillboardMode` yet, so a `MeshInstance3D`
-  can't billboard (an entity's `MeshInstance` can, with a [`FacesCamera`](render-world.md#billboards)), and there is no `Particles` mode.
+- `StandardMaterial3D.BillboardMode` turns particles only; a mesh billboards with a [`FacesCamera`](render-world.md#billboards), and there is no `Particles` mode.
 - Only `StandardMaterial3D`, `OutlineMaterial3D`, `FoliageMaterial3D`, `WaterMaterial3D`, `TerrainSplatMaterial3D`, `TerrainMaterial3D` and spatial
   `ShaderMaterial`s are rendered. Spatial surface shaders have no `light()`, instance parameters or more than 4 textures yet (ADRs 0205, 0237).
 - Foliage wind does not bend normals, and the object-ID pass draws foliage unswayed.
 - The visibility-range fade covers single `StandardMaterial3D`/`OutlineMaterial3D` instances only; multimeshes, foliage,
-  terrain, water, impostors and spatial shaders switch at the outer edges of the bands, and margins do nothing with
-  `VisibilityRangeFadeMode.Disabled` (no hysteresis).
+  terrain, water, impostors and spatial shaders switch at the outer edges of the bands (no hysteresis).
 - Spine, the grid and the sky do not appear in the object-ID pass.
-- Each `Sprite3D` owns its quad mesh and material, so sprites are not batched together. To batch many, share a
-  `MeshInstance3D` with a `QuadMesh` and one material.
 - Entries upgraded from removed types (`Box3d`/`Quad`) skip `[SerializedMigration]`s of their replacement type.
 - Offscreen views have no shadows while the main world draws anything (one set of shadow maps; `SubViewport.Shadows`).
 - Mesh data in `.mfscene`/`.mfres` is JSON arrays (ADR 0011). Imported models are not re-serialized: scenes

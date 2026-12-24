@@ -63,7 +63,7 @@ public readonly struct ShadowPass
 
     /// <summary>
     /// A coarse pass (ADR 0167): one of the primary light's last <see cref="DirectionalLight.CoarseCascades"/> cascades, or
-    /// its far shadow. Instances whose <see cref="GeometryInstance3D.ShadowCasterLod"/> is <see cref="ShadowCasterLod.Fine"/>
+    /// its far shadow. Instances whose <see cref="Ecs.MeshInstance.ShadowCasterLod"/> is <see cref="ShadowCasterLod.Fine"/>
     /// skip it; <see cref="ShadowCasterLod.Coarse"/> ones cast only into such passes.
     /// </summary>
     public bool Coarse { get; init; }

@@ -145,7 +145,7 @@ internal sealed class LabelRun
     /// <returns>Whether the glyphs are new.</returns>
     public bool Update(string text, in LabelLayout layout)
     {
-        // The offset is +Y up like Sprite3D's.
+        // The offset is +Y up.
         if (!_block.Update(text, layout with { Offset = layout.Offset * new Vector2(1f, -1f) }))
             return false;
         _count = 0;

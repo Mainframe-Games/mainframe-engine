@@ -346,7 +346,7 @@ internal sealed class ShadowPlanner
         if (fresh == ShadowCaps.None)
             return;
         light.LoggedShadowCaps |= fresh;
-        Log.Warning($"The shadow quality (rendering.shadows, Camera3D.ShadowQualityLimit) caps a {light.GetType().Name}: {DescribeCaps(light, fresh)}");
+        Log.Warning($"The shadow quality (rendering.shadows, CameraView.ShadowQualityLimit) caps a {light.GetType().Name}: {DescribeCaps(light, fresh)}");
     }
 
     /// <summary>What <paramref name="caps"/> override on <paramref name="light"/>, for the log line.</summary>

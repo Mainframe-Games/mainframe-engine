@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
-/// <summary>#309: the dithered visibility-range fade (<see cref="VisibilityRangeFadeMode.Self"/>), its bands and keys (no GPU).</summary>
+/// <summary>#309: the dithered visibility-range fade (<see cref="VisibilityRange"/>), its bands and keys (no GPU).</summary>
 public sealed class VisibilityRangeFadeTests
 {
     // A unit box centred at the origin: the distance is the camera's distance to the origin.
@@ -18,7 +18,7 @@ public sealed class VisibilityRangeFadeTests
     [InlineData(105f, 1f, 0.75f)]
     [InlineData(110f, 1f, 1f)] // the far edge: gone
     public void TheEndFadesOverACentredBand(float distance, float fadeIn, float fadeOut) =>
-        Assert.Equal(new Vector2(fadeIn, fadeOut), GeometryInstance3D.VisibilityFade(distance, 0f, 100f, 0f, 10f));
+        Assert.Equal(new Vector2(fadeIn, fadeOut), VisibilityRange.Fade(distance, 0f, 100f, 0f, 10f));
 
     [Theory]
     [InlineData(5f, 0f)]
@@ -26,17 +26,17 @@ public sealed class VisibilityRangeFadeTests
     [InlineData(15f, 1f)]
     [InlineData(40f, 1f)]
     public void TheBeginFadesInOverACentredBand(float distance, float fadeIn) =>
-        Assert.Equal(new Vector2(fadeIn, 0f), GeometryInstance3D.VisibilityFade(distance, 10f, 0f, 5f, 0f));
+        Assert.Equal(new Vector2(fadeIn, 0f), VisibilityRange.Fade(distance, 10f, 0f, 5f, 0f));
 
     [Fact]
-    public void ANodeAndItsStandInKeepComplementaryPixels()
+    public void AnInstanceAndItsStandInKeepComplementaryPixels()
     {
         // The shell ends at 100 m and the stand-in begins there, both with a 10 m margin: at any distance in the band each
         // dither threshold belongs to exactly one of them, so nothing doubles up and nothing is missing.
         for (var distance = 88f; distance <= 112f; distance += 0.5f)
         {
-            var shell = GeometryInstance3D.VisibilityFade(distance, 0f, 100f, 0f, 10f);
-            var standIn = GeometryInstance3D.VisibilityFade(distance, 100f, 0f, 10f, 0f);
+            var shell = VisibilityRange.Fade(distance, 0f, 100f, 0f, 10f);
+            var standIn = VisibilityRange.Fade(distance, 100f, 0f, 10f, 0f);
             for (var t = 0.5f / 16f; t < 1f; t += 1f / 16f)
                 Assert.True(Keeps(shell, t) ^ Keeps(standIn, t), $"{distance} m, t {t}");
         }
@@ -78,7 +78,7 @@ public sealed class VisibilityRangeFadeTests
     private static bool Draws(in VisibilityRange range, float distance)
     {
         var row = range.ToRenderRange();
-        return GeometryInstance3D.IsInVisibilityRange(distance, row.Begin, row.End);
+        return VisibilityRange.Holds(distance, row.Begin, row.End);
     }
 
     [Fact]
