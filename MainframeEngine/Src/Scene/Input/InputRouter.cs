@@ -106,6 +106,12 @@ internal sealed class InputRouter : IDisposable
     // Every device event: recorded (--record-input) before the tree sees it, dropped while a replay drives the tree.
     private void Push(InputEvent inputEvent)
     {
+        if (_tree.Tool is { IsOpen: true } tool)
+        {
+            tool.HandleInput(inputEvent); // the game does not see it, so a recording has nothing to say of it
+            return;
+        }
+
         var input = _tree.Input;
         if (input.DevicesIgnored)
             return;
@@ -152,7 +158,7 @@ internal sealed class InputRouter : IDisposable
     private void OnMouseMove(IMouse mouse, Vector2 position)
     {
         // Captured but unfocused (InputState.AppliedMouseMode is Visible): a pointer moving over the window is not mouse look.
-        var suspended = _tree.Input.MouseMode == MouseMode.Captured && !_tree.Input.IsWindowFocused;
+        var suspended = (_tree.Input.MouseModeOverride ?? _tree.Input.MouseMode) == MouseMode.Captured && !_tree.Input.IsWindowFocused;
         _mouseMotion.Relative = _lastMousePosition is { } last && !suspended ? position - last : Vector2.Zero;
         _mouseMotion.Position = position;
         _lastMousePosition = position;

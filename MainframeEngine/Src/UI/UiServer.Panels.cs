@@ -195,7 +195,7 @@ public sealed partial class UiServer
     /// </summary>
     private bool UpdatePanelPointer(bool sendMoves)
     {
-        if (_panels.Count == 0)
+        if (_panels.Count == 0 || ToolLayer is not null)
             return false;
         if (_panelMouseButtons != 0 && _hoverPanel is { } captured)
             return MovePanelPointer(captured, sendMoves, bounded: false);

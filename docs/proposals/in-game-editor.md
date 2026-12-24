@@ -9,6 +9,15 @@ one per phase.
 [ECS migration](ecs-migration.md), [Remove ImGui](remove-imgui.md)
 (ADR 0115), [ADR 0317](../../memory/decisions/0317-in-game-editor.md).
 
+## Changes while building
+
+Built on the entities of 2.0, not on nodes ([ADR 0440](../../memory/decisions/0440-edit-mode-holds-the-game.md)). Where the text below differs, this goes:
+
+- What is there is described in [Edit mode](../tools/edit-mode.md). It is part of `MainframeEngine.DevTools`, not an assembly `MainframeEngine.InGameEditor`, and its document is embedded.
+- The game is held (`SceneTree.Hold`), not paused; the key is `Engine.EditModeKey`; the tests are `EditModeTests` and `EditModeRenderTests`.
+- There is no `IInspectorSource` and no source of nodes. The inspector (IE2) lists an entity's components, with what was planned for IE5.
+- Keys W, E and R are for flying only while the right mouse button is held, so they are free for the gizmos (IE3).
+
 ## Summary and recommendation
 
 Build a small editor into the engine package that a developer opens over a running game with one key: a free-fly scene
@@ -284,7 +293,7 @@ public abstract class InspectorField
 
 ## Task list
 
-- [ ] **IE1 (#411): shell.** `MainframeEngine.InGameEditor` project, packaging and Debug-only reference, `IEngineTool`
+- [x] **IE1 (#411): shell.** Project, packaging and Debug-only reference, `IEngineTool`
   seam, F9, pause/step/time scale, fly camera, click-select, selection box, hierarchy panel. Copy the old editor's
   RCSS base.
 - [ ] **IE2 (#412): inspector.** `IInspectorSource`, node source, the field templates (number scrub, vector, colour picker,
