@@ -145,6 +145,7 @@ public sealed partial class MultiplayerApi
                 foreach (var state in entity.States)
                     if (state.HasInterpolation)
                         state.ClearInterpolation();
+            _replication.ClearInterpolation();
         }
         else
         {
@@ -154,11 +155,12 @@ public sealed partial class MultiplayerApi
 
     private void ApplyInterpolation()
     {
-        if (!Interpolation || !_clockStarted || _interpolated.Count == 0)
+        if (!Interpolation || !_clockStarted)
             return;
 
         var renderTick = RenderTick;
         var maxExtrapolation = MaxExtrapolation * _serverTickRate;
+        _replication.Interpolate(renderTick, _lastUntruncatedTick, maxExtrapolation);
         foreach (var entity in _interpolated)
         {
             if (entity.Node is not { } node)
@@ -404,6 +406,22 @@ public sealed partial class MultiplayerApi
         node?.QueueFree();
     }
 
+    private void OnEntitySpawns(in MessageContext context, in EntitySpawnsMessage message)
+    {
+        if (context.Sender != _serverPeer)
+            return;
+        _lastServerMessage = _time;
+        _stats.Spawns += _replication.ReadSpawns(message.Reader!, context.Header.Tick);
+    }
+
+    private void OnEntityDespawns(in MessageContext context, in EntityDespawnsMessage message)
+    {
+        if (context.Sender != _serverPeer)
+            return;
+        _lastServerMessage = _time;
+        _replication.ReadDespawns(message.Reader!);
+    }
+
     private void OnAuthority(in MessageContext context, in AuthorityMessage message)
     {
         if (context.Sender != _serverPeer)
@@ -470,6 +488,9 @@ public sealed partial class MultiplayerApi
                     complete = false;
             }
         }
+
+        if ((flags & 2) != 0)
+            complete &= _replication.ReadSnapshot(reader, tick, _lastUntruncatedTick, applyDirectly: !Interpolation);
 
         // A snapshot cut by the server's byte budget does not prove that absent nodes were still.
         if (!truncated)

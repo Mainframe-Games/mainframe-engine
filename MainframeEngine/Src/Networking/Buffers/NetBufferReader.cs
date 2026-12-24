@@ -136,7 +136,15 @@ public sealed class NetBufferReader : IDisposable
     }
 
     /// <summary>Reads a 7-bit encoded unsigned integer written by <see cref="NetBufferWriter.WriteVarUInt32"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public uint ReadVarUInt32()
+    {
+        if (_position < _length && _buffer[_position] < 0x80)
+            return _buffer[_position++];
+        return ReadLongVarUInt32();
+    }
+
+    private uint ReadLongVarUInt32()
     {
         uint result = 0;
         for (var shift = 0; shift < 35; shift += 7)
@@ -153,7 +161,15 @@ public sealed class NetBufferReader : IDisposable
     }
 
     /// <summary>Reads a 7-bit encoded unsigned integer written by <see cref="NetBufferWriter.WriteVarUInt64"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ulong ReadVarUInt64()
+    {
+        if (_position < _length && _buffer[_position] < 0x80)
+            return _buffer[_position++];
+        return ReadLongVarUInt64();
+    }
+
+    private ulong ReadLongVarUInt64()
     {
         ulong result = 0;
         for (var shift = 0; shift < 70; shift += 7)
@@ -211,19 +227,21 @@ public sealed class NetBufferReader : IDisposable
 
     public Vector3 ReadVector3()
     {
-        var x = ReadSingle();
-        var y = ReadSingle();
-        var z = ReadSingle();
-        return new Vector3(x, y, z);
+        var span = Take(12);
+        return new Vector3(
+            BinaryPrimitives.ReadSingleLittleEndian(span),
+            BinaryPrimitives.ReadSingleLittleEndian(span[4..]),
+            BinaryPrimitives.ReadSingleLittleEndian(span[8..]));
     }
 
     public Quaternion ReadQuaternion()
     {
-        var x = ReadSingle();
-        var y = ReadSingle();
-        var z = ReadSingle();
-        var w = ReadSingle();
-        return new Quaternion(x, y, z, w);
+        var span = Take(16);
+        return new Quaternion(
+            BinaryPrimitives.ReadSingleLittleEndian(span),
+            BinaryPrimitives.ReadSingleLittleEndian(span[4..]),
+            BinaryPrimitives.ReadSingleLittleEndian(span[8..]),
+            BinaryPrimitives.ReadSingleLittleEndian(span[12..]));
     }
 
     /// <summary>Reads a value through its <see cref="INetworkTransferable.NetworkRead"/>. No allocation for structs.</summary>
