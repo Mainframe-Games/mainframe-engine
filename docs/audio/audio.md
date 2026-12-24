@@ -24,6 +24,7 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `AudioBusLayout`, `AudioBusInfo`, `AudioEffect` (+ `LowPass`, `HighPass`, `Reverb` (engine Freeverb), `Compressor`) | [Audio/AudioBusLayout.cs](../../MainframeEngine/Src/Audio/AudioBusLayout.cs) | `.mfres` resources |
 | `AudioStream`, `AudioLoadMode` | [Audio/AudioStream.cs](../../MainframeEngine/Src/Audio/AudioStream.cs) | the sound resource; `.mfmeta` import settings; `PitchRandomness` |
 | `AudioStreamGenerator`, `AudioStreamGeneratorPlayback` | [Audio/Synthesis/AudioStreamGenerator.cs](../../MainframeEngine/Src/Audio/Synthesis/AudioStreamGenerator.cs) | samples pushed while a stream plays |
+| `GranularSound`, `GranularParams` | [Audio/Synthesis/GranularSound.cs](../../MainframeEngine/Src/Audio/Synthesis/GranularSound.cs) | textures of grains, their parameters; [Granular sounds](granular.md) |
 | `WavWriter`, `WavSampleFormat` | [Audio/Decoding/WavWriter.cs](../../MainframeEngine/Src/Audio/Decoding/WavWriter.cs) | 16-bit PCM / 32-bit float WAV export |
 | `AudioPlayer`, `AudioPlayer2D`, `AudioPlayer3D`, `AudioListener3D` | [Audio/Nodes/](../../MainframeEngine/Src/Audio/Nodes/) | nodes |
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |
@@ -187,7 +188,7 @@ generated PCM (procedural audio, the QA melody, tests). `AudioImporter` makes so
 the file directly, as an imported asset (path + `aud_` UID) like a texture. Loading happens on first use or `Preload()`; a failure is
 logged once and the stream stays silent (`LoadError`). Subclasses inside the engine produce their source through
 the `private protected virtual CreateSource()` hook (the file branch is the base implementation) and drop it with
-`Invalidate()`; `AudioStreamGenerator` is the one generator.
+`Invalidate()`: `AudioStreamGenerator` and `GranularSound`.
 
 | Load mode | What happens | Used for |
 |---|---|---|
@@ -240,12 +241,14 @@ voices close their file two frames later (after the stop fade).
 
 ## Sounds and generators
 
-The engine ships no sound synthesis (ADR 0304, which removed the ZzFX port of ADR 0143): games bring recorded sounds —
+The engine has no oscillators for game sounds (ADR 0304, which removed the ZzFX port of ADR 0143): games bring recorded sounds —
 CC0 packs such as Kenney's, Freesound filtered to CC0, or the Sonniss GDC bundle in a game's own repo — and play them
 as `AudioStream`s. `PitchRandomness` on the stream keeps a sound played often from repeating. A scene or resource
 that still names the removed `ZzfxStream` loads: the resource table keeps it as a `MissingResource` with a warning, and
 the member that referenced it is left empty, so the player is silent until it points at a recording.
 
+- **`GranularSound : AudioStream`** — wind, fire and other textures, cut from recordings while they play and moved by the game's
+  parameters: [Granular sounds](granular.md).
 - **`AudioStreamGenerator : AudioStream`** (Godot's) — samples pushed while it plays (procedural audio, the editor's
   song engine). `BufferSeconds` (0.5) and `MixRate` (44 100 Hz) are exports; frames are interleaved stereo. Each play
   creates its own `AudioStreamGeneratorPlayback` ring (the `Play` path swaps the stream's template source for a per-play
