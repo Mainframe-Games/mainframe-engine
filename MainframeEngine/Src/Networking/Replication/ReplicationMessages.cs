@@ -18,6 +18,8 @@ internal static class ReplicationMessageIds
     public const ushort Ack = First + 5;
     public const ushort Rpc = First + 6;
     public const ushort Authority = First + 7;
+    public const ushort EntitySpawns = First + 8;
+    public const ushort EntityDespawns = First + 9;
 
     public static void Register(MessageRegistry registry)
     {
@@ -29,6 +31,8 @@ internal static class ReplicationMessageIds
         registry.Register<AckMessage>(Ack);
         registry.Register<RpcMessage>(Rpc);
         registry.Register<AuthorityMessage>(Authority);
+        registry.Register<EntitySpawnsMessage>(EntitySpawns);
+        registry.Register<EntityDespawnsMessage>(EntityDespawns);
     }
 }
 
@@ -155,4 +159,28 @@ internal struct AuthorityMessage : INetworkTransferable
         NetId = reader.ReadVarUInt32();
         Authority = reader.ReadUInt64();
     }
+}
+
+/// <summary>Server → client: new entities, as many as fit in about a packet.</summary>
+[StructLayout(LayoutKind.Auto)]
+internal struct EntitySpawnsMessage : INetworkTransferable
+{
+    public NetBufferWriter? Spawns;
+    public NetBufferReader? Reader;
+
+    public readonly void NetworkWrite(NetBufferWriter writer) => writer.Write(Spawns!.WrittenSpan);
+
+    public void NetworkRead(NetBufferReader reader) => Reader = reader;
+}
+
+/// <summary>Server → client: entities that are gone.</summary>
+[StructLayout(LayoutKind.Auto)]
+internal struct EntityDespawnsMessage : INetworkTransferable
+{
+    public EntityReplication? Entities;
+    public NetBufferReader? Reader;
+
+    public readonly void NetworkWrite(NetBufferWriter writer) => Entities!.WriteDespawns(writer);
+
+    public void NetworkRead(NetBufferReader reader) => Reader = reader;
 }

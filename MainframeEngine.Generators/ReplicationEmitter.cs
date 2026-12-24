@@ -292,14 +292,14 @@ internal static class ReplicationEmitter
             sb.AppendLine("}");
     }
 
-    private static string WriteStatement(NetValueModel value, string expression, string writer) => value.Kind switch
+    internal static string WriteStatement(NetValueModel value, string expression, string writer) => value.Kind switch
     {
         NetCodecKind.Enum => $"{Codec}.Write({writer}, ({value.UnderlyingType}){expression});",
         NetCodecKind.Transferable => $"{Codec}.WriteValue({writer}, in {expression});",
         _ => $"{Codec}.Write({writer}, {expression});",
     };
 
-    private static string ReadStatement(NetValueModel value, string variable, string reader) => value.Kind switch
+    internal static string ReadStatement(NetValueModel value, string variable, string reader) => value.Kind switch
     {
         NetCodecKind.Enum => $"{Codec}.Read({reader}, out {value.UnderlyingType} {variable}Raw); var {variable} = ({value.Type}){variable}Raw;",
         NetCodecKind.Transferable => $"{Codec}.ReadValue({reader}, out {value.Type} {variable});",

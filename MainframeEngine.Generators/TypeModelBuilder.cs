@@ -22,7 +22,7 @@ internal static class TypeModelBuilder
     internal const string SerializedVersionAttribute = "MainframeEngine.SerializedVersionAttribute";
     internal const string SerializedMigrationAttribute = "MainframeEngine.SerializedMigrationAttribute";
     private const string PropertyBagType = "MainframeEngine.Serialization.PropertyBag";
-    private const string ReplicatedAttribute = "MainframeEngine.ReplicatedAttribute";
+    internal const string ReplicatedAttribute = "MainframeEngine.ReplicatedAttribute";
     private const string RpcAttribute = "MainframeEngine.RpcAttribute";
     private const string AnimationMethodAttribute = "MainframeEngine.AnimationMethodAttribute";
     private const string TransferableInterface = "MainframeEngine.Networking.INetworkTransferable";
@@ -342,7 +342,7 @@ internal static class TypeModelBuilder
         return new SignalModel(evt.Name, delegateType.ToDisplayString(TypeFormat), new EquatableArray<string>(parameters), canForward);
     }
 
-    private static ReplicatedModel? BuildReplicated(ISymbol member, AttributeData attribute, List<DiagnosticInfo> diagnostics)
+    internal static ReplicatedModel? BuildReplicated(ISymbol member, AttributeData attribute, List<DiagnosticInfo> diagnostics)
     {
         var location = LocationInfo.From(member.Locations.FirstOrDefault());
         ITypeSymbol valueType;
@@ -554,7 +554,7 @@ internal static class TypeModelBuilder
         return null;
     }
 
-    private static bool IsInterpolatable(ITypeSymbol type) =>
+    internal static bool IsInterpolatable(ITypeSymbol type) =>
         type.SpecialType is SpecialType.System_Single or SpecialType.System_Double
         || InterpolatableTypes.Contains(type.OriginalDefinition.ToDisplayString());
 

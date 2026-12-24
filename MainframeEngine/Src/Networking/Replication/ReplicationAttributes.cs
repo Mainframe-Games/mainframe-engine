@@ -5,6 +5,8 @@ namespace MainframeEngine;
 /// it changes (delta snapshots at <see cref="Networking.MultiplayerApi.TickRate"/>), and clients apply it. The
 /// member must be readable and writable from the declaring assembly (public or internal).
 /// <c>MainframeEngine.Generators</c> emits typed change detection and serialization for it; no reflection runs.
+/// On a field of a component it does the same for the entities with a <see cref="Ecs.Networked"/>; on the component itself it stands for all of its public
+/// fields, and on a tag for whether an entity has it (docs/networking/replication-of-entities.md).
 /// </summary>
 /// <remarks>
 /// Supported types: <c>bool</c>, integer and floating-point primitives, <c>decimal</c>, <c>char</c>, <c>string</c>,
@@ -12,7 +14,7 @@ namespace MainframeEngine;
 /// <see cref="Transform2D"/>, <see cref="Networking.PeerId"/> and structs implementing both
 /// <see cref="Networking.INetworkTransferable"/> and <see cref="IEquatable{T}"/>. A type may declare at most 64.
 /// </remarks>
-[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, Inherited = true)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Struct, Inherited = true)]
 public sealed class ReplicatedAttribute : Attribute
 {
     /// <summary>

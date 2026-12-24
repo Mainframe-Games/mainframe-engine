@@ -15,55 +15,75 @@ public sealed class InterpolationBuffer<T>
     /// <summary>Samples kept (about one second at 30 Hz).</summary>
     public const int Capacity = 32;
 
-    private readonly uint[] _ticks = new uint[Capacity];
-    private readonly T[] _values = new T[Capacity];
-    private int _start;
-    private int _count;
+    private readonly InterpolationSample<T>[] _samples = new InterpolationSample<T>[Capacity];
+    private InterpolationRing _ring;
 
     /// <summary>Samples currently buffered.</summary>
-    public int Count => _count;
+    public int Count => _ring.Count;
 
     /// <summary>The newest sample's tick (0 when empty).</summary>
-    public uint NewestTick => _count == 0 ? 0 : TickAt(_count - 1);
+    public uint NewestTick => _ring.NewestTick<T>(_samples);
 
     public void Clear()
     {
-        _start = 0;
-        _count = 0;
-        Array.Clear(_values);
+        _ring = default;
+        Array.Clear(_samples);
     }
 
     /// <summary>Adds the value received for <paramref name="tick"/>; older or duplicate ticks are ignored.</summary>
     /// <param name="tick">Server tick of the snapshot.</param>
     /// <param name="value">The member's value at that tick.</param>
     /// <param name="previousTick">The previous snapshot applied by the client (the member was unchanged through it).</param>
-    public void Push(uint tick, T value, uint previousTick)
-    {
-        if (_count > 0)
-        {
-            var newest = TickAt(_count - 1);
-            if (tick <= newest)
-            {
-                if (tick == newest)
-                    _values[Index(_count - 1)] = value;
-                return;
-            }
-
-            if (newest < previousTick && previousTick < tick)
-                Add(previousTick, _values[Index(_count - 1)]);
-        }
-
-        Add(tick, value);
-    }
+    public void Push(uint tick, T value, uint previousTick) => _ring.Push(_samples, tick, in value, previousTick);
 
     /// <summary>
     /// The values to blend at <paramref name="time"/>: <c>Lerp(from, to, t)</c>. <paramref name="t"/> is in [0, 1]
     /// between samples and above 1 when extrapolating past the newest sample (at most
     /// <see cref="InterpolationTime.MaxExtrapolationTicks"/>). False when the buffer is empty.
     /// </summary>
-    public bool Sample(in InterpolationTime time, out T from, out T to, out float t)
+    public bool Sample(in InterpolationTime time, out T from, out T to, out float t) => _ring.Sample(_samples, in time, out from, out to, out t);
+}
+
+/// <summary>A received value.</summary>
+internal struct InterpolationSample<T>
+{
+    public uint Tick;
+    public T Value;
+}
+
+/// <summary>Which of a span of samples are in use: a ring, oldest first. <see cref="InterpolationBuffer{T}"/> has an array of its own for it, networked entities share theirs.</summary>
+internal struct InterpolationRing
+{
+    private int _start;
+
+    public int Count { get; private set; }
+
+    public readonly uint NewestTick<T>(ReadOnlySpan<InterpolationSample<T>> samples) => Count == 0 ? 0 : samples[Index(samples.Length, Count - 1)].Tick;
+
+    /// <inheritdoc cref="InterpolationBuffer{T}.Push"/>
+    public void Push<T>(Span<InterpolationSample<T>> samples, uint tick, in T value, uint previousTick)
     {
-        if (_count == 0)
+        if (Count > 0)
+        {
+            ref var newest = ref samples[Index(samples.Length, Count - 1)];
+            if (tick <= newest.Tick)
+            {
+                if (tick == newest.Tick)
+                    newest.Value = value;
+                return;
+            }
+
+            if (newest.Tick < previousTick && previousTick < tick)
+                Add(samples, previousTick, in newest.Value);
+        }
+
+        Add(samples, tick, in value);
+    }
+
+    /// <inheritdoc cref="InterpolationBuffer{T}.Sample"/>
+    public readonly bool Sample<T>(ReadOnlySpan<InterpolationSample<T>> samples, in InterpolationTime time, out T from, out T to, out float t)
+    {
+        if (Count == 0)
         {
             from = default!;
             to = default!;
@@ -72,69 +92,74 @@ public sealed class InterpolationBuffer<T>
         }
 
         var render = time.RenderTick;
-        var last = _count - 1;
-        var newestTick = TickAt(last);
-
-        if (render >= newestTick)
+        var last = Count - 1;
+        ref readonly var newest = ref samples[Index(samples.Length, last)];
+        if (render >= newest.Tick)
         {
             // Past the newest sample. If a later snapshot was applied without this member, it is known to be still:
             // hold. Otherwise the data is late: keep moving along the last velocity, briefly.
-            if (_count < 2 || time.LatestTick > newestTick)
+            if (Count < 2 || time.LatestTick > newest.Tick)
             {
-                from = to = _values[Index(last)];
+                from = to = newest.Value;
                 t = 0;
                 return true;
             }
 
-            var previousTick = TickAt(last - 1);
-            var span = (double)(newestTick - previousTick);
-            var ahead = Math.Min(render - newestTick, Math.Max(0, time.MaxExtrapolationTicks));
-            from = _values[Index(last - 1)];
-            to = _values[Index(last)];
+            ref readonly var previous = ref samples[Index(samples.Length, last - 1)];
+            var span = (double)(newest.Tick - previous.Tick);
+            var ahead = Math.Min(render - newest.Tick, Math.Max(0, time.MaxExtrapolationTicks));
+            from = previous.Value;
+            to = newest.Value;
             t = (float)(1 + ahead / span);
-            return true;
-        }
-
-        if (render <= TickAt(0))
-        {
-            from = to = _values[Index(0)];
-            t = 0;
             return true;
         }
 
         // Newest first: the render tick is usually within the last couple of samples.
         for (var i = last - 1; i >= 0; i--)
         {
-            var a = TickAt(i);
-            if (a > render)
+            ref readonly var a = ref samples[Index(samples.Length, i)];
+            if (a.Tick > render)
                 continue;
-            var b = TickAt(i + 1);
-            from = _values[Index(i)];
-            to = _values[Index(i + 1)];
-            t = (float)((render - a) / (b - a));
+            ref readonly var b = ref samples[Index(samples.Length, i + 1)];
+            from = a.Value;
+            to = b.Value;
+            t = (float)((render - a.Tick) / (b.Tick - a.Tick));
             return true;
         }
 
-        from = to = _values[Index(0)];
+        from = to = samples[Index(samples.Length, 0)].Value; // before the oldest
         t = 0;
         return true;
     }
 
-    private void Add(uint tick, T value)
+    /// <summary>Changes the values of the samples before <paramref name="tick"/>.</summary>
+    public readonly void Change<T, TState>(Span<InterpolationSample<T>> samples, uint tick, TState state, Func<T, TState, T> change)
     {
-        if (_count == Capacity)
+        for (var i = 0; i < Count; i++)
         {
-            _start = (_start + 1) % Capacity;
-            _count--;
+            ref var sample = ref samples[Index(samples.Length, i)];
+            if (sample.Tick >= tick)
+                return;
+            sample.Value = change(sample.Value, state);
         }
-
-        var index = Index(_count);
-        _ticks[index] = tick;
-        _values[index] = value;
-        _count++;
     }
 
-    private int Index(int i) => (_start + i) % Capacity;
+    private void Add<T>(Span<InterpolationSample<T>> samples, uint tick, in T value)
+    {
+        if (Count == samples.Length)
+        {
+            _start = Index(samples.Length, 1);
+            Count--;
+        }
 
-    private uint TickAt(int i) => _ticks[Index(i)];
+        ref var sample = ref samples[Index(samples.Length, Count)];
+        (sample.Tick, sample.Value) = (tick, value);
+        Count++;
+    }
+
+    private readonly int Index(int capacity, int i)
+    {
+        var index = _start + i;
+        return index < capacity ? index : index - capacity;
+    }
 }

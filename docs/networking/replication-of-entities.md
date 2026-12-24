@@ -1,0 +1,113 @@
+# Replication of entities
+
+## Purpose
+
+What a server's systems do to its entities, on every client: they appear, move, change and go. An entity with a `Networked` is replicated by the [`MultiplayerApi`](networking.md#replication) of the scene tree,
+beside its networked nodes and in the same snapshots. ([ADR 0393](../../memory/decisions/0393-entities-are-replicated-by-change-ticks.md))
+
+```csharp
+[Component, Replicated]                                      // all of its public fields
+public struct Health { public int Points = 100; public Health() { } }
+
+public struct Aim
+{
+    [Replicated(Interpolate = true)] public float Pitch;     // only these fields
+    [Replicated] public Weapon Weapon;
+    public float Recoil;                                     // each peer's own
+}
+
+[Replicated] public struct Stunned : ITag;                   // whether an entity has it
+
+// Both ends, before starting: the scenes that are spawned, in the same order.
+api.RegisterScene(tank);                                     // an EntityScene; its root has a Networked
+api.RegisterScene(shell);
+
+// Server: spawn them like anything else.
+commands.Spawn(tank.Prefab, place);
+api.Spawn(tank, place, authority: peer);                     // the same at once, for a player who joined
+
+[System]                                                     // server: change them like anything else
+private static void Burn(ref Health health, in Burning burning) => health.Points -= burning.Damage;
+```
+
+There is nothing to call for a change, and nothing to send. `Networked.Transform` (on by default) adds the entity's `LocalTransform` or `LocalTransform2D`, blended; `WorldCell` comes along with it. `MultiplayerApi` is a resource of the world
+(`Res<MultiplayerApi>`), so that systems can ask `IsServer`.
+
+## What a client has
+
+| On the server | On the clients |
+|---|---|
+| A copy of a registered scene, spawned in any way | A copy of the same scene. Entities below the root that have a `Networked` of their own are kept up to date too; the others are what the scene says |
+| An entity of the level (`SceneTree.ChangeScene`) | The entity of the same place in the same file, once the client has loaded that level: before the server's news or after it |
+| An entity of no scene | A new entity with its replicated components, nothing else |
+| `Parent` on a new root: a networked entity, or one of the level | The same. A `Parent` that changes later is **not** followed |
+| A replicated component or tag added or removed | The same |
+| Despawned, or its `Networked` removed | Despawned, with what hangs on it |
+| A client joins late | It gets all of it, as it is then |
+
+Fields that are not replicated keep the scene's values, and what a client's systems write to replicated ones stays until the server's next change of that field. So let systems that decide things run on the server only:
+
+```csharp
+[System]
+private static void Decay(Res<MultiplayerApi> net, ref Health health)
+{
+    if (net.Value.IsServer) …
+}
+```
+
+Offline, `IsServer` is true, and the same game runs by itself.
+
+- **Which entity:** `Networked.Id` is the same number on all peers; `api.FindEntity(id)` finds it. It is 0 until the first net tick after the spawn. An id is used again only after 255 others in its place.
+- **Whose:** `Networked.Authority` is the peer it belongs to. Set it on the server; it follows. When that client leaves, its entities are despawned, or are the server's again (`DespawnOwnedOnDisconnect = false`). Entities of the level always stay.
+- **Events on a client:** `NetworkSpawned(entity)` when something is there with its values, and `NetworkDespawned(id)` when it has gone.
+
+## Which fields
+
+Fields and properties of the types that [nodes can replicate](networking.md#declaring-networked-nodes), but for strings and other references: a component has none. At most 64 to a component. `Interpolate` blends floats, vectors and quaternions, 0.1 s behind,
+as for nodes; the others are set as they arrive. The generator (`ReplicatedComponentGenerator`) writes an `IReplicationCodec<T>` for each component and reports what it cannot send (MFG007, MFG009).
+
+An `Entity` field cannot be replicated yet: its handle means nothing to another peer. Send the `Networked.Id` of what it points to.
+
+## How it works
+
+```mermaid
+flowchart LR
+    S["Systems write columns"] --> C
+    C["Capture, each net tick<br/>skips chunks that nothing wrote to,<br/>compares fields in the others"] --> T["Per slot: values, and the tick<br/>of each field's last change"]
+    T --> W["For each client: what is newer<br/>than it has acknowledged"]
+    W --> R["Client: values by slot"] --> E["Entities at once,<br/>or blended every frame"]
+```
+
+- **Slots.** Every networked entity has a slot, a small number that the server gives and all peers use. It indexes flat arrays, on both ends; nothing is looked up by a key. With an 8-bit generation it is the entity's `Id`.
+- **Change ticks.** A column that nobody took as `ref` since the last net tick costs one comparison per chunk ([change ticks](../engine/ecs.md#change-ticks)). In the others, each field is compared with the last captured value,
+  so a system that writes what was there already sends nothing. Structure (spawns, despawns, removed components) is looked at only when `World.StructureVersion` has moved.
+- **Spawns** go out on the reliable channel in messages of about a kilobyte, parents first, with all values.
+- **Snapshots** are those of [nodes](networking.md#delta-snapshots), with the entities after them (flag bit 1): `slot (varint) · generation (byte) · length (varint) · per component: index (varint), mask (varint), changed fields`, and a slot of 0 at the end.
+  A mask of 0 says that the component is gone. What a client acknowledged is kept per entity, so that loss and reordering are harmless. With a `MaxSnapshotBytes`, nodes get at most half of it while there are entities, and the next snapshot goes on where the last had to stop.
+- **Blending.** A client keeps the last 16 values of each blended component, and works only on those that are still on their way; what stands still is not written, so nothing downstream takes it for changed. Angles of `LocalTransform2D` take the short way round,
+  and values from before a change of `WorldCell` are counted from the new cell.
+- **Agreement.** The replication fingerprint covers the registered scenes, and the names and fields of all replicated components. Peers that differ are refused with `ProtocolMismatch`.
+
+## Performance
+
+0 bytes in steady state. `EntityReplicationBenchmarks`, with a transform and one more component changed on every entity; the goal of [the migration](../proposals/ecs-migration.md) is that an entity among 10,000 costs no more than a node did among 1,000.
+
+| 0 B each (a cloud machine, x64) | 1,000 nodes | 10,000 entities |
+|---|---|---|
+| `CaptureChanges` (the server finds what changed) | 16 µs | 171 µs |
+| `EncodeSnapshot` (one client's snapshot) | 18 µs | 254 µs |
+| `DecodeSnapshot` (a client reads and applies it) | 28 µs | 376 µs |
+
+Entities that do not change cost next to nothing: 10,000 are 0.2 µs to capture and under 2 µs for each client.
+
+## Known issues / limits
+
+- **No RPCs for entities.** Input and commands go as [game messages](networking.md#usage) on `MultiplayerApi.Bus`, with the `Networked.Id` of what they are about.
+- **Everything goes to everyone.** Interest by world cell is a later step ([scaling](../proposals/engine-scaling.md)).
+- **An entity that leaves its parent, or gets another, does so on the server only.**
+- **A part of a scene is replicated only in a new copy of it**: a `Networked` that is added below a root later is an entity of its own, without the scene's other components on the clients.
+- **At most 16.7 million** networked entities at a time.
+
+## Related docs
+
+[Networking](networking.md) · [ECS](../engine/ecs.md) · [Scenes of entities](../assets/entity-scenes.md)

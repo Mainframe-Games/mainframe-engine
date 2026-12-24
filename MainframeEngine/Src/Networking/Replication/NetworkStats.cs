@@ -43,6 +43,9 @@ public record struct NetworkStats
 
     /// <summary>Networked nodes currently registered (roots and networked descendants).</summary>
     public int NetworkedNodes { get; set; }
+
+    /// <summary>Entities with a <see cref="Ecs.Networked"/> that clients have.</summary>
+    public int NetworkedEntities { get; set; }
 }
 
 /// <summary>Per-client view of a server (see <see cref="MultiplayerApi.GetPeerStats"/>).</summary>

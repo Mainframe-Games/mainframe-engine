@@ -93,7 +93,8 @@ peer does, so server-stepped game logic runs in single-player and tool scenes (A
 `MultiplayerApi` replicates one `SceneTree`. The server is authoritative for all replicated state; per-node
 **authority** (`Node.NetworkAuthority`) only decides which client may call that node's `Authority` RPCs (e.g. its
 player's input). See [ADR 0040](../../memory/decisions/0040-replication-source-generated-delta-snapshots.md) and
-[ADR 0041](../../memory/decisions/0041-server-authoritative-per-node-authority.md).
+[ADR 0041](../../memory/decisions/0041-server-authoritative-per-node-authority.md). Entities are replicated by the same API and in the same
+snapshots: [Replication of entities](replication-of-entities.md).
 
 ### Declaring networked nodes
 
@@ -220,7 +221,7 @@ sequenceDiagram
     S->>C: Despawn{id} (reliable)
 ```
 
-- A snapshot is `flags (byte; bit 0: truncated)`, then entries `netId (varint) · length (varint) · per state: change
+- A snapshot is `flags (byte; bit 0: truncated, bit 1: [entities](replication-of-entities.md) follow)`, then entries `netId (varint) · length (varint) · per state: change
   mask (varint) + changed values`, ending with id 0. The server keeps, **per client and per node**, the newest
   acknowledged tick of a snapshot that carried the node, and remembers which nodes each of the last 64 snapshots
   carried; an acknowledgement advances exactly those nodes. Because a node's entry carries *everything changed since
@@ -344,7 +345,7 @@ var connect = NetworkAddress.FormatList(NetworkAddress.Steam(Steam.SteamId), Net
 
 `MultiplayerApi.Stats` (`NetworkStats`): bytes sent/received, bytes per second over the last second, snapshots
 (sent or applied), discarded snapshots, last snapshot size, spawns, despawns, RPCs sent/received/rejected/failed, networked
-nodes. `GetPeerStats(peer)` (server): ready, acknowledged tick, bytes and snapshots sent to that client, last snapshot
+nodes and entities. `GetPeerStats(peer)` (server): ready, acknowledged tick, bytes and snapshots sent to that client, last snapshot
 size, smoothed round-trip time. 
 
 ## Wire format
@@ -359,7 +360,7 @@ Every packet is one message: a header followed by the payload.
 | payload | bytes | the message's `NetworkWrite` |
 
 All values are little-endian. The multiplayer layer registers its own messages at the top 16 ids
-(`MessageRegistry.MaxMessages - 16` = 4080 and up: hello, welcome, spawn, despawn, snapshot, ack, RPC, authority), so
+(`MessageRegistry.MaxMessages - 16` = 4080 and up: hello, welcome, spawn, despawn, snapshot, ack, RPC, authority, spawns and despawns of entities), so
 game messages registered in order (0, 1, 2…) never collide with them.
 
 | Type | Encoding |
@@ -481,7 +482,7 @@ ENet natives are our own builds, not the package's. See [Native libraries](../ex
 - **Snapshot size.** Without a budget a snapshot with every one of 1000 boxes changing is ~32 KB, fragmented
   (unreliably) by ENet; losing a fragment loses the snapshot (later ones carry the changes again). Set
   `MaxSnapshotBytes` to spread such bursts. No quantization or compression yet.
-- **Not replicated:** reparenting or renaming a networked node after its spawn, nodes added to a spawned scene at
+- **Not replicated** (of nodes)**:** reparenting or renaming a networked node after its spawn, nodes added to a spawned scene at
   runtime (spawn them with `Spawn(scene, parent)` instead), and anything that is not a `[Replicated]` member.
 - **Listen server.** The server is a normal peer that renders its own tree; there is no local client on the host
   (the host's nodes are the authoritative ones).
@@ -500,5 +501,5 @@ ENet natives are our own builds, not the package's. See [Native libraries](../ex
 
 ## Related docs
 
-[Native libraries](../export/natives.md) · [Steamworks](steamworks.md) · [Scene graph & nodes](../engine/scene-graph-and-nodes.md) ·
+[Replication of entities](replication-of-entities.md) · [Native libraries](../export/natives.md) · [Steamworks](steamworks.md) · [Scene graph & nodes](../engine/scene-graph-and-nodes.md) ·
 [Scene serialization](../assets/scene-serialization.md) · [Demo](../tools/demo.md) · [Testing](../tools/testing.md)

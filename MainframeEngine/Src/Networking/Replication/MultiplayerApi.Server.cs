@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Networking;
 
@@ -312,6 +313,8 @@ public sealed partial class MultiplayerApi
             _tick += steps;
             _bus!.Tick = _tick;
             CaptureAllAt(_tick);
+            _replication.Capture(_tick);
+            SendEntityChanges();
             ticked = true;
         }
 
@@ -331,6 +334,45 @@ public sealed partial class MultiplayerApi
                 state.Capture(node, tick);
         }
     }
+
+    // What was despawned, then what was spawned, since the last tick. Every client gets the same bytes.
+    private void SendEntityChanges()
+    {
+        if (_readyPeers.Count == 0)
+            return;
+        if (_replication.Gone.Length > 0)
+        {
+            var message = new EntityDespawnsMessage { Entities = _replication };
+            SendReliableToReady(in message);
+        }
+
+        for (var next = _replication.NewRoots.Length > 0 ? 0 : -1; next >= 0;)
+        {
+            _spawnWriter.Reset();
+            next = _replication.WriteSpawns(_spawnWriter, all: false, next);
+            var message = new EntitySpawnsMessage { Spawns = _spawnWriter };
+            SendReliableToReady(in message);
+        }
+    }
+
+    /// <summary>Server: spawns a copy of a registered scene, which every client gets too. A system can as well spawn the scene's <see cref="EntityScene.Prefab"/>.</summary>
+    /// <param name="scene">A scene registered with <see cref="RegisterScene(EntityScene, string)"/>.</param>
+    /// <param name="place">Where its root goes.</param>
+    /// <param name="authority">The peer it belongs to: the server (default) or a connected client.</param>
+    /// <returns>Its root.</returns>
+    public Entity Spawn(EntityScene scene, in LocalTransform place, PeerId authority = default)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ThrowIfDisposed();
+        if (Mode != MultiplayerMode.Server)
+            throw new InvalidOperationException("Only a running server can spawn networked scenes.");
+        ValidateAuthority(authority);
+        var root = _tree.World.Spawn(scene.Prefab, place);
+        _tree.World.Get<Networked>(root).Authority = authority;
+        return root;
+    }
+
+    internal EntityReplication Replication => _replication;
 
     /// <summary>The server-side state of a client (tests, benchmarks).</summary>
     internal PeerState? PeerStateFor(PeerId peer) => _peersById.GetValueOrDefault(peer);
@@ -426,7 +468,7 @@ public sealed partial class MultiplayerApi
         }
     }
 
-    // Snapshot: flags (bit 0: truncated by MaxSnapshotBytes), then entries — netId (varint), byte length (varint), per
+    // Snapshot: flags (bit 0: truncated by MaxSnapshotBytes, bit 1: entities follow the nodes), then entries — netId (varint), byte length (varint), per
     // state: change mask (varint) + changed values — ending with id 0. Each node sends what changed after *that node's*
     // last acknowledged tick for this client; the ticks a snapshot covered are recorded so the acknowledgement advances
     // exactly the nodes it carried. Entries are skippable (a client may not know an id yet).
@@ -436,6 +478,9 @@ public sealed partial class MultiplayerApi
         writer.Write((byte)0);
         var included = peer.BeginSnapshot(_tick);
         var budget = MaxSnapshotBytes;
+        var total = budget;
+        if (_replication.Count > 0)
+            budget /= 2; // neither nodes nor entities may keep the others waiting
         var count = _entityList.Count;
         var start = count == 0 ? 0 : peer.SnapshotCursor % count;
         var truncated = false;
@@ -484,10 +529,10 @@ public sealed partial class MultiplayerApi
         }
 
         writer.WriteVarUInt32(0);
-        if (truncated)
-            writer.PatchByte(flagsAt, 1);
-        else
+        if (!truncated)
             peer.SnapshotCursor = 0;
+        truncated |= _replication.WriteSnapshot(writer, peer.Entities, _tick, total, mustWrite: included.Count == 0, out var hasEntities);
+        writer.PatchByte(flagsAt, (byte)((truncated ? 1 : 0) | (hasEntities ? 2 : 0)));
     }
 
     private static int VarIntSize(uint value) => value < 1u << 7 ? 1 : value < 1u << 14 ? 2 : value < 1u << 21 ? 3 : value < 1u << 28 ? 4 : 5;
@@ -593,7 +638,7 @@ public sealed partial class MultiplayerApi
 
     private void OnServerPeerConnected(PeerId peer)
     {
-        var state = new PeerState(peer, _time, _slotCapacity);
+        var state = new PeerState(peer, _time, _slotCapacity) { Entities = _replication.AddPeer() };
         _peers.Add(state);
         _peersById[peer] = state;
     }
@@ -603,6 +648,7 @@ public sealed partial class MultiplayerApi
         if (!_peersById.Remove(peer, out var state))
             return;
         _peers.Remove(state);
+        _replication.RemovePeer(state.Entities);
         _readyPeers.Remove(peer);
         if (!state.Ready)
             return;
@@ -620,6 +666,7 @@ public sealed partial class MultiplayerApi
                 SetAuthority(entity, ServerPeerId);
         }
 
+        _replication.PeerLeft(peer, DespawnOwnedOnDisconnect);
         PeerLeft?.Invoke(peer, reason);
     }
 
@@ -644,6 +691,7 @@ public sealed partial class MultiplayerApi
         foreach (var entity in _entityList)
             if (entity.Slot >= 0)
                 peer.EntityAcks[entity.Slot] = _tick;
+        Array.Fill(peer.Entities.Ticks, _tick);
         _readyPeers.Add(peer.Id);
         _bus!.Tick = _tick;
         var welcome = new WelcomeMessage { PeerId = peer.Id, TickRate = (ushort)TickRate, Tick = _tick };
@@ -656,6 +704,15 @@ public sealed partial class MultiplayerApi
             if (!entity.IsRoot || !entity.SpawnSent)
                 continue;
             var message = new SpawnMessage { Entity = entity };
+            if (!SendReliable(peer.Id, in message))
+                return;
+        }
+
+        for (var next = _replication.Count > 0 ? 0 : -1; next >= 0;)
+        {
+            _spawnWriter.Reset();
+            next = _replication.WriteSpawns(_spawnWriter, all: true, next);
+            var message = new EntitySpawnsMessage { Spawns = _spawnWriter };
             if (!SendReliable(peer.Id, in message))
                 return;
         }

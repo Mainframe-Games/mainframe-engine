@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Networking;
 
@@ -56,6 +57,9 @@ public sealed partial class MultiplayerApi : IFrameServer
     private List<NetworkEntity> _removalBatch = [];
     private readonly NetBufferWriter _rpcArguments = new(256);
 
+    private readonly NetBufferWriter _spawnWriter = new(2048);
+    private readonly EntityReplication _replication;
+
     private MessageBus? _bus;
     private NetworkStats _stats;
     private double _time;
@@ -82,6 +86,7 @@ public sealed partial class MultiplayerApi : IFrameServer
         if (Messages.IsFrozen)
             throw new ArgumentException("The message registry is already in use; give the multiplayer API its own.", nameof(messages));
         ReplicationMessageIds.Register(Messages);
+        _replication = new EntityReplication(tree);
 
         _onProcessFrame = OnProcessFrame;
         _onNodeRemoved = OnNodeRemoved;
@@ -95,6 +100,7 @@ public sealed partial class MultiplayerApi : IFrameServer
         ArgumentNullException.ThrowIfNull(tree);
         var api = new MultiplayerApi(tree, messages);
         tree.Servers.Register(api);
+        tree.WorldOrNull?.SetResource(api);
         return api;
     }
 
@@ -220,6 +226,7 @@ public sealed partial class MultiplayerApi : IFrameServer
             }
 
             stats.NetworkedNodes = _entities.Count;
+            stats.NetworkedEntities = _replication.Count;
             return stats;
         }
     }
@@ -285,6 +292,25 @@ public sealed partial class MultiplayerApi : IFrameServer
         _scenes.Add(scene);
         _sceneUids.Add(uid);
     }
+
+    /// <summary>
+    /// Makes <paramref name="scene"/> spawnable: from then on every copy of it that the server spawns, by a system, a <see cref="Prefab"/> or
+    /// <see cref="Spawn(EntityScene, in LocalTransform, PeerId)"/>, is spawned on the clients (docs/networking/replication-of-entities.md). Its root must have a
+    /// <see cref="Networked"/>. Both ends must register the same scenes in the same order, before copies are spawned and before starting.
+    /// </summary>
+    /// <param name="scene">The scene.</param>
+    /// <param name="uid">Its UID; defaults to <see cref="Resource.Uid"/> (required for scenes made in code).</param>
+    public void RegisterScene(EntityScene scene, string? uid = null)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ThrowIfDisposed();
+        if (Mode != MultiplayerMode.Offline)
+            throw new InvalidOperationException("Register spawnable scenes before starting the server or client.");
+        _replication.Register(scene, uid ?? scene.Uid ?? throw new ArgumentException("The scene has no UID; pass one.", nameof(scene)));
+    }
+
+    /// <summary>The living entity whose <see cref="Networked.Id"/> is <paramref name="id"/>, or <see cref="Entity.Null"/>.</summary>
+    public Entity FindEntity(uint id) => _replication.Find(id) is var entity && _tree.WorldOrNull is { } world && world.IsAlive(entity) ? entity : default;
 
     /// <summary>Loads a scene by path or UID (<see cref="ResourceLoader"/>) and makes it spawnable. Released on dispose.</summary>
     public PackedScene RegisterScene(string pathOrUid)
@@ -431,7 +457,8 @@ public sealed partial class MultiplayerApi : IFrameServer
             throw new InvalidOperationException($"Already running as {Mode}; call Stop first.");
         }
 
-        ReplicationFingerprint = ComputeFingerprint();
+        ReplicationFingerprint = _replication.Fingerprint(ComputeFingerprint());
+        _replication.Start();
         _bus = new MessageBus(transport, Messages);
         if (mode == MultiplayerMode.Server)
         {
@@ -449,6 +476,8 @@ public sealed partial class MultiplayerApi : IFrameServer
             _bus.Subscribe<DespawnMessage>(OnDespawn);
             _bus.Subscribe<SnapshotMessage>(OnSnapshot);
             _bus.Subscribe<AuthorityMessage>(OnAuthority);
+            _bus.Subscribe<EntitySpawnsMessage>(OnEntitySpawns);
+            _bus.Subscribe<EntityDespawnsMessage>(OnEntityDespawns);
         }
 
         _bus.Subscribe<RpcMessage>(OnRpc);
@@ -478,6 +507,7 @@ public sealed partial class MultiplayerApi : IFrameServer
         bus?.Dispose();
 
         ReleaseAllEntities(freeClientNodes: wasClient);
+        _replication.Stop(despawn: wasClient);
         _peers.Clear();
         _peersById.Clear();
         _readyPeers.Clear();
@@ -504,6 +534,7 @@ public sealed partial class MultiplayerApi : IFrameServer
                 scene.Release();
         _loadedScenes.Clear();
         _rpcArguments.ReleaseStorage();
+        _spawnWriter.ReleaseStorage();
         _entryWriter.ReleaseStorage();
     }
 

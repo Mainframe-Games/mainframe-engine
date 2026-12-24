@@ -11,6 +11,26 @@ public static class ReplicationRegistry
     private static readonly Lock Gate = new();
     private static readonly Dictionary<Type, ReplicationTypeInfo> ByType = [];
     private static readonly Dictionary<Type, ReplicationChain?> Chains = [];
+    private static readonly Dictionary<Type, ReplicatedComponent> ComponentsByType = EngineReplication.Components.ToDictionary(static component => component.Type);
+
+    /// <summary>Registers a component type of networked entities (a reloaded assembly's replaces the old one).</summary>
+    public static void Register(ReplicatedComponent component)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+        lock (Gate)
+            ComponentsByType[component.Type] = component;
+    }
+
+    /// <summary>The component types that networked entities are replicated with, in the order both ends number them.</summary>
+    public static IReadOnlyList<ReplicatedComponent> Components
+    {
+        get
+        {
+            Serialization.TypeRegistry.InitializeLoadedAssemblies();
+            lock (Gate)
+                return [.. ComponentsByType.Values.OrderBy(static component => component.Name, StringComparer.Ordinal)];
+        }
+    }
 
     /// <summary>Registers <paramref name="info"/> (a reloaded assembly's type replaces the old one).</summary>
     public static void Register(ReplicationTypeInfo info)
@@ -31,6 +51,8 @@ public static class ReplicationRegistry
         {
             foreach (var type in ByType.Keys.Where(t => t.Assembly == assembly).ToArray())
                 ByType.Remove(type);
+            foreach (var type in ComponentsByType.Keys.Where(t => t.Assembly == assembly).ToArray())
+                ComponentsByType.Remove(type);
             Chains.Clear();
         }
     }
