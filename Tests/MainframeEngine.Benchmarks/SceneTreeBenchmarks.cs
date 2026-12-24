@@ -1,11 +1,12 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
 /// Scene tree costs at scale (M2): one frame over 10 000 processing nodes, recomputing a dirty 10 000-node
-/// transform subtree, a 6-deep path lookup, and saving + loading a 1 000-node scene.
+/// transform subtree, a 6-deep path lookup, and saving + loading a scene of 1 000 entities.
 /// </summary>
 [MemoryDiagnoser]
 public class SceneTreeBenchmarks : IDisposable
@@ -14,7 +15,7 @@ public class SceneTreeBenchmarks : IDisposable
     private Node3D _transformRoot = null!;
     private readonly List<Node3D> _leaves = [];
     private Node _lookupRoot = null!;
-    private Node3D _sceneRoot = null!;
+    private World _scene = null!;
     private readonly NodePath _path = "N0_10/N1_10/N2_10/N3_10/N4_10/N5_10";
     private GameTime _time = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
     private float _offset;
@@ -24,6 +25,7 @@ public class SceneTreeBenchmarks : IDisposable
     {
         // 10 000 processing nodes (100 branches × 99 leaves + branches) in one tree.
         _tree = new SceneTree();
+        _scene = new World();
         var scene = new Node { Name = "Scene" };
         for (var b = 0; b < 100; b++)
         {
@@ -61,19 +63,12 @@ public class SceneTreeBenchmarks : IDisposable
             current = current.GetChild(10);
         }
 
-        // 1 000-node scene: 10 branches × 99 transformed leaves, all owned by the root.
-        _sceneRoot = new Node3D { Name = "Level" };
+        // A scene of 1 000 entities: 10 groups of 99 with a place under each.
         for (var b = 0; b < 10; b++)
         {
-            var branch = new Node3D { Name = $"Group{b}", Position = new Vector3(b, 0, 0) };
-            _sceneRoot.AddChild(branch);
-            branch.Owner = _sceneRoot;
+            var group = _scene.Spawn(new LocalTransform(new Vector3(b, 0, 0)), default(GlobalTransform));
             for (var l = 0; l < 99; l++)
-            {
-                var leaf = new Node3D { Name = $"Item{l}", Position = new Vector3(l, b, 0), RotationDegrees = new Vector3(0, l, 0) };
-                branch.AddChild(leaf);
-                leaf.Owner = _sceneRoot;
-            }
+                _scene.Spawn(new LocalTransform(new Vector3(l, b, 0), Quaternion.CreateFromYawPitchRoll(l, 0, 0)), default(GlobalTransform), new Parent(group));
         }
     }
 
@@ -97,15 +92,12 @@ public class SceneTreeBenchmarks : IDisposable
     [Benchmark]
     public Node? GetNodePathLookup() => _lookupRoot.GetNodeOrNull(_path);
 
-    /// <summary>Serialize a 1 000-node scene to JSON, parse it and instantiate it (then free the copy).</summary>
+    /// <summary>A scene of 1 000 entities to JSON, read again and spawned.</summary>
     [Benchmark]
     public int SceneSaveLoadRoundTrip1k()
     {
-        var json = SceneSaver.ToJson(_sceneRoot);
-        var copy = PackedScene.Parse(json).Instantiate();
-        var count = copy.ChildCount;
-        copy.Free();
-        return count;
+        using var copy = new World();
+        return EntityScene.Parse(EntityScene.FromWorld(_scene).ToJson()).Spawn(copy).All.Length;
     }
 
     public void Dispose()
@@ -113,7 +105,7 @@ public class SceneTreeBenchmarks : IDisposable
         _tree.Shutdown();
         _transformRoot.Free();
         _lookupRoot.Free();
-        _sceneRoot.Free();
+        _scene.Dispose();
         GC.SuppressFinalize(this);
     }
 }

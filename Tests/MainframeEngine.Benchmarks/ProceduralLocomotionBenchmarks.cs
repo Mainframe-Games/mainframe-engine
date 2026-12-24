@@ -29,9 +29,7 @@ public class ProceduralLocomotionBenchmarks
         _tree = new SceneTree(servers);
         var world = _tree.World;
         world.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), default(GlobalTransform), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(200, 1, 200) }));
-        var skeleton = Humanoid();
-        var rig = ResourceHandle.Of(Rig.From(skeleton));
-        skeleton.Free();
+        var rig = ResourceHandle.Of(Humanoid());
         var capsule = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f };
         _walkers = new Entity[Characters];
         for (var i = 0; i < Characters; i++)
@@ -70,16 +68,16 @@ public class ProceduralLocomotionBenchmarks
     }
 
     // Hips, three spine bones, neck, head; per side shoulder, upper and lower arm, hand, upper and lower leg, foot, toes.
-    internal static Skeleton3D Humanoid()
+    internal static Rig Humanoid()
     {
-        var skeleton = new Skeleton3D { Name = "Skeleton" };
-        var at = new Dictionary<int, Vector3>();
+        var (names, parents, rests, at) = (new List<string>(), new List<int>(), new List<Transform3D>(), new List<Vector3>());
         int Bone(string name, int parent, Vector3 position)
         {
-            var origin = parent < 0 ? position : position - at[parent];
-            var index = skeleton.AddBone("mixamorig:" + name, parent, Transform3D.FromTrs(origin, Quaternion.Identity, Vector3.One));
-            at[index] = position;
-            return index;
+            names.Add("mixamorig:" + name);
+            parents.Add(parent);
+            rests.Add(Transform3D.FromTrs(parent < 0 ? position : position - at[parent], Quaternion.Identity, Vector3.One));
+            at.Add(position);
+            return at.Count - 1;
         }
 
         var hips = Bone("Hips", -1, new Vector3(0, 1f, 0));
@@ -100,7 +98,6 @@ public class ProceduralLocomotionBenchmarks
             Bone(side + "ToeBase", foot, new Vector3(0.1f * x, 0.03f, 0.12f));
         }
 
-        skeleton.ResetBonePoses();
-        return skeleton;
+        return new Rig { BoneNames = [.. names], BoneParents = [.. parents], BoneRests = [.. rests] };
     }
 }

@@ -82,34 +82,39 @@ Run › Play and Record (F10) records the game to MP4 ([Gameplay recording](tool
 
 ### Animate a character
 
-Skeletal animation follows Godot 4 ([Animation and skinning](animation/animation.md)):
+A model file brings its skeleton, skinned meshes and clips along ([Characters of entities](animation/entities.md)):
 
 1. **In Blender**, rig the mesh to an armature and make one action per move (`idle`, `run`, `swing`, …). To loop a clip
    or mark a moment, give the action custom properties: `loop` (a bool) and `events` (a group of name → seconds, e.g.
    `HammerFist = 0.42`). Export glTF (`.glb`) with *Include → Custom Properties*, skins and animations.
-2. **Put the file in `Assets/`.** It imports to the armature's `Skeleton3D`, the skinned `MeshInstance3D` under it and an
-   `AnimationPlayer` with one animation per action. Loop modes, renames and events can also go in the model's `.mfmeta`
+2. **Put the file in `Assets/`.** It imports as a scene of entities: a `Skeleton`, the skinned meshes under it and an
+   `Animator` on the root with one clip per action. Loop modes, renames and events can also go in the model's `.mfmeta`
    (`"clips": [ { "name": "run", "loop": "Linear" } ]`), which is how FBX files get them.
-3. **Instance it** in a scene (drag it from the FileSystem panel, or `ResourceLoader.Load<PackedScene>(…).Instantiate()`),
-   and drive the player from your code:
+3. **Put it in a scene file**, or spawn it from code, and say from a system what plays:
 
 ```csharp
-var player = crew.GetNode<AnimationPlayer>("AnimationPlayer");
-player.PlaybackDefaultBlendTime = 0.15f;                     // crossfade on every switch
-player.Play("run");                                          // loops (extras or .mfmeta)
-player.Play("roll", customSpeed: (float)(player.GetAnimation("roll")!.Length / rollSeconds)); // fit to a duration
-player.Queue("idle");                                        // after the roll ends
-player.AnimationEvent += (clip, name) => { if (name == "HammerFist") Hit(); }; // also on a --headless server
+var crew = ResourceLoader.Load<EntityScene>("Assets/Models/crew.glb").Spawn(world);
+var player = crew["crew"];                                   // the root is called after the file, and has the clips
+world.Get<Animator>(player).Blend = 0.15f;                   // crossfade on every switch
 
-var hand = new BoneAttachment3D { BoneName = "Hand.R" };     // a child of the Skeleton3D
-crew.GetNode<Skeleton3D>("Armature").AddChild(hand);
-hand.AddChild(tool);                                         // the tool and a torch light ride on the hand
+[System]
+private static void Animate(ref Animator animator, in BodyVelocity3D velocity) =>
+    animator.Clip = velocity.Linear.LengthSquared() > 0.1f ? s_run : s_idle;
+
+[System(Schedule.PostUpdate)]
+private static void Strike(EventReader<ClipEvent> events)
+{
+    foreach (ref readonly var it in events)
+        if (it.Name == s_hammerFist)
+            Hit(it);                                         // also on a --headless server
+}
 ```
 
-For clips that travel (a walk that covers ground, a leap), let the clip move the body: set the player's
-`RootMotionTrack` to the skeleton (`"Armature"`), `RootMotionBone` to the hips (or a `root` bone above them) and
-`CallbackModeProcess` to `Physics`, put the character under a `CharacterBody3D`, and call `ApplyRootMotion(player)`
-before `MoveAndSlide()` in its `OnPhysicsProcess` ([Root motion](animation/animation.md#root-motion)).
+An entity with a `BoneAttachment("Hand.R")` under the skeleton stands on that bone, and a tool under it rides on the hand.
+
+For clips that travel (a walk that covers ground, a leap), let the clip move the body: set the animator's `RootBone` to the
+hips and `FixedStep`, and move the body by its `RootPosition` in a `FixedUpdate` system
+([Clips](animation/entities.md#clips)).
 
 Skinned meshes cast shadows, take outline overlays and are picked in their pose. The Demo's **Animation 3D** scene shows
 all of it.
@@ -181,36 +186,34 @@ The frame loop order is:
 
 See [Engine lifecycle](engine/engine-lifecycle.md).
 
-### Nodes and scenes
+### Entities and scenes
 
-Everything in a game is a node in a Godot-style tree: `Node` (name, parent, children, owner, groups, signals,
-`ProcessMode`), `Node3D` / `Node2D` (cached, dirty-flagged transforms; quaternion rotation), and front-ends for the
-renderer: `Camera3D`, `DirectionalLight3D` / `OmniLight3D` / `SpotLight3D`, `WorldEnvironment` (sky),
-`MeshInstance3D`, `Sprite3D`, `Grid3D`, `SubViewport`. The `SceneTree` runs `OnEnterTree` / `OnReady` /
-`OnPhysicsProcess` / `OnProcess` / `OnExitTree`, input (`OnInput`), groups, `CallDeferred` and `QueueFree`; servers
-(`RenderServer`, …) own the GPU objects behind the nodes.
+What is in a game are entities: a number with components, which are plain structs. Systems are static methods that say which
+components they read and write, and run in a schedule, on several threads where they can ([ECS](engine/ecs.md)):
 
 ```csharp
-public sealed class Spinner : Node3D
+[Component]
+public struct Spin()
 {
-    [Export] public float DegreesPerSecond { get; set; } = 45;
-    [Signal] public event Action? Spun;
-
-    protected override void OnProcess(in GameTime time) =>
-        RotationDegrees += new Vector3(0, DegreesPerSecond * time.DeltaTime, 0);
+    public float DegreesPerSecond = 45;
 }
 
-var level = ResourceLoader.Load<PackedScene>("Assets/Scenes/Level.mfscene").Instantiate();
-Tree.Root.AddChild(level);
-level.GetNode<Spinner>("Fan").DegreesPerSecond = 90;
-SceneSaver.Save(level, "Assets/Scenes/Level.mfscene");
+public static partial class SpinSystems
+{
+    [System]
+    private static void Turn(ref LocalTransform place, in Spin spin, Res<ScheduleTime> time) =>
+        place.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(spin.DegreesPerSecond) * time.Value.Delta);
+}
+
+var level = ResourceLoader.Load<EntityScene>("Assets/Scenes/Level.mfscene").Spawn(world);
+world.Get<Spin>(level["fan"]).DegreesPerSecond = 90;
 ```
 
-Scenes (`.mfscene`) and resources (`.mfres`) are JSON with stable UIDs, nested scene instances with overrides, and only
-non-default values. `[Export]` members are registered by the `MainframeEngine.Generators` source generator (no runtime
-reflection). **`NodeId`** is a runtime-unique node identifier
-(starts at 1; 0 = invalid); `SceneTree.Find(id)` looks a node up. See
-[Scene graph & nodes](engine/scene-graph-and-nodes.md) and [Scene serialization](assets/scene-serialization.md).
+Scenes (`.mfscene`) and resources (`.mfres`) are JSON with stable UIDs, scenes within scenes with overrides, and only
+non-default values. Components and `[Export]` members of resources are registered by the `MainframeEngine.Generators` source
+generator (no runtime reflection). See [Scenes of entities](assets/entity-scenes.md) and
+[Scene serialization](assets/scene-serialization.md). The `Node` types that are left go before 2.0 ships
+([the plan](proposals/ecs-migration.md)).
 
 ### Multiplayer
 
@@ -287,7 +290,7 @@ mainframe-engine/
 │   ├── Src/
 │   │   ├── Core/                # Engine base class, EngineOptions, timing
 │   │   ├── Scene/               # Node, SceneTree, Node2D/Node3D, transforms, camera/light/sky/mesh nodes, input
-│   │   ├── Resources/           # Resource, PackedScene, ResourceLoader/Saver, AssetDatabase, UIDs, importers
+│   │   ├── Resources/           # Resource, ResourceLoader/Saver, AssetDatabase, UIDs, importers
 │   │   ├── Serialization/       # [Export]/[Signal] attributes, TypeRegistry, JSON scene reader/writer
 │   │   ├── Servers/             # ServerRegistry, RenderServer
 │   │   ├── Rendering/           # Vulkan renderer, GPU memory, meshes/materials/textures, sky, shadows, post, Spine

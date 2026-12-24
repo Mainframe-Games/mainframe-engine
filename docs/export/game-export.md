@@ -288,7 +288,7 @@ The dialog re-runs it on every edit; the CLI before each preset.
 | `sdk-missing` | error | no .NET SDK ≥ 10 (the message ends with the download URL) |
 | `no-desktop-project` | error | `GameProjectLayout.DesktopProjectOf` is null |
 | `main-scene` | error | `mainScene` not resolvable (UID through the project's `AssetDatabase`, or an `Assets/` path) |
-| `main-scene-excluded` | error | the main scene, an enabled autoload scene or the bus layout is filtered out |
+| `main-scene-excluded` | error | the main scene or the bus layout is filtered out |
 | `rid-unsupported` | error | no engine natives for the RID, or a RID of another platform |
 | `host-unsupported` | error | a macOS target from a non-macOS host |
 | `native-aot-host` | error | `nativeAot` for a Windows or Linux target from a host of another OS |
@@ -411,7 +411,7 @@ drains its queues on the main thread and allocates only when there is something 
 - **Signing ported to C#** (`MacSigner`) rather than run through `sign-app.sh`, so exports from the package and the
   released editor need no script; `sign-app.sh` stays for the editor's release. Likewise `SymbolCollector` and
   `collect-symbols.sh`.
-- **`main-scene-excluded` also covers enabled autoload scenes and the bus layout; `glob`, `include-empty`, `configuration`
+- **`main-scene-excluded` also covers the bus layout; `glob`, `include-empty`, `configuration`
   codes added; `single-file` is an error on macOS** (a single-file apphost cannot live in a bundle).
 - **Legacy `--name`** is an `ExportRequest.AppName` (the `.app` and default exe name), not a preset key; `--folder` and
   `--configuration` were added to the legacy form.

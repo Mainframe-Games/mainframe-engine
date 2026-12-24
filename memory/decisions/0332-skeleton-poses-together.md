@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Status:** accepted
-- **Docs:** docs/animation/animation.md#animationplayer, docs/proposals/ecs-migration.md
+- **Docs:** docs/animation/animation.md#clips-and-tracks, docs/proposals/ecs-migration.md
 
 ## Context
 

@@ -51,7 +51,7 @@ public class LightEnvironment
     }
 
     /// <summary>
-    /// Scales the ambient light (<see cref="WorldEnvironment.AmbientEnergy"/>): the UBO carries the ambient colour × this,
+    /// Scales the ambient light (<see cref="SceneEnvironment.AmbientEnergy"/>): the UBO carries the ambient colour × this,
     /// and this alone in <c>ambientColor.w</c> for the sky's irradiance. Set by the render server each frame.
     /// </summary>
     internal float AmbientEnergy { get; set; } = 1f;
@@ -59,7 +59,7 @@ public class LightEnvironment
     /// <summary>
     /// Image-based lighting flags (<c>kEnv*</c> in <c>include/lights_data.slang</c>, written to <c>cameraPosition.w</c>):
     /// <see cref="EnvironmentSkyDiffuse"/>, <see cref="EnvironmentSkySpecular"/>, <see cref="EnvironmentNoSpecular"/>. Set by
-    /// the render server each frame from the world's <see cref="WorldEnvironment"/>.
+    /// the render server each frame from the world's <see cref="SceneEnvironment"/>.
     /// </summary>
     internal int EnvironmentFlags { get; set; }
 

@@ -31,6 +31,8 @@ public sealed class ModelEntityTests : IDisposable
         Directory.Delete(_project, recursive: true);
     }
 
+    private static MainframeEngine.Upgrade.Node3D Nodes() => (MainframeEngine.Upgrade.Node3D)MainframeEngine.Upgrade.ModelNodes.Load(ModelPath);
+
     private static Entity Skeleton(World world, SceneEntities entities)
     {
         foreach (var entity in entities.All)
@@ -47,7 +49,6 @@ public sealed class ModelEntityTests : IDisposable
     {
         var model = ResourceLoader.Load<EntityScene>(ModelPath);
         Assert.Same(model, ResourceLoader.Load<EntityScene>(ModelPath));
-        Assert.IsType<PackedScene>(ResourceLoader.Load(ModelPath)); // nodes can still have it
         var tree = new SceneTree(new ServerRegistry());
         var world = tree.World;
         var hero = model.Spawn(world);
@@ -57,54 +58,45 @@ public sealed class ModelEntityTests : IDisposable
         var bones = Skeleton(world, hero);
         world.Get<Animator>(root).Play(SkinnedCharacter.Clips[0]);
 
-        // The same pose as the model of nodes.
-        var node = ResourceLoader.Load<PackedScene>(ModelPath).Instantiate();
-        tree.Root.AddChild(node);
-        var player = node.Children.OfType<AnimationPlayer>().Single();
-        player.CallbackModeProcess = AnimationCallbackMode.Manual;
-        player.Play(SkinnedCharacter.Clips[0]);
-        player.Advance(0);
         for (var i = 0; i < 20; i++)
-        {
             tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-            if (i > 0)
-                player.Advance(1f / 60f);
-        }
 
-        var skeleton = node.Children.OfType<Skeleton3D>().Single();
+        // The first tick shows the clip's start.
         var pose = world.Skeletons.PoseOf(bones)!;
-        Assert.Equal(skeleton.GetBoneCount(), pose.BoneCount);
+        var sampled = world.Read<Skeleton>(bones).Rig.Value!.CreatePose();
+        ClipSampler.Apply(world.Read<Animator>(root).Library.Value!.Get(SkinnedCharacter.Clips[0])!, sampled, "Armature", 19f / 60f);
+        Assert.Equal(SkinnedCharacter.BoneCount, pose.BoneCount);
         for (var i = 0; i < pose.BoneCount; i++)
-            Assert.True(Vector3.Distance(skeleton.GetBoneGlobalPose(i).Origin, pose.GlobalOf(i).Origin) < 1e-3f, skeleton.GetBoneName(i));
+            Assert.True(Vector3.Distance(sampled.GlobalOf(i).Origin, pose.GlobalOf(i).Origin) < 1e-3f, pose.NameOf(i));
         Assert.Contains(hero.All.ToArray(), entity => world.Has<Skinned>(entity) && world.Read<Skinned>(entity).Skeleton == bones);
 
         model.Release();
         model.Release();
-        Assert.Same(model, ResourceLoader.Load<EntityScene>(ModelPath)); // the nodes' references keep it
+        Assert.NotSame(model, ResourceLoader.Load<EntityScene>(ModelPath)); // nothing kept it
         tree.Shutdown();
     }
 
     [Fact]
     public void ASceneOfNodesKeepsItsModelsAndWhatItChangedOnThem()
     {
-        var root = new Node3D { Name = "Camp" };
-        var guard = ResourceLoader.Load<PackedScene>(ModelPath).Instantiate<Node3D>();
+        var root = new MainframeEngine.Upgrade.Node3D { Name = "Camp" };
+        var guard = Nodes();
         guard.Name = "Guard";
         guard.Position = new Vector3(3f, 0f, 0f);
         root.AddChild(guard);
-        var player = guard.Children.OfType<AnimationPlayer>().Single();
+        var player = guard.Children.OfType<MainframeEngine.Upgrade.AnimationPlayer>().Single();
         player.Autoplay = SkinnedCharacter.Clips[1];
         player.SpeedScale = 0.5f;
-        var bones = guard.Children.OfType<Skeleton3D>().Single();
-        var hat = new BoneAttachment3D { Name = "Hat", BoneName = bones.GetBoneName(1) };
-        hat.AddChild(new OmniLight3D { Name = "Lamp", Energy = 7f });
+        var bones = guard.Children.OfType<MainframeEngine.Upgrade.Skeleton3D>().Single();
+        var hat = new MainframeEngine.Upgrade.BoneAttachment3D { Name = "Hat", BoneName = bones.BoneNames[1] };
+        hat.AddChild(new MainframeEngine.Upgrade.OmniLight3D { Name = "Lamp", Energy = 7f });
         bones.AddChild(hat);
-        var other = ResourceLoader.Load<PackedScene>(ModelPath).Instantiate<Node3D>();
+        var other = Nodes();
         other.Name = "Other";
         other.Visible = false;
         root.AddChild(other);
 
-        var scene = NodeTwins.Convert(root, out var problems);
+        var scene = MainframeEngine.Upgrade.NodeSceneConverter.Convert(root, out var problems);
         Assert.Empty(problems);
         scene!.Save(ScenePath);
         var json = File.ReadAllText(Path.Combine(_project, ScenePath));
@@ -173,11 +165,11 @@ public sealed class ModelEntityTests : IDisposable
     [Fact]
     public void ANodeTakenOutOfAModelIsAProblem()
     {
-        var root = new Node3D { Name = "Camp" };
-        var guard = ResourceLoader.Load<PackedScene>(ModelPath).Instantiate<Node3D>();
+        var root = new MainframeEngine.Upgrade.Node3D { Name = "Camp" };
+        var guard = Nodes();
         root.AddChild(guard);
-        guard.RemoveChild(guard.Children.OfType<Skeleton3D>().Single());
-        Assert.Null(NodeTwins.Convert(root, out var problems));
+        guard.RemoveChild(guard.Children.OfType<MainframeEngine.Upgrade.Skeleton3D>().Single());
+        Assert.Null(MainframeEngine.Upgrade.NodeSceneConverter.Convert(root, out var problems));
         Assert.Contains(problems, problem => problem.Contains("taken out", StringComparison.Ordinal));
     }
 }

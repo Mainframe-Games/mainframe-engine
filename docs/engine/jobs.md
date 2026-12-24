@@ -158,9 +158,9 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 - **Navigation** ([Async queries](../navigation/navigation.md#async-queries-g310)): `QueryPathAsync` requests run as one job of
   `QueryWorkerCount` lanes on the shared workers; navigation has no threads of its own.
 - **Light probe relight** ([Lighting](../rendering/lighting.md#relighting-with-the-daynight-cycle), ADR 0300): a relightable
-  `LightProbeVolume` schedules its frame's z slices (one chunk per row, marker `Probes: relight`) and, per sun step, a
+  volume of light probes schedules its frame's z slices (one chunk per row, marker `Probes: relight`) and, per sun step, a
   one-chunk sky job; it completes them the next frame and never waits on the sky.
-- **Light probe re-bake** ([Lighting](../rendering/lighting.md#re-baking-changed-geometry), ADR 0310): `LightProbeVolume.Invalidate`
+- **Light probe re-bake** ([Lighting](../rendering/lighting.md#re-baking-changed-geometry), ADR 0310): `LightProbeBakes.Invalidate`
   traces its work set in batches of `RebakeProbesPerFrame` probes (one chunk per probe, marker `Probes: re-bake`), one
   batch in flight; a batch not done by the next frame is left running (waited for only with no workers). The bake scene
   it traces is built on a task, not a job.

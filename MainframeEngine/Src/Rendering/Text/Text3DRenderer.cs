@@ -78,13 +78,13 @@ public struct Text3DStats
 }
 
 /// <summary>
-/// Draws every unshaded <see cref="Label3D"/> and <see cref="Ecs.TextLabel"/> of a world in a handful of instanced draws (ADR 0258; the proposal's
+/// Draws every <see cref="Ecs.TextLabel"/> of a world in a handful of instanced draws (ADR 0258; the proposal's
 /// <c>Text3DRenderer</c>), beside the mesh batcher like <see cref="ParticleRenderer"/>. Each label keeps a glyph run that is
 /// rebuilt only when it changes (<see cref="LabelRun"/>); the font atlas pages it uses take slots in groups of
 /// eight (one descriptor set per group: a sampler and eight images, so glyphs of different pages and fonts share a draw).
 /// Per view, labels are posed on the CPU (<see cref="Billboard.Face"/>, <see cref="Billboard.FixedSize"/>), culled by
-/// their bounds and visibility range, and ordered: cutouts, then blended labels by <see cref="Label3D.TextRenderPriority"/>
-/// and back to front, then <see cref="Label3D.NoDepthTest"/> labels the same way. Their records (model matrix, colours,
+/// their bounds and visibility range, and ordered: cutouts, then blended labels by <see cref="LabelStyle.TextRenderPriority"/>
+/// and back to front, then <see cref="LabelStyle.NoDepthTest"/> labels the same way. Their records (model matrix, colours,
 /// object id) go to a per-frame-slot storage buffer and their glyphs to a per-frame-slot instance buffer; every run of
 /// glyphs with the same pipeline and page group is one draw of six vertices per glyph. Object IDs draw the same quads.
 /// With a depth prepass the main view's quads draw once more before TAA resolves (<see cref="DrawDepthAndVelocity"/>):
@@ -231,22 +231,6 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         if (world.TextPreparedFrame == _ctx.FrameNumber)
             return;
         world.TextPreparedFrame = _ctx.FrameNumber;
-        var labels = world.LabelList;
-        for (var i = 0; i < labels.Count; i++)
-        {
-            var label = labels[i];
-            if (!label.IsBatchedText)
-            {
-                Release(label.Run); // turned lit, or into a shadow-casting cutout: the mesh batcher draws it now
-                continue;
-            }
-
-            if (!label.IsVisibleInTree())
-                continue;
-            label.SyncGlyphs();
-            AssignSlots(label.Run);
-        }
-
         if (world.EntityLabels is { } entities)
         {
             entities.TakeOver(this);
@@ -387,8 +371,8 @@ internal sealed unsafe class Text3DRenderer : IDisposable
 
     /// <summary>
     /// Draws <paramref name="world"/>'s batched labels into the current scene pass for <paramref name="camera"/> (the frame's
-    /// current view): cutouts, blended labels, then <see cref="Label3D.NoDepthTest"/> ones. <paramref name="exposure"/> is the
-    /// view's effective exposure, which <see cref="Label3D.IgnoreExposure"/> labels divide their colour by.
+    /// current view): cutouts, blended labels, then <see cref="LabelStyle.NoDepthTest"/> ones. <paramref name="exposure"/> is the
+    /// view's effective exposure, which <see cref="LabelStyle.IgnoreExposure"/> labels divide their colour by.
     /// <paramref name="mainView"/>: the main view's scene pass, whose labels keep their model for next frame's motion
     /// vectors and whose draws <see cref="DrawDepthAndVelocity"/> repeats.
     /// </summary>
@@ -521,7 +505,7 @@ internal sealed unsafe class Text3DRenderer : IDisposable
     /// Draws the depth and motion vectors of the labels the main view's scene pass drew this frame (inside the prepass's
     /// translucent pass, after the glass, before TAA resolves): the same glyph quads, discarding below
     /// <see cref="VelocityThreshold"/> (cutouts below their own cutoff). Every label tests the depth closer-or-equal and
-    /// writes it, <see cref="Label3D.NoDepthTest"/> ones included: where such a label shows through nearer geometry it
+    /// writes it, <see cref="LabelStyle.NoDepthTest"/> ones included: where such a label shows through nearer geometry it
     /// writes nothing and is reprojected with that geometry as before, so the depth TAA stores for a pixel is always the
     /// nearest surface's, frame after frame. Nothing is drawn from an earlier frame's runs.
     /// </summary>
@@ -582,7 +566,6 @@ internal sealed unsafe class Text3DRenderer : IDisposable
     private int Collect(World3D world, ICamera camera, out int glyphCount)
     {
         glyphCount = 0;
-        var labels = world.LabelList;
         var view = camera.ViewMatrix;
         var projection = camera.ProjectionMatrix;
         var frustum = new Frustum(view * projection);
@@ -591,30 +574,15 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         var pixelScale = LodSelection.PixelScale(projection, _ctx.Frame.Extent.Height);
         var perspective = LodSelection.IsPerspective(projection);
         var rows = world.EntityLabels is { } entities ? entities.Rows : default;
-        var most = labels.Count + rows.Length;
-        if (_visible.Length < most)
+        if (_visible.Length < rows.Length)
         {
-            var size = Math.Max(most, _visible.Length * 2);
+            var size = Math.Max(rows.Length, _visible.Length * 2);
             _visible = new Drawn[size];
             _keys = new double[size];
             _order = new int[size];
         }
 
         var count = 0;
-        for (var i = 0; i < labels.Count; i++)
-        {
-            var label = labels[i];
-            if (!label.IsBatchedText || !label.IsVisibleInTree() || !IsReady(label.Run))
-                continue;
-            var look = label.Look;
-            var model = Pose(label.ModelMatrix, look);
-            var bounds = label.Run.Bounds.Transform(model);
-            if (label.IsInVisibilityRange(cameraPosition, bounds) && frustum.Intersects(bounds))
-                Add(label.Run, look, model, ref glyphCount);
-            else
-                _stats.Culled++;
-        }
-
         foreach (ref readonly var row in rows)
         {
             if (!IsReady(row.Label.Run))

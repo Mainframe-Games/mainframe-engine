@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "watch": [
+    { "node": "Player", "entity": "player", "values": ["position", "Health"] },
+    { "node": ".", "entity": "game", "values": ["Coins"] },
+    { "node": "Beacon", "entity": "beacon", "values": ["rotation"] },
+    { "node": "Enemies/Enemy0", "entity": "Enemy.Number=0", "values": ["position"] },
+    { "node": "Enemies/Enemy1", "entity": "Enemy.Number=1", "values": ["position"] }
+  ]
+}

@@ -3,7 +3,7 @@ using MainframeEngine.Trees;
 namespace MainframeEngine;
 
 /// <summary>
-/// One kind of tree in a <see cref="TreeScatter"/>: its options (or a preset), the seeds of its variants and its style,
+/// One kind of tree in a <see cref="Ecs.Forest"/>: its options (or a preset), the seeds of its variants and its style,
 /// or baked variants (<see cref="Baked"/>, from <see cref="Bake"/>) that skip the generator. Placements pick a
 /// variant by a hash of their position, so a forest of one species still varies.
 /// </summary>
@@ -216,4 +216,17 @@ public sealed class TreeSpecies : Resource
     /// <summary>The leaf material of this species' variants at level of detail <paramref name="lod"/>.</summary>
     public Material? ResolveLeafMaterial(TreeMesh variant, int lod = 0) =>
         LeafMaterial ?? ((ResolveOptions() ?? variant.Options) is { } options ? TreeMaterials.Leaves(options, variant.Style, lod) : null);
+}
+
+/// <summary>Whether what is <see cref="TreeSpecies.Baked"/> matches the options, seeds and style (<see cref="TreeSpecies.GetBakeStatus"/>).</summary>
+public enum TreeBakeStatus : byte
+{
+    /// <summary>Nothing is baked: the trees are generated.</summary>
+    NotBaked,
+
+    /// <summary>The bake is what the options, seeds and style generate.</summary>
+    UpToDate,
+
+    /// <summary>The options, seeds, style or generator changed since the bake: bake again.</summary>
+    Stale,
 }

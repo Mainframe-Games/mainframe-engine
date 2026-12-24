@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Plays the clips of a library on an entity's <see cref="Skeleton"/> and on <see cref="AnimationTarget"/>s: what <see cref="AnimationPlayer"/> is for a node
+/// Plays the clips of a library on an entity's <see cref="Skeleton"/> and on <see cref="AnimationTarget"/>s
 /// (docs/animation/entities.md#clips). It plays the clip that <see cref="Clip"/> names; a system that writes another name has that one start, over a crossfade
 /// of <see cref="Blend"/> seconds.
 /// </summary>

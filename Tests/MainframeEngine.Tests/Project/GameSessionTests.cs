@@ -107,7 +107,7 @@ public sealed class GameHostOptionsTests
 }
 
 /// <summary>
-/// <see cref="GameSession"/> on a headless tree: autoloads, start scene, reload, commands. Scenes go through the
+/// <see cref="GameSession"/> on a headless tree: start scene, setup, reload, commands. Scenes go through the
 /// process-wide loader cache and asset database, so this is serial with the other resource tests.
 /// </summary>
 [Collection(nameof(SerialResources))]
@@ -136,18 +136,14 @@ public sealed class GameSessionTests : IDisposable
         }
     }
 
-    private static string SaveScene(string path, string rootName, params string[] children)
+    /// <summary>A scene of entities with these names.</summary>
+    private static string SaveScene(string path, params string[] names)
     {
-        var root = new Node3D { Name = rootName };
-        foreach (var child in children)
-        {
-            var node = new CounterNode { Name = child };
-            root.AddChild(node);
-            node.Owner = root;
-        }
-
-        return SceneSaver.Save(root, path);
+        using var world = new World();
+        return EntityScene.FromWorld(world, names.ToDictionary(static name => name, _ => world.Spawn(new LocalTransform()))).Save(path);
     }
+
+    private static SceneEntities SceneOf(SceneTree tree) => tree.World.Resource<SceneEntities>();
 
     private static ProjectSettings Settings(string? mainScene = null)
     {
@@ -158,29 +154,21 @@ public sealed class GameSessionTests : IDisposable
     }
 
     [Fact]
-    public void StartInstallsInputAutoloadsAndTheMainScene()
+    public void StartInstallsInputAndTheMainSceneThenCallsTheSetup()
     {
-        var mainUid = SaveScene("Assets/Scenes/Main.mfscene", "Main", "Player");
-        SaveScene("Assets/Autoload/Music.mfscene", "MusicRoot");
+        var mainUid = SaveScene("Assets/Scenes/Main.mfscene", "player");
         var settings = Settings(mainUid);
-        settings.Autoloads.Add(new AutoloadSettings { Name = "Music", Scene = "Assets/Autoload/Music.mfscene" });
-        settings.Autoloads.Add(new AutoloadSettings { Name = "Counter", Type = nameof(CounterNode) });
-        settings.Autoloads.Add(new AutoloadSettings { Name = "Off", Type = nameof(CounterNode), Enabled = false });
         var tree = new SceneTree();
-        using var session = new GameSession(tree, settings);
+        Entity found = default;
+        using var session = new GameSession(tree, settings) { Setup = game => found = game.World.Resource<SceneEntities>()["player"] };
 
         Assert.True(session.Start());
 
         Assert.Same(settings.Input, tree.Input.Map);
         Assert.Equal(3, tree.MaxPhysicsStepsPerFrame);
-        Assert.Equal(["Music", "Counter"], session.Autoloads.Select(n => n.Name));
-        Assert.IsType<CounterNode>(tree.Root.GetNode("/root/Counter"));
-        Assert.Equal("Music", tree.Root.GetNode("/root/Music").Name);
-        Assert.Null(tree.Root.GetNodeOrNull("Off"));
-        // Autoloads come first; the scene after them, so autoloads are ready when it enters.
-        Assert.Equal(["Music", "Counter", "Main"], tree.Root.Children.Select(n => n.Name));
-        Assert.Equal("Assets/Scenes/Main.mfscene", tree.CurrentScene!.SceneFilePath);
-        Assert.NotNull(tree.CurrentScene.GetNodeOrNull("Player"));
+        Assert.True(tree.World.IsAlive(found));
+        Assert.Equal("Assets/Scenes/Main.mfscene", tree.CurrentScenePath);
+        Assert.Equal("Assets/Scenes/Main.mfscene", SceneOf(tree).Path); // for systems
 
         tree.Shutdown();
     }
@@ -188,31 +176,31 @@ public sealed class GameSessionTests : IDisposable
     [Fact]
     public void SceneArgumentOverridesTheMainScene()
     {
-        SaveScene("Assets/Scenes/Main.mfscene", "Main");
-        SaveScene("Assets/Scenes/Level2.mfscene", "Level2");
+        SaveScene("Assets/Scenes/Main.mfscene", "one");
+        SaveScene("Assets/Scenes/Level2.mfscene", "two");
         var tree = new SceneTree();
         using var session = new GameSession(tree, Settings("Assets/Scenes/Main.mfscene"), new GameHostOptions { Scene = "Assets/Scenes/Level2.mfscene" });
 
         Assert.Equal("Assets/Scenes/Level2.mfscene", session.StartScene);
         Assert.True(session.Start());
-        Assert.Equal("Level2", tree.CurrentScene!.Name);
+        Assert.False(SceneOf(tree).Find("two").IsNull);
         tree.Shutdown();
     }
 
     [Fact]
-    public void StartAsyncAddsTheAutoloadsNowAndLoadsTheSceneInTheBackground()
+    public void StartAsyncLoadsTheSceneInTheBackgroundAndThenCallsTheSetup()
     {
-        // ADR 0183: GameHost's start. The autoloads exist at once; the scene enters once loaded, after them.
-        var mainUid = SaveScene("Assets/Scenes/Main.mfscene", "Main", "Player");
+        // ADR 0183: GameHost's start.
+        var mainUid = SaveScene("Assets/Scenes/Main.mfscene", "player");
         var settings = Settings(mainUid);
-        settings.Autoloads.Add(new AutoloadSettings { Name = "Counter", Type = nameof(CounterNode) });
         var tree = new SceneTree();
-        using var session = new GameSession(tree, settings);
+        Entity found = default;
+        using var session = new GameSession(tree, settings) { Setup = game => found = game.World.Resource<SceneEntities>()["player"] };
 
         var load = session.StartAsync();
         Assert.NotNull(load);
         Assert.Same(settings.Input, tree.Input.Map);
-        Assert.IsType<CounterNode>(tree.Root.GetNode("/root/Counter"));
+        Assert.True(found.IsNull);
         Assert.True(tree.IsLoading);
 
         var watch = System.Diagnostics.Stopwatch.StartNew();
@@ -225,8 +213,7 @@ public sealed class GameSessionTests : IDisposable
         }
 
         Assert.Equal(SceneLoadStage.Done, load.Stage);
-        Assert.Equal(["Counter", "Main"], tree.Root.Children.Select(n => n.Name));
-        Assert.NotNull(tree.CurrentScene!.GetNodeOrNull("Player"));
+        Assert.True(tree.World.IsAlive(found));
         Assert.False(tree.IsLoading);
 
         // A missing scene fails the load (logged), never the call.
@@ -241,7 +228,7 @@ public sealed class GameSessionTests : IDisposable
         }
 
         Assert.Equal(SceneLoadStage.Failed, failed.Stage);
-        Assert.Null(missingTree.CurrentScene);
+        Assert.Null(missingTree.CurrentScenePath);
         var emptyTree = new SceneTree();
         using (var empty = new GameSession(emptyTree, Settings()))
             Assert.Null(empty.StartAsync()); // no start scene: nothing to load
@@ -257,7 +244,7 @@ public sealed class GameSessionTests : IDisposable
         using var session = new GameSession(tree, Settings("Assets/Scenes/Nope.mfscene"));
 
         Assert.False(session.Start());
-        Assert.Null(tree.CurrentScene);
+        Assert.Null(tree.CurrentScenePath);
         tree.Shutdown();
     }
 
@@ -268,51 +255,33 @@ public sealed class GameSessionTests : IDisposable
         using var session = new GameSession(tree, Settings());
 
         Assert.True(session.Start());
-        Assert.Null(tree.CurrentScene);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void BrokenAutoloadsAreSkipped()
-    {
-        var settings = Settings();
-        settings.Autoloads.Add(new AutoloadSettings { Name = "Ghost", Type = "NoSuchType" });
-        settings.Autoloads.Add(new AutoloadSettings { Name = "Missing", Scene = "Assets/Nope.mfscene" });
-        settings.Autoloads.Add(new AutoloadSettings { Name = "Fine", Type = nameof(PlainNode) });
-        var tree = new SceneTree();
-        tree.Root.AddChild(new PlainNode { Name = "Taken" });
-        settings.Autoloads.Add(new AutoloadSettings { Name = "Taken", Type = nameof(PlainNode) });
-        using var session = new GameSession(tree, settings);
-
-        Assert.True(session.Start());
-        Assert.Equal(["Fine"], session.Autoloads.Select(n => n.Name));
+        Assert.Null(tree.CurrentScenePath);
         tree.Shutdown();
     }
 
     [Fact]
     public void ReloadScenePicksUpTheFileAsSavedByTheEditor()
     {
-        var uid = SaveScene("Assets/Scenes/Main.mfscene", "Main", "Old");
+        var uid = SaveScene("Assets/Scenes/Main.mfscene", "old");
         var tree = new SceneTree();
         using var session = new GameSession(tree, Settings(uid));
         session.Start();
-        var before = tree.CurrentScene!;
+        var before = SceneOf(tree)["old"];
 
         // The editor rewrites the file (another process: the cached scene is not updated).
-        var edited = new Node3D { Name = "Main" };
-        var added = new CounterNode { Name = "New" };
-        edited.AddChild(added);
-        added.Owner = edited;
-        File.WriteAllBytes(Path.Combine(_project, "Assets/Scenes/Main.mfscene"), SceneSaver.ToJson(edited, uid));
+        using (var world = new World())
+        {
+            var edited = EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["new"] = world.Spawn(new LocalTransform()) });
+            File.WriteAllBytes(Path.Combine(_project, "Assets/Scenes/Main.mfscene"), edited.ToJson(uid));
+        }
 
         session.Apply(new EditorLinkCommand(EditorCommandKind.ReloadScene));
 
-        Assert.NotSame(before, tree.CurrentScene);
-        Assert.True(before.IsFreed);
-        Assert.NotNull(tree.CurrentScene!.GetNodeOrNull("New"));
-        Assert.Null(tree.CurrentScene.GetNodeOrNull("Old"));
+        Assert.False(tree.World.IsAlive(before));
+        Assert.False(SceneOf(tree).Find("new").IsNull);
+        Assert.True(SceneOf(tree).Find("old").IsNull);
         Assert.False(session.ReloadScene("Assets/Scenes/Gone.mfscene"));
-        Assert.NotNull(tree.CurrentScene); // a failed reload keeps the running scene
+        Assert.False(SceneOf(tree).Find("new").IsNull); // a failed reload keeps the running scene
         tree.Shutdown();
     }
 

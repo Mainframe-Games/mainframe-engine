@@ -194,7 +194,7 @@ public abstract class GeometryInstance3D : VisualInstance3D
 
     /// <summary>
     /// True when the node casts into the fine shadow passes over a range of its own rather than where it is drawn
-    /// (ADR 0179: a <see cref="TreeScatter"/>'s coarse shadow level casts from where its finer casting levels end).
+    /// (ADR 0179: a <see cref="Ecs.Forest"/>'s coarse shadow level casts from where its finer casting levels end).
     /// </summary>
     internal virtual bool HasShadowRange => false;
 
@@ -202,7 +202,7 @@ public abstract class GeometryInstance3D : VisualInstance3D
     internal virtual BillboardMode RenderBillboard => BillboardMode.Disabled;
 
     /// <summary>
-    /// World units per mesh pixel of a node drawn at a constant screen size (<see cref="Label3D.FixedSize"/>), or 0: the
+    /// World units per mesh pixel of a node drawn at a constant screen size (<see cref="LabelStyle.FixedSize"/>), or 0: the
     /// mesh renderer scales its model matrix per view so that one mesh pixel covers one framebuffer pixel.
     /// </summary>
     internal virtual float RenderFixedPixelSize => 0f;
@@ -233,7 +233,7 @@ public abstract class GeometryInstance3D : VisualInstance3D
 
     /// <summary>
     /// How the instance takes part in baked global illumination (Godot's <c>gi_mode</c>; ADR 0170): <see cref="GIMode.Static"/>
-    /// (default) instances occlude and bounce light in a <see cref="LightProbeVolume"/> bake; every lit surface, static or
+    /// (default) instances occlude and bounce light in a <see cref="Ecs.LightProbeBake"/> bake; every lit surface, static or
     /// not, samples the probes.
     /// </summary>
     [Export]
@@ -258,9 +258,6 @@ public abstract class GeometryInstance3D : VisualInstance3D
 
     /// <summary>The mesh to draw this frame (null or empty: nothing).</summary>
     internal abstract Mesh? GetRenderMesh();
-
-    /// <summary>The skin palette and posed bounds of a skinned instance this frame (ADR 0207); null for static geometry.</summary>
-    internal virtual SkinState? PrepareSkin(ulong frame) => null;
 
     /// <summary>The material of surface <paramref name="surface"/>: the override, else the mesh's, else the default.</summary>
     internal virtual Material GetRenderMaterial(Mesh mesh, int surface) =>
@@ -368,9 +365,6 @@ public abstract class GeometryInstance3D : VisualInstance3D
     /// <summary>Last frame's model matrix for motion vectors (ADR 0163), for nodes the render world does not hold the matrix of; tracked while the depth prepass draws the node.</summary>
     internal MotionHistory Motion;
 
-    /// <summary>A skinned instance's own pre-skinned vertex buffers (ADR 0207), else null.</summary>
-    internal SkinnedMeshGpu? GpuSkin;
-
     protected override void ReleaseRenderResources()
     {
         RenderServer?.ReleaseGeometry(this); // also the instance buffer of a MultiMeshInstance3D
@@ -410,9 +404,7 @@ public enum GIMode : byte
 
 /// <summary>
 /// Draws a <see cref="MainframeEngine.Mesh"/> (Godot's <c>MeshInstance3D</c>): primitives, imported models, procedural
-/// geometry. A mesh with skinning weights (<see cref="MeshSurface.Joints"/>) deforms with the <see cref="Skeleton3D"/>
-/// named by <see cref="Skeleton"/> (ADR 0207): the renderer pre-skins it on the GPU each frame, so shadows, overlays, the
-/// depth prepass and picking all see the pose.
+/// geometry. A mesh with skinning weights (<see cref="MeshSurface.Joints"/>) stands as it was modelled.
 /// </summary>
 [EditorIcon("cube")]
 public class MeshInstance3D : GeometryInstance3D
@@ -428,44 +420,12 @@ public class MeshInstance3D : GeometryInstance3D
         }
     }
 
-    /// <summary>The skeleton a skinned mesh follows (Godot's <c>skeleton</c>; default the parent). Ignored for static meshes.</summary>
-    [Export(NodeType = typeof(Skeleton3D))]
-    public NodePath Skeleton { get; set; } = "..";
-
-    /// <summary>Maps the mesh's joints to the skeleton's bones (null: joint <c>i</c> is bone <c>i</c>, bound at its rest).</summary>
-    [Export]
-    public Skin? Skin { get; set; }
-
     internal override Mesh? GetRenderMesh() => Mesh;
 
-    // Every property the renderer reads marks the node; a skinned mesh follows its skeleton and is asked each frame.
+    // Every property the renderer reads marks the node; a skinned mesh of a node stands as it was modelled.
     internal override bool ReportsRenderChanges => true;
 
     internal override bool MayOverrideRange => GetType() != typeof(MeshInstance3D);
-
-    // Render-server state: the palette and posed bounds (built once per frame while the instance is drawn).
-    internal SkinState? SkinPose;
-
-    /// <summary>The skeleton a skinned mesh deforms with this frame (null: not skinned, or no skeleton found).</summary>
-    public Skeleton3D? GetSkeleton() =>
-        Mesh is { IsSkinned: true } && !Skeleton.IsEmpty ? GetNodeOrNull<Skeleton3D>(Skeleton) : null;
-
-    /// <summary>
-    /// Builds the skin palette and posed bounds for the current pose (once per <paramref name="frame"/>); null when the
-    /// instance is not skinned this frame.
-    /// </summary>
-    internal override SkinState? PrepareSkin(ulong frame)
-    {
-        if (Mesh is not { } mesh || GetSkeleton() is not { } skeleton)
-            return null;
-        var state = SkinPose ??= new SkinState();
-        if (state.PreparedFrame == frame)
-            return state.JointCount > 0 ? state : null;
-        state.PreparedFrame = frame;
-        Matrix4x4.Invert(ModelMatrix, out var meshInverse);
-        var skeletonToMesh = skeleton.ModelMatrix * meshInverse;
-        return state.Update(mesh, Skin, skeleton.Pose, skeletonToMesh) ? state : null;
-    }
 }
 
 /// <summary>How a <see cref="Sprite3D"/> treats its texture's alpha.</summary>

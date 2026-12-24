@@ -3,12 +3,18 @@ using MainframeEngine.Ecs;
 
 namespace Demo;
 
-/// <summary>The systems of the scenes that are made of entities. Each does something only while its scene is open.</summary>
+/// <summary>The systems of the game.</summary>
 public static class DemoSystems
 {
     /// <summary>What Demo.Desktop hands to <see cref="GameHost"/>.</summary>
-    public static void Setup(GameSetup game) => AddTo(game.Tree);
+    public static void Setup(GameSetup game)
+    {
+        AddTo(game.Tree);
+        DemoNav.AddTo(game.Tree, GameHost.UserArgs);
+        DemoQa.AddTo(game.Tree); // `++ --qa …` (just qa-settings)
+    }
 
+    /// <summary>Those of the scenes. Each does something only while its scene is open.</summary>
     public static void AddTo(SceneTree tree)
     {
         BorrowedSettings.AddTo(tree);

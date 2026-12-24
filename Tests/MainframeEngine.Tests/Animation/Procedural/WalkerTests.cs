@@ -10,7 +10,7 @@ namespace MainframeEngine.Tests.Animation.Procedural;
 public sealed class WalkerTests : IDisposable
 {
     private readonly PhysicsHarness3D _harness = new();
-    private readonly Rig _rig = RigOf(SyntheticHumanoid.Build(RigFamily.Mixamo));
+    private readonly Rig _rig = SyntheticHumanoid.Build(RigFamily.Mixamo);
     private readonly CapsuleShape3D _capsule = new() { Radius = 0.3f, Height = 1.8f };
 
     private World World => _harness.Tree.World;
@@ -18,13 +18,6 @@ public sealed class WalkerTests : IDisposable
     private Walkers Walkers => World.Walkers;
 
     public void Dispose() => _harness.Dispose();
-
-    private static Rig RigOf(Skeleton3D skeleton)
-    {
-        var rig = Rig.From(skeleton);
-        skeleton.Free();
-        return rig;
-    }
 
     /// <summary>An entity with a capsule and its skeleton as a child.</summary>
     private Entity Character(Vector3 at, Walker? walker = null)

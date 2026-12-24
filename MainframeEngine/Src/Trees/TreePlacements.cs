@@ -1,9 +1,31 @@
+using System.Numerics;
+
 namespace MainframeEngine;
+
+/// <summary>How a <see cref="Ecs.Forest"/> chooses its trees' levels of detail (ADR 0172).</summary>
+public enum TreeLodSelection : byte
+{
+    /// <summary>A chunk draws one level, chosen by its bounds centre's distance.</summary>
+    PerChunk,
+
+    /// <summary>Each tree chooses its level by its own distance (in the vertex shader), cross-fading between levels.</summary>
+    PerInstance,
+}
+
+/// <summary>Where one tree of a <see cref="TreePlacements"/> stands, on the entity of its <see cref="Ecs.Forest"/>.</summary>
+/// <param name="Position">The trunk base.</param>
+/// <param name="Yaw">Rotation about +Y, radians.</param>
+/// <param name="Scale">Uniform scale (1 = the generated size).</param>
+/// <param name="Species">Index into <see cref="TreePlacements.Species"/>.</param>
+public readonly record struct TreePlacement(Vector3 Position, float Yaw, float Scale, int Species);
 
 /// <summary>The trees of a <see cref="Ecs.Forest"/>: what kinds there are, and where each one stands. Thousands of them are a resource, not entities.</summary>
 [EditorIcon("tree")]
 public sealed class TreePlacements : Resource
 {
+    /// <summary>Numbers per tree in <see cref="Data"/>: x, y, z, yaw, scale, species.</summary>
+    internal const int Stride = 6;
+
     private int _version;
 
     /// <summary>No trees yet.</summary>
@@ -32,7 +54,7 @@ public sealed class TreePlacements : Resource
         }
     } = [];
 
-    /// <summary><see cref="TreeScatter.PlacementStride"/> numbers for each tree.</summary>
+    /// <summary><see cref="Stride"/> numbers for each tree.</summary>
     [Export]
     internal float[] Data
     {
@@ -45,7 +67,7 @@ public sealed class TreePlacements : Resource
     } = [];
 
     /// <summary>How many trees there are.</summary>
-    public int Count => Data.Length / TreeScatter.PlacementStride;
+    public int Count => Data.Length / Stride;
 
     /// <summary>One of them.</summary>
     /// <param name="index">Which one, below <see cref="Count"/>.</param>
@@ -55,13 +77,51 @@ public sealed class TreePlacements : Resource
         {
             ArgumentOutOfRangeException.ThrowIfNegative(index);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
-            return TreeScatter.PlacementAt(Data, index);
+            return PlacementAt(Data, index);
         }
     }
 
     /// <summary>Replaces them all. Forests that have them are built again in the same frame.</summary>
     /// <param name="trees">Where they stand.</param>
-    public void Set(ReadOnlySpan<TreePlacement> trees) => Data = TreeScatter.Pack(trees);
+    public void Set(ReadOnlySpan<TreePlacement> trees) => Data = Pack(trees);
+
+    /// <summary>The variant that a tree at <paramref name="position"/> is among <paramref name="count"/>: a hash of its X and Z.</summary>
+    /// <param name="position">Where it stands.</param>
+    /// <param name="count">How many variants its species has.</param>
+    public static int VariantOf(Vector3 position, int count)
+    {
+        if (count <= 1)
+            return 0;
+        var h = unchecked((uint)BitConverter.SingleToInt32Bits(position.X) * 0x9E3779B1u ^ (uint)BitConverter.SingleToInt32Bits(position.Z) * 0x85EBCA77u);
+        h ^= h >> 15;
+        h = unchecked(h * 0x2C1B3C6Du);
+        h ^= h >> 12;
+        return (int)(h % (uint)count);
+    }
+
+    /// <summary>The chunk of a position: its X and Z ÷ <paramref name="chunkSize"/>, floored.</summary>
+    internal static Vector2I ChunkOf(Vector3 position, float chunkSize) =>
+        new((int)MathF.Floor(position.X / chunkSize), (int)MathF.Floor(position.Z / chunkSize));
+
+    internal static TreePlacement PlacementAt(float[] data, int index)
+    {
+        var p = data.AsSpan(index * Stride, Stride);
+        return new TreePlacement(new Vector3(p[0], p[1], p[2]), p[3], p[4], (int)p[5]);
+    }
+
+    /// <summary><see cref="Stride"/> numbers for each of <paramref name="placements"/>.</summary>
+    internal static float[] Pack(ReadOnlySpan<TreePlacement> placements)
+    {
+        var data = new float[placements.Length * Stride];
+        for (var i = 0; i < placements.Length; i++)
+        {
+            var p = placements[i];
+            ReadOnlySpan<float> row = [p.Position.X, p.Position.Y, p.Position.Z, p.Yaw, p.Scale, p.Species];
+            row.CopyTo(data.AsSpan(i * Stride));
+        }
+
+        return data;
+    }
 
     /// <summary>Changes with the trees and with a property of their species.</summary>
     internal int Version

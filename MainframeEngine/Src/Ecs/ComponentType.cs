@@ -23,7 +23,7 @@ internal readonly struct ComponentInfo(Type type, int size, int alignment, int[]
     public readonly int[] EntityOffsets = entityOffsets;
 }
 
-/// <summary>The process-wide table of component types. Entries never change once published.</summary>
+/// <summary>The process-wide table of component types. Entries never change once published, except by <see cref="Forget"/>.</summary>
 internal static class ComponentRegistry
 {
     private static readonly Lock s_lock = new();
@@ -46,6 +46,22 @@ internal static class ComponentRegistry
             infos[s_count] = new ComponentInfo(type, size, alignment, entityOffsets);
             Volatile.Write(ref s_count, s_count + 1);
             return s_count - 1;
+        }
+    }
+
+    /// <summary>Lets go of the types of a game assembly that is being unloaded. Their ids stay taken; the same types from its next build get new ones.</summary>
+    public static void Forget(System.Reflection.Assembly assembly)
+    {
+        lock (s_lock)
+        {
+            var infos = s_infos.ToArray();
+            for (var id = 0; id < s_count; id++)
+            {
+                if (infos[id].Type.Assembly == assembly)
+                    infos[id] = new ComponentInfo(typeof(void), infos[id].Size, infos[id].Alignment, infos[id].EntityOffsets);
+            }
+
+            Volatile.Write(ref s_infos, infos);
         }
     }
 

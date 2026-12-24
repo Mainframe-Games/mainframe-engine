@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The CPU replica of <see cref="WaterMaterial3D"/>'s open-ocean waves (<c>include/ocean_waves.slang</c>, ADR 0298):
-/// 12 Gerstner waves following the wind, unfiltered, for <see cref="Ocean3D"/>'s water queries. The tables and the
+/// 12 Gerstner waves following the wind, unfiltered, for <see cref="Ecs.Ocean"/>'s water queries. The tables and the
 /// rounding are the shader's (<c>OceanWavesTests</c> parses the shader); the clock is <see cref="SceneTree.ShaderTime"/>.
 /// </summary>
 /// <remarks>
@@ -65,9 +65,6 @@ public readonly struct OceanWaves
     /// The waves <paramref name="material"/> draws under <paramref name="environment"/>'s wind (none: calm, towards +X):
     /// the height × the wind response, as the shader does.
     /// </summary>
-    public static OceanWaves From(WaterMaterial3D material, WorldEnvironment? environment) => Under(material, environment?.Settings);
-
-    /// <inheritdoc cref="From"/>
     public static OceanWaves Under(WaterMaterial3D material, SceneEnvironment? environment)
     {
         ArgumentNullException.ThrowIfNull(material);

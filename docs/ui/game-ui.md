@@ -367,7 +367,7 @@ SettingsMenu.Open(Tree, new SettingsMenuOptions
 - **Audio:** one row per `AudioServer` bus (Master always): a slider for `AudioBus.UserVolume` and a mute button.
 - **Controls:** every action of the tree's `InputMap`, two keyboard/mouse slots and one gamepad slot
   (`InputMap.GetBinding`), labelled with `InputAction.Label` (translated) and `InputBinding.DisplayName()`. A click
-  captures as an [`InputRebinder`](../input/cameras-and-input.md) does (Esc cancels, Backspace clears); the binding goes through `InputMap.Rebind` (`Swap`),
+  captures as [`InputRebinding`](../input/cameras-and-input.md) does (Esc cancels, Backspace clears); the binding goes through `InputMap.Rebind` (`Swap`),
   conflicts are reported ("F was swapped with Jump", "Esc is used by Pause"), locked actions cannot be changed, and
   `UserSettings.StoreInput` records the overrides. "Reset controls" restores `UserSettings.DefaultInput`.
 - **Display:** window mode and size (desktop only; common 16:9/16:10 sizes that fit the screen), VSync, max FPS
@@ -425,8 +425,7 @@ inside an RmlUi callback, so a language dropdown can switch the language it live
 
 ## Demo
 
-Every [Demo](../tools/demo.md) scene has a small RmlUi panel (`UiDocument` + `CreateDataModel`, two-way bindings to live scene
-state, translated into Spanish and the `qps` pseudo-locale), plus the autoloaded nav bar (category and scene tabs, FPS, language picker, the settings menu's gear). The
+Every [Demo](../tools/demo.md) scene has a small RmlUi panel (a [`UiPage`](ui-of-entities.md) with values bound both ways, translated into Spanish and the `qps` pseudo-locale), plus the nav bar (category and scene tabs, FPS, language picker, the settings menu's gear). The
 **UI** scene is the reference: the widget gallery, a data-bound form, and a live counter of UI hot reloads
 (`UiServer.HotReloaded`).
 

@@ -301,10 +301,7 @@ public sealed class TerrainFoliage
         public int Drawn;
         public int Builds;
 
-        /// <summary>What draws it: a node,</summary>
-        public MultiMeshInstance3D? Node;
-
-        /// <summary>or an entity.</summary>
+        /// <summary>The entity that draws it.</summary>
         public Ecs.Entity Entity;
     }
 }

@@ -83,7 +83,7 @@ public class ProbeRebakeCacheTests
             var kept = probes.Capture(cache: cache).Build();
             var fresh = probes.Capture().Replay().Build();
             Assert.Equal(fresh.InstanceCount, kept.InstanceCount);
-            Assert.True(read == cache.NodesRead, $"{change}: {cache.NodesRead} entities read, not {read}");
+            Assert.True(read == cache.InputsRead, $"{change}: {cache.InputsRead} entities read, not {read}");
             if (instances is { } expected)
                 Assert.Equal(expected, kept.InstanceCount);
             RebakeAll(a, kept);
@@ -94,16 +94,16 @@ public class ProbeRebakeCacheTests
         ref LocalTransform Place(Entity entity) => ref world.Get<LocalTransform>(entity);
 
         Check("the first capture", read: 4 + 1 + 1 + 1);
-        var entities = cache.NodeCount;
+        var entities = cache.InputCount;
         // Nothing changed: the scene is the last one.
         var scene = probes.Capture(cache: cache).Build();
         Assert.Same(scene, probes.Capture(cache: cache).Build());
-        Assert.Equal((0, 0, 1), (cache.NodesRead, cache.InstancesRead, cache.SceneBuilds));
+        Assert.Equal((0, 0, 1), (cache.InputsRead, cache.InstancesRead, cache.SceneBuilds));
         var (meshBuilds, treeBuilds) = (cache.MeshBuilds, cache.TreeBuilds);
 
         var tower = probes.Mesh(new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, new Vector3(1f, 2f, 0f));
         Check("an entity added", read: 1, instances: 31);
-        Assert.Equal((meshBuilds + 1, treeBuilds, entities + 1, 1), (cache.MeshBuilds, cache.TreeBuilds, cache.NodeCount, cache.BranchBuilds));
+        Assert.Equal((meshBuilds + 1, treeBuilds, entities + 1, 1), (cache.MeshBuilds, cache.TreeBuilds, cache.InputCount, cache.BranchBuilds));
         Place(tower).Translation = new Vector3(-1f, 2f, 1f);
         Check("an entity moved", read: 1);
         Assert.Equal(meshBuilds + 1, cache.MeshBuilds);
@@ -111,7 +111,7 @@ public class ProbeRebakeCacheTests
         Check("an entity in another place in memory", read: 0, instances: 31);
         world.Get<MeshInstance>(tower).Visible = false;
         Check("an entity hidden", read: 0, instances: 30);
-        Assert.Equal(entities, cache.NodeCount);
+        Assert.Equal(entities, cache.InputCount);
         world.Get<MeshInstance>(tower).Visible = true;
         Check("an entity shown", read: 1);
         var mesh = new BoxMesh { Size = new Vector3(3f, 3f, 3f) };
@@ -133,7 +133,7 @@ public class ProbeRebakeCacheTests
         Check("an entity static again", read: 1, instances: 31);
         world.Despawn(tower);
         Check("an entity gone", read: 0, instances: 30);
-        Assert.Equal(entities, cache.NodeCount);
+        Assert.Equal(entities, cache.InputCount);
         var next = probes.Mesh(mesh, new Vector3(-1f, 2f, 1f));
         Check("another in its place", read: 1, instances: 31);
         world.Despawn(next);
@@ -203,7 +203,7 @@ public class ProbeRebakeCacheTests
         var prop = AddLarge(probes, trees, multimesh);
         var cache = new ProbeBakeSceneBuilder.SceneCache();
         var scene = probes.Capture(cache: cache).Build();
-        Assert.Equal((205, trees + 4 * multimesh + 200), (cache.NodesRead, cache.InstancesRead));
+        Assert.Equal((205, trees + 4 * multimesh + 200), (cache.InputsRead, cache.InstancesRead));
         Assert.Equal(trees + 4 * multimesh + 200, scene.InstanceCount);
         Assert.Equal((102, 3, 1, 1), (cache.MeshBuilds, cache.TreeBuilds, cache.SceneBuilds, cache.BranchBuilds));
 
@@ -212,7 +212,7 @@ public class ProbeRebakeCacheTests
         // megabyte of steps.
         ProbeBakeInputs? inputs = null;
         var bytes = AllocationGate.SmallestWindow(() => inputs = probes.Capture(cache: cache));
-        Assert.Equal((0, 0), (cache.NodesRead, cache.InstancesRead));
+        Assert.Equal((0, 0), (cache.InputsRead, cache.InstancesRead));
         Assert.InRange(bytes, 1, 16 * 1024);
         Assert.Same(scene, inputs!.Build());
 
@@ -221,7 +221,7 @@ public class ProbeRebakeCacheTests
         var moved = probes.Capture(cache: cache).Build();
         Assert.NotSame(scene, moved);
         Assert.Same(scene.Branches, moved.Branches);
-        Assert.Equal((1, 1), (cache.NodesRead, cache.InstancesRead));
+        Assert.Equal((1, 1), (cache.InputsRead, cache.InstancesRead));
         Assert.Equal((102, 3, 2, 1), (cache.MeshBuilds, cache.TreeBuilds, cache.SceneBuilds, cache.BranchBuilds));
     }
 
@@ -238,10 +238,10 @@ public class ProbeRebakeCacheTests
         var baking = probes.Bakes.BakingOf(volume);
         var cache = baking.RebakeCache!;
         Assert.Equal(3, baking.Rebaker!.WorkSetsCompleted);
-        Assert.Equal((0, 1, 1), (cache.NodesRead, cache.SceneBuilds, cache.BranchBuilds));
+        Assert.Equal((0, 1, 1), (cache.InputsRead, cache.SceneBuilds, cache.BranchBuilds));
         var meshes = cache.MeshBuilds;
         probes.Mesh(new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, new Vector3(0f, 2f, 0f));
         probes.Rebake(volume, region);
-        Assert.Equal((1, 1, 2, 1, meshes + 1), (cache.NodesRead, cache.InstancesRead, cache.SceneBuilds, cache.BranchBuilds, cache.MeshBuilds));
+        Assert.Equal((1, 1, 2, 1, meshes + 1), (cache.InputsRead, cache.InstancesRead, cache.SceneBuilds, cache.BranchBuilds, cache.MeshBuilds));
     }
 }

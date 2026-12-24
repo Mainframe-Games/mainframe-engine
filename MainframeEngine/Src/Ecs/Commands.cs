@@ -30,6 +30,7 @@ public sealed unsafe class Commands
     private const int OpAdd = 3;
     private const int OpRemove = 4;
     private const int OpSpawnPrefab = 5;
+    private const int OpSpawnPrefab2D = 6;
 
     private readonly World _world;
     private byte[] _data = new byte[1024];
@@ -125,9 +126,15 @@ public sealed unsafe class Commands
     /// Records <see cref="World.Spawn(Prefab, in LocalTransform)"/> and returns the root's handle now; see <see cref="Spawn()"/>.
     /// Use the world's bulk <see cref="World.Spawn(Prefab, ReadOnlySpan{LocalTransform}, Span{Entity})"/> for many copies.
     /// </summary>
-    public Entity Spawn(Prefab prefab, in LocalTransform place)
+    public Entity Spawn(Prefab prefab, in LocalTransform place) => SpawnAt(OpSpawnPrefab, prefab, place);
+
+    /// <summary>As <see cref="Spawn(Prefab, in LocalTransform)"/>, for a prefab on the canvas.</summary>
+    public Entity Spawn(Prefab prefab, in LocalTransform2D place) => SpawnAt(OpSpawnPrefab2D, prefab, place);
+
+    private Entity SpawnAt<T>(int op, Prefab prefab, in T place)
+        where T : unmanaged
     {
-        World.ThrowIfNotPlaceable(prefab);
+        World.ThrowIfNotPlaceable<T>(prefab);
         var root = _world.Reserve();
         var number = _prefabs.IndexOf(prefab);
         if (number < 0)
@@ -136,8 +143,8 @@ public sealed unsafe class Commands
             _prefabs.Add(prefab);
         }
 
-        WriteHeader(OpSpawnPrefab, root, number);
-        Unsafe.WriteUnaligned(ref Reserve(sizeof(LocalTransform)), place);
+        WriteHeader(op, root, number);
+        Unsafe.WriteUnaligned(ref Reserve(sizeof(T)), place);
         return root;
     }
 
@@ -190,6 +197,10 @@ public sealed unsafe class Commands
                             _world.ApplySpawn(_prefabs[header.Argument], header.Entity, Unsafe.ReadUnaligned<LocalTransform>(at));
                             at += sizeof(LocalTransform);
                             break;
+                        case OpSpawnPrefab2D:
+                            _world.ApplySpawn(_prefabs[header.Argument], header.Entity, Unsafe.ReadUnaligned<LocalTransform2D>(at));
+                            at += sizeof(LocalTransform2D);
+                            break;
                         case OpDespawn:
                             if (_world.IsAlive(header.Entity))
                                 _world.Despawn(header.Entity);
@@ -224,10 +235,12 @@ public sealed unsafe class Commands
             {
                 var header = Unsafe.ReadUnaligned<Header>(at);
                 at += sizeof(Header);
-                if (header.Op is OpSpawn or OpSpawnPrefab)
+                if (header.Op is OpSpawn or OpSpawnPrefab or OpSpawnPrefab2D)
                     _world.Release(header.Entity);
                 if (header.Op == OpSpawnPrefab)
                     at += sizeof(LocalTransform);
+                else if (header.Op == OpSpawnPrefab2D)
+                    at += sizeof(LocalTransform2D);
                 var components = header.Op == OpSpawn ? header.Argument : header.Op == OpAdd ? 1 : 0;
                 for (var i = 0; i < components; i++)
                     at += sizeof(ComponentHeader) + Unsafe.ReadUnaligned<ComponentHeader>(at).Size;

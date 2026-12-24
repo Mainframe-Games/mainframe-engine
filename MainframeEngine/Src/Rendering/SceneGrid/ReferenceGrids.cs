@@ -5,7 +5,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine.Ecs
 {
     /// <summary>
-    /// A grid to judge distances by, for tools and tests: what <see cref="Grid3D"/> is for a node (docs/rendering/scene-grid.md#grids-of-entities). With a
+    /// A grid to judge distances by, for tools and tests (docs/rendering/scene-grid.md#grids-of-entities). With a
     /// <see cref="LocalTransform"/>, whose height an <see cref="GridStyle.Analytic"/> one lies at; it takes nothing else of it.
     /// </summary>
     /// <param name="style">How it is drawn.</param>
@@ -29,15 +29,12 @@ namespace MainframeEngine.Ecs
             : this(GridStyle.Lines)
         {
         }
-
-        /// <summary>What a node has.</summary>
-        internal static ReferenceGrid From(Grid3D node) => new(node.Style) { Size = node.GridSize, LineScale = node.LineScale };
     }
 }
 
 namespace MainframeEngine
 {
-    /// <summary>What a grid is drawn with, by a <see cref="Grid3D"/> and by the <see cref="ReferenceGrids"/>.</summary>
+    /// <summary>What a grid is drawn with.</summary>
     internal sealed class GridDrawing(IRenderer renderer, GridStyle style, int size) : IDisposable
     {
         private readonly SceneGrid3d? _lines = style == GridStyle.Analytic ? null : new SceneGrid3d(renderer, (uint)Math.Max(1, size));

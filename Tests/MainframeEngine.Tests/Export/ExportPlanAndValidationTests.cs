@@ -180,19 +180,15 @@ public sealed class ExportPlanAndValidationTests : IDisposable
     }
 
     [Fact]
-    public void ExcludingTheMainSceneAutoloadsOrTheBusLayoutIsAnError()
+    public void ExcludingTheMainSceneOrTheBusLayoutIsAnError()
     {
         var preset = ExportPreset.Create("L", ExportPlatform.Linux);
         preset.Exclude.Add("Assets/Scenes/**");
         preset.Exclude.Add("Assets/Settings/**");
-        _game.Write("Assets/Auto/Hud.mfscene", """{ "uid": "scn_eeeeeeeeeeee" }""");
-        _game.Settings.Autoloads.Add(new AutoloadSettings { Name = "Hud", Scene = "Assets/Auto/Hud.mfscene" });
-        preset.Exclude.Add("Assets/Auto/*");
 
         var errors = Validate(preset).Where(i => i.IsError).ToArray();
-        Assert.Equal(3, errors.Count(e => e.Code == "main-scene-excluded"));
+        Assert.Equal(2, errors.Count(e => e.Code == "main-scene-excluded"));
         Assert.Contains(errors, e => e.Message.Contains("Assets/Scenes/Main.mfscene", StringComparison.Ordinal));
-        Assert.Contains(errors, e => e.Message.Contains("autoload Hud", StringComparison.Ordinal));
         Assert.Contains(errors, e => e.Message.Contains("bus layout", StringComparison.Ordinal));
     }
 

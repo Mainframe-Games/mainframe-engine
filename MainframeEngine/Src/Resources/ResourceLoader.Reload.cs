@@ -43,7 +43,7 @@ public static partial class ResourceLoader
         Resource? cached;
         lock (Gate)
             cached = Cache.GetValueOrDefault(pathKey);
-        if (cached is null or PackedScene || !FileExtensions.Matches(fullPath, SceneFormat.ResourceExtension))
+        if (cached is null || !FileExtensions.Matches(fullPath, SceneFormat.ResourceExtension))
             return new ResourceReloadResult(ResourceReloadStatus.NotCached);
 
         var stamp = ReadStamp(fullPath);

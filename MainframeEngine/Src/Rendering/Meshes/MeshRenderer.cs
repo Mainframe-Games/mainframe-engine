@@ -512,29 +512,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// </summary>
     public void DispatchSkinning(CommandBuffer cb) => _skinner?.Dispatch(cb);
 
-    // A skinned node's per-instance view (its frame's skinned vertices), queued for this frame's skinning pass.
-    private MeshGpu SyncSkin(GeometryInstance3D node, MeshGpu mesh, SkinState pose)
-    {
-        var skinner = _skinner ??= new MeshSkinner(_ctx);
-        var skin = node.GpuSkin;
-        if (skin is not null && !ReferenceEquals(skin.Source, mesh))
-        {
-            skinner.Release(skin);
-            skin = null;
-        }
-
-        skin ??= node.GpuSkin = skinner.Create(mesh, _nextMeshId++);
-        if (skin.SourceGeneration != mesh.Generation)
-        {
-            skin.SourceGeneration = mesh.Generation;
-            skin.View.SyncFromSource();
-        }
-
-        skin.Pose = pose;
-        skinner.Queue(skin, CurrentFrame);
-        return skin.View;
-    }
-
     // ── Node resources ─────────────────────────────────────────────────────────
 
     /// <summary>
@@ -665,12 +642,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         node.GpuMaterials = [];
         node.GpuExtraPasses = [];
         node.ResolvedOverlay = null;
-        if (node.GpuSkin is { } skin)
-        {
-            _skinner?.Release(skin);
-            node.GpuSkin = null;
-        }
-
         if (node.GpuMesh is { } mesh)
             ReleaseMesh(mesh);
         node.GpuMesh = null;
@@ -1184,8 +1155,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         // G6.5: the view's decals (the nearest MaxDecals visible ones) before the instances test against them.
         var decals = view.Decals;
         var entityDecals = world.EntityDecals;
-        var anyDecals = world.DecalList.Count > 0 || entityDecals is { Rows.Count: > 0 };
-        decals.Select(world.DecalList, frustum, cameraPosition, anyDecals ? EnsureDecalAtlas(world.DecalList, entityDecals?.Settings) : null, entityDecals?.Rows);
+        var atlas = entityDecals is { Rows.Count: > 0 } ? EnsureDecalAtlas(entityDecals.Settings) : null;
+        decals.Select(entityDecals?.Rows, frustum, cameraPosition, atlas);
         Stats.Decals += decals.Count;
 
         var pass = new ViewPass
@@ -1371,11 +1342,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
         Stats.Instances++;
         var mesh = node.GpuMesh!;
-        // ADR 0207: a skinned instance draws its own pre-skinned vertices (a per-instance view of the mesh) and is
-        // culled with its posed bounds.
-        var pose = mesh.IsSkinned ? node.PrepareSkin(CurrentFrame) : null;
-        if (pose is not null)
-            mesh = SyncSkin(node, mesh, pose);
         var model = Billboard.Face(node.ModelMatrix, node.RenderBillboard, pass.ViewMatrix);
         if (node.RenderFixedPixelSize > 0f)
             model = Billboard.FixedSize(model, node.RenderFixedPixelSize, pass.ViewMatrix, pass.Lens.LodPixelScale, pass.Lens.LodPerspective);
@@ -1395,7 +1361,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         else
         {
             EndCreation(started);
-            bounds = (pose?.Bounds ?? mesh.Bounds).Transform(model);
+            bounds = mesh.Bounds.Transform(model);
         }
 
         if (node.CustomAabb is { } custom && multi?.Indirect is null)
@@ -1580,23 +1546,17 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     }
 
     // G6.5: the shared decal atlas, rebuilt when a decal of this world shows a texture it does not hold.
-    private DecalAtlas EnsureDecalAtlas(List<Decal> decals, List<DecalSettings>? entities)
+    private DecalAtlas EnsureDecalAtlas(List<DecalSettings> decals)
     {
         var atlas = _decalAtlas ??= new DecalAtlas(_ctx);
         var holds = true;
         foreach (var decal in decals)
             holds = holds && Holds(atlas, decal);
-        if (entities is not null)
-        {
-            foreach (var settings in entities)
-                holds = holds && Holds(atlas, settings);
-        }
-
         if (!holds)
-            atlas.Rebuild(entities is null ? decals : [.. decals, .. entities]);
+            atlas.Rebuild(decals);
         return atlas;
 
-        static bool Holds(DecalAtlas atlas, IDecalSettings decal) =>
+        static bool Holds(DecalAtlas atlas, DecalSettings decal) =>
             atlas.Holds(decal.TextureAlbedo) && atlas.Holds(decal.TextureNormal) && atlas.Holds(decal.TextureOrm) && atlas.Holds(decal.TextureEmission);
     }
 

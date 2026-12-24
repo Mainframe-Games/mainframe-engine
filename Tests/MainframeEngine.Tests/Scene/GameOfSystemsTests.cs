@@ -118,7 +118,7 @@ public sealed class GameOfSystemsTests : IDisposable
     }
 
     [Fact]
-    public void TheWorldsEnvironmentIsAResourceUntilANodeBringsOne()
+    public void TheWorldsEnvironmentIsAResource()
     {
         var settings = new SceneEnvironment { AmbientColor = new Vector3(0.1f, 0.2f, 0.3f), WindStrength = 2f, Sky = new Sky() };
         var world3D = _tree.Root.World3D;
@@ -130,18 +130,6 @@ public sealed class GameOfSystemsTests : IDisposable
 
         _tree.World.Resource<SceneEnvironment>().AmbientColor = new Vector3(0.5f);
         Assert.Equal(new Vector3(0.5f), world3D.Lights.AmbientColor);
-
-        var node = new WorldEnvironment { AmbientColor = new Vector3(0.9f) };
-        _tree.Root.AddChild(node);
-        Assert.Same(node.Settings, world3D.ActiveEnvironment);
-        Assert.Equal(new Vector3(0.9f), world3D.Lights.AmbientColor);
-        settings.AmbientColor = Vector3.One; // not the one shown
-        Assert.Equal(new Vector3(0.9f), world3D.Lights.AmbientColor);
-
-        _tree.Root.RemoveChild(node);
-        node.Free();
-        Assert.Same(settings, world3D.ActiveEnvironment);
-        Assert.Equal(Vector3.One, world3D.Lights.AmbientColor);
 
         _tree.World.SetResource<SceneEnvironment>(null!);
         Tick();

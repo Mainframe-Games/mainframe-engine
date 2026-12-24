@@ -8,8 +8,8 @@ namespace MainframeEngine;
 
 /// <summary>
 /// What <see cref="GameHost"/> does with a project, on any <see cref="SceneTree"/> (so it runs headless in tests):
-/// registers the game assemblies' types, installs the input map, adds the autoloads, starts the main (or
-/// <c>--scene</c>) scene, and — with <c>--editor-port</c> — talks to the editor: streams the log, reports status and
+/// registers the game assemblies' types, installs the input map, starts the main (or <c>--scene</c>) scene, calls the
+/// game's setup, and — with <c>--editor-port</c> — talks to the editor: streams the log, reports status and
 /// applies its commands (stop, pause/resume, reload scene) from the game loop. The editor link connects in the
 /// constructor (in the background), so start-up logging already reaches the editor.
 /// </summary>
@@ -18,8 +18,6 @@ public sealed class GameSession : IDisposable
     /// <summary>How often status is reported to the editor (also sent on every change).</summary>
     public const float StatusInterval = 0.5f;
 
-    private readonly List<Node> _autoloads = [];
-    private readonly List<PackedScene> _autoloadScenes = [];
     private EditorLinkLogSink? _linkSink;
     private EditorLinkCrashSink? _crashSink;
     private float _sinceStatus;
@@ -53,15 +51,12 @@ public sealed class GameSession : IDisposable
     /// <summary>The scene started by <see cref="Start"/>: <c>--scene</c>, else <see cref="ProjectSettings.MainScene"/>.</summary>
     public string? StartScene => Options.Scene ?? Settings.MainScene;
 
-    /// <summary>What <see cref="Start"/> calls after the autoloads and before a start scene of nodes, or after one of entities: a game of systems fills its world here.</summary>
+    /// <summary>What <see cref="Start"/> calls once the start scene is there: a game of systems fills its world here.</summary>
     public Action<GameSetup>? Setup { get; set; }
-
-    /// <summary>The autoload nodes, in project order.</summary>
-    public IReadOnlyList<Node> Autoloads => _autoloads;
 
     /// <summary>
     /// The player's settings, applied when the session starts (<see cref="MainframeEngine.UserSettings.Apply"/>: after the
-    /// input map is installed, before the autoloads, so they already see the player's values). Null (headless, tools,
+    /// input map is installed, before the game's setup, which already sees the player's values). Null (headless, tools,
     /// tests): the project's values only.
     /// </summary>
     public UserSettings? UserSettings { get; set; }
@@ -110,34 +105,16 @@ public sealed class GameSession : IDisposable
         return loaded;
     }
 
-    /// <summary>Installs the input map, adds the autoloads and starts the scene. False when the scene failed to load.</summary>
+    /// <summary>Installs the input map, starts the scene and calls the <see cref="Setup"/>. False when the scene failed to load.</summary>
     public bool Start()
     {
         Prepare();
         var ok = true;
-        if (StartScene is { Length: > 0 } level && ResourceLoader.IsEntityScene(level))
-        {
-            ok = SpawnScene(level, "start");
-            CallSetup();
-        }
-        else if (StartScene is { Length: > 0 } scene)
-        {
-            CallSetup();
-            try
-            {
-                Tree.ChangeSceneToFile(scene);
-            }
-            catch (Exception e) when (IsLoadError(e))
-            {
-                Log.Error($"[Project] Could not start scene '{scene}': {e.Message}");
-                ok = false;
-            }
-        }
+        if (StartScene is { Length: > 0 } scene)
+            ok = SpawnScene(scene, "start");
         else
-        {
-            CallSetup();
             WarnNoScene();
-        }
+        CallSetup();
 
         ReportStatus(force: true);
         return ok;
@@ -145,7 +122,7 @@ public sealed class GameSession : IDisposable
 
     /// <summary>
     /// <see cref="Start"/> with the scene loaded asynchronously (ADR 0183, <see cref="SceneTree.ChangeSceneToFileAsync"/>):
-    /// installs the input map and adds the autoloads now, then returns the scene's load (null when the project has no start
+    /// installs the input map now, then returns the scene's load (null when the project has no start
     /// scene). A load that fails is logged; the host decides what to do (<see cref="GameHost"/> quits with an error).
     /// </summary>
     public SceneLoad? StartAsync(SceneLoadOptions? options = null)
@@ -154,13 +131,8 @@ public sealed class GameSession : IDisposable
         SceneLoad? load = null;
         if (StartScene is { Length: > 0 } scene)
         {
-            // The setup of a game finds the entities of its scene (SpawnScene), so it waits for them; for one of nodes it comes first.
-            var isOfEntities = ResourceLoader.IsEntityScene(scene);
-            if (!isOfEntities)
-                CallSetup();
             load = Tree.ChangeSceneToFileAsync(scene, options);
-            if (isOfEntities)
-                load.Entered = CallSetup;
+            load.Entered = CallSetup; // it finds the entities of the scene (SpawnScene), so it waits for them
             load.Completed += l =>
             {
                 if (l.Stage == SceneLoadStage.Failed)
@@ -178,7 +150,7 @@ public sealed class GameSession : IDisposable
         return load;
     }
 
-    // A scene of entities goes into the world whole: nothing of it runs before the first frame. Before the game's setup, which
+    // A scene goes into the world whole: nothing of it runs before the first frame. Before the game's setup, which
     // then finds its entities (the SceneEntities resource) and has the last word on the environment.
     private bool SpawnScene(string pathOrUid, string what)
     {
@@ -205,7 +177,7 @@ public sealed class GameSession : IDisposable
             Log.Warning($"[Project] '{Settings.Name}' has no main scene (set \"mainScene\" in {ProjectSettings.FileName} or pass --scene).");
     }
 
-    // What both starts do before the scene: the input map, the root's content scale, the canvas colour and the autoloads.
+    // What both starts do before the scene: the input map, the root's content scale and the canvas colour.
     private void Prepare()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -224,7 +196,6 @@ public sealed class GameSession : IDisposable
         if (Tree.Servers.Get<CanvasServer>() is { } canvas)
             canvas.ClearColor = Settings.Rendering.CanvasClearColor;
         UserSettings?.Apply(Tree); // input overrides, volumes, window mode, frame cap, UI scale, shadows (Off still works: no visuals yet)
-        AddAutoloads();
     }
 
     /// <summary>
@@ -256,15 +227,14 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>
-    /// <c>--bake-lighting</c> (ADR 0170): bakes every <see cref="LightProbeVolume"/> and every entity with a <see cref="LightProbeBake"/>, and saves
-    /// each one's data where the last bake (<see cref="LightProbeVolume.Data"/>) already lives, else next to the scene as <c>&lt;scene&gt;-lighting.mfres</c>
+    /// <c>--bake-lighting</c> (ADR 0170): bakes every entity with a <see cref="LightProbeBake"/>, and saves
+    /// each one's data where the last bake (<see cref="Ecs.LightProbes.Data"/>) already lives, else next to the scene as <c>&lt;scene&gt;-lighting.mfres</c>
     /// (plus its <c>.mfprobes</c> file), under <see cref="ProjectSettings.ProjectDirectory"/> (pass <c>--project</c> with the
     /// source folder to write the files to commit). False when there was nothing to bake or a save failed.
     /// </summary>
     public bool BakeLighting()
     {
         var volumes = new List<(string Name, LightProbeData? Data, Func<ProbeBakeResult> Bake)>();
-        Collect(Tree.Root);
         if (Tree.WorldOrNull is { } world)
         {
             foreach (var entity in world.LightProbeBakes.Volumes())
@@ -276,7 +246,7 @@ public sealed class GameSession : IDisposable
 
         if (volumes.Count == 0)
         {
-            Log.Error("[Bake] --bake-lighting: the scene has no LightProbeVolume and no LightProbeBake.");
+            Log.Error("[Bake] --bake-lighting: the scene has no LightProbeBake.");
             return false;
         }
 
@@ -311,14 +281,6 @@ public sealed class GameSession : IDisposable
         }
 
         return ok;
-
-        void Collect(Node node)
-        {
-            if (node is LightProbeVolume volume)
-                volumes.Add((volume.Name, volume.Data, () => volume.Bake()));
-            foreach (var child in node.Children)
-                Collect(child);
-        }
     }
 
     /// <summary>
@@ -496,7 +458,7 @@ public sealed class GameSession : IDisposable
 
     /// <summary>
     /// Re-reads cached scenes from disk and restarts <paramref name="pathOrUid"/> (default: the current scene's file,
-    /// else <see cref="StartScene"/>). Autoloads are kept. False when there is nothing to load or loading failed.
+    /// else <see cref="StartScene"/>). What the game's setup spawned is kept. False when there is nothing to load or loading failed.
     /// </summary>
     public bool ReloadScene(string? pathOrUid = null)
     {
@@ -508,26 +470,10 @@ public sealed class GameSession : IDisposable
         }
 
         ResourceLoader.RefreshCachedScenes();
-        if (ResourceLoader.IsEntityScene(target))
-        {
-            if (!SpawnScene(target, "reload"))
-                return false;
-            Log.Info($"[Project] Reloaded scene '{target}'.");
-            return true;
-        }
-
-        try
-        {
-            Tree.ChangeSceneToFile(target);
-            Log.Info($"[Project] Reloaded scene '{target}'.");
-            return true;
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or InvalidCastException or NotSupportedException
-                                      or System.Text.Json.JsonException)
-        {
-            Log.Error($"[Project] Could not reload scene '{target}': {e.Message}");
+        if (!SpawnScene(target, "reload"))
             return false;
-        }
+        Log.Info($"[Project] Reloaded scene '{target}'.");
+        return true;
     }
 
     /// <summary>Tells the editor the game is exiting (flushes queued logs, waits briefly) and closes the link.</summary>
@@ -583,48 +529,6 @@ public sealed class GameSession : IDisposable
         Link.SendGoodbye((int)exitCode, TimeSpan.FromSeconds(1));
         Link.Dispose();
         Link = null;
-    }
-
-    private void AddAutoloads()
-    {
-        foreach (var autoload in Settings.Autoloads)
-        {
-            if (!autoload.Enabled)
-                continue;
-            if (Tree.Root.GetNodeOrNull(autoload.Name) is not null)
-            {
-                Log.Error($"[Project] Autoload '{autoload.Name}': /root/{autoload.Name} already exists.");
-                continue;
-            }
-
-            try
-            {
-                var node = CreateAutoload(autoload);
-                node.Name = autoload.Name;
-                Tree.Root.AddChild(node);
-                _autoloads.Add(node);
-            }
-            catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or InvalidCastException or NotSupportedException
-                                          or System.Text.Json.JsonException)
-            {
-                Log.Error($"[Project] Autoload '{autoload.Name}' could not be created: {e.Message}");
-            }
-        }
-    }
-
-    private Node CreateAutoload(AutoloadSettings autoload)
-    {
-        if (autoload.Scene is { Length: > 0 } scene)
-        {
-            // The autoload holds its scene for the whole run (released with the cache at shutdown).
-            var packed = ResourceLoader.Load<PackedScene>(scene);
-            _autoloadScenes.Add(packed);
-            return packed.Instantiate();
-        }
-
-        if (autoload.Type is { Length: > 0 } type)
-            return TypeRegistry.CreateNode(type);
-        throw new InvalidOperationException("needs a scene or a type");
     }
 
     private void ReportStatus(bool force)

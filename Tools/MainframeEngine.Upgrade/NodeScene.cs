@@ -30,8 +30,10 @@ public static class NodeScene
         s_reading ??= new HashSet<string>(StringComparer.Ordinal);
         if (!s_reading.Add(path))
             throw new InvalidDataException($"'{path}' instances itself (directly or through a nested scene).");
+        var outer = ResourceLoader.NodeSceneReader;
         try
         {
+            ResourceLoader.NodeSceneReader = Entities; // for the resources in it that refer to scenes, as the objects of a terrain do
             var document = SceneDocument.Parse(ContentFiles.ReadAllBytes(file), path);
             uid = document.Uid;
             var root = new Reader(document, path).Read();
@@ -41,7 +43,17 @@ public static class NodeScene
         finally
         {
             s_reading.Remove(path);
+            ResourceLoader.NodeSceneReader = outer;
         }
+    }
+
+    // As its file will be once it is converted.
+    private static EntityScene Entities(string path)
+    {
+        var scene = NodeSceneConverter.Convert(Load(path, out var uid), out var problems)
+            ?? throw new InvalidDataException($"'{path}' does not convert: {string.Join("; ", problems)}");
+        (scene.ResourcePath, scene.Uid) = (path, uid);
+        return scene;
     }
 
     /// <summary>The nodes of a scene.</summary>

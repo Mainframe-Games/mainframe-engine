@@ -30,7 +30,7 @@ public sealed class TerrainObjectsTests : IDisposable
     }
 
     private static ScatterObjectType RockType(float sink = 0f, params EntityScene[] prefabs) =>
-        new() { Name = "rock", Prefabs = prefabs.Length > 0 ? prefabs : [Rock()], SinkMeters = sink };
+        new() { Name = "rock", Scenes = prefabs.Length > 0 ? prefabs : [Rock()], SinkMeters = sink };
 
     private Entity Of(Entity terrain, int id) => World.Resource<Terrains>().ObjectOf(terrain, id);
 

@@ -142,21 +142,6 @@ public sealed class EntityWaterTests : IDisposable
     }
 
     [Fact]
-    public void ConvertedNodesAreTheSameWater()
-    {
-        var root = new Node3D { Name = "Level" };
-        root.AddChild(new River3D { Name = "Stream", Curve = Straight(), MaxSpeed = 3f, CarveId = "abc" });
-        root.AddChild(new Ocean3D { Name = "Sea", Extent = 500f });
-        root.AddChild(new SprayCards3D { Name = "Mist", Count = 3 });
-        var scene = NodeTwins.Convert(root, out var problems)!;
-        Assert.Empty(problems);
-        var there = scene.Spawn(World);
-        Assert.Equal((3f, "abc"), (World.Get<River>(there["Stream"]).MaxSpeed, World.Get<River>(there["Stream"]).CarveId.ToString()));
-        Assert.Equal(500f, World.Get<Ocean>(there["Sea"]).Extent);
-        Assert.Equal(3, World.Get<SprayCards>(there["Mist"]).Count);
-    }
-
-    [Fact]
     public void SteadyFramesAllocateNothing()
     {
         Spawn(WaterSceneTests.StepCurve(), default);

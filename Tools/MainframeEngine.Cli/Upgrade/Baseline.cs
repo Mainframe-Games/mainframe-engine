@@ -18,6 +18,11 @@ internal static class BaselineTolerances
     /// <summary>Other floats: relative, and absolute below 1.</summary>
     public const double Relative = 1e-5;
 
+    /// <summary>
+    /// Events may come this many ticks later: a signal handler of 1.x ran within the fixed step, and a system reads the event after it, when the tick has gone on.
+    /// </summary>
+    public const long EventTicks = 1;
+
     /// <summary>Pictures, as the render goldens: a channel may differ by this much.</summary>
     public const int PictureChannel = 4;
 
@@ -180,15 +185,19 @@ internal static class Baseline
     {
         for (var i = 0; i < Math.Max(expected.Events.Count, actual.Events.Count); i++)
         {
+            if (i < expected.Events.Count && i < actual.Events.Count && Same(expected.Events[i], actual.Events[i]))
+                continue;
             var was = i < expected.Events.Count ? Describe(expected.Events[i]) : "no event";
             var now = i < actual.Events.Count ? Describe(actual.Events[i]) : "no event";
-            if (was != now)
-                return $"FAIL event {i + 1}\n     {was} -> {now}\n     first divergent event; {i} events matched";
+            return $"FAIL event {i + 1}\n     {was} -> {now}\n     first divergent event; {i} events matched";
         }
 
         return null;
 
         // A save is written by a worker thread: the update it finishes on is not part of the comparison.
+        static bool Same((long Tick, string Kind, string Name) was, (long Tick, string Kind, string Name) now) =>
+            was.Kind == now.Kind && was.Name == now.Name && (was.Kind == "save" || now.Tick - was.Tick is >= 0 and <= BaselineTolerances.EventTicks);
+
         static string Describe((long Tick, string Kind, string Name) e) =>
             e.Kind == "save" ? $"save '{e.Name}'" : $"{e.Kind} '{e.Name}' at tick {e.Tick}";
     }

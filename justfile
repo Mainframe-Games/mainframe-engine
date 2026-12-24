@@ -192,9 +192,8 @@ format-check:
 mfe *args:
     @dotnet run --project "{{justfile_directory()}}/Tools/MainframeEngine.Cli" -c Release -- {{args}}
 
-# The upgrade sample (Examples/UpgradeSample/v1, issue #430): build it, record its baseline into artifacts/upgrade-sample
-# and reproduce it (CI job "template (demo)"). Against the committed baseline: `just mfe upgrade baseline --check
-# --project Examples/UpgradeSample/v1`
+# The upgrade sample (issue #430; CI job "template (demo)"): build Examples/UpgradeSample/v2, compare it with what 1.x
+# recorded of v1, then record it into artifacts/upgrade-sample and reproduce that
 upgrade-sample:
     build/upgrade-sample-smoke.sh "{{justfile_directory()}}/artifacts/upgrade-sample"
 

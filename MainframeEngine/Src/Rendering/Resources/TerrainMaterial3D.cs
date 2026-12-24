@@ -20,7 +20,7 @@ public sealed class TerrainSurface : Resource
     public string Name { get; set => Set(ref field, value ?? ""); } = "";
 
     /// <summary>
-    /// A game key for the surface (footsteps): <see cref="Terrain3D.SurfaceTagAt"/> returns it for Faceted terrains drawn with
+    /// A game key for the surface (footsteps): <see cref="TerrainGround.SurfaceTagAt"/> returns it for Faceted terrains drawn with
     /// a <see cref="TerrainMaterial3D"/>.
     /// </summary>
     [Export]
@@ -49,8 +49,8 @@ public sealed class TerrainSurface : Resource
 /// <summary>
 /// The Faceted terrain look (G8a.4, docs/worlds/terrain.md#faceted-look): every cell of the terrain's surface map drawn in
 /// its surface's flat palette colour on the exact face normal of the triangle under it (flat facets on shared vertices),
-/// with optional two-tone bands and a user-channel tint. A Faceted <see cref="Terrain3D"/> without a material draws with
-/// its own default instance (<see cref="CreateDefault"/>); assigning one links it to the terrain (<see cref="Terrain"/>).
+/// with optional two-tone bands and a user-channel tint. A Faceted <see cref="Ecs.Terrain"/> without a material draws with
+/// its own default instance (<see cref="CreateDefault"/>).
 /// </summary>
 /// <remarks>
 /// <para>The renderer draws it with <c>Terrain/TerrainFaceted.vk.frag</c> on the standard mesh pipeline layout: the
@@ -126,19 +126,6 @@ public sealed class TerrainMaterial3D : Material
 
     [Export]
     public ShadingMode ShadingMode { get; set => Set(ref field, value); } = ShadingMode.Pbr;
-
-    /// <summary>The terrain whose surface and user maps the material reads (set by <see cref="Terrain3D"/>; not saved).</summary>
-    public Terrain3D? Terrain
-    {
-        get;
-        internal set
-        {
-            if (ReferenceEquals(field, value))
-                return;
-            field = value;
-            Touch();
-        }
-    }
 
     /// <summary>The data whose maps the material reads where it is not on a chunk of a terrain: that of the last ground it was given to.</summary>
     internal TerrainData? Ground

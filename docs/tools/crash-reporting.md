@@ -344,8 +344,8 @@ gate (`SceneTreeAllocationTests`) and the render tests' allocation gates stay at
   the link frame; `SentryDsn`, the envelope's structure; `HttpCrashUploader` against a local `HttpListener` (envelope
   with auth, zip without the log, retries, client errors); `mf-symbolicate`.
 - **Out of process (`CrashProcessTests`):** the fixture game `Tests/MainframeEngine.CrashTests.Fixture` runs headless in
-  its own process with `++ crash=<kind>`: a throw in `OnPhysicsProcess` and in a child's `OnReady` (report names the
-  node), a thread (report, the process dies, no duplicate next start), an unobserved task (non-fatal, exit 0),
+  its own process with `++ crash=<kind>`: a throw in a system (the report's summary names it) and in
+  the setup, a thread (report, the process dies, no duplicate next start), an unobserved task (non-fatal, exit 0),
   `FailFast`, a stack overflow and a native fault (`UncleanExit` with the log tail on the next start), a native fault
   with the dump variables (`NativeDump` with `dump.dmp`; Unix), and `--editor-port` against an `EditorLinkServer`
   (`CrashReport` before `Goodbye(1)`).

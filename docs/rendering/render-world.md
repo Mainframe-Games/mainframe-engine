@@ -169,8 +169,8 @@ bounds lie packed per chunk, and each chunk knows when a column last changed.
 
 ## Adding a property the renderer reads
 
-Its setter has to call `MarkRenderDirty()` when the node's class says `ReportsRenderChanges`; `MeshInstance3D` and `TreeLod3D`
-do. Forgetting it shows as a change that only appears after the node moves. Add the property to `RenderExtractionScene`, which
+Its setter has to call `MarkRenderDirty()` when the node's class says `ReportsRenderChanges`; `MeshInstance3D`
+does. Forgetting it shows as a change that only appears after the node moves. Add the property to `RenderExtractionScene`, which
 changes nodes at random and compares both ways of building the lists.
 
 ## Cost

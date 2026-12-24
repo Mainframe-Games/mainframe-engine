@@ -21,7 +21,7 @@ public sealed class Label3DLayoutScene(HostOptions host) : ShadowSceneBase(host)
         scene.AddChild(new MeshInstance3D { Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(30, 30) }, MaterialOverride = Plain(215, 210, 200) });
         scene.AddChild(Sun(new Vector3(0.3f, -0.8f, -0.5f)));
 
-        var lato = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(MainframeEngine.Label3D.DefaultFontPath)));
+        var lato = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(LabelStyle.DefaultFontPath)));
         lato.Fallbacks = [Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve("Assets/UI/fonts/RobotoMono-Regular.ttf")))];
 
         scene.AddChild(new Label3D

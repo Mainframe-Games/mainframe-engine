@@ -77,40 +77,6 @@ public sealed class SpriteFramesSerializationTests : IDisposable
     }
 
     [Fact]
-    public void ASceneSpriteRoundTripsWithItsPlaybackSettings()
-    {
-        var sheet = ResourceLoader.Load<Texture2D>("Assets/Sprites/hero.png");
-        var root = new Node2D { Name = "Root" };
-        var sprite = new AnimatedSprite2D
-        {
-            Name = "Hero",
-            SpriteFrames = Hero(sheet),
-            Animation = "run",
-            Autoplay = "run",
-            Frame = 2,
-            FrameProgress = 0.25f,
-            SpeedScale = 1.5f,
-            Centered = false,
-            Offset = new System.Numerics.Vector2(4, -8),
-            FlipH = true,
-        };
-        root.AddChild(sprite);
-        sprite.Owner = root;
-        var json = SceneSaver.ToJson(root);
-        root.Free();
-
-        var copy = PackedScene.Parse(json).Instantiate().GetNode<AnimatedSprite2D>("Hero");
-        Assert.Equal(("run", "run", 2, 0.25f, 1.5f), (copy.Animation, copy.Autoplay, copy.Frame, copy.FrameProgress, copy.SpeedScale));
-        Assert.False(copy.Centered);
-        Assert.True(copy.FlipH);
-        Assert.Equal(new System.Numerics.Vector2(4, -8), copy.Offset);
-        Assert.Equal(4, copy.SpriteFrames!.GetFrameCount("run"));
-        Assert.Contains("[0, 64, 0, 32, 32, 1]", Encoding.UTF8.GetString(json), StringComparison.Ordinal);
-        copy.Free();
-        sheet.Release();
-    }
-
-    [Fact]
     public void TheCodecWritesSixNumbersAndRejectsOtherShapes()
     {
         var codec = Codecs.Get<SpriteFrame>();

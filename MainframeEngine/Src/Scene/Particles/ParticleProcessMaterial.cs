@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// How particles start and move (Godot's <c>ParticleProcessMaterial</c>), shared by <see cref="GpuParticles2D"/> and
-/// <see cref="GpuParticles3D"/>: an emission shape (point, sphere, sphere surface, box, ring), a direction with a
+/// <see cref="Ecs.ParticleEmitter3D"/>: an emission shape (point, sphere, sphere surface, box, ring), a direction with a
 /// spread (and <see cref="Flatness"/> in 3D), an initial speed range, gravity, a linear acceleration range along the
 /// velocity, damping, a start angle, spin and scale range, a scale curve, a colour with an initial ramp, hue variation and
 /// a ramp over the particle's life, lifetime randomness (ADR 0187) and turbulence (ADR 0206). The 2D emitter reads them in
@@ -29,7 +29,7 @@ public sealed class ParticleProcessMaterial : Resource
     /// <summary>The 2D emitter's default <see cref="Gravity"/> (pixels/s², Y down); a 3D emitter reads it as Godot's 3D default.</summary>
     public static readonly Vector3 DefaultGravity2D = new(0f, 98f, 0f);
 
-    /// <summary>Godot's 3D default gravity (m/s², Y up), what <see cref="GpuParticles3D"/> uses while <see cref="Gravity"/> is <see cref="DefaultGravity2D"/>.</summary>
+    /// <summary>Godot's 3D default gravity (m/s², Y up), what <see cref="Ecs.ParticleEmitter3D"/> uses while <see cref="Gravity"/> is <see cref="DefaultGravity2D"/>.</summary>
     public static readonly Vector3 DefaultGravity3D = new(0f, -9.8f, 0f);
 
     [ExportGroup("Emission shape")]

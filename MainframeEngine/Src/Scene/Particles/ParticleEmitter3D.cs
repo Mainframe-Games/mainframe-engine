@@ -1,7 +1,7 @@
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Emits particles from where an entity is: what <see cref="GpuParticles3D"/> is for a node, with the settings in a <see cref="ParticleEffect3D"/> that many
+/// Emits particles from where an entity is, with the settings in a <see cref="ParticleEffect3D"/> that many
 /// entities share (docs/rendering/particles-3d.md#emitters-as-entities). With a <see cref="LocalTransform"/> the tree simulates it once a frame, on the target the effect
 /// says, and draws it in the world of its root; there is no system to add. The particles go with their entity.
 /// </summary>

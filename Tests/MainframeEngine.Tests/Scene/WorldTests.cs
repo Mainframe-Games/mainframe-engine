@@ -18,13 +18,12 @@ public sealed class WorldTests : IDisposable
         var world = _tree.Root.World3D;
         var floor = new MeshInstance3D { Name = "Floor", Mesh = new PlaneMesh() };
         var box = new MeshInstance3D { Name = "Box", Mesh = new BoxMesh() };
-        var grid = new Grid3D();
+        var grid = new MeshInstance3D { Name = "Grid", RenderPriority = -100, CastShadows = false };
         _tree.Root.AddChild(floor);
         _tree.Root.AddChild(box);
         _tree.Root.AddChild(grid);
 
         Assert.Equal<VisualInstance3D>([grid, floor, box], world.Visuals);
-        Assert.False(grid.CastShadows);
 
         box.RenderPriority = -200;
         Assert.Equal<VisualInstance3D>([box, grid, floor], world.Visuals);

@@ -15,7 +15,7 @@ public sealed class PoseBakeResult
     /// <summary>Keys added between the script's keys so pins and arcs hold.</summary>
     public int RefinementKeys { get; init; }
 
-    /// <summary>The rig's hips bone: the <see cref="AnimationPlayer.RootMotionBone"/> for a <see cref="PoseRootMode.Motion"/> clip.</summary>
+    /// <summary>The rig's hips bone: the <see cref="Ecs.Animator.RootBone"/> for a <see cref="PoseRootMode.Motion"/> clip.</summary>
     public required string HipsBone { get; init; }
 }
 

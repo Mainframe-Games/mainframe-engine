@@ -3,7 +3,7 @@ namespace MainframeEngine;
 /// <summary>
 /// A named set of <see cref="Animation"/>s (Godot's <c>AnimationLibrary</c>, ADR 0207). An animation's name is its
 /// <see cref="Resource.ResourceName"/>; a library's own <see cref="Resource.ResourceName"/> is its prefix in an
-/// <see cref="AnimationPlayer"/> (<c>""</c> for the default library, <c>"moves/roll"</c> for <c>roll</c> in the library
+/// <see cref="Ecs.Animator"/> (<c>""</c> for the default library, <c>"moves/roll"</c> for <c>roll</c> in the library
 /// named <c>moves</c>). There is no dictionary codec, so it is a list.
 /// </summary>
 [EditorIcon("list")]

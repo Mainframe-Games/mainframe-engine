@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// <summary>
 /// How a 3D world looks: its sky, ambient and reflected light, wind and fog, and the post-processing it asks the renderer for (Godot's
 /// <c>Environment</c>). A game of systems gives its world one as a resource, <c>world.SetResource(new SceneEnvironment { ... })</c>, and a
-/// system changes it through <c>ResMut&lt;SceneEnvironment&gt;</c>; a scene has it in a <see cref="WorldEnvironment"/> node
+/// system changes it through <c>ResMut&lt;SceneEnvironment&gt;</c>; a scene has it as its <c>environment</c>
 /// (docs/rendering/camera-and-environment-of-entities.md). The render server builds the sky's <see cref="SkyEnvironment"/> on first use and
 /// rebuilds it when the sky's mode or images change. A physical sky's sun is the world's first directional light (ADR 0154). With a sky,
 /// PBR materials reflect it and <see cref="AmbientSource"/> can light the world with it: the render server captures it into image-based
@@ -77,7 +77,7 @@ public sealed class SceneEnvironment : Resource, IRenderResourceOwner
     [Export]
     public CameraAttributesPractical? CameraAttributes { get; set; }
 
-    /// <summary>How the 2D canvas looks: its tint and its post-processing. Read from the resource of a world, not from a <see cref="WorldEnvironment"/> node.</summary>
+    /// <summary>How the 2D canvas looks: its tint and its post-processing.</summary>
     [ExportGroup("Canvas")]
     [Export]
     public CanvasProfile? Canvas { get; set; }
@@ -137,7 +137,7 @@ public sealed class SceneEnvironment : Resource, IRenderResourceOwner
     /// 1 the sky just above the horizon in the view direction (from the sky's baked radiance), so the fog matches the sky
     /// at every hour. Active only with a <see cref="Sky"/>, <see cref="ReflectedLightSource"/> not
     /// <see cref="MainframeEngine.ReflectedLightSource.Disabled"/> and the radiance baked; otherwise (and on
-    /// <see cref="Label3D"/> text) the fog silently keeps <see cref="FogLightColor"/>.
+    /// <see cref="Ecs.TextLabel"/> text) the fog silently keeps <see cref="FogLightColor"/>.
     /// </summary>
     [Export(Range = "0,1,0.01")]
     public float FogAerialPerspective { get; set; }

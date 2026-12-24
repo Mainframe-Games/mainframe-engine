@@ -4,19 +4,11 @@ using System.Text;
 namespace MainframeEngine;
 
 /// <summary>
-/// Poses a skeleton from a clip's bone tracks at a time, as <see cref="AnimationPlayer"/> would (G1c authoring tools: the
+/// Poses a skeleton from a clip's bone tracks at a time, as an <see cref="Ecs.Animator"/> would (G1c authoring tools: the
 /// baker's refinement pass, checks, contact sheets). Bones without tracks keep their current pose.
 /// </summary>
 public static class ClipSampler
 {
-    /// <inheritdoc cref="Apply(Animation, SkeletonPose, NodePath, double)"/>
-    public static void Apply(Animation animation, Skeleton3D skeleton, NodePath skeletonPath, double time)
-    {
-        ArgumentNullException.ThrowIfNull(skeleton);
-        Apply(animation, skeleton.Pose, skeletonPath, time);
-        skeleton.PoseWritten();
-    }
-
     /// <summary>Applies every transform track of <paramref name="animation"/> on <paramref name="skeletonPath"/> at <paramref name="time"/>.</summary>
     public static void Apply(Animation animation, SkeletonPose skeleton, NodePath skeletonPath, double time)
     {

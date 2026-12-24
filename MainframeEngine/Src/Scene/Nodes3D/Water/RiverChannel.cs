@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>What a carve or its removal did: enough to undo it (<see cref="RiverCarveChange"/>).</summary>
+/// <summary>What a carve or its removal did: enough to undo it (<see cref="Ecs.RiverCarve"/>).</summary>
 internal readonly record struct CarveResult(TerrainEditRecord? Edit, string Id, TerrainCarveRecord? Before, TerrainCarveRecord? After);
 
 /// <summary>Cuts a river's channel into the ground as one edit, and gives the ground back (docs/worlds/water.md#carving). The terrain keeps the original heights by id.</summary>

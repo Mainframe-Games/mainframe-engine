@@ -6,10 +6,10 @@ CPU-side light descriptions plus a fixed-size uniform layout consumed by lit sha
 Spine). The lighting model is forward Blinn-Phong with shadow attenuation, or PBR (Cook-Torrance GGX + Lambert,
 [ADR 0150](../../memory/decisions/0150-pbr-shading-and-sky-ibl.md)) for `ShadingMode.Pbr` materials, with ambient light
 and reflections from the sky's image-based lighting (occluded, and joined by baked bounce light, where a
-[light probe volume](#light-probes) is baked), and distance + height fog. In scenes, lights are nodes
-(`DirectionalLight3D`, `OmniLight3D`, `SpotLight3D`; see [Scene graph & nodes](../engine/scene-graph-and-nodes.md#servers-and-render-nodes))
-that wrap these light objects and register them with their world's `LightEnvironment`
-(`SceneViewport.World3D.Lights`); `WorldEnvironment.AmbientColor` sets the ambient term, `AmbientEnergy` scales it and
+[light probe volume](#light-probes) is baked), and distance + height fog. In a game, lights are entities
+(`DirectionalLightSource`, `OmniLightSource`, `SpotLightSource`; see [Lights, decals and probes of entities](lights-of-entities.md)),
+which the tree collects once a frame into its world's `LightEnvironment`
+(`SceneViewport.World3D.Lights`); `SceneEnvironment.AmbientColor` sets the ambient term, `AmbientEnergy` scales it and
 `AmbientSource` (`Color` by default, or `Sky`) picks where it comes from.
 
 ## Key types
@@ -76,7 +76,7 @@ ambient converted when set). Spine and future scene pipelines read it from the p
 binding 1 (`FrameContext`, written once per frame); shapes still bind their own copy as set 1, binding 0.
 Shaders get the struct from `include/lights_data.slang` (no shadow set needed: the fog and the sky shaders read it) and
 the shading loops from `include/lights.slang`. The render server sets `LightEnvironment.AmbientEnergy` and
-`EnvironmentFlags` from the world's `WorldEnvironment` before each view writes the block.
+`EnvironmentFlags` from the world's `SceneEnvironment` before each view writes the block.
 
 ![Lights UBO layout](../images/lights-ubo-layout.svg)
 
@@ -201,7 +201,7 @@ spot cone × shadow, with the same shadow lookups, shadow opacity and cascade ti
 
 ### Screen-space ambient occlusion
 
-`PostProcessProfile.SsaoEnabled` (on `WorldEnvironment.PostProcess`; [ADR 0165](../../memory/decisions/0165-ssao-gtao.md); GTAO, see
+`PostProcessProfile.SsaoEnabled` (on `SceneEnvironment.PostProcess`; [ADR 0165](../../memory/decisions/0165-ssao-gtao.md); GTAO, see
 [Post-processing → SSAO](post-processing.md#ssao)) puts a per-pixel AO image at set 0 binding 5; without it the binding
 is a white 1×1 image. The lit shaders read it at their fragment (`ambientOcclusionAt(SV_Position)`,
 `include/ambient_occlusion.slang`) and pass it to the overloads that take `ssao`:
@@ -222,7 +222,7 @@ bed's). Spine and the overloads without `ssao` are unchanged.
 
 ### Light probes
 
-`LightProbeVolume` ([ADR 0170](../../memory/decisions/0170-light-probe-volume.md), G8e.1; Unreal's volumetric lightmap
+`LightProbes` ([ADR 0170](../../memory/decisions/0170-light-probe-volume.md), G8e.1; Unreal's volumetric lightmap
 plus sky light occlusion) is baked global illumination for a region: a grid of probes, each storing how much of the sky
 it sees in every direction and the light bounced to it. Every lit surface in the world samples it, so the shade under a
 canopy loses most of the sky and takes the colour of what surrounds it, and reflections there are occluded too. Code in
@@ -230,10 +230,13 @@ canopy loses most of the sky and takes the colour of what surrounds it, and refl
 
 | Type | What |
 |---|---|
-| `LightProbeVolume` (node, `[Tool]`) | `Size` (32 × 16 × 32 m, centred on the node, axis-aligned), `Layout` (`Box`, `TerrainFollowing`), `ProbeSpacing` (2 m; Y unused when terrain-following), `LayerHeights` (terrain-following: up to eight heights above the ground, 0.3–27 m), `GroundHeight` (code only: `(x, z) → y`, wins over a terrain), `Terrain` (empty: the first `Terrain3D`), `RaysPerProbe` (256), `Bounces` (3), `Energy` (1, scales the bounce), `SkyOcclusion` (1; 0 = the sky everywhere, as without a volume), `OcclusionTint` (white), `Data`, `BakeWhenStale` (false), `Relight` (false), `RelightRays` (32, 8–64), `RelightProbesPerFrame` (1024), `DayNightCycle` (empty: the first one), `RebakeProbesPerFrame` (64). `Bake()`, `BakeInBackground()`, `CancelBake()`, `IsBakeCurrent()`, `CurrentBakeHash()`, `Invalidate(Aabb)`, `IsRebaking`, `RebakeRegion(Aabb, ProbeGrid)`, the `Baked` and `Rebaked` signals |
+| `LightProbes` (component) | what the world is lit with: `Data`, `Energy` (1, scales the bounce), `SkyOcclusion` (1; 0 = the sky everywhere, as without probes), `OcclusionTint` (white) |
+| `LightProbeBake` (component) | how it is baked: `Size` (32 × 16 × 32 m, centred on the entity, axis-aligned), `Terrain` (null: the first [terrain](../worlds/terrain.md)), `WhenStale` (false), `Settings` |
+| `LightProbeBakeSettings` (resource) | `Layout` (`Box`, `TerrainFollowing`), `ProbeSpacing` (2 m; Y unused when terrain-following), `LayerHeights` (terrain-following: up to eight heights above the ground, 0.3–27 m), `GroundHeight` (code only: `(x, z) → y`, wins over a terrain), `RaysPerProbe` (256), `Bounces` (3), `Relight` (false), `RelightRays` (32, 8–64), `RelightProbesPerFrame` (1024), `RebakeProbesPerFrame` (64) |
+| `LightProbeBakes` (world resource) | `Bake`, `BakeInBackground`, `Cancel`, `IsCurrent`, `Invalidate(Aabb)`, `IsBaking`, `IsRebaking`, `ProgressOf`; the events `LightProbesBaked` and `LightProbesRebaked` ([Baking probes](lights-of-entities.md#baking-probes)) |
 | `LightProbeData` (resource) | the bake: the grid (`ProbeGrid`), `BakeHash`, `RaysPerProbe`, `Bounces`, and a `.mfprobes` binary next to the `.mfres` (`DataFile`; float32 ground heights, float16 coefficients, LFS). `Save(path)`, `Sample(position, coefficients)` (the shaders' trilinear lookup on the CPU), `ToTexture()` |
 | `ProbeBakeSettings`, `ProbeBakeResult` | rays, bounces, bounce rays, seed, the back-face fraction that marks a probe invalid (25 %), blur, threads; the result's data, time, probe, invalid-probe and ray counts |
-| `GeometryInstance3D.GIMode` | Godot's `gi_mode`: `Static` (default) instances occlude and bounce in the bake; `Disabled` and `Dynamic` do not. Every lit surface samples the probes whatever its mode |
+| `GIMode` of a `MeshInstance` or `MultiMeshInstance` | Godot's `gi_mode`: `Static` (default) instances occlude and bounce in the bake; `Disabled` and `Dynamic` do not. Every lit surface samples the probes whatever its mode |
 | `SphericalHarmonics`, `ShL2Rgb` | SH L1 projection and cosine convolution; the sky as SH L2 RGB for the bake |
 
 **What a probe stores.** Sixteen numbers: the sky visibility as SH L1 (the fraction of the sky seen in each direction,
@@ -245,7 +248,7 @@ blends two slabs.
 
 **The bake** (`ProbeBaker`, CPU, every core, deterministic for a seed whatever the thread count): the scene becomes
 ray-traceable proxies (`ProbeBakeSceneBuilder`): the terrain's height field with a min–max pyramid, trees and
-`TreeScatter`s as branch capsules plus a 0.5 m leaf-density grid (Beer–Lambert, leaves passing their
+forests as branch capsules plus a 0.5 m leaf-density grid (Beer–Lambert, leaves passing their
 `FoliageMaterial3D.Translucency` of the light behind them, as the foliage shader does), `Static` meshes' triangles in a
 BVH, water as its surface (albedo 0.05). Albedos are the materials' colours × their textures' alpha-weighted mean. Per
 probe, `RaysPerProbe` Fibonacci directions with a per-probe rotation:
@@ -257,17 +260,14 @@ probe, `RaysPerProbe` Fibonacci directions with a per-probe rotation:
    sun's transmittance + sky × the nearest probe's visibility + the nearest probe's bounce of the previous pass).
 3. **Blur:** [1 2 1] along each axis.
 
-`BakeHash` hashes everything the bake reads (proxies, materials, sun, sky, grid and settings); `CurrentBakeHash()`
+`BakeHash` hashes everything the bake reads (proxies, materials, sun, sky, grid and settings); `LightProbeBakes.IsCurrent`
 fingerprints the same inputs without building proxies (≈ 40 ms for the Forest). A missing bake renders as if there
-were no volume; a stale one keeps rendering until a new bake replaces it. With `BakeWhenStale` the volume bakes in the background once its siblings are ready and logs a
+were no volume; a stale one keeps rendering until a new bake replaces it. With `WhenStale` the volume bakes in the background once the scene is there and logs a
 warning. A background bake reads the scene on the main thread only as far as `ProbeBakeSceneBuilder.Capture` goes
 (transforms, placements, variants, the terrain's cells, copied: ≈ 0.2 s for the Forest in a Debug build) and builds the
 proxies on its task ([ADR 0238](../../memory/decisions/0238-editor-async-loading.md); before, ≈ 4.7 s on the main
-thread). **Baking:** the editor's Bake Lighting button on the volume's inspector (background, cancellable; saves
-`<scene>-lighting.mfres` next to the scene, or over the existing data, as one undoable change of `Data`), `Bake()` in
-code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every volume of the start scene, nodes and
-[entities](lights-of-entities.md#baking-probes), saves under
-`--project`'s folder, quits; works with `--headless`).
+thread). **Baking:** `LightProbeBakes.Bake` in code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every
+volume of the start scene, saves under `--project`'s folder, quits; works with `--headless`). Meshes that are still nodes are not baked.
 
 **Shading** (`include/probes.slang`, `include/indirect.slang`). Set 0 binding 6 holds the volume
 (`FrameContext.ProbeVolumeBinding`), `FrameData.probe*` the grid (origin, 1/spacing, layout, counts, energy, layer
@@ -293,7 +293,7 @@ like the sky maps, so sub-viewports and editor tabs show their own world's probe
 
 **The Forest** commits its bake (`Assets/Scenes/forest-lighting.mfres` + `.mfprobes`, 4.3 MB in LFS): terrain-following
 over the 256 m valley at 2 m, eight layers to 27 m (129 × 8 × 129 = 133 128 probes, a 5.3 MB texture), 192 rays, two
-bounces, `Energy` 2.4, `SkyOcclusion` 0.5, a pale green `OcclusionTint`, and `BakeWhenStale` (the valley is generated at
+bounces, `Energy` 2.4, `SkyOcclusion` 0.5, a pale green `OcclusionTint`, and `WhenStale` (the valley is generated at
 load, so a generator change re-bakes in the background, about a minute, until the bake is committed again with
 `--bake-lighting --project Examples/Forest`). See [Forest → Light probes](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#light-probes).
 
@@ -301,28 +301,31 @@ load, so a generator change re-bakes in the background, about a minute, until th
 
 `ProbeLayout.TerrainFollowing` stands each column on the ground under it. The ground comes from, in this order,
 `GroundHeight` (a `Func<float, float, float>`, world X and Z to world Y; code only, a delegate cannot be serialised),
-`Terrain` (or the first `Terrain3D`), else the volume's own height with one warning. The function is sampled on the
-main thread, once per column, when a bake starts and when `CurrentBakeHash()` runs, so game code never runs on a bake
+`LightProbeBake.Terrain` (or the first terrain), else the volume's own height with one warning. The function is sampled on the
+main thread, once per column, when a bake starts and when `IsCurrent` is asked, so game code never runs on a bake
 worker; the heights go into the bake hash, so a new seed's island makes the bake stale. A `Box` volume never calls it.
 The shaders need nothing: slab 4 carries the ground height per column, whatever its source.
 
 ```csharp
-var volume = new LightProbeVolume
+var settings = ResourceHandle.Of(new LightProbeBakeSettings
 {
     Layout = ProbeLayout.TerrainFollowing,
-    Size = new Vector3(2880f, 0f, 2880f),
     ProbeSpacing = new Vector3(16f, 0f, 16f),   // 16 m outdoors: the relight data scales with the probe count
     LayerHeights = [0.5f, 2f, 5f, 10f, 20f, 40f],
-    GroundHeight = island.HeightAt,              // a generated island mesh: no Terrain3D needed
-    BakeWhenStale = true,                        // bakes per seed at load
-    Relight = true,                              // the bounce follows the scene's DayNightCycle
-};
+    GroundHeight = island.HeightAt,              // a generated island mesh: no terrain needed
+    Relight = true,                              // the bounce follows the DayCycle of the world
+});
+world.Spawn(new LocalTransform(middle), new LightProbeBake(settings)
+{
+    Size = new Vector3(2880f, 0f, 2880f),
+    WhenStale = true,                            // bakes per seed at load
+});
 ```
 
 #### Relighting with the day/night cycle
 
-[ADR 0300](../../memory/decisions/0300-probe-relighting.md) (#261). With `Relight` on and a `DayNightCycle` in the
-scene (`DayNightCycle`, or the first one under the root), the bounce slabs follow the sun through the day with no
+[ADR 0300](../../memory/decisions/0300-probe-relighting.md) (#261). With `Relight` on and a [`DayCycle`](lights-of-entities.md#day-and-night) in the
+world, the bounce slabs follow the sun through the day with no
 re-bake; the sky visibility (slab 0) is geometry only and stays as baked. A volume with `Relight` and no cycle warns once
 and stays static.
 
@@ -340,17 +343,17 @@ and stays static.
   coefficients, the relight's starting point.
 - **The hash** leaves the sun direction, its radiance and the sky out (`ProbeBakeSceneBuilder.Fingerprint(excludeLighting: true)`)
   and adds the path and `RelightRays`: the bake stays current all day, and a new `Latitude`, `DayOfYear` or
-  `NorthDegrees` makes it stale (with `BakeWhenStale`, a background re-bake).
+  `NorthDegrees` makes it stale (with `WhenStale`, a background re-bake).
 
 **The relight** (`ProbeRelighter`, owned by the volume while `Relight` is on and its data has relight data):
 
-- **A step.** When the cycle's `SunSteps` changes, the volume snapshots the step's hour (`DayNightCycle.StepTimeOfDay`),
+- **A step.** When the cycle's `SunSteps` changes, the volume snapshots the step's hour,
   the sun's direction and the `Sun` light's `LinearColor × Intensity`, and a one-chunk job rebuilds the sky's SH
   (`ProbeBakeSceneBuilder.SkyInto`, allocation-free; it is taken on the next frame). A step during a sweep is used
   from the next slice on; nothing queues.
 - **The sweep.** z slices, `ceil(RelightProbesPerFrame / (CountX · CountY))` of them per frame as one job on the shared
   workers ([Jobs](../engine/jobs.md), one chunk per (z, y) row, profiler marker `Probes: relight`), completed in the next
-  frame's `OnProcess`. A probe's relight is the bake's bounce integral over its hits: albedo × (sun × N·L × the key
+  frame. A probe's relight is the bake's bounce integral over its hits: albedo × (sun × N·L × the key
   visibility blended at the hour + the sky × the hit's nearest probe's visibility + that probe's bounce of the
   previous sweep), leaves lit from behind by their transmission, projected on SH L1. Invalid probes take the mean of
   their recorded neighbours. Two raw buffers (read the last sweep, write the next), so the result is bit-for-bit the
@@ -406,49 +409,49 @@ validation and allocation gates (0 B per frame over 240 frames of a stepping sun
 #### Re-baking changed geometry
 
 [ADR 0310](../../memory/decisions/0310-incremental-probe-rebake.md) (#311). A builder adds and removes buildings all
-the time; `LightProbeVolume.Invalidate(Aabb region)` re-bakes only the probes near a region that changed, in the
+the time; `LightProbeBakes.Invalidate(Aabb region)` re-bakes only the probes near a region that changed, in the
 background and spread over frames:
 
 ```csharp
-probes.Invalidate(building.WorldBounds); // placed, removed or moved: call for the old and the new bounds
+bakes.Value.Invalidate(building); // placed, removed or moved: call for the old and the new bounds
 ```
 
 - **Which probes.** Those inside the region grown by its height (a wall shades the sky down to 45°) plus one probe
-  spacing (the blur and the trilinear filter) on every side: `LightProbeVolume.RebakeRegion`. A caller that wants more
+  spacing (the blur and the trilinear filter) on every side. A caller that wants more
   reach passes a bigger box.
-- **When.** The volume's next process takes every region invalidated so far, marks their probes and captures the scene
+- **When.** The next frame takes every region invalidated so far, marks their probes and captures the scene
   (main thread, cheap); the bake scene is built on a task (one long build would hold a shared worker); then
   `ProbeRebaker` traces the marked probes on the shared job workers, `RebakeProbesPerFrame` (64) a batch, one batch in
   flight: a batch not done by the next frame is left running, never waited for, so a slow one stretches over frames
   instead of stalling one. Regions invalidated meanwhile wait for the next capture. With a background bake running the
-  re-bake waits for it; a volume without data ignores the call (its first bake sees the geometry). `Rebaked` fires when
+  re-bake waits for it; a volume without data ignores the call (its first bake sees the geometry). `LightProbesRebaked` is sent when
   every region is done; `IsRebaking` says one is pending.
 - **The capture** (#485) reads only what changed. The volume keeps a `ProbeBakeSceneBuilder.SceneCache` between
-  re-bakes: every node's captured input, every proxy built from it, and the last scene. The main thread still walks the
-  nodes (a visibility test and a few compares each: 0.2 ms for the 4 200 nodes of the measured island) but reads a node
-  again only when its stamp moved, and the task rebuilds only what those nodes use:
+  re-bakes: every entity's captured input, every proxy built from it, and the last scene. The main thread still walks the
+  instances (a visibility test and a few compares each: 0.2 ms for the 4 200 of the measured island) but reads one
+  again only when its stamp moved, and the task rebuilds only what those use:
 
   | Kept | Read or built again when |
   |------|--------------------------|
   | The terrain's heights, splat cells and water; its height-field proxy | `TerrainData.Version` moved (every edit bumps it); the proxy also when the terrain moved or its material's colours changed |
-  | A `MeshInstance3D`'s input (mesh, override, world transform) | its transform, mesh, material override, `Mesh.Version` or a surface material's `Version` changed |
-  | A `MultiMeshInstance3D`'s world transforms (one array, not a step per instance) | the same, or `MultiMesh.Version` or the drawn instance count changed |
-  | A `TreeScatter`'s resolved placements | `SetPlacements` gave it other data, its transform or species list changed, or a species now resolves to other variants |
-  | A `Tree3D`'s input | its transform, `TreeMesh` or a material changed |
+  | A `MeshInstance`'s input (mesh, override, world transform) | its transform, mesh, material override, `Mesh.Version` or a surface material's `Version` changed |
+  | A `MultiMeshInstance`'s world transforms (one array, not a step per instance) | the same, or `MultiMesh.Version` or the drawn instance count changed |
+  | A `Forest`'s resolved placements | `TreePlacements.Set` gave it other data, its transform or species list changed, or a species now resolves to other variants |
+  | A `TreeInstance`'s input | its transform, `TreeMesh` or a material changed |
   | A mesh's triangle BVH, a tree variant's capsules and canopy grid | the mesh's or the variant's content stamp moved (a moved or re-instanced mesh keeps its proxy) |
   | The branch BVH of every tree's capsules in world space | any tree instance was added, removed, moved or rebuilt |
   | The scene | anything above, the sun or the sky changed; an unchanged scene is returned as it is |
 
-  Hidden, removed and no longer `Static` nodes drop out at the walk, and their inputs are forgotten at the end of the
-  capture. The sun and the sky are read each time (two nodes). Texture colours (the mean of an albedo texture) are
+  Hidden, removed and no longer `Static` instances drop out at the walk, and their inputs are forgotten at the end of the
+  capture. The sun and the sky are read each time. Texture colours (the mean of an albedo texture) are
   kept per texture object: pixels changed in place under the same `Texture2D` are not seen until the cache is dropped,
   the one change a re-bake does not follow (the bake's hash does not see it either: it hashes the path and the size).
-  A new bake or leaving the tree drops the cache; `Bake`, `BakeInBackground` and the stale check
+  A new bake drops the cache; `Bake`, `BakeInBackground` and the stale check
   never use it. The probes are those of a capture that reads everything, bit for bit
   (`ProbeRebakeCacheTests`, after each kind of change).
 
   Measured on an island like a game's (`ProbeRebakeCaptureMeasurement`, run by hand, Release, M-series: a 2 048 m
-  terrain, a scatter of 30 000 trees, 200 `Tree3D`, 16 multimeshes of 2 500, 3 000 chunk meshes, 1 000 props; 74 200
+  terrain, a forest of 30 000 trees, 200 `TreeInstance`s, 16 multimeshes of 2 500, 3 000 chunk meshes, 1 000 props; 74 200
   instances and 715 000 branch capsules), a re-bake after one chunk got a new mesh:
 
   | | Before | With the cache |
@@ -508,7 +511,7 @@ colour, `iblSpecular` a uniform environment of the ambient colour (or nothing wh
 ### Fog
 
 `include/fog.slang`: `applyFog(color, worldPos)` for surfaces and `applySkyFog(color, dir)` for the sky, from
-`FrameData.fogColor` / `fogParams` (`WorldEnvironment.Fog*`). Both return the colour unchanged while fog is off
+`FrameData.fogColor` / `fogParams` (`SceneEnvironment.Fog*`). Both return the colour unchanged while fog is off
 (`fogColor.a == 0`, the default).
 
 - Density at height y is `FogDensity · exp(−FogHeightDensity · max(y − FogHeight, 0))`: uniform below the fog height,
@@ -521,7 +524,7 @@ colour, `iblSpecular` a uniform environment of the ambient colour (or nothing wh
   mip of the baked radiance cube at `max(V.y, 0.05)`, so far geometry fades into the sky's own colour at every hour (blue
   haze by day, orange towards a sunset, dark at night). It is active only with a sky, `ReflectedLightSource` not
   `Disabled` and the radiance baked (`kEnvSkySpecular`); otherwise it is silently off and the fog keeps
-  `FogLightColor`. Shaders without the radiance cube keep the authored colour too: `Label3D` text (`Text3D.vk.frag`).
+  `FogLightColor`. Shaders without the radiance cube keep the authored colour too: `TextLabel` text (`Text3D.vk.frag`).
   The sky pass fogs toward the same horizon colour (the sky-view LUT at `max(dir.y, 0.05)`), so fogged geometry meets
   the horizon without a seam.
 - **The sky** gets only height fog: the ray to infinite height through the thinning fog, so the horizon fades into the
@@ -531,15 +534,13 @@ colour, `iblSpecular` a uniform environment of the ambient colour (or nothing wh
 
 ## Day/night cycle
 
-`DayNightCycle` ([DayNightCycle.cs](../../MainframeEngine/Src/Scene/Nodes3D/DayNightCycle.cs),
+`DayCycle` ([DayCycle.cs](../../MainframeEngine/Src/Lighting/Entities/DayCycle.cs), [as a component](lights-of-entities.md#day-and-night),
 [ADR 0292](../../memory/decisions/0292-day-night-cycle.md)) moves a sun and a moon from one `TimeOfDay` and drives the
 light colour, the shadows, the ambient energy and the physical sky's night from them. Physics first: sunlight is warm at
 sunset because the atmosphere says so, not because of a colour curve.
 
-- **Lights.** The node owns two `DirectionalLight3D` children, `Sun` and `Moon`, created in its constructor in that
-  order, so the sun is the world's first directional light (the physical sky's sun and the light shafts' light) all day
-  and night, as long as no other directional light is registered first (the cycle logs a warning when one is). Neither is ever hidden: hiding unregisters a light and showing it appends it at the end, which would
-  make the moon the sky's sun. Lights are placed by direction only; put the node anywhere.
+- **Lights.** It has two entities with a `DirectionalLightSource`, `Sun` and `Moon`. Its sun is always the world's first directional light (the physical sky's sun
+  and the light shafts' light), all day and night. Neither is ever hidden. Lights are placed by direction only.
 - **Inputs:** `TimeOfDay` (hours, wrapped into [0, 24); solar time), `DayLengthSeconds` (real seconds per 24 h; 0, the
   default, pauses), `Latitude` (40), `DayOfYear` (172, the June solstice), `NorthDegrees` (rotates the path about +Y),
   `SunStepDegrees` (0.25), `SunIlluminance` (1.2, the sun's energy at full transmittance), `MoonEnergy` (0.25),
@@ -565,7 +566,7 @@ sunset because the atmosphere says so, not because of a colour curve.
 - **Shadow swap.** Only the first shadowed directional light gets cascades. The cycle sets `CastsShadows` on one light
   at a time: the sun while it is above −4°, the moon below. At −4° both lights are faint, so the hand-over does not show.
 - **Ambient.** With `AmbientSource = Sky` the ambient follows the sky's capture, night glow included. The cycle also
-  scales `WorldEnvironment.AmbientEnergy` by `lerp(NightAmbientFloor, 1, Daylight)` (from the value it found when ready),
+  scales `SceneEnvironment.AmbientEnergy` by `lerp(NightAmbientFloor, 1, Daylight)` (from its `DayAmbient`),
   so nights stay readable.
 - **The physical sky's night** ([Sky → Night](sky.md#night)): each step sets `MoonDirection`, `MoonColor` (fading with
   the moon light), `StarsRotation` (15° an hour about the celestial pole) and `NightFactor = 1 − Daylight`.
@@ -575,43 +576,37 @@ sunset because the atmosphere says so, not because of a colour curve.
 - Allocates nothing per frame (`day-night --count 3`, an allocation gate).
 
 ```csharp
-scene.AddChild(new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, NightSkyEnergy = 0.1f, StarsEnergy = 1f },
-                                      AmbientSource = AmbientSource.Sky, FogEnabled = true, FogAerialPerspective = 1f });
-scene.AddChild(new DayNightCycle { TimeOfDay = 10.5f, DayLengthSeconds = 24f * 60f }); // after the environment: it reads it when ready
+world.SetResource(new SceneEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical, NightSkyEnergy = 0.1f, StarsEnergy = 1f },
+                                         AmbientSource = AmbientSource.Sky, FogEnabled = true, FogAerialPerspective = 1f });
+var sun = world.Spawn(LocalTransform.Identity, new DirectionalLightSource());
+var moon = world.Spawn(LocalTransform.Identity, new DirectionalLightSource());
+world.Spawn(new DayCycle(sun, moon) { TimeOfDay = 10.5f, DayLengthSeconds = 24f * 60f });
 ```
 
 `StarsEnergy = 1f` suits a game camera; the render test scene uses 8 at 640×480 so the stars show at that size.
 
 ## Shadows
 
-A light casts shadows when `CastsShadows` is true: by default directional lights do and point and spot lights do not
-(Godot's `shadow_enabled`; #304). A point light's shadow is a cube map, six passes a frame, so lamps opt in. Scenes
-written before the change (`OmniLight3D`/`SpotLight3D` version 1) omitted the old default, and their migration writes
-`CastsShadows: true` back when it is absent, so they keep their shadows. A game type deriving from `OmniLight3D` or
-`SpotLight3D` has its own version and no such migration: its lights lose shadows unless it sets `CastsShadows`. Lights
-built in code follow the new default; set `CastsShadows = true` on the ones that should cast.
+A light casts shadows when its `Shadow.Casts` is true: by default directional lights do and point and spot lights do not
+(Godot's `shadow_enabled`; #304). A point light's shadow is a cube map, six passes a frame, so lamps opt in.
 
 The shadow system decides which map each shadowed light gets:
 
-- the first shadowed directional light: cascades (a light that is hidden and shown again is appended to the end of its
-  list, so re-showing a directional light can change which one gets the cascades);
+- the first shadowed directional light: cascades;
 - other directional and spot lights: atlas tiles;
 - the first four shadowed point lights: cubes.
 
-The lights UBO is unchanged; the shadow set's codes map each light index to its map. The light nodes export the
-settings (`CastsShadows`, `ShadowResolution`, `ShadowBias`, `ShadowNormalBias`, `ShadowOpacity`; on `DirectionalLight3D` also
-`ShadowCascades`, `ShadowSplitLambda`, `ShadowMaxDistance`, `ShadowCascadeBlend`). Scenes save them when they differ
-from the defaults. `ShadowOpacity` (Godot's `shadow_opacity`, [ADR 0123](../../memory/decisions/0123-godot-shadow-opacity.md))
+The lights UBO is unchanged; the shadow set's codes map each light index to its map. The components have the
+settings in `Shadow` (`Casts`, `Resolution`, `Bias`, `NormalBias`, `Opacity`), a `DirectionalLightSource` also
+`ShadowCascades`, `ShadowSplitLambda`, `ShadowMaxDistance`, `ShadowCascadeBlend`. `Opacity` (Godot's `shadow_opacity`, [ADR 0123](../../memory/decisions/0123-godot-shadow-opacity.md))
 lightens the shadow: `lights.slang` uses `lerp(1, shadow, opacity)` for directional and spot lights. See
 [Shadow system](shadow-system.md).
 
 ## Usage
 
 ```csharp
-// Scene tree: a light node drives a DirectionalLight from its transform (direction = global -Z).
-var sun = new DirectionalLight3D { Position = new(0, 5, 0), Energy = 0.9f };
-sun.LookAt(sun.Position + Vector3.Normalize(new(0, -0.5f, -1)));
-Root.AddChild(sun);   // registered in Root.World3D.Lights while visible; synced after process when it moves
+// An entity: the direction is the -Z of its place.
+world.Spawn(new LocalTransform(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.5f)), new DirectionalLightSource { Energy = 0.9f });
 
 // Tree-less: a LightEnvironment by hand.
 var lights = new LightEnvironment();
@@ -629,8 +624,6 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 
 ## Known issues
 
-- A `DirectionalLight3D` added to the world before a `DayNightCycle` becomes the physical sky's sun and takes the shadow
-  cascades; the cycle only warns once when it is ready. Add the cycle first.
 - Clustered lights (ADR 0306) cast no shadows, and the volumetric fog does not see them. Past 2048 visible ones, or
   65 536 cluster entries, the rest are dropped in list order (one warning), not the farthest first. Binning runs on the
   main thread (not the job system).
@@ -644,15 +637,15 @@ shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no 
 - Light probes (ADR 0170) are static: one sun direction per bake; a sun far from the baked one makes the bake stale (it
   keeps rendering, or re-bakes with `BakeWhenStale`); moved geometry re-bakes only where the game calls `Invalidate`
   (ADR 0310: nothing detects it). `Relight` (ADR 0300) follows only a
-  `DayNightCycle`'s path, not a freely moved sun; its data is not saved (a relightable volume bakes at load); a new
+  `DayCycle`'s path, not a freely moved sun; its data is not saved (a relightable volume bakes at load); a new
   latitude, day or north re-bakes; at night the bounce has no moon. The probe overlay draws crosses
   near the camera, not SH spheres, and cannot show invalid probes (ADR 0275); the volume is axis-aligned (rotation ignored); the sky irradiance stays a cube (the SH L2 move is
   not needed while set 0 has five images); dynamic objects sample the probes but do not occlude them.
 - The analytic fog's aerial perspective is one colour per view direction (the sky at the horizon), not Hillaire's
   per-distance aerial-perspective volume; the volumetric fog (ADR 0171) takes the sun only, no local lights (froxels
   wait for compute).
-- `DayNightCycle`: no textured or phased moon, no seasons in the moon's path (it is the sun's path 12 h later), and the
-  ambient energy it scales is read once, when it is ready (change `AmbientEnergy` later and the cycle overwrites it).
+- `DayCycle`: no textured or phased moon, no seasons in the moon's path (it is the sun's path 12 h later); it
+  overwrites the `AmbientEnergy` of the environment.
 
 ## Related docs
 

@@ -14,8 +14,8 @@ public class PoseEditorTests
 
     private static (MainframeEngine.Animation Clip, HumanoidRig Rig) Baked(string json = PoseScriptParserTests.Jump)
     {
-        var (root, skeleton, rig) = PoseBakerTests.Character();
-        return (PoseBaker.Bake(PoseScriptParser.Parse(json), rig, root.GetPathTo(skeleton)).Animation, rig);
+        var (_, rig) = PoseBakerTests.Character();
+        return (PoseBaker.Bake(PoseScriptParser.Parse(json), rig, Armature).Animation, rig);
     }
 
     private static string Script(string edits, string name = "jump") => $$"""
@@ -127,7 +127,7 @@ public class PoseEditorTests
         var (clip, rig) = Baked();
         // A person adds a key to the spine at 0.4 s in the editor.
         var spine = clip.Tracks.OfType<Rotation3DTrack>().Single(t => t.Bone == "Spine");
-        rig.Skeleton.ResetBonePoses();
+        rig.Pose.Reset();
         TrackKeys.SetRotation(spine, 0.4f, rig.ToBoneRotation(HumanoidBone.Spine, new JointAngles(Flex: 25f)));
         clip.NotifyChanged();
         var times = spine.Times.ToArray();
@@ -172,9 +172,9 @@ public class PoseEditorTests
     {
         float Height(float t)
         {
-            rig.Skeleton.ResetBonePoses();
-            ClipSampler.Apply(clip, rig.Skeleton, Armature, t);
-            return rig.ToCharacterSpace(rig.Skeleton.GetBoneGlobalPose(rig.GetRigBone(HumanoidBone.Hips)).Origin).Y;
+            rig.Pose.Reset();
+            ClipSampler.Apply(clip, rig.Pose, Armature, t);
+            return rig.ToCharacterSpace(rig.Pose.GlobalOf(rig.GetRigBone(HumanoidBone.Hips)).Origin).Y;
         }
 
         var start = Height(0.24f);
@@ -188,14 +188,14 @@ public class PoseEditorTests
     public void PinnedFeetHoldWhenTheHipsGoLower()
     {
         var (clip, rig) = Baked();
-        var skeleton = rig.Skeleton;
+        var skeleton = rig.Pose;
         var feet = new[] { skeleton.FindBone("Foot.L"), skeleton.FindBone("Foot.R") };
 
         Vector3[] FeetAt(MainframeEngine.Animation animation, double t)
         {
-            skeleton.ResetBonePoses();
+            skeleton.Reset();
             ClipSampler.Apply(animation, skeleton, Armature, t);
-            return [.. feet.Select(f => skeleton.GetBoneGlobalPose(f).Origin)];
+            return [.. feet.Select(f => skeleton.GlobalOf(f).Origin)];
         }
 
         var planted = FeetAt(clip, 0);

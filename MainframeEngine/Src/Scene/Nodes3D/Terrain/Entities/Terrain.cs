@@ -2,7 +2,7 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// Makes an entity a terrain (docs/worlds/terrain.md#terrains-of-entities): its chunks are drawn with levels of detail and are solid, with the water, foliage and objects of its data.
-/// Where the entity is, is the corner of the map; it is never turned or scaled. What <see cref="Terrain3D"/> is for a node. Ask <see cref="Terrains"/> about the ground.
+/// Where the entity is, is the corner of the map; it is never turned or scaled. Ask <see cref="Terrains"/> about the ground.
 /// </summary>
 /// <param name="data">The heights, layers and settings.</param>
 /// <param name="material">What the ground is drawn with; <c>default</c> for matte grey, or the palette of a Faceted terrain.</param>
@@ -12,7 +12,10 @@ public struct Terrain(ResourceHandle<TerrainData> data, ResourceHandle<Material>
     /// <summary>The heights, layers and settings. An edit to them shows in the same frame.</summary>
     public ResourceHandle<TerrainData> Data = data;
 
-    /// <inheritdoc cref="Terrain3D.Material"/>
+    /// <summary>
+    /// What the chunks draw with (any material; <c>default</c>: <see cref="TerrainGround.DefaultMaterial"/>). A <see cref="TerrainSplatMaterial3D"/>
+    /// draws with this terrain's splat maps; tiles of a larger world can share one (ADR 0296).
+    /// </summary>
     public ResourceHandle<Material> Material = material;
 
     /// <summary>What ponds and lakes are drawn with; <c>default</c> for <see cref="TerrainGround.DefaultWaterMaterial"/>.</summary>
@@ -45,25 +48,5 @@ public struct Terrain(ResourceHandle<TerrainData> data, ResourceHandle<Material>
     public Terrain()
         : this(default(ResourceHandle<TerrainData>))
     {
-    }
-
-    /// <summary>What <paramref name="node"/> is.</summary>
-    /// <param name="node">The node.</param>
-    /// <exception cref="ArgumentException">It has no data.</exception>
-    public static Terrain From(Terrain3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new Terrain(ResourceHandle.Of(node.Data ?? throw new ArgumentException("The node has no data.", nameof(node))), Of(node.Material))
-        {
-            WaterMaterial = Of(node.WaterMaterial),
-            LodBias = node.LodBias,
-            FoliageDensity = node.FoliageDensityScale,
-            FoliageDistance = node.FoliageDistanceScale,
-            MacroTexture = node.MacroTextureEnabled,
-            MacroTextureResolution = node.MacroTextureResolution,
-            Visible = node.Visible,
-        };
-
-        static ResourceHandle<Material> Of(Material? material) => material is null ? default : ResourceHandle.Of(material);
     }
 }

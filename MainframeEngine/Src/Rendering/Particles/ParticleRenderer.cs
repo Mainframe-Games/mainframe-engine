@@ -5,14 +5,14 @@ using VkBuffer = Silk.NET.Vulkan.Buffer;
 
 namespace MainframeEngine;
 
-/// <summary>What the renderer asks an emitter for when it draws it: a <see cref="GpuParticles3D"/>, or an entity (<see cref="ParticleEmitters"/>).</summary>
+/// <summary>What the renderer asks an emitter for when it draws it: one of the <see cref="ParticleEmitters"/>.</summary>
 internal readonly struct ParticleDrawSource
 {
     public required ParticleSimulation3D Simulation { get; init; }
     public required Matrix4x4 Model { get; init; }
     public required Aabb VisibilityAabb { get; init; }
     public required bool LocalCoords { get; init; }
-    public required GpuParticles3D.DrawOrderEnum DrawOrder { get; init; }
+    public required ParticleDrawOrder DrawOrder { get; init; }
     public required ParticleProcessMaterial? ProcessMaterial { get; init; }
     public required float Lifetime { get; init; }
     public required float Interpolation { get; init; }
@@ -56,7 +56,7 @@ internal struct ParticlePush
 }
 
 /// <summary>
-/// The GPU side of <see cref="GpuParticles3D"/> (ADR 0206), one per render server and separate from the mesh batcher:
+/// The GPU side of <see cref="Ecs.ParticleEmitter3D"/> (ADR 0206), one per render server and separate from the mesh batcher:
 /// draw pass meshes (<see cref="MeshGpu"/>) and <see cref="StandardMaterial3D"/>s (set 2: one sampler, albedo and emission
 /// images; the parameters are push constants), reference-counted by the emitters; one per-frame-slot instance ring; and
 /// pipelines per blend mode, culling and view (the main view's blended passes mark TAA's reactive mask in the scene alpha,
@@ -356,8 +356,8 @@ internal sealed unsafe class ParticleRenderer : IDisposable
     {
         // The camera's forward from the view matrix (row-vector: its columns are the camera's axes, +Z pointing back).
         var forward = -new Vector3(view.M13, view.M23, view.M33);
-        var order = source.DrawOrder == GpuParticles3D.DrawOrderEnum.ViewDepth && !state.Mixed
-            ? GpuParticles3D.DrawOrderEnum.Index // additive and opaque passes need no back-to-front order
+        var order = source.DrawOrder == ParticleDrawOrder.ViewDepth && !state.Mixed
+            ? ParticleDrawOrder.Index // additive and opaque passes need no back-to-front order
             : source.DrawOrder;
         var destination = _instances.Allocate(simulation.LiveCount, out buffer, out first);
         return ParticleInstances.Write(simulation.Particles, simulation.Tables, source.Lifetime, source.Interpolation,
