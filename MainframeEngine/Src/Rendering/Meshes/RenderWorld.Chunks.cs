@@ -134,6 +134,9 @@ internal sealed partial class RenderWorld
         }
     }
 
+    /// <summary>Chunk <paramref name="chunk"/> of <see cref="Rows"/>.</summary>
+    public ref readonly ChunkView ChunkAt(int chunk) => ref _chunks[chunk];
+
     /// <summary>
     /// Prepares <see cref="Shared"/> for <paramref name="culling"/>, whose sets it depends on. Returns a value of the change clock that
     /// is older than any later write.

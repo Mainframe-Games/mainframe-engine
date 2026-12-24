@@ -17,7 +17,7 @@ namespace MainframeEngine;
 /// Vulkan rendering backend.
 /// Implements IVulkanContext so shapes can record draw commands into the active command buffer.
 /// </summary>
-internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext, IFrameStreamSource
+internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext, IFrameStreamSource, IGpuSceneHost
 {
     private readonly IWindow _window;
 
@@ -48,6 +48,10 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
     private FrameContext? _frameContext;
     private float _exposure = IVulkanContext.DefaultExposure;
     private float _maxSamplerAnisotropy = 1f; // 1 = anisotropic filtering unavailable
+
+    /// <inheritdoc/>
+    public ulong MaxGpuSceneBuffer { get; private set; }
+
     private bool _textureCompressionBC;       // the textureCompressionBC feature is enabled
     private readonly Dictionary<Format, bool> _sampledFormats = [];
     private ulong _frameNumber;                                      // frames that started recording (1-based)
@@ -995,8 +999,12 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             ShaderSampledImageArrayDynamicIndexing = supported.ShaderSampledImageArrayDynamicIndexing,
             SamplerAnisotropy = supported.SamplerAnisotropy, // material textures (M3); optional
             TextureCompressionBC = supported.TextureCompressionBC, // block-compressed textures; optional (ADR 0301)
+            DrawIndirectFirstInstance = supported.DrawIndirectFirstInstance, // culling on the GPU; optional (#442)
         };
         _textureCompressionBC = supported.TextureCompressionBC;
+        _vk.GetPhysicalDeviceProperties(_physicalDevice, out var limits);
+        MaxGpuSceneBuffer = supported.DrawIndirectFirstInstance && limits.Limits.MaxPerStageDescriptorStorageBuffers >= GpuCullKernels.StorageBuffers
+            ? limits.Limits.MaxStorageBufferRange : 0;
         if (supported.SamplerAnisotropy)
         {
             _vk.GetPhysicalDeviceProperties(_physicalDevice, out var deviceProps);

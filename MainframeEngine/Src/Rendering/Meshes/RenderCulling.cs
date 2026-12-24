@@ -113,6 +113,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         public int TouchedCount;
         public OneByOneRow[] OneByOne = new OneByOneRow[8];
         public int OneByOneCount;
+        public int[] ForGpu = new int[8];
+        public int ForGpuCount;
         public Aabb CasterBounds;
         public int Instances, Culled, OutOfRange, Casters, DecalInstances;
     }
@@ -160,6 +162,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
 
     private Step _step;
     private RenderWorld? _world;
+    private GpuScene? _scene; // of a view whose instances the GPU culls
     private CullLens _lens;
     private Frustum _passFrustum;
     private Vector3 _lightPosition;
@@ -218,11 +221,14 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     /// Tests every row for a view. Read the results, then call <see cref="PlaceView"/>, and <see cref="Release"/> at the end;
     /// the world must not gain or lose instances until then. Run it again when a set it <see cref="TouchedSets">touched</see> changed.
     /// </summary>
-    public void CullView(RenderWorld world, in CullLens lens)
+    /// <param name="scene">The GPU culls the instances it can draw itself: only their chunks are tested (<see cref="ChunksForGpu"/>).</param>
+    public void CullView(RenderWorld world, in CullLens lens, GpuScene? scene = null)
     {
         Collect(world);
         _lens = lens;
+        _scene = scene;
         Run(Step.View);
+        _scene = null;
         Instances = Culled = OutOfRange = CasterCount = 0;
         var bounds = Aabb.Empty;
         foreach (var slice in _slices.AsSpan(0, _sliceCount))
@@ -326,6 +332,9 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
 
     /// <summary>Slice <paramref name="slice"/>'s rows for the main thread.</summary>
     public ReadOnlySpan<OneByOneRow> OneByOne(int slice) => _slices[slice].OneByOne.AsSpan(0, _slices[slice].OneByOneCount);
+
+    /// <summary>Slice <paramref name="slice"/>'s chunks in view with rows that the GPU culls (places in <see cref="Rows"/>).</summary>
+    public ReadOnlySpan<int> ChunksForGpu(int slice) => _slices[slice].ForGpu.AsSpan(0, _slices[slice].ForGpuCount);
 
     /// <summary>The rows of <paramref name="slice"/> that draw, each once.</summary>
     public SeenRows RowsOf(int slice) => new(_slices[slice]);
@@ -444,7 +453,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
 
     private static void Begin(Slice slice, SetMap map)
     {
-        slice.SeenCount = slice.GroupCount = slice.TouchedCount = slice.OneByOneCount = 0;
+        slice.SeenCount = slice.GroupCount = slice.TouchedCount = slice.OneByOneCount = slice.ForGpuCount = 0;
         slice.Instances = slice.Culled = slice.OutOfRange = slice.Casters = slice.DecalInstances = 0;
         slice.CasterBounds = Aabb.Empty;
         map.Next();
@@ -460,6 +469,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         for (var c = slice.FirstChunk; c < slice.FirstChunk + slice.ChunkCount; c++)
         {
             ref readonly var shared = ref _world!.Shared(c, _tick, _sets, _setChanges);
+            if (_scene is not null && AddForGpu(slice, map, c, shared, lens, ref casterBounds))
+                continue;
             if (!shared.ByRow)
             {
                 if (shared.Drawn == 0)
@@ -563,6 +574,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                     continue;
                 }
 
+                if (_scene is not null && GpuScene.Draws(flags, set))
+                    continue;
                 Count(slice, map, instance.Set, set.Draws, set.Levels, c << 16 | i, set.Levels > 1 ? lens.AllowedError(bounds, range) : 0f);
             }
         }
@@ -590,8 +603,44 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 continue;
             }
 
+            if (_scene is not null && GpuScene.Draws(instance.Flags, set))
+                continue;
             Count(slice, map, instance.Set, set.Draws, set.Levels, chunk << 16 | i, set.Levels > 1 ? lens.AllowedError(bounds[i].World, ranges[i]) : 0f);
         }
+    }
+
+    // Leaves a chunk's rows to the GPU when it is in view. True when that is all of them; the CPU then only says what casts, and for the chunk
+    // as a whole: a caster out of its range counts too.
+    private bool AddForGpu(Slice slice, SetMap map, int chunk, in RenderChunk shared, in CullLens lens, ref Aabb casterBounds)
+    {
+        ref readonly var known = ref _scene!.Update(chunk, _tick, _sets, _setChanges);
+        var beyond = IsBeyond(shared, lens.CameraPosition);
+        var inView = !beyond && lens.Frustum.Intersects(shared.Bounds);
+        if (known.GpuRows > 0 && inView)
+        {
+            if (slice.ForGpuCount == slice.ForGpu.Length)
+                Array.Resize(ref slice.ForGpu, slice.ForGpu.Length * 2);
+            slice.ForGpu[slice.ForGpuCount++] = chunk;
+            foreach (var set in known.Sets)
+                Touch(slice, map, set);
+        }
+
+        if (known.HasCpuRows)
+            return false;
+        slice.Instances += shared.Drawn;
+        if (beyond)
+            slice.OutOfRange += shared.Drawn;
+        else if (!inView)
+            slice.Culled += shared.Drawn;
+        if (lens.CollectCasters && shared.Casters > 0 && (!beyond || shared.ByRow)) // by row: one casts from beyond its range
+        {
+            slice.Casters += shared.Casters;
+            casterBounds = casterBounds.Merge(shared.CasterBounds);
+            foreach (var set in shared.CastingSets)
+                Touch(slice, map, set);
+        }
+
+        return true;
     }
 
     // Whether every instance is out of its range: a range is measured to an instance's centre, which the bounds contain.
