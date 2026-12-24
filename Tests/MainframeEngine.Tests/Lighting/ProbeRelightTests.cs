@@ -61,7 +61,7 @@ public class ProbeRelightTests
         {
             SunDirection = direction,
             SunRadiance = radiance,
-            Sky = ProbeBakeSceneBuilder.SkyFrom(environment, direction, radiance),
+            Sky = ProbeBakeSceneBuilder.SkyFrom(environment.Settings, direction, radiance),
         };
         AddQuad(builder, new(-32, 0, -32), new(-32, 0, 32), new(32, 0, 32), new(32, 0, -32), Vector3.UnitY, new Vector3(0.5f));
         AddBlock(builder, new Vector3(0f, 3f, -6f), new Vector3(10f, 3f, 0.2f), new Vector3(0.9f));
@@ -86,7 +86,7 @@ public class ProbeRelightTests
     private static void Settle(ProbeRelighter relighter, WorldEnvironment environment, float hours, Vector3? radiance = null)
     {
         var (direction, sun) = Sun(environment, hours);
-        relighter.Step(hours, direction, radiance ?? sun, environment, environment.AmbientEnergy);
+        relighter.Step(hours, direction, radiance ?? sun, environment.Settings, environment.AmbientEnergy);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 60)
         {
@@ -413,7 +413,7 @@ public class ProbeRelightTests
         var hours = new List<float>();
         var (d15, s15) = Sun(environment, 15f);
         var (d16, s16) = Sun(environment, 16f);
-        relighter.Step(15f, d15, s15, environment, 1f);
+        relighter.Step(15f, d15, s15, environment.Settings, 1f);
         for (var i = 0; i < 4; i++)
         {
             relighter.Frame();
@@ -423,8 +423,8 @@ public class ProbeRelightTests
 
         Assert.Equal(15f, relighter.Hour);
         var sweeps = relighter.SweepsCompleted;
-        relighter.Step(15.5f, d15, s15, environment, 1f);
-        relighter.Step(16f, d16, s16, environment, 1f); // both before the sweep moves on: only the newest is taken
+        relighter.Step(15.5f, d15, s15, environment.Settings, 1f);
+        relighter.Step(16f, d16, s16, environment.Settings, 1f); // both before the sweep moves on: only the newest is taken
         for (var i = 0; i < 200 && !relighter.IsIdle; i++)
         {
             relighter.Frame();

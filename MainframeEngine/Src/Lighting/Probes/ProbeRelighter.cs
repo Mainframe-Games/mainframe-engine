@@ -99,7 +99,7 @@ internal sealed class ProbeRelighter : IJobChunk
     /// what the bake reads) and the environment the sky comes from (null: a black sky), with the ambient energy as of
     /// the step. Main thread; the sky is projected on a worker and the slices take the step once it is ready.
     /// </summary>
-    public void Step(float hour, Vector3 sunDirection, Vector3 sunRadiance, WorldEnvironment? environment, float ambientEnergy)
+    public void Step(float hour, Vector3 sunDirection, Vector3 sunRadiance, SceneEnvironment? environment, float ambientEnergy)
     {
         _waiting = new SunStep(hour, sunDirection, sunRadiance, environment, ambientEnergy);
         _stepWaiting = true;
@@ -448,7 +448,7 @@ internal sealed class ProbeRelighter : IJobChunk
 
     // ── The sky of a step (a worker) ─────────────────────────────────────────────────────────────────────────────
 
-    private readonly record struct SunStep(float Hour, Vector3 SunDirection, Vector3 SunRadiance, WorldEnvironment? Environment, float AmbientEnergy);
+    private readonly record struct SunStep(float Hour, Vector3 SunDirection, Vector3 SunRadiance, SceneEnvironment? Environment, float AmbientEnergy);
 
     private sealed class SkyJob : IJobChunk
     {
