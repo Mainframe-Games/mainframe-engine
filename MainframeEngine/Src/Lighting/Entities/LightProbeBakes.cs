@@ -138,7 +138,9 @@ public sealed class LightProbeBakes
     // As it is now, also before the first frame of the entity.
     private Volume Of(Entity entity)
     {
-        if (!_world.TryGet<LightProbeBake>(entity, out var row) || !EntityPlace.TryPlace(_world, entity, Origin, out var place))
+        if (_world.TryGet<LightProbeBake>(entity, out var row) && !_slots.IsOf(row.Slot, entity))
+            _world.PropagateTransforms(); // what was spawned with it has no place yet either
+        if (!_world.TryGet(entity, out row) || !EntityPlace.TryPlace(_world, entity, Origin, out var place))
             throw new ArgumentException("The entity has no LightProbeBake, or no LocalTransform.", nameof(entity));
         if (!_slots.IsOf(row.Slot, entity))
             _world.Get<LightProbeBake>(entity).Slot = row.Slot = Give(entity);

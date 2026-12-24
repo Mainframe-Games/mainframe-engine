@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -98,15 +99,7 @@ public sealed class TerrainSplatScene(HostOptions host, bool compressed = false)
                 scene.AddChild(terrain);
             }
 
-        if (Tiled)
-        {
-            _tiles[0].NeighborPositiveX = _tiles[1];
-            _tiles[2].NeighborPositiveX = _tiles[3];
-            _tiles[0].NeighborPositiveZ = _tiles[2];
-            _tiles[1].NeighborPositiveZ = _tiles[3];
-        }
-
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     private static TerrainLayer Layer(string name, string tag, LayerTextures.Kind kind, float tiling, float contrast, bool compressed)
@@ -152,7 +145,7 @@ public sealed class TerrainSplatScene(HostOptions host, bool compressed = false)
         if (compressed)
             ExpectCompressedArrays();
 
-        var chunks = _tiles.Sum(t => t.ChunksPerSide * t.ChunksPerSide);
+        var chunks = _tiles.Sum(t => Shown.Ground(t).ChunksPerSide * Shown.Ground(t).ChunksPerSide);
         if (Servers.Render is { } render)
         {
             if (render.MeshStats.Instances != chunks)
@@ -207,7 +200,7 @@ public sealed class TerrainSplatScene(HostOptions host, bool compressed = false)
     {
         var size = 64 / (Tiled ? 2 : 1);
         var tile = _tiles[(int)(local.Y / size) * (64 / size) + (int)(local.X / size)];
-        var actual = tile.SurfaceTagAt(local.X - 32f, local.Y - 32f);
+        var actual = Shown.Ground(tile).SurfaceTagAt(local.X - 32f, local.Y - 32f);
         if (tag is null ? actual is not ("grass" or "moss") : actual != tag)
             Fail($"{what}: SurfaceTagAt is '{actual}', expected '{tag ?? "grass or moss"}'");
     }

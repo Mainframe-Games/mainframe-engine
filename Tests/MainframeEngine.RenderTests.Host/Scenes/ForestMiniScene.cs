@@ -1,7 +1,10 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Trees;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>
 /// G8d.15, <c>forest-mini</c>: the Forest showcase's frame in miniature, built in code from engine assets only (no
@@ -232,10 +235,10 @@ public sealed class ForestMiniScene(HostOptions host) : RenderTestGame(host)
         };
         scene.AddChild(_probes);
 
-        Tree.ChangeScene(scene);
-        if (!_river.FitToTerrain(0.3f))
+        Show(scene);
+        if (!World.Rivers.FitToTerrain(Shown[_river], 0.3f))
             Fail("the stream found no terrain to fit to");
-        if (!_river.Carve())
+        if (!World.Rivers.Carve(Shown[_river]))
             Fail("the stream could not carve the terrain");
 
         // The trees on the carved ground.
@@ -244,13 +247,13 @@ public sealed class ForestMiniScene(HostOptions host) : RenderTestGame(host)
         {
             var (x, z, species, scale) = Trees[i];
             var world = new Vector3(x, 0f, z) + Origin;
-            world.Y = _terrain.HeightAt(world.X, world.Z) - 0.05f; // sunk a little: the root flares meet the slope
+            world.Y = Shown.Ground(_terrain).HeightAt(world.X, world.Z) - 0.05f; // sunk a little: the root flares meet the slope
             placements[i] = new TreePlacement(world, i * 1.37f, scale, species);
         }
 
-        _scatter.SetPlacements(placements);
+        Shown.Get<Forest>(_scatter).Trees.Value!.Set(placements);
 
-        var bake = _probes.Bake();
+        var bake = World.LightProbeBakes.Bake(Shown[_probes]);
         Log.Info($"forest-mini probes baked: {bake.Probes} probes, {bake.Rays / 1e6:0.0}M rays, {bake.Elapsed.TotalMilliseconds:0} ms");
         PlaceCamera(0);
 
@@ -294,39 +297,39 @@ public sealed class ForestMiniScene(HostOptions host) : RenderTestGame(host)
             // A loop round the glade at eye height, looking across it: every tree changes level and the grass tiles thin.
             var angle = frame % LapFrames / (float)LapFrames * MathF.Tau;
             var eye = new Vector3(11f * MathF.Sin(angle), 0f, 11f * MathF.Cos(angle));
-            _camera.Position = eye with { Y = _terrain.HeightAt(eye.X, eye.Z) + 1.7f };
-            _camera.LookAt(new Vector3(-2f * MathF.Sin(angle), _terrain.HeightAt(0f, 0f) + 3f, -2f * MathF.Cos(angle)));
+            _camera.Position = eye with { Y = Shown.Ground(_terrain).HeightAt(eye.X, eye.Z) + 1.7f };
+            _camera.LookAt(new Vector3(-2f * MathF.Sin(angle), Shown.Ground(_terrain).HeightAt(0f, 0f) + 3f, -2f * MathF.Cos(angle)));
             return;
         }
 
         // From the near bank, looking up the stream into the glade and the low sun's haze.
         var position = new Vector3(21f, 0f, 30f) + Origin;
-        _camera.Position = position with { Y = _terrain.HeightAt(position.X, position.Z) + 2.2f };
+        _camera.Position = position with { Y = Shown.Ground(_terrain).HeightAt(position.X, position.Z) + 2.2f };
         var target = new Vector3(11f, 0f, 6f) + Origin;
-        _camera.LookAt(target with { Y = _terrain.HeightAt(target.X, target.Z) + 4.5f });
+        _camera.LookAt(target with { Y = Shown.Ground(_terrain).HeightAt(target.X, target.Z) + 4.5f });
     }
 
     // Per-instance levels draw with their own material copies, prepared on their first draw (as the Forest's prewarm
-    // does): every batch is shown for frames 1–3, then each gets its range back.
-    private readonly List<(TreeScatterBatch3D Batch, float Begin, float End)> _prewarm = [];
+    // does): every batch is shown for frames 2–4, then each gets its range back.
+    private readonly List<(TreeBatch Batch, float Begin, float End)> _prewarm = [];
 
     private void Prewarm(ulong frame)
     {
-        if (frame == 1)
+        if (frame == 2) // the forest has grown in the first
         {
-            foreach (var batch in _scatter.Batches)
+            foreach (var batch in World.Forests.Of(Shown[_scatter]).Stand.Batches)
             {
-                _prewarm.Add((batch, batch.VisibilityRangeBegin, batch.VisibilityRangeEnd));
-                batch.VisibilityRangeBegin = 0f;
-                batch.VisibilityRangeEnd = 0f;
+                _prewarm.Add((batch, batch.Begin, batch.End));
+                batch.Begin = 0f;
+                batch.End = 0f;
             }
         }
-        else if (frame == 4)
+        else if (frame == 5)
         {
             foreach (var (batch, begin, end) in _prewarm)
             {
-                batch.VisibilityRangeBegin = begin;
-                batch.VisibilityRangeEnd = end;
+                batch.Begin = begin;
+                batch.End = end;
             }
 
             _prewarm.Clear();
@@ -336,7 +339,7 @@ public sealed class ForestMiniScene(HostOptions host) : RenderTestGame(host)
     protected override void UpdateScene(in GameTime gameTime)
     {
         var frame = gameTime.FrameCount;
-        if (frame <= 4)
+        if (frame <= 5)
             Prewarm(frame);
         if (Walk)
             PlaceCamera((uint)frame);
@@ -347,32 +350,33 @@ public sealed class ForestMiniScene(HostOptions host) : RenderTestGame(host)
     private void Check()
     {
         // The terrain under each tree.
-        for (var i = 0; i < _scatter.PlacementCount; i++)
+        var trees = Shown.Get<Forest>(_scatter).Trees.Value!;
+        for (var i = 0; i < trees.Count; i++)
         {
-            var p = _scatter.GetPlacement(i).Position;
-            if (!_terrain.Contains(p.X, p.Z))
+            var p = trees[i].Position;
+            if (!Shown.Ground(_terrain).Contains(p.X, p.Z))
                 Fail($"tree {i} at {p} is off the terrain");
-            else if (MathF.Abs(_terrain.HeightAt(p.X, p.Z) - 0.05f - p.Y) > 0.01f)
-                Fail($"tree {i} stands at {p.Y:0.00} m, the ground under it is at {_terrain.HeightAt(p.X, p.Z):0.00} m");
-            if (_terrain.WaterDepthAt(p.X, p.Z) > 0f || Tree.Root.World3D.Water.WaterDepthAt(p) > 0f)
+            else if (MathF.Abs(Shown.Ground(_terrain).HeightAt(p.X, p.Z) - 0.05f - p.Y) > 0.01f)
+                Fail($"tree {i} stands at {p.Y:0.00} m, the ground under it is at {Shown.Ground(_terrain).HeightAt(p.X, p.Z):0.00} m");
+            if (Shown.Ground(_terrain).WaterDepthAt(p.X, p.Z) > 0f || Tree.Root.World3D.Water.WaterDepthAt(p) > 0f)
                 Fail($"tree {i} stands in water");
         }
 
-        if (_scatter.Batches.Count == 0)
+        if (World.Forests.Of(Shown[_scatter]).Stand.Batches.Count == 0)
             Fail("the scatter built no batches");
-        else if (!_scatter.Batches.Any(b => b.IsImpostor))
+        else if (!World.Forests.Of(Shown[_scatter]).Stand.Batches.Any(b => b.IsImpostor))
             Fail("the scatter built no impostor level");
 
         // The stream: carved, registered as water, drawn with the water material.
         var water = Tree.Root.World3D.Water;
         var stream = new Vector3(StreamX(16f), 0f, 16f) + Origin;
-        if (string.IsNullOrEmpty(_river.CarveId))
+        if (string.IsNullOrEmpty(Shown.Get<River>(_river).CarveId.ToString()))
             Fail("the stream has no carve record");
         if (!(water.WaterDepthAt(stream) > 0.2f))
             Fail($"the stream's centre has {water.WaterDepthAt(stream):0.00} m of water");
-        if (!(_terrain.HeightAt(stream.X, stream.Z) < water.SurfaceHeightAt(stream) - 0.2f))
+        if (!(Shown.Ground(_terrain).HeightAt(stream.X, stream.Z) < water.SurfaceHeightAt(stream) - 0.2f))
             Fail("the stream's bed is not carved below its surface");
-        if (_river.Ribbon?.MaterialOverride is not WaterMaterial3D)
+        if (World.Read<MeshInstance>(World.Rivers.PartsOf(Shown[_river]).Ribbon).Material.Value is not WaterMaterial3D)
             Fail("the stream does not draw with WaterMaterial3D");
 
         // The splat layers: grass in the glade, dirt on the stream's bank, rock on the outcrop.
@@ -380,18 +384,18 @@ public sealed class ForestMiniScene(HostOptions host) : RenderTestGame(host)
         ExpectTag(new Vector2(StreamX(10f) + 2.4f, 10f), "dirt", "the stream's bank");
         ExpectTag(new Vector2(29f - 6f, 3f), "rock", "the outcrop's face");
 
-        if (_terrain.Foliage is not { } foliage || foliage.DrawnInstances == 0)
+        if (Shown.Ground(_terrain).Foliage is not { } foliage || foliage.DrawnInstances == 0)
             Fail("no grass was drawn");
-        if (_probes.Data is not { HasData: true })
+        if (Shown.Get<LightProbes>(_probes).Data.Value is not { HasData: true })
             Fail("the probe volume has no bake");
-        if (_environment.SkyEnvironment?.Luts is null)
+        if (ActiveEnvironment!.SkyEnvironment?.Luts is null)
             Fail("the physical sky has no LUTs");
     }
 
     private void ExpectTag(Vector2 local, string tag, string what)
     {
         var world = local + new Vector2(Origin.X, Origin.Z);
-        var actual = _terrain.SurfaceTagAt(world.X, world.Y, ignoreWater: true);
+        var actual = Shown.Ground(_terrain).SurfaceTagAt(world.X, world.Y, ignoreWater: true);
         if (actual != tag)
             Fail($"{what}: SurfaceTagAt is '{actual}', expected '{tag}'");
     }

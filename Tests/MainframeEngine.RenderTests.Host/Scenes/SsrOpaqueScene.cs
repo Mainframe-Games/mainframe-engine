@@ -1,7 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -42,7 +44,7 @@ public sealed class SsrOpaqueScene(HostOptions host) : RenderTestGame(host)
 
     private Camera3D _camera = null!;
     private Camera3D? _viewCamera;
-    private SubViewport? _view;
+    private OffscreenView? _view;
     private PostProcessProfile _profile = null!;
     private bool _checking;
     private long _checkFrame;
@@ -66,21 +68,16 @@ public sealed class SsrOpaqueScene(HostOptions host) : RenderTestGame(host)
         if (Host.Count == 2)
         {
             var extent = Vulkan.SwapchainExtent;
-            _view = new SubViewport
-            {
-                Name = "View",
-                Width = (int)extent.Width / 2,
-                Height = (int)extent.Height / 2,
-                PostProcessing = true,
-            };
+            _view = new OffscreenView((int)extent.Width / 2, (int)extent.Height / 2) { PostProcessing = true };
+            var seen = new Node3D { Name = "View" };
             _viewCamera = new Camera3D { Name = "ViewCamera", Position = CameraPosition, Current = true };
             _viewCamera.LookAt(CameraTarget);
-            _view.AddChild(_viewCamera);
-            AddWorld(_view, Color.FromArgb(255, 255, 24, 16)).SsrEnabled = true;
-            scene.AddChild(_view);
+            seen.AddChild(_viewCamera);
+            AddWorld(seen, Color.FromArgb(255, 255, 24, 16)).SsrEnabled = true;
+            Show(seen, _view);
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     // The floor, the rough strip, the glowing slab, the sun and the environment; returns the post profile.
@@ -161,7 +158,7 @@ public sealed class SsrOpaqueScene(HostOptions host) : RenderTestGame(host)
     private void RequestViewCapture()
     {
         _viewPending = true;
-        _view!.CaptureImage(capture =>
+        _view!.Capture(capture =>
         {
             _viewCapture = (capture.Pixels.ToArray(), capture.Width, capture.Height);
             _viewPending = false;

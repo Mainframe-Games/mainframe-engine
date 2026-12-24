@@ -197,6 +197,10 @@ internal sealed class ParticleEmitters2D : IJobChunk, IRenderResourceOwner, IDis
         return running.Driver.GetParticles(destination, running.Settings.LocalCoords ? running.Settings.Emitter : Matrix4x4.Identity, running.Effect.Lifetime);
     }
 
+    /// <summary>How an entity's particles are simulated, for tests: null before its first frame.</summary>
+    internal (ParticleEmitterDriver Driver, ParticleGpuEmitter? Gpu)? StateOf(Entity entity) =>
+        _world.TryGet<ParticleEmitter2D>(entity, out var emitter) && _slots.IsOf(emitter.Slot, entity) ? (_slots[emitter.Slot].Driver, _slots[emitter.Slot].Gpu) : null;
+
     // Steps of at most 1/30 s with no interpolation, as the node's.
     private static ParticleClock ClockOf(ParticleEffect2D effect) => new(FixedFps: 0, Interpolate: false, effect.Preprocess, effect.OneShot);
 

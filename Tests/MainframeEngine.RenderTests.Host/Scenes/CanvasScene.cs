@@ -1,6 +1,10 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
+using static MainframeEngine.RenderTests.Host.Scenes.CanvasPostScene;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>
 /// The 2D canvas (ADR 0111): sprites (plain, flipped, modulated, a region), a y-sorted group whose tree order is the
@@ -70,14 +74,18 @@ public sealed class CanvasScene(HostOptions host) : RenderTestGame(host)
         // Y-sort: added bottom-to-top, drawn top-to-bottom (the lower one in front).
         var ysort = new Node2D { Name = "YSort", YSortEnabled = true, Position = new Vector2(330, 30) };
         for (var i = 0; i < 3; i++)
-            ysort.AddChild(new Swatch { Name = $"Y{i}", Position = new Vector2(i * 22, 40 - i * 18), Size = new Vector2(40, 40), Color = i switch { 0 => Red, 1 => Green, _ => Blue } });
+            ysort.AddChild(Swatch($"Y{i}", new Vector2(i * 22, 40 - i * 18), new Vector2(40, 40), i switch { 0 => Red, 1 => Green, _ => Blue }));
         root.AddChild(ysort);
 
         // Z: the first child draws last.
-        root.AddChild(new Swatch { Name = "ZTop", Position = new Vector2(420, 20), Size = new Vector2(40, 40), Color = Yellow, ZIndex = 1 });
-        root.AddChild(new Swatch { Name = "ZBottom", Position = new Vector2(435, 35), Size = new Vector2(40, 40), Color = Blue });
+        var top = Swatch("ZTop", new Vector2(420, 20), new Vector2(40, 40), Yellow);
+        top.ZIndex = 1;
+        root.AddChild(top);
+        root.AddChild(Swatch("ZBottom", new Vector2(435, 35), new Vector2(40, 40), Blue));
 
-        root.AddChild(new Primitives { Name = "Primitives", Position = new Vector2(0, 110) });
+        var primitives = Drawn.Of("Primitives", Primitives);
+        primitives.Position = new Vector2(0, 110);
+        root.AddChild(primitives);
         root.AddChild(new Sprite2D
         {
             Name = "Additive",
@@ -93,41 +101,49 @@ public sealed class CanvasScene(HostOptions host) : RenderTestGame(host)
         wave.SetShaderParameter("mask", texture);
         root.AddChild(new Sprite2D { Name = "Shaded", Texture = texture, Position = new Vector2(60, 230), Scale = new Vector2(10, 4), Material = wave });
 
-        // A 2D sub-viewport (transparent, 2D only) drawing SpineBoy on the canvas, shown through its texture.
-        var rig = new SubViewport { Name = "Rig", Width = 96, Height = 96, Disable3D = true, TransparentBg = true };
-        root.AddChild(rig);
-        var spineBoy = new SpineSprite
+        // A view of 96 pixels (transparent, 2D only) with SpineBoy on its canvas, shown through its texture.
+        var rig = new OffscreenView(96, 96) { TransparentBackground = true };
+        World.Spawn(new RendersTo(ResourceHandle.Of(rig)));
+        rig.World.Spawn(new LocalTransform2D(new Vector2(48, 48)), new CameraView2D());
+        var spineBoy = new SpineModel
         {
-            Name = "SpineBoy",
-            Position = new Vector2(48, 92),
-            Scale = new Vector2(0.12f),
-            UpdateMode = SpineSpriteUpdateMode.Manual,
-            SkeletonDataRes = new SpineSkeletonDataResource
+            Data = new SpineSkeletonDataResource
             {
                 AtlasRes = ContentPaths.Resolve("Assets/Models/Spine/SpineBoy/spineboy-pro.atlas"),
                 SkeletonFileRes = ContentPaths.Resolve("Assets/Models/Spine/SpineBoy/spineboy-pro.json"),
             },
+            Scale = 1f,
+            Physics = Spine.Physics.Update,
         };
-        rig.AddChild(spineBoy);
-        spineBoy.EnsureSkeleton();
-        spineBoy.AnimationState!.SetAnimation(0, "walk", true);
-        spineBoy.UpdateSkeleton(0.25f);
-        root.AddChild(new Sprite2D { Name = "RigView", Texture = rig.GetTexture(), Centered = false, Position = new Vector2(380, 170) });
+        var figure = new SpineFigure(ResourceHandle.Of(spineBoy), "walk") { Paused = true };
+        figure.Seek(0.25f);
+        rig.World.Spawn(new LocalTransform2D(new Vector2(48, 92)) { Scale = new Vector2(0.12f) }, figure, new DrawOrder());
+        root.AddChild(new Sprite2D { Name = "RigView", Texture = rig.Texture, Centered = false, Position = new Vector2(380, 170) });
 
-        root.AddChild(new Caption { Name = "Caption", Position = new Vector2(160, 100) });
+        // Canvas text (ADR 0118): an outlined line in the engine's Lato, centred in 160 px.
+        var font = Font.FromFile("Assets/UI/fonts/LatoLatin-Regular.ttf");
+        var caption = Drawn.Of("Caption", d =>
+        {
+            d.DrawStringOutline(font, Vector2.Zero, "Canvas text: AVTo", HorizontalAlignment.Center, 160, 16, 6, new Vector4(0.05f, 0.05f, 0.1f, 1));
+            d.DrawString(font, Vector2.Zero, "Canvas text: AVTo", HorizontalAlignment.Center, 160, 16);
+        });
+        caption.Position = new Vector2(160, 100);
+        root.AddChild(caption);
+
         // Clip children (ADR 0119): a red bar drawn through a blue disc only where the disc is.
-        var disc = new Disc { Name = "ClipOwner", Position = new Vector2(170, 250), ClipChildren = ClipChildrenMode.AndDraw };
-        disc.AddChild(new Swatch { Name = "Clipped", Position = new Vector2(-6, -25), Size = new Vector2(12, 50), Color = Red });
+        var disc = Drawn.Of("ClipOwner", static d => d.DrawCircle(Vector2.Zero, 15, Blue));
+        (disc.Position, disc.ClipChildren) = (new Vector2(170, 250), ClipChildrenMode.AndDraw);
+        disc.AddChild(Swatch("Clipped", new Vector2(-6, -25), new Vector2(12, 50), Red));
         root.AddChild(disc);
         root.AddChild(new CanvasModulate { Name = "Tint", Color = new Vector4(0.85f, 0.9f, 1f, 1f) });
         // An orange light over the flipped sprite: added after the tint, outside its texture nothing changes.
         root.AddChild(new PointLight2D { Name = "Light", Texture = Radial(), TextureScale = 3, Position = new Vector2(110, 40), Color = new Vector4(1f, 0.6f, 0.2f, 1f), Energy = 1.5f });
 
         var layer = new CanvasLayer { Name = "Hud", Layer = 1 };
-        layer.AddChild(new Swatch { Name = "HudSwatch", Position = new Vector2(440, 230), Size = new Vector2(30, 30), Color = new Vector4(1, 1, 1, 1) });
+        layer.AddChild(Swatch("HudSwatch", new Vector2(440, 230), new Vector2(30, 30), Vector4.One));
         root.AddChild(layer);
 
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -138,50 +154,21 @@ public sealed class CanvasScene(HostOptions host) : RenderTestGame(host)
     {
     }
 
-    /// <summary>A filled rectangle with its top-left corner at the origin.</summary>
-    // Canvas text (ADR 0118): an outlined line in the engine's Lato, centred in 160 px.
-    private sealed class Caption : Node2D
+    // Every draw primitive.
+    private static void Primitives(CanvasDrawing d)
     {
-        private readonly Font _font = Font.FromFile("Assets/UI/fonts/LatoLatin-Regular.ttf");
-
-        protected override void OnDraw()
-        {
-            DrawStringOutline(_font, Vector2.Zero, "Canvas text: AVTo", HorizontalAlignment.Center, 160, 16, 6, new Vector4(0.05f, 0.05f, 0.1f, 1));
-            DrawString(_font, Vector2.Zero, "Canvas text: AVTo", HorizontalAlignment.Center, 160, 16);
-        }
-    }
-
-    private sealed class Disc : Node2D
-    {
-        protected override void OnDraw() => DrawCircle(Vector2.Zero, 15, Blue);
-    }
-
-    private sealed class Swatch : Node2D
-    {
-        public Vector2 Size { get; set; }
-        public Vector4 Color { get; set; }
-
-        protected override void OnDraw() => DrawRect(new Rect2(Vector2.Zero, Size), Color);
-    }
-
-    /// <summary>Every draw primitive.</summary>
-    private sealed class Primitives : Node2D
-    {
-        protected override void OnDraw()
-        {
-            DrawRect(new Rect2(10, 10, 60, 40), Red);
-            DrawRect(new Rect2(80, 10, 60, 40), Green, filled: false, width: 4);
-            DrawRect(new Rect2(150, 10, 60, 40), Yellow, filled: false);
-            DrawCircle(new Vector2(250, 30), 22, Blue);
-            DrawCircle(new Vector2(310, 30), 22, Red, filled: false, width: 3);
-            DrawLine(new Vector2(350, 10), new Vector2(400, 50), Yellow);
-            DrawLine(new Vector2(360, 10), new Vector2(410, 50), Green, 6);
-            DrawLine(new Vector2(370, 10), new Vector2(420, 50), Blue, 3, antialiased: true);
-            DrawPolyline([new Vector2(10, 80), new Vector2(50, 120), new Vector2(90, 80), new Vector2(130, 120)], Yellow, 5);
-            DrawArc(new Vector2(190, 100), 25, 0, MathF.PI * 1.5f, 24, Green, 4);
-            DrawColoredPolygon([new Vector2(240, 70), new Vector2(300, 80), new Vector2(280, 100), new Vector2(310, 130), new Vector2(250, 120)], Blue);
-            DrawSetTransform(new Vector2(350, 100), MathF.PI / 6, new Vector2(1.5f));
-            DrawRect(new Rect2(-15, -15, 30, 30), Red);
-        }
+        d.DrawRect(new Rect2(10, 10, 60, 40), Red);
+        d.DrawRect(new Rect2(80, 10, 60, 40), Green, filled: false, width: 4);
+        d.DrawRect(new Rect2(150, 10, 60, 40), Yellow, filled: false);
+        d.DrawCircle(new Vector2(250, 30), 22, Blue);
+        d.DrawCircle(new Vector2(310, 30), 22, Red, filled: false, width: 3);
+        d.DrawLine(new Vector2(350, 10), new Vector2(400, 50), Yellow);
+        d.DrawLine(new Vector2(360, 10), new Vector2(410, 50), Green, 6);
+        d.DrawLine(new Vector2(370, 10), new Vector2(420, 50), Blue, 3, antialiased: true);
+        d.DrawPolyline([new Vector2(10, 80), new Vector2(50, 120), new Vector2(90, 80), new Vector2(130, 120)], Yellow, 5);
+        d.DrawArc(new Vector2(190, 100), 25, 0, MathF.PI * 1.5f, 24, Green, 4);
+        d.DrawColoredPolygon([new Vector2(240, 70), new Vector2(300, 80), new Vector2(280, 100), new Vector2(310, 130), new Vector2(250, 120)], Blue);
+        d.DrawSetTransform(new Vector2(350, 100), MathF.PI / 6, new Vector2(1.5f));
+        d.DrawRect(new Rect2(-15, -15, 30, 30), Red);
     }
 }

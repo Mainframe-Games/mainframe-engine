@@ -185,7 +185,7 @@ public abstract class Joint2D : Node2D
     internal void ApplyLive(B2JointId id, JointRecord2D record, float pixelsPerMeter) =>
         new JointMaker2D(pixelsPerMeter).Set(id, BodyJoint2D.From(this), Pull, record.FrameA, 0f);
 
-    private JointPull2D Pull => this switch
+    internal JointPull2D Pull => this switch
     {
         MotorJoint2D motor => JointPull2D.From(motor),
         WeldJoint2D weld => JointPull2D.From(weld),
@@ -195,25 +195,11 @@ public abstract class Joint2D : Node2D
     /// <summary>Where body B is anchored, given the joint's global pose (the joint's position unless a type says otherwise).</summary>
     internal virtual Vector2 GetAnchorB(in Transform2D pose) => pose.Origin;
 
-    /// <summary>Where the debug draw puts body A's anchor, given the joint's frame on A (a motor joint's target; else the frame's origin).</summary>
-    internal virtual Vector2 GetAnchorA(in Transform2D frame) => frame.Origin;
-
     /// <summary>
     /// The frames' rotation relative to the joint's (radians): Box2D's prismatic and wheel axis is frame A's X, so a type
     /// whose axis is the joint's +Y (the groove) turns the frames a quarter turn.
     /// </summary>
     internal virtual float FrameAngle => 0f;
-
-    /// <summary>The value the debug draw marks (a pin's angle, a slider's translation in pixels); 0 when there is none.</summary>
-    internal virtual float GetDebugValue(B2JointId id, float pixelsPerMeter) => 0f;
-
-    /// <summary>Draws the type's shape: <paramref name="frame"/> is its frame on body A (pixels, axis = frame X), <paramref name="anchorB"/> the anchor on B.</summary>
-    internal virtual void DrawDebugShape(DebugLines lines, in Transform2D frame, Vector2 anchorB, float value, Vector4 color)
-    {
-    }
-
-    /// <summary>Whether the debug draw shows the joint as overstretched, given its anchors' distance in pixels.</summary>
-    internal virtual bool IsStretched(float anchorDistance) => anchorDistance > 5f;
 
     private protected void Live<T>(ref T field, T value)
     {
@@ -231,33 +217,6 @@ public abstract class Joint2D : Node2D
             return;
         field = value;
         Rebuild();
-    }
-
-    /// <summary>An arc of <paramref name="radius"/> pixels from angle <paramref name="from"/> to <paramref name="to"/> (radians, from frame +X).</summary>
-    private protected static void DrawArc2D(DebugLines lines, in Transform2D frame, float radius, float from, float to, Vector4 color)
-    {
-        var segments = Math.Clamp((int)MathF.Ceiling(MathF.Abs(to - from) / (MathF.Tau / 32)), 1, 32);
-        var previous = new Vector2(MathF.Cos(from), MathF.Sin(from)) * radius;
-        for (var i = 1; i <= segments; i++)
-        {
-            var angle = from + (to - from) * i / segments;
-            var next = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
-            lines.AddLine2D(frame, previous, next, color);
-            previous = next;
-        }
-    }
-
-    /// <summary>A track along frame X from <paramref name="lower"/> to <paramref name="upper"/> pixels, end ticks, and a marker at <paramref name="value"/>.</summary>
-    private protected static void DrawTrack2D(DebugLines lines, in Transform2D frame, float lower, float upper, float value, bool ticks, Vector4 color)
-    {
-        lines.AddLine2D(frame, new Vector2(lower, 0), new Vector2(upper, 0), color);
-        if (ticks)
-        {
-            lines.AddLine2D(frame, new Vector2(lower, -5), new Vector2(lower, 5), color);
-            lines.AddLine2D(frame, new Vector2(upper, -5), new Vector2(upper, 5), color);
-        }
-
-        lines.AddCircle2D(frame, new Vector2(value, 0), 3f, color);
     }
 }
 
@@ -353,23 +312,6 @@ public class PinJoint2D : Joint2D
 
     /// <summary>Body B's angle relative to A in radians, from the authored pose (0 when inactive).</summary>
     public float GetAngle() => Record is { HasJoint: true } r ? b2RevoluteJoint_GetAngle(r.Id) : 0f;
-
-    internal override float GetDebugValue(B2JointId id, float pixelsPerMeter) => b2RevoluteJoint_GetAngle(id);
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform2D frame, Vector2 anchorB, float value, Vector4 color)
-    {
-        const float radius = 10f;
-        if (AngularLimitEnabled)
-        {
-            var lower = MathF.Min(AngularLimitLower, AngularLimitUpper);
-            var upper = MathF.Max(AngularLimitLower, AngularLimitUpper);
-            DrawArc2D(lines, frame, radius, lower, upper, color);
-            lines.AddLine2D(frame, Vector2.Zero, new Vector2(MathF.Cos(lower), MathF.Sin(lower)) * radius, color);
-            lines.AddLine2D(frame, Vector2.Zero, new Vector2(MathF.Cos(upper), MathF.Sin(upper)) * radius, color);
-        }
-
-        lines.AddLine2D(frame, Vector2.Zero, new Vector2(MathF.Cos(value), MathF.Sin(value)) * radius * 1.4f, color);
-    }
 }
 
 /// <summary>
@@ -420,8 +362,6 @@ public class DampedSpringJoint2D : Joint2D
     } = 0.1f;
 
     internal override Vector2 GetAnchorB(in Transform2D pose) => pose * new Vector2(0f, Length);
-
-    internal override bool IsStretched(float anchorDistance) => anchorDistance > Length + 5f;
 }
 
 /// <summary>
@@ -516,14 +456,6 @@ public class SliderJoint2D : Joint2D
 
     /// <summary>B's translation along the axis in pixels, from the authored pose (0 when inactive).</summary>
     public float GetTranslation() => Record is { HasJoint: true } r ? b2PrismaticJoint_GetTranslation(r.Id) * r.Space.PixelsPerMeter : 0f;
-
-    internal override bool IsStretched(float anchorDistance) => false;
-
-    internal override float GetDebugValue(B2JointId id, float pixelsPerMeter) => b2PrismaticJoint_GetTranslation(id) * pixelsPerMeter;
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform2D frame, Vector2 anchorB, float value, Vector4 color) =>
-        DrawTrack2D(lines, frame, UseLimit ? MathF.Min(LowerTranslation, UpperTranslation) : -25f,
-            UseLimit ? MathF.Max(LowerTranslation, UpperTranslation) : 25f, value, UseLimit, color);
 }
 
 /// <summary>
@@ -553,13 +485,6 @@ public class GrooveJoint2D : Joint2D
     internal override float FrameAngle => JointMaker2D.FrameAngle(JointKind2D.Groove);
 
     internal override Vector2 GetAnchorB(in Transform2D pose) => pose * new Vector2(0f, MathF.Min(InitialOffset, Length));
-
-    internal override bool IsStretched(float anchorDistance) => anchorDistance > Length + 5f;
-
-    internal override float GetDebugValue(B2JointId id, float pixelsPerMeter) => 0f;
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform2D frame, Vector2 anchorB, float value, Vector4 color) =>
-        DrawTrack2D(lines, frame, 0f, Length, 0f, true, color);
 }
 
 /// <summary>
@@ -600,12 +525,6 @@ public class WeldJoint2D : Joint2D
         get;
         set => Live(ref field, MathF.Max(0f, value));
     } = 1f;
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform2D frame, Vector2 anchorB, float value, Vector4 color)
-    {
-        lines.AddLine2D(frame, new Vector2(-5, -5), new Vector2(5, 5), color);
-        lines.AddLine2D(frame, new Vector2(-5, 5), new Vector2(5, -5), color);
-    }
 }
 
 /// <summary>
@@ -689,12 +608,6 @@ public class WheelJoint2D : Joint2D
         get;
         set => Live(ref field, MathF.Max(0f, value));
     } = 1_000_000f;
-
-    internal override bool IsStretched(float anchorDistance) => false;
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform2D frame, Vector2 anchorB, float value, Vector4 color) =>
-        DrawTrack2D(lines, frame, UseLimit ? MathF.Min(LowerTranslation, UpperTranslation) : -10f,
-            UseLimit ? MathF.Max(LowerTranslation, UpperTranslation) : 10f, Vector2.Dot(anchorB - frame.Origin, frame.X), UseLimit, color);
 }
 
 /// <summary>
@@ -804,15 +717,5 @@ public class MotorJoint2D : Joint2D
     {
         get;
         set => Live(ref field, MathF.Max(0f, value));
-    }
-
-    internal override Vector2 GetAnchorA(in Transform2D frame) => frame.TransformPoint(LinearOffset);
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform2D frame, Vector2 anchorB, float value, Vector4 color)
-    {
-        var target = frame * Transform2D.FromTrs(LinearOffset, AngularOffset, Vector2.One);
-        lines.AddLine2D(target, new Vector2(-6, -6), new Vector2(6, 6), color);
-        lines.AddLine2D(target, new Vector2(-6, 6), new Vector2(6, -6), color);
-        lines.AddLine2D(target, Vector2.Zero, new Vector2(10, 0), color); // the target's +X: its rotation
     }
 }

@@ -335,30 +335,43 @@ internal sealed class EntityJoints3D(World world, PhysicsSpace3D space, EntityBo
         }
     }
 
-    /// <summary>Adds the joints that hold their bodies to <paramref name="lines"/>: their anchors, and the axis of a hinge or a slider.</summary>
-    public void DrawDebug(DebugLines lines, Vector4 color)
+    /// <summary>Adds the joints to <paramref name="lines"/>: those that hold where their bodies are drawn, the others where they are themselves.</summary>
+    public void DrawDebug(DebugLines lines)
     {
         foreach (var chunk in _query)
         {
-            foreach (ref readonly var joint in chunk.ReadColumn<BodyJoint3D>())
+            var joints = chunk.ReadColumn<BodyJoint3D>();
+            var axes = chunk.Has<JointAxes3D>() ? chunk.ReadColumn<JointAxes3D>() : default;
+            for (var i = 0; i < joints.Length; i++)
             {
-                if (_slots.Find(joint.Slot) is not { Joint: not 0 } held)
-                    continue;
-                var frame = Drawn(held.Set.A, held.PlaceA, held.TurnA);
-                Joint3D.DrawAnchors(lines, frame, Drawn(held.Set.B, held.PlaceB, held.TurnB).Origin, color);
-                var axis = joint.Kind switch { JointKind3D.Hinge => Vector3.UnitZ, JointKind3D.Slider or JointKind3D.Cone => Vector3.UnitX, _ => Vector3.Zero };
-                if (axis != Vector3.Zero)
-                    lines.AddLine(frame, axis * -0.3f, axis * 0.3f, color);
+                ref readonly var joint = ref joints[i];
+                var its = axes.IsEmpty ? new JointAxes3D() : axes[i];
+                if (_slots.Find(joint.Slot) is { Joint: not 0 } held)
+                {
+                    Drawn(held.Set.A, held.PlaceA, held.TurnA, out var a, out var turnA);
+                    Drawn(held.Set.B, held.PlaceB, held.TurnB, out var b, out var turnB);
+                    var frame = Transform3D.FromTrs(a, turnA, Vector3.One);
+                    var turn = JointMath.Relative(turnA, turnB);
+                    var stretched = JointShapes3D.IsStretched(joint, its, joint.LongestOf(held.Length), JointShapes3D.Offset(frame, b), turn);
+                    JointShapes3D.Draw(lines, joint, its, frame, b, turn, stretched ? JointShapes3D.Stretched : JointShapes3D.Holding);
+                }
+                else if (EntityPlace.TryPlace(world, chunk.Entities[i], space.World3D.OriginCell, out var place))
+                {
+                    place.Decompose(out var at, out var turn, out _);
+                    JointShapes3D.Draw(lines, joint, its, Transform3D.FromTrs(at, Quaternion.Normalize(turn), Vector3.One), place.TransformPoint(joint.AnchorB), Quaternion.Identity,
+                        JointShapes3D.Inactive);
+                }
             }
         }
 
-        Transform3D Drawn(Entity body, Vector3 place, Quaternion turn)
+        void Drawn(Entity body, Vector3 place, Quaternion turn, out Vector3 at, out Quaternion turned)
         {
-            var frame = Transform3D.FromTrs(place, turn, Vector3.One);
+            (at, turned) = (place, turn);
             if (body.IsNull || !EntityPlace.TryPlace(world, body, space.World3D.OriginCell, out var its))
-                return frame;
+                return;
             its.Decompose(out var position, out var rotation, out _);
-            return Transform3D.FromTrs(position, Quaternion.Normalize(rotation), Vector3.One) * frame;
+            rotation = Quaternion.Normalize(rotation);
+            (at, turned) = (position + Vector3.Transform(place, rotation), Quaternion.Normalize(rotation * turn));
         }
     }
 }

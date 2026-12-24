@@ -3,6 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -90,7 +91,6 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
     private DayNightCycle? _cycle;
     private float _noonRed = float.NaN;
     private uint _captureFrame;
-    private Node3D _scene = null!;
     private Material _plaster = null!;
     private float _beforeTower = float.NaN;
 
@@ -104,25 +104,14 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 
     private bool Rebake => Host.Count is 8 or 9;
 
-    // The volume's, or its twin's when the scene runs on entities.
-    private ProbeBaking Baking
-    {
-        get
-        {
-            if (Tree.WorldOrNull is not { } world)
-                return _volume.Baking;
-            foreach (var chunk in world.Query<LightProbeBake>())
-                return world.Resource<LightProbeBakes>().BakingOf(chunk.Entities[0]);
-            return _volume.Baking;
-        }
-    }
+    private ProbeBaking Baking => World.LightProbeBakes.BakingOf(Shown[_volume]);
 
     /// <summary>The bake the scene made at load (tests).</summary>
     public ProbeBakeResult? Bake { get; private set; }
 
     protected override void LoadScene()
     {
-        var scene = _scene = new Node3D { Name = nameof(ProbesScene) };
+        var scene = new Node3D { Name = nameof(ProbesScene) };
         if (Host.Count is 5 or 6 && Servers.Render is { } render)
             render.DebugView = RenderDebugView.IndirectLight;
         _camera = new Camera3D { Name = "Camera", Position = CameraPosition };
@@ -182,7 +171,6 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
                 DayLengthSeconds = Host.Count == 7 ? 24f : 0f, // 7: an hour a second, a 0.25° step about every frame
             };
             scene.AddChild(_cycle);
-            _cycle.Apply();
         }
 
         // Probes 1 m apart from 0.25 m above the floor (none on the floor plane itself) over the shed and the red wall.
@@ -199,14 +187,13 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
             Relight = Relit,
         };
         scene.AddChild(_volume);
+        Show(scene);
         if (Probes)
         {
-            Bake = _volume.Bake(); // before the tree has it: the bake reads the scene's nodes directly
+            Bake = World.LightProbeBakes.Bake(Shown[_volume]);
             Log.Info($"Probes baked: {Bake.Probes} probes, {Bake.InvalidProbes} inside geometry, {Bake.Rays / 1e6:0.0}M rays, " +
                      $"{Bake.Elapsed.TotalMilliseconds:0} ms");
         }
-
-        Tree.ChangeScene(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -220,24 +207,15 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 
         if (Host.Count == 6 && gameTime.FrameCount == RelightNoonFrame + 1)
         {
-            _cycle!.TimeOfDay = 17f;
-            if (Tree.WorldOrNull is { } world)
-            {
-                foreach (var chunk in world.Query<DayCycle>())
-                    chunk.Column<DayCycle>()[0].TimeOfDay = 17f;
-            }
+            Shown.Get<DayCycle>(_cycle!).TimeOfDay = 17f;
         }
 
         if (Rebake && gameTime.FrameCount == (Host.Count == 8 ? RebakeTowerFrame : 2u))
         {
             // #311: a tower beside the open floor, and the probes near it re-baked.
-            _scene.AddChild(new MeshInstance3D { Name = "Tower", Position = TowerCentre, Mesh = new BoxMesh { Size = TowerSize }, MaterialOverride = _plaster });
-            _volume.RebakeProbesPerFrame = Host.Count == 9 ? 4 : 64;
-            var tower = new Aabb(TowerCentre - TowerSize * 0.5f, TowerCentre + TowerSize * 0.5f);
-            if (Baking == _volume.Baking)
-                _volume.Invalidate(tower); // which the node has to hear of
-            else
-                Baking.Invalidate(tower);
+            World.Spawn(new LocalTransform(TowerCentre), new MeshInstance(ResourceHandle.Of<Mesh>(new BoxMesh { Size = TowerSize }), ResourceHandle.Of(_plaster)));
+            Shown.Get<LightProbeBake>(_volume).Settings.Value!.RebakeProbesPerFrame = Host.Count == 9 ? 4 : 64;
+            Baking.Invalidate(new Aabb(TowerCentre - TowerSize * 0.5f, TowerCentre + TowerSize * 0.5f));
         }
 
         // The allocation run measures frames 60…300: the re-bake must be tracing through them.
@@ -381,7 +359,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
     // probeSkyLight: the visibility plus the occluded rest the strength leaves, tinted).
     private Vector3 Predicted(Vector3 point)
     {
-        var data = _volume.Data!;
+        var data = World.Read<LightProbes>(Shown[_volume]).Data.Value!;
         Span<float> c = stackalloc float[LightProbeData.CoefficientsPerProbe];
         var grid = data.Grid;
         var spacing = MathF.Min(grid.Spacing.X, grid.Spacing.Z);
@@ -391,8 +369,8 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         var visibility = Math.Clamp(SphericalHarmonics.L1Irradiance(c[0], new Vector3(c[1], c[2], c[3]), n), 0f, 1f);
         var bentDirection = new Vector3(c[1], c[2], c[3]);
         var bent = Vector3.Normalize(n + (bentDirection.Length() > 1e-3f ? Vector3.Normalize(bentDirection) * 0.5f : Vector3.Zero));
-        var sky = ProbeBakeSceneBuilder.SkyFrom(_environment.Settings, Vector3.UnitY, Vector3.Zero).Irradiance(bent);
-        var skyLight = new Vector3(visibility) + (1f - visibility) * (1f - Math.Clamp(_volume.SkyOcclusion, 0f, 1f)) * _volume.OcclusionTintLinear;
+        var sky = ProbeBakeSceneBuilder.SkyFrom(ActiveEnvironment!, Vector3.UnitY, Vector3.Zero).Irradiance(bent);
+        var skyLight = new Vector3(visibility) + (1f - visibility) * (1f - Math.Clamp(_volume.SkyOcclusion, 0f, 1f)) * ColorSpace.SrgbToLinear(new Vector3(_volume.OcclusionTint.R, _volume.OcclusionTint.G, _volume.OcclusionTint.B) / 255f);
         var bounce = Vector3.Max(Vector3.Zero, new Vector3(
             SphericalHarmonics.L1Irradiance(c[4], new Vector3(c[5], c[6], c[7]), n),
             SphericalHarmonics.L1Irradiance(c[8], new Vector3(c[9], c[10], c[11]), n),

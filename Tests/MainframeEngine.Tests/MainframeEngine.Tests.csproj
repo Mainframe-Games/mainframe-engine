@@ -49,7 +49,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Tools\MainframeEngine.Export\MainframeEngine.Export.csproj" />
     <ProjectReference Include="..\..\Tools\MainframeEngine.Upgrade\MainframeEngine.Upgrade.csproj" />
-    <Compile Include="..\MainframeEngine.RenderTests.Host\NodeTwins.cs" Link="TestAssets\NodeTwins.cs" />
   </ItemGroup>
 
   <!-- G1c: mfe (in-process CLI). -->

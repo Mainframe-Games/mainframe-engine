@@ -1,7 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -50,7 +52,7 @@ public sealed class TerrainScene(HostOptions host) : RenderTestGame(host)
             LodBias = 0.25f, // coarse levels from ~20 m, so the view shows them
         };
         scene.AddChild(_terrain);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -65,28 +67,28 @@ public sealed class TerrainScene(HostOptions host) : RenderTestGame(host)
 
         if (gameTime.FrameCount != CheckFrame)
             return;
-        var chunks = _terrain.ChunksPerSide;
+        var chunks = Shown.Ground(_terrain).ChunksPerSide;
         var coarser = 0;
         for (var cz = 0; cz < chunks; cz++)
             for (var cx = 0; cx < chunks; cx++)
             {
-                if (_terrain.GetChunkLod(cx, cz) > 0)
+                if (Shown.Ground(_terrain).GetChunkLod(cx, cz) > 0)
                     coarser++;
                 var visible = 0;
-                for (var l = 0; l < _terrain.LodLevels; l++)
-                    visible += _terrain.GetChunkNode(cx, cz, l).Visible ? 1 : 0;
+                for (var l = 0; l < Shown.Ground(_terrain).LodLevels; l++)
+                    visible += World.Read<MeshInstance>(World.Terrains.ChunkOf(Shown[_terrain], cx, cz, l)).Visible ? 1 : 0;
                 if (visible != 1)
                     Fail($"chunk ({cx}, {cz}) shows {visible} levels");
             }
 
-        if (_terrain.LodLevels != 4)
-            Fail($"expected 4 LOD levels, got {_terrain.LodLevels}");
+        if (Shown.Ground(_terrain).LodLevels != 4)
+            Fail($"expected 4 LOD levels, got {Shown.Ground(_terrain).LodLevels}");
         if (coarser == 0)
             Fail("no chunk uses a coarser level from this view");
         if (Servers.Render is { } render && render.MeshStats.Instances != chunks * chunks)
             Fail($"expected {chunks * chunks} terrain chunk instances, got {render.MeshStats.Instances}");
-        if (!_terrain.Raycast(new Vector3(1.3f, 50, 2.7f), -Vector3.UnitY, 100, out var hit) ||
-            MathF.Abs(hit.Position.Y - _terrain.HeightAt(1.3f, 2.7f)) > 1e-3f)
+        if (!Shown.Ground(_terrain).Raycast(new Vector3(1.3f, 50, 2.7f), -Vector3.UnitY, 100, out var hit) ||
+            MathF.Abs(hit.Position.Y - Shown.Ground(_terrain).HeightAt(1.3f, 2.7f)) > 1e-3f)
             Fail("a vertical ray does not hit the ground at HeightAt");
     }
 

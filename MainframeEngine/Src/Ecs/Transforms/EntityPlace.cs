@@ -4,23 +4,20 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// Where the entity of a row is in the world, for engine code that runs between two propagations: its own transform, or for one with a
-/// <see cref="Parent"/> the global one, which is from the end of the last frame.
+/// <see cref="Parent"/> the global one, which is from the end of the last frame. One that was spawned since then has none yet: it is worked out from those above it.
 /// </summary>
 internal static class EntityPlace
 {
-    public static Vector2 In2D(in ChunkView view, int row) => view.Has<Parent>() && view.Has<GlobalTransform2D>()
-        ? view.ReadColumn<GlobalTransform2D>()[row].Value.Origin
-        : view.ReadColumn<LocalTransform2D>()[row].Translation;
+    public static Vector2 In2D(in ChunkView view, int row) => view.Has<Parent>() ? Attached2D(view, row).Origin : view.ReadColumn<LocalTransform2D>()[row].Translation;
 
     /// <summary>As <see cref="In2D"/>, with rotation and scale.</summary>
-    public static Transform2D Transform2D(in ChunkView view, int row) => view.Has<Parent>() && view.Has<GlobalTransform2D>()
-        ? view.ReadColumn<GlobalTransform2D>()[row].Value
-        : GlobalTransform2D.From(view.ReadColumn<LocalTransform2D>()[row]).Value;
+    public static Transform2D Transform2D(in ChunkView view, int row) =>
+        view.Has<Parent>() ? Attached2D(view, row) : GlobalTransform2D.From(view.ReadColumn<LocalTransform2D>()[row]).Value;
 
     /// <summary>As <see cref="In3D"/>, with rotation and scale.</summary>
     public static Transform3D Transform3D(in ChunkView view, int row, WorldCell origin)
     {
-        var place = (view.Has<Parent>() && view.Has<GlobalTransform>() ? view.ReadColumn<GlobalTransform>()[row] : GlobalTransform.From(view.ReadColumn<LocalTransform>()[row])).ToTransform3D();
+        var place = (view.Has<Parent>() ? Attached3D(view, row) : GlobalTransform.From(view.ReadColumn<LocalTransform>()[row])).ToTransform3D();
         place.Origin += CellOffset(view, row, origin);
         return place;
     }
@@ -28,9 +25,7 @@ internal static class EntityPlace
     /// <summary>In metres from the middle of <paramref name="origin"/>, as the nodes of a world with that <see cref="World3D.OriginCell"/> (docs/engine/transforms.md#cells).</summary>
     public static Vector3 In3D(in ChunkView view, int row, WorldCell origin)
     {
-        var place = view.Has<Parent>() && view.Has<GlobalTransform>()
-            ? view.ReadColumn<GlobalTransform>()[row].Translation
-            : view.ReadColumn<LocalTransform>()[row].Translation;
+        var place = view.Has<Parent>() ? Attached3D(view, row).Translation : view.ReadColumn<LocalTransform>()[row].Translation;
         return place + CellOffset(view, row, origin);
     }
 
@@ -55,12 +50,8 @@ internal static class EntityPlace
     public static bool TryPlace(World world, Entity entity, WorldCell origin, out Transform3D place)
     {
         place = default;
-        if (!world.TryGet<GlobalTransform>(entity, out var global))
-        {
-            if (!world.TryGet<LocalTransform>(entity, out var local))
-                return false;
-            global = GlobalTransform.From(local);
-        }
+        if ((!world.TryGet<GlobalTransform>(entity, out var global) || global == default) && !TryNext(world, entity, out global, out _, drawn: false))
+            return false;
 
         place = global.ToTransform3D();
         if (world.TryGet<WorldCell>(entity, out var cell))
@@ -104,6 +95,31 @@ internal static class EntityPlace
         }
 
         return true;
+    }
+
+    private static Transform2D Attached2D(in ChunkView view, int row)
+    {
+        if (view.Has<GlobalTransform2D>() && view.ReadColumn<GlobalTransform2D>()[row].Value is var known && known != default)
+            return known;
+        var (world, entity) = (view.Chunk.Archetype.World, view.Entities[row]);
+        var place = MainframeEngine.Transform2D.Identity;
+        while (world.TryGet<LocalTransform2D>(entity, out var local))
+        {
+            place = GlobalTransform2D.From(local).Value * place;
+            if (!world.TryGet<Parent>(entity, out var parent))
+                break;
+            entity = parent.Value;
+        }
+
+        return place;
+    }
+
+    private static GlobalTransform Attached3D(in ChunkView view, int row)
+    {
+        if (view.Has<GlobalTransform>() && view.ReadColumn<GlobalTransform>()[row] is var known && known != default)
+            return known;
+        TryNext(view.Chunk.Archetype.World, view.Entities[row], out var place, out _, drawn: false);
+        return place;
     }
 
     /// <summary>From the middle of <paramref name="origin"/> to the middle of the entity's cell.</summary>

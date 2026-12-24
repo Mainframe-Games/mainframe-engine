@@ -1,9 +1,17 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Trees;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
+
+internal static class TreeScenes
+{
+    /// <summary>Placements as a forest holds them: five numbers for each tree.</summary>
+    public static float[] DataOf(TreePlacement[] placements) => new TreePlacements([], placements).Data;
+}
 
 /// <summary>Shared set-up of the ADR 0158 tree scenes: procedural sky with sky lighting, a sun with shadows, a ground plane and wind.</summary>
 public abstract class TreeSceneBase(HostOptions host) : RenderTestGame(host)
@@ -48,6 +56,21 @@ public abstract class TreeSceneBase(HostOptions host) : RenderTestGame(host)
         return scene;
     }
 
+    /// <summary>What a level of a tree is drawn with.</summary>
+    private protected Mesh MeshOf(Tree3D tree, int lod = 0) => World.Read<MeshInstance>(World.TreeInstances.Of(Shown[tree])[lod]).Mesh.Value!;
+
+    /// <summary>What a surface of a tree's finest level is drawn with.</summary>
+    private protected Material LookOf(Tree3D tree, int surface)
+    {
+        var level = World.Read<MeshInstance>(World.TreeInstances.Of(Shown[tree])[0]);
+        return ((SurfaceMaterials)level.Material.Value!).Of(level.Mesh.Value!, surface);
+    }
+
+    /// <summary>The batches of a forest.</summary>
+    private protected IReadOnlyList<TreeBatch> BatchesOf(TreeScatter forest) => World.Forests.Of(Shown[forest]).Stand.Batches;
+
+    private protected static bool IsDrawn(TreeBatch batch, Vector3 camera) => batch.IsDrawn(camera, Matrix4x4.Identity, batch.Bounds);
+
     protected override void DisposeScene()
     {
     }
@@ -80,7 +103,7 @@ public sealed class TreeScene(HostOptions host, TreeStyle style) : TreeSceneBase
         };
         scene.AddChild(_oak);
         scene.AddChild(_pine);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -89,24 +112,23 @@ public sealed class TreeScene(HostOptions host, TreeStyle style) : TreeSceneBase
             return;
         foreach (var tree in (Tree3D[])[_oak, _pine])
         {
-            if (tree.LodCount != 3)
+            var levels = World.TreeInstances.Of(Shown[tree]);
+            if (levels.Length != 3)
             {
-                Fail($"{tree.Name} has {tree.LodCount} levels");
+                Fail($"{tree.Name} has {levels.Length} levels");
                 continue;
             }
 
-            if (tree.GetLodNode(0).VisibilityRangeBegin != 0f || tree.GetLodNode(0).VisibilityRangeEnd != 500f ||
-                tree.GetLodNode(1).VisibilityRangeBegin != 500f || tree.GetLodNode(2).VisibilityRangeBegin != 600f ||
-                tree.GetLodNode(2).VisibilityRangeEnd != 0f)
+            var ranges = levels.Select(level => World.Read<VisibilityRange>(level)).ToArray();
+            if (ranges[0].Begin != 0f || ranges[0].End != 500f || ranges[1].Begin != 500f || ranges[2].Begin != 600f || ranges[2].End != 0f)
                 Fail($"{tree.Name}'s level ranges are not contiguous");
-            if (tree.TrunkShape is not { Radius: > 0.1f, Height: > 1f })
+            if (!World.TryGet<Collider3D>(levels[0], out var trunk) || trunk.Shape.Value is not CapsuleShape3D { Radius: > 0.1f, Height: > 1f })
                 Fail($"{tree.Name} has no trunk capsule");
-            var lod = tree.GetLodNode(0);
-            var bark = lod.GetRenderMaterial(lod.Mesh!, 0);
-            var leaves = lod.GetRenderMaterial(lod.Mesh!, 1);
+            var bark = LookOf(tree, 0);
+            var leaves = LookOf(tree, 1);
             var expected = style == TreeStyle.Realistic
                 ? bark is FoliageMaterial3D { OrmTexture: not null, ShadingMode: ShadingMode.Pbr } && leaves is FoliageMaterial3D { AlphaCutout: true }
-                : bark is StandardMaterial3D && leaves is StandardMaterial3D && lod.Mesh!.GetSurface(1).Colors.Length > 0;
+                : bark is StandardMaterial3D && leaves is StandardMaterial3D && MeshOf(tree).GetSurface(1).Colors.Length > 0;
             if (!expected)
                 Fail($"{tree.Name} draws with {bark.GetType().Name} / {leaves.GetType().Name}");
         }
@@ -139,7 +161,7 @@ public sealed class TreeClusterScene(HostOptions host) : TreeSceneBase(host)
         };
         scene.AddChild(_oak);
         scene.AddChild(_pine);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     private static TreeOptions Clusters(string preset)
@@ -155,12 +177,11 @@ public sealed class TreeClusterScene(HostOptions host) : TreeSceneBase(host)
             return;
         foreach (var (tree, preset) in ((Tree3D, string)[])[(_oak, "Oak Medium"), (_pine, "Pine Medium")])
         {
-            var lod = tree.GetLodNode(0);
-            var leaves = lod.GetRenderMaterial(lod.Mesh!, 1);
+            var leaves = LookOf(tree, 1);
             if (leaves is not FoliageMaterial3D { ThicknessTexture: not null, BackFace: FoliageBackFace.Keep })
                 Fail($"{tree.Name}'s leaves draw with {leaves.GetType().Name}, not the cluster material");
             var single = TreeMesh.Generate(TreePresets.Load(preset), tree.Options!.Seed, TreeStyle.Realistic).Lods[0].GetSurface(1).VertexCount;
-            var cards = lod.Mesh!.GetSurface(1).VertexCount;
+            var cards = MeshOf(tree).GetSurface(1).VertexCount;
             if (cards * 4 > single)
                 Fail($"{tree.Name} has {cards / 4} cluster cards for {single / 4} single cards");
         }
@@ -195,7 +216,7 @@ public sealed class TreeSpeciesScene(HostOptions host) : TreeSceneBase(host)
             scene.AddChild(_trees[i]);
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -204,16 +225,15 @@ public sealed class TreeSpeciesScene(HostOptions host) : TreeSceneBase(host)
             return;
         foreach (var tree in _trees)
         {
-            var lod = tree.GetLodNode(0);
-            if (lod.GetRenderMaterial(lod.Mesh!, 1) is not FoliageMaterial3D { AlbedoTexture: not null })
+            if (LookOf(tree, 1) is not FoliageMaterial3D { AlbedoTexture: not null })
                 Fail($"{tree.Name}'s leaves have no image");
-            if (lod.GetRenderMaterial(lod.Mesh!, 0) is not FoliageMaterial3D { AlbedoTexture: not null, NormalTexture: not null })
+            if (LookOf(tree, 0) is not FoliageMaterial3D { AlbedoTexture: not null, NormalTexture: not null })
                 Fail($"{tree.Name}'s bark has no maps");
         }
 
         foreach (var conifer in _trees[2..])
         {
-            var bounds = conifer.GetLodNode(0).Mesh!.Bounds;
+            var bounds = MeshOf(conifer).Bounds;
             if (bounds.Size.Y < 1.4f * MathF.Max(bounds.Size.X, bounds.Size.Z))
                 Fail($"{conifer.Name} is not conical: {bounds.Size}");
         }
@@ -244,18 +264,18 @@ public sealed class TreeBarkScene(HostOptions host) : TreeSceneBase(host)
 
         _oak = new Tree3D { Name = "Oak", Options = options, Lod1Distance = 500f, Lod2Distance = 600f, Collision = false };
         scene.AddChild(_oak);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
         if (gameTime.FrameCount != 3 || Host.Count == 1)
             return;
-        var bark = _oak.GetLodNode(0).Mesh!.GetSurface(0);
+        var bark = MeshOf(_oak).GetSurface(0);
         float Width(float y) => bark.Positions.Where(p => MathF.Abs(p.Y - y) < 0.12f).Select(p => MathF.Sqrt(p.X * p.X + p.Z * p.Z)).DefaultIfEmpty(0f).Max();
         if (Width(0f) < Width(1.2f) * 1.4f)
             Fail($"the trunk is not flared: {Width(0f):0.00} m at the ground, {Width(1.2f):0.00} m at 1.2 m");
-        if (_oak.GetLodNode(0).GetRenderMaterial(_oak.GetLodNode(0).Mesh!, 0) is not FoliageMaterial3D { MossCoverage: > 0f, DetailScale: > 0f })
+        if (LookOf(_oak, 0) is not FoliageMaterial3D { MossCoverage: > 0f, DetailScale: > 0f })
             Fail("the bark has no moss or detail normals");
     }
 }
@@ -287,7 +307,7 @@ public sealed class TreeWindScene(HostOptions host) : TreeSceneBase(host)
         };
         scene.AddChild(_oak);
         scene.AddChild(_pine);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     private static TreeOptions Hierarchical(string preset)
@@ -304,7 +324,7 @@ public sealed class TreeWindScene(HostOptions host) : TreeSceneBase(host)
             return;
         foreach (var tree in (Tree3D[])[_oak, _pine])
         {
-            var mesh = tree.GetLodNode(0).Mesh!;
+            var mesh = MeshOf(tree);
             for (var s = 0; s < mesh.SurfaceCount; s++)
             {
                 var surface = mesh.GetSurface(s);
@@ -348,14 +368,14 @@ public sealed class TreeImpostorScene(HostOptions host) : TreeSceneBase(host)
             ShadowMaxLod = 3,
             Collision = false,
         };
-        _scatter.SetPlacements(
+        _scatter.PlacementData = TreeScenes.DataOf(
         [
             new TreePlacement(new Vector3(-13f, 0f, 0f), 0f, 1f, 0),
             new TreePlacement(new Vector3(1f, 0f, -2f), 0.7f, 1f, 1),
             new TreePlacement(new Vector3(13f, 0f, 1f), 2.1f, 1f, 2),
         ]);
         scene.AddChild(_scatter);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -364,14 +384,13 @@ public sealed class TreeImpostorScene(HostOptions host) : TreeSceneBase(host)
             return;
         var camera = Camera.GlobalPosition;
         var drawn = 0;
-        foreach (var batch in _scatter.Batches)
+        foreach (var batch in BatchesOf(_scatter))
         {
-            var bounds = (batch.CustomAabb ?? batch.Multimesh!.GetAabb()).Transform(batch.GlobalTransform.ToMatrix4x4());
-            if (!batch.IsInVisibilityRange(camera, bounds))
+            if (!IsDrawn(batch, camera))
                 continue;
             drawn++;
-            if (!batch.IsImpostor || batch.GetRenderMaterial(batch.Multimesh!.Mesh!, 0) is not ImpostorMaterial3D)
-                Fail($"{batch.Name} draws instead of the impostor");
+            if (!batch.IsImpostor || batch.Bark is not ImpostorMaterial3D)
+                Fail($"level {batch.Lod} of species {batch.Species} draws instead of the impostor");
         }
 
         if (drawn != 3)
@@ -440,9 +459,9 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
             _scatter.ShadowCoarseLod = 3; // the impostor
         }
 
-        _scatter.SetPlacements(Placements(_trees, size));
+        _scatter.PlacementData = TreeScenes.DataOf(Placements(_trees, size));
         scene.AddChild(_scatter);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     private TreeSpecies Species(string preset, params int[] seeds)
@@ -471,7 +490,7 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
         for (var i = 0; i < count; i++)
         {
             int cx = i % columns, cz = i / columns;
-            float Hash(int salt) => (TreeScatter.VariantOf(new Vector3(cx * 7.31f + salt, 0f, cz * 3.17f - salt), 10007) + 0.5f) / 10007f;
+            float Hash(int salt) => (MainframeEngine.TreeScatter.VariantOf(new Vector3(cx * 7.31f + salt, 0f, cz * 3.17f - salt), 10007) + 0.5f) / 10007f;
             var position = new Vector3((cx + 0.15f + 0.7f * Hash(1)) * cell - size * 0.5f, 0f, (cz + 0.15f + 0.7f * Hash(2)) * cell - size * 0.5f);
             var species = Hash(3) < 0.45f ? 0 : Hash(3) < 0.8f ? 1 : 2;
             placements[i] = new TreePlacement(position, Hash(4) * MathF.Tau, 0.8f + 0.4f * Hash(5), species);
@@ -480,27 +499,27 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
         return placements;
     }
 
-    // tree-forest-g8e: every batch shown for frames 1–3 (each per-instance level draws with its own material copy, so its
+    // tree-forest-g8e: every batch shown for frames 2–4 (each per-instance level draws with its own material copy, so its
     // GPU set and pipelines are created at load, as the Forest's prewarm does), then each gets its range back.
-    private readonly List<(TreeScatterBatch3D Batch, float Begin, float End)> _prewarm = [];
+    private readonly List<(TreeBatch Batch, float Begin, float End)> _prewarm = [];
 
     private void Prewarm(ulong frame)
     {
-        if (frame == 1)
+        if (frame == 2) // the forest has grown in the first
         {
-            foreach (var batch in _scatter.Batches)
+            foreach (var batch in BatchesOf(_scatter))
             {
-                _prewarm.Add((batch, batch.VisibilityRangeBegin, batch.VisibilityRangeEnd));
-                batch.VisibilityRangeBegin = 0f;
-                batch.VisibilityRangeEnd = 0f;
+                _prewarm.Add((batch, batch.Begin, batch.End));
+                batch.Begin = 0f;
+                batch.End = 0f;
             }
         }
-        else if (frame == 4)
+        else if (frame == 5)
         {
             foreach (var (batch, begin, end) in _prewarm)
             {
-                batch.VisibilityRangeBegin = begin;
-                batch.VisibilityRangeEnd = end;
+                batch.Begin = begin;
+                batch.End = end;
             }
 
             _prewarm.Clear();
@@ -510,7 +529,7 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
     protected override void UpdateScene(in GameTime gameTime)
     {
         var frame = gameTime.FrameCount;
-        if (foliageQuality && frame <= 4)
+        if (foliageQuality && frame <= 5)
             Prewarm(frame);
         if (Flying)
         {
@@ -530,7 +549,7 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
 
     private void Check()
     {
-        var batches = _scatter.Batches;
+        var batches = BatchesOf(_scatter);
         if (batches.Count == 0)
         {
             Fail("the scatter built no batches");
@@ -544,11 +563,10 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
         {
             var key = (batch.Chunk, batch.Species, batch.Variant);
             shown.TryAdd(key, 0);
-            var bounds = (batch.CustomAabb ?? batch.Multimesh!.GetAabb()).Transform(batch.GlobalTransform.ToMatrix4x4());
-            if (batch.IsInVisibilityRange(camera, bounds))
+            if (IsDrawn(batch, camera))
                 shown[key]++;
             if (batch.Lod == 0)
-                trees += batch.Multimesh!.InstanceCount;
+                trees += batch.Trees.InstanceCount;
         }
 
         if (foliageQuality)
@@ -584,14 +602,13 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
         {
             if (pass.Kind != ShadowPassKind.Cascade || pass.Slot >= 4)
                 continue;
-            foreach (var batch in _scatter.Batches)
+            foreach (var batch in BatchesOf(_scatter))
             {
-                var bounds = (batch.CustomAabb ?? batch.Multimesh!.GetAabb()).Transform(batch.GlobalTransform.ToMatrix4x4());
-                if (!batch.CastShadows || !batch.IsInVisibilityRange(camera, bounds) || !pass.Frustum.Intersects(bounds))
+                if (!batch.CastsShadows || !IsDrawn(batch, camera) || !pass.Frustum.Intersects(batch.Bounds))
                     continue;
-                trees[pass.Slot * 3 + Math.Min(batch.Lod, 2)] += batch.Multimesh!.InstanceCount;
+                trees[pass.Slot * 3 + Math.Min(batch.Lod, 2)] += batch.Trees.InstanceCount;
                 if (pass.Slot == 0 && batch.Lod == 2)
-                    Fail($"a level-2 batch ({batch.Name}) casts into cascade {pass.Slot}");
+                    Fail($"a level-2 batch (chunk {batch.Chunk}, species {batch.Species}) casts into cascade {pass.Slot}");
             }
         }
 
@@ -651,9 +668,9 @@ public sealed class TreeShadowHandOffScene(HostOptions host) : TreeSceneBase(hos
             }
         }
 
-        _scatter.SetPlacements([.. placements]);
+        _scatter.PlacementData = TreeScenes.DataOf([.. placements]);
         scene.AddChild(_scatter);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -662,20 +679,20 @@ public sealed class TreeShadowHandOffScene(HostOptions host) : TreeSceneBase(hos
             return;
         var camera = Camera.GlobalPosition;
         var impostors = 0;
-        foreach (var batch in _scatter.Batches)
+        foreach (var batch in BatchesOf(_scatter))
         {
-            var bounds = (batch.CustomAabb ?? batch.Multimesh!.GetAabb()).Transform(batch.GlobalTransform.ToMatrix4x4());
+            var name = $"level {batch.Lod} of species {batch.Species} in chunk {batch.Chunk}";
             if (batch.IsImpostor)
             {
                 impostors++;
-                if (!batch.HasShadowRange || batch.Batch.ShadowBegin != HandOff)
-                    Fail($"{batch.Name} hands off at {batch.Batch.ShadowBegin} m, not {HandOff} m");
-                if (batch.IsInVisibilityRange(camera, bounds) || !batch.IsInShadowRange(camera, bounds))
-                    Fail($"{batch.Name}: the impostor should cast here without being drawn");
+                if (!batch.HasShadowRange || batch.ShadowBegin != HandOff)
+                    Fail($"{name} hands off at {batch.ShadowBegin} m, not {HandOff} m");
+                if (IsDrawn(batch, camera) || !batch.Casts(camera, Matrix4x4.Identity, batch.Bounds))
+                    Fail($"{name}: the impostor should cast here without being drawn");
             }
-            else if (batch.Lod == 2 && batch.CastShadows)
+            else if (batch.Lod == 2 && batch.CastsShadows)
             {
-                Fail($"{batch.Name}: level 2 casts (ShadowMaxLod 1)");
+                Fail($"{name} casts (ShadowMaxLod 1)");
             }
         }
 

@@ -1,15 +1,18 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
-/// The job system in a rendering game (#242): a node starts a two-job chain over 64k floats in each physics step and
-/// completes it in process, the Crowd's pattern, while a lit box renders. The scene checks the values every frame; the
+/// The job system in a rendering game (#242): a system starts a two-job chain over 64k floats in each physics step and
+/// another one completes it in the frame, the Crowd's pattern, while a lit box renders. The scene checks the values every frame; the
 /// allocation gate covers the job workers as well as the main thread.
 /// </summary>
-public sealed class JobsScene(HostOptions host) : RenderTestGame(host)
+public sealed partial class JobsScene(HostOptions host) : RenderTestGame(host)
 {
-    private JobSimulation? _simulation;
+    private readonly JobSimulation _simulation = new();
 
     protected override void LoadScene()
     {
@@ -21,8 +24,10 @@ public sealed class JobsScene(HostOptions host) : RenderTestGame(host)
         sun.LookAt(new Vector3(0.4f, 0, -0.3f));
         scene.AddChild(sun);
         scene.AddChild(new MeshInstance3D { Name = "Box", Mesh = new BoxMesh() });
-        scene.AddChild(_simulation = new JobSimulation { Name = "Simulation" });
-        Tree.ChangeScene(scene);
+        Show(scene);
+        World.SetResource(_simulation);
+        Tree.Schedules.Add(new StepSystem());
+        Tree.Schedules.Add(new CompleteSystem());
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -31,16 +36,21 @@ public sealed class JobsScene(HostOptions host) : RenderTestGame(host)
 
     protected override void DisposeScene()
     {
-        if (_simulation is not { } simulation)
-            return;
-        if (simulation.Completed == 0)
+        if (_simulation.Completed == 0)
             Fail("The job simulation never completed a step.");
-        if (simulation.Wrong > 0)
-            Fail($"The job simulation read wrong values on {simulation.Wrong} of {simulation.Completed} frames.");
+        if (_simulation.Wrong > 0)
+            Fail($"The job simulation read wrong values on {_simulation.Wrong} of {_simulation.Completed} frames.");
     }
 
-    /// <summary>Adds 1 to every value twice per physics step (two dependent jobs), checked after completing in process.</summary>
-    private sealed class JobSimulation : Node
+    // Systems that take the world run on the main thread, where jobs are scheduled.
+    [System(Schedule.FixedUpdate)]
+    private static void Step(World world) => world.Resource<JobSimulation>().Step();
+
+    [System(Schedule.Update)]
+    private static void Complete(World world) => world.Resource<JobSimulation>().Complete();
+
+    /// <summary>Adds 1 to every value twice per physics step (two dependent jobs), checked after completing in the frame.</summary>
+    private sealed class JobSimulation
     {
         private const int ChunkSize = 1024;
         private static readonly ProfilerMarker First = new("Jobs scene: first");
@@ -56,7 +66,7 @@ public sealed class JobsScene(HostOptions host) : RenderTestGame(host)
 
         public int Wrong { get; private set; }
 
-        protected override void OnPhysicsProcess(float delta)
+        public void Step()
         {
             _step.Complete(); // a second step in one frame: the first one's values first
             var first = Jobs.Schedule(_values.Length / ChunkSize, _add, marker: First);
@@ -64,7 +74,7 @@ public sealed class JobsScene(HostOptions host) : RenderTestGame(host)
             _expected += 2f;
         }
 
-        protected override void OnProcess(in GameTime gameTime)
+        public void Complete()
         {
             if (_step == default)
                 return;

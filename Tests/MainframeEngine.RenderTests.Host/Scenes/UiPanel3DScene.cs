@@ -1,11 +1,13 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
-/// World-space UI panels (G11.5/G11.6, ADRs 0252/0253). A 512×320 terminal panel turned 25° from the camera shows a
+/// World-space UI panels (G11.5/G11.6, ADRs 0252/0253, 0361). A 512×320 terminal panel turned 25° from the camera shows a
 /// gradient header, a rounded clip mask over stripes and a blurred box (<c>Assets/UI/panel.rml</c>); a small swatch panel
 /// faces the camera, red until <see cref="CheckFrame"/>, when its document turns green: the frame captured then must show
 /// green (the panel renders before the scene pass, so the scene samples the same frame's UI). A 3D sub-viewport (an orange
@@ -30,7 +32,7 @@ public sealed class UiPanel3DScene(HostOptions host) : RenderTestGame(host)
     public static readonly Vector2 MonitorSize = new(0.8f, 0.45f);
 
     private UiDocument _swatch = null!;
-    private Terminal _terminal = null!;
+    private UiDocument _terminal = null!;
 
     /// <summary>The window pixel of a point on the z = 0 plane.</summary>
     public static Vector2 ToPixel(Vector3 point, int width, int height)
@@ -61,7 +63,7 @@ public sealed class UiPanel3DScene(HostOptions host) : RenderTestGame(host)
             RotationDegrees = new Vector3(0, 25, 0),
             Background = Color.FromArgb(255, 24, 28, 36),
         };
-        _terminal = new Terminal { Name = "Ui", Source = "Assets/UI/panel.rml" };
+        _terminal = new UiDocument { Name = "Ui", Source = "Assets/UI/panel.rml" };
         terminal.AddChild(_terminal);
         root.AddChild(terminal);
 
@@ -76,61 +78,42 @@ public sealed class UiPanel3DScene(HostOptions host) : RenderTestGame(host)
         _swatch = new UiDocument
         {
             Name = "Swatch",
-            Rml = "<rml><head><style>body { width: 100%; height: 100%; background-color: #ff0000; }</style></head><body id=\"swatch\"></body></rml>",
+            Source = "Assets/UI/swatch.rml",
         };
         swatch.AddChild(_swatch);
         root.AddChild(swatch);
 
-        var view = new SubViewport { Name = "View", Width = 160, Height = 90, ClearColor = Color.FromArgb(255, 30, 110, 120) };
-        view.AddChild(new Camera3D { Name = "ViewCamera", Position = new Vector3(0, 0, 3f), Fov = 60f, Current = true });
-        view.AddChild(new MeshInstance3D
+        var view = new OffscreenView(160, 90) { ClearColor = new(30 / 255f, 110 / 255f, 120 / 255f) };
+        var inside = new Node3D { Name = "View" };
+        inside.AddChild(new Camera3D { Name = "ViewCamera", Position = new Vector3(0, 0, 3f), Fov = 60f, Current = true });
+        inside.AddChild(new MeshInstance3D
         {
             Name = "Box",
             Position = new Vector3(-0.9f, 0.45f, 0f),
             Mesh = new BoxMesh { Size = new Vector3(0.6f, 0.6f, 0.6f) },
             MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoColor = Color.FromArgb(255, 250, 150, 20) },
         });
-        root.AddChild(view);
         root.AddChild(new MeshInstance3D
         {
             Name = "Monitor",
             Position = MonitorCentre,
             Mesh = new QuadMesh { Size = MonitorSize },
-            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoTexture = view.GetTexture() },
+            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoTexture = view.Texture },
         });
-        Tree.ChangeScene(root);
+        Show(inside, view);
+        Show(root);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
-
         // Before this frame's UI update: the capture of this frame must already show it.
-        if (gameTime.FrameCount == CheckFrame && _swatch.Document is { IsNull: false } document)
+        if (gameTime.FrameCount == CheckFrame && ViewOf(_swatch)?.Document is { IsNull: false } document)
             document.AsElement().SetProperty("background-color", "#00ff00");
         if (Host.Count == 1 || gameTime.FrameCount <= 2)
-            _terminal.Frame = (int)gameTime.FrameCount;
+            World.Resource<UiPages>()[Shown[_terminal]].Set("frame", (int)gameTime.FrameCount);
     }
 
     protected override void DisposeScene()
     {
-    }
-
-    private sealed class Terminal : UiDocument
-    {
-        private UI.Rml.RmlDataModel? _model;
-
-        public int Frame
-        {
-            get;
-            set
-            {
-                if (field == value)
-                    return;
-                field = value;
-                _model?.Dirty("frame");
-            }
-        }
-
-        protected override void OnReady() => _model = CreateDataModel("panel").Bind("frame", this, static t => t.Frame);
     }
 }
