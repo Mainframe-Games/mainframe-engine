@@ -85,6 +85,9 @@ public sealed partial class SceneTree
         _world.SetResource(_world.LabelTexts);
         _world.SetResource(_world.SpineFigures);
         _world.SetResource(_world.MusicPlayers);
+        _world.SetResource(Root.World3D.DirectSpaceState);
+        _world.SetResource(Root.World2D.DirectSpaceState);
+        _world.SetResource(default(SceneView));
         _world.SetResource(new CanvasView { ToWindow = Transform2D.Identity }); // until the first frame
         _world.SetResource(default(GamePause));
         LinkSubtree(Root);
@@ -222,13 +225,14 @@ public sealed partial class SceneTree
     /// <summary>Those on the 2D canvas.</summary>
     internal ParticleEmitters2D? ParticleEmitters2D => _particles2D;
 
-    // The entities' lights, decals and probes, once the frame's transforms are done.
+    // The entities' lights, decals, probes and camera, once the frame's transforms are done.
     private void GatherLighting()
     {
         if (_world is null)
             return;
         _lighting ??= new EntityLighting(this, _world);
-        _lighting.Gather();
+        _lighting.Gather(); // finds the camera too
+        _world.SetResource(SceneView.Of(Root));
         _world.SpineFigures.Gather(Root.World3D, Servers.Render);
     }
 

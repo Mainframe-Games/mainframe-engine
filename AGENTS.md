@@ -291,6 +291,7 @@ repo's `just forest` runs `Forest Demo.app`).
   exposure read back in `Rendering/Post/AutoExposure.cs`, `PostExposure`)
 - `MainframeEngine/Src/UI/` — game UI (M8): `Rml/` managed RmlUi binding over the `mfrmlui` C ABI, `Rendering/`
   `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument`/`UiElement`; widget library and fonts in `Assets/UI/`
+- Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`)
 - Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs` (shared with `PhysicalBoneSimulator3D`); walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
 - Spine of entities (ADR 0370, `docs/2d/spine-of-entities.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (shared with `SpineNode`)
 - 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the nodes' `CanvasFrame`; `SpriteAnimator`,

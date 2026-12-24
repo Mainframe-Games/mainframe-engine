@@ -143,7 +143,7 @@ static void Wind(ref BodyVelocity3D velocity, in Body3D body, Res<ScheduleTime> 
 - **Attached bodies.** With a `Parent`, a body goes where its parent goes, a dynamic one too: a crate in a hand. Remove the `Parent`, and set the
   `LocalTransform` to where it is in the world, to let it fall. A body that only got its parent this frame is in the simulation from the next one on.
 - **Queries.** `RayHit3D.Entity` and `ShapeCastHit3D.Entity` name the entity; `Collider` is null then. `IntersectShape` also fills a `List<Entity>`. `RayCast` and `ShapeCast`
-  take an entity to skip. They see entities as of the last step.
+  take an entity to skip. They see entities as of the last step. A system asks through `ResMut<PhysicsDirectSpaceState3D>` ([Input](../engine/ecs.md#input)).
 - **Pushes.** `PhysicsSpace3D.ApplyImpulse` and `ApplyForce` take an entity, from the main thread. A system changes the velocity instead.
 - **Shapes.** After changing a property of a shared shape resource, write the `Collider3D` of the entities that use it.
 - **Cells.** An entity with a [`WorldCell`](../engine/transforms.md#cells) has its body where the cell is. The simulation is single precision, so all bodies of one space should
@@ -375,7 +375,7 @@ space.IntersectPoint(point, results);
 - Queries see the bodies as of the last step plus node moves made since (pending static/dynamic moves are pushed
   first; kinematic and character moves apply at the next step, and wait in a list of their own that a query does not go
   through, so a query costs the same however many characters moved before it). Areas are never reported. Shape queries use the shape
-  at scale 1; concave shapes cannot be query shapes. Queries are main-thread only and allocation-free; the engine's own walkers cast rays from job workers,
+  at scale 1; concave shapes cannot be query shapes. Queries are for the main thread and for systems, one at a time, and allocation-free; the engine's own walkers cast rays from job workers,
   after the main thread has handed on what changed (`FlushForQuery`).
 - 3D queries go to `mfjolt`, one call each; Box2D queries through
   `b2World_CastRay/CastShape/OverlapShape/OverlapAABB` with static callbacks (the space is the context object).

@@ -112,6 +112,13 @@
       "label": "Walk down",
       "group": "tiles"
     },
+    "shove": {
+      "bindings": [
+        "mouse:Left"
+      ],
+      "label": "Shove a character",
+      "group": "animation"
+    },
     "use": {
       "bindings": [
         "key:E",

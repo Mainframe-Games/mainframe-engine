@@ -85,7 +85,7 @@ public sealed class WalkerFallTests : IDisposable
         _harness.Run(60);
         var chest = bones.First(b => World.Read<RagdollBone>(b).Bone.Value.EndsWith("Spine2", StringComparison.Ordinal));
         var rest = At(chest) - At(bones[0]);
-        Assert.True(Walkers.ApplyImpulse(body, new Vector3(Shove, 0f, 0f), At(chest) - new Vector3(0.2f, 0f, 0f)));
+        Assert.True(Walkers.ApplyImpulse(chest, new Vector3(Shove, 0f, 0f), At(chest) - new Vector3(0.2f, 0f, 0f))); // or the entity with the walker
         var swing = 0f;
         for (var frame = 0; frame < 24; frame++)
         {
