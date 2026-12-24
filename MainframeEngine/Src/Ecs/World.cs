@@ -29,6 +29,8 @@ public sealed unsafe partial class World : IDisposable
     private int _recordCount;
     private int _firstFree = -1;
     private int _entityCount;
+    private long _structuralChanges;
+    private long _commandsApplied;
     private int _iterations;
     private uint _changeTick = 1;
     private uint _structureVersion;
@@ -47,6 +49,12 @@ public sealed unsafe partial class World : IDisposable
 
     /// <summary>Entities alive now.</summary>
     public int EntityCount => _entityCount;
+
+    /// <summary>Entities that were spawned, despawned or moved to another archetype since the world was made, for the profiler.</summary>
+    internal long StructuralChanges => _structuralChanges;
+
+    /// <summary>Commands that buffers applied since the world was made, for the profiler.</summary>
+    internal long CommandsApplied => _commandsApplied;
 
     /// <summary>Distinct component sets the world has seen. Archetypes are never removed.</summary>
     public int ArchetypeCount => _archetypes.Count;
