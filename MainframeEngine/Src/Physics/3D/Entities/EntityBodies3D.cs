@@ -394,6 +394,32 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         }
     }
 
+    /// <summary>Adds <paramref name="by"/> to where everything is in the simulation, whose <see cref="PhysicsSpace3D.Origin"/> has just moved by the opposite.</summary>
+    public void MoveAll(Vector3 by)
+    {
+        _backend.ShiftPlaces(by);
+        foreach (var chunk in _query)
+        {
+            // What the simulation does not move is put where its components have it: near the new origin that is more precise than what it had from afar.
+            var attached = chunk.Has<Parent>() && chunk.Has<GlobalTransform>();
+            var bodies = chunk.ReadColumn<Body3D>();
+            for (var row = 0; row < bodies.Length; row++)
+            {
+                if (bodies[row].Mode != BodyMode.Dynamic && _backend.IsBodyOf(bodies[row].Slot - 1, chunk.Entities[row]))
+                    _backend.Refine(bodies[row].Slot - 1, PlaceOf(chunk, row, attached).Position, within: 1e-5f + 2.5e-7f * by.Length());
+            }
+        }
+
+        _backend.WritePlaces();
+        foreach (var chunk in _characters)
+        {
+            foreach (ref var character in chunk.Column<Character3D>())
+                character.State.FloorPoint += by;
+        }
+
+        _joints.MoveAll(by);
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Shapes and places
     // ------------------------------------------------------------------------------------------------------------
@@ -465,7 +491,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         return new Place(local.Translation + cell, Quaternion.Normalize(local.Rotation), local.Scale);
     }
 
-    private WorldCell Origin => _space.World3D.OriginCell;
+    private WorldCell Origin => _space.Origin;
 
     private static bool RotationsEqual(Quaternion a, Quaternion b) => MathF.Abs(Quaternion.Dot(a, b)) > 1f - 1e-9f;
 
@@ -517,8 +543,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
             var archetype = chunk.Archetype;
             _backend.Read(slot, out var position, out var rotation, out var linear, out var angular);
             var cells = archetype.ColumnOf(ComponentType<WorldCell>.Id);
-            if (cells >= 0)
-                position -= ((WorldCell*)(chunk.Data + chunk.Offsets[cells]))[row].RelativeTo(Origin);
+            position -= (cells < 0 ? default : ((WorldCell*)(chunk.Data + chunk.Offsets[cells]))[row]).RelativeTo(Origin);
 
             var column = archetype.ColumnOf(ComponentType<LocalTransform>.Id);
             ref var local = ref ((LocalTransform*)(chunk.Data + chunk.Offsets[column]))[row];
@@ -561,7 +586,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
                 };
                 var global = chunk.Has<GlobalTransform>() ? chunk.ReadColumn<GlobalTransform>()[row] : GlobalTransform.From(chunk.ReadColumn<LocalTransform>()[row]);
                 var place = global.ToTransform3D();
-                place.Origin += EntityPlace.CellOffset(chunk, row, Origin);
+                place.Origin += EntityPlace.CellOffset(chunk, row, _space.World3D.OriginCell);
                 shape.DrawDebug(lines, place * new Transform3D(Basis.FromQuaternion(colliders[row].Rotation), colliders[row].Offset), color);
             }
         }

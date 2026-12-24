@@ -213,6 +213,7 @@ updates its entry here.
   `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers), `JoltBackend3D` + `JoltShapes` (what `PhysicsSpace3D` runs on); joints in `JoltWorld.Joints.cs`
 - `MainframeEngine/Src/Physics/3D/Entities/` — bodies of entities (#372, ADR 0348): `Body3D`, `Collider3D`, `BodyVelocity3D`, `Character3D` (moved together by `EntityBodies3D.Characters.cs` with `CharacterMover3D`); `EntityBodies3D` syncs written chunks into Jolt and awake
   bodies out of it; `TransformPropagation` draws them between two steps; `docs/physics/physics.md#bodies-of-entities`
+- `Physics/3D/PhysicsFocus3D.cs` and `PhysicsSpace3D.MoveOrigin` — the simulation counts metres from the player's cell (#447, ADR 0412); `docs/physics/physics.md#far-from-the-origin`
 - `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
 - Joints of entities (ADR 0369, `docs/physics/physics-joints.md#joints-of-entities`): `Physics/JointComponents.cs` (`JointAxis`, `JointState`, `JointBroke`), `BodyJoint3D`/`BodyJoint2D` and what they hold with in
   `EntityJoints3D`/`EntityJoints2D`; the 3D ones are one constraint of the engine's in Jolt's solver (`BodyJoint3D.Describe`, `Native/Jolt/shim/joints.cpp`, ADR 0344), the 2D ones Box2D's (`JointMaker2D`)

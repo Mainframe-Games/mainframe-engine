@@ -42,8 +42,11 @@ public sealed class PhysicsDirectSpaceState3D
     {
         hit = default;
         var direction = to - from;
-        return _world.PhysicsSpace is { } space && direction.LengthSquared() >= 1e-14f
-            && space.Backend.RayCast(from, direction, out hit, collisionMask, space.Entities.BodyOf(exclude), hitFromInside);
+        if (_world.PhysicsSpace is not { } space || direction.LengthSquared() < 1e-14f
+            || !space.Backend.RayCast(from + space.FromWorld, direction, out hit, collisionMask, space.Entities.BodyOf(exclude), hitFromInside))
+            return false;
+        hit = hit with { Position = hit.Position - space.FromWorld };
+        return true;
     }
 
     /// <summary>
@@ -58,7 +61,10 @@ public sealed class PhysicsDirectSpaceState3D
         if (_world.PhysicsSpace is not { } space || motion.LengthSquared() < 1e-14f)
             return false;
         from.Decompose(out var position, out var rotation, out _);
-        return space.Backend.ShapeCast(shape, position, rotation, motion, out hit, collisionMask, space.Entities.BodyOf(exclude));
+        if (!space.Backend.ShapeCast(shape, position + space.FromWorld, rotation, motion, out hit, collisionMask, space.Entities.BodyOf(exclude)))
+            return false;
+        hit = hit with { Position = hit.Position - space.FromWorld };
+        return true;
     }
 
     /// <summary>
@@ -72,13 +78,13 @@ public sealed class PhysicsDirectSpaceState3D
         if (_world.PhysicsSpace is not { } space)
             return 0;
         transform.Decompose(out var position, out var rotation, out _);
-        return space.Backend.IntersectShape(shape, position, rotation, results, collisionMask);
+        return space.Backend.IntersectShape(shape, position + space.FromWorld, rotation, results, collisionMask);
     }
 
     /// <summary>Adds the entities whose bodies contain <paramref name="point"/> to <paramref name="results"/>; returns how many were added.</summary>
     public int IntersectPoint(Vector3 point, List<Entity> results, uint collisionMask = CollisionLayers.All)
     {
         ArgumentNullException.ThrowIfNull(results);
-        return _world.PhysicsSpace?.Backend.IntersectPoint(point, results, collisionMask) ?? 0;
+        return _world.PhysicsSpace is { } space ? space.Backend.IntersectPoint(point + space.FromWorld, results, collisionMask) : 0;
     }
 }

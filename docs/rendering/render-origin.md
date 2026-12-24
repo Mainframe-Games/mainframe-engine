@@ -80,7 +80,7 @@ the sky's depth. Leaves had a white fringe against the sky, which is gone.
 
 What the CPU computes in the coordinates of the world keeps the precision of those: at 50 km an entity without a [`WorldCell`](../engine/transforms.md#cells) moves in steps of 4 mm, and so do
 particles simulated in world coordinates, on the CPU and the GPU. Slow smoke stops there. Use local coordinates, or set
-`World3D.OriginCell` near the place of the action.
+`World3D.OriginCell` near the place of the action, best at a cut: entities stay where they are, but positions that were kept from before are relative to the old cell.
 
 Within 1,024 m of the origin of the world, cameras also make their view matrix exactly as in 1.x (`RenderOrigin.CameraView`), so
 those scenes do not change by a pixel.
