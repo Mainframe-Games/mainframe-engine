@@ -174,7 +174,7 @@ Phase 0 is the one decision gate; every later phase ships on `main` with the gol
    3. Trees (`Tree3D`, `TreeLod3D`, `TreeScatter`): built ([ADR 0396](../../memory/decisions/0396-trees-of-entities.md)).
    4. Baking light probes from a world instead of from a node: built ([ADR 0397](../../memory/decisions/0397-light-probes-baked-from-entities.md)).
    5. The smaller nodes: built ([ADR 0398](../../memory/decisions/0398-the-smaller-nodes-as-entities.md)), and `SubViewport` ([ADR 0399](../../memory/decisions/0399-views-of-entities.md)).
-   6. Animation: authoring (`PoseBaker` and the rest of `mfe anim`) on a `Rig` instead of a `Skeleton3D`. Value, method and audio tracks for `Animator`: built ([ADR 0400](../../memory/decisions/0400-clips-set-fields-of-components.md)).
+   6. Animation: built. Value, method and audio tracks for `Animator` ([ADR 0400](../../memory/decisions/0400-clips-set-fields-of-components.md)); authoring (`PoseBaker` and the rest of `mfe anim`) on the bones of a `Rig` instead of a `Skeleton3D` ([ADR 0401](../../memory/decisions/0401-clips-are-made-on-bones.md)).
 
 Phases 1, 2 and 3 can overlap once phase 0 lands, since extraction only needs `GlobalTransform` to exist as a component, which the facade can provide before propagation moves.
 

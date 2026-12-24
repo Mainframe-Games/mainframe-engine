@@ -221,7 +221,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `Entities/` (ADR 0355, `docs/animation/entities.md`: `Skeleton` of a `Rig`, `Skinned`, `BoneAttachment`; `Skeletons` has the poses, finished at the start of the transform propagation; ADR 0356: `Animator`, `AnimationTarget`, `ClipEvent`, played by `Animators` before `PostUpdate`; `ClipClock`, `PoseMixer` and `RootMotionTracks` are shared with `AnimationPlayer`; ADR 0400: `EntityValues.cs`, value tracks into component fields through `ComponentSchema`; ADR 0358: `BoneIk`, an entity per limb, `BoneChain` shared with `TwoBoneIk3D`; ADR 0359: `Walker`, `WalkerJoint`, `WalkerSettings`, walked by `Walkers`), `PropertyBinding`/`AnimationValueOps` (typed property writes),
   `[AnimationMethod]` (generated invokers, MFG011); `Humanoid/` (G1c, ADR 0281: `HumanoidBone` (VRM set), `JointAngles`,
   `HumanoidMap.Detect` (names, structure, `.mfmeta` `humanoid` overrides), `HumanoidRig` (canonical angles ↔ rig rotations),
-  `HumanoidLimits`, `HumanoidPoses`); `Authoring/` (G1.13, ADR 0282: `PoseScript` + `PoseScriptParser`, `TwoBoneIk`,
+  `HumanoidLimits`, `HumanoidPoses`); `Authoring/` (on `HumanoidRig.Pose`, bones with or without a node: `Rig.CreatePose`, ADR 0401; G1.13, ADR 0282: `PoseScript` + `PoseScriptParser`, `TwoBoneIk`,
   `PoseBaker` (sparse cubic keys, refinement), `ClipSampler`, `AnimationHash` → `Animation.BakedHash`, `PoseLibrary`
   (library `.mfres` write and the `.mfmeta` `libraries` link the importer reads); G1.14: `ClipDescriber` (clips read back
   in canonical terms), `PoseEditScript` + `PoseScriptParser.ParseEdit`, `PoseEditor` (edits on top of the keys), `TrackKeys`; G1.15: `AnimationChecks` (ground, foot slide, range, flips,

@@ -432,6 +432,14 @@ public sealed unsafe class ModelImporter : IAssetImporter
         return Clone(GetTemplate(fullPath, AssetDatabase.Current.ToProjectPath(fullPath), settings ?? ModelImportSettings.Default));
     }
 
+    /// <summary>Imports <paramref name="path"/> as entities (no caching), e.g. for tools.</summary>
+    /// <param name="path">The model.</param>
+    /// <param name="settings">How; null for the defaults.</param>
+    /// <exception cref="InvalidDataException">The model has something in it that entities have no component for.</exception>
+    public static EntityScene ImportEntities(string path, ModelImportSettings? settings = null) =>
+        NodeSceneConverter.Convert(ImportNodes(path, settings), out var problems)
+        ?? throw new InvalidDataException($"The model '{path}' cannot be entities:\n  {string.Join("\n  ", problems)}");
+
     private static Node GetTemplate(string fullPath, string projectPath, ModelImportSettings settings)
     {
         var info = ContentFiles.GetInfo(fullPath);

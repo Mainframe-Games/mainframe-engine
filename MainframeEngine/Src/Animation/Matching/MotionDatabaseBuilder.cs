@@ -13,7 +13,7 @@ namespace MainframeEngine;
 public sealed class MotionDatabaseBuilder
 {
     private readonly HumanoidRig _rig;
-    private readonly Skeleton3D _skeleton;
+    private readonly SkeletonPose _skeleton;
     private readonly NodePath _skeletonPath;
     private readonly List<MotionClip> _clips = [];
     private readonly List<float> _poses = [];
@@ -30,7 +30,7 @@ public sealed class MotionDatabaseBuilder
         if (rig.JointsRoot is not null)
             throw new ArgumentException("A motion database is built on a skeleton rig.", nameof(rig));
         _rig = rig;
-        _skeleton = rig.Skeleton;
+        _skeleton = rig.Pose;
         _skeletonPath = skeletonPath;
     }
 
@@ -75,7 +75,7 @@ public sealed class MotionDatabaseBuilder
         var start = _contacts.Count;
         for (var f = 0; f < frames; f++)
         {
-            _skeleton.ResetBonePoses();
+            _skeleton.Reset();
             ClipSampler.Apply(clip, _skeleton, _skeletonPath, Math.Min(f / FrameRate, clip.Length));
             _rig.ReadPose(_pose);
             if (mirror)
