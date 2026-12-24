@@ -17,33 +17,59 @@ internal static class RecastBaker
 {
     private const string Prefix = "dtmd1:";
 
-    /// <summary>The mesh over what is in <paramref name="soup"/>.</summary>
+    /// <summary>The mesh over what is in <paramref name="soup"/>; with a <see cref="NavigationMesh.TileSize"/>, of the square of that size around its zero.</summary>
     public static bool Build(NavigationMesh mesh, TriangleSoup soup, out Vector3[] vertices, out int[][] polygons, out string detourData, out string? error)
     {
-        vertices = [];
-        polygons = [];
-        detourData = "";
+        (vertices, polygons, detourData) = ([], [], "");
+        return Read(mesh, soup, out var geom, out error) && Build(mesh, geom!, Vector2.Zero, out vertices, out polygons, out detourData, out error);
+    }
+
+    /// <summary>What tiles are baked from; it may be read by many threads.</summary>
+    public static bool Read(NavigationMesh mesh, TriangleSoup soup, out RcSampleInputGeomProvider? read, out string? error)
+    {
+        read = null;
+        error = null;
         if (soup.TriangleCount == 0)
         {
             error = "there is no source geometry (meshes or static collision)";
             return false;
         }
 
-        var nvp = Math.Clamp(mesh.VerticesPerPolygon, 3, 6);
         var geom = new RcSampleInputGeomProvider(soup.Vertices.ToArray(), soup.Indices.ToArray());
         // Recast rasterises surfaces only: the air inside a closed shape would be walkable floor. Each solid primitive's
         // footprint is marked unwalkable from its bottom to just below its lowest top (its top and a ramp stay walkable).
         foreach (var (footprint, bottom, top) in soup.Solids)
             if (top - mesh.CellHeight > bottom - mesh.CellHeight)
                 geom.AddConvexVolume(footprint, bottom - mesh.CellHeight, top - mesh.CellHeight, new RcAreaModification(0));
+        read = geom;
+        return true;
+    }
+
+    /// <summary>One mesh; its vertices are relative to <paramref name="middle"/>, which is that of its tile.</summary>
+    public static bool Build(NavigationMesh mesh, RcSampleInputGeomProvider geom, Vector2 middle, out Vector3[] vertices, out int[][] polygons, out string detourData, out string? error)
+    {
+        vertices = [];
+        polygons = [];
+        detourData = "";
+        var nvp = Math.Clamp(mesh.VerticesPerPolygon, 3, 6);
+        var tiled = mesh.TileSize > 0f;
+        var across = tiled ? (int)MathF.Round(mesh.TileSize / mesh.CellSize) : 0;
+        if (tiled && (across < 1 || MathF.Abs(across * mesh.CellSize - mesh.TileSize) > 1e-3f))
+        {
+            error = $"a tile of {mesh.TileSize} m is not a whole number of cells of {mesh.CellSize} m";
+            return false;
+        }
+
         var partition = mesh.SamplePartitionType switch
         {
             NavigationMeshPartition.Monotone => RcPartition.MONOTONE,
             NavigationMeshPartition.Layers => RcPartition.LAYERS,
             _ => RcPartition.WATERSHED,
         };
-        var config = new RcConfig(partition, mesh.CellSize, mesh.CellHeight, mesh.AgentMaxSlope, mesh.AgentHeight,
-            mesh.AgentRadius, mesh.AgentMaxClimb, (int)mesh.RegionMinSize, (int)mesh.RegionMergeSize, mesh.EdgeMaxLength,
+        var area = mesh.CellSize * mesh.CellSize;
+        var (least, merged) = ((int)mesh.RegionMinSize, (int)mesh.RegionMergeSize);
+        var config = new RcConfig(tiled, across, across, tiled ? RcConfig.CalcBorder(mesh.AgentRadius, mesh.CellSize) : 0, partition, mesh.CellSize, mesh.CellHeight, mesh.AgentMaxSlope, mesh.AgentHeight,
+            mesh.AgentRadius, mesh.AgentMaxClimb, least * least * area, merged * merged * area, mesh.EdgeMaxLength,
             mesh.EdgeMaxError, nvp, mesh.DetailSampleDistance, mesh.DetailSampleMaxError, mesh.FilterLowHangingObstacles,
             mesh.FilterLedgeSpans, mesh.FilterWalkableLowHeightSpans, new RcAreaModification(0x3f), true);
         var min = geom.GetMeshBoundsMin();
@@ -60,10 +86,18 @@ internal static class RecastBaker
             }
         }
 
+        if (tiled)
+        {
+            // The square, whatever is in it, and heights on one lattice, so that neighbours that were baked apart fit.
+            var half = mesh.TileSize / 2f;
+            min = new RcVec3f(middle.X - half, MathF.Floor(min.Y / mesh.CellHeight) * mesh.CellHeight, middle.Y - half);
+            max = new RcVec3f(middle.X + half, max.Y, middle.Y + half);
+        }
+
         RcBuilderResult result;
         try
         {
-            result = new RcBuilder().Build(geom, new RcBuilderConfig(config, min, max), false);
+            result = new RcBuilder().Build(geom, new RcBuilderConfig(config, min, max, 0, 0), false);
         }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException or IndexOutOfRangeException)
         {
@@ -77,6 +111,14 @@ internal static class RecastBaker
         {
             error = "nothing is walkable for these agent settings";
             return false;
+        }
+
+        poly.bmin -= new RcVec3f(middle.X, 0f, middle.Y);
+        poly.bmax -= new RcVec3f(middle.X, 0f, middle.Y);
+        if (detail is not null)
+        {
+            for (var i = 0; i < detail.nverts; i++)
+                (detail.verts[i * 3], detail.verts[i * 3 + 2]) = (detail.verts[i * 3] - middle.X, detail.verts[i * 3 + 2] - middle.Y);
         }
 
         // Godot's API view: vertices in metres and each polygon's vertex list.

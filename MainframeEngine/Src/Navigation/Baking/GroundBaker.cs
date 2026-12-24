@@ -89,12 +89,81 @@ public static class GroundBaker
         if (from is null && mesh.SourceGeometryMode != NavigationSourceGeometryMode.RootNodeChildren)
             return "the mesh asks for a group of nodes (SourceGeometryMode); pass a query of the entities instead";
 
-        var soup = new TriangleSoup();
         var (place, cell) = Place3D(world, ground);
-        var toGround = place.AffineInverse();
+        var soup = Read(world, Sources(world, ground, from, mesh.SourceGeometryMode), mesh, place.AffineInverse(), cell);
+        if (!RecastBaker.Build(mesh, soup, out var vertices, out var polygons, out var detour, out var error))
+            return error;
+        mesh.SetBaked(vertices, polygons, detour);
+        return null;
+    }
+
+    /// <summary>
+    /// Covers everything in <paramref name="from"/> with ground in tiles (docs/navigation/navigation.md#ground-in-tiles): one entity for each square that has something walkable, with a
+    /// <see cref="WalkableArea3D"/> and a mesh of its own. Paths cross from tile to tile. The middles are multiples of the tile size, as those of
+    /// <see cref="StreamedCells"/> are: with the size of a cell, <see cref="StreamedCells.Split(World, string, float, Func{World, Entity, bool}?, float)"/> puts one into each. The tiles are baked side by side on all processors.
+    /// </summary>
+    /// <param name="world">The world.</param>
+    /// <param name="settings">The settings of the bake, with the <see cref="NavigationMesh.TileSize"/>. Each tile has a copy.</param>
+    /// <param name="from">What to read, with everything that is attached to it.</param>
+    /// <param name="error">Why there is none.</param>
+    /// <returns>The entities; empty when nothing was baked.</returns>
+    public static IReadOnlyList<Entity> SpawnTiles(World world, NavigationMesh settings, Query from, out string? error)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(from);
+        using var scope = NavigationMarkers.Bake.Auto();
+        if (!(settings.TileSize > 0f))
+        {
+            error = "the settings have no TileSize";
+            return [];
+        }
+
+        var soup = Read(world, Sources(world, default, from, settings.SourceGeometryMode), settings, Transform3D.Identity, default);
+        if (!RecastBaker.Read(settings, soup, out var geometry, out error))
+            return [];
+        var (min, max) = (geometry!.GetMeshBoundsMin(), geometry.GetMeshBoundsMax());
+        var (firstX, firstZ) = (TileOf(min.X), TileOf(min.Z));
+        var (wide, deep) = (TileOf(max.X) - firstX + 1, TileOf(max.Z) - firstZ + 1);
+        var meshes = new NavigationMesh?[wide * deep];
+        var problem = default(string);
+        Parallel.For(0, meshes.Length, i =>
+        {
+            var mesh = (NavigationMesh)settings.Duplicate();
+            mesh.Clear();
+            if (RecastBaker.Build(mesh, geometry, MiddleOf(i), out var vertices, out var polygons, out var detour, out var why))
+            {
+                mesh.SetBaked(vertices, polygons, detour);
+                meshes[i] = mesh;
+            }
+            else
+            {
+                Volatile.Write(ref problem, why);
+            }
+        });
+
+        var tiles = new List<Entity>();
+        for (var i = 0; i < meshes.Length; i++)
+        {
+            if (meshes[i] is not { } mesh)
+                continue;
+            var middle = MiddleOf(i);
+            tiles.Add(world.Spawn(new LocalTransform(new Vector3(middle.X, 0f, middle.Y)), new WalkableArea3D(ResourceHandle.Of(mesh))));
+        }
+
+        error = tiles.Count > 0 ? null : problem;
+        return tiles;
+
+        int TileOf(float at) => (int)MathF.Floor(at / settings.TileSize + 0.5f);
+        Vector2 MiddleOf(int tile) => new Vector2(firstX + tile % wide, firstZ + tile / wide) * settings.TileSize;
+    }
+
+    private static TriangleSoup Read(World world, List<Entity> sources, NavigationMesh mesh, in Transform3D toGround, WorldCell cell)
+    {
+        var soup = new TriangleSoup();
         var shapes = mesh.ParsedGeometryType != NavigationParsedGeometryType.MeshInstances;
         var meshes = mesh.ParsedGeometryType != NavigationParsedGeometryType.StaticColliders;
-        foreach (var entity in Sources(world, ground, from, mesh.SourceGeometryMode))
+        foreach (var entity in sources)
         {
             if (!world.Has<LocalTransform>(entity))
                 continue;
@@ -104,10 +173,7 @@ public static class GroundBaker
                 soup.AddShape(shape, toGround * Place3D(world, entity, cell) * inBody);
         }
 
-        if (!RecastBaker.Build(mesh, soup, out var vertices, out var polygons, out var detour, out var error))
-            return error;
-        mesh.SetBaked(vertices, polygons, detour);
-        return null;
+        return soup;
     }
 
     private static string? BakeGrid2D(World world, Entity ground, Query? from)

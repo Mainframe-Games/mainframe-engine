@@ -69,6 +69,11 @@ A cell that is not loaded is drawn as its stand-in, as far as `StreamingSource.F
 
 Choose `farDetail` by where the stand-ins begin, at `Radius`: half a metre is about 2 pixels at 300 m with a field of view of 60° and 1440 lines. Without the native library `mfmeshopt` the meshes are merged and not simplified.
 
+## Ground to walk on
+
+Give the level [ground in tiles](../navigation/navigation.md#ground-in-tiles) of the size of a cell before it is split: each cell then brings its own, and paths lead from cell to cell. An agent whose target
+is where nothing is loaded walks towards it, and on when the next cell has come. Baked ground without a `TileSize` belongs in the level, not in a cell.
+
 ## What the player changed
 
 The entities of a cell are despawned with it, and come back as they are in the file. A game that keeps what changed there reads the event `CellStreamed`: with `IsLoaded` false it comes one frame before
@@ -95,6 +100,9 @@ With `--sync-load`, `--fixed-fps` or a recorded input, cells are read on the mai
 - A cell of `streamed_city`, 1,136 pieces, has a stand-in of about 3,900 triangles in one draw.
 - Ground of 128 m a cell with a height every 0.5 m, passed over at 50 m/s without a renderer on a cloud machine: no cell was missing, and the longest frame took 4.4 ms, which is the physics taking up a tile.
 - `streamed_city` in `Examples/Scale`, a city of 3.6 km by 1 km in 90 cells of 200 m, flown over at 50 m/s for a minute without a renderer on the same machine: no cell was missing, and the longest frame after the start took 2.2 ms.
+- The same flight on the M5 with everything drawn, three times 68 s at 120 Hz: no cell was missing, and the longest frame took 13.9, 15.5 and 18.4 ms (target of #445: 20 ms). CPU 0.9 ms at p50 and 1.4 ms at p95, GPU 5.8 and
+  6.4 ms. Three frames of each flight, at the same places, spend 4 to 15 ms in `Entity meshes extract`; the others over 3 ms are the wait for the display.
+- With the camera stopped at a change-over 448 m away, 711 of 3.7 million pixels changed.
 
 ```bash
 cd Examples/Scale/Scale.Desktop/bin/Release/net11.0
@@ -107,7 +115,6 @@ The first run writes the cells. `mfe run` and `mfe perf` have a fixed frame time
 
 - A stand-in is not cross-faded with its cell. Set `Radius` so that what `farDetail` loses is not seen at that distance.
 - All cells have one level of stand-ins; there is no coarser one for several cells together.
-- Baked ground for pathfinding (`NavigationMesh`) stays in the level: #447.
 - Models and scenes inside a level (`SceneInstance`) are written out into the cells by `Split`, and no longer follow their file.
 - Entities that are replicated over the network are not covered: keep them out of the cells.
 
