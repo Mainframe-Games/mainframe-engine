@@ -60,6 +60,10 @@ internal sealed class DevOverlayProfilerStats
     public int DrawCalls, Gen0;
     public float TrianglesK, AllocatedKiB;
     public int Entities;
+    public int Archetypes;
+    public int Chunks;
+    public int StructuralChanges;
+    public int Commands;
 
     /// <summary>The spike threshold (ms, 0 = off) and auto-freeze, bound to the section's controls.</summary>
     public float SpikeMs
@@ -122,6 +126,10 @@ internal sealed class DevOverlayProfilerStats
         AllocatedKiB = snapshot.GetCounter(selected, EngineCounters.ManagedAllocated) / 1024f;
         Gen0 = (int)snapshot.GetCounter(selected, EngineCounters.Gen0);
         Entities = (int)snapshot.GetCounter(selected, EngineCounters.Entities);
+        Archetypes = (int)snapshot.GetCounter(selected, EngineCounters.Archetypes);
+        Chunks = (int)snapshot.GetCounter(selected, EngineCounters.Chunks);
+        StructuralChanges = (int)snapshot.GetCounter(selected, EngineCounters.StructuralChanges);
+        Commands = (int)snapshot.GetCounter(selected, EngineCounters.Commands);
 
         // Top scopes and zones over the frames since the last refresh (the newest few when paused).
         _cpu.Clear();
@@ -206,6 +214,7 @@ internal static class DevOverlayProfiler
         <div class="dev-heading" data-if="has">GPU zones (ms / frame)</div>
         <div class="dev-scope" data-for="s : gpuTop"><span class="dev-scope-name">{{s.approx ? '≈ ' : ''}}{{s.name}}</span><div class="dev-scope-bar gpu" data-style-width="s.w + 'dp'"></div><span class="v">{{s.ms | format(2)}}</span></div>
         <div class="dev-row" data-if="has"><span>Draws / ktris / alloc KiB / gen0 / entities</span><span class="v">{{draws}} / {{tris | format(1)}} / {{alloc | format(1)}} / {{gen0}} / {{entities}}</span></div>
+        <div class="dev-row" data-if="has"><span>Archetypes / chunks / changes / commands</span><span class="v">{{archetypes}} / {{chunks}} / {{changes}} / {{commands}}</span></div>
         <div class="dev-row" data-if="!has"><span class="v">Recording…</span></div>
         """;
 
@@ -227,6 +236,10 @@ internal static class DevOverlayProfiler
             .Bind("alloc", stats, static s => s.AllocatedKiB)
             .Bind("gen0", stats, static s => s.Gen0)
             .Bind("entities", stats, static s => s.Entities)
+            .Bind("archetypes", stats, static s => s.Archetypes)
+            .Bind("chunks", stats, static s => s.Chunks)
+            .Bind("changes", stats, static s => s.StructuralChanges)
+            .Bind("commands", stats, static s => s.Commands)
             .BindList("bars", stats.Bars, BarType)
             .BindList("cpuTop", stats.CpuTop, ScopeType)
             .BindList("gpuTop", stats.GpuTop, ScopeType)

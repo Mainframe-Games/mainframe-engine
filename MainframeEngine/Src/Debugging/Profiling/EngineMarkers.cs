@@ -106,17 +106,23 @@ internal static class EngineCounters
     public static readonly ProfilerCounter Entities = new("Entities");
     public static readonly ProfilerCounter AudioVoices = new("Audio voices");
     public static readonly ProfilerCounter DroppedEvents = new("Profiler dropped");
+    public static readonly ProfilerCounter Archetypes = new("Archetypes");
+    public static readonly ProfilerCounter Chunks = new("Chunks");
+    public static readonly ProfilerCounter StructuralChanges = new("Structural changes");
+    public static readonly ProfilerCounter Commands = new("Commands");
 
     /// <summary>Touches the class so every built-in is registered before game counters (stable ids).</summary>
     public static void EnsureRegistered()
     {
     }
 
-    /// <summary>What the deltas compare against (uploads and the physics libraries' allocations since the last sample).</summary>
+    /// <summary>What the deltas compare against (uploads, the physics libraries' allocations and the world's changes since the last sample).</summary>
     internal struct State
     {
         public ulong Uploaded;
         public long PhysicsAllocated;
+        public long StructuralChanges;
+        public long Commands;
     }
 
     /// <summary>
@@ -165,7 +171,16 @@ internal static class EngineCounters
         BodiesAwake.Set(awake);
         PhysicsAllocated.Set(Math.Max(0, physicsAllocated - state.PhysicsAllocated));
         state.PhysicsAllocated = physicsAllocated;
-        Entities.Set(tree.WorldOrNull?.EntityCount ?? 0);
+        var world = tree.WorldOrNull;
+        Entities.Set(world?.EntityCount ?? 0);
+        Archetypes.Set(world?.ArchetypeCount ?? 0);
+        Chunks.Set(world?.ChunkCount ?? 0);
+        var changes = world?.StructuralChanges ?? 0;
+        StructuralChanges.Set(Math.Max(0, changes - state.StructuralChanges));
+        state.StructuralChanges = changes;
+        var commands = world?.CommandsApplied ?? 0;
+        Commands.Set(Math.Max(0, commands - state.Commands));
+        state.Commands = commands;
         AudioVoices.Set(servers.Get<AudioServer>()?.Stats.ActiveVoices ?? 0);
         DroppedEvents.Set(Profiler.DroppedEvents);
     }

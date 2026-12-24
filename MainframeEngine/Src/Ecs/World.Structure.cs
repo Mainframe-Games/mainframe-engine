@@ -105,6 +105,7 @@ public sealed unsafe partial class World
         RemoveRow(record.Chunk!, record.Row);
         FreeIndex(entity.Index);
         _entityCount--;
+        _structuralChanges++;
     }
 
     /// <summary>Removes every entity a query matches, a chunk at a time: much faster than one by one. Not while a query is being iterated.</summary>
@@ -125,6 +126,7 @@ public sealed unsafe partial class World
             }
 
             _entityCount -= archetype.EntityCount;
+            _structuralChanges += archetype.EntityCount;
             if (archetype.IsGroup && archetype.EntityCount > 0)
                 RetireGroup(archetype);
             archetype.EntityCount = 0;
@@ -188,6 +190,7 @@ public sealed unsafe partial class World
         var target = group is { } key ? GroupOf(source.Ungrouped, key) : source.Ungrouped;
         var sourceChunk = record.Chunk;
         var sourceRow = record.Row;
+        _structuralChanges++;
         var targetChunk = AddRow(target, out var targetRow);
         targetChunk.Entities[targetRow] = sourceChunk.Entities[sourceRow];
         CopyRow(source.RowCopies.Between(sourceChunk, targetChunk), sourceChunk, sourceRow, targetChunk, targetRow);
@@ -289,6 +292,7 @@ public sealed unsafe partial class World
         var entity = new Entity(index, record.Generation);
         chunk.Entities[row] = entity;
         _entityCount++;
+        _structuralChanges++;
         return entity;
     }
 
@@ -327,6 +331,7 @@ public sealed unsafe partial class World
     {
         var sourceChunk = record.Chunk!;
         var sourceRow = record.Row;
+        _structuralChanges++;
         var targetChunk = AddRow(edge.Target, out var targetRow);
         targetChunk.Entities[targetRow] = sourceChunk.Entities[sourceRow];
         CopyRow(edge.Copies.Between(sourceChunk, targetChunk), sourceChunk, sourceRow, targetChunk, targetRow);
