@@ -19,6 +19,7 @@ public class EntityLightingTests
     [InlineData("reflection-probe", 10)]
     [InlineData("probes", 10)]
     [InlineData("lit-shapes", 10)]
+    [InlineData("viewport-material", 12)] // two views with worlds of their own (ADR 0399)
     [InlineData("materials", 6)] // blended surfaces, which are drawn one by one
     [InlineData("instances", 6)]
     [InlineData("outline", 6)] // next passes and overlays

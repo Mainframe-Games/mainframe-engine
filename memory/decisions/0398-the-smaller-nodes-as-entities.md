@@ -23,4 +23,4 @@ Before the node tree goes (#380), each node type needs something for entities or
 - `SpriteGroup.Visible` hides what is below it, which nothing else does for entities.
 - With groups in a world, each thing on the screen looks up its parents once a frame. Without any, nothing is looked up.
 - A billboard is turned per view on the main thread and is a draw of its own; thousands are for particles or multimeshes.
-- `SubViewport` and the multiplayer nodes are left.
+- `SubViewport` (since: ADR 0399) and the multiplayer nodes are left.

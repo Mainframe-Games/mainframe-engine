@@ -59,6 +59,7 @@ RenderTestGame game = options.Scene switch
     "subviewport-capture" => new SubViewportCaptureScene(options),
     "subviewport-post" => new SubViewportPostScene(options),
     "viewport-material" => new ViewportMaterialScene(options),
+    "offscreen-views" => new OffscreenViewsScene(options),
     "gltf" => new GltfScene(options),
     "instances" => new InstancesScene(options),
     "picking" => new PickingScene(options),

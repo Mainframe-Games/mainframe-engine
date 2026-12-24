@@ -502,7 +502,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             UpdateSubPostState(sub, vk);
             EnsureResources(sub.World3D);
             var subCamera = GetRenderCamera(sub, Extent(sub));
-            MoveOrigin(sub.World3D, subCamera);
+            if (!ReferenceEquals(sub.World3D, world)) // another look at the main world is relative to the origin that has
+                MoveOrigin(sub.World3D, subCamera);
             SelectLights(sub.World3D, subCamera);
             if (subCamera is not null && ShouldRender(sub))
                 _particles?.Simulator.AddView(sub.World3D, subCamera);
@@ -683,7 +684,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         ArgumentNullException.ThrowIfNull(viewport);
         if (Vulkan is not { FrameStarted: true } vk)
             return;
-        if (!viewport.World3D.HasVisuals && ReferenceEquals(viewport, _root) && _shadowView is { IsInsideTree: true } sub)
+        if (!viewport.World3D.HasVisuals && ReferenceEquals(viewport, _root) && _shadowView is { IsLive: true } sub)
         {
             if (RenderShadows(vk, sub, sub.World3D, GetRenderCamera(sub, Extent(sub)), EnsureTargets(sub).Draws))
                 _shadowViewRenderedFrame = vk.FrameNumber;
@@ -776,7 +777,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         UpdateReflectionProbes(vk, cb, root.World3D);
         foreach (var sub in _subViewports)
         {
-            if (!ShouldRender(sub)) continue;
+            if (!ShouldRender(sub) || ReferenceEquals(sub.World3D, root.World3D))
+                continue;
             sub.World3D.ActiveEnvironment?.PrepareSky(this, cb); // the physical sky's LUTs before its capture and its view
             sub.World3D.ActiveEnvironment?.UpdateSkyLighting(this, cb);
             UpdateReflectionProbes(vk, cb, sub.World3D);
@@ -809,7 +811,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         // ADR 0307: one reflection probe face per world a frame, in the next free view.
         view += CaptureReflectionProbe(vk, cb, root.World3D, view);
         foreach (var sub in _subViewports)
-            if (ShouldRender(sub))
+            if (ShouldRender(sub) && !ReferenceEquals(sub.World3D, root.World3D))
                 view += CaptureReflectionProbe(vk, cb, sub.World3D, view);
 
         vk.Frame.SetView(0, default);
@@ -1519,7 +1521,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             completion.TrySetResult(result);
     }
 
-    private static bool NeedsObjectIds(SubViewport sub) => sub.IsInsideTree && sub.Targets?.Picker is { HasQueued: true };
+    private static bool NeedsObjectIds(SubViewport sub) => sub.IsLive && sub.Targets?.Picker is { HasQueued: true };
 
     /// <summary>A freed sub-viewport (its targets are already disposed).</summary>
     internal void ForgetSubViewport(SubViewport viewport)
@@ -1531,7 +1533,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // ── Helpers ────────────────────────────────────────────────────────────────
 
     private static bool ShouldRender(SubViewport sub) =>
-        !sub.Disable3D && sub.UpdateMode != SubViewportUpdateMode.Disabled && sub.Width > 0 && sub.Height > 0 && sub.IsInsideTree;
+        !sub.Disable3D && sub.UpdateMode != SubViewportUpdateMode.Disabled && sub.Width > 0 && sub.Height > 0 && sub is { IsLive: true, HasNoCamera: false };
 
     private static Extent2D Extent(SubViewport sub) => new((uint)Math.Max(1, sub.Width), (uint)Math.Max(1, sub.Height));
 

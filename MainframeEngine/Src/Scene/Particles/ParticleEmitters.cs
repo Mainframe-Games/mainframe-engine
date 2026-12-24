@@ -12,7 +12,9 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
 {
     private const int ParticlesForJobs = 2048; // fewer are done before a sleeping worker would have started
 
-    private readonly SceneTree _tree;
+    private readonly ServerRegistry _servers;
+    private readonly World3D _shownIn;
+    private readonly World _world;
     private readonly Query _query;
     private readonly EntitySlots<Running> _slots = new();
     private readonly List<Running> _drawn = []; // this frame's, in the order of the rows
@@ -21,9 +23,9 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
     private RenderServer? _server;
     private World3D? _world3D;
 
-    public ParticleEmitters(SceneTree tree, World world)
+    public ParticleEmitters(ServerRegistry servers, World3D world3D, World world)
     {
-        _tree = tree;
+        (_servers, _shownIn, _world) = (servers, world3D, world);
         _query = world.Query<ParticleEmitter3D, LocalTransform>();
         _release = Release;
     }
@@ -63,7 +65,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         }
 
         _slots.TakeBack(_release);
-        var world3D = _slots.InUse > 0 ? _tree.Root.World3D : null;
+        var world3D = _slots.InUse > 0 ? _shownIn : null;
         if (!ReferenceEquals(world3D, _world3D))
         {
             if (_world3D is not null)
@@ -141,7 +143,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
             Randomness = effect.Randomness,
             LocalCoords = effect.LocalCoords,
             Seed = running.Seed,
-            Emitter = EntityPlace.Model(view, row, _tree.Root.World3D.OriginCell),
+            Emitter = EntityPlace.Model(view, row, _shownIn.OriginCell),
             Material = effect.ProcessMaterial,
         };
         _drawn.Add(running);
@@ -167,7 +169,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         (running.Finished, var run) = running.Driver.AdvanceGpu(gpu, running.Seconds, running.Settings, ClockOf(effect));
         if (!run)
             return;
-        gpu.World = _tree.Root.World3D;
+        gpu.World = _shownIn;
         gpu.Bounds = effect.VisibilityAabb.IsEmpty ? Aabb.Empty : effect.VisibilityAabb.Transform(running.Settings.Emitter);
         renderer.Simulator.Queue(gpu);
     }
@@ -221,9 +223,9 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
 
     public int GetParticles(Entity entity, Span<ParticleState> destination)
     {
-        if (!_tree.World.IsAlive(entity) || !_tree.World.Has<ParticleEmitter3D>(entity))
+        if (!_world.IsAlive(entity) || !_world.Has<ParticleEmitter3D>(entity))
             return 0;
-        var emitter = _tree.World.Read<ParticleEmitter3D>(entity);
+        var emitter = _world.Read<ParticleEmitter3D>(entity);
         if (emitter.Effect.Value is { SimulationTarget: ParticleSimulationTarget.Gpu })
         {
             throw new InvalidOperationException(
@@ -240,7 +242,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
 
     private ParticleRenderer? Renderer()
     {
-        if (_server is null && _tree.Servers.Render is { } server)
+        if (_server is null && _servers.Render is { } server)
         {
             _server = server;
             server.Track(this);

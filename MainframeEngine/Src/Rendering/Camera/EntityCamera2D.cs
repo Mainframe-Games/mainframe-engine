@@ -3,10 +3,10 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
-/// <summary>The <see cref="CameraView2D"/> that moves the canvas of the tree's root viewport, once a frame when transforms are final.</summary>
-internal sealed class EntityCamera2D(SceneTree tree, World world)
+/// <summary>The <see cref="CameraView2D"/> that moves the canvas of a viewport, once a frame when transforms are final.</summary>
+internal sealed class EntityCamera2D(SceneViewport viewport, World world)
 {
-    private readonly Query _query = world.Query<CameraView2D, LocalTransform2D>();
+    private readonly Query _query = world.QueryBuilder().With<CameraView2D>().With<LocalTransform2D>().Without<RendersTo>().Build();
     private readonly OrthographicCamera _camera = CameraScroll2D.NewRenderCamera();
     private CameraScroll2D _scroll = new();
     private CameraView2D _view;
@@ -19,7 +19,7 @@ internal sealed class EntityCamera2D(SceneTree tree, World world)
     {
         var before = _entity;
         Find();
-        var root = tree.Root;
+        var root = viewport;
         if (!_entity.IsNull && root.ActiveCamera2D is null)
         {
             if (_entity != before)
@@ -40,7 +40,7 @@ internal sealed class EntityCamera2D(SceneTree tree, World world)
     /// <summary>The camera that the 3D world is drawn through when there is none for 3D, as <see cref="Camera2D.SyncRenderCamera"/>.</summary>
     public ICamera SyncRenderCamera()
     {
-        _scroll.Aim(_camera, tree.Root.GetVisibleRect().Size, 1f / _view.Zoom.X, CameraScroll2D.DefaultDistance);
+        _scroll.Aim(_camera, viewport.GetVisibleRect().Size, 1f / _view.Zoom.X, CameraScroll2D.DefaultDistance);
         return _camera;
     }
 

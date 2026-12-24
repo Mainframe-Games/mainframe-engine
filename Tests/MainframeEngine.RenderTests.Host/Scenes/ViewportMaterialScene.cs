@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
@@ -12,7 +13,7 @@ using Color = System.Drawing.Color;
 /// sampling the 2D view; bottom right: a lit black material whose <see cref="StandardMaterial3D.EmissionTexture"/> is the
 /// 3D view. Until <see cref="ResizeFrame"/> the panel is plain grey and the box hidden; then both views double in size and
 /// show their content, so the screens can only show it from the new images. <c>--count 1</c> spins the 3D view's box every
-/// frame (the allocation run).
+/// frame (the allocation run). With <c>RENDER_ENTITIES=1</c> both views are <see cref="OffscreenView"/>s with worlds of their own (ADR 0399).
 /// </summary>
 public sealed class ViewportMaterialScene(HostOptions host) : RenderTestGame(host)
 {
@@ -42,6 +43,7 @@ public sealed class ViewportMaterialScene(HostOptions host) : RenderTestGame(hos
     private SubViewport _view = null!;
     private Pattern _pattern = null!;
     private MeshInstance3D _box = null!;
+    private (OffscreenView Panel, OffscreenView View, Entity Pattern, Entity Box)? _entities;
 
     /// <summary>The window pixel of a point on a screen, given in its UV (0..1, v down).</summary>
     public static Vector2 ToPixel(Vector3 screenCentre, Vector2 uv, int width, int height)
@@ -57,6 +59,14 @@ public sealed class ViewportMaterialScene(HostOptions host) : RenderTestGame(hos
         var root = new Node3D { Name = nameof(ViewportMaterialScene) };
         var camera = new Camera3D { Name = "Camera", Position = new Vector3(0, 0, CameraZ), Fov = Fov, Current = true };
         root.AddChild(camera);
+
+        if (EntityTwins.Wanted)
+        {
+            BuildViews();
+            AddScreens(root, _entities!.Value.Panel.Texture, _entities.Value.View.Texture);
+            Tree.ChangeScene(root);
+            return;
+        }
 
         _panel = new SubViewport { Name = "Panel", Width = 128, Height = 72, Disable3D = true };
         _pattern = new Pattern(_panel) { Name = "Pattern" };
@@ -76,13 +86,34 @@ public sealed class ViewportMaterialScene(HostOptions host) : RenderTestGame(hos
         _box.Visible = false; // until the resize
         _view.AddChild(_box);
         root.AddChild(_view);
+        AddScreens(root, _panel.GetTexture(), _view.GetTexture());
+        Tree.ChangeScene(root);
+    }
 
+    // The same two views, each a world of entities.
+    private void BuildViews()
+    {
+        var panel = new OffscreenView(128, 72);
+        var pattern = panel.World.Spawn(new LocalTransform2D(), new Drawing(ResourceHandle.Of<CanvasDrawing>(new Quadrants(panel))));
+        panel.World.Spawn(new LocalTransform2D(), new CameraView2D { AnchorMode = Camera2DAnchorMode.FixedTopLeft });
+        var view = new OffscreenView(160, 90) { ClearColor = new MainframeEngine.Color(ViewClear.R / 255f, ViewClear.G / 255f, ViewClear.B / 255f) };
+        view.World.Spawn(new LocalTransform(new Vector3(0, 0, 3f)), new CameraView { Fov = 60f });
+        var box = view.World.Spawn(new LocalTransform(new Vector3(-0.9f, 0.45f, 0f)), new MeshInstance(ResourceHandle.Of<Mesh>(new BoxMesh { Size = new Vector3(0.6f) }),
+            ResourceHandle.Of<Material>(new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoColor = Box }))
+        { Visible = false });
+        Tree.World.Spawn(new RendersTo(ResourceHandle.Of(panel)));
+        Tree.World.Spawn(new RendersTo(ResourceHandle.Of(view)));
+        _entities = (panel, view, pattern, box);
+    }
+
+    private static void AddScreens(Node3D root, Texture2D panel, Texture2D view)
+    {
         root.AddChild(Screen("PanelAlbedo", PanelAlbedo,
-            new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoTexture = _panel.GetTexture() }));
+            new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoTexture = panel }));
         root.AddChild(Screen("ViewAlbedo", ViewAlbedo,
-            new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoTexture = _view.GetTexture() }));
+            new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoTexture = view }));
         var shader = new ShaderMaterial { Shader = Shader.Load(ContentPaths.Resolve("Assets/Shaders/spatial_screen.slang")) };
-        shader.SetShaderParameter("screen", _panel.GetTexture());
+        shader.SetShaderParameter("screen", panel);
         root.AddChild(Screen("PanelShader", PanelShader, shader));
         root.AddChild(Screen("ViewEmission", ViewEmission, new StandardMaterial3D
         {
@@ -91,9 +122,8 @@ public sealed class ViewportMaterialScene(HostOptions host) : RenderTestGame(hos
             Specular = 0f,
             EmissionColor = Color.White,
             EmissionEnergy = 1f,
-            EmissionTexture = _view.GetTexture(),
+            EmissionTexture = view,
         }));
-        Tree.ChangeScene(root);
     }
 
     private static MeshInstance3D Screen(string name, Vector3 position, Material material) => new()
@@ -106,6 +136,12 @@ public sealed class ViewportMaterialScene(HostOptions host) : RenderTestGame(hos
 
     protected override void UpdateScene(in GameTime gameTime)
     {
+        if (_entities is { } entities)
+        {
+            UpdateViews(entities.Panel, entities.View, entities.Pattern, entities.Box, gameTime.FrameCount);
+            return;
+        }
+
         if (gameTime.FrameCount == ResizeFrame)
         {
             _panel.Width *= 2;
@@ -121,6 +157,24 @@ public sealed class ViewportMaterialScene(HostOptions host) : RenderTestGame(hos
             _box.RotationDegrees = new Vector3(0f, gameTime.FrameCount * 3f, 0f);
     }
 
+    private void UpdateViews(OffscreenView panel, OffscreenView view, Entity pattern, Entity box, uint frame)
+    {
+        if (frame == ResizeFrame)
+        {
+            panel.Width *= 2;
+            panel.Height *= 2;
+            var quadrants = (Quadrants)panel.World.Read<Drawing>(pattern).Picture.Value!;
+            quadrants.Resized = true;
+            quadrants.QueueRedraw();
+            view.Width *= 2;
+            view.Height *= 2;
+            view.World.Get<MeshInstance>(box).Visible = true;
+        }
+
+        if (Host.Count == 1)
+            view.World.Get<LocalTransform>(box).Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, frame * 3f * MathF.PI / 180f);
+    }
+
     protected override void DisposeScene()
     {
     }
@@ -132,19 +186,31 @@ public sealed class ViewportMaterialScene(HostOptions host) : RenderTestGame(hos
 
         protected override void OnDraw()
         {
-            var half = new Vector2(panel.Width, panel.Height) * 0.5f;
-            if (!Resized)
-            {
-                DrawRect(new Rect2(Vector2.Zero, half * 2f), new Vector4(0.5f, 0.5f, 0.5f, 1f));
-                return;
-            }
-
-            DrawRect(new Rect2(Vector2.Zero, half), Rgba(TopLeft));
-            DrawRect(new Rect2(new Vector2(half.X, 0), half), Rgba(TopRight));
-            DrawRect(new Rect2(new Vector2(0, half.Y), half), Rgba(BottomLeft));
-            DrawRect(new Rect2(half, half), Rgba(BottomRight));
+            foreach (var (rect, color) in Rects(new Vector2(panel.Width, panel.Height), Resized))
+                DrawRect(rect, color);
         }
-
-        private static Vector4 Rgba(Color c) => new(c.R / 255f, c.G / 255f, c.B / 255f, 1f);
     }
+
+    /// <summary>The same for an entity.</summary>
+    private sealed class Quadrants(OffscreenView panel) : CanvasDrawing
+    {
+        public bool Resized { get; set; }
+
+        protected override void OnDraw()
+        {
+            foreach (var (rect, color) in Rects(new Vector2(panel.Width, panel.Height), Resized))
+                DrawRect(rect, color);
+        }
+    }
+
+    private static (Rect2 Rect, Vector4 Color)[] Rects(Vector2 size, bool resized)
+    {
+        var half = size * 0.5f;
+        return resized
+            ? [(new Rect2(Vector2.Zero, half), Rgba(TopLeft)), (new Rect2(new Vector2(half.X, 0), half), Rgba(TopRight)),
+                (new Rect2(new Vector2(0, half.Y), half), Rgba(BottomLeft)), (new Rect2(half, half), Rgba(BottomRight))]
+            : [(new Rect2(Vector2.Zero, size), new Vector4(0.5f, 0.5f, 0.5f, 1f))];
+    }
+
+    private static Vector4 Rgba(Color c) => new(c.R / 255f, c.G / 255f, c.B / 255f, 1f);
 }

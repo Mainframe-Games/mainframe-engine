@@ -222,6 +222,26 @@ public sealed unsafe partial class VulkanUiRenderer
     internal void RegisterTexture(string name, Func<UiTextureView> source, UiTextureConversion flags) =>
         Register(name, new UiEngineTexture(source, (uint)(flags & ~UiTextureConversion.Auto)));
 
+    internal void RegisterTexture(string name, OffscreenView view)
+    {
+        var viewport = view.Viewport;
+        ulong generation = 0;
+        ImageView last = default;
+        // A 2D view's canvas holds premultiplied values, a 3D one with a transparent background straight ones.
+        RegisterTexture(name, Show, view.TransparentBackground && !view.Is2D ? UiTextureConversion.Premultiply : UiTextureConversion.None);
+
+        UiTextureView Show()
+        {
+            if (viewport.Disable3D)
+                return viewport.CanvasRenderer?.ViewOf(viewport) ?? default;
+            if (viewport.Targets?.Presented is not { } image)
+                return default;
+            if (image.View.Handle != last.Handle)
+                (last, generation) = (image.View, generation + 1);
+            return new UiTextureView(image.View, _linearSampler, ImageLayout.ShaderReadOnlyOptimal, image.Extent.Width, image.Extent.Height, generation);
+        }
+    }
+
     /// <summary>
     /// Removes an engine texture; documents using it stop drawing it. RmlUi caches textures by source, so its textures
     /// are released too: a texture registered later under the same name is loaded again instead of the cached one.

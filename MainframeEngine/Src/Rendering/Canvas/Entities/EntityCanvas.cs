@@ -37,6 +37,9 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     private int[] _scratch = [];
     private int _count;
     private int _next;
+    private int _view;
+    private bool _worldOnly;
+    private ResourceHandle<Texture2D> _target;
 
     private bool _writes; // what the jobs do
     private Transform2D _world;
@@ -93,7 +96,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     /// <summary>What a <see cref="SpriteGroup"/> is drawn into, and what its texture is known by.</summary>
     private sealed class Picture
     {
-        private Texture2D? _texture;
+        private readonly List<Texture2D> _textures = []; // by view
 
         public Entity Owner;
         public SpriteGroup Group;
@@ -103,7 +106,12 @@ internal sealed class EntityCanvas(World world) : IJobChunk
         public int Layer;
         public int Row; // that draws it
 
-        public Texture2D Texture => _texture ??= Texture2D.ForGroup(this, "Sprite group");
+        public Texture2D TextureIn(int view)
+        {
+            while (_textures.Count <= view)
+                _textures.Add(Texture2D.ForGroup(new object(), "Sprite group"));
+            return _textures[view];
+        }
     }
 
     /// <summary>The order: layer, z and order; then the height and the entity whose part it is; then the place among the parts.</summary>
@@ -155,9 +163,13 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     /// <param name="screen">From the other layers to the target's pixels.</param>
     /// <param name="clip">What is seen, in the target's pixels.</param>
     /// <param name="jobs">The workers; null for the shared ones.</param>
-    public void Gather(in Transform2D canvas, in Transform2D screen, Rect2 clip, JobScheduler? jobs = null)
+    /// <param name="view">Which picture of the frame it is for, each of which has its own for the groups.</param>
+    /// <param name="worldOnly">Leaves out the other layers, which are the UI of the window.</param>
+    /// <param name="target">What is drawn into, which nothing can show at the same time.</param>
+    public void Gather(in Transform2D canvas, in Transform2D screen, Rect2 clip, JobScheduler? jobs = null, int view = 0, bool worldOnly = false, Texture2D? target = null)
     {
-        (_count, _next) = (0, 0);
+        (_count, _next, _view, _worldOnly) = (0, 0, view, worldOnly);
+        _target = target is null ? default : ResourceHandle.Of(target);
         _drawn.Clear();
         if (_tiles.IsEmpty && _sprites.IsEmpty && _drawings.IsEmpty && _emitters.IsEmpty && _figures.IsEmpty && _labels.IsEmpty && _texts.InUse == 0)
             return;
@@ -247,9 +259,11 @@ internal sealed class EntityCanvas(World world) : IJobChunk
         }
     }
 
-    // Puts what is drawn for an entity into the group it is in. False when that is hidden.
+    // Puts what is drawn for an entity into the group it is in. False when that is hidden, or the row is not for this view.
     private bool Join(Entity entity, ref Row row, ref Key key)
     {
+        if ((_worldOnly && row.Layer != 0) || (row.Texture == _target && _target != default))
+            return false;
         if (_drawn.Count == 0 && _groups.IsEmpty)
             return true;
         if (!TryFindGroup(entity, out var group))
@@ -333,10 +347,11 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     public void AppendGroup(CanvasFrame frame, int group, Vector2 size, Vector4 modulate, in Transform2D canvas, List<CanvasLightRange>? lights, int lightBase, JobScheduler? jobs = null)
     {
         var picture = _drawn[group];
-        picture.Texture.SetGroupSize(size);
+        var texture = picture.TextureIn(_view);
+        texture.SetGroupSize(size);
         ref var row = ref _rows[picture.Row];
         row.Uv = new Rect2(row.Target.Position / size, row.Target.Size / size);
-        frame.BeginGroup(picture, size);
+        frame.BeginGroup(texture.ClipGroup!, size);
         AppendRows(frame, picture.First, picture.Length, modulate, canvas, lights, lightBase, jobs);
         frame.EndPass();
     }
@@ -501,7 +516,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
             else
             {
                 if (row.InPixels)
-                    texture = _drawn[row.Group - 1].Texture;
+                    texture = _drawn[row.Group - 1].TextureIn(_view);
                 else if (i == 0 || row.Texture != before.Texture || before.List is not null || before.InPixels)
                     texture = row.Texture.Value;
                 var joins = same && before.List is null && row.Texture == before.Texture && row.Sampler == before.Sampler;

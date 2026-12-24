@@ -1349,6 +1349,7 @@ public static class NodeSceneConverter
         // Some nodes are not things but work, which a system does.
         private static string AdviceFor(Node node) => node switch
         {
+            SubViewport => "is no thing of its own; spawn what is in it into the World of an OffscreenView, and give an entity a RendersTo with that",
             RayCast3D => "is no thing of its own; a system casts the ray, with ResMut<PhysicsDirectSpaceState3D>",
             RemoteTransform2D => "is no thing of its own; put what follows under it with a Parent, or a CanvasBone on it",
             InputRebinder => "is no thing of its own; a system asks for the key, with ResMut<InputRebinding>",

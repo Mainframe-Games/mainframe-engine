@@ -3,23 +3,22 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
-/// <summary>The <see cref="CameraView"/> the tree's root viewport is seen through, copied once a frame when transforms are final.</summary>
+/// <summary>The <see cref="CameraView"/> that a viewport is seen through, copied once a frame when transforms are final.</summary>
 internal sealed class EntityCamera : IViewCamera
 {
-    private readonly SceneTree _tree;
     private readonly Query _query;
     private readonly PerspectiveCamera _camera = new();
     private Entity _entity;
 
-    public EntityCamera(SceneTree tree, World world)
+    public EntityCamera(SceneViewport viewport, World world)
     {
-        _tree = tree;
-        _query = world.Query<CameraView, LocalTransform>();
+        Viewport = viewport;
+        _query = world.QueryBuilder().With<CameraView>().With<LocalTransform>().Without<RendersTo>().Build();
     }
 
-    public SceneViewport Viewport => _tree.Root;
+    public SceneViewport Viewport { get; }
 
-    SceneViewport? IViewCamera.Viewport => _tree.Root;
+    SceneViewport? IViewCamera.Viewport => Viewport;
 
     public Transform3D GlobalTransform { get; private set; } = Transform3D.Identity;
 
@@ -31,10 +30,9 @@ internal sealed class EntityCamera : IViewCamera
 
     public ShadowQuality ShadowQualityLimit { get; private set; } = ShadowQuality.High;
 
-    /// <summary>Finds the camera in use and shows it to the root viewport, or null when there is none.</summary>
+    /// <summary>Finds the camera in use and shows it to the viewport, or null when there is none.</summary>
     public void Gather()
     {
-        var root = _tree.Root;
         var found = false;
         var best = default(CameraView);
         var bestEntity = default(Entity);
@@ -51,7 +49,7 @@ internal sealed class EntityCamera : IViewCamera
                 found = true;
                 best = view;
                 bestEntity = entities[i];
-                place = EntityPlace.Model(chunk, i, root.World3D.OriginCell);
+                place = EntityPlace.Model(chunk, i, Viewport.World3D.OriginCell);
             }
         }
 
@@ -62,20 +60,26 @@ internal sealed class EntityCamera : IViewCamera
         }
 
         _entity = bestEntity;
+        Show(best, place);
+    }
+
+    /// <summary>Shows the viewport through a camera that was found otherwise.</summary>
+    public void Show(in CameraView best, in Matrix4x4 place)
+    {
         GlobalTransform = Transform3D.FromMatrix4x4(place);
         _camera.FieldOfView = best.Fov;
         _camera.Near = best.Near;
         _camera.Far = best.Far;
         Attributes = best.Attributes.Value;
         ShadowQualityLimit = best.ShadowQualityLimit < ShadowQuality.Low ? ShadowQuality.Low : best.ShadowQualityLimit;
-        root.EntityCamera = this;
+        Viewport.EntityCamera = this;
     }
 
     public void Clear()
     {
         _entity = default;
         Attributes = null;
-        _tree.Root.EntityCamera = null;
+        Viewport.EntityCamera = null;
     }
 
     public ICamera SyncRenderCamera(float aspectRatio)

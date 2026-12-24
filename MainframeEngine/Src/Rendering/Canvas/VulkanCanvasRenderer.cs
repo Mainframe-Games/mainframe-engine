@@ -186,12 +186,23 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
             _evict.Clear();
 
             foreach (var (viewport, target) in _subTargets)
-                if (!viewport.IsInsideTree || now - target.LastUsed > EvictAfterFrames)
+                if (!viewport.IsLive || now - target.LastUsed > EvictAfterFrames)
                     _subEvict.Add(viewport);
             foreach (var viewport in _subEvict)
             {
                 ReleaseSubTarget(_subTargets[viewport]);
                 _subTargets.Remove(viewport);
+            }
+
+            _subEvict.Clear();
+
+            foreach (var (viewport, sets) in _sceneSets)
+                if (!viewport.IsLive || now - sets.LastUsed > EvictAfterFrames)
+                    _subEvict.Add(viewport);
+            foreach (var viewport in _subEvict)
+            {
+                Free(_sceneSets[viewport]);
+                _sceneSets.Remove(viewport);
             }
 
             _subEvict.Clear();
@@ -575,6 +586,9 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         foreach (var target in _subTargets.Values)
             ReleaseSubTarget(target);
         _subTargets.Clear();
+        foreach (var sets in _sceneSets.Values)
+            Free(sets);
+        _sceneSets.Clear();
         foreach (var target in _groupTargets.Values)
             ReleaseSubTarget(target);
         _groupTargets.Clear();
@@ -585,6 +599,41 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
 
     private readonly Dictionary<object, SubTarget> _groupTargets = new(ReferenceEqualityComparer.Instance);
     private readonly List<object> _groupEvict = [];
+
+    // What a sprite shows a 3D sub-viewport with. The image is the view's own, and another one after a resize.
+    private sealed class SceneSets
+    {
+        public ImageView View;
+        public readonly DescriptorSet[] Sets = new DescriptorSet[6];
+        public ulong LastUsed;
+    }
+
+    private readonly Dictionary<SubViewport, SceneSets> _sceneSets = new(ReferenceEqualityComparer.Instance);
+
+    // The 3D sub-viewport as it was drawn this frame: sRGB values as they are, with straight alpha.
+    private SceneSets SetsOf(SubViewport viewport, GpuImage image)
+    {
+        if (!_sceneSets.TryGetValue(viewport, out var sets))
+            _sceneSets[viewport] = sets = new SceneSets();
+        sets.LastUsed = _ctx.FrameNumber;
+        if (sets.View.Handle != image.View.Handle)
+        {
+            Free(sets);
+            sets.View = image.View;
+        }
+
+        return sets;
+    }
+
+    private void Free(SceneSets sets)
+    {
+        foreach (ref var set in sets.Sets.AsSpan())
+        {
+            if (set.Handle != 0)
+                FreeSet(set);
+            set = default;
+        }
+    }
 
     private SubTarget EnsureGroupTarget(object owner, Extent2D extent, ulong now)
     {
@@ -705,6 +754,17 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
                 if (group.Sets[s].Handle == 0)
                     group.Sets[s] = AllocateSet(group.Image.View, _samplers[s]);
                 return group.Sets[s];
+            }
+        }
+        else if (texture?.Viewport is { Disable3D: false } scene)
+        {
+            if (scene.Targets?.Presented is { } image)
+            {
+                pixelSize = new Vector2(1f / image.Width, 1f / image.Height);
+                var sets = SetsOf(scene, image);
+                if (sets.Sets[s].Handle == 0)
+                    sets.Sets[s] = AllocateSet(image.View, _samplers[s]);
+                return sets.Sets[s];
             }
         }
         else if (texture?.Viewport is { } viewport)
@@ -1273,6 +1333,9 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         foreach (var target in _subTargets.Values)
             ReleaseSubTarget(target);
         _subTargets.Clear();
+        foreach (var sets in _sceneSets.Values)
+            Free(sets);
+        _sceneSets.Clear();
         foreach (var target in _groupTargets.Values)
             ReleaseSubTarget(target);
         _groupTargets.Clear();
