@@ -12,6 +12,19 @@ internal static class EntityPlace
         ? view.ReadColumn<GlobalTransform2D>()[row].Value.Origin
         : view.ReadColumn<LocalTransform2D>()[row].Translation;
 
+    /// <summary>As <see cref="In2D"/>, with rotation and scale.</summary>
+    public static Transform2D Transform2D(in ChunkView view, int row) => view.Has<Parent>() && view.Has<GlobalTransform2D>()
+        ? view.ReadColumn<GlobalTransform2D>()[row].Value
+        : GlobalTransform2D.From(view.ReadColumn<LocalTransform2D>()[row]).Value;
+
+    /// <summary>As <see cref="In3D"/>, with rotation and scale.</summary>
+    public static Transform3D Transform3D(in ChunkView view, int row, WorldCell origin)
+    {
+        var place = (view.Has<Parent>() && view.Has<GlobalTransform>() ? view.ReadColumn<GlobalTransform>()[row] : GlobalTransform.From(view.ReadColumn<LocalTransform>()[row])).ToTransform3D();
+        place.Origin += CellOffset(view, row, origin);
+        return place;
+    }
+
     /// <summary>In metres from the middle of <paramref name="origin"/>, as the nodes of a world with that <see cref="World3D.OriginCell"/> (docs/engine/transforms.md#cells).</summary>
     public static Vector3 In3D(in ChunkView view, int row, WorldCell origin)
     {

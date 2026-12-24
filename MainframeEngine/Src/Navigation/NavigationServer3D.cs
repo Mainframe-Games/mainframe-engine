@@ -10,6 +10,7 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
 {
     private readonly List<NavigationMap3D> _maps = [];
     private readonly PathAgents3D _pathAgents = new();
+    private readonly WalkableEntities3D _walkable = new();
     private bool _syncedThisFrame;
     private bool _disposed;
 
@@ -65,19 +66,33 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
 
     public void FixedStep(float delta)
     {
-        for (var i = 0; i < _maps.Count; i++)
-            _maps[i].Sync();
+        SyncMaps();
         _syncedThisFrame = true;
         // Entities have no viewport: they are on the map of the tree's root, with its nodes.
         if (Tree?.WorldOrNull is { } entities && _pathAgents.HasAgents(entities))
             _pathAgents.Step(entities, MapOf(Tree.Root), Tree.Root.World3D.OriginCell);
     }
 
+    private void SyncMaps()
+    {
+        NavigationMap3D? entityMap = null;
+        if (_walkable.IsIn(Tree?.WorldOrNull))
+        {
+            entityMap = MapOf(Tree!.Root);
+            _walkable.Origin = Tree.Root.World3D.OriginCell;
+        }
+
+        for (var i = 0; i < _maps.Count; i++)
+        {
+            _maps[i].Entities = ReferenceEquals(_maps[i], entityMap) ? _walkable : null;
+            _maps[i].Sync();
+        }
+    }
+
     public void Process(in GameTime gameTime)
     {
         if (!_syncedThisFrame)
-            for (var i = 0; i < _maps.Count; i++)
-                _maps[i].Sync();
+            SyncMaps();
         _syncedThisFrame = false;
 
         for (var i = _maps.Count - 1; i >= 0; i--)
