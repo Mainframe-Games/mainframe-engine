@@ -52,6 +52,21 @@ public sealed class PhysicsSettings3D
     /// <summary>Lets resting bodies sleep (deactivate) until something wakes them.</summary>
     public bool AllowDeactivation { get; set; } = true;
 
+    /// <summary>
+    /// How far, in metres along an axis, the player may be from where the simulation counts from before it counts from the player's place (default 2,048), see
+    /// <see cref="PhysicsSpace3D.Origin"/>. 0 leaves it at the origin of the world.
+    /// </summary>
+    public float OriginReach
+    {
+        get;
+        set
+        {
+            if (!(value >= 0f))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "OriginReach must not be negative.");
+            field = value;
+        }
+    } = 2048f;
+
     /// <summary>The most job workers a step may use; the results do not depend on it. For tests and measurements.</summary>
     internal int MaxWorkers { get; set; } = int.MaxValue;
 }

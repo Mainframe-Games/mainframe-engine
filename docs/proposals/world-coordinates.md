@@ -112,7 +112,7 @@ UVs and the analytic grid. With a moving origin the pattern would jump.
 ## Physics, files, network and the node API
 
 - **Physics:** each space has an origin cell of its own. Poses convert with `(cell - spaceOrigin) * 64 + offset`. The space
-  re-centres when its focus is more than 4 km away, as ADR 0313 plans. It is separate from the render origin because a
+  re-centres when its focus is more than 4 km away, as ADR 0313 plans (built with 2 km, [ADR 0412](../../memory/decisions/0412-physics-counts-from-where-the-player-is.md)). It is separate from the render origin because a
   server has no camera, and a space can follow a region.
 - **Scene files (format 3):** positions are relative to the file's root, as now. A streamed cell's file is spawned at its
   cell, so files never hold cells. An entity saved outside its file's cell keeps a plain offset.

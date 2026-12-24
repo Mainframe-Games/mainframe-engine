@@ -461,9 +461,9 @@ internal sealed class EntityMeshes : IJobChunk
         {
             var slot = instances[i].Slot - 1;
             var place = globals.IsEmpty ? GlobalTransform.From(locals[i]) : globals[i];
-            if (!cells.IsEmpty)
+            if (!cells.IsEmpty || _origin != default)
             {
-                var offset = cells[i].RelativeTo(_origin);
+                var offset = (cells.IsEmpty ? default : cells[i]).RelativeTo(_origin);
                 (place.Row0.W, place.Row1.W, place.Row2.W) = (place.Row0.W + offset.X, place.Row1.W + offset.Y, place.Row2.W + offset.Z);
             }
 

@@ -32,9 +32,9 @@ public sealed class World3D
     public NavigationMap3D? NavigationMap { get; internal set; }
 
     /// <summary>
-    /// The cell that positions of this world without a <see cref="Ecs.WorldCell"/> are relative to the middle of (docs/engine/transforms.md#cells). Set it before
-    /// placing things in a part of the world kilometres from the origin: their positions are then small numbers again. A change does
-    /// not touch the positions, so it moves all of them.
+    /// The cell that a position of this world in one vector is relative to the middle of, in queries, orders and results (docs/engine/transforms.md#cells). Set it
+    /// near the action when that is tens of kilometres from the origin, and those vectors are small numbers again. Entities stay where their <see cref="Ecs.WorldCell"/>
+    /// says; vectors that the game kept from before the change are relative to the old one. The physics has an origin of its own (<see cref="PhysicsSpace3D.Origin"/>).
     /// </summary>
     public WorldCell OriginCell { get; set; }
 

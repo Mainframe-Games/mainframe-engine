@@ -33,6 +33,23 @@ public sealed class EntityCharacters2DTests : IDisposable
     private ref readonly Character2D Of(Entity entity) => ref World.Read<Character2D>(entity);
 
     [Fact]
+    public void ItRunsLevelOverTheSeamsOfAFloor()
+    {
+        for (var i = 0; i < 60; i++)
+            SpawnBlock(new Vector2(i * 103, 50), new Vector2(103, 100)); // met at every phase of a step
+        var entity = Spawn(new Vector2(0, -42), new Vector2(1500, 0));
+        _h.Run(20);
+        var (least, most) = (float.MaxValue, float.MinValue);
+        for (var i = 0; i < 180; i++)
+        {
+            _h.Run(1);
+            (least, most) = (MathF.Min(least, PositionOf(entity).Y), MathF.Max(most, PositionOf(entity).Y));
+        }
+
+        Assert.True(most - least < 0.2f, $"{least} to {most}");
+    }
+
+    [Fact]
     public void ItLandsAndAWallStopsIt()
     {
         SpawnBlock(new Vector2(0, 50), new Vector2(4000, 100));

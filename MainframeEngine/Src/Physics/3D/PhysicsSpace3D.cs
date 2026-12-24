@@ -10,8 +10,11 @@ namespace MainframeEngine;
 /// <remarks>Not thread-safe: the game uses it from the main thread; a step may use the job workers.</remarks>
 public sealed class PhysicsSpace3D : IDisposable
 {
+    private static readonly ProfilerMarker OriginMarker = new("Physics origin", ProfilerCategory.Physics);
+
     private static int s_exclusionGroups;
     private readonly JoltBackend3D _backend;
+    private readonly PhysicsFocus3D _focus;
     private readonly int _substeps;
     private float _delta = 1f / 60f;
     private long _step;
@@ -22,6 +25,7 @@ public sealed class PhysicsSpace3D : IDisposable
         World3D = world;
         _substeps = Math.Max(1, settings.SubstepCount);
         _backend = new JoltBackend3D(settings);
+        _focus = new PhysicsFocus3D(entities, settings.OriginReach);
         Entities = new EntityBodies3D(entities, this);
         world.PhysicsSpace = this;
     }
@@ -46,6 +50,16 @@ public sealed class PhysicsSpace3D : IDisposable
 
     /// <summary>Physics steps run so far.</summary>
     public long StepCount => _step;
+
+    /// <summary>
+    /// The cell whose middle the simulation counts metres from (docs/physics/physics.md#far-from-the-origin). It follows the player in steps of
+    /// <see cref="PhysicsSettings3D.OriginReach"/>, so that bodies are as precise 20 km out as at the origin. Nothing else moves with it: components, queries and forces
+    /// have the coordinates they always had.
+    /// </summary>
+    public WorldCell Origin { get; private set; }
+
+    /// <summary>What turns a position of the world (from <see cref="World3D.OriginCell"/>) into one of the simulation.</summary>
+    internal Vector3 FromWorld => World3D.OriginCell.RelativeTo(Origin);
 
     /// <summary>Gravity in m/s².</summary>
     public Vector3 Gravity
@@ -72,13 +86,13 @@ public sealed class PhysicsSpace3D : IDisposable
     /// <param name="entity">The entity.</param>
     /// <param name="impulse">In N·s.</param>
     /// <param name="position">Where, in the world; null for its centre of mass.</param>
-    public bool ApplyImpulse(Entity entity, Vector3 impulse, Vector3? position = null) => Entities.ApplyImpulse(entity, impulse, position);
+    public bool ApplyImpulse(Entity entity, Vector3 impulse, Vector3? position = null) => Entities.ApplyImpulse(entity, impulse, position + FromWorld);
 
     /// <summary>As <see cref="ApplyImpulse"/>, with a force (N) that acts during the next step.</summary>
     /// <param name="entity">The entity.</param>
     /// <param name="force">In N.</param>
     /// <param name="position">Where, in the world; null for its centre of mass.</param>
-    public bool ApplyForce(Entity entity, Vector3 force, Vector3? position = null) => Entities.ApplyForce(entity, force, position);
+    public bool ApplyForce(Entity entity, Vector3 force, Vector3? position = null) => Entities.ApplyForce(entity, force, position + FromWorld);
 
     /// <summary>A number for bodies that never touch each other.</summary>
     internal static int NewExclusionGroup() => Interlocked.Increment(ref s_exclusionGroups);
@@ -90,11 +104,24 @@ public sealed class PhysicsSpace3D : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _delta = delta;
+        if (_focus.IsBeyond(Origin, out var origin))
+            MoveOrigin(origin);
         Entities.Push(delta);
         _backend.Step(delta);
         Entities.WriteBack();
         _step++;
         Entities.SendContacts();
+    }
+
+    /// <summary>Has the simulation count from another cell. Every body stays where it is in the world, asleep if it was, and in touch with what it touched.</summary>
+    internal void MoveOrigin(WorldCell origin)
+    {
+        if (origin == Origin)
+            return;
+        using var scope = OriginMarker.Auto();
+        var by = Origin.RelativeTo(origin);
+        Origin = origin;
+        Entities.MoveAll(by);
     }
 
     /// <summary>The velocity that turns <paramref name="from"/> to <paramref name="to"/> in one second, the short way.</summary>
