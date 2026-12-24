@@ -40,7 +40,7 @@ internal static class ClipClock
             case AnimationLoopMode.Linear when length > 0:
                 if (step >= 0)
                 {
-                    while (next >= length)
+                    while (step > 0 && next >= length) // one that starts at its end, to play backwards, stays there
                     {
                         stretches.Pass(previous, length, inclusive, false);
                         previous = 0;

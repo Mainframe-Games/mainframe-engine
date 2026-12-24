@@ -106,6 +106,114 @@ public sealed class ParticleEmitter2DTests : IDisposable
         }
     }
 
+    // A hundred that live for a second and go down, 100 pixels a second.
+    private ParticleEffect2D Rain() => new()
+    {
+        SimulationTarget = ParticleSimulationTarget.Cpu,
+        Texture = _dot,
+        Amount = 100,
+        ProcessMaterial = new ParticleProcessMaterial { Direction = Vector3.UnitY, Spread = 0f, InitialVelocityMin = 100f, InitialVelocityMax = 100f, Gravity = Vector3.Zero },
+    };
+
+    private ParticleState[] Live(Entity entity)
+    {
+        var all = new ParticleState[256];
+        return all[.._tree.GetParticles(entity, all)];
+    }
+
+    [Fact]
+    public void TheyStartEvenlyOverTheirLifeAndNoneStartWhenItStops()
+    {
+        var rain = Spawn(Rain(), new Vector2(200, 100));
+        Run(30);
+        var live = Live(rain);
+        Assert.InRange(live.Length, 45, 55);
+        Assert.All(live, one => Assert.Equal((200f, 100f), (one.Position.X, one.Velocity.Y)));
+        Assert.InRange(live.Max(one => one.Position.Y), 145f, 151f);
+        Run(60);
+        Assert.Equal(100, Live(rain).Length);
+        _tree.World.Get<ParticleEmitter2D>(rain).Emitting = false;
+        Run(66);
+        Assert.Empty(Live(rain));
+    }
+
+    [Fact]
+    public void LivesDampingAndGravityAreOfTheMaterial()
+    {
+        var effect = Rain();
+        (effect.OneShot, effect.Explosiveness) = (true, 1f);
+        effect.ProcessMaterial!.LifetimeRandomness = 0.8f; // from 0.2 to 1 second
+        effect.ProcessMaterial.DampingMin = effect.ProcessMaterial.DampingMax = 1000f; // they stand after 0.1 seconds
+        var burst = Spawn(effect, new Vector2(200, 100));
+        Run(6);
+        Assert.Equal(100, Live(burst).Length);
+        Run(30);
+        var live = Live(burst);
+        Assert.InRange(live.Length, 20, 80);
+        Assert.All(live, one => Assert.Equal(0f, one.Velocity.Length(), 0.01f));
+
+        effect = Rain();
+        effect.Explosiveness = 1f;
+        effect.ProcessMaterial!.InitialVelocityMin = effect.ProcessMaterial.InitialVelocityMax = 0f;
+        effect.ProcessMaterial.Gravity = ParticleProcessMaterial.DefaultGravity2D; // in pixels, down
+        var falling = Spawn(effect, new Vector2(200, 100));
+        Run(30);
+        Assert.All(Live(falling), one => Assert.InRange(one.Velocity.Y, 40f, 55f));
+    }
+
+    [Theory]
+    [InlineData(ParticleProcessMaterial.EmissionShapeEnum.Sphere)]
+    [InlineData(ParticleProcessMaterial.EmissionShapeEnum.SphereSurface)]
+    public void ABallIsADiscAndNothingLeavesTheCanvas(ParticleProcessMaterial.EmissionShapeEnum shape)
+    {
+        var effect = Rain();
+        effect.Explosiveness = 1f;
+        var material = effect.ProcessMaterial!;
+        (material.EmissionShape, material.EmissionSphereRadius) = (shape, 40f);
+        (material.Direction, material.Spread) = (-Vector3.UnitY, 30f);
+        material.TurbulenceEnabled = true; // its flow is in 3D
+        material.TurbulenceInfluenceMin = material.TurbulenceInfluenceMax = 0.2f;
+        var entity = Spawn(effect, new Vector2(300, 200));
+        _tree.Tick(new GameTime { DeltaTime = 1e-4f }); // where they start
+        var live = Live(entity);
+        Assert.Equal(100, live.Length);
+        foreach (var one in live)
+        {
+            Assert.Equal((0f, 0f), (one.Position.Z, one.Velocity.Z));
+            var from = Vector2.Distance(new Vector2(one.Position.X, one.Position.Y), new Vector2(300, 200));
+            Assert.InRange(from, shape == ParticleProcessMaterial.EmissionShapeEnum.SphereSurface ? 39.9f : 0f, 40.1f);
+            Assert.InRange(float.RadiansToDegrees(MathF.Atan2(one.Velocity.Y, one.Velocity.X)), -120.1f, -59.9f); // up the screen
+        }
+
+        Run(30);
+        Assert.All(Live(entity), one => Assert.Equal(0f, one.Position.Z));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AnAngleTurnsThemInThePlaneOrNarrowsThem(bool disableZ)
+    {
+        var effect = new ParticleEffect2D
+        {
+            SimulationTarget = ParticleSimulationTarget.Cpu,
+            Texture = Texture2D.FromPixels(2, 10, new byte[80]),
+            Amount = 1,
+            Lifetime = 10f,
+            ProcessMaterial = new ParticleProcessMaterial { Gravity = Vector3.Zero, AngleMin = 60, AngleMax = 60, Color = new Vector4(1f, 0.5f, 0f, 1f), ParticleFlagDisableZ = disableZ },
+        };
+        Spawn(effect, new Vector2(100, 100));
+        Run(1);
+        var quad = _server.Frame.Vertices.ToArray();
+        Assert.Equal(4, quad.Length);
+        Assert.Equal(new Vector4(1f, ColorSpace.SrgbToLinear(0.5f), 0f, 1f), quad[0].Color); // as in Godot
+        var size = new Vector2(quad.Max(v => v.Position.X) - quad.Min(v => v.Position.X), quad.Max(v => v.Position.Y) - quad.Min(v => v.Position.Y));
+        if (disableZ)
+            Assert.True(quad.MaxBy(v => v.Position.Y).Position.X > quad.MinBy(v => v.Position.Y).Position.X); // the lower end is to the right
+        else
+            Assert.True(Vector2.Distance(new Vector2(1, 10), size) < 1e-3f, $"{size}"); // 2 * cos 60 degrees
+    }
+
     [Fact]
     public void ParticlesAreSortedByWhereTheirEntityStands()
     {

@@ -147,14 +147,7 @@ public sealed partial class PhysicsSpace2D
         FlushForQuery();
         var added = 0;
         foreach (var shape in SpaceQuery2D.Own.Overlap(_world, proxy, mask, exclude: default))
-        {
-            var entity = EntityOf(b2Shape_GetBody(shape));
-            if (entity.IsNull || results.Contains(entity))
-                continue;
-            results.Add(entity);
-            added++;
-        }
-
+            added += AddEntity(shape, results);
         return added;
     }
 
@@ -162,12 +155,34 @@ public sealed partial class PhysicsSpace2D
     {
         FlushForQuery();
         var p = ToB2(point / PixelsPerMeter);
-        var box = new B2AABB(new B2Vec2(p.X - 1e-4f, p.Y - 1e-4f), new B2Vec2(p.X + 1e-4f, p.Y + 1e-4f));
+        var box = BoxAround(p);
         var added = 0;
         foreach (var shape in SpaceQuery2D.Own.Overlap(_world, box, mask, exclude))
             if (b2Shape_TestPoint(shape, p))
                 added += AddNode(shape, results);
         return added;
+    }
+
+    internal int IntersectPoint(Vector2 point, List<Entity> results, uint mask)
+    {
+        FlushForQuery();
+        var p = ToB2(point / PixelsPerMeter);
+        var added = 0;
+        foreach (var shape in SpaceQuery2D.Own.Overlap(_world, BoxAround(p), mask, exclude: default))
+            if (b2Shape_TestPoint(shape, p))
+                added += AddEntity(shape, results);
+        return added;
+    }
+
+    private static B2AABB BoxAround(B2Vec2 p) => new(new B2Vec2(p.X - 1e-4f, p.Y - 1e-4f), new B2Vec2(p.X + 1e-4f, p.Y + 1e-4f));
+
+    private int AddEntity(B2ShapeId shape, List<Entity> results)
+    {
+        var entity = EntityOf(b2Shape_GetBody(shape));
+        if (entity.IsNull || results.Contains(entity))
+            return 0;
+        results.Add(entity);
+        return 1;
     }
 
     private static int AddNode(B2ShapeId shape, List<Node2D> results)
