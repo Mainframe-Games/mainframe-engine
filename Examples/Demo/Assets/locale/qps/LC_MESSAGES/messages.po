@@ -489,8 +489,8 @@ msgstr "[Éñåbléð ~~]"
 msgid "Sprites 2D"
 msgstr "[Sprîtés 2Ð ~~]"
 
-msgid "AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals."
-msgstr "[ÅñîmåtéðSprîté2Ð: flîpböök åñîmåtîöñs slîçéð fröm öñé sprîté shéét îñtö SprîtéFråmés, wîth Göðöt's tîmîñg åñð sîgñåls. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "SpriteAnimator: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing."
+msgstr "[SprîtéÅñîmåtör: flîpböök åñîmåtîöñs slîçéð fröm öñé sprîté shéét îñtö SprîtéFråmés, wîth Göðöt's tîmîñg. ~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Play backwards"
 msgstr "[Plåý båçkwårðs ~~~]"
@@ -507,8 +507,8 @@ msgstr "[Lööps ~]"
 msgid "Tiles 2D"
 msgstr "[Tîlés 2Ð ~~]"
 
-msgid "TileMapLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
-msgstr "[TîléMåpLåýér: çhûñkéð tîlé låýérs påîñtéð fröm öñé TîléSét, wîth pér-çhûñk çöllîsîöñ böðîés, ý-sörtéð röws åñð çûstöm ðåtå. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "TileLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
+msgstr "[TîléLåýér: çhûñkéð tîlé låýérs påîñtéð fröm öñé TîléSét, wîth pér-çhûñk çöllîsîöñ böðîés, ý-sörtéð röws åñð çûstöm ðåtå. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Show collision"
 msgstr "[Shöw çöllîsîöñ ~~~]"
@@ -534,8 +534,8 @@ msgstr "[Sûrfåçé ~~]"
 msgid "Wall cells"
 msgstr "[Wåll çélls ~~]"
 
-msgid "A shadow chases the hero on a navigation grid read from the walls layer. Click the map to add or remove a wall. WASD or the arrow keys walk."
-msgstr "[Å shåðöw çhåsés thé hérö öñ å ñåvîgåtîöñ grîð réåð fröm thé wålls låýér. Çlîçk thé måp tö åðð ör rémövé å wåll. WÅSÐ ör thé årröw kéýs wålk. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "A shadow chases the hero on a navigation grid read from the walls. Click the map to add or remove a wall. WASD or the arrow keys walk."
+msgstr "[Å shåðöw çhåsés thé hérö öñ å ñåvîgåtîöñ grîð réåð fröm thé wålls. Çlîçk thé måp tö åðð ör rémövé å wåll. WÅSÐ ör thé årröw kéýs wålk. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "UI showcase"
 msgstr "[ÛÎ shöwçåsé ~~]"

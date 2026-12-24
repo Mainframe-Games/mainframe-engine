@@ -858,7 +858,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:9
-msgid "AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals."
+msgid "SpriteAnimator: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing."
 msgstr ""
 
 #. RML <span>
@@ -889,7 +889,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:9
-msgid "TileMapLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
+msgid "TileLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
 msgstr ""
 
 #. RML <span>
@@ -934,7 +934,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:18
-msgid "A shadow chases the hero on a navigation grid read from the walls layer. Click the map to add or remove a wall. WASD or the arrow keys walk."
+msgid "A shadow chases the hero on a navigation grid read from the walls. Click the map to add or remove a wall. WASD or the arrow keys walk."
 msgstr ""
 
 #. RML <title>
