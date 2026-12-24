@@ -137,27 +137,21 @@ public sealed class ModelLodImportTests : IDisposable
     [Fact]
     public void MergeSkipsGapsAndKeepsSurfaceChainsContiguous()
     {
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(new MeshInstance3D { Name = "Crate_lod0", Mesh = TwoSurfaces() });
-        root.AddChild(new MeshInstance3D { Name = "Crate_LOD2", Mesh = OneSurface(), Position = new Vector3(0, 5, 0) });
-        root.AddChild(new MeshInstance3D { Name = "Crate_LOD3", Mesh = TwoSurfaces() });
-        try
-        {
-            Assert.Equal(1, ModelLods.Merge(root, null, "test"));
+        var root = new ModelPart(ModelPartKind.Place, "Root");
+        root.Add(new ModelPart(ModelPartKind.Mesh, "Crate_lod0") { Mesh = TwoSurfaces() });
+        root.Add(new ModelPart(ModelPartKind.Mesh, "Crate_LOD2") { Mesh = OneSurface(), Position = new Vector3(0, 5, 0) });
+        root.Add(new ModelPart(ModelPartKind.Mesh, "Crate_LOD3") { Mesh = TwoSurfaces() });
 
-            var crate = Assert.IsType<MeshInstance3D>(Assert.Single(root.Children));
-            Assert.Equal("Crate", crate.Name);
-            var mesh = crate.Mesh!;
-            // LOD2 became level 1 (a gap is closed); it had one surface, so surface 1 has no level 2 either.
-            Assert.Equal(2, mesh.GetSurface(0).Lods.Length);
-            Assert.Empty(mesh.GetSurface(1).Lods);
-            Assert.Equal(5f, mesh.GetSurface(0).Lods[0].Geometry!.Positions[0].Y, 4);
-            Assert.True(mesh.GetSurface(0).Lods[1].Error > mesh.GetSurface(0).Lods[0].Error);
-        }
-        finally
-        {
-            root.Free();
-        }
+        Assert.Equal(1, ModelLods.Merge(root, null, "test"));
+
+        var crate = Assert.Single(root.Children);
+        Assert.Equal("Crate", crate.Name);
+        var mesh = crate.Mesh!;
+        // LOD2 became level 1 (a gap is closed); it had one surface, so surface 1 has no level 2 either.
+        Assert.Equal(2, mesh.GetSurface(0).Lods.Length);
+        Assert.Empty(mesh.GetSurface(1).Lods);
+        Assert.Equal(5f, mesh.GetSurface(0).Lods[0].Geometry!.Positions[0].Y, 4);
+        Assert.True(mesh.GetSurface(0).Lods[1].Error > mesh.GetSurface(0).Lods[0].Error);
     }
 
     private static ArrayMesh OneSurface()

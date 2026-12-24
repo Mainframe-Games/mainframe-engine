@@ -251,14 +251,15 @@ by name, winning over what [`HumanoidMap.Detect`](../animation/animation.md#huma
 empty name (`"LeftToes": ""`) unmaps a bone. It is written only when set, and nothing reads it at import: detection runs
 on demand, so the setting never changes what imports (ADR 0281).
 
-`PackedScene.Instantiate()` on an imported scene clones the imported template. Exported properties are copied, so
-meshes, materials and textures are shared, and every node is owned by the instance root, as for scene files. A
+The importer reads a model into parts that are neither nodes nor entities (`ModelPart`, [ADR 0402](../../memory/decisions/0402-models-are-read-into-parts.md)); its
+[entities](entity-scenes.md#models) and its nodes are both made from those. `PackedScene.Instantiate()` makes new nodes each time. Meshes, materials
+and textures are shared, and every node is owned by the instance root, as for scene files. A
 scene that instances a model stores only the model's UID and path and the instance's overrides, never mesh data
 (see [Scene serialization](scene-serialization.md#file-format)).
 
 ### Import cache
 
-`ModelImporter` keeps a cache of imported templates, keyed by full path, file size, modification time and settings
+`ModelImporter` keeps a cache of imported models, keyed by full path, file size, modification time and settings
 (at most 32 entries, oldest dropped first). Loading a model again, or after the loader released it, does not re-run
 Assimp. A changed file or `.mfmeta` re-imports. `ResourceLoader.ClearCache()` clears it, and so does engine shutdown.
 `ModelImporter.ImportCount` and `CacheCount` are for diagnostics and tests.

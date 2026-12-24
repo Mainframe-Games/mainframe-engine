@@ -9,8 +9,16 @@ namespace MainframeEngine;
 /// </summary>
 public static class ClipSampler
 {
-    /// <summary>Applies every transform track of <paramref name="animation"/> on <paramref name="skeletonPath"/> at <paramref name="time"/>.</summary>
+    /// <inheritdoc cref="Apply(Animation, SkeletonPose, NodePath, double)"/>
     public static void Apply(Animation animation, Skeleton3D skeleton, NodePath skeletonPath, double time)
+    {
+        ArgumentNullException.ThrowIfNull(skeleton);
+        Apply(animation, skeleton.Pose, skeletonPath, time);
+        skeleton.PoseWritten();
+    }
+
+    /// <summary>Applies every transform track of <paramref name="animation"/> on <paramref name="skeletonPath"/> at <paramref name="time"/>.</summary>
+    public static void Apply(Animation animation, SkeletonPose skeleton, NodePath skeletonPath, double time)
     {
         ArgumentNullException.ThrowIfNull(animation);
         ArgumentNullException.ThrowIfNull(skeleton);
@@ -23,13 +31,13 @@ public static class ClipSampler
             switch (track)
             {
                 case Rotation3DTrack rotation when skeleton.FindBone(rotation.Bone) is var bone and >= 0:
-                    skeleton.SetBonePoseRotation(bone, rotation.Sample(time, ref cursor, animation.Length, loop));
+                    skeleton.SetRotation(bone, rotation.Sample(time, ref cursor, animation.Length, loop));
                     break;
                 case Position3DTrack position when skeleton.FindBone(position.Bone) is var bone and >= 0:
-                    skeleton.SetBonePosePosition(bone, position.Sample(time, ref cursor, animation.Length, loop));
+                    skeleton.SetPosition(bone, position.Sample(time, ref cursor, animation.Length, loop));
                     break;
                 case Scale3DTrack scale when skeleton.FindBone(scale.Bone) is var bone and >= 0:
-                    skeleton.SetBonePoseScale(bone, scale.Sample(time, ref cursor, animation.Length, loop));
+                    skeleton.SetScale(bone, scale.Sample(time, ref cursor, animation.Length, loop));
                     break;
             }
         }

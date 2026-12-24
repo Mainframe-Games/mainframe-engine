@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using Silk.NET.Maths;
 
 namespace MainframeEngine.Cli.ContactSheet;
@@ -15,7 +16,8 @@ internal sealed class ContactSheetRenderer : Engine
     private const float FieldOfView = 12f;
     private const float Elevation = 12f; // the three-quarter camera's, degrees
 
-    private readonly Node3D _model;
+    private readonly EntityScene _model;
+    private readonly int _skeletonNumber;
     private readonly Animation _clip;
     private readonly NodePath _skeletonPath;
     private readonly HumanoidRig _rig;
@@ -23,8 +25,9 @@ internal sealed class ContactSheetRenderer : Engine
     private readonly bool _flat;
     private readonly List<(int View, int Frame)> _cells;
     private readonly Dictionary<(int View, int Frame), FrameCapture> _captures = [];
-    private Skeleton3D _skeleton = null!;
-    private Camera3D _camera = null!;
+    private SkeletonPose _skeleton = null!;
+    private Transform3D _skeletonPlace;
+    private Entity _camera;
     private int _index;
     private int _settled;
     private bool _waiting;
@@ -33,10 +36,11 @@ internal sealed class ContactSheetRenderer : Engine
     private Vector3 _forward;
     private Vector3 _left;
 
-    private ContactSheetRenderer(Node3D model, Animation clip, NodePath skeletonPath, HumanoidRig rig, ContactSheetLayout layout, bool flat)
+    private ContactSheetRenderer(EntityScene model, int skeletonNumber, Animation clip, NodePath skeletonPath, HumanoidRig rig, ContactSheetLayout layout, bool flat)
         : base(Options(layout))
     {
         _model = model;
+        _skeletonNumber = skeletonNumber;
         _clip = clip;
         _skeletonPath = skeletonPath;
         _rig = rig;
@@ -46,10 +50,10 @@ internal sealed class ContactSheetRenderer : Engine
     }
 
     /// <summary>
-    /// Renders every cell of <paramref name="layout"/>. <paramref name="model"/> is a fresh import of the model (not in a
-    /// tree); <paramref name="rig"/> is bound to its skeleton.
+    /// Renders every cell of <paramref name="layout"/>. <paramref name="skeletonNumber"/> says which entity of
+    /// <paramref name="model"/> has the skeleton; <paramref name="rig"/> has the same bones.
     /// </summary>
-    public static IReadOnlyDictionary<(int View, int Frame), FrameCapture> Render(Node3D model, Animation clip, NodePath skeletonPath,
+    public static IReadOnlyDictionary<(int View, int Frame), FrameCapture> Render(EntityScene model, int skeletonNumber, Animation clip, NodePath skeletonPath,
         HumanoidRig rig, ContactSheetLayout layout, bool flat, TextWriter error)
     {
         // The engine logs to stdout, which carries mfe's own output (and --json): its warnings and errors go to stderr instead.
@@ -58,7 +62,7 @@ internal sealed class ContactSheetRenderer : Engine
         Log.AddSink(sink);
         try
         {
-            return RenderCells(model, clip, skeletonPath, rig, layout, flat);
+            return RenderCells(model, skeletonNumber, clip, skeletonPath, rig, layout, flat);
         }
         finally
         {
@@ -78,13 +82,13 @@ internal sealed class ContactSheetRenderer : Engine
         }
     }
 
-    private static Dictionary<(int View, int Frame), FrameCapture> RenderCells(Node3D model, Animation clip, NodePath skeletonPath,
+    private static Dictionary<(int View, int Frame), FrameCapture> RenderCells(EntityScene model, int skeletonNumber, Animation clip, NodePath skeletonPath,
         HumanoidRig rig, ContactSheetLayout layout, bool flat)
     {
         ContactSheetRenderer renderer;
         try
         {
-            renderer = new ContactSheetRenderer(model, clip, skeletonPath, rig, layout, flat);
+            renderer = new ContactSheetRenderer(model, skeletonNumber, clip, skeletonPath, rig, layout, flat);
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -134,66 +138,52 @@ internal sealed class ContactSheetRenderer : Engine
     protected override void OnLoad()
     {
         base.OnLoad();
-        var scene = new Node3D { Name = "ContactSheet" };
-        scene.AddChild(new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
-        var sun = new DirectionalLight3D { Name = "Sun", Position = new Vector3(0, 10, 0), Color = new Vector3(1f, 0.97f, 0.9f), Energy = 1f, CastsShadows = true };
-        scene.AddChild(sun);
-        _camera = new Camera3D { Name = "Camera", Fov = FieldOfView, Near = 0.5f, Far = 200f };
-        scene.AddChild(_camera);
+        var world = Tree.World;
+        world.SetResource(new SceneEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
+        _camera = world.Spawn(new LocalTransform(Vector3.Zero), new CameraView { Fov = FieldOfView, Near = 0.5f, Far = 200f });
 
-        foreach (var player in Find<AnimationPlayer>(_model).ToList())
-            player.Parent?.RemoveChild(player);
-        if (_flat)
+        var parts = _model.Spawn(world);
+        var grey = ResourceHandle.Of<Material>(new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoColor = System.Drawing.Color.FromArgb(255, 176, 180, 188) });
+        foreach (var part in parts.All)
         {
-            var grey = new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoColor = System.Drawing.Color.FromArgb(255, 176, 180, 188) };
-            foreach (var mesh in Find<MeshInstance3D>(_model))
-                mesh.MaterialOverride = grey;
+            if (world.Has<Animator>(part))
+                world.Remove<Animator>(part);
+            if (_flat && world.Has<MeshInstance>(part))
+                world.Get<MeshInstance>(part).Material = grey;
         }
 
-        scene.AddChild(_model);
-        _skeleton = _model.GetNode<Skeleton3D>(_skeletonPath);
+        var skeleton = parts.All[_skeletonNumber];
+        _skeleton = world.Skeletons.PoseOf(skeleton)!;
+        _skeletonPlace = Transform3D.Identity;
+        for (var at = skeleton; !at.IsNull; at = world.TryGet<Parent>(at, out var parent) ? parent.Value : default)
+            if (world.TryGet<LocalTransform>(at, out var place))
+                _skeletonPlace = Transform3D.FromTrs(place.Translation, place.Rotation, place.Scale) * _skeletonPlace;
 
         // The rest pose gives the ground, the character's height and its facing in world space.
-        _skeleton.ResetBonePoses();
-        var skeletonWorld = _skeleton.GlobalTransform;
-        _groundY = skeletonWorld.TransformPoint(_rig.ToSkeletonSpace(new Vector3(0, ClipDescriber.Ground(_rig), 0))).Y;
+        _groundY = _skeletonPlace.TransformPoint(_rig.ToSkeletonSpace(new Vector3(0, ClipDescriber.Ground(_rig), 0))).Y;
         var top = float.NegativeInfinity;
-        for (var i = 0; i < _skeleton.GetBoneCount(); i++)
-            top = MathF.Max(top, skeletonWorld.TransformPoint(_skeleton.GetBoneGlobalPose(i).Origin).Y);
+        for (var i = 0; i < _skeleton.BoneCount; i++)
+            top = MathF.Max(top, _skeletonPlace.TransformPoint(_skeleton.GlobalOf(i).Origin).Y);
         _height = MathF.Max(0.1f, (top - _groundY) * 1.08f); // the head's top is above its last bone
-        var basis = skeletonWorld.Basis.GetRotation();
+        var basis = _skeletonPlace.Basis.GetRotation();
         _forward = Flat(Vector3.Transform(Vector3.Transform(Vector3.UnitZ, _rig.CharacterRotation), basis), Vector3.UnitZ);
         _left = Flat(Vector3.Transform(Vector3.Transform(Vector3.UnitX, _rig.CharacterRotation), basis), Vector3.UnitX);
 
-        sun.LookAt(sun.Position + Vector3.Normalize(-0.45f * _left - 0.75f * Vector3.UnitY - 0.5f * _forward));
-        scene.AddChild(new MeshInstance3D
-        {
-            Name = "Ground",
-            Position = new Vector3(0, _groundY, 0),
-            Mesh = new PlaneMesh { Size = new Vector2(_height * 40f, _height * 40f) },
-            MaterialOverride = new StandardMaterial3D
-            {
-                ShadingMode = ShadingMode.BlinnPhong,
-                AlbedoColor = System.Drawing.Color.FromArgb(255, 112, 118, 126),
-                Specular = 0.05f,
-            },
-        });
-        Tree.ChangeScene(scene);
+        var sun = new Vector3(0, 10, 0);
+        world.Spawn(LookingAt(sun, sun + Vector3.Normalize(-0.45f * _left - 0.75f * Vector3.UnitY - 0.5f * _forward)),
+            new DirectionalLightSource { Color = new Vector3(1f, 0.97f, 0.9f), Energy = 1f });
+        var ground = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = System.Drawing.Color.FromArgb(255, 112, 118, 126), Specular = 0.05f };
+        world.Spawn(new LocalTransform(new Vector3(0, _groundY, 0)),
+            new MeshInstance(ResourceHandle.Of<Mesh>(new PlaneMesh { Size = new Vector2(_height * 40f, _height * 40f) }), ResourceHandle.Of<Material>(ground)));
     }
+
+    private static LocalTransform LookingAt(Vector3 eye, Vector3 target) =>
+        new(eye, Transform3D.LookingAt(eye, target, Vector3.UnitY).Basis.GetRotation());
 
     private static Vector3 Flat(Vector3 direction, Vector3 fallback)
     {
         direction.Y = 0;
         return direction.LengthSquared() > 1e-6f ? Vector3.Normalize(direction) : fallback;
-    }
-
-    private static IEnumerable<T> Find<T>(Node node) where T : Node
-    {
-        if (node is T match)
-            yield return match;
-        foreach (var child in node.Children)
-            foreach (var found in Find<T>(child))
-                yield return found;
     }
 
     private protected override void OnHostUpdate(in GameTime gameTime)
@@ -224,10 +214,10 @@ internal sealed class ContactSheetRenderer : Engine
     private void PoseCell((int View, int Frame) cell)
     {
         var time = _layout.Frames[cell.Frame].Time;
-        _skeleton.ResetBonePoses();
+        _skeleton.Reset();
         ClipSampler.Apply(_clip, _skeleton, _skeletonPath, time);
 
-        var hips = _skeleton.GlobalTransform.TransformPoint(_skeleton.GetBoneGlobalPose(_rig.GetRigBone(HumanoidBone.Hips)).Origin);
+        var hips = _skeletonPlace.TransformPoint(_skeleton.GlobalOf(_rig.GetRigBone(HumanoidBone.Hips)).Origin);
         var target = new Vector3(hips.X, _groundY + _height * 0.5f, hips.Z);
         var frameHeight = _height * 1.45f;
         var distance = frameHeight * 0.5f / MathF.Tan(FieldOfView * 0.5f * MathF.PI / 180f);
@@ -238,7 +228,6 @@ internal sealed class ContactSheetRenderer : Engine
             _ => Vector3.Normalize(Vector3.Normalize(_forward + _left) * MathF.Cos(Elevation * MathF.PI / 180f) +
                                    Vector3.UnitY * MathF.Sin(Elevation * MathF.PI / 180f)),
         };
-        _camera.Position = target + direction * distance;
-        _camera.LookAt(target);
+        Tree.World.Set(_camera, LookingAt(target + direction * distance, target));
     }
 }

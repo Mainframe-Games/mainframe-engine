@@ -1287,7 +1287,7 @@ public static class NodeSceneConverter
                     bone = Enumerable.Range(0, skeleton.GetBoneCount()).Where(i => skeleton.GetBoneParent(i) < 0).Select(skeleton.GetBoneName).FirstOrDefault("");
                 if (player.CallbackModeProcess == AnimationCallbackMode.Manual)
                     Problem(player, "is advanced by code; have a system set the Animator's Speed or Seek it");
-                Give(entity, new Animator(_libraries.TryGetValue(player, out var library) ? library : ResourceHandle.Of(LibraryOf(player)), player.Autoplay)
+                Give(entity, new Animator(_libraries.TryGetValue(player, out var library) ? library : ResourceHandle.Of(AnimationLibrary.Combine(player.Libraries)), player.Autoplay)
                 {
                     Blend = player.PlaybackDefaultBlendTime,
                     Speed = player.SpeedScale,
@@ -1363,15 +1363,6 @@ public static class NodeSceneConverter
             InputRebinder => "is no thing of its own; a system asks for the key, with ResMut<InputRebinding>",
             _ => "there are no components for this type",
         };
-
-        private static AnimationLibrary LibraryOf(AnimationPlayer player)
-        {
-            var libraries = player.Libraries.Where(static library => library is not null).ToList();
-            var unnamed = libraries.FindAll(static library => library.ResourceName.Length == 0); // the first with a clip has it, as in the player
-            return libraries.Count == 1 && unnamed.Count == 1
-                ? unnamed[0]
-                : new AnimationLibrary { Animations = [.. unnamed.SelectMany(static library => library.Animations)], Libraries = [.. libraries.Except(unnamed)] };
-        }
 
         /// <summary>Has the meshes follow their skeletons, which may come after them in the scene.</summary>
         public void Skin()
@@ -1461,12 +1452,12 @@ public static class NodeSceneConverter
             foreach (var (inner, number) in model.Ids)
                 Ids[$"{id}/{inner}"] = entities[number];
             Instances.Add((model, id, entities));
-            Follow(node, packed.EntityNodes.Template, visible, true, isRoot: true);
+            var (template, numbers) = packed.EntityNodes();
+            Follow(node, template, visible, true, isRoot: true);
 
             void Follow(Node node, Node original, bool visible, bool wasVisible, bool isRoot = false)
             {
                 CheckWiring(node);
-                var numbers = packed.EntityNodes.Numbers;
                 var entity = numbers.TryGetValue(original, out var number) ? entities[number] : default;
                 if (!entity.IsNull)
                     _entities[node] = entity;
