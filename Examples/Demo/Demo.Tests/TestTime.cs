@@ -17,12 +17,6 @@ internal static class TestTime
 
 internal static class TestScenes
 {
-    /// <summary>Makes it the current scene at once: one of nodes as its builder makes it, one of entities from its file.</summary>
-    public static void Show(this SceneTree tree, DemoSceneInfo scene)
-    {
-        if (scene.Nodes is { } nodes)
-            tree.ChangeScene(nodes());
-        else
-            tree.ChangeSceneToFile(scene.Path);
-    }
+    /// <summary>Makes it the current scene at once, from its file.</summary>
+    public static void Show(this SceneTree tree, DemoSceneInfo scene) => tree.ChangeSceneToFile(scene.Path);
 }

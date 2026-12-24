@@ -68,13 +68,13 @@ msgstr ""
 #. RML <span>
 #: Examples/Demo/Assets/AdaptiveMusic/panel.rml:26
 #: Examples/Demo/Assets/Audio/panel2d.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:291
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:290
 msgid "Music"
 msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Animation3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:288
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:287
 msgid "Animation 3D"
 msgstr ""
 
@@ -180,7 +180,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:289
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:288
 msgid "Audio 2D"
 msgstr ""
 
@@ -211,7 +211,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:290
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:289
 msgid "Audio 3D"
 msgstr ""
 
@@ -272,7 +272,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:276
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:275
 msgid "Basic 2D"
 msgstr ""
 
@@ -293,7 +293,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:272
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:271
 msgid "Basic 3D"
 msgstr ""
 
@@ -344,7 +344,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:285
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:284
 msgid "Navigation 3D"
 msgstr ""
 
@@ -371,7 +371,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:286
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:285
 msgid "Navigation Mesh 3D"
 msgstr ""
 
@@ -382,7 +382,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:280
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:279
 msgid "Navigation Mesh 2D"
 msgstr ""
 
@@ -419,7 +419,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:279
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:278
 msgid "Navigation 2D"
 msgstr ""
 
@@ -490,7 +490,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Particles/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:273
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:272
 msgid "Particles"
 msgstr ""
 
@@ -516,7 +516,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:281
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:280
 msgid "Paths 2D"
 msgstr ""
 
@@ -534,7 +534,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:284
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:283
 msgid "Paths 3D"
 msgstr ""
 
@@ -559,7 +559,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:282
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:281
 msgid "Physics 2D"
 msgstr ""
 
@@ -594,7 +594,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:283
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:282
 msgid "Physics 3D"
 msgstr ""
 
@@ -734,7 +734,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Shaders/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:274
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:273
 msgid "Shaders"
 msgstr ""
 
@@ -766,7 +766,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/SkyClouds/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:275
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:274
 msgid "Sky & Clouds"
 msgstr ""
 
@@ -793,7 +793,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Spine/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:287
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:286
 msgid "Spine"
 msgstr ""
 
@@ -810,7 +810,7 @@ msgstr ""
 #. RML <span>
 #: Examples/Demo/Assets/Spine/panel.rml:11
 #: Examples/Demo/Assets/Sprites2D/panel.rml:10
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:264
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:263
 msgid "Animation"
 msgstr ""
 
@@ -847,7 +847,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:277
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:276
 msgid "Sprites 2D"
 msgstr ""
 
@@ -878,7 +878,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:278
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:277
 msgid "Tiles 2D"
 msgstr ""
 
@@ -1057,7 +1057,7 @@ msgstr ""
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/panel.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:293
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:292
 msgid "World UI"
 msgstr ""
 
@@ -1126,34 +1126,34 @@ msgstr ""
 msgid "Crosshair: aim and press E · Tab: mouse"
 msgstr ""
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:186
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:185
 msgid "Effects"
 msgstr ""
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:186
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:185
 msgid "Interface"
 msgstr ""
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:260
 msgid "3D"
 msgstr ""
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261
 msgid "2D"
 msgstr ""
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:263
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
 msgid "Physics"
 msgstr ""
 
 #. RML <button>
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:265
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:264
 #: MainframeEngine/Assets/UI/settings/settings.rml:28
 msgid "Audio"
 msgstr ""
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:292
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:265
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:291
 msgid "UI"
 msgstr ""
 

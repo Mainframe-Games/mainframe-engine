@@ -3,6 +3,8 @@ using MainframeEngine;
 
 namespace Demo;
 
+public enum DemoShapeKind { Rect, Circle, Polygon }
+
 /// <summary>A filled shape (optional vertical gradient and outline).</summary>
 public sealed class DemoShape : CanvasDrawing
 {

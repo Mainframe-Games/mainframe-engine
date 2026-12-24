@@ -2,7 +2,7 @@
 
 ## Purpose
 
-[`Examples/Demo`](../../Examples/Demo/) ("Mainframe Demo") is a real game project: a `project.mfproj`, a node library
+[`Examples/Demo`](../../Examples/Demo/) ("Mainframe Demo") is a real game project: a `project.mfproj`, a library of components and systems
 and a `GameHost` desktop project (`Demo.Desktop`), built from the `mfgame` template and opened by the editor like any user game. It has one
 isolated scene per engine feature, switched from a nav bar, and every scene is a README screenshot. It replaced the
 old test game (an `Engine` subclass the editor could not open) and the editor-screenshot project. The proposal it was
@@ -18,7 +18,7 @@ Examples/Demo/
 ├── Demo.slnx, Directory.Build.props, global.json, .gitignore, .gitattributes   (template copies)
 ├── project.mfproj            "Mainframe Demo", main scene basic_3d, window.icon, canvas_items stretch,
 │                             UI scaled with the screen from its 1280 × 720 base (ADR 0181), autoload Nav (DemoNavLayer), locales
-├── Demo/                     the node library: Src/{Nav,Basic3D,Basic2D,Audio,Ui,Physics,Spine,Particles,Animation3D,Shaders,Sprites2D,Tiles2D,Navigation,Paths2D,Paths3D,Music,Shared}
+├── Demo/                     the game library: Src/{Nav,Basic3D,Basic2D,Audio,Ui,Physics,Spine,Particles,Animation3D,Shaders,Sprites2D,Tiles2D,Navigation,Paths2D,Paths3D,Music,Shared}
 ├── Demo.Desktop/            `GameHost.Run(args, typeof(Demo.DemoScenes).Assembly)` + `--write-scenes <dir>`
 ├── Demo.Tests/               xUnit v3 tests of the Demo (see Tests and CI)
 └── Assets/
@@ -68,12 +68,11 @@ category, so `--scene` and the editor's "play this scene" light the right tabs. 
 
 ## Scenes
 
-Every scene is self-contained: its own camera, environment and lights, and a small RmlUi side panel (a `UiLayer` with
-`Layer = 10` inside the scene) for its controls. A scene's root node is named after its id.
-
-The Demo is being ported from nodes to [systems](../engine/ecs.md#systems), one scene at a time (#377). Those marked `EntityScene` in `DemoScenes.All` are [scenes of entities](../assets/entity-scenes.md): their builders return an
-`EntityScene`, their code is in `[System]` methods that `DemoSystems.AddTo` registers, and their side panel is an entity called `panel` with a `UiPage`. A system has something to do only while the
-entities with its components are there, which is while its scene is open.
+Every scene is self-contained: its own camera, environment and lights, and a small RmlUi side panel for its controls.
+All of them are [scenes of entities](../assets/entity-scenes.md): the builders in `DemoScenes.All` return an
+`EntityScene`, their code is in [`[System]` methods](../engine/ecs.md#systems) that `DemoSystems.AddTo` registers, and
+the side panel is an entity called `panel` with a `UiPage`. A system has something to do only while the entities with
+its components are there, which is while its scene is open.
 
 | Id (tab) | What it shows | Controls |
 |---|---|---|
@@ -110,9 +109,8 @@ convert between crates and the payload. `project.mfproj` keeps two backups and t
 capture); `CrateSaves` runs the slots; after a save it drops RmlUi's cached thumbnail texture (`UiServer.Reload(view, Textures)`). A load
 that had to fall back to a backup says so ("restored the copy from 10:02").
 
-Mouse input in the 2D scenes is mapped from window points to canvas units through the root viewport's stretch and
-camera transforms (`CanvasInput.WindowToCanvas`); Physics 3D uses `Camera3D.ProjectRayOrigin/ProjectRayNormal` and
-`DirectSpaceState`.
+Clicks come as [`ActionInput`](../engine/ecs.md#input) events: the 2D scenes ask `CanvasView.ToCanvas` where that is, and the 3D ones cast the ray of `SceneView.RayThrough` into the
+physics.
 
 ### Spine: a camera for 3D and one for 2D
 
@@ -122,12 +120,12 @@ Both cameras are in the scene file, and the switch sets which one is `Enabled`.
 ### Panels restore global state
 
 Several controls change state that is not part of the scene: the renderer's exposure (Basic 3D), the audio bus volumes (Audio 2D) and the physics servers' collision-shape
-drawing (Physics 2D and 3D). A scene of entities changes it through the resource `BorrowedSettings`, which **puts it back when the scene is left**, so that no scene changes how
-the next one looks or sounds. A panel of a scene of nodes records the value in `OnReady` and restores it in `OnExitTree`.
+drawing (Physics 2D and 3D). A scene changes it through the resource `BorrowedSettings`, which **puts it back when the scene is left**, so that no scene changes how
+the next one looks or sounds.
 
 ## Scene files: `--write-scenes` and the contract
 
-Scenes are built in code (the builders in `DemoScenes.All`, helpers in `EntityBuild`, and in `DemoBuild` for scenes of nodes) and saved as `.mfscene`. The committed files are generated:
+Scenes are built in code (the builders in `DemoScenes.All`, helpers in `EntityBuild`) and saved as `.mfscene`. The committed files are generated:
 
 ```bash
 dotnet run --project Examples/Demo/Demo.Desktop -- --write-scenes Examples/Demo/Assets/Scenes
@@ -138,7 +136,7 @@ and SpriteFrames (`Assets/Sprites2D/hero.png` + `hero.mfres`, first, because the
 `SceneFilesTests.CommittedScenesMatchTheBuilders` is the contract: for every scene, building it and serializing it with
 the committed scene's UID must reproduce the committed file byte for byte. Change a builder, regenerate, commit the
 scenes; a regeneration that leaves a diff means the file was stale (or an asset's `.mfmeta` is missing, see Layout).
-The scenes stay editable in the editor, which loads the Demo's node types from its assembly (no `MissingNode`s).
+The editor loads the Demo's component types from its assembly, so the scenes stay editable there once it edits scenes of entities.
 
 ## Hot reload
 
@@ -174,13 +172,13 @@ Each clip has a poster beside it (`<id>.jpg`, its first frame), and the README's
 ## Tests and CI
 
 - `Demo.Tests` (`dotnet test Examples/Demo/Demo.Tests`): the scene registry (order, categories in contiguous runs,
-  paths, root-name mapping), the nav bar (`DemoNavTests`: the second row shows the current scene's category, both
+  paths), the nav bar (`DemoNavTests`: the second row shows the current scene's category, both
   rows render with one active tab each, a category reopens its last scene, every scene is reachable from the bar,
   number keys open categories), the scene
   file contract above, switching every tab twice leaves exactly one scene, the project file (stretch mode, main scene
-  and icon exist), canvas mouse mapping, `DemoShape2D`, and one test class per scene for its builder and panel
+  and icon exist), `DemoShape`, and one test class per scene for its builder and panel
   (including that leaving a Physics scene restores the collision-shape overlay and toggling Spine back restores the
-  `Camera3D`; every recording in `Assets/Audio` has a licence row in `SOURCES.md` (`DemoAudioSourcesTests`); Music: the committed bake loads
+  3D camera; every recording in `Assets/Audio` has a licence row in `SOURCES.md` (`DemoAudioSourcesTests`); Music: the committed bake loads
   with every stem, Intro continues to Explore, intensity brings the layers in and opens the filter, area moves to Combat
   on the bar and back, the stinger is heard, and the music stops at a bar and starts again). Tests that touch RmlUi are in the `SerialRmlUi` collection.
 - `build/demo-smoke.sh <work-dir> [frames]` (CI job `template`; `just` has no recipe, run it directly) builds
