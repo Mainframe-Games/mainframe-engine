@@ -8,7 +8,8 @@ then node processing, then rendering. Heavy work runs on a job system with dedic
 
 | Page | What it covers |
 |---|---|
-| [Architecture overview](architecture-overview.md) | Layers, assemblies, dependencies and who owns what |
+| [Architecture overview](architecture-overview.md) | Layers, assemblies, where each part of the repository lives, dependencies and who owns what |
+| [Key patterns](key-patterns.md) | How games use the engine and how engine code is written: game projects, frame order, per-frame resources, UI |
 | [Engine lifecycle](engine-lifecycle.md) | Startup, the frame loop and shutdown |
 | [Scene graph and nodes](scene-graph-and-nodes.md) | `Node`, `SceneTree`, transforms, groups, signals and servers |
 | [Projects and GameHost](project-and-gamehost.md) | `project.mfproj`, `GameHost` and its flags, the editor link and code reload |
