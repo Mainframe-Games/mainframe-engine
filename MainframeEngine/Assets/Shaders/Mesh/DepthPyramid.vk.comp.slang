@@ -44,15 +44,15 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID)
     for (uint level = 1; level < kLevels; level++)
     {
         GroupMemoryBarrierWithGroupSync();
-        uint step = 1u << level;
-        uint half = step >> 1;
-        if (((local.x | local.y) & (step - 1)) != 0)
+        uint span = 1u << level;
+        uint next = span >> 1;
+        if (((local.x | local.y) & (span - 1)) != 0)
             continue;
-        far = fartherDepth(fartherDepth(farthest[local.y][local.x], farthest[local.y][local.x + half]),
-            fartherDepth(farthest[local.y + half][local.x], farthest[local.y + half][local.x + half]));
+        far = fartherDepth(fartherDepth(farthest[local.y][local.x], farthest[local.y][local.x + next]),
+            fartherDepth(farthest[local.y + next][local.x], farthest[local.y + next][local.x + next]));
         farthest[local.y][local.x] = far;
-        uint2 levelSize = (size + step - 1) / step;
-        uint2 at = id.xy / step;
+        uint2 levelSize = (size + span - 1) / span;
+        uint2 at = id.xy / span;
         if (all(at < levelSize))
             pyramid[push.starts[level] + at.y * levelSize.x + at.x] = far;
     }

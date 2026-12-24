@@ -240,7 +240,10 @@ stable) are O(1) reads of statistics that already exist, sampled at each recorde
 | `Managed allocated` (bytes), `GC gen 0/1/2`, `GC pause` (µs) | the main thread's allocation delta over the frame, `GC.CollectionCount` and `GC.GetTotalPauseDuration` deltas |
 | `GPU memory used`, `GPU memory reserved`, `Uploaded` (bytes) | `GpuAllocator.Totals`, the upload queue's bytes since the last sample |
 | `Bodies`, `Bodies awake`, `Physics allocated` | the root world's 3D and 2D spaces (the libraries' allocations since the last sample) |
-| `Nodes`, `Audio voices`, `Profiler dropped` | `SceneTree.NodeCount`, the audio server, `Profiler.DroppedEvents` |
+| `Entities`, `Archetypes`, `Chunks` | the scene tree's [world](../engine/ecs.md) (`Chunks` adds up the archetypes) |
+| `Structural changes` | entities spawned, despawned or moved to another archetype since the last sample |
+| `Commands` | [commands](../engine/ecs.md#commands) applied since the last sample |
+| `Audio voices`, `Profiler dropped` | the audio server, `Profiler.DroppedEvents` |
 
 ## Dev overlay section
 
@@ -257,7 +260,7 @@ opens the section, and hiding the overlay lets go of the profiler. Contents (see
 - The selected frame's CPU / GPU / wait ms (the newest frame whose GPU data is in).
 - The **top 5 CPU scopes** (self ms per frame, `Frame` left out) and the **top 5 GPU zones** over the frames since the
   last refresh (the newest eight while paused), as bars.
-- A counters line: draws, ktris, allocated KiB, gen 0 collections, entities.
+- Two counters lines: draws, ktris, allocated KiB, gen 0 collections, entities; archetypes, chunks, structural changes, commands.
 
 It refreshes on `DevOverlay.Refreshed` (4 Hz) into one reused `DevOverlayProfilerStats`; numbers bind as `int`/`float`
 and names are the markers' cached strings, so a refresh allocates nothing. F12 stays the overlay's only key.

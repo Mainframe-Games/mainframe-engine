@@ -133,6 +133,7 @@ public sealed unsafe partial class World
 
         _structureVersion++;
         _entityCount += count;
+        _structuralChanges += count;
     }
 
     /// <summary>As many <see cref="TakeIndex"/> as there is room for; the one at <paramref name="known"/> is taken already.</summary>
