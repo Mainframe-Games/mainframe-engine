@@ -2,7 +2,6 @@ using System.Numerics;
 using System.Text;
 using MainframeEngine.Cli;
 using MainframeEngine.Ecs;
-using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Serialization;
 using MainframeEngine.Tests.Animation.Humanoid;
 using MainframeEngine.Tests.Scene;
@@ -571,6 +570,7 @@ public sealed class NodeSceneConverterTests : IDisposable
 
         root.AddChild(new OmniLight3D { Name = "Lamp" });
         root.AddChild(new AudioPlayer3D { Name = "Bell" });
+        root.AddChild(new AudioPlayer { Name = "Wind", Autoplay = true });
         open.AddTrack(new ValueTrack { Path = "Lamp", Property = "Energy" });
         open.AddTrack(new ValueTrack { Path = "Lid", Property = "RotationDegrees", Components = 3 });
         open.AddTrack(new AudioTrack { Path = "Bell" });
@@ -580,6 +580,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         hero = scene!.Spawn(world);
         Assert.Equal(new AnimationTarget(hero["Hero"], "Lamp"), world.Read<AnimationTarget>(hero["Lamp"]));
         Assert.Equal(new AnimationTarget(hero["Hero"], "Bell"), world.Read<AnimationTarget>(hero["Bell"]));
+        Assert.True(world.Read<AudioEmitter>(hero["Wind"]).Playing); // it has no place, and needs none
 
         open.AddTrack(new ValueTrack { Path = "Lamp", Property = "CastsShadows" });
         open.AddTrack(new AudioTrack { Path = "Lid" });

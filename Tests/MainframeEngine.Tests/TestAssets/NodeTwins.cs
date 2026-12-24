@@ -2,7 +2,7 @@ using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
 using MainframeEngine.Upgrade;
 
-namespace MainframeEngine.RenderTests.Host;
+namespace MainframeEngine.Tests;
 
 /// <summary>The nodes of a running tree as those that <see cref="NodeSceneConverter"/> takes, for tests that compare nodes with the entities they become. It goes with the engine's nodes.</summary>
 internal static class NodeTwins

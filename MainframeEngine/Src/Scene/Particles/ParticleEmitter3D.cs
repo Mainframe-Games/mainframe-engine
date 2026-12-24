@@ -40,6 +40,7 @@ public struct ParticleEmitter3D(ResourceHandle<ParticleEffect3D> effect)
     public bool Finished { readonly get; internal set; }
 
     internal bool Restarting;
+    internal bool ByHand; // particles wait for it to start
     internal int Slot; // its simulation in ParticleEmitters, from 1
 
     /// <summary>Ends every particle and starts from the start.</summary>

@@ -17,7 +17,7 @@ selection of the nearest, the shadow planner and its caches know by reference. D
 - **The renderer reads probes through an interface** (`IReflectionProbe`, `ILightProbes`) that the nodes and the entities implement.
 - **`LightProbes` only draws.** Baking and relighting read the scene and stay with the node until the scene is entities.
 - **Names** differ from the renderer's `SpotLight` and `DirectionalLight` classes, since games use both namespaces: `SpotLightSource`, `DecalProjector`.
-- **`RENDER_ENTITIES=1`** turns the nodes of any render test into entities, as `RENDER_ORIGIN` forces an origin. The nodes' goldens then test the entities.
+- **`RENDER_ENTITIES=1`** turns the nodes of any render test into entities, as `RENDER_ORIGIN` forces an origin. The nodes' goldens then test the entities. (Gone since ADR 0406: the scenes are entities.)
 
 ## Alternatives
 

@@ -87,8 +87,8 @@ internal sealed class TreeBatch : IMultiMeshRange
     /// <summary>Where the trees stand when each picks its own level (ADR 0172); null when the chunk picks one.</summary>
     public Vector3[]? Origins { get; init; }
 
-    public float Begin { get; private set; }
-    public float End { get; private set; }
+    public float Begin { get; set; }
+    public float End { get; set; }
     public bool CastsShadows { get; private set; }
     public ShadowCasterLod CasterLod { get; private set; }
 

@@ -31,4 +31,4 @@ is drawn as a visual of its world. Fifty campfires as entities have the same set
 
 - Entity emitters draw in the world of the tree's root, not in the worlds of sub-viewports.
 - Blended ones draw after all blended visuals of nodes, not between them. This ends when nodes are entities.
-- 2D emitters stay nodes until entities are drawn in 2D. `EmitParticle` is for nodes.
+- 2D emitters stay nodes until entities are drawn in 2D. `EmitParticle` is for nodes (for entities too since ADR 0406).
