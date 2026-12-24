@@ -5,9 +5,9 @@ using DotRecast.Detour;
 namespace MainframeEngine;
 
 /// <summary>
-/// G3.12: a <see cref="NavigationRegion3D"/>'s runtime navigation mesh — its <see cref="NavigationMesh"/>'s Detour tile in
-/// a <c>DtNavMesh</c> with a <c>DtNavMeshQuery</c> per thread (DotRecast, ADR 0264) — placed by the region's global
-/// transform (queries go to the region's local space and back). Loaded by the map at a sync; queries reuse their buffers
+/// A <see cref="NavigationMesh"/> to search paths on: its Detour tile in
+/// a <c>DtNavMesh</c> with a <c>DtNavMeshQuery</c> per thread (DotRecast, ADR 0264) — placed by a
+/// transform (queries go to the space of the mesh and back). Loaded by the map at a sync; queries reuse their buffers
 /// (DotRecast's span overloads): 0 bytes per query.
 /// </summary>
 internal sealed class DetourMesh3D

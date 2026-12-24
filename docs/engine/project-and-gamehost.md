@@ -84,7 +84,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   "loading": { "async": true, "screen": "Assets/UI/loading.rml" }, // ADR 0183: the start scene loads behind a loading screen
   "saves": { "maxBytes": 16777216, "backups": 2, "compression": "none", "thumbnails": true,
              "thumbnail": { "width": 320, "height": 180 } },
-  "navigation": { "workers": 2, "asyncAgents": true }, // G3.10: async path query threads; agents' default path mode
+  "navigation": { "workers": 2 },                      // G3.10: lanes for async path queries
   "autoloads": [
     { "name": "Music", "scene": "Assets/Autoload/Music.mfscene" },
     { "name": "Stats", "type": "GameStats", "enabled": false }

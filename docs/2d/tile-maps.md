@@ -197,10 +197,10 @@ ADR 0226. While a 2D tab's selection is a `TileMapLayer` with a `TileSet`:
 
 ## Navigation hook
 
-[Navigation](../navigation/navigation.md#tile-map-source) (G3.6: `NavigationGrid2D` with `Source = TileMapLayer`) reads a layer
+[Navigation](../navigation/navigation.md#tile-map-source) (`WalkableTiles2D`) reads the `TileMap` of a layer
 through public API: `GetUsedRect`, `GetUsedCells`, `GetCellTileData`, collision polygons on a chosen physics layer
 (`TileData.GetCollisionPolygonsCount`), a custom data bool and float (`TileSet.GetCustomDataLayerByName`,
-`TileData.GetCustomBool`, `GetCustomFloat`), and `Changed` to re-read. Godot's per-tile navigation polygons
+`TileData.GetCustomBool`, `GetCustomFloat`), again after each change. Godot's per-tile navigation polygons
 (`TileSetNavigationLayer`) are reserved for 2D navmeshes ([G3.9](../navigation/navigation.md#navigation-meshes-g39)).
 
 ## Demo scene
