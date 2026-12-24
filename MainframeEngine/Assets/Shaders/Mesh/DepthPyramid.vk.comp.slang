@@ -20,6 +20,12 @@ static const uint kLevels = 4;
 
 groupshared float farthest[8][8];
 
+// The other half of depth.slang's nearerDepth. Here and not there, because a change to that file makes the compiled shaders of every game stale.
+float fartherDepth(float a, float b)
+{
+    return isNearer(a, b) ? b : a;
+}
+
 float read(uint2 at)
 {
     at = min(at, push.source - 1);
