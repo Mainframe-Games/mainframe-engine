@@ -81,7 +81,7 @@ public static class DemoScenes
         Scene("paths_3d", "Paths 3D", "physics", "route-2", Paths3DScene.Build),
         Scene("spine", "Spine", "animation", "run", SpineScene.Build),
         Scene("animation_3d", "Animation 3D", "animation", "bone", Animation3DScene.Build),
-        Scene("procedural_locomotion", "Procedural Walk", "animation", "run", ProceduralLocomotionScene.Build),
+        EntityScene("procedural_locomotion", "Procedural Walk", "animation", "run", ProceduralLocomotionScene.Build),
         Scene("audio_2d", "Audio 2D", "audio", "volume", Audio2DScene.Build),
         Scene("audio_3d", "Audio 3D", "audio", "headphones", Audio3DScene.Build),
         Scene("adaptive_music", "Music", "audio", "playlist", AdaptiveMusicScene.Build),

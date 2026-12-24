@@ -149,7 +149,7 @@ private static void Patrol(ref Walker walker, in Route route)
 - It steers after `Schedule.FixedUpdate`: the horizontal part of `BodyVelocity3D` and the turn are its, gravity stays the game's. The body must not have a `Parent`.
 - The feet step before `Schedule.PostUpdate`, all walkers together on the job workers.
 - `FootPlanted`, `GaitChanged`, `WalkerStopped`, `WalkerArrived`, `WalkerBlocked`, `WalkerFell` and `WalkerGotUp` are events of the world, in the order of the entities.
-- The world resource `Walkers` has the rest: `ApplyImpulse` shoves one, `Injure` hurts a leg, `TryGetFoot` tells where a foot is, `RigOf` gives the skeleton as a humanoid. They answer once the entity has walked a frame.
+- The world resource `Walkers` has the rest: `ApplyImpulse` shoves one, `Injure` hurts a leg, `TryGetFoot` tells where a foot is, `RigOf` gives the skeleton as a humanoid, `MatchedFrameOf` the frame that motion matching plays. They answer once the entity has walked a frame.
 - A skeleton it cannot use is said once in the log, and the entity stands still. `WalkerSettings.Map` names the bones when their names do not tell.
 
 ### Hits and falls
@@ -172,6 +172,7 @@ private static void Hit(EventReader<Punch> punches, ResMut<Walkers> walkers)
 }
 ```
 
+- `ApplyImpulse` takes the entity that a ray hit, whether that is the walker's or a body of its ragdoll.
 - A hit above the hips moves those bodies for `ReactionTime` seconds while the legs walk on. Without drives the upper body only hangs.
 - A shove that no step can catch knocks it down (`WalkerFell`, `IsDown`). It lies, turns the entity to where it lies, and gets up from its back or its face (`WalkerGotUp`). Until then it does not steer.
 - The bodies must be on a layer that the character neither collides with nor stands on.
@@ -214,6 +215,19 @@ private static void Die(in Health health, ref Ragdoll ragdoll) => ragdoll.Simula
 - Bodies of one ragdoll never touch each other. They have no `Parent`, and are despawned with the skeleton.
 - Bones follow their bodies after the clips and all systems, before `BoneIk`. Bones without a body stand to the one above as the clips have them.
 - Drives need at least 2 physics substeps, or a stack of bones sags.
+
+A system cannot call `Build`, which spawns at once. It spawns what `BodiesOf` gives, changed as it likes:
+
+```csharp
+[System]
+[Without(typeof(Ragdoll))]
+private static void GiveRagdoll(Entity entity, in Skeleton skeleton, Commands commands)
+{
+    commands.Add(entity, new Ragdoll { DriveStrength = 1f, HoldStrength = 1f });
+    foreach (var body in Ragdoll.BodiesOf(skeleton.Rig.Value!, entity))
+        commands.Add(commands.Spawn(body.Place, new Body3D(BodyMode.Kinematic) { Layer = s_ragdolls }, body.Shape, body.Bone), new BodyVelocity3D());
+}
+```
 
 ## Drawing
 

@@ -15,7 +15,8 @@ then.
 | `OnReady` | A system over `Added<T>`, or a `Startup` system | Runs when the command buffer applies, not mid-frame | |
 | `OnProcess(gameTime)` | An `Update` system, `Res<Time>` | Order was tree order and `ProcessPriority`; now schedule order | [MF2003](#MF2003) |
 | `OnPhysicsProcess(delta)` | A `FixedUpdate` system | Same 60 Hz tick, same step cap | [MF2003](#MF2003) |
-| `OnInput(event)` | A system reading the input events resource | The UI still consumes events first | |
+| `OnInput(event)`, `OnUnhandledInput(event)` | A system reading [`ActionInput`](../../engine/ecs.md#input) events | The UI and nodes still consume events first; a button needs an action in the input map; read in the next `Update`, not at once | |
+| `GetWorld3D().DirectSpaceState`, `Camera3D.ProjectRayOrigin` in a node | `ResMut<PhysicsDirectSpaceState3D>`, `Res<SceneView>` | The camera is the last frame's | |
 | `[Signal]` events | `Events<T>` queues, or change detection | Signals fired at once; events are read later in the frame | [MF2005](#MF2005) |
 | Groups | Tag components | Query order differs from group order | [MF2006](#MF2006) |
 | `GetNode<T>(path)`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |

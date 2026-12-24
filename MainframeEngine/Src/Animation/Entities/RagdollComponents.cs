@@ -66,18 +66,34 @@ public struct Ragdoll()
             throw new ArgumentException($"{skeleton} has no Skeleton with a Rig.", nameof(skeleton));
         if (!world.Has<Ragdoll>(skeleton))
             world.Add(skeleton, new Ragdoll());
+        var parts = BodiesOf(rig, skeleton, minBoneLength);
+        var entities = new Entity[parts.Length];
+        for (var i = 0; i < entities.Length; i++)
+            entities[i] = world.Spawn(parts[i].Place, new Body3D(BodyMode.Kinematic), new BodyVelocity3D(), parts[i].Shape, parts[i].Bone);
+        return entities;
+    }
+
+    /// <summary>
+    /// What <see cref="Build"/> makes, for a system to spawn with its <see cref="Commands"/>, changed as it likes. Each needs a <see cref="Body3D"/> and a
+    /// <see cref="BodyVelocity3D"/> as well, and the skeleton a <see cref="Ragdoll"/>.
+    /// </summary>
+    /// <param name="rig">The bones.</param>
+    /// <param name="skeleton">The entity with the <see cref="Skeleton"/>.</param>
+    /// <param name="minBoneLength">Shorter bones get no body and stand as the clips have them (m).</param>
+    /// <returns>One for each bone that is long enough, after those above it.</returns>
+    public static RagdollBody[] BodiesOf(Rig rig, Entity skeleton, float minBoneLength = 0.05f)
+    {
+        ArgumentNullException.ThrowIfNull(rig);
         var pose = new SkeletonPose();
         rig.Apply(pose);
         var parts = RagdollPart.Of(pose, minBoneLength);
-        var entities = new Entity[parts.Count];
-        for (var i = 0; i < entities.Length; i++)
+        var bodies = new RagdollBody[parts.Count];
+        for (var i = 0; i < bodies.Length; i++)
         {
             var part = parts[i];
             (pose.GlobalRestOf(part.Bone) * part.Offset).Decompose(out var place, out var turn, out _);
-            entities[i] = world.Spawn(
+            bodies[i] = new RagdollBody(
                 new LocalTransform(place, turn, Vector3.One),
-                new Body3D(BodyMode.Kinematic),
-                new BodyVelocity3D(),
                 new Collider3D(new CapsuleShape3D { Radius = part.Radius, Height = part.Length }),
                 new RagdollBone(skeleton, pose.NameOf(part.Bone))
                 {
@@ -89,9 +105,15 @@ public struct Ragdoll()
                 });
         }
 
-        return entities;
+        return bodies;
     }
 }
+
+/// <summary>One body of <see cref="Ragdoll.BodiesOf"/>.</summary>
+/// <param name="Place">Where it is in the skeleton at rest. The ragdoll places it before it is seen.</param>
+/// <param name="Shape">A capsule along the bone.</param>
+/// <param name="Bone">What it is the body of, and how it hangs on the one above.</param>
+public readonly record struct RagdollBody(LocalTransform Place, Collider3D Shape, RagdollBone Bone);
 
 /// <summary>
 /// The body of one bone of a <see cref="Ragdoll"/>. Its entity has a <see cref="Body3D"/>, a <see cref="Collider3D"/>, a <see cref="BodyVelocity3D"/> and no

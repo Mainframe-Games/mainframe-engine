@@ -799,21 +799,30 @@ public sealed partial class SceneTree
     /// Routes an input event: the <see cref="IInputServer"/>s first (the game UI — a consumed event stops there),
     /// then <see cref="Node.OnInput"/> then <see cref="Node.OnUnhandledInput"/>, each in reverse tree order,
     /// stopping once <see cref="SceneViewport.SetInputAsHandled"/> is called. Nodes that cannot process (pause) are
-    /// skipped. Returns true if the event was handled.
+    /// skipped. An event that nobody handled reaches the systems as <see cref="ActionInput"/>s. Returns true if the event was handled.
     /// </summary>
     public bool PushInput(InputEvent inputEvent)
     {
         ArgumentNullException.ThrowIfNull(inputEvent);
+        var first = _actionInputs.Count;
+        var forSystems = _world is not null && !Paused && !EditMode; // as for a node, which gets none while it cannot process
         _inputDepth++;
         try
         {
-            return DispatchInput(inputEvent);
+            var handled = DispatchInput(inputEvent);
+            for (var i = first; i < _actionInputs.Count && forSystems && !handled; i++)
+                _world?.SendEvent(_actionInputs[i]);
+            return handled;
         }
         finally
         {
             _inputDepth--;
+            _actionInputs.RemoveRange(first, _actionInputs.Count - first);
         }
     }
+
+    // The actions that the events being dispatched pressed or released; those of a nested one come last, and are gone before the outer one goes on.
+    private readonly List<ActionInput> _actionInputs = [];
 
     // Input dispatches running (PushInput can nest: a handler may push an event); scene changes made inside wait.
     private int _inputDepth;
@@ -821,7 +830,7 @@ public sealed partial class SceneTree
     private bool DispatchInput(InputEvent inputEvent)
     {
         // Polled state sees every event, even ones the UI consumes below, so a released key never sticks.
-        Input.ProcessEvent(inputEvent);
+        Input.ProcessEvent(inputEvent, _actionInputs);
         Recorder?.ObserveInput(inputEvent); // before the UI can consume it: menus clicked while recording are still play
         var paused = Paused;
         var editMode = EditMode;

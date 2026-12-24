@@ -27,7 +27,7 @@ world.Get<CameraView>(cutscene).Priority = 10;
 The tree picks it once a frame, after its last schedule, and shows it to the root viewport. A `Camera3D` there, or `CameraOverride`, comes first. Everything that follows the
 view does so with either: level of detail, terrain, the ocean, 3D sound, UI markers and panels. `CameraView.From(node)` takes the settings of a node.
 
-`RayThrough` gives the ray under a pixel, to pick with the mouse:
+A system finds the ray under the mouse, and where the camera is, in the resource [`SceneView`](../engine/ecs.md#input). Code that has the camera's components asks them:
 
 ```csharp
 var (origin, direction) = view.RayThrough(place, pixel, viewSize);

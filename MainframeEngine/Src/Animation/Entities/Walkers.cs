@@ -51,13 +51,13 @@ public sealed class Walkers : IJobChunk
     /// A hit or a shove. What of it is horizontal pushes the character, whose feet step after it until they have caught it; above the hips it bends the upper body,
     /// and on a leg it hurts that. With a <see cref="Ragdoll"/> on its skeleton, a big one knocks it down. As <see cref="ProceduralLocomotion3D.ApplyImpulse"/>.
     /// </summary>
-    /// <param name="entity">The entity with the <see cref="Walker"/>.</param>
+    /// <param name="entity">The entity with the <see cref="Walker"/>, or with a <see cref="RagdollBone"/> of its skeleton: whatever a ray hit.</param>
     /// <param name="impulse">In N·s.</param>
     /// <param name="position">Where it hits, in the coordinates of the nodes.</param>
     /// <returns>False when it does not walk, or not yet.</returns>
     public bool ApplyImpulse(Entity entity, Vector3 impulse, Vector3 position)
     {
-        if (Find(entity) is not { } walking)
+        if ((Find(entity) ?? OfBone(entity)) is not { } walking)
             return false;
         walking.Place(_world, OriginOf(_tree!), drawn: false);
         walking.Core!.ApplyImpulse(impulse, position);
@@ -101,10 +101,32 @@ public sealed class Walkers : IJobChunk
     /// <param name="entity">The entity with the <see cref="Walker"/>.</param>
     public HumanoidRig? RigOf(Entity entity) => Find(entity)?.Core!.Rig;
 
+    /// <summary>The frame of its <see cref="WalkerSettings.Database"/> that a walker plays, or -1 while it walks without: <see cref="ProceduralLocomotion3D.MatchedFrame"/>.</summary>
+    /// <param name="entity">The entity with the <see cref="Walker"/>.</param>
+    public int MatchedFrameOf(Entity entity) => Find(entity) is { Core: { IsMatching: true } core } ? core.MatchedFrame : -1;
+
     internal WalkerCore? CoreOf(Entity entity) => Find(entity)?.Core;
 
     private Walking? Find(Entity entity) =>
         _world.TryGet<Walker>(entity, out var walker) && _slots.IsOf(walker.Slot, entity) && _slots[walker.Slot] is { Core.Rig: not null } walking ? walking : null;
+
+    // Who a body of a ragdoll belongs to. Rare, so it looks through all.
+    private Walking? OfBone(Entity entity)
+    {
+        if (!_world.TryGet<RagdollBone>(entity, out var bone))
+            return null;
+        foreach (var chunk in _walkers)
+        {
+            var walkers = chunk.ReadColumn<Walker>();
+            for (var i = 0; i < walkers.Length; i++)
+            {
+                if (walkers[i].Skeleton == bone.Skeleton || (walkers[i].Skeleton.IsNull && chunk.Entities[i] == bone.Skeleton))
+                    return Find(chunk.Entities[i]);
+            }
+        }
+
+        return null;
+    }
 
     private static WorldCell OriginOf(SceneTree tree) => tree.Root.World3D.OriginCell;
 

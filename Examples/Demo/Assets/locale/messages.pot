@@ -628,13 +628,13 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#. node procedural_locomotion/Walker/Tag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1577
+#. entity walkerTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1529
 msgid "Procedural gait"
 msgstr ""
 
-#. node procedural_locomotion/Matcher/Tag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1751
+#. entity matcherTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1542
 msgid "Motion matching"
 msgstr ""
 
@@ -1248,6 +1248,11 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#. project.mfproj input action "shove"
+#: Examples/Demo/project.mfproj
+msgid "Shove a character"
+msgstr ""
+
 #. project.mfproj input action "use"
 #: Examples/Demo/project.mfproj
 msgid "Use the terminal"
@@ -1847,128 +1852,128 @@ msgctxt "input"
 msgid "RS Down"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:109
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:102
 #, csharp-format
 msgctxt "crash"
 msgid "{0} closed unexpectedly last time"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:111
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:104
 #, csharp-format
 msgid "There is {0} earlier report in the same folder."
 msgid_plural "There are {0} earlier reports in the same folder."
 msgstr[0] ""
 msgstr[1] ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:117
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:110
 msgctxt "crash"
 msgid "The graphics driver stopped responding."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:118
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:111
 msgctxt "crash"
 msgid "The game stopped without saying why (a native crash, a forced quit or a power loss)."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:119
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:112
 msgctxt "crash"
 msgid "The game stopped responding."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:142
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:135
 #, csharp-format
 msgctxt "crash"
 msgid "The folder could not be opened: {0}"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:154
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:147
 msgctxt "crash"
 msgid "The report was copied."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:190
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:183
 msgctxt "crash"
 msgid "Sending…"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:203
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:196
 msgctxt "crash"
 msgid "The report was sent. Thank you!"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:208
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:201
 #, csharp-format
 msgctxt "crash"
 msgid "The report could not be sent: {0}"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:320
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:608
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:294
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:583
 #, csharp-format
 msgid "Reverting in {0} second"
 msgid_plural "Reverting in {0} seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:420
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:395
 #, csharp-format
 msgctxt "settings"
 msgid "{0} cannot be changed."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:428
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:403
 msgctxt "settings"
 msgid "Press a gamepad button. Back cancels."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:429
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:404
 msgctxt "settings"
 msgid "Press a key or mouse button. Esc cancels, Backspace clears."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:444
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:419
 #, csharp-format
 msgctxt "settings"
 msgid "{0} is used by {1}."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:445
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:420
 #, csharp-format
 msgctxt "settings"
 msgid "{0} was swapped with {1}."
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:719
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:694
 msgctxt "settings"
 msgid "Unlimited"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:725
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:700
 msgctxt "settings"
 msgid "Master"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:726
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:701
 msgctxt "settings"
 msgid "Music"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:727
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:702
 msgctxt "settings"
 msgid "Effects"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:728
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:703
 msgctxt "settings"
 msgid "Interface"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:729
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:704
 msgctxt "settings"
 msgid "Voice"
 msgstr ""
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:730
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:705
 msgctxt "settings"
 msgid "Ambience"
 msgstr ""

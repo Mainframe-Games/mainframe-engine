@@ -138,6 +138,39 @@ public sealed class ModelEntityTests : IDisposable
     }
 
     [Fact]
+    public void ALevelBuiltInCodeKeepsItsModelsAsReferences()
+    {
+        var guard = ResourceLoader.Load<EntityScene>(ModelPath);
+        using var world = new World();
+        var first = guard.Spawn(world);
+        var second = guard.Spawn(world);
+        var root = guard.Ids.Single(pair => pair.Value == guard.Prefab.Root).Key;
+        var bones = guard.Ids.Keys.Single(id => world.Has<Skeleton>(first[id]));
+        var post = world.Spawn(new LocalTransform(new Vector3(3f, 0f, 0f)), new Walker(first[bones]));
+        world.Add(first[root], new Parent(post));
+        world.Add(first[bones], new Ragdoll { HoldStrength = 1f });
+        var ids = new Dictionary<string, Entity> { ["post"] = post, ["guard"] = first[root] };
+
+        var level = EntityScene.FromWorld(world, ids, scenes: [first, second]);
+        var json = System.Text.Encoding.UTF8.GetString(level.ToJson());
+        Assert.Contains(ModelPath, json, StringComparison.Ordinal);
+        Assert.DoesNotContain("ArrayMesh", json, StringComparison.Ordinal);
+
+        using var other = new World();
+        var loaded = EntityScene.Parse(System.Text.Encoding.UTF8.GetBytes(json)).Spawn(other);
+        Assert.Equal(loaded["post"], other.Read<Parent>(loaded["guard"]).Value);
+        Assert.Equal(loaded[$"guard/{bones}"], other.Read<Walker>(loaded["post"]).Skeleton);
+        Assert.Equal(1f, other.Read<Ragdoll>(loaded[$"guard/{bones}"]).HoldStrength);
+        Assert.Equal(1 + (2 * guard.Prefab.Count), loaded.All.Length);
+
+        world.Spawn(new LocalTransform(Vector3.Zero), new Parent(post));
+        world.Spawn(new LocalTransform(Vector3.One));
+        using var third = new World();
+        var loose = EntityScene.FromWorld(world).Spawn(third); // without a root of its own
+        Assert.Throws<ArgumentException>(() => EntityScene.FromWorld(third, scenes: [loose]));
+    }
+
+    [Fact]
     public void ANodeTakenOutOfAModelIsAProblem()
     {
         var root = new Node3D { Name = "Camp" };

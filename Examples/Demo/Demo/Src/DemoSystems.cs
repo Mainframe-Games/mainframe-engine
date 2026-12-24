@@ -10,6 +10,7 @@ public static class DemoSystems
 
     public static void AddTo(SceneTree tree)
     {
+        WalkSystems.AddTo(tree);
         UiShowcase.AddTo(tree);
         WorldUiSystems.AddTo(tree);
     }

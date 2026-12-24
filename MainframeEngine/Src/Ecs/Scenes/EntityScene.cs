@@ -47,15 +47,42 @@ public sealed class EntityScene : Resource
         world.Spawn(Prefab, entities);
         if (Environment is { } environment)
             world.SetResource(environment);
-        return new SceneEntities(entities, Order, Ids);
+        return new SceneEntities(this, entities, Order, Ids);
     }
 
     /// <summary>A scene with everything that is in <paramref name="world"/>.</summary>
     /// <param name="world">The world. Components of types without <see cref="ComponentAttribute"/> can be spawned again but not saved.</param>
     /// <param name="ids">Names for some of the entities: for <see cref="SceneEntities.Find"/>, and to read the file by.</param>
     /// <param name="environment">The environment.</param>
-    public static EntityScene FromWorld(World world, IReadOnlyDictionary<string, Entity>? ids = null, SceneEnvironment? environment = null) =>
-        FromWorld(world, ids, environment, [], out _);
+    /// <param name="scenes">
+    /// What <see cref="Spawn"/> gave for the scenes and models that stand in <paramref name="world"/>. The file refers to them, and says only what is different here. Without
+    /// this, their entities are saved like all others.
+    /// </param>
+    /// <exception cref="ArgumentException">A name is not of a living entity, or a scene in <paramref name="scenes"/> has more than one entity without a parent.</exception>
+    public static EntityScene FromWorld(
+        World world, IReadOnlyDictionary<string, Entity>? ids = null, SceneEnvironment? environment = null, IEnumerable<SceneEntities>? scenes = null)
+    {
+        if (scenes is null)
+            return FromWorld(world, ids, environment, [], out _);
+        var names = new Dictionary<string, Entity>(ids ?? new Dictionary<string, Entity>(), StringComparer.Ordinal);
+        var instances = new List<(EntityScene Scene, string? Id, Entity[] Entities)>();
+        foreach (var it in scenes)
+        {
+            if (it.Scene is not { Prefab.HasRoot: true } scene)
+                throw new ArgumentException($"'{it.Scene?.ResourcePath}' has more than one entity without a parent, so it cannot be part of another scene.", nameof(scenes));
+            var root = it.Numbered[scene.Prefab.Root];
+            var id = ids?.FirstOrDefault(pair => pair.Value == root).Key;
+            if (id is not null)
+            {
+                foreach (var (name, number) in scene.Ids)
+                    names.TryAdd($"{id}/{name}", it.Numbered[number]);
+            }
+
+            instances.Add((scene, id, it.Numbered));
+        }
+
+        return FromWorld(world, names, environment, instances, out _);
+    }
 
     internal static EntityScene FromWorld(
         World world, IReadOnlyDictionary<string, Entity>? ids, SceneEnvironment? environment, List<(EntityScene Scene, string? Id, Entity[] Entities)> instances, out Dictionary<Entity, int> numbers)
@@ -174,15 +201,21 @@ public sealed class SceneEntities
     private readonly Entity[] _numbered; // by number in the prefab, as the names have them
     private readonly Dictionary<string, int> _ids;
 
-    internal SceneEntities(Entity[] numbered, int[] order, Dictionary<string, int> ids)
+    internal SceneEntities(EntityScene? scene, Entity[] numbered, int[] order, Dictionary<string, int> ids)
     {
+        Scene = scene;
         _numbered = numbered;
         _entities = Array.ConvertAll(order, number => numbered[number]);
         _ids = ids;
     }
 
     /// <summary>Those of no scene: what the world resource is while no scene of entities is current.</summary>
-    internal static SceneEntities None { get; } = new([], [], []);
+    internal static SceneEntities None { get; } = new(null, [], [], []);
+
+    /// <summary>What they were made from.</summary>
+    internal EntityScene? Scene { get; }
+
+    internal Entity[] Numbered => _numbered;
 
     /// <summary>All of them, in the order of the file. Some may have been despawned since.</summary>
     public ReadOnlySpan<Entity> All => _entities;

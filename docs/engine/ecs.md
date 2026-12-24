@@ -372,6 +372,8 @@ The world has these resources from the start:
 |---|---|
 | `ScheduleTime` | `Res`: the seconds the running schedule advances by |
 | `InputState` | `Res`: the [input actions](project-and-gamehost.md#input-actions), as nodes read them. "Just pressed" is true for one frame in `Update` and for one step in `FixedUpdate`. `ResMut` to set the `MouseMode` |
+| `SceneView`, `CanvasView` | `Res`: the ray, or the place on the canvas, [under the mouse](#input), and where the camera is |
+| `PhysicsDirectSpaceState3D`, `PhysicsDirectSpaceState2D` | `ResMut`: [rays and other queries](../physics/physics.md#queries) against the bodies of the tree's root |
 | `SettingsScreen` | `ResMut`: `Open` shows the engine's settings menu, and tells whether it is open ([the settings menu](../ui/ui-of-entities.md#the-settings-menu)) |
 | `GamePause` | `ResMut`: `Paused` stops `FixedUpdate` and `Update`, not `PostUpdate` ([a pause menu](../ui/ui-of-entities.md#a-pause-menu)) |
 | `UiPages` | `ResMut`: the values of the [UI pages](../ui/ui-of-entities.md) |
@@ -390,6 +392,32 @@ static void Jump(ref BodyVelocity3D velocity, Res<InputState> input)
         velocity.Linear.Y = 5f;
 }
 ```
+
+#### Input
+
+`InputState` tells what is held, also when a UI took the click. What the player pressed for the game comes as an event, `ActionInput`, once neither a UI nor a node has taken it
+([ADR 0373](../../memory/decisions/0373-systems-see-actions-and-cast-rays.md)):
+
+```csharp
+[System]
+static void Shoot(EventReader<ActionInput> input, Res<SceneView> view, ResMut<PhysicsDirectSpaceState3D> space, EventWriter<Hit> hits)
+{
+    foreach (ref readonly var it in input)
+    {
+        if (it.Action != s_fire || !it.Pressed)
+            continue;
+        var (from, direction) = view.Value.RayThrough(it.Position);
+        if (space.Value.RayCast(from, from + direction * 100f, out var hit))
+            hits.Send(new Hit(hit.Entity, 10f));
+    }
+}
+```
+
+- An event has the name of the action, whether it was pressed or released, and where the mouse was. Name every button in the [input map](project-and-gamehost.md#input-actions); then players can rebind it.
+- In 2D, `Res<CanvasView>` has `ToCanvas(it.Position)`.
+- None come while the tree is paused, as for nodes. A pause menu's system reads `InputState`.
+- `SceneView` shows the last frame, as the player saw it.
+- Take the physics as `ResMut`, also to ask it only: then no two systems ask it at once.
 
 `SceneEnvironment` is one the game sets itself ([Camera and environment of entities](../rendering/camera-and-environment-of-entities.md)). `FixedUpdate` and `Update` stand still while the tree is
 paused and in edit mode. Nodes and entities share transforms: [Transforms in the ECS](transforms.md#nodes).

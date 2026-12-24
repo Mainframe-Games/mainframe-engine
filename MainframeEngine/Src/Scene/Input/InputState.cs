@@ -279,9 +279,27 @@ public sealed class InputState
     // ------------------------------------------------------------------------------------------------
 
     /// <summary>Updates device and action state from <paramref name="inputEvent"/> (called by <see cref="SceneTree.PushInput"/>).</summary>
-    public void ProcessEvent(InputEvent inputEvent)
+    public void ProcessEvent(InputEvent inputEvent) => ProcessEvent(inputEvent, null);
+
+    /// <summary>As <see cref="ProcessEvent(InputEvent)"/>, and adds the actions that the event pressed or released to <paramref name="changes"/>.</summary>
+    internal void ProcessEvent(InputEvent inputEvent, List<ActionInput>? changes)
     {
         ArgumentNullException.ThrowIfNull(inputEvent);
+        _changes = changes;
+        try
+        {
+            Process(inputEvent);
+        }
+        finally
+        {
+            _changes = null;
+        }
+    }
+
+    private List<ActionInput>? _changes;
+
+    private void Process(InputEvent inputEvent)
+    {
         EnsureBuilt(); // before the device state changes, so this event produces a "just pressed" edge
         switch (inputEvent)
         {
@@ -419,6 +437,8 @@ public sealed class InputState
             state.ReleasedProcessFrame = _tree.ProcessFrames;
             state.ReleasedPhysicsFrame = nextPhysicsFrame;
         }
+
+        _changes?.Add(new ActionInput(action.Name, pressed, MousePosition));
     }
 
     private float Evaluate(InputAction action, InputBinding binding)

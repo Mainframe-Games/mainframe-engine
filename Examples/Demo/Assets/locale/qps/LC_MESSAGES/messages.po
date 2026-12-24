@@ -728,6 +728,9 @@ msgstr "[Qûît ~]"
 msgid "Settings"
 msgstr "[Séttîñgs ~~]"
 
+msgid "Shove a character"
+msgstr "[Shövé å çhåråçtér ~~~~]"
+
 msgid "Use the terminal"
 msgstr "[Ûsé thé térmîñål ~~~~]"
 
