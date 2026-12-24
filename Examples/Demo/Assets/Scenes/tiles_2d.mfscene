@@ -1,34 +1,9 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_b58e2b0be820",
   "resources": {
-    "TileSet_hmrfv": {
-      "ref": "res_2e9c6cc96296",
-      "path": "Assets/Tiles2D/tiles.mfres"
-    },
-    "CircleShape2D_3bn79": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 4
-      }
-    },
-    "SpriteFrames_1b3bs": {
-      "ref": "res_6f03ebb0e621",
-      "path": "Assets/Sprites2D/hero.mfres"
-    }
-  },
-  "nodes": [
-    {
-      "name": "tiles_2d",
-      "type": "Node2D",
-      "props": {
-        "TextureFilter": "Nearest"
-      }
-    },
-    {
-      "name": "Ground",
-      "parent": ".",
-      "type": "TileMapLayer",
+    "TileMap_xnywd": {
+      "type": "TileMap",
       "props": {
         "TileSet": { "res": "TileSet_hmrfv" },
         "TileMapData": [
@@ -41,10 +16,8 @@
         ]
       }
     },
-    {
-      "name": "Walls",
-      "parent": ".",
-      "type": "TileMapLayer",
+    "TileMap_xzkdl": {
+      "type": "TileMap",
       "props": {
         "TileSet": { "res": "TileSet_hmrfv" },
         "TileMapData": [
@@ -57,13 +30,11 @@
         ]
       }
     },
-    {
-      "name": "Objects",
-      "parent": ".",
-      "type": "TileMapLayer",
+    "TileMap_eu13s": {
+      "type": "TileMap",
       "props": {
-        "YSortEnabled": true,
         "TileSet": { "res": "TileSet_hmrfv" },
+        "YSortEnabled": true,
         "TileMapData": [
           "AQAKAAAAAAAAAAEAAAADAAEAAAAAAAEAAAAKAAEAAAABAAEAAAADAAIAAAABAAEAAAAPAAIAAAADAAEAAAADAAYAAAADAAEAAAAGAAYAAAAAAAEAAAAGAAcAAAABAAEAAAAIAAoAAAAAAAEAAAAIAAsAAAABAAEAAAANAAsAAAADAAEAAAAPAAwAAAAAAAEAAAAPAA0AAAABAAEAAAADAA4AAAAAAAEAAAADAA8AAAABAAEAAAA=",
           "AQAbAAEAAAAAAAEAAAAbAAIAAAABAAEAAAAQAAQAAAAAAAEAAAAQAAUAAAABAAEAAAAfAAcAAAADAAEAAAAZAAoAAAAAAAEAAAAZAAsAAAABAAEAAAAVAA0AAAADAAEAAAAdAA8AAAAAAAEAAAA=",
@@ -73,101 +44,173 @@
         ]
       }
     },
-    {
-      "name": "Hero",
-      "parent": "Objects",
-      "type": "TileHero2D",
+    "CircleShape2D_3l3wf": {
+      "type": "CircleShape2D",
       "props": {
-        "Position": [216, 158],
-        "MotionMode": "Floating"
+        "Radius": 4
+      }
+    },
+    "SpriteFrames_1b3bs": {
+      "ref": "res_6f03ebb0e621",
+      "path": "Assets/Sprites2D/hero.mfres"
+    },
+    "TileSet_hmrfv": {
+      "ref": "res_2e9c6cc96296",
+      "path": "Assets/Tiles2D/tiles.mfres"
+    }
+  },
+  "entities": [
+    {
+      "id": "ground",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {},
+        "LocalTransform2D": {},
+        "TileLayer": {
+          "Map": { "res": "TileMap_xnywd" }
+        }
       }
     },
     {
-      "name": "Shape",
-      "parent": "Objects/Hero",
-      "type": "CollisionShape2D",
-      "props": {
-        "Position": [0, -3],
-        "Shape": { "res": "CircleShape2D_3bn79" }
+      "id": "walls",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 1
+        },
+        "LocalTransform2D": {},
+        "TileLayer": {
+          "Map": { "res": "TileMap_xzkdl" }
+        },
+        "WalkableTiles2D": {},
+        "WallPaint": {}
       }
     },
     {
-      "name": "Sprite",
-      "parent": "Objects/Hero",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Scale": [0.75, 0.75],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "idle",
-        "Autoplay": "idle",
-        "Offset": [0, -14]
+      "id": "objects",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {},
+        "TileLayer": {
+          "Map": { "res": "TileMap_eu13s" }
+        }
       }
     },
     {
-      "name": "Camera",
-      "parent": "Objects/Hero",
-      "type": "Camera2D",
-      "props": {
-        "Current": true,
-        "Zoom": [3, 3],
-        "LimitLeft": 0,
-        "LimitTop": 0,
-        "LimitRight": 672,
-        "LimitBottom": 320,
-        "PositionSmoothingEnabled": true,
-        "PositionSmoothingSpeed": 6
+      "id": "hero",
+      "components": {
+        "Body2D": {
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {
+          "MotionMode": "Floating"
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_3l3wf" },
+          "Offset": [0, -3]
+        },
+        "LocalTransform2D": {
+          "Translation": [216, 158]
+        },
+        "TileHero": {
+          "Ground": { "res": "TileMap_xnywd" }
+        }
       }
     },
     {
-      "name": "Shadow",
-      "parent": "Objects",
-      "type": "TileShadow2D",
-      "props": {
-        "Position": [648, 302]
+      "id": "hero figure",
+      "parent": "hero",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2,
+          "Sort": "ByY"
+        },
+        "LocalTransform2D": {
+          "Scale": [0.75, 0.75]
+        },
+        "Sprite": {
+          "Offset": [0, -14]
+        },
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "idle"
+        },
+        "WalkingFigure": {}
       }
     },
     {
-      "name": "Sprite",
-      "parent": "Objects/Shadow",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Modulate": [0.25, 0.2, 0.4, 0.85],
-        "Scale": [0.75, 0.75],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "idle",
-        "Autoplay": "idle",
-        "Offset": [0, -14]
+      "id": "camera",
+      "parent": "hero",
+      "components": {
+        "CameraView2D": {
+          "Zoom": [3, 3],
+          "LimitMin": [0, 0],
+          "LimitMax": [672, 320],
+          "Smoothing": 6
+        },
+        "LocalTransform2D": {}
       }
     },
     {
-      "name": "Agent",
-      "parent": "Objects/Shadow",
-      "type": "NavigationAgent2D",
-      "props": {
-        "PathDesiredDistance": 4
+      "id": "shadow",
+      "components": {
+        "LocalTransform2D": {
+          "Translation": [648, 302]
+        },
+        "PathAgent2D": {
+          "Target": [648, 302],
+          "PathDesiredDistance": 4
+        },
+        "TileShadow": {}
       }
     },
     {
-      "name": "Navigation",
-      "parent": ".",
-      "type": "NavigationGrid2D",
-      "props": {
-        "Source": "TileMapLayer",
-        "TileMapLayerPath": "../Walls"
+      "id": "shadow figure",
+      "parent": "shadow",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2,
+          "Sort": "ByY"
+        },
+        "LocalTransform2D": {
+          "Scale": [0.75, 0.75]
+        },
+        "Sprite": {
+          "Offset": [0, -14],
+          "Color": [0.25, 0.2, 0.4, 0.85]
+        },
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "idle"
+        },
+        "WalkingFigure": {}
       }
     },
     {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Tiles2D/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
       }
-    },
-    {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Tiles2DPanel"
     }
   ]
 }

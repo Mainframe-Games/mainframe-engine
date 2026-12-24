@@ -1,71 +1,43 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
 [Collection(nameof(SerialRmlUi))]
-public sealed class ShadersSceneTests : IDisposable
+public sealed class ShadersSceneTests() : SceneTest("shaders")
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private uint _frame;
-
-    public ShadersSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(ShadersScene.Build());
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private ShadersPanel Panel => Scene.GetNode<ShadersPanel>("Ui/Panel");
-
-    private ShaderMaterial Material(string path) => (ShaderMaterial)Scene.GetNode<GeometryInstance3D>(path).MaterialOverride!;
-
-    private void Tick() => TestTime.Tick(_tree, ref _frame);
+    private ShaderMaterial Material(string id) => (ShaderMaterial)Read<MeshInstance>(id).Material.Value!;
 
     [Fact]
     public void TheGroundStalksAndPropsUseSpatialShaders()
     {
-        Tick();
-        Assert.NotNull(Material("Ground").Shader?.Spatial);
-        var stalks = Scene.GetNode<MultiMeshInstance3D>("Stalks");
-        Assert.NotNull(Material("Stalks").Shader?.Spatial);
-        Assert.True(stalks.Multimesh!.UseCustomData);
-        Assert.NotEqual(stalks.Multimesh.GetInstanceCustomData(0), stalks.Multimesh.GetInstanceCustomData(1));
+        Assert.NotNull(Material("ground").Shader?.Spatial);
+        var stalks = Read<MultiMeshInstance>("stalks");
+        Assert.NotNull(((ShaderMaterial)stalks.Material.Value!).Shader?.Spatial);
+        Assert.True(stalks.Instances.Value!.UseCustomData);
+        Assert.NotEqual(stalks.Instances.Value.GetInstanceCustomData(0), stalks.Instances.Value.GetInstanceCustomData(1));
         foreach (var prop in ShadersScene.Props)
         {
-            var material = Material("Props/" + prop.Name);
-            Assert.Equal(AlphaMode.Cutout, material.RenderState.Alpha); // the dissolve's alpha scissor
-            Assert.IsType<float>(material.GetShaderParameter("progress"));
+            Assert.Equal(AlphaMode.Cutout, Material(prop.Name).RenderState.Alpha); // the dissolve's alpha scissor
+            Assert.IsType<float>(Material(prop.Name).GetShaderParameter("progress"));
         }
     }
 
     [Fact]
     public void ThePanelDrivesTheUniforms()
     {
+        Panel.Set("wind", 0.9f);
+        Panel.Set("animate", false);
+        Panel.Set("dissolve", 0.5f);
         Tick();
-        Panel.Wind = 0.9f;
-        Assert.Equal(0.9f, Material("Stalks").GetShaderParameter("sway"));
+        Assert.Equal(0.9f, ((ShaderMaterial)Read<MultiMeshInstance>("stalks").Material.Value!).GetShaderParameter("sway"));
+        Assert.Equal(0.5f * 1.02f, (float)Material("crate").GetShaderParameter("progress")!, 5);
 
-        Panel.Animate = false;
-        Panel.Dissolve = 0.5f;
-        Tick();
-        Assert.Equal(0.5f * 1.02f, (float)Material("Props/Crate").GetShaderParameter("progress")!, 5);
-
-        Panel.Hit();
-        Tick();
-        var flash = (Vector4)Material("Props/Pod").GetShaderParameter("hit_flash")!;
+        Press("hit");
+        var flash = (Vector4)Material("pod").GetShaderParameter("hit_flash")!;
         Assert.True(flash.W > 0.5f, $"the flash should be strong right after the hit ({flash.W})");
-        for (var i = 0; i < 60; i++)
-            Tick();
-        Assert.Equal(0f, ((Vector4)Material("Props/Pod").GetShaderParameter("hit_flash")!).W);
+        Tick(60);
+        Assert.Equal(0f, ((Vector4)Material("pod").GetShaderParameter("hit_flash")!).W);
     }
 }

@@ -3,10 +3,10 @@
     <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
     <link type="text/rcss" href="/Assets/UI/demo.rcss"/>
 </head>
-<body class="hud" data-model="sprites2d">
+<body class="hud" data-model="page">
     <div class="demo-panel">
         <h1>Sprites 2D</h1>
-        <p class="hint">AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals.</p>
+        <p class="hint">SpriteAnimator: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing.</p>
         <div class="demo-row"><span>Animation</span>
             <select data-value="animation">
                 <option value="idle">Idle</option>
@@ -17,7 +17,7 @@
         <div class="demo-row"><span>Play backwards</span><input type="checkbox" data-checked="backwards"/></div>
         <div class="demo-row"><span>Flip</span><input type="checkbox" data-checked="flip"/></div>
         <div class="demo-row"><span>Pause</span><input type="checkbox" data-checked="paused"/></div>
-        <div class="demo-row"><span>Frame</span><span>{{frame}}</span></div>
+        <div class="demo-row"><span>Frame</span><span>{{frame}} / {{frames}}</span></div>
         <div class="demo-row"><span>Loops</span><span>{{loops}}</span></div>
     </div>
 </body>
