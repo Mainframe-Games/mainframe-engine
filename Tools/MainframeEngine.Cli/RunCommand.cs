@@ -87,30 +87,38 @@ internal static class RunCommand
         if (split >= 0)
             gameArgs.AddRange(args[split..]);
 
-        if (!noBuild)
-        {
-            var build = Start(["build", desktop, "-c", configuration, "-nologo", "-v", "q"], root, null, TimeSpan.FromMinutes(30));
-            if (build.ExitCode != 0)
-            {
-                error.WriteLine(build.Output);
-                error.WriteLine($"mfe: {Path.GetFileName(desktop)} did not build.");
-                return BuildFailed;
-            }
-        }
+        if (!noBuild && !Build(root, desktop, configuration, error))
+            return BuildFailed;
+        var report = Play(root, desktop, configuration, gameArgs, folder, seconds);
+        if (json)
+            output.WriteLine(File.ReadAllText(Path.Combine(folder, "report.json")));
+        else
+            Print(report, folder, output);
+        return report.Exit.Code;
+    }
 
+    internal static bool Build(string root, string desktop, string configuration, TextWriter error)
+    {
+        var build = Start(["build", desktop, "-c", configuration, "-nologo", "-v", "q"], root, null, TimeSpan.FromMinutes(30));
+        if (build.ExitCode == 0)
+            return true;
+        error.WriteLine(build.Output);
+        error.WriteLine($"mfe: {Path.GetFileName(desktop)} did not build.");
+        return false;
+    }
+
+    /// <summary>Runs the built game with <see cref="GameArguments"/> of the same folder, and reads its report.</summary>
+    internal static RunReportFile Play(string root, string desktop, string configuration, List<string> gameArgs, string folder, float timeoutSeconds)
+    {
         var reportPath = Path.Combine(folder, "report.json");
         Clear(folder);
         var userData = Directory.CreateTempSubdirectory("mfe-run-user").FullName;
-        var game = Start(["run", "--no-build", "-c", configuration, "--project", desktop, "--", .. gameArgs], root, userData, TimeSpan.FromSeconds(seconds) + KillGrace);
+        var game = Start(["run", "--no-build", "-c", configuration, "--project", desktop, "--", .. gameArgs], root, userData, TimeSpan.FromSeconds(timeoutSeconds) + KillGrace);
         File.WriteAllText(Path.Combine(folder, "console.txt"), game.Output);
         var report = File.Exists(reportPath) ? RunReportFile.Load(reportPath) : WithoutReport(game, gameArgs, reportPath);
         if (report.Exit.Reason != "crash")
             Directory.Delete(userData, recursive: true); // a crash report is in there
-        if (json)
-            output.WriteLine(File.ReadAllText(reportPath));
-        else
-            Print(report, folder, output);
-        return report.Exit.Code;
+        return report;
     }
 
     internal static List<string> GameArguments(CommandLine command, string folder, string timeout)

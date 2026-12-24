@@ -133,8 +133,10 @@ internal sealed class RunSession : ILogSink
     public void WatchThreads() => AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
 
     /// <summary>The project and its tree exist.</summary>
-    public void Attach(SceneTree tree, string project, VulkanValidationLog? validation)
+    public void Attach(SceneTree tree, string project, VulkanValidationLog? validation, GpuInfo? gpu = null)
     {
+        if (gpu is not null)
+            _report.Device = new RunDevice { Name = gpu.Name, Type = gpu.Type, Driver = gpu.DriverTag };
         _tree = tree;
         _validation = validation;
         _report.Project = project;

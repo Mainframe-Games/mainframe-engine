@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using MainframeEngine.Testing;
 
 namespace MainframeEngine.Cli.Upgrade;
 
@@ -207,26 +208,7 @@ internal static class Baseline
         var name = Path.GetFileName(expectedPath);
         if (!File.Exists(actualPath))
             return $"FAIL {name}\n     this run saved no such picture";
-        var expected = MainframeEngine.Png.ReadRgba8(expectedPath);
-        var actual = MainframeEngine.Png.ReadRgba8(actualPath);
-        if (expected.Width != actual.Width || expected.Height != actual.Height)
-            return $"FAIL {name}\n     {expected.Width}x{expected.Height} -> {actual.Width}x{actual.Height}";
-        var differing = 0;
-        for (var i = 0; i < expected.Pixels.Length; i += 4)
-        {
-            for (var c = 0; c < 4; c++)
-            {
-                if (Math.Abs(expected.Pixels[i + c] - actual.Pixels[i + c]) > BaselineTolerances.PictureChannel)
-                {
-                    differing++;
-                    break;
-                }
-            }
-        }
-
-        var percent = 100.0 * differing / Math.Max(1, expected.Width * expected.Height);
-        return percent <= BaselineTolerances.PictureDifferingPercent
-            ? null
-            : string.Create(CultureInfo.InvariantCulture, $"FAIL {name}\n     {percent:0.##}% of the pixels differ (limit {BaselineTolerances.PictureDifferingPercent}%)");
+        var comparison = GoldenImage.Compare(expectedPath, actualPath, BaselineTolerances.PictureChannel, BaselineTolerances.PictureDifferingPercent);
+        return comparison.Failure is { } failure ? $"FAIL {name}\n     {failure}" : null;
     }
 }

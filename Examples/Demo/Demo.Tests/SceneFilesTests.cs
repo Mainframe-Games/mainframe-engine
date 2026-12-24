@@ -20,6 +20,14 @@ public sealed class SceneFilesTests
     }
 
     [Fact]
+    public void EveryCommittedSceneHasAScenario()
+    {
+        // `mfe test` checks only what has one (docs/tools/scenario-tests.md).
+        var tested = Directory.GetFiles(Path.Combine(DemoRoot, "Tests", "Scenarios"), "*" + FileExtensions.Scenario).Select(File.ReadAllText).ToList();
+        Assert.All(DemoScenes.All, scene => Assert.Contains(tested, json => json.Contains($"\"{scene.Path}\"", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void SwitchingEveryTabTwiceLeavesOneScene()
     {
         // Scenes carry UI panels, so the tree needs a (headless) UI server.

@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "description": "The settings menu over a scene.",
+  "scene": "Assets/Scenes/physics_3d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "arguments": ["--settings"]
+}
