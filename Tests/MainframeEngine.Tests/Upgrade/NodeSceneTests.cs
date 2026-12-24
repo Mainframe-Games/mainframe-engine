@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Scene;
 using MainframeEngine.Tests.TestAssets;
 
@@ -93,6 +94,69 @@ public sealed class NodeSceneTests : IDisposable
         Assert.Equal(2, problems.Count);
         Assert.StartsWith("Mill/Lamp (OmniLight3D):", problems[0], StringComparison.Ordinal);
         Assert.StartsWith("Mill/Lamp/Sign (Door): a type of the game", problems[1], StringComparison.Ordinal);
+    }
+
+    // A scene written before ADR 0169: post-processing on the environment itself, with a LUT reference and the lens.
+    [Fact]
+    public void AnOldEnvironmentsPostProcessingMovesIntoAProfile()
+    {
+        var root = Parse("""
+            {
+              "format": 2,
+              "resources": {
+                "CubeLut_a": { "type": "Texture3D", "props": { } },
+                "Lens": { "type": "CameraAttributesPractical", "props": { "VignetteIntensity": 0.2, "FilmGrainIntensity": 0.015 } }
+              },
+              "nodes": [
+                { "name": "forest", "type": "Node3D" },
+                {
+                  "name": "Environment", "parent": ".", "type": "WorldEnvironment",
+                  "props": {
+                    "AmbientEnergy": 1.6, "FogEnabled": true, "Tonemapper": "Agx", "GlowEnabled": true, "GlowHdrThreshold": 4, "GlowQuality": "High",
+                    "AdjustmentEnabled": true, "AdjustmentColorCorrection": { "res": "CubeLut_a" }, "CameraAttributes": { "res": "Lens" },
+                    "AutoExposureScale": 0.16, "LightShaftsIntensity": 2.3, "SsaoRadius": 0.8
+                  }
+                }
+              ]
+            }
+            """);
+        var environment = NodeSceneConverter.Convert(root, out var problems)!.Environment!;
+        Assert.Empty(problems);
+        Assert.Equal((1.6f, true), (environment.AmbientEnergy, environment.FogEnabled)); // these stay where they were
+        var profile = environment.PostProcess!;
+        Assert.False(profile.IsExternal);
+        Assert.Equal((Tonemapper.Agx, true, 4f, GlowQuality.High), (profile.Tonemapper, profile.GlowEnabled, profile.GlowHdrThreshold, profile.GlowQuality));
+        Assert.True(profile.AdjustmentEnabled);
+        Assert.NotNull(profile.AdjustmentColorCorrection); // the reference resolves against the scene's table
+        Assert.Equal((0.16f, 2.3f, 0.8f), (profile.AutoExposureScale, profile.LightShaftsIntensity, profile.SsaoRadius));
+        Assert.Equal(0.2f, environment.PostProcessSettings.VignetteIntensity);
+
+        var plain = Parse("""{ "format": 2, "nodes": [ { "name": "Root", "type": "Node3D" }, { "name": "E", "parent": ".", "type": "WorldEnvironment", "props": { "FogEnabled": true } } ] }""");
+        Assert.Null(NodeSceneConverter.Convert(plain, out _)!.Environment!.PostProcess);
+    }
+
+    [Fact]
+    public void TheShapesBeforeMeshesAreMeshes()
+    {
+        var root = Parse("""
+            { "format": 1, "root": { "type": "Node3D", "name": "Old", "children": [
+              { "type": "Box3d", "name": "Box", "props": { "Position": [1, 2, 3], "Color": [1, 0, 0, 1], "CastShadows": false } },
+              { "type": "Quad", "name": "Floor", "props": { "RotationDegrees": [90, 0, 0], "Scale": [10, 10, 1] } } ] } }
+            """);
+        using var world = new World();
+        var entities = NodeSceneConverter.Convert(root, out _)!.Spawn(world);
+
+        var box = world.Read<MeshInstance>(entities["Box"]);
+        Assert.IsType<BoxMesh>(box.Mesh.Value);
+        Assert.False(box.CastsShadows);
+        Assert.Equal(new Vector3(1, 2, 3), world.Read<LocalTransform>(entities["Box"]).Translation);
+        Assert.Equal(System.Drawing.Color.Red.ToArgb(), ((StandardMaterial3D)box.Material.Value!).AlbedoColor.ToArgb());
+
+        // The old quad faced -Z: turned by 90 degrees about X it faces up.
+        var floor = world.Read<MeshInstance>(entities["Floor"]);
+        Assert.Equal(CullMode.Disabled, ((StandardMaterial3D)floor.Material.Value!).CullMode);
+        var normal = Vector3.Transform(floor.Mesh.Value!.GetSurface(0).Normals[0], world.Read<LocalTransform>(entities["Floor"]).Rotation);
+        Assert.True(normal.Y > 0.999f, $"floor normal {normal}");
     }
 
     [Fact]

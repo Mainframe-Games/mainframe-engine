@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering;
 
@@ -35,13 +36,13 @@ public sealed class SunTransmittanceTests : IDisposable
     public void SunBelowHorizonIsBlack() =>
         Assert.Equal(Vector3.Zero, new PhysicalSkySettings().SunTransmittance(Towards(-3f)));
 
-    private (WorldEnvironment Env, Sky Sky) Build(Vector4? illuminance)
+    private (SceneEnvironment Env, Sky Sky) Build(Vector4? illuminance)
     {
         var sky = new Sky { Mode = SkyEnvironmentType.Physical };
-        var env = new WorldEnvironment { Sky = sky };
-        var sun = new DirectionalLight3D { Color = new Vector3(1f, 0.5f, 0.25f), Energy = 3f, SkyIlluminance = illuminance };
-        _tree.Root.AddChild(env);
-        _tree.Root.AddChild(sun);
+        var env = new SceneEnvironment { Sky = sky };
+        _tree.World.SetResource(env);
+        _tree.World.Spawn(LocalTransform.Identity, new DirectionalLightSource { Color = new Vector3(1f, 0.5f, 0.25f), Energy = 3f, SkyIlluminance = illuminance });
+        _tree.Tick(new GameTime());
         return (env, sky);
     }
 

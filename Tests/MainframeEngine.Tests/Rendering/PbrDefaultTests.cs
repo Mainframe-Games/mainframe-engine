@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering;
 
@@ -8,17 +9,17 @@ namespace MainframeEngine.Tests.Rendering;
 public sealed class PbrDefaultTests
 {
     private static string SceneJson(string version, string props) => $$"""
-        { "format": 2, "uid": "scn_000000000255",
+        { "format": 3, "uid": "scn_000000000255",
           "resources": { "StandardMaterial3D_a": { "type": "StandardMaterial3D"{{version}}{{props}} } },
-          "nodes": [
-            { "name": "Root", "type": "Node3D" },
-            { "name": "Box", "parent": ".", "type": "MeshInstance3D", "props": { "MaterialOverride": { "res": "StandardMaterial3D_a" } } } ] }
+          "entities": [ { "id": "box", "components": { "MeshInstance": { "Material": { "res": "StandardMaterial3D_a" } } } } ] }
         """;
 
-    private static StandardMaterial3D Load(string scene, out Node root)
+    private static StandardMaterial3D Load(string scene) => MaterialOf(EntityScene.Parse(Encoding.UTF8.GetBytes(scene)));
+
+    private static StandardMaterial3D MaterialOf(EntityScene scene)
     {
-        root = PackedScene.Parse(Encoding.UTF8.GetBytes(scene)).Instantiate();
-        return (StandardMaterial3D)((MeshInstance3D)root.GetChild(0)).MaterialOverride!;
+        using var world = new World();
+        return (StandardMaterial3D)world.Read<MeshInstance>(scene.Spawn(world)["box"]).Material.Value!;
     }
 
     [Fact]
@@ -35,15 +36,8 @@ public sealed class PbrDefaultTests
     [InlineData(""", "v": 1""", """, "props": { }""")]
     public void VersionOneMaterialsWithoutAModeStayBlinnPhong(string version, string props)
     {
-        var material = Load(SceneJson(version, props), out var root);
-        try
-        {
-            Assert.Equal(ShadingMode.BlinnPhong, material.ShadingMode);
-        }
-        finally
-        {
-            root.Free();
-        }
+        var material = Load(SceneJson(version, props));
+        Assert.Equal(ShadingMode.BlinnPhong, material.ShadingMode);
     }
 
     [Theory]
@@ -52,54 +46,31 @@ public sealed class PbrDefaultTests
     [InlineData("BlinnPhong", ShadingMode.BlinnPhong)]
     public void VersionOneMaterialsKeepAnExplicitMode(string mode, ShadingMode expected)
     {
-        var material = Load(SceneJson("", $$""", "props": { "ShadingMode": "{{mode}}" }"""), out var root);
-        try
-        {
-            Assert.Equal(expected, material.ShadingMode);
-        }
-        finally
-        {
-            root.Free();
-        }
+        var material = Load(SceneJson("", $$""", "props": { "ShadingMode": "{{mode}}" }"""));
+        Assert.Equal(expected, material.ShadingMode);
     }
 
     [Fact]
     public void VersionTwoMaterialsWithoutAModeArePbr()
     {
-        var material = Load(SceneJson(""", "v": 2""", ""), out var root);
-        try
-        {
-            Assert.Equal(ShadingMode.Pbr, material.ShadingMode);
-        }
-        finally
-        {
-            root.Free();
-        }
+        var material = Load(SceneJson(""", "v": 2""", ""));
+        Assert.Equal(ShadingMode.Pbr, material.ShadingMode);
     }
 
     [Fact]
     public void ASavedOldMaterialWritesVersionTwoAndItsMode()
     {
-        Load(SceneJson("", ""), out var root);
-        try
-        {
-            var saved = SceneSaver.ToJson(root, "scn_000000000255");
-            using var document = JsonDocument.Parse(saved);
-            var entry = document.RootElement.GetProperty("resources").EnumerateObject().Single().Value;
-            Assert.Equal(2, entry.GetProperty("v").GetInt32());
-            Assert.Equal("BlinnPhong", entry.GetProperty("props").GetProperty("ShadingMode").GetString());
-            var reloaded = Load(Encoding.UTF8.GetString(saved), out var copy);
-            Assert.Equal(ShadingMode.BlinnPhong, reloaded.ShadingMode);
-            copy.Free();
+        var saved = EntityScene.Parse(Encoding.UTF8.GetBytes(SceneJson("", ""))).ToJson("scn_000000000255");
+        using var document = JsonDocument.Parse(saved);
+        var entry = document.RootElement.GetProperty("resources").EnumerateObject().Single().Value;
+        Assert.Equal(2, entry.GetProperty("v").GetInt32());
+        Assert.Equal("BlinnPhong", entry.GetProperty("props").GetProperty("ShadingMode").GetString());
+        Assert.Equal(ShadingMode.BlinnPhong, Load(Encoding.UTF8.GetString(saved)).ShadingMode);
 
-            // And a new PBR material writes no mode at all: it is the default.
-            var pbr = Encoding.UTF8.GetString(SceneSaverResource(new StandardMaterial3D { AlbedoColor = System.Drawing.Color.Red }));
-            Assert.DoesNotContain("ShadingMode", pbr, StringComparison.Ordinal);
-        }
-        finally
-        {
-            root.Free();
-        }
+        // And a new PBR material writes no mode at all: it is the default.
+        using var world = new World();
+        world.Spawn(new MeshInstance(default, ResourceHandle.Of<Material>(new StandardMaterial3D { AlbedoColor = System.Drawing.Color.Red })));
+        Assert.DoesNotContain("ShadingMode", Encoding.UTF8.GetString(EntityScene.FromWorld(world).ToJson()), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -129,22 +100,6 @@ public sealed class PbrDefaultTests
             ResourceLoader.ClearCache();
             AssetDatabase.Current = previous;
             Directory.Delete(project, recursive: true);
-        }
-    }
-
-    private static byte[] SceneSaverResource(StandardMaterial3D material)
-    {
-        var root = new Node3D { Name = "Root" };
-        var box = new MeshInstance3D { Name = "Box", MaterialOverride = material };
-        root.AddChild(box);
-        box.Owner = root;
-        try
-        {
-            return SceneSaver.ToJson(root);
-        }
-        finally
-        {
-            root.Free();
         }
     }
 }

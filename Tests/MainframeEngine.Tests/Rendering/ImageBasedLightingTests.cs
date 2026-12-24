@@ -150,7 +150,7 @@ public sealed class ImageBasedLightingTests
     public void EnvironmentFlagsFollowTheSourcesAndTheBake()
     {
         var maps = new EnvironmentMaps(new ImageView(1), new ImageView(2));
-        var environment = new WorldEnvironment();
+        var environment = new SceneEnvironment();
         Assert.Equal(AmbientSource.Color, environment.AmbientSource); // defaults keep the ambient colour
         Assert.Equal(ReflectedLightSource.Background, environment.ReflectedLightSource);
         Assert.Equal(1f, environment.AmbientEnergy);
@@ -169,7 +169,6 @@ public sealed class ImageBasedLightingTests
         Assert.Null(environment.SkyLightingMaps); // nothing captured without a renderer
         Assert.NotEqual(maps.Id, new EnvironmentMaps(default, default).Id);
         Assert.NotEqual(0, maps.Id); // 0 is the fallback's id in FrameContext
-        environment.Free();
     }
 
     // Vulkan spec, "Cube Map Face Selection": major axis → face, then (sc, tc) / |ma| → (u, v).

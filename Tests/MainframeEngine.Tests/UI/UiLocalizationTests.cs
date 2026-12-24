@@ -52,7 +52,9 @@ public sealed class UiLocalizationTests : IDisposable
 
     public void Dispose() => _locales.Dispose();
 
-    private static string Text(UiDocument doc, string id) => doc.GetElementById(id)!.InnerRml.Trim();
+    private static string Text(UiView doc, string id) => doc.GetElementById(id)!.InnerRml.Trim();
+
+    private static string Text(HudTestDocument doc, string id) => Text(doc.View, id);
 
     [Fact]
     public void DocumentTextIsTranslatedAtLoadAndAgainAfterALocaleSwitch()
@@ -61,7 +63,6 @@ public sealed class UiLocalizationTests : IDisposable
         using var ui = new UiTestTree();
         var doc = new HudTestDocument
         {
-            Name = "Hud",
             Source = ui.Write("UI/l10n.rml", UiTestTree.Page("""
                 <p id="greet">Hello</p>
                 <p id="hp">Health {{ health }}</p>
@@ -69,7 +70,7 @@ public sealed class UiLocalizationTests : IDisposable
                 <input id="name" type="text" placeholder="Name"/>
                 """, "data-model='hud'")),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick(2);
         Assert.Equal("Hola", Text(doc, "greet"));
         Assert.Equal("Salud 42", Text(doc, "hp"));       // the template is translated, then the data view fills it
@@ -102,7 +103,7 @@ public sealed class UiLocalizationTests : IDisposable
     {
         Tr.SetLocale("es");
         using var ui = new UiTestTree();
-        var doc = new UiDocument
+        var doc = new UiView
         {
             Name = "NoTr",
             Source = ui.Write("UI/no-tr.rml", UiTestTree.Page("""
@@ -113,7 +114,7 @@ public sealed class UiLocalizationTests : IDisposable
                 <input id="e" type="text" placeholder="Keep"/>
                 """)),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick(2);
         Assert.Equal("Mantener", Text(doc, "a"));
         Assert.Equal("Keep", Text(doc, "b"));
@@ -128,8 +129,8 @@ public sealed class UiLocalizationTests : IDisposable
     {
         Tr.SetLocale("es");
         using var ui = new UiTestTree();
-        var inline = new UiDocument { Name = "Inline", Rml = UiTestTree.Page("<p id='t' class='x' title='Tip'>Hello</p>") };
-        var panel = new UiDocument
+        var inline = new UiView { Name = "Inline", Rml = UiTestTree.Page("<p id='t' class='x' title='Tip'>Hello</p>") };
+        var panel = new UiView
         {
             Name = "Panel",
             Source = ui.Write("UI/panel-doc.rml", """
@@ -137,11 +138,11 @@ public sealed class UiLocalizationTests : IDisposable
                 <body template="mf-panel"><p id="t">Hello</p></body></rml>
                 """),
         };
-        ui.AddLayer(0, inline, panel);
+        ui.AddScreen(0, inline, panel);
         ui.Tick(2);
         Assert.Equal("Hola", Text(inline, "t"));
         Assert.Equal("Consejo", inline.GetElementById("t")!.GetAttribute("title"));
-        Assert.Equal("Menú", Text(panel, UiDocument.PanelTitleId)); // RmlUi translated <title>; the panel shows it once
+        Assert.Equal("Menú", Text(panel, UiView.PanelTitleId)); // RmlUi translated <title>; the panel shows it once
         Assert.Equal("Hola", Text(panel, "t"));
     }
 
@@ -149,12 +150,12 @@ public sealed class UiLocalizationTests : IDisposable
     public void SwitchingLocaleInsideAUiCallbackIsDeferredToTheNextFrame()
     {
         using var ui = new UiTestTree();
-        var doc = new UiDocument
+        var doc = new UiView
         {
             Name = "Menu",
             Source = ui.Write("UI/switch.rml", UiTestTree.Page("<p id='t'>Hello</p><button id='go'>Switch</button>")),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick();
         var clicks = 0;
         doc.GetElementById("go")!.Click += _ =>
@@ -206,8 +207,8 @@ public sealed class UiLocalizationTests : IDisposable
         Tr.SetLocale("es");
         using var ui = new UiTestTree(new UiServerOptions { TextTranslator = null });
         Assert.Null(ui.Server.Translator);
-        var doc = new UiDocument { Name = "Plain", Rml = UiTestTree.Page("<p id='t' class='no-tr'>Hello</p><p id='u'>Hello</p>") };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Plain", Rml = UiTestTree.Page("<p id='t' class='no-tr'>Hello</p><p id='u'>Hello</p>") };
+        ui.AddScreen(0, doc);
         ui.Tick();
         Assert.Equal("Hello", Text(doc, "t"));
         Assert.Equal("Hello", Text(doc, "u"));
@@ -218,33 +219,27 @@ public sealed class UiLocalizationTests : IDisposable
     {
         Tr.SetLocale("es");
         using var ui = new UiTestTree();
-        var doc = new NameDocument
+        var doc = new UiView
         {
             Name = "Names",
             Source = ui.Write("UI/names.rml", UiTestTree.Page("""
                 <p id="plain">{{ name }}</p><p id="tpl">Hello {{ name }}</p><p id="kept" class="no-tr">Name: {{ name }}</p>
                 """, "data-model='names'")),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
+        var value = "Hello";
+        var model = doc.CreateDataModel("names").Bind("name", () => value);
         ui.Tick(2);
         Assert.Equal("Hello", Text(doc, "plain")); // the value "Hello" is a msgid, but it is data, not document text
         Assert.Equal("Hello Hello", Text(doc, "tpl"));
         Assert.Equal("Name: Hello", Text(doc, "kept"));
 
-        doc.Value = "Keep";
-        doc.Model.Dirty("name");
+        value = "Keep";
+        model.Dirty("name");
         ui.Tick();
         Assert.Equal("Keep", Text(doc, "plain"));
         Assert.Equal("Name: Keep", Text(doc, "kept"));
         Assert.DoesNotContain(RmlLocalization.OptOutMarker, doc.GetElementById("kept")!.InnerRml);
-    }
-
-    private sealed class NameDocument : UiDocument
-    {
-        public string Value { get; set; } = "Hello";
-        public MainframeEngine.UI.Rml.RmlDataModel Model { get; private set; } = null!;
-
-        protected override void OnReady() => Model = CreateDataModel("names").Bind("name", this, static d => d.Value);
     }
 
     [Fact]
@@ -256,14 +251,13 @@ public sealed class UiLocalizationTests : IDisposable
         using var ui = new UiTestTree();
         var doc = new HudTestDocument
         {
-            Name = "Hud",
             Source = ui.Write("UI/alloc-l10n.rml", UiTestTree.Page("""
                 <p id="hp">Health {{ health }}</p><p id="raw">HP {{ health }} left</p>
                 <div style="width: 200px; height: 10px; background-color: #f00;" data-style-width="health + 'px'"></div>
                 <button id="btn">Hello</button>
                 """, "data-model='hud'")),
         };
-        ui.AddLayer(0, doc);
+        ui.AddScreen(0, doc);
         ui.Tick(30);
         Assert.Equal("Hola", Text(doc, "btn"));
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Scene;
 
@@ -42,75 +43,50 @@ public sealed class ModelPbrImportTests : IDisposable
 
     private static readonly ModelImportSettings Pbr = new() { Shading = ModelShading.Pbr };
 
-    private static StandardMaterial3D MaterialOf(Node root) =>
-        Assert.IsType<StandardMaterial3D>(root.GetNode<MeshInstance3D>("Quad").Mesh!.GetSurfaceMaterial(0));
+    private static StandardMaterial3D MaterialOf(EntityScene model)
+    {
+        using var world = new World();
+        return Assert.IsType<StandardMaterial3D>(world.Read<MeshInstance>(model.Spawn(world)["Quad"]).Mesh.Value!.GetSurfaceMaterial(0));
+    }
 
     [Fact]
     public void SeparateMapsPackIntoOneOrmTexture()
     {
-        var root = ModelImporter.ImportNodes("Assets/Models/separate.gltf", Pbr);
-        try
-        {
-            var material = MaterialOf(root);
-            Assert.Equal(ShadingMode.Pbr, material.ShadingMode);
-            Assert.Equal(0.5f, material.Metallic);
-            Assert.Equal(0.25f, material.Roughness);
-            var (rgba, width, height) = material.OrmTexture!.DecodePixels();
-            Assert.Equal((2, 2), (width, height));
-            Assert.Equal([64, 128, 255, 255], rgba[..4]); // occlusion's R, then the metallic-roughness map's G and B
-        }
-        finally
-        {
-            root.Free();
-        }
+        var root = ModelImporter.ImportEntities("Assets/Models/separate.gltf", Pbr);
+        var material = MaterialOf(root);
+        Assert.Equal(ShadingMode.Pbr, material.ShadingMode);
+        Assert.Equal(0.5f, material.Metallic);
+        Assert.Equal(0.25f, material.Roughness);
+        var (rgba, width, height) = material.OrmTexture!.DecodePixels();
+        Assert.Equal((2, 2), (width, height));
+        Assert.Equal([64, 128, 255, 255], rgba[..4]); // occlusion's R, then the metallic-roughness map's G and B
     }
 
     [Fact]
     public void APackedOrmImageBindsAsItIs()
     {
-        var root = ModelImporter.ImportNodes("Assets/Models/packed.gltf", Pbr);
-        try
-        {
-            var material = MaterialOf(root);
-            Assert.Equal(1f, material.Metallic);
-            var orm = material.OrmTexture!;
-            Assert.Equal([32, 96, 160, 255], orm.DecodePixels().Rgba[..4]);
-            Assert.EndsWith("orm.png", orm.ResourcePath ?? "", StringComparison.Ordinal);
-        }
-        finally
-        {
-            root.Free();
-        }
+        var root = ModelImporter.ImportEntities("Assets/Models/packed.gltf", Pbr);
+        var material = MaterialOf(root);
+        Assert.Equal(1f, material.Metallic);
+        var orm = material.OrmTexture!;
+        Assert.Equal([32, 96, 160, 255], orm.DecodePixels().Rgba[..4]);
+        Assert.EndsWith("orm.png", orm.ResourcePath ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
     public void PbrIsTheDefault()
     {
-        var root = ModelImporter.ImportNodes("Assets/Models/separate.gltf");
-        try
-        {
-            Assert.Equal(ShadingMode.Pbr, MaterialOf(root).ShadingMode);
-        }
-        finally
-        {
-            root.Free();
-        }
+        var root = ModelImporter.ImportEntities("Assets/Models/separate.gltf");
+        Assert.Equal(ShadingMode.Pbr, MaterialOf(root).ShadingMode);
     }
 
     [Fact]
     public void BlinnPhongStillImportsWhenAsked()
     {
-        var root = ModelImporter.ImportNodes("Assets/Models/separate.gltf", ModelImportSettings.LegacyDefault);
-        try
-        {
-            var material = MaterialOf(root);
-            Assert.Equal(ShadingMode.BlinnPhong, material.ShadingMode);
-            Assert.Null(material.OrmTexture);
-        }
-        finally
-        {
-            root.Free();
-        }
+        var root = ModelImporter.ImportEntities("Assets/Models/separate.gltf", ModelImportSettings.LegacyDefault);
+        var material = MaterialOf(root);
+        Assert.Equal(ShadingMode.BlinnPhong, material.ShadingMode);
+        Assert.Null(material.OrmTexture);
     }
 
     [Fact]

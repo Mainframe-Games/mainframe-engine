@@ -1,3 +1,4 @@
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Scene;
 
 namespace MainframeEngine.Tests.Resources;
@@ -39,9 +40,13 @@ public sealed class LegacyExtensionTests : IDisposable
     private (string ResourceUid, string SceneUid) WriteLegacyProject()
     {
         var resourceUid = ResourceSaver.Save(new TestResource { Value = 7, Label = "old" }, ContentPath("Data/Stats.mfres"));
-        var root = new AllTypesNode { Name = "Main", Data = ResourceLoader.Load<TestResource>(ContentPath("Data/Stats.mfres")) };
-        var sceneUid = SceneSaver.Save(root, ContentPath("Scenes/Main.mfscene"));
-        root.Free();
+        string sceneUid;
+        using (var world = new World())
+        {
+            world.Spawn(new HoldsResource(ResourceHandle.Of(ResourceLoader.Load<TestResource>(ContentPath("Data/Stats.mfres")))));
+            sceneUid = EntityScene.FromWorld(world).Save(ContentPath("Scenes/Main.mfscene"));
+        }
+
         ResourceLoader.ClearCache();
 
         File.Move(ContentPath("Data/Stats.mfres"), ContentPath("Data/Stats.mres"));
@@ -73,11 +78,10 @@ public sealed class LegacyExtensionTests : IDisposable
         WriteLegacyProject();
         AssetDatabase.Current = new AssetDatabase(_project);
 
-        var scene = ResourceLoader.Load<PackedScene>("Assets/Scenes/Main.mscene");
-        var main = scene.Instantiate<AllTypesNode>();
+        using var world = new World();
+        var main = ResourceLoader.Load<EntityScene>("Assets/Scenes/Main.mscene").Spawn(world);
 
-        Assert.Equal(7, ((TestResource)main.Data!).Value);
-        main.Free();
+        Assert.Equal(7, world.Read<HoldsResource>(Assert.Single(main.All.ToArray())).Data.Value!.Value);
     }
 
     [Fact]

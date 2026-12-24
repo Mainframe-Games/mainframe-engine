@@ -312,20 +312,16 @@ Release, a machine shared with other builds:
 
 ## Tests
 
-- **Entities** (`Tests/MainframeEngine.Tests/Scene/ParticleEmitterTests.cs`): the node's particles frame by frame, one-shot effects, restart, pause,
+- **Entities** (`Tests/MainframeEngine.Tests/Scene/ParticleEmitterTests.cs`): even emission, `GetParticles`, `FixedFps`, a scene round trip, one-shot effects, restart, pause,
   despawn and copies, the same result on 0, 1 and 5 workers, 0 B. `ParticleTests.ACampfireOfEntitiesLooksTheSame`: the campfire's GPU emitters as
   entities against the nodes, pixel for pixel.
 - **Specification** (`Tests/MainframeEngine.Tests/Scene/ParticleSpecificationTests.cs`): particles depend only on seed,
   slot and cycle; the stream is uniform and repeatable, with no bias across neighbouring slots; manual emissions draw their own stream; baked curves match their
-  resources, rebuild on in-place edits and allocate nothing once built. In `GpuParticles3DTests`: `SimulationTarget`'s
-  default and round trip, `GetParticles` (world space, ramp, span length, 0 B; throws on `Gpu`), and a `Cpu` emitter
-  simulating under `HeadlessHost` while a `Gpu` one stays inert.
-- **Unit** (`Tests/MainframeEngine.Tests/Scene/GpuParticles3DTests.cs`): emission shapes in bounds and uniform; spread
-  cone and flatness; the gravity mapping (and local coordinates); hue rotation; the schedule (even emission, stopping),
-  an explosive one-shot (`Finished`, allocation-free `Restart`), randomness within each slot's slice, seeded
-  determinism; lifetime randomness, damping and turbulence; `FixedFps` stepping, interpolation and `SpeedScale` 0;
-  `EmitParticle`; instance order (view depth, lifetime), curves, ramps and interpolation; 0 B steps and writes; inert
-  under `HeadlessHost`; a scene round trip of every member; `.mfres` load, including a 2D-era file. Editor:
+  resources, rebuild on in-place edits and allocate nothing once built.
+- **Unit** (`Tests/MainframeEngine.Tests/Scene/ParticleSimulation3DTests.cs`): emission shapes in bounds and uniform; spread
+  cone and flatness; the gravity mapping (and local coordinates); hue rotation; randomness within each slot's slice, seeded
+  determinism; lifetime randomness, damping and turbulence; instance order (view depth, lifetime), curves, ramps and interpolation; 0 B steps and writes;
+  under `HeadlessHost` a `Cpu` effect simulates and a `Gpu` one stays inert; `.mfres` load, including a 2D-era file. Editor:
   `InspectorModelTests.AnAabbEditsAsItsMinAndMaxCorners`.
 - **Render** (`Tests/MainframeEngine.RenderTests/ParticleTests.cs`, scenes in `RenderTests.Host/Scenes/ParticleScenes.cs`):
   `particles-campfire` (additive flames and embers, lit smoke sorted back to front, glow on; golden), its glow-off run
