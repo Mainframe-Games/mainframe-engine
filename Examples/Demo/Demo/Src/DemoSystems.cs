@@ -25,6 +25,9 @@ public static class DemoSystems
         Tiles2D.AddSystems(tree.Schedules);
         Chase2D.AddSystems(tree.Schedules);
         Chase3D.AddSystems(tree.Schedules);
+        Physics2D.AddSystems(tree.Schedules);
+        Physics3D.AddSystems(tree.Schedules);
+        CrateSaves.AddTo(tree);
         Paths2D.AddSystems(tree.Schedules);
         Paths3D.AddSystems(tree.Schedules);
         Audio2D.AddSystems(tree.Schedules);

@@ -697,15 +697,15 @@ msgstr "[Såvéð. ~]"
 msgid "The game could not be saved."
 msgstr "[Thé gåmé çöûlð ñöt bé såvéð. ~~~~~~]"
 
-#, csharp-format
-msgid "Slot {0}"
-msgstr "[Slöt {0} ~]"
-
 msgid "Empty"
 msgstr "[Émptý ~]"
 
 msgid "Unreadable"
 msgstr "[Ûñréåðåblé ~~]"
+
+#, csharp-format
+msgid "Slot {0}"
+msgstr "[Slöt {0} ~]"
 
 msgid "Aim at the terminal"
 msgstr "[Åîm åt thé térmîñål ~~~~]"

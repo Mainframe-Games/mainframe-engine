@@ -1158,58 +1158,58 @@ msgstr "Audio"
 msgid "UI"
 msgstr "Interfaz"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:139
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:49
 #, csharp-format
 msgid "{0} crate"
 msgid_plural "{0} crates"
 msgstr[0] "{0} caja"
 msgstr[1] "{0} cajas"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:140
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:50
 msgid "Saving…"
 msgstr "Guardando…"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:155
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:65
 msgid "Loaded."
 msgstr "Cargada."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:156
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:66
 #, csharp-format
 msgid "The save was damaged: restored the copy from {0}."
 msgstr "La partida estaba dañada: se restauró la copia de las {0}."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:157
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:67
 msgid "This slot is empty."
 msgstr "Esta ranura está vacía."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:158
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:68
 msgid "This save comes from a newer version of the game."
 msgstr "Esta partida es de una versión más reciente del juego."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:159
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:69
 msgid "The save could not be loaded."
 msgstr "No se pudo cargar la partida."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:169
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:102
 msgid "Saved."
 msgstr "Guardada."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:169
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:102
 msgid "The game could not be saved."
 msgstr "No se pudo guardar la partida."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:180
-#, csharp-format
-msgid "Slot {0}"
-msgstr "Ranura {0}"
-
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:185
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:125
 msgid "Empty"
 msgstr "Vacía"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:188
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:125
 msgid "Unreadable"
 msgstr "Ilegible"
+
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:127
+#, csharp-format
+msgid "Slot {0}"
+msgstr "Ranura {0}"
 
 #. project.mfproj input action "aim"
 #: Examples/Demo/project.mfproj

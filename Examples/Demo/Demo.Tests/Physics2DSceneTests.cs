@@ -1,93 +1,152 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
+/// <summary>Physics 2D: the rain, the clicks, the joints and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
-public sealed class Physics2DSceneTests : IDisposable
+public sealed class Physics2DSceneTests() : SceneTest("physics_2d", static servers => servers.Register(new PhysicsServer2D(new PhysicsSettings2D())))
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private readonly PhysicsServer2D _physics = new(new PhysicsSettings2D());
-    private uint _frame;
+    private PhysicsServer2D Physics => Servers.Get<PhysicsServer2D>()!;
 
-    public Physics2DSceneTests()
+    private int Bodies => World.Query<Dropped2D>().EntityCount;
+
+    private Vector2 PlaceOf(string id) => Read<LocalTransform2D>(id).Translation;
+
+    /// <summary>No bodies, which would land on the bridge and get under the car.</summary>
+    private void StopTheRain()
     {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(_physics);
-        _tree = new SceneTree(_servers);
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private void Tick() => TestTime.Tick(_tree, ref _frame);
-
-    [Fact]
-    public void SpawnedBodiesFallTowardsPositiveY()
-    {
-        var spawner = new Spawner2D { Name = "Bodies", SpawnStack = false };
-        _tree.Root.AddChild(spawner);
-        var body = spawner.Spawn(new Vector2(0, 0), circle: true);
-
-        for (var i = 0; i < 30; i++)
-            Tick();
-
-        Assert.True(body.Position.Y > 10f, body.Position.ToString());
+        World.Get<Rain2D>(this["rain"]).Bodies = 0;
+        World.Despawn(World.Query<Dropped2D>());
     }
 
     [Fact]
-    public void TheSceneHoldsGroundFunnelWallsAndPegs()
+    public void FortyBodiesRainOntoTheGroundAndResetHasThemRainAgain()
     {
-        _tree.ChangeScene(Physics2DScene.Build());
-        var scene = _tree.CurrentScene!;
-        foreach (var name in new[] { "Ground", "LeftFunnel", "RightFunnel", "LeftWall", "RightWall" })
-            Assert.NotNull(scene.GetNode<StaticBody2D>(name));
-        // Four rows alternating 7 and 6 pegs.
-        Assert.Equal(26, scene.Children.Count(static c => c.Name.ToString().StartsWith("Peg", StringComparison.Ordinal)));
-        Assert.NotNull(scene.GetNode<Spawner2D>("Bodies"));
+        Tick(60);
+        Assert.Equal((40, 40), (Bodies, Panel.Get<int>("count"))); // the rain stops
+        Tick(540);
+        foreach (var chunk in World.Query<Dropped2D, LocalTransform2D>())
+        {
+            foreach (ref readonly var place in chunk.ReadColumn<LocalTransform2D>())
+                Assert.InRange(place.Translation.Y, -500f, 330f);
+        }
+
+        Press("reset");
+        Assert.InRange(Bodies, 1, 3);
+        Tick(60);
+        Assert.Equal(40, Bodies);
     }
 
     [Fact]
-    public void ResetEmptiesTheSpawnerAndRainsFortyBodiesBackIn()
+    public void AClickDropsABodyThereAndItLeavesWithTheScene()
     {
-        _tree.ChangeScene(Physics2DScene.Build());
-        var bodies = _tree.CurrentScene!.GetNode<Spawner2D>("Bodies");
-        for (var i = 0; i < 40; i++)
-            Tick();
-        Assert.Equal(40, bodies.Count);
+        StopTheRain();
+        Click(new Vector2(640, 360)); // the middle of the view: where the camera is
+        Assert.Equal(1, Bodies);
+        Vector2 Place()
+        {
+            foreach (var chunk in World.Query<Dropped2D, LocalTransform2D>())
+                return chunk.ReadColumn<LocalTransform2D>()[0].Translation;
+            return default;
+        }
 
-        bodies.ResetBodies();
-        Assert.Equal(0, bodies.Count);
-        for (var i = 0; i < 40; i++)
+        Assert.InRange(Vector2.Distance(Place(), PlaceOf("camera")), 0f, 5f);
+        Tick(20);
+        Assert.True(Place().Y > 5f, $"it fell: {Place()}");
+        Tree.Show(DemoScenes.ById("basic_2d")!);
+        Assert.Equal(0, World.Query<Body2D>().EntityCount);
+    }
+
+    [Fact]
+    public void TheChainHangsTheBridgeHoldsAndTheCarDrives()
+    {
+        StopTheRain();
+        var start = PlaceOf("car").X;
+        Tick(120);
+        for (var i = 0; i < Physics2DScene.Links; i++)
+            Assert.True(Read<JointState>($"chain pin{i}").Holds, $"chain pin{i}");
+        var last = PlaceOf($"link{Physics2DScene.Links - 1}");
+        Assert.True(last.Y > -330 + Physics2DScene.Links * 24 * 0.7f, $"the chain hangs: {last}");
+        Assert.True(MathF.Abs(PlaceOf("car").X - start) > 50f, $"the car drove: {start} → {PlaceOf("car").X}");
+        Assert.True(Read<JointState>("left wheel joint").Holds);
+        for (var i = 0; i <= Physics2DScene.Planks; i++)
+            Assert.True(Read<JointState>($"bridge pin{i}").Holds, $"bridge pin{i}");
+    }
+
+    [Fact]
+    public void ABrokenBridgeIsMendedByReset()
+    {
+        StopTheRain();
+        Tick(30);
+        ref var pin = ref World.Get<BodyJoint2D>(this["bridge pin4"]);
+        var force = pin.BreakForce;
+        pin.BreakForce = 1f;
+        Tick(60);
+        Assert.True(Read<BodyJoint2D>("bridge pin4").Broken);
+        Assert.False(Read<JointState>("bridge pin4").Holds);
+        Assert.True(PlaceOf("plank4").Y > 270f, $"it hangs down: {PlaceOf("plank4")}");
+
+        World.Get<BodyJoint2D>(this["bridge pin4"]).BreakForce = force;
+        Press("reset");
+        StopTheRain();
+        Tick(120);
+        Assert.True(Read<JointState>("bridge pin4").Holds);
+        Assert.InRange(PlaceOf("plank4").Y, 230f, 260f);
+    }
+
+    [Fact]
+    public void TheLiftFollowsItsTargetAndCarriesItsCrates()
+    {
+        StopTheRain();
+        var (top, bottom) = (float.MaxValue, float.MinValue);
+        for (var i = 0; i < 60 * 3; i++)
+        {
             Tick();
-        Assert.Equal(40, bodies.Count);
+            var platform = PlaceOf("platform");
+            var target = PlaceOf("lift") + Read<JointPull2D>("lift").Offset;
+            Assert.True(Vector2.Distance(platform, target) < 10f, $"frame {i}: the platform at {platform}, its target at {target}");
+            (top, bottom) = (MathF.Min(top, platform.Y), MathF.Max(bottom, platform.Y));
+        }
+
+        Assert.True(bottom - top > 150f, $"it travelled: {top} to {bottom}");
+        for (var i = 0; i < Physics2DScene.CratesAt.Length; i++)
+        {
+            var (crate, platform) = (PlaceOf($"crate{i}"), PlaceOf("platform"));
+            Assert.True(crate.Y < platform.Y && MathF.Abs(crate.X - platform.X) < Physics2DScene.PlatformSize.X / 2, $"crate{i} rides the platform: {crate}, the platform at {platform}");
+        }
+
+        Press("reset");
+        Assert.InRange(Vector2.Distance(PlaceOf("platform"), Physics2DScene.PlatformAt), 0f, 3f);
+    }
+
+    [Fact]
+    public void TheCarTurnsBackAtTheEndsOfItsRange()
+    {
+        StopTheRain();
+        var highest = float.MinValue;
+        for (var i = 0; i < 60 * 12; i++)
+        {
+            Tick();
+            highest = MathF.Max(highest, PlaceOf("car").X);
+        }
+
+        var car = Read<Car2D>("car");
+        Assert.True(car.Turns >= 2, $"{car.Turns} turns");
+        Assert.InRange(highest, car.Range.Y - 10, car.Range.Y + 150);
+    }
+
+    [Fact]
+    public void ThePanelDrivesTheDebugDrawAndRestoresIt()
+    {
+        Assert.Equal((false, false), (Physics.DebugDrawEnabled, Physics.DebugDrawJoints));
+        Panel.Set("shapes", true);
+        Panel.Set("joints", true);
         Tick();
-        Assert.Equal(40, bodies.Count); // the rain stops
-    }
-
-    [Fact]
-    public void RainedBodiesLandOnTheGroundAndStayAboveIt()
-    {
-        _tree.ChangeScene(Physics2DScene.Build());
-        var bodies = _tree.CurrentScene!.GetNode<Spawner2D>("Bodies");
-        for (var i = 0; i < 600; i++)
-            Tick();
-        foreach (var child in bodies.Children)
-            Assert.InRange(((RigidBody2D)child).Position.Y, -500f, 330f);
-    }
-
-    [Fact]
-    public void LeavingTheSceneRestoresTheCollisionShapeOverlay()
-    {
-        _tree.ChangeScene(new Node2D { Name = "Other" });
-        _physics.DebugDrawEnabled = true;
-        _tree.ChangeScene(Physics2DScene.Build());
-        _physics.DebugDrawEnabled = false; // what the checkbox does
-        _tree.ChangeScene(new Node2D { Name = "Other2" });
-        Assert.True(_physics.DebugDrawEnabled);
+        Assert.Equal((true, true), (Physics.DebugDrawEnabled, Physics.DebugDrawJoints));
+        Tree.Show(DemoScenes.ById("basic_2d")!);
+        Tick(2);
+        Assert.Equal((false, false), (Physics.DebugDrawEnabled, Physics.DebugDrawJoints));
     }
 }
