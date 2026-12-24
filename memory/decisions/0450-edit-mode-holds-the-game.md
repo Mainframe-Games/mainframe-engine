@@ -1,4 +1,4 @@
-# ADR 0440 — Edit mode holds the game, and lives with the debug server
+# ADR 0450 — Edit mode holds the game, and lives with the debug server
 
 - **Date:** 2026-12-25
 - **Status:** accepted

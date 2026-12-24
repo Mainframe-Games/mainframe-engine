@@ -1,7 +1,7 @@
 # Edit mode
 
 **Status:** 🚧 step IE1 of the [in-game editor](../proposals/in-game-editor.md) is in `2.0`: look around, play, step and select. Changing values comes with IE2
-([ADR 0317](../../memory/decisions/0317-in-game-editor.md), [ADR 0440](../../memory/decisions/0440-edit-mode-holds-the-game.md))
+([ADR 0317](../../memory/decisions/0317-in-game-editor.md), [ADR 0450](../../memory/decisions/0450-edit-mode-holds-the-game.md))
 
 ## Purpose
 

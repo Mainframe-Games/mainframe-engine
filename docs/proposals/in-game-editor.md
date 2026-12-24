@@ -11,7 +11,7 @@ one per phase.
 
 ## Changes while building
 
-Built on the entities of 2.0, not on nodes ([ADR 0440](../../memory/decisions/0440-edit-mode-holds-the-game.md)). Where the text below differs, this goes:
+Built on the entities of 2.0, not on nodes ([ADR 0450](../../memory/decisions/0450-edit-mode-holds-the-game.md)). Where the text below differs, this goes:
 
 - What is there is described in [Edit mode](../tools/edit-mode.md). It is part of `MainframeEngine.DevTools`, not an assembly `MainframeEngine.InGameEditor`, and its document is embedded.
 - The game is held (`SceneTree.Hold`), not paused; the key is `Engine.EditModeKey`; the tests are `EditModeTests` and `EditModeRenderTests`.
