@@ -6,23 +6,31 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
-/// <summary>A row of the GPU scene's first table (<c>SceneBounds</c> in <c>include/gpu_scene.slang</c>): what culling reads.</summary>
+/// <summary>A row of the GPU scene's first table (<c>SceneBounds</c> in <c>include/gpu_scene.slang</c>): what culling reads of every instance.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuSceneBounds
 {
     public Vector3 Lower;
-    public float Begin;
+    public int Set;
     public Vector3 Upper;
+    public uint Flags;
+
+    public const int Size = 32;
+}
+
+/// <summary>A row of its second table (<c>SceneDetail</c>): what it reads of those with a visibility range or in view.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpuSceneDetail
+{
+    public float Begin;
     public float End;
     public float LodBias;
     public float MaxScale;
-    public int Set;
-    public uint Flags;
 
-    public const int Size = 48;
+    public const int Size = 16;
 }
 
-/// <summary>A row of its second table (<c>SceneModel</c>): what drawing needs besides.</summary>
+/// <summary>A row of its third table (<c>SceneModel</c>): what drawing needs besides.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuSceneModel
 {
@@ -30,7 +38,7 @@ internal struct GpuSceneModel
     public uint ObjectId;
     public uint MovedFrame;
     public uint Previous;
-    public uint Pad;
+    public int Set;
 
     public const int Size = 64;
 }
@@ -219,6 +227,8 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
     /// <summary>The tables, once <see cref="Upload"/> ran.</summary>
     public GpuBuffer? Bounds { get; private set; }
 
+    public GpuBuffer? Details { get; private set; }
+
     public GpuBuffer? Models { get; private set; }
 
     /// <summary>The matrices before this frame's moves (<see cref="GpuSceneModel.Previous"/>), in the frame that is recorded.</summary>
@@ -337,7 +347,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         Grow();
         ListCopies();
         var rows = (ulong)Math.Max(_staged, 1);
-        var staging = Fit(ref _staging[ctx.FrameSlot], rows * (GpuSceneBounds.Size + GpuSceneModel.Size), BufferUsageFlags.TransferSrcBit);
+        var staging = Fit(ref _staging[ctx.FrameSlot], rows * (GpuSceneBounds.Size + GpuSceneDetail.Size + GpuSceneModel.Size), BufferUsageFlags.TransferSrcBit);
         var moved = Fit(ref _moved[ctx.FrameSlot], rows * GpuSceneMatrix.Size, BufferUsageFlags.StorageBufferBit); // the kernel reads it as it is
         if (_copyCount == 0)
             return;
@@ -354,13 +364,16 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.ComputeShaderBit | PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit,
             PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit); // last frame's reads and writes of the tables
         CopyTable(cb, staging, Bounds!, 0, GpuSceneBounds.Size);
+        CopyTable(cb, staging, Details!, DetailsStart, GpuSceneDetail.Size);
         CopyTable(cb, staging, Models!, ModelsStart, GpuSceneModel.Size);
         ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit, PipelineStageFlags.ComputeShaderBit,
             AccessFlags.ShaderReadBit);
     }
 
-    // The staging buffer: the bounds of all rows, then their models.
-    private ulong ModelsStart => (ulong)_staged * GpuSceneBounds.Size;
+    // The staging buffer: the bounds of all rows, then their details, then their models.
+    private ulong DetailsStart => (ulong)_staged * GpuSceneBounds.Size;
+
+    private ulong ModelsStart => (ulong)_staged * (GpuSceneBounds.Size + GpuSceneDetail.Size);
 
     private GpuBuffer Fit(ref GpuBuffer? buffer, ulong size, BufferUsageFlags usage)
     {
@@ -377,7 +390,9 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
             return;
         _capacity = Math.Max(Math.Max(InitialRows, _used), (int)Math.Min((ulong)(_capacity + _capacity / 2), MaxRows));
         Bounds?.Dispose();
+        Details?.Dispose();
         Models?.Dispose();
+        Details = GpuBuffer.Create(ctx, (ulong)_capacity * GpuSceneDetail.Size, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
         Bounds = GpuBuffer.Create(ctx, (ulong)_capacity * GpuSceneBounds.Size, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
         Models = GpuBuffer.Create(ctx, (ulong)_capacity * GpuSceneModel.Size, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
         foreach (ref var chunk in _chunks.AsSpan())
@@ -416,6 +431,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         var ranges = view.ReadColumn<RenderRange>();
         var moved = _movedTarget + copy.Staged;
         var bounds = (GpuSceneBounds*)_target + copy.Staged;
+        var details = (GpuSceneDetail*)(_target + DetailsStart) + copy.Staged;
         var rows = (GpuSceneModel*)(_target + ModelsStart) + copy.Staged;
         for (var i = 0; i < copy.Rows; i++)
         {
@@ -424,20 +440,18 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
             bounds[i] = new GpuSceneBounds
             {
                 Lower = worldBounds[i].World.Min,
-                Begin = range.Begin,
-                Upper = worldBounds[i].World.Max,
-                End = range.End,
-                LodBias = range.LodBias,
-                MaxScale = range.MaxScale,
                 Set = instance.Set,
+                Upper = worldBounds[i].World.Max,
                 Flags = (uint)instance.Flags | (uint)instance.CasterLod << 16,
             };
+            details[i] = new GpuSceneDetail { Begin = range.Begin, End = range.End, LodBias = range.LodBias, MaxScale = range.MaxScale };
             rows[i] = new GpuSceneModel
             {
                 Model = new GpuSceneMatrix(models[i].Value),
                 ObjectId = instance.ObjectId,
                 MovedFrame = instance.MovedFrame,
                 Previous = (uint)((copy.Staged + i) * GpuSceneMatrix.Words),
+                Set = instance.Set,
             };
             if (instance.MovedFrame == _frame)
                 moved[i] = new GpuSceneMatrix(before[i].Value);
@@ -481,6 +495,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
             return;
         _disposed = true;
         Bounds?.Dispose();
+        Details?.Dispose();
         Models?.Dispose();
         foreach (var staging in _staging)
             staging?.Dispose();
