@@ -128,6 +128,15 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>The ground of its <see cref="Terrain"/>s.</summary>
     internal Terrains Terrains => field ??= new Terrains(this);
 
+    /// <summary>The water of its <see cref="River"/>s.</summary>
+    internal Rivers Rivers => field ??= new Rivers(this);
+
+    /// <summary>The seas of its <see cref="Ocean"/>s.</summary>
+    internal Oceans Oceans => field ??= new Oceans(this);
+
+    /// <summary>The cards of its <see cref="SprayCards"/>.</summary>
+    internal Sprays Sprays => field ??= new Sprays(this);
+
     /// <summary>Its pages of UI.</summary>
     internal UiPages UiPages => field ??= new UiPages(this);
 

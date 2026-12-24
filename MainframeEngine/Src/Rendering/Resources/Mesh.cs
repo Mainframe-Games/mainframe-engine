@@ -37,6 +37,19 @@ public abstract class Mesh : Resource
     /// <summary>Changes whenever the mesh content changes (geometry, surface list, surface materials).</summary>
     public virtual int Version => _version;
 
+    /// <summary>In place of the bounds of the vertices, for a shader that moves them.</summary>
+    internal Aabb? CustomBounds
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            Invalidate();
+        }
+    }
+
     /// <summary>Bounds of every surface in mesh space.</summary>
     public Aabb Bounds
     {
@@ -48,7 +61,7 @@ public abstract class Mesh : Resource
                 var bounds = Aabb.Empty;
                 for (var i = 0; i < SurfaceCount; i++)
                     bounds = bounds.Merge(GetSurface(i).Bounds);
-                _bounds = bounds;
+                _bounds = CustomBounds ?? bounds;
                 _boundsVersion = version;
             }
 

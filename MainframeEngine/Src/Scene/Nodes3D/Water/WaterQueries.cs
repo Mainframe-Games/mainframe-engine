@@ -9,8 +9,8 @@ namespace MainframeEngine;
 public readonly record struct WaterSample(float SurfaceHeight, float ColumnDepth, Vector3 Flow);
 
 /// <summary>
-/// A body of water that answers point queries (<see cref="River3D"/>; later the terrain's water layer and game types).
-/// Bodies register with their world's <see cref="World3D.Water"/> while they are in the tree.
+/// A body of water that answers point queries: a river, a sea, the ponds of a terrain, or a type of the game.
+/// Bodies register with their world's <see cref="World3D.Water"/> while they are there.
 /// </summary>
 public interface IWaterBody3D
 {
@@ -26,7 +26,7 @@ public interface IWaterBody3D
 /// registered <see cref="IWaterBody3D"/>, plus wading helpers for character controllers. Where bodies overlap, the
 /// highest surface wins.
 /// </summary>
-/// <remarks>Main thread only, like physics queries; no query allocates. A world has a handful of bodies, so the
+/// <remarks>For nodes on the main thread; systems take it as <c>Res&lt;WaterQueries&gt;</c>, on any thread. No query allocates. A world has a handful of bodies, so the
 /// registry is a list tested against <see cref="IWaterBody3D.WaterBounds"/> first.</remarks>
 public sealed class WaterQueries
 {

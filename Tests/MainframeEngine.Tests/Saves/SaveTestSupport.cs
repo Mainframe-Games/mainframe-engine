@@ -109,6 +109,9 @@ internal sealed class InstrumentedStorage(ISaveStorage inner) : ISaveStorage
 
     public TimeSpan WriteDelay { get; set; }
 
+    /// <summary>Whether a write of a <c>.mfsave</c> ran on a thread of the pool, which may have none to spare.</summary>
+    public bool WroteOnThePool { get; private set; }
+
     public string Name => "instrumented";
 
     public IReadOnlyList<string> List(string folder) => inner.List(folder);
@@ -119,6 +122,7 @@ internal sealed class InstrumentedStorage(ISaveStorage inner) : ISaveStorage
     {
         if (path.EndsWith(SaveServer.FileExtension, StringComparison.Ordinal))
         {
+            WroteOnThePool |= Thread.CurrentThread.IsThreadPoolThread;
             Entered.Set();
             Gate?.Wait(TimeSpan.FromSeconds(15));
             if (WriteDelay > TimeSpan.Zero)

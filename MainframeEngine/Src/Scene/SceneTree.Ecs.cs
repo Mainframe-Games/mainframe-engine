@@ -84,6 +84,9 @@ public sealed partial class SceneTree
         _world.SetResource(_world.Skeletons);
         _world.SetResource(_world.Walkers);
         _world.SetResource(_world.Terrains);
+        (_world.Rivers.Tree, _world.Oceans.Tree) = (this, this);
+        _world.SetResource(_world.Rivers);
+        _world.SetResource(Root.World3D.Water);
         _world.SetResource(_world.UiPages);
         _world.SetResource(_world.LabelTexts);
         _world.SetResource(_world.SpineFigures);
@@ -199,7 +202,7 @@ public sealed partial class SceneTree
     {
         if (_world is null)
             return;
-        _world.Terrains.Sync(Root.World3D); // what systems spawned and edited
+        SyncScenery(_world); // what systems spawned and edited
         Animate(delta, fixedStep: false);
         MoveSun(delta);
         if (!Paused && !EditMode)
@@ -209,6 +212,14 @@ public sealed partial class SceneTree
             return; // ends by working them out
         SyncEntities();
         _world.PropagateTransforms();
+    }
+
+    // Ground and water of the entities: what shows them is spawned here, and stands where it belongs.
+    private void SyncScenery(World world)
+    {
+        world.Terrains.Sync(Root.World3D);
+        if (world.Rivers.Sync(Root.World3D) | world.Oceans.Sync(Root.World3D) | world.Sprays.Sync())
+            world.PropagateTransforms();
     }
 
     // The clips of the entities, while nothing stands still.
@@ -239,7 +250,9 @@ public sealed partial class SceneTree
         _lighting ??= new EntityLighting(this, _world);
         _lighting.Gather(); // finds the camera too
         _world.SetResource(SceneView.Of(Root));
-        _world.Terrains.Show(Root.CameraOverride?.Position ?? Root.ViewCamera?.Eye, delta);
+        var view = Root.ViewCamera;
+        _world.Terrains.Show(Root.CameraOverride?.Position ?? view?.Eye, delta);
+        _world.Oceans.Show(view?.Eye, view?.Fov ?? 0f, Root.Size.Y);
         _world.SpineFigures.Gather(Root.World3D, Servers.Render);
     }
 
@@ -293,6 +306,9 @@ public sealed partial class SceneTree
         _camera2D = null;
         _days = null;
         _world?.Terrains.Clear();
+        _world?.Rivers.Clear();
+        _world?.Oceans.Clear();
+        _world?.Sprays.Clear();
         _world?.UiPages.Close();
         _world?.MusicPlayers.Clear();
         _world?.SpineFigures.Clear();

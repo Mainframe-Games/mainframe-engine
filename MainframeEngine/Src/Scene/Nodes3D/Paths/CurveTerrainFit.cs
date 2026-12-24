@@ -10,9 +10,20 @@ public static class CurveTerrainFit
     /// </summary>
     public static bool Fit(Curve3D curve, in Transform3D global, Terrain3D terrain, float heightAbove)
     {
+        ArgumentNullException.ThrowIfNull(terrain);
+        return terrain.Ground is { } ground && Fit(curve, global, ground, heightAbove);
+    }
+
+    /// <summary>As <see cref="Fit(Curve3D, in Transform3D, Terrain3D, float)"/>, for a terrain that need not be a node.</summary>
+    /// <param name="curve">The curve.</param>
+    /// <param name="global">Its space.</param>
+    /// <param name="terrain">The ground.</param>
+    /// <param name="heightAbove">Metres above it.</param>
+    public static bool Fit(Curve3D curve, in Transform3D global, TerrainGround terrain, float heightAbove)
+    {
         ArgumentNullException.ThrowIfNull(curve);
         ArgumentNullException.ThrowIfNull(terrain);
-        if (terrain.Data is null || curve.PointCount == 0)
+        if (curve.PointCount == 0)
             return false;
         var inverse = global.AffineInverse();
         var points = (float[])curve.Points.Clone();

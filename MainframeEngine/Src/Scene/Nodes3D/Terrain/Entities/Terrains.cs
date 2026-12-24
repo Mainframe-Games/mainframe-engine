@@ -329,8 +329,6 @@ public sealed class Terrains
         public void Show(TerrainGround ground)
         {
             Ground = ground;
-            if (!_world.Has<GlobalTransform>(Owner)) // what is attached follows it
-                _world.Add(Owner, GlobalTransform.Identity);
             var data = ground.Data;
             var levels = ground.LodLevels;
             _material = ResourceHandle.Of(ground.RenderMaterial);
@@ -474,9 +472,8 @@ public sealed class Terrains
         private Entity Spawn<T>(Vector3 place, T look)
             where T : unmanaged
         {
-            var entity = _world.Spawn(new LocalTransform(place), GlobalTransform.Identity, new Parent(Owner), look, default(Generated));
             terrains._spawned = true;
-            return entity;
+            return Generated.Spawn(_world, Owner, new LocalTransform(place), look);
         }
 
         private void Despawn(Entity entity)
@@ -640,6 +637,3 @@ public sealed class Terrains
         }
     }
 }
-
-/// <summary>On an entity that the engine made to show another one, such as the chunks of a <see cref="Terrain"/>: it goes with that one, and is not part of a saved scene.</summary>
-internal struct Generated : ITag;

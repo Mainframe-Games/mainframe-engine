@@ -596,7 +596,7 @@ in `artifacts/bench`. Baselines are machine-specific (the file records machine a
 compare on the machine that recorded them; refresh with `just bench-baseline` when a change is
 intentionally slower or a new benchmark is added, and commit the file.
 
-Whether code allocates does not depend on the machine. `just bench-allocations` (`--allocations-only`) runs every
+Whether code allocates does not depend on the machine. A benchmark that seems to is measured twice more and the smallest count holds: BenchmarkDotNet counts the whole process, whose threads get memory in blocks of 8 KB. `just bench-allocations` (`--allocations-only`) runs every
 benchmark on a short job (1 launch, 3 warm-ups, 3 iterations of 100 ms, set on the host's own job: BenchmarkDotNet's
 `--job short` replaces the toolchain that builds from the recorded project file) in the host's own process
 (`InProcessEmitToolchain`: no generated project to build, which took as long as the benchmarks on CI), and fails only
