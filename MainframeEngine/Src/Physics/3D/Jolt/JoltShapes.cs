@@ -24,7 +24,7 @@ internal static class JoltShapes
         if (!HasScale(linear))
             throw new ArgumentException("it has no scale");
         if (!Split(linear, out var scale, out rotation))
-            return shape.IsConcave ? Mesh(Faces(shape), linear) : Hull(shape, linear);
+            return shape is CompoundShape3D compound ? Join(compound, linear) : shape.IsConcave ? Mesh(Faces(shape), linear) : Hull(shape, linear);
         if (shape.JoltBuild is { } build)
         {
             build.Finish();
@@ -92,10 +92,30 @@ internal static class JoltShapes
         ConcavePolygonShape3D polygon => new Cached(Mesh(polygon.Faces, Stretch(scale)), scale, Quaternion.Identity),
         HeightMapShape3D map when IsField(map.MapWidth, map.MapDepth) && scale.Z > 0f => Field(map.MapWidth, map.MapDepth, map.MapData, scale),
         HeightMapShape3D map => new Cached(Mesh(map.GetFaces(), Stretch(scale)), scale, Quaternion.Identity),
+        CompoundShape3D compound => new Cached(Join(compound, Stretch(scale)), scale, Quaternion.Identity),
         _ => new Cached(Solid(shape, scale), scale, Quaternion.Identity),
     };
 
     private static Basis Stretch(Vector3 scale) => new(Vector3.UnitX * scale.X, Vector3.UnitY * scale.Y, Vector3.UnitZ * scale.Z);
+
+    private static JoltShape Join(CompoundShape3D compound, in Basis linear)
+    {
+        if (compound.Shapes.Length == 0)
+            throw new InvalidOperationException("CompoundShape3D needs at least one shape.");
+        var parts = new JoltPart[compound.Shapes.Length];
+        var made = new JoltShape[parts.Length]; // held until they are joined
+        for (var i = 0; i < parts.Length; i++)
+        {
+            var shape = compound.Shapes[i] ?? throw new InvalidOperationException($"part {i} of a CompoundShape3D has no shape");
+            var place = compound.PlaceOf(i);
+            made[i] = Get(shape, linear * place.Basis, out var rotation);
+            parts[i] = new JoltPart { Shape = made[i].Pointer, Position = linear.Transform(place.Origin), Rotation = rotation };
+        }
+
+        var joined = JoltShape.Compound(parts);
+        GC.KeepAlive(made);
+        return joined;
+    }
 
     private static JoltShape Solid(Shape3D shape, Vector3 scale)
     {

@@ -26,10 +26,6 @@ namespace MainframeEngine;
 [EditorIcon("tree")]
 public sealed class Tree3D : Node3D
 {
-    private static readonly Lock CacheGate = new();
-    private static readonly Dictionary<string, TreeOptions> PresetOptions = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<(string Preset, int Seed, TreeStyle Style), WeakReference<TreeMesh>> PresetMeshes = [];
-
     private readonly Action _onOptionsChanged;
     private TreeOptions? _subscribed;
     private TreeLod3D[] _lods = [];
@@ -246,7 +242,7 @@ public sealed class Tree3D : Node3D
     {
         if (BakedMesh is not { } baked)
             return TreeBakeStatus.NotBaked;
-        var options = Options ?? (string.IsNullOrEmpty(Preset) ? null : SharedPreset(Preset));
+        var options = Options ?? (string.IsNullOrEmpty(Preset) ? null : TreePresets.Shared(Preset));
         if (options is null)
             return TreeBakeStatus.UpToDate; // the bake is the tree's only source
         return baked.IsCurrentFor(options, ResolveSeed(options), Style) ? TreeBakeStatus.UpToDate : TreeBakeStatus.Stale;
@@ -276,7 +272,7 @@ public sealed class Tree3D : Node3D
         if (Options is { } options)
             return options;
         if (!string.IsNullOrEmpty(Preset))
-            return SharedPreset(Preset);
+            return TreePresets.Shared(Preset);
         return BakedMesh?.Options;
     }
 
@@ -298,7 +294,7 @@ public sealed class Tree3D : Node3D
             return;
         }
 
-        var options = Options ?? (string.IsNullOrEmpty(Preset) ? null : SharedPreset(Preset)) ?? _mesh.Options;
+        var options = Options ?? (string.IsNullOrEmpty(Preset) ? null : TreePresets.Shared(Preset)) ?? _mesh.Options;
         var style = DrawsBake ? _mesh.Style : Style;
         var bark = BarkMaterial ?? (options is null ? null : TreeMaterials.Bark(options, style));
 
@@ -357,7 +353,7 @@ public sealed class Tree3D : Node3D
     /// </summary>
     public TreeMesh GenerateBake()
     {
-        var options = Options ?? (string.IsNullOrEmpty(Preset) ? null : SharedPreset(Preset))
+        var options = Options ?? (string.IsNullOrEmpty(Preset) ? null : TreePresets.Shared(Preset))
             ?? throw new InvalidOperationException($"Tree '{Name}' has no options or preset to bake.");
         var mesh = TreeMesh.Generate(options, ResolveSeed(options), Style);
         mesh.Options = options.Clone();
@@ -429,32 +425,7 @@ public sealed class Tree3D : Node3D
         if (string.IsNullOrEmpty(Preset))
             return null;
 
-        var preset = SharedPreset(Preset);
-        var key = (Preset.ToLowerInvariant(), ResolveSeed(preset), Style);
-        lock (CacheGate)
-        {
-            if (PresetMeshes.TryGetValue(key, out var weak) && weak.TryGetTarget(out var cached))
-                return cached;
-        }
-
-        var mesh = TreeMesh.Generate(preset, key.Item2, Style);
-        lock (CacheGate)
-            PresetMeshes[key] = new WeakReference<TreeMesh>(mesh);
-        return mesh;
-    }
-
-    private static TreeOptions SharedPreset(string name)
-    {
-        lock (CacheGate)
-        {
-            if (!PresetOptions.TryGetValue(name, out var options))
-            {
-                options = TreePresets.Load(name);
-                PresetOptions.Add(name, options);
-            }
-
-            return options;
-        }
+        return TreeMesh.OfPreset(Preset, ResolveSeed(TreePresets.Shared(Preset)), Style);
     }
 
     private void ApplyRanges()

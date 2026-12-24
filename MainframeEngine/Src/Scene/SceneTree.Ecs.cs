@@ -214,11 +214,12 @@ public sealed partial class SceneTree
         _world.PropagateTransforms();
     }
 
-    // Ground and water of the entities: what shows them is spawned here, and stands where it belongs.
+    // Ground, water and trees of the entities: what shows them is spawned here, and stands where it belongs.
     private void SyncScenery(World world)
     {
         world.Terrains.Sync(Root.World3D);
-        if (world.Rivers.Sync(Root.World3D) | world.Oceans.Sync(Root.World3D) | world.Sprays.Sync())
+        if (world.Rivers.Sync(Root.World3D) | world.Oceans.Sync(Root.World3D) | world.Sprays.Sync()
+            | world.TreeInstances.Sync() | world.Forests.Sync())
             world.PropagateTransforms();
     }
 
@@ -309,6 +310,8 @@ public sealed partial class SceneTree
         _world?.Rivers.Clear();
         _world?.Oceans.Clear();
         _world?.Sprays.Clear();
+        _world?.TreeInstances.Clear();
+        _world?.Forests.Clear();
         _world?.UiPages.Close();
         _world?.MusicPlayers.Clear();
         _world?.SpineFigures.Clear();

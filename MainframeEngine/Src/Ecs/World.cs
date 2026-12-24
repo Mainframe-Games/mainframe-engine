@@ -137,6 +137,12 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>The cards of its <see cref="SprayCards"/>.</summary>
     internal Sprays Sprays => field ??= new Sprays(this);
 
+    /// <summary>What shows its <see cref="TreeInstance"/>s.</summary>
+    internal TreeInstances TreeInstances => field ??= new TreeInstances(this);
+
+    /// <summary>What shows its <see cref="Forest"/>s.</summary>
+    internal Forests Forests => field ??= new Forests(this);
+
     /// <summary>Its pages of UI.</summary>
     internal UiPages UiPages => field ??= new UiPages(this);
 

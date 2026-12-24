@@ -216,6 +216,8 @@ public sealed class SceneLoad
             _entities = ResourceLoader.Load<EntityScene>(Path); // reading it makes the prefab, meshes and materials: there is nothing left to instantiate
             SetStage(SceneLoadStage.Preparing);
             Ecs.Terrains.Prepare(_entities.Prefab, token);
+            Ecs.TreeInstances.Prepare(_entities.Prefab, token);
+            Ecs.Forests.Prepare(_entities.Prefab, token);
             Decode(token);
             return;
         }

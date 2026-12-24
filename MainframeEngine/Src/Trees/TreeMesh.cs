@@ -144,6 +144,49 @@ public sealed class TreeMesh : Resource
         }
     }
 
+    /// <summary>The trunk as a shape, which every tree with this mesh shares; null without one.</summary>
+    internal CapsuleShape3D? TrunkShape
+    {
+        get
+        {
+            if (TrunkRadius <= 0f || TrunkHeight <= 0f)
+                return null;
+            var height = MathF.Max(TrunkHeight, 2f * TrunkRadius);
+            if (field is null || field.Radius != TrunkRadius || field.Height != height)
+                field = new CapsuleShape3D { Radius = TrunkRadius, Height = height };
+            return field;
+        }
+    }
+
+    /// <summary>Gives every level the bounds of all of them, so that they measure one distance to the camera and switch together.</summary>
+    internal void UniteBounds()
+    {
+        var bounds = Aabb.Empty;
+        foreach (var lod in Lods)
+            bounds = bounds.Merge(lod.Bounds);
+        foreach (var lod in Lods)
+            lod.CustomBounds = bounds;
+    }
+
+    private static readonly Lock s_presetGate = new();
+    private static readonly Dictionary<(string Preset, int Seed, TreeStyle Style), WeakReference<TreeMesh>> s_presets = [];
+
+    /// <summary>The tree of a <see cref="TreePresets"/> name, one for all who ask for the same.</summary>
+    internal static TreeMesh OfPreset(string preset, int seed, TreeStyle style, TreeGenerator? generator = null)
+    {
+        var key = (preset.ToLowerInvariant(), seed, style);
+        lock (s_presetGate)
+        {
+            if (s_presets.TryGetValue(key, out var weak) && weak.TryGetTarget(out var known))
+                return known;
+        }
+
+        var mesh = Generate(TreePresets.Shared(preset), seed, style, generator);
+        lock (s_presetGate)
+            s_presets[key] = new WeakReference<TreeMesh>(mesh);
+        return mesh;
+    }
+
     /// <summary>
     /// Generates every default level of detail of <paramref name="options"/> for <paramref name="seed"/> in
     /// <paramref name="style"/> (<see cref="TreeGenerator.Generate"/>; Oak Medium Realistic takes about 3–5 ms).

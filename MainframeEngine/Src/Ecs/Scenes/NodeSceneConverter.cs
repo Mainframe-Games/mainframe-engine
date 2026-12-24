@@ -64,6 +64,13 @@ public static class NodeSceneConverter
             static (to, node) => to.Entity(Ocean.From(node) with { Visible = to.Visible }), "Material", "BaseSpacing", "PatchQuads", "Extent", "FallbackDepth", "LodBias");
         Add<SprayCards3D>(
             static (to, node) => to.Entity(SprayCards.From(node) with { Visible = to.Visible }), "Material", "Extents", "Count", "CardSize", "Drift", "Seed");
+        Add<Tree3D>(
+            static (to, node) => to.Entity(TreeInstance.From(node) with { Visible = to.Visible }), "Options", "Preset", "Seed", "Style", "BakedMesh", "BarkMaterial", "LeafMaterial",
+            "CastShadows", "Collision", "Lod1Distance", "Lod2Distance", "MaxDistance");
+        Add<TreeScatter>(
+            static (to, node) => to.Entity(Forest.From(node) with { Visible = to.Visible }), "Species", "PlacementData", "ChunkSize", "Lod1Distance", "Lod2Distance", "MaxDistance",
+            "ImpostorDistance", "ImpostorShadowDensity", "ImpostorFrames", "ImpostorResolution", "LodSelection", "LodFadeMargin", "InstanceValueJitter", "InstanceHueJitter",
+            "CastShadows", "ShadowMaxLod", "ShadowCoarseLod", "Collision", "CollisionLayer", "CollisionMask");
         Add<MultiMeshInstance3D>(
             static (to, node) =>
             {
@@ -1602,15 +1609,17 @@ public readonly struct NodeConversion
     internal void Collider(Node body)
     {
         var count = 0;
+        var parts = body.Children.OfType<CollisionShape3D>().Where(static it => it is { Disabled: false, Shape: not null }).ToArray();
+        if (parts.Length == 1 && NodeSceneConverter.PlaceOf(parts[0].Transform) is var place && Vector3.DistanceSquared(place.Scale, Vector3.One) <= 1e-6f)
+            Entity(new Collider3D(parts[0].Shape!, place.Translation, place.Rotation));
+        else if (parts.Length > 0)
+            Entity(new Collider3D(new CompoundShape3D(Array.ConvertAll(parts, static it => it.Shape!), Array.ConvertAll(parts, static it => it.Transform))));
+
         foreach (var child in body.Children)
         {
             switch (child)
             {
-                case CollisionShape3D { Disabled: false, Shape: { } shape } node:
-                    var place = NodeSceneConverter.PlaceOf(node.Transform);
-                    if (Vector3.DistanceSquared(place.Scale, Vector3.One) > 1e-6f)
-                        _work.Problem(node, "is scaled; give the shape itself its size");
-                    Entity(new Collider3D(shape, place.Translation, place.Rotation));
+                case CollisionShape3D { Disabled: false, Shape: not null }:
                     break;
                 case CollisionShape2D { Disabled: false, Shape: { } shape } node:
                     if (Vector2.DistanceSquared(node.Transform.Scale, Vector2.One) > 1e-6f)
@@ -1627,8 +1636,8 @@ public readonly struct NodeConversion
             _work.Take(child);
             if (child.ChildCount > 0)
                 _work.Problem(child, "has nodes under it; put them under the body");
-            if (++count == 2)
-                Problem("has more than one shape, and a collider holds one");
+            if (child is CollisionShape2D && ++count == 2)
+                Problem("has more than one shape, and a 2D collider holds one");
         }
     }
 }
