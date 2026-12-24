@@ -18,21 +18,23 @@ It draws the same picture as the [CPU's culling](render-world.md#culling), and n
 ```mermaid
 flowchart LR
     W["Render world:<br/>changed chunks"] -->|copies| T["Tables:<br/>bounds, models"]
-    W --> C["CPU: chunks in view,<br/>a bucket per draw and level"]
+    W --> C["CPU: chunks in view,<br/>a bucket per set and level"]
     C --> K1["SceneCull:<br/>test, count"]
     T --> K1
     K1 --> K2["SceneArgs: places,<br/>indirect draws"]
     K2 --> K3["SceneInstances:<br/>write"]
-    K3 --> D["One indirect draw<br/>per bucket"]
+    K3 --> D["Indirect draws"]
 ```
 
-- **`GpuScene` keeps every row of the [render world](render-world.md) in two tables on the GPU**: what culling reads (48 bytes) and what drawing
-  needs besides (64 bytes). A chunk of the world has a run of places for as long as it exists. A chunk with a change is written again as a whole;
+- **`GpuScene` keeps every row of the [render world](render-world.md) in three tables on the GPU**: what culling reads of every instance (32 bytes), what it
+  reads of those with a visibility range or in view (16 bytes), and what drawing needs besides (64 bytes). A chunk of the world has a run of places for as long as it exists. A chunk with a change is written again as a whole;
   a world that stands still uploads nothing.
-- **A bucket is what a batch is on the CPU**: one draw of a set at one level of detail, and one entry in the draw list. There is one for every level
-  of every set in the chunks in view, because the CPU does not know which ones the GPU will pick. Empty ones draw no instances.
+- **A bucket holds the instances of a set at one level of detail.** There is one for every level of every set in the chunks in view, because the CPU does not
+  know which ones the GPU will pick. Empty ones draw no instances.
+- **Draws share buckets.** Writing the instances is most of the work, so an instance is written once for all draws of its set that pick the same level: a next
+  pass, or a surface with the same levels. Each draw still has its own indirect draw and its own entry in the draw list.
 - **Three compute passes run before anything is drawn.** `SceneCull` tests range and frustum and counts each instance into its buckets.
-  `SceneArgs` gives every bucket its places and its indirect draw. `SceneInstances` writes the instances there, relative to the
+  `SceneArgs` gives every bucket its places and writes its indirect draws. `SceneInstances` writes the instances there, relative to the
   [render origin](render-origin.md), with their decals and, for the depth prepass, last frame's matrices.
 - **Shadow passes are views too**: every cascade, spot light and cube face of the frame has its own frustum, light range and buckets, and one more set of
   the three compute passes culls them all. They follow the rules for [caster levels](shadow-system.md) and pick the main view's levels of detail, as on the CPU.
@@ -56,7 +58,7 @@ the same level as with the CPU's culling, a few frames later. Nothing is measure
 ## Limits
 
 - The order of the instances in a bucket differs from frame to frame. Opaque surfaces at exactly the same depth may swap.
-- A shadow pass draws one bucket for every level of every casting set in reach, also those that turn out empty, and does not merge sets that cast alike.
+- A shadow pass has an indirect draw for every level of every casting set in reach, also those that turn out empty, and does not merge sets that cast alike.
 - A shadow pass whose chunks are in reach but whose casters are not is still rendered, without casters.
 - `MeshStats.GpuInstances` and `GpuShadowInstances` say how many instances the GPU tested. How many it drew is not read back.
 
@@ -71,7 +73,7 @@ RENDER_GPU_CULLING=1 just test-render-filter Lod
 A few scenes check the CPU's draw lists themselves and fail then. `GpuSceneTests` (render tests) reads back what the GPU draws in a scene of 20,000
 entities that change, compares it with the CPU's culling for the view and every shadow pass, compares whole scenes, runs the texture streaming scenes, and checks that frames allocate nothing.
 `gpu-scene --count 1000000` runs the comparison with a million, and with `--alloc 60:240 --profile --no-shadows` it prints the GPU time of `Culling`
-with all of them in view.
+for a camera among them. `gpu-scene-all` does so for one that sees them all.
 
 ## Key files
 

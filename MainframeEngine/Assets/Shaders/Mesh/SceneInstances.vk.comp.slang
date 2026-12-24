@@ -74,13 +74,12 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 
     uint row = groups[index].firstRow + thread;
     uint v = groups[index].view;
-    SceneBounds b = bounds[row];
     SceneModel m = models[row];
-    CullSet set = sets[views[v].firstSet + b.set];
-    uint mask = views[v].decals > 0 ? decalMask(v, b) : 0;
-    for (uint d = 0; d < set.draws; d++)
+    CullSet set = sets[views[v].firstSet + m.set];
+    uint mask = views[v].decals > 0 ? decalMask(v, bounds[row]) : 0;
+    for (uint i = 0; i < set.lists; i++)
     {
-        uint bucket = set.firstBucket + d * set.levels;
+        uint bucket = set.firstBucket + i * set.levels;
         uint decals = buckets[bucket].decals;
         bucket += selectLevel(buckets, bucket, set.levels, error);
         uint place;
