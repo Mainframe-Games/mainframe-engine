@@ -90,7 +90,6 @@ classDiagram
 | `IServer`, `ServerRegistry`, `RenderServer` | [Servers/](../../MainframeEngine/Src/Servers/) | |
 | `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D` | [Scene/Nodes3D/GeometryInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/GeometryInstance3D.cs) | batched mesh drawables — see [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `SubViewport` | [Scene/SubViewport.cs](../../MainframeEngine/Src/Scene/SubViewport.cs) | offscreen view with its own world |
-| `NavigationGrid2D`, `NavigationAgent2D` | [Navigation/Nodes2D/](../../MainframeEngine/Src/Navigation/Nodes2D/) | a grid navigation region baked from static bodies, and path following for its parent body — see [Navigation](../navigation/navigation.md) |
 | `Joint3D` (+6), `Joint2D` (+6), `Ragdoll3D`, `PhysicalBone3D`, `PhysicalBoneSimulator3D` | [Physics/3D/](../../MainframeEngine/Src/Physics/3D/), [Physics/2D/](../../MainframeEngine/Src/Physics/2D/), [Physics/Ragdoll/](../../MainframeEngine/Src/Physics/Ragdoll/) | joints and ragdolls — see [Physics joints and ragdolls](../physics/physics-joints.md) |
 
 ## The tree

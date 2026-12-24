@@ -382,8 +382,7 @@ space.IntersectPoint(point, results);
 - 3D queries go to `mfjolt`, one call each; Box2D queries through
   `b2World_CastRay/CastShape/OverlapShape/OverlapAABB` with static callbacks (the space is the context object).
   Box2D.NET 3.1 ray casts do hit sensors, so the callbacks skip area shapes.
-- Navigation bakes its grids through these queries only (G3a, [Navigation](../navigation/navigation.md#navigationgrid2d-and-navigationgriddata)):
-  one 2D `IntersectShape` per cell with a reused rectangle, static bodies only, so physics library calls stay here.
+- Navigation asks no queries: it bakes from the colliders of static bodies as components ([Baking from entities](../navigation/navigation.md#baking-from-entities)).
 
 ### `RayCast3D` node
 

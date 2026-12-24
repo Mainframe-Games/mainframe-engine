@@ -3,18 +3,13 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
-/// <summary>Something that paths lead over, which a navigation map has of a node or of an entity.</summary>
+/// <summary>Something that paths lead over, which a navigation map has of an entity.</summary>
 internal abstract class MapPart
 {
-    public Node? Node { get; init; }
-
-    /// <summary><see cref="Entity.Null"/> for a node.</summary>
     public Entity Entity { get; set; }
-
-    public string Name => Node?.Name ?? Entity.ToString();
 }
 
-/// <summary>A grid: of <see cref="NavigationGrid2D"/>, of <see cref="NavigationGrid3D"/> on its plane, or of an entity.</summary>
+/// <summary>The grid of a <see cref="WalkableGrid2D"/>, a <see cref="WalkableTiles2D"/> or, on its plane, a <see cref="WalkableGrid3D"/>.</summary>
 internal sealed class MapGrid : MapPart
 {
     /// <summary>The cells that paths are searched on; they change in the map's sync only.</summary>
@@ -25,7 +20,7 @@ internal sealed class MapGrid : MapPart
     /// <summary>Of the plane, in 3D.</summary>
     public float Height;
 
-    /// <summary>Of an entity's grid, as it was applied last.</summary>
+    /// <summary>As they were applied last.</summary>
     public GridSettings Settings;
 
     /// <param name="Source">A <see cref="NavigationGridData"/>, or the <see cref="TileMap"/> that it follows.</param>
@@ -40,7 +35,7 @@ internal sealed class MapGrid : MapPart
     /// <inheritdoc cref="WalkableTiles2D"/>
     public readonly record struct TileWalls(int PhysicsLayer, StringName SolidData, StringName WeightData);
 
-    /// <summary>An entity's grid in the sync: what is new since the last one is applied. Returns whether something was.</summary>
+    /// <summary>In the sync: what is new since the last one is applied. Returns whether something was.</summary>
     public bool Apply(in GridSettings settings, uint layers, Vector2 offset, float height, List<Vector2I>? scratch = null)
     {
         var changed = false;
@@ -57,7 +52,7 @@ internal sealed class MapGrid : MapPart
                 Grid.Region = map.GetUsedRect();
                 Grid.Update();
                 Grid.ClearCells();
-                TileMapLayerBaker.Read(map, settings.Tiles.PhysicsLayer, settings.Tiles.SolidData.Value, settings.Tiles.WeightData.Value, Grid, scratch!, out error);
+                TileMapWalls.Read(map, settings.Tiles.PhysicsLayer, settings.Tiles.SolidData.Value, settings.Tiles.WeightData.Value, Grid, scratch!, out error);
             }
             else
             {
@@ -68,7 +63,7 @@ internal sealed class MapGrid : MapPart
             }
 
             if (error is not null)
-                Log.Warning($"[Navigation] The grid of {Name} has no walls: {error}.");
+                Log.Warning($"[Navigation] The grid of {Entity} has no walls: {error}.");
             changed = true;
         }
 
@@ -82,7 +77,7 @@ internal sealed class MapGrid : MapPart
     }
 }
 
-/// <summary>A 2D navigation mesh in its place: of a <see cref="NavigationRegion2D"/> or of an entity.</summary>
+/// <summary>A 2D navigation mesh of a <see cref="WalkableArea2D"/> in its place.</summary>
 internal sealed class MapMesh2D : MapPart
 {
     /// <summary>What the map's mesh is built from. It is built anew when one of them changes.</summary>
@@ -91,7 +86,7 @@ internal sealed class MapMesh2D : MapPart
     public readonly record struct MeshSettings(NavigationPolygon? Mesh, int Version, Transform2D Place, uint Layers, float EnterCost, float TravelCost, bool ConnectsEdges);
 }
 
-/// <summary>A way between two points of the 2D mesh: of a <see cref="NavigationLink2D"/> or of an entity.</summary>
+/// <summary>A way between two points of the 2D mesh, of a <see cref="PathLink2D"/>.</summary>
 internal sealed class MapLink2D : MapPart
 {
     public LinkSettings Settings;
@@ -105,7 +100,7 @@ internal sealed class MapLink2D : MapPart
     public readonly record struct LinkSettings(Vector2 Start, Vector2 End, bool Bidirectional, uint Layers, float EnterCost, float TravelCost);
 }
 
-/// <summary>A 3D navigation mesh in its place: of a <see cref="NavigationRegion3D"/> or of an entity.</summary>
+/// <summary>A 3D navigation mesh of a <see cref="WalkableArea3D"/> in its place.</summary>
 internal sealed class MapMesh3D : MapPart
 {
     private bool _warned;
@@ -113,8 +108,6 @@ internal sealed class MapMesh3D : MapPart
     public DetourMesh3D Runtime { get; } = new();
 
     public NavigationMesh? Mesh { get; private set; }
-
-    public bool Enabled = true;
 
     public uint Layers = 1;
 
@@ -136,7 +129,7 @@ internal sealed class MapMesh3D : MapPart
             if (!Runtime.Load(mesh, place, out var error) && !_warned)
             {
                 _warned = true;
-                Log.Warning($"[Navigation] '{Name}' ignores its navigation mesh ({error}). Bake again.");
+                Log.Warning($"[Navigation] {Entity} ignores its navigation mesh ({error}). Bake again.");
             }
 
             return true;

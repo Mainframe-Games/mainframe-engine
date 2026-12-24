@@ -64,11 +64,6 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "AvoidanceBenchmarks.Avoid2560AgentsTick",
-      "MeanNs": 530170,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "AvoidanceBenchmarks.Avoid2560EntitiesTick",
       "MeanNs": 446950,
       "AllocatedBytes": 0
@@ -471,11 +466,6 @@
     {
       "Name": "NavigationBenchmarks.OpenField256Jps8Way",
       "MeanNs": 205735.223,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "NavigationBenchmarks.Repath64AgentsTick",
-      "MeanNs": 13095181.031,
       "AllocatedBytes": 0
     },
     {

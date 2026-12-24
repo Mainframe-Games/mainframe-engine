@@ -3,13 +3,13 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Navigation;
 
-/// <summary>#369: entities with a <see cref="PathAgent2D"/> find their way as <see cref="NavigationAgent2D"/> does, the same on any number of workers.</summary>
+/// <summary>#369: entities with a <see cref="PathAgent2D"/> find their way, the same on any number of workers.</summary>
 public sealed class PathAgentTests
 {
     // 40 × 20 cells of 32 px, a wall at x = 20 that is open at the bottom, and a door in it.
-    private static NavigationGrid2D Hall(NavigationHarness h, bool doorOpen = false)
+    private static NavigationGridData Hall(NavigationHarness h, bool doorOpen = false)
     {
-        var grid = h.AddGrid(40, 20);
+        h.Cells(40, 20, 32f, out var grid);
         for (var y = 0; y < 18; y++)
             grid.SetCellSolid(new Vector2I(20, y), true);
         if (doorOpen)
@@ -26,25 +26,30 @@ public sealed class PathAgentTests
     private static Vector2 At(NavigationHarness h, Entity entity) => h.Tree.World.Read<LocalTransform2D>(entity).Translation;
 
     [Fact]
-    public void AnEntityTakesTheNodesPathRoundTheWall()
+    public void AnEntityGoesRoundTheWallAndArrives()
     {
         using var h = new NavigationHarness(physics: false);
         Hall(h);
         Vector2 from = new(100, 80), to = new(1100, 80);
-        var walker = h.AddWalker(from);
-        walker.Agent.TargetPosition = to;
         var entity = Spawn(h, from, to);
-        walker.Agent.GetNextPathPosition();
         h.Run(1);
         var agent = Agent(h, entity);
         Assert.Equal(PathAgentState.Following, agent.State);
-        Assert.Equal(walker.Agent.GetCurrentNavigationPath().ToArray(), h.Navigation.PathOf(agent)!.Points.ToArray());
-        Assert.Equal(agent.Next, h.Navigation.PathOf(agent)!.Points[agent.PathIndex]);
+        var path = h.Navigation.PathOf(agent)!;
+        Assert.Equal((from, to), (path.Points[0], path.Points[^1]));
+        Assert.Contains(path.Points.ToArray(), p => p.Y > 18 * 32);
+        Assert.Equal(agent.Next, path.Points[agent.PathIndex]);
 
-        h.Run(900);
+        var lowest = 0f;
+        for (var i = 0; i < 900; i++)
+        {
+            h.Run(1);
+            lowest = MathF.Max(lowest, At(h, entity).Y);
+        }
+
         Assert.Equal(PathAgentState.Arrived, Agent(h, entity).State);
-        Assert.True(walker.Agent.IsTargetReached());
-        Assert.True(Vector2.Distance(At(h, entity), walker.GlobalPosition) < 10f, $"{At(h, entity)} and {walker.GlobalPosition}");
+        Assert.True(lowest > 18 * 32, $"no lower than {lowest}");
+        Assert.True(Vector2.Distance(At(h, entity), to) < 10f, $"{At(h, entity)}");
         Assert.Equal(At(h, entity), Agent(h, entity).Next);
     }
 
@@ -147,7 +152,7 @@ public sealed class PathAgentTests
     // 600 agents in a maze of pillars, half with a goal that moves on.
     private static List<Entity> Crowd(NavigationHarness h)
     {
-        var grid = h.AddGrid(64, 64);
+        h.Cells(64, 64, 32f, out var grid);
         for (var y = 2; y < 64; y += 4)
             for (var x = 2 + y % 3; x < 64; x += 5)
                 grid.SetCellSolid(new Vector2I(x, y), true);

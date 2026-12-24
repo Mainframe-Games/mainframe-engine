@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>What stands in the way in 2D, as outlines: what the bakers make of shapes, tiles and drawn polygons, of nodes and of entities.</summary>
+/// <summary>What stands in the way in 2D, as outlines: what <see cref="GroundBaker"/> makes of shapes, tiles and drawn polygons.</summary>
 /// <param name="output">Gets an outline for each.</param>
 internal sealed class ObstructionOutlines(List<Vector2[]> output)
 {

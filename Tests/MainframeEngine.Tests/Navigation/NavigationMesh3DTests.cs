@@ -12,7 +12,6 @@ public sealed class NavigationMesh3DTests : IDisposable
 {
     private readonly SceneTree _tree;
     private readonly NavigationServer3D _navigation = new();
-    private readonly Node3D _scene = new() { Name = "Scene" };
 
     public NavigationMesh3DTests()
     {
@@ -20,7 +19,6 @@ public sealed class NavigationMesh3DTests : IDisposable
         servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         servers.Register(_navigation);
         _tree = new SceneTree(servers);
-        _tree.ChangeScene(_scene);
     }
 
     public void Dispose()
@@ -38,14 +36,6 @@ public sealed class NavigationMesh3DTests : IDisposable
             _tree.Tick(time);
     }
 
-    private static StaticBody3D Box(Node parent, Vector3 centre, Vector3 size, string name, Vector3 rotationDegrees = default)
-    {
-        var body = new StaticBody3D { Name = name, Position = centre, RotationDegrees = rotationDegrees };
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
-        parent.AddChild(body);
-        return body;
-    }
-
     private World World => _tree.World;
 
     private static NavigationMesh Settings() => new() { AgentRadius = 0.4f, CellSize = 0.2f, CellHeight = 0.1f };
@@ -53,7 +43,7 @@ public sealed class NavigationMesh3DTests : IDisposable
     private void Attach(Entity to, Vector3 centre, Vector3 size, float roll = 0f) =>
         World.Spawn(new LocalTransform(centre, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, float.DegreesToRadians(roll)), Vector3.One), new Parent(to), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = size }));
 
-    // The same as Level, of entities.
+    // A 20 × 20 m floor with a 2 m pillar in the middle, a platform 1.5 m up at x 5–9, and a ramp onto it from x = 1.
     private Entity Ground(out NavigationMesh mesh, bool ramp = true)
     {
         mesh = Settings();
@@ -66,21 +56,6 @@ public sealed class NavigationMesh3DTests : IDisposable
         Assert.True(GroundBaker.Bake(World, area, out var error), error);
         Run(1);
         return area;
-    }
-
-    // A 20 × 20 m floor with a 2 m pillar in the middle, a platform 1.5 m up at x 5–9, and a ramp onto it from x = 1.
-    private NavigationRegion3D Level()
-    {
-        var region = new NavigationRegion3D { Name = "Region", NavigationMesh = new NavigationMesh { AgentRadius = 0.4f, CellSize = 0.2f, CellHeight = 0.1f } };
-        _scene.AddChild(region);
-        Box(region, new Vector3(0, -0.5f, 0), new Vector3(20, 1, 20), "Floor");
-        Box(region, new Vector3(0, 1, 0), new Vector3(2, 2, 2), "Pillar");
-        Box(region, new Vector3(7, 0.75f, 6), new Vector3(4, 1.5f, 4), "Platform");
-        Box(region, new Vector3(3.2f, 0.75f, 6), new Vector3(4.5f, 0.2f, 2), "Ramp", new Vector3(0, 0, 20f));
-        Run(1);
-        Assert.True(region.Bake());
-        Run(1);
-        return region;
     }
 
     private NavigationPath3D Query(Vector3 from, Vector3 to, bool partial = true)
@@ -108,7 +83,7 @@ public sealed class NavigationMesh3DTests : IDisposable
         Assert.Equal(expected.Length, moved.Count);
         for (var i = 0; i < expected.Length; i++)
             Assert.True(Vector3.Distance(expected[i] + new Vector3(100, 5, 0), moved.Points[i]) < 1e-3f);
-        Assert.Equal((area, null), (moved.OwnerEntities[0], moved.Owners[0]));
+        Assert.Equal(area, moved.OwnerEntities[0]);
 
         var round = Query(new Vector3(-49.5f, 2, 0.5f), new Vector3(-40.5f, 2, 0.5f));
         Assert.Equal((GridPathStatus.Found, grid), (round.Status, round.OwnerEntities[^1]));
@@ -126,44 +101,20 @@ public sealed class NavigationMesh3DTests : IDisposable
         Assert.Equal(GridPathStatus.InvalidPoint, Query(new Vector3(-49.5f, 2, 0.5f), new Vector3(-40.5f, 2, 0.5f)).Status);
     }
 
+    // As large round as a box of 2 m by the grid of half a metre, less the corners.
     [Fact]
-    public void EntitiesAreBakedLikeTheirNodes()
+    public void RoundShapesAreInTheWay()
     {
-        var region = Level();
-        region.AddChild(new MeshInstance3D { Name = "Crate", Position = new Vector3(-6, 0.5f, -6), Mesh = new BoxMesh { Size = Vector3.One } });
-        var pillar = new StaticBody3D { Name = "Column", Position = new Vector3(-4, 1, 5) };
-        pillar.AddChild(new CollisionShape3D { Name = "Shape", Shape = new CylinderShape3D { Radius = 0.8f, Height = 2f } });
-        region.AddChild(pillar);
-        var ball = new StaticBody3D { Name = "Ball", Position = new Vector3(5, 0.5f, -5) };
-        ball.AddChild(new CollisionShape3D { Name = "Shape", Shape = new SphereShape3D { Radius = 1.5f } });
-        region.AddChild(ball);
-        var grid = new NavigationGrid3D { Name = "Grid", Position = new Vector3(-10, 0, -10), Region = new Rect2I(0, 0, 40, 40), CellSize = new Vector2(0.5f), AgentRadius = 0.3f };
-        _scene.AddChild(grid);
-        foreach (var body in region.Children.OfType<StaticBody3D>())
-            body.GetChild(0).Name = "Shape";
-        Run(2);
-        var scene = NodeTwins.Convert(_scene, out var problems);
-        Assert.Empty(problems);
-        using var world = new World();
-        var ids = EntityScene.Parse(scene!.ToJson()).Spawn(world);
-
-        Assert.True(region.Bake());
-        Assert.True(GroundBaker.Bake(world, ids["Region"], out var error), error);
-        Assert.Equal(region.NavigationMesh!.DetourData, world.Read<WalkableArea3D>(ids["Region"]).Mesh.Value!.DetourData);
-
-        grid.Bake();
-        Assert.True(GroundBaker.Bake(world, ids["Grid"], out error), error);
-        var cells = world.Read<WalkableGrid3D>(ids["Grid"]).Cells.Value!;
-        var different = 0;
-        for (var z = 0; z < 40; z++)
+        var cells = new NavigationGridData { Region = new Rect2I(0, 0, 40, 40) };
+        var grid = World.Spawn(new LocalTransform(new Vector3(-10, 0, -10)), new WalkableGrid3D(ResourceHandle.Of(cells), new Vector2(0.5f)), new GridBake());
+        var body = World.Spawn(new LocalTransform(new Vector3(0, 0.9f, 0)), new Body3D(BodyMode.Static), new Collider3D(new CylinderShape3D { Radius = 1f, Height = 2f }));
+        foreach (var shape in new Shape3D[] { new CylinderShape3D { Radius = 1f, Height = 2f }, new SphereShape3D { Radius = 1f }, new CapsuleShape3D { Radius = 1f, Height = 2.5f } })
         {
-            for (var x = 0; x < 40; x++)
-                different += cells.IsCellSolid(new Vector2I(x, z)) != grid.Data!.IsCellSolid(new Vector2I(x, z)) ? 1 : 0;
+            World.Get<Collider3D>(body).Shape = ResourceHandle.Of(shape);
+            Assert.True(GroundBaker.Bake(World, grid, out var error), error);
+            Assert.True(cells.IsCellSolid(new Vector2I(20, 20)), $"{shape}"); // the middle, which touches none of its faces
+            Assert.InRange(cells.SolidCount, 12, 16);
         }
-
-        Assert.InRange(cells.SolidCount, 150, 600);
-        Assert.InRange(different, 0, 6); // round shapes have corners here
-        Assert.True(cells.IsCellSolid(new Vector2I(20, 20))); // the middle of the pillar, which touches none of its faces
     }
 
     [Fact]

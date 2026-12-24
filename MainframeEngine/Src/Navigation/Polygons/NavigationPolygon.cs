@@ -5,35 +5,35 @@ namespace MainframeEngine;
 /// <summary>What a navigation polygon bake reads as obstructions (Godot's <c>NavigationPolygon.ParsedGeometryType</c>).</summary>
 public enum NavigationParsedGeometryType : byte
 {
-    /// <summary>Visible geometry: <see cref="Polygon2D"/> nodes.</summary>
+    /// <summary>What is drawn: a <see cref="Ecs.Drawing"/> of a polygon.</summary>
     MeshInstances,
 
-    /// <summary>Collision: <see cref="StaticBody2D"/> shapes and tile map layers' collision polygons on <see cref="NavigationPolygon.ParsedCollisionMask"/>.</summary>
+    /// <summary>Collision: the shapes of static bodies and the collision polygons of tiles on <see cref="NavigationPolygon.ParsedCollisionMask"/>.</summary>
     StaticColliders,
 
     /// <summary>Both (Godot's default).</summary>
     Both,
 }
 
-/// <summary>Which nodes a navigation polygon bake parses (Godot's <c>NavigationPolygon.SourceGeometryMode</c>).</summary>
+/// <summary>What <see cref="GroundBaker"/> reads when it is given no query.</summary>
 public enum NavigationSourceGeometryMode : byte
 {
-    /// <summary>The region node's descendants.</summary>
+    /// <summary>What is attached to the entity of the ground.</summary>
     RootNodeChildren,
 
-    /// <summary>The nodes in <see cref="NavigationPolygon.SourceGeometryGroupName"/> and their descendants.</summary>
+    /// <summary>A group of nodes in 1.x, with their descendants: give the baker a query of the entities.</summary>
     GroupsWithChildren,
 
-    /// <summary>Only the nodes in <see cref="NavigationPolygon.SourceGeometryGroupName"/>.</summary>
+    /// <summary>A group of nodes in 1.x: give the baker a query of the entities. What is attached to them is not read.</summary>
     GroupsExplicit,
 }
 
 /// <summary>
 /// G3.9: a 2D navigation mesh (Godot's <c>NavigationPolygon</c>, inline or a <c>.mfres</c>): <see cref="Vertices"/> and the
-/// convex <see cref="Polygons"/> over them that a <see cref="NavigationRegion2D"/> puts on its map, plus the bake's input
+/// convex <see cref="Polygons"/> over them that a <see cref="Ecs.WalkableArea2D"/> puts on the map, plus the bake's input
 /// — the traversable <see cref="Outlines"/> (or <see cref="BakingRect"/>), the agent radius and what to parse as
-/// obstructions. <see cref="NavigationRegion2D.Bake"/> fills the polygons from the scene; <see cref="MakePolygonsFromOutlines"/>
-/// from the outlines alone. Positions are in the region's local pixels. Polygons may be wound either way, but must be
+/// obstructions. <see cref="GroundBaker"/> fills the polygons from the scene; <see cref="MakePolygonsFromOutlines"/>
+/// from the outlines alone. Positions are in pixels around the entity. Polygons may be wound either way, but must be
 /// convex; two polygons that share an edge (both of its vertices) are connected.
 /// </summary>
 [EditorIcon("polygon", Family = EditorIconFamily.Resource)]
@@ -107,11 +107,11 @@ public sealed class NavigationPolygon : Resource
     [Export(Flags = true)]
     public uint ParsedCollisionMask { get; set; } = 0xFFFF_FFFF;
 
-    /// <summary>Which nodes are parsed.</summary>
+    /// <summary>What is parsed.</summary>
     [Export]
     public NavigationSourceGeometryMode SourceGeometryMode { get; set; }
 
-    /// <summary>The group the group modes parse.</summary>
+    /// <summary>The group of nodes that a bake of 1.x read.</summary>
     [Export]
     public string SourceGeometryGroupName { get; set; } = "navigation_polygon_source_geometry_group";
 

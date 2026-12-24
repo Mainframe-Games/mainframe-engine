@@ -6,77 +6,10 @@ using static MainframeEngine.Tests.Navigation.NavigationPolygonBuilderTests;
 namespace MainframeEngine.Tests.Navigation;
 
 /// <summary>
-/// G3.9: agents on navigation meshes — following funnel paths, links with <see cref="NavigationAgent2D.LinkReached"/>,
-/// repaths when the mesh changes, the debug draw — and the allocation gate's navmesh case: <b>0 bytes</b> over 300 ticks.
+/// G3.9: agents on navigation meshes — repaths when the mesh changes, the debug draw — and the allocation gate's navmesh case: <b>0 bytes</b> over 300 ticks.
 /// </summary>
 public sealed class NavigationMeshAgentTests
 {
-    // A body that walks along its agent's path and teleports across links.
-    private sealed class Jumper : Node2D
-    {
-        public readonly List<NavigationLinkReached2D> Links = [];
-        public int Finished;
-        public NavigationAgent2D Agent => GetNode<NavigationAgent2D>("Agent");
-
-        protected override void OnReady()
-        {
-            Agent.LinkReached += link =>
-            {
-                Links.Add(link);
-                GlobalPosition = link.ExitPosition;
-            };
-            Agent.NavigationFinished += () => Finished++;
-        }
-
-        protected override void OnPhysicsProcess(float delta)
-        {
-            if (Agent.IsNavigationFinished())
-                return;
-            var next = Agent.GetNextPathPosition();
-            var to = next - GlobalPosition;
-            var step = 240f * delta;
-            GlobalPosition = to.Length() <= step ? next : GlobalPosition + Vector2.Normalize(to) * step;
-        }
-    }
-
-    private static Jumper AddJumper(NavigationHarness h, Vector2 position)
-    {
-        var body = new Jumper { Name = "Jumper", Position = position };
-        body.AddChild(new NavigationAgent2D { Name = "Agent" });
-        return h.Add(body);
-    }
-
-    [Fact]
-    public void AnAgentWalksRoundTheWallAndAcrossALink()
-    {
-        using var h = new NavigationHarness(physics: false);
-        h.AddRegion(Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)));
-        h.AddRegion(Mesh(Box(0, 0, 200, 200)), new Vector2(500, 0), "Island");
-        var link = h.Add(new NavigationLink2D { Name = "Teleporter", StartPosition = new Vector2(290, 100), EndPosition = new Vector2(510, 100) });
-        var body = AddJumper(h, new Vector2(50, 50));
-        h.Run(1);
-        body.Agent.TargetPosition = new Vector2(650, 50);
-        body.Agent.GetNextPathPosition();
-        Assert.Equal([new(50, 50), new(100, 150), new(200, 150), new(290, 100), new(510, 100), new(650, 50)],
-            body.Agent.GetCurrentNavigationPath().ToArray());
-        var lowest = 0f;
-        for (var i = 0; i < 600 && body.Finished == 0; i++)
-        {
-            h.Run(1);
-            if (body.GlobalPosition.X is > 100f and < 200f)
-                lowest = MathF.Max(lowest, body.GlobalPosition.Y);
-        }
-
-        Assert.Equal(1, body.Finished);
-        Assert.True(body.Agent.IsTargetReached());
-        Assert.True(lowest > 140f, "went under the wall (cutting corners by PathDesiredDistance)");
-        var reached = Assert.Single(body.Links);
-        Assert.Same(link, reached.Link);
-        Assert.Equal(new Vector2(290, 100), reached.EntryPosition);
-        Assert.Equal(new Vector2(510, 100), reached.ExitPosition);
-        Assert.Same(link, body.Agent.CurrentPath.Owners[reached.Index]);
-    }
-
     [Fact]
     public void AgentsRepathWhenAnAreaTurnsOff()
     {

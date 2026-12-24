@@ -99,7 +99,7 @@ public sealed class ProjectSettings
     /// <summary>Crash reports (<see cref="CrashReporter"/>, G15): the prompt, GPU breadcrumbs, native dumps and the upload endpoint.</summary>
     public CrashProjectSettings Crash { get; } = new();
 
-    /// <summary>Navigation (G3.10): async query workers and the agents' default path mode.</summary>
+    /// <summary>Navigation (G3.10): the workers of async queries.</summary>
     public NavigationProjectSettings Navigation { get; } = new();
 
     /// <summary>The job system (#242): its worker count.</summary>
@@ -712,16 +712,12 @@ public sealed class NavigationProjectSettings
         }
     }
 
-    /// <summary>Agents whose path mode is the project default path asynchronously (<c>asyncAgents</c>; default false).</summary>
-    public bool AsyncAgents { get; set; }
-
     /// <summary>Applies the section to <paramref name="server"/>.</summary>
     public void ApplyTo(NavigationServer2D server)
     {
         ArgumentNullException.ThrowIfNull(server);
         if (Workers is { } workers)
             server.QueryWorkerCount = workers;
-        server.AsyncAgentsByDefault = AsyncAgents;
     }
 }
 

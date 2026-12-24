@@ -83,6 +83,55 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void GroundWaysAndAgentsConvert()
+    {
+        var root = new Node2D { Name = "Level" };
+        var square = new NavigationPolygon();
+        square.AddOutline([new(0, 0), new(100, 0), new(100, 100), new(0, 100)]);
+        square.MakePolygonsFromOutlines();
+        root.AddChild(new NavigationRegion2D { Name = "Hall", Position = new Vector2(5, 6), NavigationPolygon = square, NavigationLayers = 3, EnterCost = 2f, TravelCost = 4f, UseEdgeConnections = false });
+        root.AddChild(new NavigationLink2D { Name = "Ferry", StartPosition = new Vector2(1, 2), EndPosition = new Vector2(3, 4), Bidirectional = false });
+        root.AddChild(new NavigationGrid2D { Name = "Grid", Region = new Rect2I(0, 0, 9, 8), CellSize = new Vector2(16), Heuristic = GridHeuristic.Manhattan });
+        root.AddChild(new NavigationObstacle2D { Name = "Pond", Radius = 7f, Vertices = [new(0, 0), new(10, 0), new(10, 10)] });
+        var body = new CharacterBody2D { Name = "Chaser" };
+        body.AddChild(new CollisionShape2D { Name = "Shape", Shape = new CircleShape2D() });
+        body.AddChild(new NavigationAgent2D { Name = "Agent", PathDesiredDistance = 5f, PathMode = NavigationPathMode.Async, AvoidanceEnabled = true, Radius = 12f, MaxSpeed = 90f });
+        root.AddChild(body);
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var ids = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+        var area = world.Read<WalkableArea2D>(ids["Hall"]);
+        Assert.Equal((3u, 2f, 4f, false, true, 1), (area.Layers, area.EnterCost, area.TravelCost, area.ConnectsEdges, area.Enabled, area.Mesh.Value!.PolygonCount));
+        var link = world.Read<PathLink2D>(ids["Ferry"]);
+        Assert.Equal((new Vector2(1, 2), new Vector2(3, 4), false), (link.Start, link.End, link.Bidirectional));
+        var grid = world.Read<WalkableGrid2D>(ids["Grid"]);
+        Assert.Equal((new Rect2I(0, 0, 9, 8), new Vector2(16), GridHeuristic.Manhattan), (grid.Cells.Value!.Region, grid.CellSize, grid.Heuristic));
+        var pond = world.Read<AvoidanceObstacle2D>(ids["Pond"]);
+        Assert.Equal((7f, 3), (pond.Radius, pond.Outline.Value!.GetOutline(0).Length));
+        var agent = world.Read<PathAgent2D>(ids["Chaser"]);
+        Assert.Equal((5f, false, 12f, 90f, true), (agent.PathDesiredDistance, agent.Active, world.Read<AvoidanceAgent2D>(ids["Chaser"]).Radius,
+            world.Read<AvoidanceAgent2D>(ids["Chaser"]).MaxSpeed, world.Has<AvoidanceVelocity2D>(ids["Chaser"])));
+    }
+
+    [Fact]
+    public void AGridThatReadsTilesGoesToTheirEntity()
+    {
+        var root = new Node2D { Name = "Level" };
+        var grid = new NavigationGrid2D { Name = "Grid", Source = NavigationGridSource.TileMapLayer, TileMapLayerPath = "../Tiles", TilePhysicsLayer = 1, WeightDataLayer = "weight", NavigationLayers = 2 };
+        root.AddChild(grid);
+        root.AddChild(new TileMapLayer { Name = "Tiles", TileSet = Navigation.TileMapNavigationTests.MakeTileSet() });
+        using var world = new World();
+        var ids = NodeSceneConverter.Convert(root, out _)!.Spawn(world);
+        var tiles = world.Read<WalkableTiles2D>(ids["Tiles"]);
+        Assert.Equal((1, "solid", "weight", 2u), (tiles.PhysicsLayer, tiles.SolidData.Value, tiles.WeightData.Value, tiles.Layers));
+
+        grid.TileMapLayerPath = "../Nowhere";
+        Assert.Null(NodeSceneConverter.Convert(root, out var problems));
+        Assert.Contains("Nowhere", Assert.Single(problems));
+    }
+
+    [Fact]
     public void ADayKeepsItsLightsAndTheAmbientLightOfTheEnvironment()
     {
         var root = new Node3D { Name = "Island" };

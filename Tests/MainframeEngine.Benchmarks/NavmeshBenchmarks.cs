@@ -1,11 +1,12 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
 /// 2D navigation meshes (G3.9) on a 2048 × 2048 px hall with 64 slanted pillars (the allocation gate's level): a funnel
-/// query corner to corner, the map's rebuild of the mesh at a sync (a region setting changed), and the partition of the
+/// query corner to corner, the map's rebuild of the mesh at a sync (a setting of the area changed), and the partition of the
 /// outlines into convex polygons (<see cref="NavigationPolygon.MakePolygonsFromOutlines"/>, an edit-time cost).
 /// Queries and rebuilds are 0 B; the partition allocates its result.
 /// </summary>
@@ -15,7 +16,7 @@ public class NavmeshBenchmarks : IDisposable
     private readonly NavigationPath2D _path = new(256);
     private SceneTree _tree = null!;
     private NavigationMap2D _map = null!;
-    private NavigationRegion2D _region = null!;
+    private Entity _area;
     private NavigationPolygon _scratch = null!;
     private bool _flip;
 
@@ -25,12 +26,9 @@ public class NavmeshBenchmarks : IDisposable
         var servers = new ServerRegistry();
         servers.Register(new NavigationServer2D());
         _tree = new SceneTree(servers);
-        var scene = new Node2D { Name = "Scene" };
-        _region = new NavigationRegion2D { Name = "Hall", NavigationPolygon = Hall() };
-        scene.AddChild(_region);
-        _tree.ChangeScene(scene);
+        _area = _tree.World.Spawn(LocalTransform2D.Identity, new WalkableArea2D(ResourceHandle.Of(Hall())));
         _tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 1 });
-        _map = _region.Map!;
+        _map = NavigationServer2D.For(_tree).GetMap(_tree.Root.World2D);
         _scratch = Hall();
         for (var i = 0; i < 4; i++)
         {
@@ -62,7 +60,7 @@ public class NavmeshBenchmarks : IDisposable
     public void Rebuild()
     {
         _flip = !_flip;
-        _region.TravelCost = _flip ? 1.5f : 1f;
+        _tree.World.Get<WalkableArea2D>(_area).TravelCost = _flip ? 1.5f : 1f;
         _map.ForceSync();
     }
 
