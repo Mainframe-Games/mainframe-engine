@@ -4,13 +4,27 @@ namespace MainframeEngine.Cli.Upgrade;
 
 /// <summary>
 /// ADR 0249: every engine file extension starts with <c>mf</c> (<see cref="FileExtensions"/>). Projects made before it
-/// have <c>x.mscene</c>, <c>x.mres</c>, <c>x.png.meta</c> and the other <see cref="FileExtensions.Legacy"/> names.
+/// have <c>x.mscene</c>, <c>x.mres</c>, <c>x.png.meta</c> and the other names of <see cref="Names"/>.
 /// <c>mfe upgrade</c> renames the files under <c>Assets/</c> and rewrites the scene, resource, music, song and
 /// probe-data paths in the project's text files. References by UID survive as they are; sidecars are never named in
 /// content. (The editor's <c>FileExtensionMigration</c>, moved here by issue #425.)
 /// </summary>
 internal static partial class LegacyFileNames
 {
+    /// <summary>The names before ADR 0249, each with the extension that replaced it.</summary>
+    internal static readonly (string Legacy, string Current)[] Names =
+    [
+        (".mscene", FileExtensions.Scene),
+        (".mres", FileExtensions.Resource),
+        (".mmusic", FileExtensions.Music),
+        (".msong", FileExtensions.Song),
+        (".msave", FileExtensions.Save),
+        (".meta", FileExtensions.Meta),
+        (".probes", FileExtensions.LightProbes),
+        (".spvlock", FileExtensions.ShaderLock),
+        (".layout.json", FileExtensions.ShaderLayout),
+    ];
+
     // Text files that can name a scene, resource, music, song or probe-data file. Other files are only renamed.
     private static readonly HashSet<string> TextExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -38,7 +52,7 @@ internal static partial class LegacyFileNames
     /// <summary>The file's name after the rename, or null when it has no legacy extension.</summary>
     public static string? UpgradedName(string fileName)
     {
-        foreach (var (legacy, current) in FileExtensions.LegacyNames)
+        foreach (var (legacy, current) in Names)
         {
             if (!fileName.EndsWith(legacy, StringComparison.OrdinalIgnoreCase))
                 continue;

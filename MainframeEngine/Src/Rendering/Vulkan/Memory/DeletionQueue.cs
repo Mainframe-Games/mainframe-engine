@@ -58,7 +58,7 @@ internal interface IGpuDestroyer
 /// <c>vkDeviceWaitIdle</c> in every <c>Dispose</c>. An object enqueued while frame <i>N</i> is being recorded is
 /// destroyed once frame <i>N</i>'s frame-slot fence has signalled, which the renderer observes at the start of
 /// frame <i>N</i> + <see cref="IVulkanContext.MaxFramesInFlight"/>. An object enqueued between frames (load time,
-/// <c>OnUpdate</c>) waits for the <i>next</i> frame too, because that frame records the upload queue's pending
+/// a system) waits for the <i>next</i> frame too, because that frame records the upload queue's pending
 /// copies, which may still reference it.
 /// </summary>
 /// <remarks>

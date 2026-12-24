@@ -75,13 +75,7 @@ public static class ContentPaths
                 return inProject;
         }
 
-        var resolved = Resolve(path, BaseDirectory);
-        // A path written before ADR 0249 (x.mscene) whose file the editor has since renamed (x.mfscene).
-        var current = FileExtensions.Upgrade(path);
-        if (ReferenceEquals(current, path) || ContentFiles.Exists(resolved))
-            return resolved;
-        var upgraded = Resolve(current);
-        return ContentFiles.Exists(upgraded) ? upgraded : resolved;
+        return Resolve(path, BaseDirectory);
     }
 
     /// <summary><see cref="Resolve(string)"/> against an explicit base directory (tests, tools).</summary>

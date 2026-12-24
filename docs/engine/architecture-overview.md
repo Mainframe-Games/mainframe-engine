@@ -301,8 +301,7 @@ updates its entry here.
   scene in `upgrade/baseline/`, issue #430, docs/upgrade/2.0/sameness.md#recording-a-baseline))
 - The 2.0 upgrade path (#425, #426, #428, `docs/upgrade/2.0/`): every change a game must make has an `MF2xxx` id with an
   entry in `docs/upgrade/2.0/patterns.md` (anchor = the id). `[Obsolete(DiagnosticId, UrlFormat)]` through `Core/UpgradeGuide.cs`
-  only where the replacement exists already (MF2008 legacy `Engine` hooks, MF2009 legacy file names; engine code uses
-  `FileExtensions.LegacyNames`); otherwise an info rule in `MainframeEngine.Generators/UpgradeReadinessAnalyzer.cs`
+  only where the replacement exists already (none now: 2.0 removed what 1.3 had marked); otherwise an info rule in `MainframeEngine.Generators/UpgradeReadinessAnalyzer.cs`
   (MF2002–MF2007, never a warning before its replacement ships). A PR that edits `CompatibilitySuppressions.xml` or
   `Tests/Assets/Formats/` fills in its `## Upgrade impact` section or adds a guide entry (`build/upgrade-impact.sh`, CI)
 - `Tools/MainframeEngine.L10n/` — `mf-l10n` localization tool (extract, update, pseudo, `.po` → `.mo`)
@@ -361,8 +360,7 @@ flowchart LR
 ## Design principles in the current code
 
 - **Games are libraries of components and systems.** `GameHost` runs a game from its setup and `project.mfproj` (no
-  `Engine` subclass). An `Engine` subclass is still supported (the editor, the render-test host); its three legacy hooks
-  (`OnUpdate`, `OnShadowPass`, `OnRenderMainPass`) are optional.
+  `Engine` subclass). An `Engine` subclass is still supported (the editor, the render-test host).
 - **The engine owns the scene.** A `SceneTree` has the world and runs its schedules, physics, scene changes, deferred
   calls and input once a frame; behaviour is systems. Scenes are data (`.mfscene`) loaded through `ResourceLoader`;
   components and properties are discovered by a source generator, not reflection.

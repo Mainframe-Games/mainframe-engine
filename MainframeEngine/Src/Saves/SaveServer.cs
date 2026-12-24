@@ -93,7 +93,7 @@ public sealed partial class SaveServer : IFrameServer
     // the rest of the server knows one name. A file whose new name already exists is left alone.
     private void UpgradeLegacyFiles()
     {
-        var legacy = FileExtensions.LegacyNameOf(SaveFile.Extension)!;
+        const string legacy = ".msave";
         foreach (var name in Storage.List(""))
         {
             var at = name.IndexOf(legacy, StringComparison.Ordinal);

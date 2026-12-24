@@ -8,7 +8,7 @@ namespace MainframeEngine;
 /// <summary>
 /// Named GPU zones (G10): timestamp pairs from one shared query pool, keyed by frame slot and read back right after the
 /// slot's fence wait, so it never waits. The renderer records the pass-level zones (uploads, shadows, offscreen, prepass,
-/// main pass, each post effect, tonemap, overlay); code drawing in <c>OnRenderMainPass</c> adds its own with
+/// main pass, each post effect, tonemap, overlay); code drawing in the main pass adds its own with
 /// <see cref="Zone"/>. Every zone also records a <c>VK_EXT_debug_utils</c> label of the same name when the extension is
 /// present, so RenderDoc and Xcode captures show the passes by name. Owned by the renderer
 /// (<see cref="IVulkanContext.GpuProfiler"/>).

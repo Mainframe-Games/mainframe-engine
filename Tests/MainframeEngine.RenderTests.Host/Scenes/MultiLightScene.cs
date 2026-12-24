@@ -54,11 +54,11 @@ public sealed class MultiLightScene(HostOptions host) : LitShapesScene(host)
         scene.AddChild(point);
     }
 
-    // The render server records the shadow passes after the OnShadowPass hook; the ring still holds this
+    // The render server records the shadow passes after the OnHostShadowPass hook; the ring still holds this
     // frame's matrices during the main pass.
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
-        base.OnRenderMainPass(gameTime);
+        base.OnHostMainPass(gameTime);
         if (gameTime.FrameCount == CheckFrame && Shadows is { } shadows)
         {
             CheckPassMatrices(shadows);
