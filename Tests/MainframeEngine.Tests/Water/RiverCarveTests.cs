@@ -1,47 +1,38 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.Physics;
 using MainframeEngine.Tests.Terrain;
 
 namespace MainframeEngine.Tests.Water;
 
-/// <summary><see cref="River3D.Carve"/>, <see cref="River3D.Recarve"/>, <see cref="River3D.Uncarve"/> and <see cref="River3D.FitToTerrain"/>.</summary>
+/// <summary><see cref="Rivers.Carve"/>, <see cref="Rivers.Uncarve"/>, <see cref="Rivers.LastCarve"/> and <see cref="Rivers.FitToTerrain"/>.</summary>
 public sealed class RiverCarveTests : IDisposable
 {
-    private readonly SceneTree _tree = new(new ServerRegistry());
-    private readonly Node3D _scene = new() { Name = "Scene" };
+    private readonly PhysicsHarness3D _h = new();
 
-    public RiverCarveTests()
-    {
-        _tree.ChangeScene(_scene);
-    }
+    private World World => _h.Tree.World;
 
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _tree.Servers.Dispose();
-    }
+    private Rivers Rivers => World.Resource<Rivers>();
 
-    private Terrain3D AddTerrain(Func<float, float, float> height)
+    public void Dispose() => _h.Dispose();
+
+    private TerrainGround AddTerrain(Func<float, float, float> height)
     {
         var data = TerrainData.Create(TerrainProfile.Realistic, 32, 0.5f, 16);
         data.CollisionMode = TerrainCollisionMode.None;
         data.SetHeightsFrom(height);
-        var terrain = new Terrain3D { Name = "Terrain", Data = data };
-        _scene.AddChild(terrain);
-        return terrain;
+        return _h.AddTerrain(data);
     }
 
     // A straight river along −Z at x = 16 from z = 28 to z = 4, surface at y = 1.8: 4 m wide, 0.6 m deep.
-    private River3D AddStraightRiver(float surface = 1.8f)
+    private Entity AddStraightRiver(float surface = 1.8f)
     {
-        var river = new River3D
-        {
-            Name = "River",
-            Curve = RiverBuilderTests.StraightCurve(length: 24f, width: 4f, depth: 0.6f),
-            Position = new Vector3(16, surface, 28),
-        };
-        _scene.AddChild(river);
+        var river = World.Spawn(new LocalTransform(new Vector3(16, surface, 28)), new River(ResourceHandle.Of(RiverBuilderTests.StraightCurve(length: 24f, width: 4f, depth: 0.6f))));
+        _h.Run(1);
         return river;
     }
+
+    private string IdOf(Entity river) => World.Read<River>(river).CarveId.ToString();
 
     private static float Stored(TerrainData data, float x, float z)
     {
@@ -54,12 +45,12 @@ public sealed class RiverCarveTests : IDisposable
     public void TheChannelIsAParabolaWithBlendedBanks()
     {
         var terrain = AddTerrain((_, _) => 2f);
-        var data = terrain.Data!;
+        var data = terrain.Data;
         var river = AddStraightRiver();
 
-        Assert.True(river.Carve());
-        Assert.NotNull(river.LastCarveEdit);
-        Assert.NotEmpty(river.CarveId);
+        Assert.True(Rivers.Carve(river));
+        Assert.NotNull(Rivers.LastCarve?.Edit);
+        Assert.NotEmpty(IdOf(river));
         var step = data.HeightStep;
 
         // Channel: lip = surface + ShoreLift = 1.85; h = lip − (D + lift)(1 − x²).
@@ -76,8 +67,8 @@ public sealed class RiverCarveTests : IDisposable
         Assert.Equal(2f, Stored(data, 16f, 2f), step);
 
         // The bed meets the surface just inside the ribbon (x² = D / (D + lift) ≈ 0.96²) and is under water before that.
-        var water = _tree.Root.World3D.Water;
-        Assert.True(terrain.HeightAt(17.8f, 16f) < river.SurfaceHeightAtOffset(12f) + river.Position.Y);
+        var water = World.Resource<WaterQueries>();
+        Assert.True(terrain.HeightAt(17.8f, 16f) < Rivers.Of(river)!.SurfaceHeightAtOffset(12f) + 1.8f);
         Assert.True(water.WaterDepthAt(new Vector3(16f, 1.5f, 16f)) > 0.5f);
         Assert.True(terrain.HeightAt(16f, 16f) < water.SurfaceHeightAt(new Vector3(16f, 0f, 16f)) - 0.5f);
     }
@@ -86,68 +77,71 @@ public sealed class RiverCarveTests : IDisposable
     public void UncarveAndUndoRestoreTheHeightsBitForBit()
     {
         var terrain = AddTerrain(TerrainDataTests.Hills);
-        var data = terrain.Data!;
+        var data = terrain.Data;
         var before = data.Heights.ToArray();
         var river = AddStraightRiver(surface: 1f);
-        river.Curve!.SetPointPosition(1, new Vector3(-6, -0.5f, -22)); // a bend and a drop
+        World.Read<River>(river).Curve.Value!.SetPointPosition(1, new Vector3(-6, -0.5f, -22)); // a bend and a drop
 
-        Assert.True(river.Carve());
+        Assert.True(Rivers.Carve(river));
         Assert.NotEqual(before, data.Heights.ToArray());
-        var edit = river.LastCarveEdit!;
+        var edit = Rivers.LastCarve!.Edit!;
         edit.Undo();
         Assert.Equal(before, data.Heights.ToArray());
         edit.Redo();
         Assert.NotEqual(before, data.Heights.ToArray());
 
-        var id = river.CarveId;
-        Assert.True(river.Uncarve());
+        var id = IdOf(river);
+        Assert.True(Rivers.Uncarve(river));
         Assert.Equal(before, data.Heights.ToArray());
-        Assert.Equal("", river.CarveId);
+        Assert.Equal("", IdOf(river));
         Assert.Null(data.GetCarveRecord(id));
-        Assert.False(river.Uncarve());
-        Assert.False(river.Recarve());
+        Assert.False(Rivers.Uncarve(river));
     }
 
     [Fact]
     public void CarvingAgainStartsFromTheUncarvedGround()
     {
         var terrain = AddTerrain(TerrainDataTests.Hills);
-        var data = terrain.Data!;
+        var data = terrain.Data;
         var original = data.Heights.ToArray();
         var river = AddStraightRiver(surface: 1f);
 
-        river.Carve();
+        Rivers.Carve(river);
         var once = data.Heights.ToArray();
-        Assert.True(river.Recarve());
-        Assert.True(river.Carve()); // with a record, Carve re-carves too
+        Assert.True(Rivers.Carve(river));
         Assert.Equal(once, data.Heights.ToArray());
 
         // Moving the river and re-carving equals carving the moved river into the original ground.
-        river.Position += new Vector3(3, 0, 0);
-        Assert.True(river.Recarve());
+        World.Get<LocalTransform>(river).Translation.X += 3f;
+        _h.Run(1);
+        Assert.True(Rivers.Carve(river));
         var moved = data.Heights.ToArray();
-        Assert.True(river.Uncarve());
+        Assert.True(Rivers.Uncarve(river));
         Assert.Equal(original, data.Heights.ToArray());
-        Assert.True(river.Carve());
+        Assert.True(Rivers.Carve(river));
         Assert.Equal(moved, data.Heights.ToArray());
     }
 
     [Fact]
-    public void ARiverFindsTheTerrainUnderItOrUsesItsPath()
+    public void ARiverFindsTheTerrainUnderItOrIsTold()
     {
-        var terrain = AddTerrain((_, _) => 2f);
+        AddTerrain((_, _) => 2f);
+        var data = TerrainData.Create(TerrainProfile.Realistic, 32, 0.5f, 16);
+        data.CollisionMode = TerrainCollisionMode.None;
+        data.SetHeightsFrom((_, _) => 2f);
+        _h.AddTerrain(data, out var other, new Vector3(0, 0, -20)); // the lower half of the river is over both
         var river = AddStraightRiver();
-        river.TerrainPath = "../Missing";
-        Assert.False(river.Carve());
-        river.TerrainPath = "../Terrain";
-        Assert.True(river.Carve());
-        Assert.True(river.Uncarve());
+        Assert.True(Rivers.Carve(river, other));
+        Assert.NotNull(data.GetCarveRecord(IdOf(river)));
+        Assert.True(Rivers.Uncarve(river, other));
+        Assert.True(Rivers.Carve(river));
+        Assert.Null(data.GetCarveRecord(IdOf(river)));
+        Assert.True(Rivers.Uncarve(river));
 
-        river.TerrainPath = "";
-        river.Position = new Vector3(100, 2, 100); // off the map
-        Assert.False(river.Carve());
-        river.Terrain = terrain;                   // explicit, but the river lies off the map
-        Assert.False(river.Carve());
+        World.Get<LocalTransform>(river).Translation = new Vector3(100, 2, 100); // off the maps
+        _h.Run(1);
+        Assert.False(Rivers.Carve(river));
+        Assert.False(Rivers.Carve(river, other));
     }
 
     [Fact]
@@ -155,19 +149,16 @@ public sealed class RiverCarveTests : IDisposable
     {
         var terrain = AddTerrain((_, z) => 7f + 0.1f * z); // the river runs from z = 28 down to z = 4
         var river = AddStraightRiver(surface: 5f);
-        var regenerated = 0;
-        river.Regenerated += () => regenerated++;
-
-        Assert.True(river.FitToTerrain(0.3f));
-        Assert.Equal(1, regenerated); // one curve change
-        for (var i = 0; i < river.Curve!.PointCount; i++)
+        Assert.True(Rivers.FitToTerrain(river, 0.3f));
+        var curve = World.Read<River>(river).Curve.Value!;
+        for (var i = 0; i < curve.PointCount; i++)
         {
-            var world = river.GlobalTransform.TransformPoint(river.Curve.GetPointPosition(i));
+            var world = curve.GetPointPosition(i) + new Vector3(16, 5, 28);
             Assert.Equal(terrain.HeightAt(world.X, world.Z) - 0.3f, world.Y, 1e-3f);
         }
 
         // Carved, the surface runs 0.3 m under the old ground with banks 0.05 m above it.
-        Assert.True(river.Carve());
+        Assert.True(Rivers.Carve(river));
         Assert.Equal(7f + 0.1f * 16f - 0.25f, terrain.HeightAt(18f, 16f), 0.02f);
     }
 
@@ -219,31 +210,31 @@ public sealed class RiverCarveTests : IDisposable
     public void ACarveChangeUndoesAndRedoesHeightsRecordAndId()
     {
         var terrain = AddTerrain((_, _) => 2f);
-        var data = terrain.Data!;
+        var data = terrain.Data;
         var river = AddStraightRiver();
         var ground = data.Heights.ToArray();
 
-        Assert.True(river.Carve());
-        var carve = river.LastCarveChange!;
-        var id = river.CarveId;
+        Assert.True(Rivers.Carve(river));
+        var carve = Rivers.LastCarve!;
+        var id = IdOf(river);
         var carved = data.Heights.ToArray();
         carve.Undo();
         Assert.Equal(ground, data.Heights.ToArray());
-        Assert.Equal("", river.CarveId);
+        Assert.Equal("", IdOf(river));
         Assert.Null(data.GetCarveRecord(id));
         carve.Redo();
         Assert.Equal(carved, data.Heights.ToArray());
-        Assert.Equal(id, river.CarveId);
+        Assert.Equal(id, IdOf(river));
         Assert.NotNull(data.GetCarveRecord(id));
 
         // Uncarve as a change too: undo brings the channel and its record back.
-        Assert.True(river.Uncarve());
-        var uncarve = river.LastCarveChange!;
+        Assert.True(Rivers.Uncarve(river));
+        var uncarve = Rivers.LastCarve!;
         Assert.Equal(ground, data.Heights.ToArray());
         uncarve.Undo();
         Assert.Equal(carved, data.Heights.ToArray());
-        Assert.Equal(id, river.CarveId);
-        Assert.True(river.Recarve()); // the record is back: re-carving works
+        Assert.Equal(id, IdOf(river));
+        Assert.True(Rivers.Carve(river)); // the record is back: it starts from the ground as it was
         Assert.Equal(carved, data.Heights.ToArray());
     }
 }

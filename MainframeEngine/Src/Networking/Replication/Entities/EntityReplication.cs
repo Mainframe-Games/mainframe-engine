@@ -17,6 +17,7 @@ internal sealed partial class EntityReplication(SceneTree tree)
     private ComponentReplicator[] _components = [];
     private ComponentReplicator<LocalTransform, EngineReplication.TransformCodec>? _transforms;
     private ComponentReplicator<WorldCell, EngineReplication.WorldCellCodec>? _cells;
+    private ComponentReplicator? _itself; // of Networked, which every one of them has
     private int _words; // of _touched, per slot
     private int _slotCount = 1; // slot 0 is none
     private Entity[] _entities = [];
@@ -126,6 +127,7 @@ internal sealed partial class EntityReplication(SceneTree tree)
             _components[i] = types[i].CreateReplicator(this, i);
             _transforms = _components[i] as ComponentReplicator<LocalTransform, EngineReplication.TransformCodec> ?? _transforms;
             _cells = _components[i] as ComponentReplicator<WorldCell, EngineReplication.WorldCellCodec> ?? _cells;
+            _itself = _components[i] as ComponentReplicator<Networked, EngineReplication.NetworkedCodec> ?? _itself;
         }
 
         _words = (types.Count + 63) / 64;
@@ -147,15 +149,20 @@ internal sealed partial class EntityReplication(SceneTree tree)
                 world.SendEvent(new NetworkDespawned(IdOf(slot)));
                 world.Hierarchy.Despawn(entity);
             }
-            else if (world.Has<Networked>(entity))
+        }
+
+        if (world is not null)
+        {
+            // All of them, also those that could not be shown: the next start looks at them afresh.
+            foreach (var chunk in world.Query<Networked>())
             {
-                ref var networked = ref world.Get<Networked>(entity);
-                (networked.Slot, networked.Id) = (0, 0);
+                foreach (ref var networked in chunk.Column<Networked>())
+                    (networked.Slot, networked.Id) = (0, 0);
             }
         }
 
         _components = [];
-        (_transforms, _cells) = (null, null);
+        (_transforms, _cells, _itself) = (null, null, null);
         (_entities, _generations, _newest, _latest, _touched, _origins) = ([], [], [], [], [], []);
         (_slotCount, _inUse) = (1, 0);
         StopServer();

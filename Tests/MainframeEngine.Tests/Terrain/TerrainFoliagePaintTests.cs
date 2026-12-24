@@ -19,26 +19,6 @@ public sealed class TerrainFoliagePaintTests : IDisposable
 
     private static FoliageType Grass() => TerrainFoliageTests.Grass();
 
-    private Terrain3D AddTerrain(TerrainData data)
-    {
-        var terrain = _h.Add(new Terrain3D { Name = "Terrain", Data = data });
-        terrain.Owner = _h.Scene;
-        return terrain;
-    }
-
-    private static List<Vector3> Positions(Terrain3D terrain)
-    {
-        var foliage = terrain.Foliage!;
-        var n = foliage.GetTilesPerSide(0);
-        var result = new List<Vector3>();
-        for (var tz = 0; tz < n; tz++)
-            for (var tx = 0; tx < n; tx++)
-                if (foliage.GetTileNode(0, tx, tz) is { } node)
-                    foreach (var t in node.Multimesh!.Transforms)
-                        result.Add(t.Origin + node.Position);
-        return result;
-    }
-
     [Fact]
     public void PaintedDensityGrowsATypeWithoutAutoGrowthAndUndoRemovesIt()
     {
@@ -46,26 +26,26 @@ public sealed class TerrainFoliagePaintTests : IDisposable
         var grass = Grass();
         grass.AutoGrowth = false; // only where painted
         data.FoliageTypes = [grass];
-        var terrain = AddTerrain(data);
-        Assert.Empty(Positions(terrain));
+        var terrain = _h.AddTerrain(data);
+        Assert.Empty(terrain.PlantsOf());
         Assert.False(data.HasPaintedFoliage);
 
         // Type 0 at full density over cells 8..15 × 8..15 (4 × 4 m at 0.5 m cells).
         var cells = new uint[8 * 8];
         Array.Fill(cells, 0xFFu);
         terrain.Edit.Begin(TerrainLayers.Foliage);
-        terrain.SetCells(TerrainLayers.Foliage, 0, new Rect2I(8, 8, 8, 8), cells);
+        data.SetCells(TerrainLayers.Foliage, 0, new Rect2I(8, 8, 8, 8), cells);
         var record = terrain.Edit.End();
         Assert.True(data.HasPaintedFoliage);
         Assert.Equal(1f, data.GetFoliageDensity(0, 10, 10));
         Assert.Equal(0f, data.GetFoliageDensity(1, 10, 10));
-        var grown = Positions(terrain);
+        var grown = terrain.PlantsOf();
         Assert.InRange(grown.Count, 40, 80); // 16 m² at 4 per m², a little lost or gained at the edges
         Assert.All(grown, p => Assert.True(p.X is >= 3.5f and <= 8.5f && p.Z is >= 3.5f and <= 8.5f, $"{p} is outside the painted square"));
 
         record.Undo();
         Assert.Equal(0f, data.GetFoliageDensity(0, 10, 10));
-        Assert.Empty(Positions(terrain));
+        Assert.Empty(terrain.PlantsOf());
     }
 
     [Fact]

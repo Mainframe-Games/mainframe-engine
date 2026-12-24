@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using MainframeEngine.Ecs;
 using MainframeEngine.Networking;
 
 namespace MainframeEngine.Tests.Networking;
@@ -112,7 +113,7 @@ public sealed class TransportHandoffTests
 
         var serverTree = NetHarness.CreateTree();
         using var server = MultiplayerApi.Attach(serverTree);
-        server.RegisterScene(NetHarness.BoxScene, NetHarness.BoxUid);
+        server.RegisterScene(NetHarness.TankScene, NetHarness.TankUid);
         var endpoint = LoopbackTransport.CreateServer();
         server.StartServer(endpoint);
         var lobbyConnect = NetworkAddress.FormatList(NetworkAddress.Steam(76561197960287930), loopback.Add("lobby-host", endpoint));
@@ -120,7 +121,7 @@ public sealed class TransportHandoffTests
         // Member: reads the lobby's connect metadata and connects through whatever works here.
         var clientTree = NetHarness.CreateTree();
         using var client = MultiplayerApi.Attach(clientTree);
-        client.RegisterScene(NetHarness.BoxScene, NetHarness.BoxUid);
+        client.RegisterScene(NetHarness.TankScene, NetHarness.TankUid);
         Assert.True(client.TryConnect(lobbyConnect, selector));
         Assert.Throws<InvalidOperationException>(() => client.TryConnect(lobbyConnect, selector));
 
@@ -132,10 +133,14 @@ public sealed class TransportHandoffTests
         }
 
         Assert.True(client.IsConnected);
-        var box = server.Spawn<NetBox>(NetHarness.BoxScene);
-        serverTree.Tick(time);
-        clientTree.Tick(time);
-        Assert.NotNull(client.FindNode(box.NetworkId));
+        var tank = server.Spawn(NetHarness.TankScene, LocalTransform.Identity);
+        for (var frame = 0; frame < 3; frame++) // a net tick is two
+        {
+            serverTree.Tick(time);
+            clientTree.Tick(time);
+        }
+
+        Assert.False(client.FindEntity(serverTree.World.Read<Networked>(tank).Id).IsNull);
 
         // Nothing reachable: false, still offline.
         using var stranded = MultiplayerApi.Attach(NetHarness.CreateTree());
