@@ -126,6 +126,12 @@ namespace MainframeEngine.Serialization
         /// <summary>Writes the value of one field of an entity's component; null for one it does not have.</summary>
         internal abstract void WriteField(Utf8JsonWriter writer, World world, Entity entity, string name, SerializationContext context);
 
+        /// <summary>A copy of an entity's component, for a tool that knows its type only at run time.</summary>
+        internal abstract object Box(World world, Entity entity);
+
+        /// <summary>Gives an entity a component from <see cref="Box"/>; a new one for null.</summary>
+        internal abstract void Unbox(World world, Entity entity, object? value);
+
         /// <summary>Whether an entity's component is saved as that of <paramref name="other"/>, whose references mean those in <paramref name="meant"/>.</summary>
         internal abstract bool Same(World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant);
 
@@ -230,6 +236,10 @@ namespace MainframeEngine.Serialization
 
             writer.WriteNullValue();
         }
+
+        internal override object Box(World world, Entity entity) => ComponentType<T>.IsTag ? default(T) : world.Read<T>(entity);
+
+        internal override void Unbox(World world, Entity entity, object? value) => world.Add(entity, value is null ? create() : (T)value);
 
         internal override bool Same(World world, Entity entity, Entity other, Dictionary<Entity, Entity> meant)
         {
