@@ -29,7 +29,7 @@ internal sealed class AudioVoice : IDisposable
         Index = index;
         BusIndex = busIndex;
         Source = new VoiceSource(format.SampleRate);
-        Smoother = new SpatialSmoother(format.SampleRate);
+        Smoother = new SpatialSmoother(format.SampleRate, Source);
         Player = new SoundPlayer(engine, format, Source)
         {
             Name = "Voice " + index,
@@ -71,21 +71,25 @@ internal sealed class AudioVoice : IDisposable
     /// <summary>Last playback position in source frames (read by the game thread).</summary>
     public double Position;
 
+    private int _positionOf; // the generation that Position belongs to; 0 while it changes
+
     /// <summary>Starts <paramref name="source"/> (a clip, or a stream channel request) from scratch.</summary>
     public void Play(int generation, AudioSource source, AudioStreamChannel? channel, int streamGeneration,
-        double startFrame, in VoiceParams parameters, bool positional, bool loop, long loopStart, long loopEnd, bool startPaused, uint seed)
+        double startFrame, in VoiceParams parameters, bool positional, bool loop, long loopStart, long loopEnd, bool startPaused, uint seed, float fadeInSeconds)
     {
         Generation = generation;
+        Volatile.Write(ref _positionOf, 0);
         PendingEnd = VoiceEnd.None;
         Source.Start(source, channel, streamGeneration, startFrame, loop, loopStart, loopEnd, parameters.Pitch);
         if (source is GranularProgram program && Granular is { } granular)
         {
-            granular.Start(program, seed, loop);
+            granular.Start(program, seed, loop, startFrame);
             Source.PlayGrains(granular);
         }
 
-        Smoother.Reset(parameters, positional);
+        Smoother.Reset(parameters, positional, fadeInSeconds);
         Volatile.Write(ref Position, startFrame);
+        Volatile.Write(ref _positionOf, generation);
         if (startPaused)
         {
             Status = VoiceStatus.Paused;
@@ -95,6 +99,14 @@ internal sealed class AudioVoice : IDisposable
 
         Status = VoiceStatus.Playing;
         Player.Play();
+    }
+
+    /// <summary>Any thread: where the play <paramref name="generation"/> is, in source frames; false when the audio thread has not started it yet.</summary>
+    public bool TryGetPosition(int generation, out double frame)
+    {
+        var before = Volatile.Read(ref _positionOf);
+        frame = Volatile.Read(ref Position);
+        return before == generation && Volatile.Read(ref _positionOf) == generation;
     }
 
     /// <summary>A streamed voice seeks: read a new stream generation from <paramref name="startFrame"/>. Ignored when idle.</summary>
@@ -128,8 +140,9 @@ internal sealed class AudioVoice : IDisposable
         Player.Play();
     }
 
-    /// <summary>Fades out over a few milliseconds, then goes idle (no click).</summary>
-    public void Stop()
+    /// <summary>Fades out, then goes idle (no click).</summary>
+    /// <param name="fadeSeconds">How long that takes; 0 is a few milliseconds.</param>
+    public void Stop(float fadeSeconds = 0f)
     {
         if (Status == VoiceStatus.Idle)
             return;
@@ -140,7 +153,7 @@ internal sealed class AudioVoice : IDisposable
         }
 
         Status = VoiceStatus.Stopping;
-        Smoother.FadeOut();
+        Smoother.FadeOut(fadeSeconds);
     }
 
     /// <summary>Stops immediately.</summary>
@@ -255,6 +268,9 @@ internal sealed class VoiceSource : ISoundDataProvider
         set => _targetPitch = SanitizePitch(value);
     }
 
+    /// <summary>False while a stream has decoded nothing yet, and there is silence instead.</summary>
+    public bool HasStarted => _channel is null || _primed;
+
     /// <summary>True once a non-looping source has played out (or its stream failed).</summary>
     public bool Ended { get; private set; }
 
@@ -272,7 +288,7 @@ internal sealed class VoiceSource : ISoundDataProvider
             if (_clip is not null)
                 return _position;
             if (_granular is not null)
-                return _granular.FramesRendered * _rateRatio;
+                return _position + _granular.FramesRendered * _rateRatio;
             if (_source is null)
                 return 0;
             var frame = _streamStart + _streamFrames;

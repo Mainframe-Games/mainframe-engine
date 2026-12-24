@@ -52,13 +52,13 @@ internal sealed class GranularSource
     /// <summary>Grains that sound (tests).</summary>
     public int ActiveGrains => _count;
 
-    public void Start(GranularProgram program, uint seed, bool endless)
+    public void Start(GranularProgram program, uint seed, bool endless, double startFrame = 0)
     {
         _program = program;
         _count = 0;
         _tickLeft = 0;
         _random = seed != 0 ? seed : 1u;
-        _spawnFrames = endless || program.Duration <= 0f ? long.MaxValue : Math.Max(1, (long)(program.Duration * (double)_rate));
+        _spawnFrames = endless || program.Duration <= 0f ? long.MaxValue : Math.Max(1, (long)((program.Duration - startFrame / program.SampleRate) * _rate));
         _moved = true;
         FramesRendered = 0;
         Ended = false;

@@ -78,6 +78,8 @@ internal struct AudioCommand
     public bool StartPaused;
     /// <summary>PlayVoice of a granular sound: the seed of its grains.</summary>
     public uint Seed;
+    /// <summary>PlayVoice: fade in over this long, for a sound that goes on where it would be; 0 starts at its level. StopVoice: as <see cref="AudioVoice.Stop"/>.</summary>
+    public float FadeSeconds;
     /// <summary>SetVoiceParameter: which one, and its new value.</summary>
     public int Parameter;
     public float Value;

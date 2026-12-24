@@ -289,8 +289,10 @@ internal sealed class AudioStats(DevOverlaySources sources)
 
     public bool Has;
     public string Device = "";
-    public int Voices, TotalVoices, Underruns;
+    public int Voices, TotalVoices, Underruns, Virtual, PromotionsPerSecond;
     public long Steals;
+    private long _promotions = -1;
+    private long _promotionsSince;
 
     public AudioBusList Buses { get; } = new(sources);
 
@@ -311,6 +313,13 @@ internal sealed class AudioStats(DevOverlaySources sources)
         Device = audio.DeviceName;
         var stats = audio.Stats;
         (Voices, TotalVoices, Steals, Underruns) = (stats.ActiveVoices, stats.TotalVoices, stats.Steals, stats.Underruns);
+        Virtual = stats.VirtualVoices;
+        var now = Stopwatch.GetTimestamp();
+        var seconds = Stopwatch.GetElapsedTime(_promotionsSince, now).TotalSeconds;
+        if (_promotions >= 0 && seconds < 1)
+            return;
+        PromotionsPerSecond = _promotions < 0 ? 0 : (int)Math.Round((stats.Promotions - _promotions) / seconds);
+        (_promotions, _promotionsSince) = (stats.Promotions, now);
     }
 }
 

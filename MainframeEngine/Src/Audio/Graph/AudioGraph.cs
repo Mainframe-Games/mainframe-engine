@@ -41,7 +41,7 @@ internal sealed class AudioGraph : IDisposable
         var musicCount = 0;
         foreach (var info in layout.Buses)
         {
-            voiceCount += Math.Max(0, info.MaxVoices);
+            voiceCount += AudioBus.SlotsFor(info.MaxVoices);
             musicCount += info.ResolvedMusicVoices;
         }
 
@@ -80,7 +80,7 @@ internal sealed class AudioGraph : IDisposable
             }
 
             var first = nextVoice;
-            for (var v = 0; v < info.MaxVoices; v++)
+            for (var v = 0; v < AudioBus.SlotsFor(info.MaxVoices); v++)
             {
                 var voice = new AudioVoice(engine, format, nextVoice, b);
                 voices[nextVoice++] = voice;
@@ -95,7 +95,7 @@ internal sealed class AudioGraph : IDisposable
                 mixer.AddComponent(music);
             }
 
-            buses[b] = new BusNode(mixer, fader, lowPass, parent, first, info.MaxVoices, firstMusic, nextMusic - firstMusic);
+            buses[b] = new BusNode(mixer, fader, lowPass, parent, first, nextVoice - first, firstMusic, nextMusic - firstMusic);
         }
 
         return new AudioGraph(buses, voices, musicVoices);
