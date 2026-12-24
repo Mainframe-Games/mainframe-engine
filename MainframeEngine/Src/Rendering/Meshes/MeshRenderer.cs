@@ -63,6 +63,12 @@ public struct MeshDrawStats
     public int IndirectDrawCalls;
 
     /// <summary>
+    /// Instances the GPU culls itself (<see cref="RenderServer.GpuCulling"/>): how many of them it draws is not known here, so they
+    /// are in none of the counts after culling. Those of chunks out of view are not among them, but in <see cref="Culled"/>.
+    /// </summary>
+    public int GpuInstances;
+
+    /// <summary>
     /// Triangles drawn in colour passes: each <see cref="DrawCalls"/> draw's index count / 3 × its instances (MultiMesh
     /// instances included). G10's "Triangles" counter.
     /// </summary>
@@ -97,6 +103,9 @@ internal struct MeshDrawItem
 
     /// <summary>A GPU instance source's commands (<see cref="MultiMeshGpu.Indirect"/>: the count is the GPU's), else null.</summary>
     public GpuBuffer? Indirect;
+
+    /// <summary>The command in <see cref="Indirect"/> is this and <see cref="Surface"/> added up.</summary>
+    public int IndirectBase;
 
     /// <summary>A GPU instance source's last-frame instances (the prepass's binding 3), else null.</summary>
     public GpuBuffer? PreviousInstances;
@@ -256,8 +265,16 @@ internal sealed class MeshViewDraws
     /// <summary>The decals the view applies this frame (G6.5; set 0 bindings 8 and 9 while the view draws).</summary>
     public readonly DecalSelection Decals = new();
 
+    /// <summary>The GPU may cull the view's instances (<see cref="MeshRenderer.GpuCulling"/>): it is prepared before the frame records.</summary>
+    public bool AllowsGpuCulling;
+
+    /// <summary>The instances the GPU culls for the view, once it did (#442), and what it tests them against.</summary>
+    public GpuCull? Gpu;
+    public GpuCullView GpuView;
+
     public void Clear()
     {
+        Gpu?.Begin(0);
         SceneReaders = 0;
         DepthAfterBlended = 0;
         Opaque.Clear();
@@ -742,10 +759,10 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         _indirect.Clear();
     }
 
-    // One instanced draw whose instance count the GPU wrote: the surface's command in a GPU source's arguments.
-    private void DrawIndirect(Vk vk, CommandBuffer cb, GpuBuffer args, int surface)
+    // One instanced draw whose instance count the GPU wrote: the command in place `command` of a GPU source's arguments (its surface) or a GpuCull's.
+    private void DrawIndirect(Vk vk, CommandBuffer cb, GpuBuffer args, int command)
     {
-        vk.CmdDrawIndexedIndirect(cb, args.Handle, (ulong)surface * MultiMeshGpu.ArgsStride, 1, MultiMeshGpu.ArgsStride);
+        vk.CmdDrawIndexedIndirect(cb, args.Handle, (ulong)command * MultiMeshGpu.ArgsStride, 1, MultiMeshGpu.ArgsStride);
         Stats.IndirectDrawCalls++;
     }
 
@@ -1669,6 +1686,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         foreach (var view in _prepared)
             if (!IsStale(view))
                 EnsureInstances(view);
+        RecordGpuCulls(_ctx.CurrentCommandBuffer);
         _prepared.Clear();
     }
 
@@ -1868,7 +1886,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             if (item.Fades)
                 PushFade(cb, item.Fade);
             if (item.Indirect is not null)
-                DrawIndirect(vk, cb, item.Indirect, item.Surface);
+                DrawIndirect(vk, cb, item.Indirect, item.IndirectBase + item.Surface);
             else if (item.Instances is not null)
                 vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, 0);
             else
@@ -1996,7 +2014,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             if (item.Fades && shaders != ShaderSetId.MeshObjectId)
                 PushFade(cb, item.Fade);
             if (item.Indirect is not null)
-                DrawIndirect(vk, cb, item.Indirect, item.Surface);
+                DrawIndirect(vk, cb, item.Indirect, item.IndirectBase + item.Surface);
             else if (item.Instances is not null)
                 vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, 0);
             else
@@ -2466,6 +2484,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         _instances.Dispose();
         _skinner?.Dispose();
         _instancesRelative?.Dispose();
+        DisposeGpuScene();
         _decalAtlas?.Dispose();
         foreach (var selection in _decalSelections)
             selection.ReleaseBuffers();
