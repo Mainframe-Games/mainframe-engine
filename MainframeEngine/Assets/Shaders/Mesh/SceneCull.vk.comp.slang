@@ -3,6 +3,7 @@
 // The tests are RenderCulling's: GeometryInstance3D.IsInVisibilityRange, Frustum.Intersects, LodSelection.AllowedError.
 
 #include "gpu_scene.slang"
+#include "depth.slang"
 
 [[vk::binding(0, 0)]] StructuredBuffer<CullView> views;
 [[vk::binding(1, 0)]] StructuredBuffer<CullGroup> groups;
@@ -13,6 +14,9 @@
 [[vk::binding(6, 0)]] RWStructuredBuffer<uint> counts; // per bucket: how many
 [[vk::binding(7, 0)]] RWStructuredBuffer<uint> nearest; // per set, of the view with texture requests: two distances (GpuSetDistance)
 [[vk::binding(8, 0)]] StructuredBuffer<SceneDetail> details;
+[[vk::binding(9, 0)]] StructuredBuffer<float> pyramid; // DepthPyramid.vk.comp's, of last frame
+[[vk::binding(10, 0)]] StructuredBuffer<SceneModel> models;
+[[vk::binding(11, 0)]] StructuredBuffer<uint> moved; // the matrices before this frame's moves, 12 words each
 
 struct Push
 {
@@ -92,6 +96,79 @@ float allowedError(uint v, SceneBounds b, SceneDetail detail)
     return views[v].lodThreshold / detail.lodBias / pixels;
 }
 
+// How much farther than the depth in front of it something has to be: more than the rounding of a box that lies in a wall's surface.
+static const float kBehind = 1.001;
+
+// Whether everything last frame's view shows where the box was is nearer than the box. Anything it cannot tell counts as seen.
+bool isHidden(uint v, float3 lower, float3 upper)
+{
+    uint levels = views[v].occlusionLevels;
+    if (levels == 0)
+        return false;
+    float2 low = 1e9;
+    float2 high = -1e9;
+    float nearest = kDepthFar;
+    for (uint c = 0; c < 8; c++)
+    {
+        float3 corner = float3((c & 1) != 0 ? upper.x : lower.x, (c & 2) != 0 ? upper.y : lower.y, (c & 4) != 0 ? upper.z : lower.z)
+            - views[v].occlusionOrigin;
+        float4 clip = corner.x * views[v].occlusionRows[0] + corner.y * views[v].occlusionRows[1] + corner.z * views[v].occlusionRows[2]
+            + views[v].occlusionRows[3];
+        if (!(clip.w > 0.0) || clipInsideNear(clip) <= 0.0)
+            return false;
+        float3 ndc = clip.xyz / clip.w;
+        float2 uv = float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        low = min(low, uv);
+        high = max(high, uv);
+        nearest = nearerDepth(nearest, ndc.z);
+    }
+
+    int2 size = views[v].occlusionSize;
+    if (any(low < 0.0) || any(high > 1.0))
+        return false; // it was partly outside the view
+    // A pixel more on each side, for the jitter the depth was drawn with.
+    int2 from = max(int2(floor(low * size)) - 1, 0);
+    int2 to = min(int2(floor(high * size)) + 1, size - 1);
+    uint level = 0;
+    while (level < levels && any((to >> (kPyramidShift + level)) - (from >> (kPyramidShift + level)) > 2))
+        level++;
+    if (level == levels)
+        return false;
+    uint shift = kPyramidShift + level;
+    uint start = views[v].occlusionStarts[level / 4][level % 4];
+    int width = (size.x + (1 << shift) - 1) >> shift;
+    float behind = nearest * kBehind;
+    for (int y = from.y >> shift; y <= to.y >> shift; y++)
+        for (int x = from.x >> shift; x <= to.x >> shift; x++)
+            if (!isNearer(pyramid[start + y * width + x], behind))
+                return false;
+    return true;
+}
+
+float4 movedWords(uint word)
+{
+    return float4(asfloat(moved[word]), asfloat(moved[word + 1]), asfloat(moved[word + 2]), asfloat(moved[word + 3]));
+}
+
+// Grows the box of an instance that moves by where it was last frame. Else the depth it drew there itself could hide it.
+void includeLastPlace(SceneModel m, inout float3 lower, inout float3 upper)
+{
+    float4 a = movedWords(m.previous);
+    float4 b = movedWords(m.previous + 4);
+    float4 c = movedWords(m.previous + 8);
+    float3x3 now = float3x3(m.m0.xyz, float3(m.m0.w, m.m1.xy), float3(m.m1.zw, m.m2.x));
+    float3x3 turn = float3x3(a.xyz, float3(a.w, b.xy), float3(b.zw, c.x)) - now;
+    float3 at = m.m2.yzw;
+    // A point of the box at p was at p + step + (p - at) now⁻¹ turn. The least the matrix scales by is at least its determinant over the square of the most.
+    float reach = length(max(abs(lower - at), abs(upper - at)));
+    float most = dot(now[0], now[0]) + dot(now[1], now[1]) + dot(now[2], now[2]);
+    float turned = sqrt(dot(turn[0], turn[0]) + dot(turn[1], turn[1]) + dot(turn[2], turn[2]));
+    float3 slack = turned > 0.0 ? reach * turned * most / max(abs(determinant(now)), 1e-20) : 0.0;
+    float3 step = c.yzw - at;
+    lower = min(lower, lower + step - slack);
+    upper = max(upper, upper + step + slack);
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
@@ -128,7 +205,19 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 
     float error = set.levels > 1 ? allowedError(v, b, detail) : 0.0;
     seen[item] = error;
-    noteDistance(v, b, detail);
+    noteDistance(v, b, detail); // also when hidden: its textures are there when it comes out
+    if (views[v].occlusionLevels != 0)
+    {
+        SceneModel m = models[rows.firstRow + thread];
+        if (m.movedFrame == views[v].frame)
+            includeLastPlace(m, b.lower, b.upper);
+        if (isHidden(v, b.lower, b.upper))
+        {
+            seen[item] = kUnseen;
+            return;
+        }
+    }
+
     for (uint i = 0; i < set.lists; i++)
     {
         uint first = set.firstBucket + i * set.levels;

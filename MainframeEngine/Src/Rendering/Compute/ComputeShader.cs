@@ -44,6 +44,9 @@ public sealed class ComputeShader : IDisposable
 
     internal string SpvPath { get; }
 
+    /// <summary>The kernel also reads an image, at the binding after its buffers (engine kernels only).</summary>
+    internal bool ReadsImage { get; init; }
+
     /// <summary>True once <see cref="Dispose"/> ran.</summary>
     public bool IsDisposed { get; private set; }
 

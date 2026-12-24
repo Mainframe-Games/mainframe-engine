@@ -53,6 +53,7 @@ entity of its own. The camera flies along a street and sees 1.5 km of it. The nu
 |---|---|
 | `city` | everything, with the culling on the CPU |
 | `city_gpu_culling` | the same with [`RenderServer.GpuCulling`](../rendering/gpu-scene.md) |
+| `city_occlusion` | with [`RenderServer.OcclusionCulling`](../rendering/gpu-scene.md#occlusion) besides |
 | `city_headless` | systems and transforms, without a renderer |
 
 ```bash

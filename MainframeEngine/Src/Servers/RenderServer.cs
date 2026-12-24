@@ -170,6 +170,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
     private ulong _prepassFrame; // the frame RenderPrepass drew the main view's prepass in
     private long _lightSelection; // PrepareFrame's stamp for LightEnvironment.SelectLights (once per world per frame)
+    private DepthPyramid? _pyramid; // #444: what the main view's last prepass drew
+    private int _pyramidCameraId;
     private int _mainCameraId;   // the main view's camera last frame (an identity hash: no reference is kept)
 
     /// <summary>
@@ -177,7 +179,11 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// TAA starts a new history instead of blending in what the camera saw before. Call it after teleporting the camera,
     /// before the frame renders (e.g. from a system). Switching to another camera does this by itself.
     /// </summary>
-    public void ResetTemporalHistory() => Vulkan?.Frame.ResetHistory();
+    public void ResetTemporalHistory()
+    {
+        Vulkan?.Frame.ResetHistory();
+        _pyramid?.Reset();
+    }
 
     /// <summary>
     /// Screen-space gizmos (framebuffer pixels, sRGB), drawn after the tonemap between the 2D canvas and the UI, then
@@ -352,6 +358,13 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     /// <summary>
+    /// With <see cref="GpuCulling"/>, the main view also leaves out the static meshes that were behind something else in the last frame (#444,
+    /// docs/rendering/gpu-scene.md#occlusion). Turns the depth prepass on. What comes out from behind something is drawn a frame late at most. Off by default.
+    /// Applies from the next frame.
+    /// </summary>
+    public bool OcclusionCulling { get; set; }
+
+    /// <summary>
     /// Texture mip streaming (ADR 0302, docs/rendering/texture-streaming.md; <c>rendering.textureStreaming</c>; off by
     /// default): KTX2 textures with stored mips (their own files, an export's cooked files, the texture cache) and
     /// block-compressed terrain layer arrays load their tail with the scene and stream finer levels as the camera needs
@@ -502,6 +515,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         _particles?.Simulator.BeginViews(); // ADR 0303: GPU emitters write instances only where a view sees them
         if (camera is not null)
             _particles?.Simulator.AddView(world, camera);
+        PrepareOcclusion(camera);
         if (world.HasGeometry && camera is not null)
             Meshes!.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled);
         if (world.HasLabels)
@@ -1043,7 +1057,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             host.ShadowDescriptors = _shadows;
             needs = host.PostEffects.GetNeeds(host.PostSettings);
         }
-        if (ForceDepthPrepass)
+        if (ForceDepthPrepass || TestsOcclusion)
             needs |= PostEffectNeeds.DepthPrepass;
         if (ForceProjectionJitter)
             needs |= PostEffectNeeds.Jitter;
@@ -1064,6 +1078,26 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             frame.ProjectionJitter = default;
             frame.JitterIndex = 0;
         }
+    }
+
+    private bool TestsOcclusion => OcclusionCulling && Meshes is { GpuCulling: true };
+
+    // What the culling of this frame's main view is tested against: last frame's depth, unless it is another camera's.
+    private void PrepareOcclusion(ICamera? camera)
+    {
+        if (!TestsOcclusion)
+        {
+            _pyramid?.Dispose();
+            _pyramid = null;
+            _meshes?.Pyramid = null;
+            return;
+        }
+
+        var cameraId = camera is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(camera);
+        if (cameraId != _pyramidCameraId)
+            _pyramid?.Reset();
+        _pyramidCameraId = cameraId;
+        Meshes!.Pyramid = _pyramid ??= new DepthPyramid(Vulkan!);
     }
 
     // The root world's environment for the main view (ADR 0171): while the main view runs the volumetric fog, the analytic
@@ -1147,6 +1181,13 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         meshes?.DrawPrepass(_mainDraws, vk.CurrentCommandBuffer);
         host.EndPrepass();
         _prepassFrame = vk.FrameNumber;
+        if (_pyramid is not null)
+        {
+            using var zone = vk.GpuProfiler.Zone(vk.CurrentCommandBuffer, EngineMarkers.GpuDepthPyramid);
+            ref readonly var history = ref frame.History(0);
+            _pyramid.Record(vk.CurrentCommandBuffer, vk.SceneTarget.Depth!, vk.SceneTarget.Extent, history.ViewProjection, history.Origin, camera!.Position);
+        }
+
         host.RecordAfterPrepass();
     }
 
@@ -1573,6 +1614,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         _compositor = null;
         _compute?.Dispose();
         _compute = null;
+        _pyramid?.Dispose();
+        _pyramid = null;
         _meshes?.Dispose();
         _meshes = null;
         _particles?.Dispose();

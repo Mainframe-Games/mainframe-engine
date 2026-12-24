@@ -38,7 +38,7 @@ flowchart LR
   [render origin](render-origin.md), with their decals and, for the depth prepass, last frame's matrices.
 - **Shadow passes are views too**: every cascade, spot light and cube face of the frame has its own frustum, light range and buckets, and one more set of
   the three compute passes culls them all. They follow the rules for [caster levels](shadow-system.md) and pick the main view's levels of detail, as on the CPU.
-- **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`.
+- **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`, and the copies of changed chunks before them as `Scene upload`.
 
 ## When to turn it on
 
@@ -52,6 +52,38 @@ that has up to a third of them in view (`gpu-scene`), in ms per frame:
 | 1,000,000 | 4.74 | 2.51 | 0.66 |
 
 The GPU time grows with the instances drawn: a million that are all in view take 2.0 ms. Most of that is writing the instances, not testing them.
+
+## Occlusion
+
+With `RenderServer.OcclusionCulling` on top (issue [#444](https://github.com/Mainframe-Games/mainframe-engine/issues/444),
+[ADR 0409](../../memory/decisions/0409-occlusion-is-tested-against-last-frame.md)), the main view also leaves out what is behind something else: a street does not draw the city behind its houses.
+
+```csharp
+Tree.Servers.Render!.GpuCulling = true;
+Tree.Servers.Render!.OcclusionCulling = true;   // off by default; turns the depth prepass on
+```
+
+- **After the depth prepass, `DepthPyramid` keeps the farthest depth of every 4x4 pixels**, and of ever larger squares up to 512 pixels, in a buffer. Two dispatches make its eight levels.
+- **The next frame's `SceneCull` projects the bounds of each instance as last frame's camera saw them** and compares their nearest corner with at most 3x3 texels of the level that fits. An instance
+  is hidden when all of them are nearer to the camera. The camera may turn as it likes in between: what it did not see last frame counts as visible.
+- **Whatever it cannot tell counts as visible**: an instance that was partly outside the view, touches the near plane or covers more than three of the largest texels, and everything in the first frame, after `ResetTemporalHistory`, with another camera, or when the camera moved more than 2 m since the last frame.
+- **What moves is tested with a box that also holds where it was last frame.** Otherwise the depth it drew there itself could hide it when it moves away from the camera.
+- **What comes out from behind something is one frame late** if it was wholly hidden: the camera has moved since the depth was drawn, or what was in front of it has. The same happens when a mesh is swapped for a much smaller one.
+- Only the instances the GPU culls are left out, but everything in the depth prepass hides them, skinned meshes and terrain too. Shadow passes are not tested: what is hidden may still cast into the view.
+- Textures of hidden instances are still requested, so they are there when it comes out.
+
+It costs the pyramid (`Depth pyramid` in the profiler), a test per instance, and the depth prepass if nothing else needs that. So it pays where much is hidden that is dear to draw: many triangles, or
+draws that shade what is painted over later. It does not in a city of plain boxes: `Examples/Scale` on an M5 at 2560x1440, in ms per frame (2026-12-25):
+
+| | GPU culling | and the depth prepass | and occlusion |
+|---|---|---|---|
+| GPU, whole frame | 6.33 | 6.36 | 6.40 |
+| Depth prepass | | 0.94 | 0.30 |
+| Main pass | 3.36 | 2.62 | 2.63 |
+| Culling, with the scene's upload and the pyramid | 2.50 | 2.42 | 2.96 |
+| CPU | 9.7 | 10.6 | 10.3 |
+
+Here the testing uses up what the prepass saves, also for a game that has the prepass anyway (ambient occlusion, temporal anti-aliasing). Measure your own scene: `mfe run --report` has the GPU zones.
 
 ## Texture streaming
 
@@ -67,7 +99,7 @@ The CPU keeps a list of these rows for each chunk, and goes through no others.
 - Blended materials, which sort by depth. The GPU culls their shadows.
 - The shadows of instances whose range has a margin to fade in.
 - Sub-viewports and [offscreen views](camera-and-environment-of-entities.md#views-into-a-texture).
-- Everything, on a device without `drawIndirectFirstInstance` or with fewer than 11 storage buffers per shader stage, and in a view that may show
+- Everything, on a device without `drawIndirectFirstInstance` or with fewer than 12 storage buffers per shader stage, and in a view that may show
   more instances than one buffer holds (1.5 million where buffers end at 128 MB, as on lavapipe).
 
 ## Limits
@@ -90,12 +122,16 @@ entities that change, compares it with the CPU's culling for the view and every 
 `gpu-scene --count 1000000` runs the comparison with a million, and with `--alloc 60:240 --profile --no-shadows` it prints the GPU time of `Culling`
 for a camera among them. `gpu-scene-all` does so for one that sees them all.
 
+`RENDER_OCCLUSION_CULLING=1` besides turns occlusion on. `OcclusionTests` counts what is drawn behind a wall that goes away and comes back, of a ball that runs away and after the camera jumps, and
+compares a walk round a street corner and whole scenes with the pictures without occlusion.
+
 ## Key files
 
 | File (`MainframeEngine/`) | What |
 |---|---|
 | `Src/Rendering/Meshes/GpuScene.cs` | The tables, their places and uploads |
 | `Src/Rendering/Meshes/GpuCull.cs` | The buckets, buffers and compute passes of a view, or of a frame's shadow passes |
+| `Src/Rendering/Meshes/DepthPyramid.cs`, `Assets/Shaders/Mesh/DepthPyramid.vk.comp.slang` | The farthest depths of the last frame |
 | `Src/Rendering/Meshes/GpuSetDistances.cs` | How near each set's instances are, read back for texture requests |
 | `Src/Rendering/Meshes/MeshRenderer.GpuScene.cs` | When a view and its shadow passes use it, and their draws |
 | `Assets/Shaders/Mesh/Scene*.vk.comp.slang`, `include/gpu_scene.slang` | The kernels |

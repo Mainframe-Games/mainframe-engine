@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "description": "454,400 pieces and 100,000 pedestrians, culled on the GPU, also by what is in front of them.",
+  "scene": "Assets/Scenes/city.mfscene",
+  "frames": 600,
+  "arguments": ["--occlusion-culling"]
+}

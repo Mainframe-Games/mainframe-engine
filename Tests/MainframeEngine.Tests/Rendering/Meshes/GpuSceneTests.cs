@@ -145,8 +145,11 @@ public sealed class GpuSceneTests : IDisposable
         Assert.Equal(GpuSceneModel.Size, Unsafe.SizeOf<GpuSceneModel>());
         Assert.Equal(GpuSceneMatrix.Size, Unsafe.SizeOf<GpuSceneMatrix>());
         Assert.Equal((16, 12, 16, 12, 16), (Unsafe.SizeOf<GpuCullGroup>(), Unsafe.SizeOf<GpuCullSet>(), Unsafe.SizeOf<GpuCullBucket>(), Unsafe.SizeOf<GpuCullDraw>(), Unsafe.SizeOf<GpuCullPush>()));
-        Assert.Equal((96, 112, 128, 160, 176), (Offset(nameof(GpuCullView.Camera)), Offset(nameof(GpuCullView.Origin)), Offset(nameof(GpuCullView.Perspective)),
-            Offset(nameof(GpuCullView.Light)), Offset(nameof(GpuCullView.DecalLower))));
+        Assert.Equal((96, 112, 128, 160, 176, 304), (Offset(nameof(GpuCullView.Camera)), Offset(nameof(GpuCullView.Origin)), Offset(nameof(GpuCullView.Perspective)),
+            Offset(nameof(GpuCullView.Light)), Offset(nameof(GpuCullView.Occlusion)), Offset(nameof(GpuCullView.DecalLower))));
+
+        Assert.Equal((64, 76, 80, 112), ((int)Marshal.OffsetOf<GpuOcclusionView>(nameof(GpuOcclusionView.Origin)), (int)Marshal.OffsetOf<GpuOcclusionView>(nameof(GpuOcclusionView.Levels)),
+            (int)Marshal.OffsetOf<GpuOcclusionView>(nameof(GpuOcclusionView.Starts)), (int)Marshal.OffsetOf<GpuOcclusionView>(nameof(GpuOcclusionView.Width))));
 
         static int Offset(string field) => (int)Marshal.OffsetOf<GpuCullView>(field);
     }
