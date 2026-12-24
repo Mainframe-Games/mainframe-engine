@@ -12,6 +12,10 @@ namespace MainframeEngine;
 internal sealed class SpatialShaderGpu(Shader shader, SpatialShaderProgram program, int id)
 {
     public Shader Shader { get; } = shader;
+
+    /// <summary>The <see cref="Shader.Version"/> this was made for.</summary>
+    public int Version { get; } = shader.Version;
+
     public SpatialShaderProgram Program { get; } = program;
 
     /// <summary><see cref="PipelineKey.UserShader"/> (from 1).</summary>
@@ -70,10 +74,17 @@ internal sealed unsafe partial class MeshRenderer
     // The shader's GPU entry, created on first use; null (once warned) when its SPIR-V is missing.
     private SpatialShaderGpu? SpatialShaderFor(Shader shader)
     {
-        if (!_spatialShaders.TryGetValue(shader, out var entry))
+        if (!_spatialShaders.TryGetValue(shader, out var entry) || entry.Version != shader.Version)
         {
+            // A hot-reloaded shader gets an entry of its own: its layout may be another. The one before stays in _spatialById until the renderer goes.
+            if (entry is not null && shader.SpvBasePath is { } spv)
+            {
+                foreach (var file in SurfaceShaderBuild.SpvFiles(spv, SurfaceShaderKind.Spatial))
+                    _ctx.Shaders.Forget(file);
+            }
+
             entry = new SpatialShaderGpu(shader, shader.Spatial!, _spatialById.Count + 1);
-            _spatialShaders.Add(shader, entry);
+            _spatialShaders[shader] = entry;
             _spatialById.Add(entry);
             if (SurfaceShaderBuild.SpvFiles(shader.SpvBasePath ?? "", SurfaceShaderKind.Spatial).Any(f => shader.SpvBasePath is null || !ContentFiles.Exists(f)))
             {

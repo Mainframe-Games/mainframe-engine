@@ -13,6 +13,7 @@ public sealed unsafe class ShaderModuleCache : IDisposable
     private readonly Vk _vk;
     private readonly Device _device;
     private readonly Dictionary<string, ShaderModule> _modules = new(StringComparer.Ordinal);
+    private readonly List<ShaderModule> _replaced = []; // pipelines may still be being built from them
     private bool _disposed;
 
     internal ShaderModuleCache(Vk vk, Device device)
@@ -62,6 +63,13 @@ public sealed unsafe class ShaderModuleCache : IDisposable
         return module;
     }
 
+    /// <summary>The next <see cref="Get"/> reads the file again (hot reload).</summary>
+    internal void Forget(string spvPath)
+    {
+        if (_modules.Remove(ContentPaths.Resolve(spvPath), out var module))
+            _replaced.Add(module);
+    }
+
     /// <summary>Destroys every module (the renderer calls this with the device idle).</summary>
     public void Dispose()
     {
@@ -69,6 +77,9 @@ public sealed unsafe class ShaderModuleCache : IDisposable
         _disposed = true;
         foreach (var module in _modules.Values)
             _vk.DestroyShaderModule(_device, module, null);
+        foreach (var module in _replaced)
+            _vk.DestroyShaderModule(_device, module, null);
         _modules.Clear();
+        _replaced.Clear();
     }
 }

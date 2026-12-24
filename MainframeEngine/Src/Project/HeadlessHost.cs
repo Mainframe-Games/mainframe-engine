@@ -91,10 +91,12 @@ public sealed class HeadlessHost : IDisposable
         if (_options.Profiler?.RecordFromStart == true)
             _profilerToken = Profiler.Acquire();
         _profileTrace = ProfilerTraceRun.For(options, settings.Name, hasGpu: false);
-        _debug = DebugLink.Open(new DebugTarget(Tree, settings, options, Quit, Capture: null));
+        _assets = DebugLink.Watch(Tree);
+        _debug = DebugLink.Open(new DebugTarget(Tree, settings, options, Quit, Capture: null, _assets));
     }
 
     private readonly InputRun? _inputRun;
+    private readonly IAssetHotReload? _assets; // Debug builds
     private readonly IDebugServer? _debug; // --debug-port
     private int _profilerToken;
     private readonly ProfilerTraceRun? _profileTrace;
@@ -198,6 +200,7 @@ public sealed class HeadlessHost : IDisposable
             return;
         }
 
+        _assets?.Update(time.DeltaTime);
         _debug?.Update();
         if (!Tree.IsLoading && !Tree.StandsStill)
         {
@@ -257,6 +260,7 @@ public sealed class HeadlessHost : IDisposable
             return;
         _disposed = true;
         _debug?.Dispose();
+        _assets?.Dispose();
         _profileTrace?.Exit();
         RunSession.Current?.Collect(); // while the tree lives
         _inputRun?.Dispose();

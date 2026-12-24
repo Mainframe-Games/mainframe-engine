@@ -143,6 +143,8 @@ saving reloads the document in the running game without a rebuild. The UI scene 
 tells the page whether it is on, and `UiServer.HotReloaded` (also raised for stylesheet-only reloads) drives the reload
 counter and the last-reload time. Release builds of the engine do not hot reload and say so on the page.
 
+Scenes, models, materials, textures, shaders and translations reload as well ([Hot reload](../assets/hot-reload.md)).
+
 ## Screenshots
 
 `just demo-screenshots` (alias `just qa`; `build/demo-screenshots.sh`) builds the Demo in Release and runs `Demo.Desktop`
