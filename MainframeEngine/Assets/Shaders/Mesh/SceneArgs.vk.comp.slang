@@ -1,11 +1,12 @@
 // The GPU scene's second pass (docs/rendering/gpu-scene.md): gives every bucket its places in the view's instances, as many as
-// were counted, and writes its indirect draw. Which bucket comes first does not matter, so one counter is enough.
+// were counted, and writes its indirect draws. Which bucket comes first does not matter, so one counter is enough.
 
 #include "gpu_scene.slang"
 
 [[vk::binding(0, 0)]] StructuredBuffer<CullBucket> buckets;
-[[vk::binding(1, 0)]] RWStructuredBuffer<uint> counts; // in: how many; out: the next free place. Then one: the places given away
-[[vk::binding(2, 0)]] RWStructuredBuffer<uint> args;   // VkDrawIndexedIndirectCommand
+[[vk::binding(1, 0)]] StructuredBuffer<CullDraw> draws;
+[[vk::binding(2, 0)]] RWStructuredBuffer<uint> counts; // in: how many; out: the next free place. Then one: the places given away
+[[vk::binding(3, 0)]] RWStructuredBuffer<uint> args;   // per draw: VkDrawIndexedIndirectCommand
 
 struct Push
 {
@@ -28,9 +29,12 @@ void main(uint3 id : SV_DispatchThreadID)
     counts[bucket] = first;
 
     CullBucket b = buckets[bucket];
-    args[bucket * 5 + 0] = b.indexCount;
-    args[bucket * 5 + 1] = count;
-    args[bucket * 5 + 2] = b.firstIndex;
-    args[bucket * 5 + 3] = asuint(b.vertexOffset);
-    args[bucket * 5 + 4] = first;
+    for (uint d = b.firstDraw; d < b.firstDraw + b.draws; d++)
+    {
+        args[d * 5 + 0] = draws[d].indexCount;
+        args[d * 5 + 1] = count;
+        args[d * 5 + 2] = draws[d].firstIndex;
+        args[d * 5 + 3] = asuint(draws[d].vertexOffset);
+        args[d * 5 + 4] = first;
+    }
 }
