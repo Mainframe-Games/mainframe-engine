@@ -152,6 +152,8 @@ contact click.
 
 ### Granular synthesis: textures
 
+**Built** (AU1, #401): [Granular sounds](../audio/granular.md), with what changed from this text.
+
 A granular player cuts windowed grains (20–200 ms) from recordings and layers them with randomised timing, pitch and
 source position; game parameters move density, grain length, pitch, filter and gain along curves.
 
@@ -214,7 +216,7 @@ them. The F12 overlay shows the runtime side: voice counts and occlusion rays dr
 ## Order of work
 
 1. **AU0: Submit API.** Public batched voice updates; nodes move onto it. No behaviour change.
-2. **AU1: Granular player.** `GranularSource`, `GranularSound`, wind and fire in the Demo.
+2. **AU1: Granular player.** `GranularSource`, `GranularSound`, wind and fire in the Demo. Built: [Granular sounds](../audio/granular.md).
 3. **AU2: Virtual voices.** States, selection, hysteresis, fades, bigger pools, overlay counters.
 4. **AU3: Occlusion.** Rays, `PhysicsMaterial` transmission, smoothing, overlay rays.
 5. **AU3b: Steam Audio.** Spike on the M5, `phonon` natives, HRTF and the direct effect per real voice, then baked

@@ -13,6 +13,8 @@ internal enum AudioCommandType : byte
     /// <summary>The cutoff of the bus's low-pass effect (<see cref="VoiceParams.LowPassHz"/>, as the modifier takes it).</summary>
     SetBusLowPass,
     SwapGraph,
+    /// <summary>A granular voice's parameter <see cref="AudioCommand.Parameter"/> goes to <see cref="AudioCommand.Value"/>.</summary>
+    SetVoiceParameter,
     /// <summary>A streamed voice seeks: read stream generation <see cref="AudioCommand.StreamGeneration"/> from <see cref="AudioCommand.Frame"/>.</summary>
     RestartStream,
 
@@ -74,6 +76,11 @@ internal struct AudioCommand
     public bool Loop;
     /// <summary>PlayVoice: start paused (the owner may not run now), in the same command so a batch can never split them.</summary>
     public bool StartPaused;
+    /// <summary>PlayVoice of a granular sound: the seed of its grains.</summary>
+    public uint Seed;
+    /// <summary>SetVoiceParameter: which one, and its new value.</summary>
+    public int Parameter;
+    public float Value;
     public object? Ref;
     public double Frame;
     public long LoopStart;

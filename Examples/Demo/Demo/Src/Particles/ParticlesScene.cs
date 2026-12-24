@@ -10,6 +10,7 @@ namespace Demo;
 /// <see cref="ParticleEmitter3D"/>s (ADR 0339) at night: a campfire's additive HDR flames and velocity-aligned embers that
 /// glow, its lit smoke drifting in the breeze (blended, sorted back to front), and a rain box of streaks over the clearing,
 /// with distance fog. <see cref="ParticlesSystems"/> toggles the rain and the glow and fires a one-shot burst of sparks.
+/// <see cref="CampfireSound"/> is what it sounds like.
 /// </summary>
 public static class ParticlesScene
 {
@@ -37,6 +38,15 @@ public static class ParticlesScene
             ["sparks"] = world.Spawn(fire, Emitter(Sparks()) with { Emitting = false }, new Bursting()),
             ["smoke"] = world.Spawn(new LocalTransform(new(0, 0.85f, 0)), Emitter(Smoke(sprite))),
             ["rain"] = world.Spawn(new LocalTransform(new(0, 6.5f, -3)), Emitter(Rain()), new Raining()),
+            ["fire"] = world.Spawn(
+                fire,
+                new AudioEmitter3D(ResourceHandle.Of<AudioStream>(CampfireSound.FireSound())) { Bus = "SFX", VolumeDb = -4f, UnitSize = 4f },
+                new GranularParams(CampfireSound.Fire, 0.5f),
+                new SetBySlider(CampfireSound.Fire, 0.5f)),
+            ["wind"] = world.Spawn(
+                new AudioEmitter(ResourceHandle.Of<AudioStream>(CampfireSound.WindSound())) { Bus = "SFX", VolumeDb = -6f },
+                new GranularParams(CampfireSound.Wind, 0.4f),
+                new SetBySlider(CampfireSound.Wind, 0.4f)),
             ["panel"] = world.Spawn(Panel("Assets/Particles/panel.rml"), new ParticlesPanel()),
         };
         return EntityScene.FromWorld(world, ids, new SceneEnvironment

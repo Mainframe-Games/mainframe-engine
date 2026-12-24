@@ -507,8 +507,18 @@ msgstr "Lluvia"
 msgid "Glow"
 msgstr "Resplandor"
 
-#. RML <button>
+#. RML <span>
 #: Examples/Demo/Assets/Particles/panel.rml:12
+msgid "Wind sound"
+msgstr "Sonido del viento"
+
+#. RML <span>
+#: Examples/Demo/Assets/Particles/panel.rml:13
+msgid "Fire sound"
+msgstr "Sonido del fuego"
+
+#. RML <button>
+#: Examples/Demo/Assets/Particles/panel.rml:14
 msgid "Burst of sparks"
 msgstr "Ráfaga de chispas"
 

@@ -56,6 +56,9 @@ internal sealed class AudioVoice : IDisposable
     /// </summary>
     public AudioStreamChannel? StreamChannel { get; set; }
 
+    /// <summary>What plays granular sounds on this voice; created by the game thread before the first one's play command, as <see cref="StreamChannel"/> is.</summary>
+    public GranularSource? Granular { get; set; }
+
     /// <summary>
     /// Audio thread: an end (<see cref="VoiceEnd.Finished"/> or <see cref="VoiceEnd.Failed"/>) not yet reported to
     /// the game thread (retried while the event ring is full); <see cref="VoiceEnd.None"/> when nothing is pending.
@@ -70,11 +73,17 @@ internal sealed class AudioVoice : IDisposable
 
     /// <summary>Starts <paramref name="source"/> (a clip, or a stream channel request) from scratch.</summary>
     public void Play(int generation, AudioSource source, AudioStreamChannel? channel, int streamGeneration,
-        double startFrame, in VoiceParams parameters, bool positional, bool loop, long loopStart, long loopEnd, bool startPaused)
+        double startFrame, in VoiceParams parameters, bool positional, bool loop, long loopStart, long loopEnd, bool startPaused, uint seed)
     {
         Generation = generation;
         PendingEnd = VoiceEnd.None;
         Source.Start(source, channel, streamGeneration, startFrame, loop, loopStart, loopEnd, parameters.Pitch);
+        if (source is GranularProgram program && Granular is { } granular)
+        {
+            granular.Start(program, seed, loop);
+            Source.PlayGrains(granular);
+        }
+
         Smoother.Reset(parameters, positional);
         Volatile.Write(ref Position, startFrame);
         if (startPaused)
@@ -213,6 +222,7 @@ internal sealed class VoiceSource : ISoundDataProvider
     private AudioClipData? _clip;
     private AudioStreamChannel? _channel;
     private AudioStreamGeneratorPlayback? _generator;
+    private GranularSource? _granular;
     private int _streamGeneration;
     private int _streamChannels; // 0 until the stream generation is synced
     private bool _loop;
@@ -261,6 +271,8 @@ internal sealed class VoiceSource : ISoundDataProvider
         {
             if (_clip is not null)
                 return _position;
+            if (_granular is not null)
+                return _granular.FramesRendered * _rateRatio;
             if (_source is null)
                 return 0;
             var frame = _streamStart + _streamFrames;
@@ -279,6 +291,8 @@ internal sealed class VoiceSource : ISoundDataProvider
         _source = source;
         _clip = source as AudioClipData;
         _generator = (source as AudioGeneratorSource)?.Playback;
+        _granular?.Release();
+        _granular = null;
         _channel = _clip is null && _generator is null ? channel : null;
         _streamGeneration = streamGeneration;
         _streamChannels = 0;
@@ -292,6 +306,13 @@ internal sealed class VoiceSource : ISoundDataProvider
         _pitch = TargetPitch;
         _position = double.IsFinite(startFrame) ? Math.Max(0, startFrame) : 0;
         RestartStream(streamGeneration, _position);
+    }
+
+    /// <summary>After <see cref="Start"/> with a granular sound: what plays it.</summary>
+    public void PlayGrains(GranularSource granular)
+    {
+        _granular = granular;
+        _channel = null;
     }
 
     /// <summary>Stream sources: start reading a new stream generation (a seek) without touching the clip state.</summary>
@@ -316,6 +337,8 @@ internal sealed class VoiceSource : ISoundDataProvider
         _clip = null;
         _channel = null;
         _generator = null;
+        _granular?.Release();
+        _granular = null;
         Ended = false;
         Failed = false;
     }
@@ -335,14 +358,17 @@ internal sealed class VoiceSource : ISoundDataProvider
         if (!Ended && _source is not null)
         {
             // Ramp pitch changes over the block (doppler, PitchScale) instead of stepping them.
-            var startStep = _rateRatio * _pitch;
+            var startPitch = _pitch;
+            var startStep = _rateRatio * startPitch;
             var endStep = _rateRatio * TargetPitch;
             _pitch = TargetPitch;
             written = _clip is not null
                 ? ReadClip(_clip, buffer, frames, startStep, endStep)
-                : _generator is not null
-                    ? ReadGenerator(_generator, buffer, frames, startStep, endStep)
-                    : ReadStream(buffer, frames, startStep, endStep);
+                : _granular is not null
+                    ? ReadGranular(_granular, buffer, frames, startPitch, TargetPitch)
+                    : _generator is not null
+                        ? ReadGenerator(_generator, buffer, frames, startStep, endStep)
+                        : ReadStream(buffer, frames, startStep, endStep);
         }
 
         buffer[(written * 2)..].Clear();
@@ -470,6 +496,13 @@ internal sealed class VoiceSource : ISoundDataProvider
         }
 
         return frames;
+    }
+
+    private int ReadGranular(GranularSource granular, Span<float> buffer, int frames, float startPitch, float endPitch)
+    {
+        var written = granular.Render(buffer, frames, startPitch, endPitch);
+        Ended = granular.Ended;
+        return written;
     }
 
     // Generator rings: linear interpolation like streams; an empty ring holds the position and plays silence.
