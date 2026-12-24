@@ -10,9 +10,9 @@ public class EditModeRenderTests
     [Fact]
     public void AClickSelectsTheMeshUnderTheMouse()
     {
-        // The scene checks what is selected; here, that the box around it is drawn, and only while edit mode is open.
+        // Wide enough that the components on the right do not cover the box. The scene checks what is selected; here, that the box around it is drawn, and only while edit mode is open.
         var result = HostRunner.Run("edit-mode", Path.Combine(RenderTestEnvironment.ArtifactsDirectory, "edit-mode"),
-            "--capture", $"{EditModeScene.SelectedFrame},{EditModeScene.CheckFrame}", "--frames", "32", "--size", "960x600", "--hidden");
+            "--capture", $"{EditModeScene.SelectedFrame},{EditModeScene.CheckFrame}", "--frames", "32", "--size", "1280x600", "--hidden");
 
         Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
         Gates.AssertValidationClean(result);

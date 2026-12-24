@@ -40,6 +40,7 @@ internal sealed class EditMode : IEngineTool
     {
         _tree = tree;
         Entities = new EntityList(tree);
+        Inspector = new Inspector(tree) { Follow = Select };
     }
 
     public bool IsOpen { get; private set; }
@@ -47,6 +48,9 @@ internal sealed class EditMode : IEngineTool
     public EditCamera Camera { get; } = new();
 
     public EntityList Entities { get; }
+
+    /// <summary>The components of the selected entity.</summary>
+    public Inspector Inspector { get; }
 
     /// <summary>The entity that is selected, or <see cref="Entity.Null"/>.</summary>
     public Entity Selected => Entities.Selected;
@@ -139,6 +143,7 @@ internal sealed class EditMode : IEngineTool
         if (IsLooking)
             Camera.Fly(FlyDirection(), IsDown(Key.ShiftLeft, Key.ShiftRight), delta);
         Entities.Update(delta);
+        Inspector.Update(Selected, delta);
         _panels?.Update();
         DrawSelection();
     }
@@ -153,6 +158,18 @@ internal sealed class EditMode : IEngineTool
 
         if (inputEvent is InputEventKey { Pressed: false } released)
             SetKey(released.Key, false); // also when the document has the focus by now
+        if (Inspector.HasMouse && inputEvent is InputEventMouseMotion drag)
+        {
+            Inspector.Drag(drag.Position.X, IsDown(Key.ShiftLeft, Key.ShiftRight) ? 0.1f : IsDown(Key.ControlLeft, Key.ControlRight) ? 10f : 1f);
+            return;
+        }
+
+        if (Inspector.IsTyping && inputEvent is InputEventKey or InputEventText)
+        {
+            Type(inputEvent);
+            return;
+        }
+
         var taken = _tree.Servers.Get<UiServer>()?.HandleInput(inputEvent) == true;
         switch (inputEvent)
         {
@@ -162,12 +179,15 @@ internal sealed class EditMode : IEngineTool
             case InputEventMouseButton { Pressed: false, Button: MouseButton.Right }:
                 StopLooking();
                 break;
-            case InputEventMouseButton { Pressed: false }:
+            case InputEventMouseButton { Pressed: false } up:
                 _panels?.BlurButton();
+                if (up.Button == MouseButton.Left)
+                    Inspector.Release();
                 break;
             case InputEventMouseButton { Pressed: true } button when !taken:
                 _mouse = button.Position;
                 _panels?.Blur();
+                Inspector.EndTyping();
                 if (button.Button == MouseButton.Right)
                     StartLooking();
                 else if (button.Button == MouseButton.Left)
@@ -188,12 +208,28 @@ internal sealed class EditMode : IEngineTool
         }
     }
 
+    private void Type(InputEvent inputEvent)
+    {
+        if (inputEvent is InputEventText text)
+            Inspector.Type(text.Character);
+        else if (inputEvent is InputEventKey { Pressed: true } key)
+            Inspector.TypeKey(key.Key);
+    }
+
     private void Press(Key key)
     {
         if (IsLooking)
             return; // the keys fly
+        var command = IsDown(Key.ControlLeft, Key.ControlRight) || IsDown(Key.SuperLeft, Key.SuperRight);
         switch (key)
         {
+            case Key.Z when command && IsDown(Key.ShiftLeft, Key.ShiftRight):
+            case Key.Y when command:
+                Inspector.Redo();
+                break;
+            case Key.Z when command:
+                Inspector.Undo();
+                break;
             case Key.Space:
                 TogglePlay();
                 break;

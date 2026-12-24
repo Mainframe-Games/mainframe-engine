@@ -16,8 +16,10 @@
   <span class="value">{{scale | format(2)}}x</span>
   <button class="tool small" data-event-click="faster()">+</button>
   <span class="gap"></span>
-  <span class="value">{{speed | format(1)}} m/s</span>
+  <span class="value">{{speed | format(1)}}&nbsp;m/s</span>
   <span class="gap"></span>
+  <button id="undo" class="tool" data-event-click="undo()">Undo</button>
+  <button id="redo" class="tool" data-event-click="redo()">Redo</button>
   <button class="tool" data-event-click="frame()">Frame</button>
   <button id="leave" class="tool" data-event-click="leave()">Leave</button>
 </div>
@@ -37,6 +39,24 @@
     </div>
   </div>
   <div class="more" data-if="left > 0">and {{left}} more: filter to find them</div>
+</div>
+<div id="inspector" data-if="inspects">
+  <div class="title"><span>Components</span><button id="add" class="tool" data-event-click="add()">Add</button></div>
+  <div class="problem" data-if="problem != ''">{{problem}}</div>
+  <div id="fields">
+    <div class="field" data-for="f, i : fields" data-class-head="f.head" data-class-option="f.option" data-class-on="f.on">
+      <div class="arrow" data-style-margin-left="f.indent + 'dp'" data-event-click="open(i)">{{f.arrow == 0 ? '' : f.arrow == 1 ? '+' : '-'}}</div>
+      <div class="label" data-event-click="choose(i)">{{f.label}}</div>
+      <div class="cell" data-if="f.cells > 0" data-class-typing="f.typing == 0" data-class-marked="f.typing == 0 && f.marked" data-event-mousedown="press(i, 0)">{{f.c0}}</div>
+      <div class="cell" data-if="f.cells > 1" data-class-typing="f.typing == 1" data-class-marked="f.typing == 1 && f.marked" data-event-mousedown="press(i, 1)">{{f.c1}}</div>
+      <div class="cell" data-if="f.cells > 2" data-class-typing="f.typing == 2" data-class-marked="f.typing == 2 && f.marked" data-event-mousedown="press(i, 2)">{{f.c2}}</div>
+      <div class="cell" data-if="f.cells > 3" data-class-typing="f.typing == 3" data-class-marked="f.typing == 3 && f.marked" data-event-mousedown="press(i, 3)">{{f.c3}}</div>
+      <div class="swatch" data-if="f.swatch != ''" data-style-background-color="f.swatch == '' ? '#000' : f.swatch" data-event-click="choose(i)"></div>
+      <div class="toggle" data-if="f.toggle" data-class-on="f.on" data-event-click="choose(i)">{{f.on ? 'on' : 'off'}}</div>
+      <div class="text" data-if="!f.head && !f.option && !f.toggle && f.cells == 0" data-event-click="choose(i)">{{f.value}}</div>
+      <div class="action" data-if="f.action != ''" data-event-click="act(i)">{{f.action}}</div>
+    </div>
+  </div>
 </div>
 <div id="selection" data-if="selection != ''">{{selection}}</div>
 </body>
