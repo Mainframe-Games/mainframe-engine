@@ -20,7 +20,7 @@ internal struct GpuCullCorners
     private Vector4 _first;
 }
 
-/// <summary>The view a <see cref="GpuCull"/> tests against (<c>CullView</c> in <c>include/gpu_scene.slang</c>).</summary>
+/// <summary>The view or shadow pass a <see cref="GpuCull"/> tests against (<c>CullView</c> in <c>include/gpu_scene.slang</c>).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuCullView
 {
@@ -32,16 +32,22 @@ internal struct GpuCullView
     public uint Perspective;
     public uint Frame;
     public uint Decals;
-    public uint Buckets;
+    public uint FirstSet;
     public uint WritesPrevious;
-    public uint Pad0, Pad1, Pad2;
+    public uint CasterPasses;
+    public uint Pad0, Pad1;
+    public Vector4 Light;
     public GpuCullCorners DecalLower, DecalUpper;
 }
 
 /// <summary>Up to <see cref="GpuCull.RowsPerGroup"/> rows next to each other in the scene's tables: a thread group's.</summary>
-internal readonly record struct GpuCullGroup(int First, int Count);
+/// <param name="First">The first row.</param>
+/// <param name="Count">How many.</param>
+/// <param name="View">The view they are tested for.</param>
+/// <param name="Pad">Unused.</param>
+internal readonly record struct GpuCullGroup(int First, int Count, int View, int Pad = 0);
 
-/// <summary>Where a set's buckets are (<c>CullSet</c>): one per draw and level of detail.</summary>
+/// <summary>Where a set's buckets of one view are (<c>CullSet</c>): one per draw and level of detail.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuCullSet
 {
@@ -100,7 +106,8 @@ internal sealed class GpuCullKernels(IVulkanContext ctx) : IDisposable
 }
 
 /// <summary>
-/// Culls a <see cref="GpuScene"/> for one view on the GPU (#442, docs/rendering/gpu-scene.md). The CPU lists the chunks in view and
+/// Culls a <see cref="GpuScene"/> on the GPU (#442, docs/rendering/gpu-scene.md), for one view or for all shadow passes of a frame at once,
+/// which are views here too. The CPU lists the chunks in view and
 /// one bucket per draw and level of detail of the sets in them; three compute passes then test every instance and count it into
 /// its buckets, give each bucket its places and its indirect draw, and write the instances there.
 /// </summary>
@@ -120,10 +127,14 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     private const int Slots = IVulkanContext.MaxFramesInFlight;
     private const int Kernels = 3;
 
-    // Written by the CPU every frame: view, groups, sets, buckets.
+    // Written by the CPU every frame: views, groups, sets, buckets.
     private const int Inputs = 4;
 
-    private int[] _chunks = new int[64];
+    private readonly record struct Listed(int Chunk, int View);
+
+    private GpuCullView[] _views = new GpuCullView[1];
+    private int _viewCount;
+    private Listed[] _chunks = new Listed[64];
     private int _chunkCount;
     private int[] _rowsOfSet = []; // by set, while the view is built
     private int[] _setsInView = new int[16];
@@ -133,6 +144,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     private GpuCullBucket[] _buckets = new GpuCullBucket[64];
     private int _groupCount;
     private int _places;
+    private (int Chunks, int Sets, int Buckets, int Groups, int Places, int Tested) _start; // of the view being built
     private bool _previous;
 
     private readonly GpuBuffer?[] _inputs = new GpuBuffer?[Slots * Inputs];
@@ -142,7 +154,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     private GpuCullKernels? _poolOf;
     private bool _disposed;
 
-    /// <summary>The indirect draws, one per bucket, and the instances they draw. Valid for the view once buckets were added.</summary>
+    /// <summary>The indirect draws, one per bucket, and the instances they draw. Valid from <see cref="Create"/> on.</summary>
     public GpuBuffer? Args { get; private set; }
 
     public GpuBuffer? Instances { get; private set; }
@@ -150,52 +162,60 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     /// <summary>Last frame's matrices of the <see cref="Instances"/>, at the same places; null when the view does not need them.</summary>
     public GpuBuffer? PreviousInstances { get; private set; }
 
-    /// <summary>Buckets of the view being built.</summary>
+    /// <summary>Buckets of all views so far.</summary>
     public int BucketCount { get; private set; }
 
-    /// <summary>The sets of the chunks in view, and with <see cref="RowsOf"/> how many instances each may show.</summary>
+    /// <summary>The sets of the chunks in the last view, and with <see cref="RowsOf"/> how many instances each may show.</summary>
     public ReadOnlySpan<int> SetsInView => _setsInView.AsSpan(0, _setsInViewCount);
 
     public int RowsOf(int set) => _rowsOfSet[set];
 
-    /// <summary>Instances the passes test for the view.</summary>
+    /// <summary>Instances the passes test, for all views.</summary>
     public int Tested { get; private set; }
 
-    /// <summary>Starts a view of a world whose sets have places below <paramref name="sets"/>.</summary>
-    public void Begin(int sets)
-    {
-        _chunkCount = _setsInViewCount = BucketCount = _groupCount = _places = Tested = 0;
-        _setCount = sets;
-        if (_rowsOfSet.Length < sets)
-        {
-            _rowsOfSet = new int[Math.Max(sets, _rowsOfSet.Length * 2)];
-            _sets = new GpuCullSet[_rowsOfSet.Length];
-        }
+    /// <summary>Forgets all views.</summary>
+    public void Clear() => _viewCount = _chunkCount = _setCount = _setsInViewCount = BucketCount = _groupCount = _places = Tested = 0;
 
+    /// <summary>Starts a view of a world whose sets have places below <paramref name="sets"/>.</summary>
+    public void BeginView(int sets, in GpuCullView view)
+    {
+        _start = (_chunkCount, _setCount, BucketCount, _groupCount, _places, Tested);
+        if (_viewCount == _views.Length)
+            Array.Resize(ref _views, _views.Length * 2);
+        _views[_viewCount] = view;
+        _views[_viewCount++].FirstSet = (uint)_setCount;
+        _setsInViewCount = 0;
+        if (_rowsOfSet.Length < sets)
+            _rowsOfSet = new int[Math.Max(sets, _rowsOfSet.Length * 2)];
+        _setCount += sets;
+        if (_sets.Length < _setCount)
+            Array.Resize(ref _sets, Math.Max(_setCount, _sets.Length * 2));
         Array.Clear(_rowsOfSet, 0, sets);
-        Array.Clear(_sets, 0, sets); // a set that is not in the view, or that the CPU draws, has no buckets
+        Array.Clear(_sets, _start.Sets, sets); // a set that is not in the view, or that the CPU draws, has no buckets
     }
 
-    /// <summary>Adds a chunk that is at least partly in view; <paramref name="chunk"/> is its place in the world's rows.</summary>
-    public void Add(int chunk, in GpuSceneChunk known)
+    /// <summary>
+    /// Adds a chunk that is at least partly in view; <paramref name="chunk"/> is its place in the world's rows, and <paramref name="rows"/>
+    /// are those of <paramref name="known"/> that the view may show.
+    /// </summary>
+    public void Add(int chunk, in GpuSceneChunk known, in GpuSetRows rows)
     {
         if (_chunkCount == _chunks.Length)
             Array.Resize(ref _chunks, _chunks.Length * 2);
-        _chunks[_chunkCount++] = chunk;
+        _chunks[_chunkCount++] = new Listed(chunk, _viewCount - 1);
         _groupCount += (known.Count + RowsPerGroup - 1) / RowsPerGroup;
-        Tested += known.GpuRows;
-        var sets = known.Sets;
-        var rows = known.RowsOfSets;
-        for (var i = 0; i < sets.Length; i++)
+        Tested += rows.Total;
+        for (var i = 0; i < rows.Sets.Length; i++)
         {
-            if (_rowsOfSet[sets[i]] == 0)
+            var set = rows.Sets[i];
+            if (_rowsOfSet[set] == 0)
             {
                 if (_setsInViewCount == _setsInView.Length)
                     Array.Resize(ref _setsInView, _setsInView.Length * 2);
-                _setsInView[_setsInViewCount++] = sets[i];
+                _setsInView[_setsInViewCount++] = set;
             }
 
-            _rowsOfSet[sets[i]] += rows[i];
+            _rowsOfSet[set] += rows.Rows[i];
         }
     }
 
@@ -206,25 +226,29 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         BucketCount += draws * levels;
         if (BucketCount > _buckets.Length)
             Array.Resize(ref _buckets, Math.Max(BucketCount, _buckets.Length * 2));
-        _sets[set] = new GpuCullSet { FirstBucket = first, Draws = draws, Levels = levels };
+        _sets[_start.Sets + set] = new GpuCullSet { FirstBucket = first, Draws = draws, Levels = levels };
         _places += _rowsOfSet[set] * draws;
         return _buckets.AsSpan(first, draws * levels);
     }
 
-    /// <summary>Creates the buffers the view's draws refer to. After the last <see cref="AddSet"/>.</summary>
+    /// <summary>Ends the view. False when a buffer would be too large: the view is forgotten, and the CPU has to cull it.</summary>
+    public bool EndView()
+    {
+        if ((ulong)_places * MeshInstanceData.Size <= largest && (ulong)_groupCount * RowsPerGroup * sizeof(float) <= largest)
+            return true;
+        (_chunkCount, _setCount, BucketCount, _groupCount, _places, Tested) = _start;
+        _setsInViewCount = 0;
+        _viewCount--;
+        return false;
+    }
+
+    /// <summary>Creates the buffers the draws refer to, after the last view.</summary>
     /// <param name="previous">The view has a depth prepass, which reads last frame's matrices.</param>
-    /// <returns>False when a buffer would be too large; the view has no buckets then.</returns>
-    public bool End(bool previous)
+    public void Create(bool previous)
     {
         _previous = previous;
-        if ((ulong)_places * MeshInstanceData.Size > largest)
-        {
-            Begin(0);
-            return false;
-        }
-
         if (BucketCount == 0)
-            return true;
+            return;
         Args = Fit(Args, (ulong)BucketCount * ArgsStride, BufferUsageFlags.IndirectBufferBit | BufferUsageFlags.TransferSrcBit);
         Instances = Fit(Instances, (ulong)_places * MeshInstanceData.Size, BufferUsageFlags.VertexBufferBit | BufferUsageFlags.TransferSrcBit);
         if (previous)
@@ -239,22 +263,24 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
 
         _seen = Fit(_seen, (ulong)_groupCount * RowsPerGroup * sizeof(float), 0);
         _counts = Fit(_counts, ((ulong)BucketCount + 1) * sizeof(uint), 0);
-        return true;
     }
 
     /// <summary>
-    /// Records the three passes. The scene's tables are up to date (<see cref="GpuScene.Upload"/>), its world has the rows the view was built
+    /// Records the three passes. The scene's tables are up to date (<see cref="GpuScene.Upload"/>), its world has the rows the views were built
     /// from, and no render pass is active.
     /// </summary>
-    public void Record(CommandBuffer cb, GpuScene scene, GpuCullKernels kernels, ref GpuCullView view)
+    public void Record(CommandBuffer cb, GpuScene scene, GpuCullKernels kernels)
     {
         if (BucketCount == 0)
             return;
-        view.Frame = (uint)ctx.FrameNumber;
-        view.Buckets = (uint)BucketCount;
-        view.WritesPrevious = _previous ? 1u : 0u;
+        foreach (ref var view in _views.AsSpan(0, _viewCount))
+        {
+            view.Frame = (uint)ctx.FrameNumber;
+            view.WritesPrevious = _previous ? 1u : 0u;
+        }
+
         var input = _inputs.AsSpan(ctx.FrameSlot * Inputs, Inputs);
-        Write(ref input[0], new ReadOnlySpan<GpuCullView>(in view));
+        Write(ref input[0], _views.AsSpan(0, _viewCount));
         WriteGroups(ref input[1], scene);
         Write(ref input[2], _sets.AsSpan(0, _setCount));
         Write(ref input[3], _buckets.AsSpan(0, BucketCount));
@@ -267,11 +293,11 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
 
         // No frame in flight reads this slot's sets. The buffers may be others than two frames ago.
         var sets = _descriptors.AsSpan(ctx.FrameSlot * Kernels, Kernels);
-        VkBufferHandle inView = input[0]!.Handle, groups = input[1]!.Handle, setTable = input[2]!.Handle, buckets = input[3]!.Handle;
+        VkBufferHandle views = input[0]!.Handle, groups = input[1]!.Handle, setTable = input[2]!.Handle, buckets = input[3]!.Handle;
         VkBufferHandle bounds = scene.Bounds!.Handle, seen = _seen!.Handle, counts = _counts!.Handle, instances = Instances!.Handle;
-        kernels.Cull.WriteSet(sets[0], [inView, groups, setTable, buckets, bounds, seen, counts]);
+        kernels.Cull.WriteSet(sets[0], [views, groups, setTable, buckets, bounds, seen, counts]);
         kernels.Args.WriteSet(sets[1], [buckets, counts, Args!.Handle]);
-        kernels.Instances.WriteSet(sets[2], [inView, groups, setTable, buckets, bounds, scene.Models!.Handle, scene.Moved.Handle, seen, counts, instances,
+        kernels.Instances.WriteSet(sets[2], [views, groups, setTable, buckets, bounds, scene.Models!.Handle, scene.Moved.Handle, seen, counts, instances,
             PreviousInstances?.Handle ?? _counts.Handle]); // the kernel does not write it then
 
         // Last frame's passes and draws are done with the buffers.
@@ -309,11 +335,11 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     {
         buffer = Fit(buffer, (ulong)_groupCount * (ulong)sizeof(GpuCullGroup), BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.Dynamic);
         var target = (GpuCullGroup*)buffer.MappedPointer;
-        foreach (var index in _chunks.AsSpan(0, _chunkCount))
+        foreach (var (index, view) in _chunks.AsSpan(0, _chunkCount))
         {
             ref readonly var chunk = ref scene.At(index);
             for (var row = 0; row < chunk.Count; row += RowsPerGroup)
-                *target++ = new GpuCullGroup(chunk.First + row, Math.Min(RowsPerGroup, chunk.Count - row));
+                *target++ = new GpuCullGroup(chunk.First + row, Math.Min(RowsPerGroup, chunk.Count - row), view);
         }
     }
 

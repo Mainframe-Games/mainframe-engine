@@ -47,14 +47,60 @@ internal struct GpuSceneMatrix(in Matrix4x4 m)
     public const int Words = Size / 4;
 }
 
+/// <summary>The different sets of some rows, and how many of the rows each has.</summary>
+internal struct GpuSetRows
+{
+    private int[]? _sets;
+    private int[]? _rows;
+    private int _count;
+    private int _last, _place;
+
+    /// <summary>All of the rows.</summary>
+    public int Total;
+
+    public readonly ReadOnlySpan<int> Sets => _sets.AsSpan(0, _count);
+
+    public readonly ReadOnlySpan<int> Rows => _rows.AsSpan(0, _count);
+
+    public void Clear()
+    {
+        _sets ??= new int[4];
+        _rows ??= new int[4];
+        _count = Total = 0;
+        _last = -1;
+    }
+
+    public void Add(int set)
+    {
+        Total++;
+        if (set != _last)
+            _place = PlaceOf(_last = set);
+        _rows![_place]++;
+    }
+
+    private int PlaceOf(int set)
+    {
+        for (var i = _count - 1; i >= 0; i--)
+            if (_sets![i] == set)
+                return i;
+        if (_count == _sets!.Length)
+        {
+            Array.Resize(ref _sets, _sets.Length * 2);
+            Array.Resize(ref _rows, _sets.Length);
+        }
+
+        _sets[_count] = set;
+        _rows![_count] = 0;
+        return _count++;
+    }
+}
+
 /// <summary>What the GPU scene knows of a chunk of the render world: where its rows are, and which sets the GPU draws of them.</summary>
 internal struct GpuSceneChunk
 {
     private uint _tick;
     private int _count;
     private int _setChanges;
-    private int[]? _sets;
-    private int[]? _rows;
 
     /// <summary>The place of its first row in the tables (-1: none yet), and how many places it has.</summary>
     public int First, Capacity;
@@ -65,18 +111,11 @@ internal struct GpuSceneChunk
     /// <summary>Its rows are not in the tables as they are now.</summary>
     public bool Changed;
 
-    /// <summary>Rows the GPU draws, when they are in view.</summary>
-    public int GpuRows;
+    /// <summary>Rows the GPU draws, when they are in view, and those it draws into shadow maps.</summary>
+    public GpuSetRows Drawn, Casting;
 
-    /// <summary>There are rows the CPU has to draw.</summary>
-    public bool HasCpuRows;
-
-    /// <summary>The different sets of the <see cref="GpuRows"/>, and how many rows each has.</summary>
-    public int SetCount;
-
-    public readonly ReadOnlySpan<int> Sets => _sets.AsSpan(0, SetCount);
-
-    public readonly ReadOnlySpan<int> RowsOfSets => _rows.AsSpan(0, SetCount);
+    /// <summary>There are rows the CPU has to draw, or to cull for shadow passes.</summary>
+    public bool HasCpuRows, HasCpuCasters;
 
     /// <summary>The version of the world's rows it was last listed in.</summary>
     public int Listed;
@@ -91,10 +130,9 @@ internal struct GpuSceneChunk
         _tick = tick;
         _count = chunk.Count;
         _setChanges = setChanges;
-        GpuRows = SetCount = 0;
-        HasCpuRows = false;
-        var last = -1;
-        var place = 0;
+        Drawn.Clear();
+        Casting.Clear();
+        HasCpuRows = HasCpuCasters = false;
         foreach (ref readonly var instance in chunk.ReadColumn<RenderInstance>())
         {
             if ((instance.Flags & RenderInstanceFlags.PerFrame) != 0)
@@ -105,16 +143,17 @@ internal struct GpuSceneChunk
 
             if ((instance.Flags & GpuScene.Drawn) != GpuScene.Drawn)
                 continue;
-            if (!GpuScene.Draws(instance.Flags, sets[instance.Set]))
-            {
+            ref readonly var set = ref sets[instance.Set];
+            if (GpuScene.Draws(instance.Flags, set))
+                Drawn.Add(instance.Set);
+            else
                 HasCpuRows = true;
+            if ((instance.Flags & RenderInstanceFlags.CastsShadows) == 0 || set.Casters.Length == 0)
                 continue;
-            }
-
-            GpuRows++;
-            if (instance.Set != last)
-                place = PlaceOf(last = instance.Set);
-            _rows![place]++;
+            if (GpuScene.Casts(instance.Flags))
+                Casting.Add(instance.Set);
+            else
+                HasCpuCasters = true;
         }
     }
 
@@ -124,24 +163,8 @@ internal struct GpuSceneChunk
         _tick = 0;
         _count = -1;
         Changed = true;
-        _sets ??= new int[4]; // here, so that the first instance of a chunk allocates nothing in the middle of a game
-        _rows ??= new int[4];
-    }
-
-    private int PlaceOf(int set)
-    {
-        for (var i = SetCount - 1; i >= 0; i--)
-            if (_sets![i] == set)
-                return i;
-        if (SetCount == _sets!.Length)
-        {
-            Array.Resize(ref _sets, _sets.Length * 2);
-            Array.Resize(ref _rows, _sets.Length);
-        }
-
-        _sets[SetCount] = set;
-        _rows![SetCount] = 0;
-        return SetCount++;
+        Drawn.Clear(); // here, so that the first instance of a chunk allocates nothing in the middle of a game
+        Casting.Clear();
     }
 }
 
@@ -207,6 +230,13 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
     /// <summary>Whether the GPU draws an instance with these flags of this set, when it is in view.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool Draws(RenderInstanceFlags flags, in RenderSetInfo set) => (flags & (Drawn | OnCpu)) == Drawn && !set.OneByOne;
+
+    /// <summary>Whether the GPU culls a drawn instance with these flags for shadow passes, when it casts.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool Casts(RenderInstanceFlags flags) => (flags & (Drawn | OnCpu)) == Drawn;
+
+    /// <summary>The frame of the last <see cref="Upload"/> (<see cref="IVulkanContext.FrameNumber"/>).</summary>
+    public ulong UploadedFrame { get; private set; } = ulong.MaxValue;
 
     /// <summary>Gets ready for the chunks of <paramref name="world"/> as they are now. Then comes <see cref="Update"/> for each.</summary>
     /// <returns>False when it has more rows than a table can.</returns>
@@ -296,11 +326,14 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
     public ref readonly GpuSceneChunk At(int chunk) => ref _chunks[_world!.ChunkAt(chunk).Chunk.Id];
 
     /// <summary>
-    /// Records the copies that bring the tables up to date, for compute passes after it. The world's rows must be the ones of the last
+    /// Records the copies that bring the tables up to date, for compute passes after it; once a frame. The world's rows must be the ones of the last
     /// <see cref="Begin"/>; no render pass is active.
     /// </summary>
     public void Upload(CommandBuffer cb)
     {
+        if (UploadedFrame == ctx.FrameNumber)
+            return;
+        UploadedFrame = ctx.FrameNumber;
         Grow();
         ListCopies();
         var rows = (ulong)Math.Max(_staged, 1);
@@ -397,7 +430,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
                 LodBias = range.LodBias,
                 MaxScale = range.MaxScale,
                 Set = instance.Set,
-                Flags = (uint)instance.Flags,
+                Flags = (uint)instance.Flags | (uint)instance.CasterLod << 16,
             };
             rows[i] = new GpuSceneModel
             {
