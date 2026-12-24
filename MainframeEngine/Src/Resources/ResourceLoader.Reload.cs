@@ -97,6 +97,13 @@ public static partial class ResourceLoader
             return Cache.GetValueOrDefault(AssetDatabase.Current.ToProjectPath(AssetDatabase.Current.ToAbsolutePath(path)));
     }
 
+    /// <summary>Everything that is cached.</summary>
+    internal static Resource[] CachedResources()
+    {
+        lock (Gate)
+            return [.. Cache.Values.Distinct()];
+    }
+
     /// <summary>Every cached scene and model.</summary>
     internal static EntityScene[] CachedScenes()
     {

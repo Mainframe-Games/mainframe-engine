@@ -21,6 +21,9 @@ internal interface IEngineTool : IDisposable
 
     /// <summary>What a device sent, instead of the game.</summary>
     void HandleInput(InputEvent inputEvent);
+
+    /// <summary>The game is about to end. False keeps it running, because there is something to decide first; the tool ends it itself then.</summary>
+    bool MayQuit();
 }
 
 /// <summary>Finds edit mode.</summary>

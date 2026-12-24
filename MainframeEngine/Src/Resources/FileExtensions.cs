@@ -61,6 +61,9 @@ public static class FileExtensions
     /// <summary>A scenario test of a game (<c>x.mfscenario.json</c>, docs/tools/scenario-tests.md).</summary>
     public const string Scenario = ".mfscenario.json";
 
+    /// <summary>Changes from edit mode that no scene or resource file can hold (<c>x.mfedits.json</c>, docs/tools/edit-mode.md).</summary>
+    public const string Edits = ".mfedits.json";
+
     /// <summary>Whether <paramref name="path"/> ends with the extension <paramref name="current"/>, in upper or lower case.</summary>
     public static bool Matches(string path, string current)
     {

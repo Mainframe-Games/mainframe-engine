@@ -50,6 +50,7 @@ exempt list names it with a reason.
 | `.mftimeline` | a video timeline | |
 | `.mfcap.json` | a recording's capture sidecar | |
 | `.mfinput` | recorded input for a replay ([Seeded runs & input replay](../input/input-replay.md)) | |
+| `.mfedits.json` | changes from edit mode that no scene can hold, a list for whoever changes the code ([Edit mode](../tools/edit-mode.md#keeping-changes)) | |
 | `.mftranscript.json` | a media file's cached transcript | |
 
 Third-party formats keep their names (`.slang`, `.spv`, `.rml`, `.rcss`, `.po`/`.mo`, Spine's `.atlas`/`.skel`, media),

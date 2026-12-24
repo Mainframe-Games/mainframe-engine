@@ -192,6 +192,8 @@ public abstract class Engine : IDisposable
     private bool _frameSkipped;       // this iteration's frame did not start (swapchain rebuilt)
     private double _discardedWait;    // seconds blocked with no deadline since the last update (render on demand)
     private bool _quitRequested;      // Quit() called; the window closes after this iteration's render
+    private bool _closePutOff;
+    private bool _toolMayWait; // the player asked to quit, in the game: a debug client or the end of a run is not kept waiting
     private GameTime _gameTime;
     private readonly FPSCounter _fps = new();
     private int _renderedFrames;
@@ -351,7 +353,11 @@ public abstract class Engine : IDisposable
         Tree = new SceneTree { PhysicsTicksPerSecond = engineOptions.PhysicsTicksPerSecond, TimeScale = engineOptions.TimeScale }; // M2
         Tree.Frames.OnDemand = engineOptions.RenderOnDemand;
         MainframeEngine.Input.Current = Tree.Input; // M10: Input.IsActionPressed(...) reads the engine's tree
-        Tree.QuitRequested += code => Quit((ExitCode)code);
+        Tree.QuitRequested += code =>
+        {
+            _toolMayWait = true;
+            Quit((ExitCode)code);
+        };
         Tree.CanCaptureFrame = engineOptions.EnableFrameCapture;
         Tree.CaptureRequested += CaptureFrame;
 
@@ -393,7 +399,7 @@ public abstract class Engine : IDisposable
         Window.FramebufferResize += OnFramebufferResize;
         Window.Update += OnUpdate;
         Window.Render += OnRender;
-        Window.Closing += OnClose;
+        Window.Closing += OnClosing;
         // OS drag and drop: SDL's DROPFILE events, collected by Silk until DROPCOMPLETE (Godot's files_dropped).
         Window.FileDrop += paths => Tree.NotifyFilesDropped(paths, windowControl.PointerInWindow() ?? System.Numerics.Vector2.Zero);
     }
@@ -642,7 +648,11 @@ public abstract class Engine : IDisposable
 
         // Close only between frames: SDL raises Closing synchronously inside Close(), and OnClose
         // disposes the renderer — never while a frame is being recorded or an update is running.
-        if (_quitRequested || (EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames))
+        var isOver = EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames;
+        if (_quitRequested && _toolMayWait && !isOver && Tree.Tool?.MayQuit() == false)
+            _quitRequested = false;
+        _toolMayWait = false;
+        if (_quitRequested || isOver)
         {
             Window.Close();
             return;
@@ -888,6 +898,15 @@ public abstract class Engine : IDisposable
         return size.X <= 0 || size.Y <= 0;
     }
 
+    // The button of the window was pressed, or the engine closes it.
+    private void OnClosing()
+    {
+        if (!_quitRequested && !(EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames) && Tree.Tool?.MayQuit() == false)
+            _closePutOff = true;
+        else
+            OnClose();
+    }
+
     /// <summary>
     /// Frees the scene tree and servers, then disposes input and the renderer. Call <c>base.OnClose()</c>
     /// last. Keeps the exit code set by <see cref="Quit"/>.
@@ -924,7 +943,20 @@ public abstract class Engine : IDisposable
     {
         try
         {
-            Window.Run();
+            // As Silk.NET's own Run, but a close can be put off: it notes that the window closes only after it said so, so it is told otherwise after the events.
+            Window.Initialize();
+            Window.Run(() =>
+            {
+                Window.DoEvents();
+                if (_closePutOff)
+                    (Window.IsClosing, _closePutOff) = (false, false);
+                if (!Window.IsClosing)
+                    Window.DoUpdate();
+                if (!Window.IsClosing)
+                    Window.DoRender();
+            });
+            Window.DoEvents();
+            Window.Reset();
         }
         catch (Exception) when (NoteRunFailed())
         {

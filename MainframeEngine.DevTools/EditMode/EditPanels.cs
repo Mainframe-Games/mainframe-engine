@@ -40,7 +40,19 @@ internal sealed class EditPanels : UiOverlay
         .Member("typing", static f => f.Row.Typing)
         .Member("marked", static f => f.Row.Typing >= 0 && f.Inspector.IsMarked(f.Row, f.Row.Typing));
 
+    private static readonly RmlStructType<PendingChange> s_change = new RmlStructType<PendingChange>()
+        .Member("owner", static c => c.Owner)
+        .Member("what", static c => c.What)
+        .Member("values", static c => c.Values)
+        .Member("moved", static c => c.HasMovedOn)
+        .Member("kept", static c => c.IsKept);
+
+    // More would take the document long to lay out; the buttons are for all of them.
+    private const int MostChanges = 200;
+
     private readonly EditMode _mode;
+    private readonly List<PendingChange> _changes = [];
+    private int _reviewed = -1;
     private readonly List<Shown> _fields = [];
     private int _inspected = -1;
     private readonly SceneTree _tree;
@@ -54,7 +66,8 @@ internal sealed class EditPanels : UiOverlay
     }
 
     // Compared each frame, so that text is only made when something else is to be read.
-    private readonly record struct State(bool Playing, float TimeScale, float Speed, Entity Selected, Vector3 Position, int Count, int Left, int First, int Capacity, HandleMode Mode, bool Own, bool Snaps, bool Icons);
+    private readonly record struct State(bool Playing, float TimeScale, float Speed, Entity Selected, Vector3 Position, int Count, int Left, int First, int Capacity, HandleMode Mode, bool Own, bool Snaps, bool Icons,
+        bool Open, bool Reviewing, int Changes);
 
     public EditPanels(EditMode mode, SceneTree tree)
         : base("EditMode", "", EditMode.LayerOrder)
@@ -106,6 +119,18 @@ internal sealed class EditPanels : UiOverlay
             .Event("axes", _mode.ToggleOwnAxes)
             .Event("snap", () => _mode.Snaps = !_mode.Snaps)
             .Event("signs", () => _mode.Icons.Visible = !_mode.Icons.Visible)
+            .Bind("open", this, static p => p._shown.Open)
+            .Bind("reviewing", this, static p => p._shown.Reviewing)
+            .Bind("unsaved", this, static p => p._shown.Changes)
+            .Bind("unlisted", this, static p => Math.Max(p._shown.Changes - MostChanges, 0))
+            .Bind("quitting", _mode, static m => m.IsQuitting)
+            .Bind("message", _mode.Review, static r => r.Message)
+            .BindList("changes", _changes, s_change)
+            .Event("review", _mode.ToggleReview)
+            .Event("pick", e => _mode.Review.Toggle(Row(e)))
+            .Event("keep", _mode.KeepSelected)
+            .Event("keepall", _mode.KeepAll)
+            .Event("revertall", _mode.RevertAll)
             .Event("play", _mode.TogglePlay)
             .Event("step", _mode.Step)
             .Event("slower", () => ChangeTimeScale(0.5f))
@@ -174,11 +199,26 @@ internal sealed class EditPanels : UiOverlay
             _model.Dirty("problem");
         }
 
+        if (_reviewed != _mode.Review.Version)
+        {
+            _reviewed = _mode.Review.Version;
+            _changes.Clear();
+            _changes.AddRange(_mode.Review.Rows.Take(MostChanges));
+            _model.Dirty("changes");
+            _model.Dirty("message");
+        }
+
         var state = new State(_mode.IsPlaying, _tree.TimeScale, _mode.Camera.Speed, list.Selected, PositionOf(list.Selected), list.Count, list.Left, list.First, list.Capacity,
-            _mode.Handles.Mode, _mode.Handles.IsOwn, _mode.Snaps, _mode.Icons.Visible);
+            _mode.Handles.Mode, _mode.Handles.IsOwn, _mode.Snaps, _mode.Icons.Visible,
+            _mode.IsOpen, _mode.Review.IsOpen, _mode.Review.Rows.Count);
         if (state == _shown)
             return;
         _shown = state;
+        _model.Dirty("open");
+        _model.Dirty("reviewing");
+        _model.Dirty("unsaved");
+        _model.Dirty("unlisted");
+        _model.Dirty("quitting");
         _model.Dirty("playing");
         _model.Dirty("scale");
         _model.Dirty("speed");

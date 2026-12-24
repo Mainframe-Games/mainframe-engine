@@ -18,6 +18,9 @@ internal abstract class Slot(string name, Type type)
     /// <summary>The least and most of a number, from <see cref="ExportAttribute.Range"/>.</summary>
     public (double Min, double Max)? Range { get; init; }
 
+    /// <summary>The smallest thing around it that a file can hold: a whole field of a component, or a property of a resource. Changes are noted for that.</summary>
+    public virtual Slot Whole => this;
+
     /// <summary>False once its entity or component is gone.</summary>
     public abstract bool Exists { get; }
 
@@ -32,6 +35,12 @@ internal abstract class Slot(string name, Type type)
 /// <summary>A component that scene files can hold.</summary>
 internal sealed class ComponentSlot(World world, Entity entity, ComponentSchema schema) : Slot(schema.Name, schema.Type)
 {
+    public World World => world;
+
+    public Entity Entity => entity;
+
+    public ComponentSchema Schema => schema;
+
     public override bool Exists => world.IsAlive(entity) && world.Has(entity, schema.Component);
 
     public override object Get() => schema.Box(world, entity);
@@ -42,6 +51,10 @@ internal sealed class ComponentSlot(World world, Entity entity, ComponentSchema 
 /// <summary>A field of a struct in another slot.</summary>
 internal sealed class FieldSlot(Slot parent, FieldInfo field) : Slot(field.Name, field.FieldType)
 {
+    public Slot Parent => parent;
+
+    public override Slot Whole => parent is ComponentSlot ? this : parent.Whole;
+
     public override bool Exists => parent.Exists;
 
     public override object? Get() => field.GetValue(parent.Get());
@@ -64,6 +77,10 @@ internal sealed class FieldSlot(Slot parent, FieldInfo field) : Slot(field.Name,
 /// <summary>An exported property of a resource, which others may use too.</summary>
 internal sealed class PropertySlot(Resource resource, ExportPropertyInfo property) : Slot(property.Name, property.ValueType)
 {
+    public Resource Resource => resource;
+
+    public ExportPropertyInfo Property => property;
+
     public override bool Exists => true;
 
     public override object? Get() => property.GetValue(resource);
@@ -78,6 +95,10 @@ internal sealed class PropertySlot(Resource resource, ExportPropertyInfo propert
 /// <summary>The material that a mesh is drawn with: that of the entity, or else that of the mesh. Setting it gives the entity one.</summary>
 internal sealed class MaterialSlot(World world, Entity entity) : Slot(nameof(MeshInstance.Material), typeof(ResourceHandle<Material>))
 {
+    public World World => world;
+
+    public Entity Entity => entity;
+
     public override bool Exists => world.IsAlive(entity) && world.Has<MeshInstance>(entity);
 
     /// <summary>The entity has one of its own, and does not use the mesh's.</summary>
@@ -92,6 +113,9 @@ internal sealed class MaterialSlot(World world, Entity entity) : Slot(nameof(Mes
         var material = (ResourceHandle<Material>)value!;
         mesh.Material = material.Value is { } it && ReferenceEquals(it, OfMesh(mesh)) ? default : material;
     }
+
+    /// <summary>A value that means the material of the mesh.</summary>
+    public bool IsOfMesh(object? value) => value is ResourceHandle<Material> { Value: { } it } && Exists && ReferenceEquals(it, OfMesh(world.Read<MeshInstance>(entity)));
 
     /// <summary>How many entities are drawn with a material.</summary>
     public static int CountUsers(World world, Material material)
@@ -131,6 +155,8 @@ internal sealed class ColorSlot(Slot color, ColorSlot.Part part, ColorSlot.Picke
     {
         public Vector3 Hsv { get; set; }
     }
+
+    public override Slot Whole => color.Whole;
 
     public override bool Exists => color.Exists;
 
