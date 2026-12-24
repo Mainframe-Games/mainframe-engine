@@ -40,6 +40,7 @@ then.
 | `OnDraw` of a `Node2D` | A [`CanvasDrawing`](../../2d/sprites-of-entities.md#drawings) class with the same `OnDraw`, shown by a `Drawing` | Its properties do not redraw it: call `QueueRedraw` | |
 | `Polygon2D`, `Label2D` | `Drawing` with a `PolygonDrawing`; [`TextLabel`](../../2d/sprites-of-entities.md#text) with a `LabelStyle` | No skeleton for polygons; centred text may be a pixel off | `mfe scene upgrade` |
 | `TileMapLayer` | [`TileLayer`](../../2d/tile-maps.md#entities) with a `TileMap`, which has the methods for cells | Entities that share a map share what is painted; hits name the entity | `mfe scene upgrade` |
+| `GpuParticles2D` | [`ParticleEmitter2D`](../../2d/sprites-of-entities.md#particles) with a `ParticleEffect2D` | With `Seed` 0 each one looks different; `Finished` is true for one frame instead of a signal | `mfe scene upgrade` |
 | `PointLight2D`, `CanvasModulate`, `CanvasEnvironment` | [`CanvasLight`](../../2d/sprites-of-entities.md#lights); `SceneEnvironment.Canvas` | The tint is for layer 0 only | `mfe scene upgrade` |
 | `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart | `mfe scene upgrade` |
 | `SettingsMenu`, `LoadingScreen`, `CrashPrompt` as nodes | The same classes without a node; systems use `SettingsScreen` | None | [MF2012](#MF2012) |

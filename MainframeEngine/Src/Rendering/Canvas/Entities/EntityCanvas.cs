@@ -5,7 +5,7 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>
-/// The <see cref="Sprite"/>s, <see cref="TileLayer"/>s, <see cref="Drawing"/>s and <see cref="TextLabel"/>s of a tree's entities on the canvas of its root viewport (ADRs 0362 to 0364). Each frame the job
+/// The <see cref="Sprite"/>s, <see cref="TileLayer"/>s, <see cref="Drawing"/>s, <see cref="ParticleEmitter2D"/>s and <see cref="TextLabel"/>s of a tree's entities on the canvas of its root viewport (ADRs 0362 to 0365). Each frame the job
 /// workers go over the chunks and keep what is on the screen; a radix sort orders it; the workers write the vertices to where <see cref="CanvasFrame"/> has the nodes' too.
 /// </summary>
 internal sealed class EntityCanvas(World world) : IJobChunk
@@ -20,6 +20,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     private readonly Query _tiles = world.Query<TileLayer, LocalTransform2D>();
     private readonly Query _sprites = world.Query<Sprite, LocalTransform2D>();
     private readonly Query _drawings = world.Query<Drawing, LocalTransform2D>();
+    private readonly Query _emitters = world.Query<ParticleEmitter2D, LocalTransform2D>();
     private readonly Query _labels = world.QueryBuilder().With<TextLabel>().With<LocalTransform2D>().Without<LocalTransform>().Build();
     private readonly EntitySlots<CanvasLabel> _texts = new();
     private volatile bool _stale; // a drawing has to be drawn before it can be culled
@@ -55,6 +56,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
         Tiles, // a slice for each entity
         Sprite,
         Drawing,
+        Particles,
         Label,
     }
 
@@ -84,6 +86,9 @@ internal sealed class EntityCanvas(World world) : IJobChunk
         public ulong Group;
         public ulong Part;
     }
+
+    /// <summary>Has the particles of the world's emitters; null for none.</summary>
+    public ParticleEmitters2D? Particles { get; set; }
 
     /// <summary>What is on the screen in this frame.</summary>
     public int Count => _count;
@@ -126,7 +131,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     public void Gather(in Transform2D canvas, in Transform2D screen, Rect2 clip, JobScheduler? jobs = null)
     {
         (_count, _next) = (0, 0);
-        if (_tiles.IsEmpty && _sprites.IsEmpty && _drawings.IsEmpty && _labels.IsEmpty && _texts.InUse == 0)
+        if (_tiles.IsEmpty && _sprites.IsEmpty && _drawings.IsEmpty && _emitters.IsEmpty && _labels.IsEmpty && _texts.InUse == 0)
             return;
         using var scope = s_marker.Auto();
         (_world, _screen, _clip, _writes) = (canvas, screen, clip, false);
@@ -135,6 +140,8 @@ internal sealed class EntityCanvas(World world) : IJobChunk
         TileSlices(ref slices, ref total);
         Slices(_sprites, Kind.Sprite, ref slices, ref total);
         Slices(_drawings, Kind.Drawing, ref slices, ref total);
+        if (Particles is not null)
+            Slices(_emitters, Kind.Particles, ref slices, ref total);
         Slices(_labels, Kind.Label, ref slices, ref total);
         if (_rows.Length < total)
         {
@@ -283,7 +290,30 @@ internal sealed class EntityCanvas(World world) : IJobChunk
                 foreach (ref readonly var command in list.Commands)
                 {
                     var sampler = command.Tile ? CanvasFrame.SamplerFor(row.Filter, CanvasTextureRepeat.Enabled) : row.Sampler;
-                    var joins = same && System.Runtime.InteropServices.CollectionsMarshal.AsSpan(batches)[^1] is var last
+                    if (command.Particles is { } particles)
+                    {
+                        // Never merged: local particles go through the transform of the entity, the others are on the canvas already.
+                        batches.Add(new CanvasBatch
+                        {
+                            FirstIndex = _firstIndex + row.Index,
+                            Texture = command.Texture,
+                            Sampler = sampler,
+                            Primitive = CanvasPrimitive.Triangles,
+                            Material = material,
+                            Blend = blend,
+                            CanvasModulate = modulate,
+                            Model = (particles.CanvasFlags & ParticleGpuEmitter.CanvasLocal) != 0 ? inverse * (row.Layer == 0 ? _world : _screen) * row.Place : Transform2D.Identity,
+                            CanvasTransform = canvas,
+                            LocalVertices = true,
+                            LightMask = mask,
+                            Particles = particles,
+                            Modulate = row.Color,
+                        });
+                        same = false;
+                        continue;
+                    }
+
+                    var joins = same && System.Runtime.InteropServices.CollectionsMarshal.AsSpan(batches)[^1] is { Particles: null } last
                         && ReferenceEquals(last.Texture, command.Texture) && last.Sampler == sampler && last.Primitive == command.Primitive;
                     Draw(command.Texture, sampler, command.Primitive, row.Index + command.FirstIndex, command.IndexCount, joins, model, mask);
                     same = !moved;
@@ -465,6 +495,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
     {
         var chunk = slice.Chunk;
         var drawings = slice.Kind == Kind.Drawing ? chunk.ReadColumn<Drawing>() : default;
+        var emitters = slice.Kind == Kind.Particles ? chunk.ReadColumn<ParticleEmitter2D>() : default;
         var labels = slice.Kind == Kind.Label ? chunk.ReadColumn<TextLabel>() : default;
         var places = chunk.Has<GlobalTransform2D>() ? chunk.ReadColumn<GlobalTransform2D>() : default;
         var locals = places.IsEmpty ? chunk.ReadColumn<LocalTransform2D>() : default;
@@ -476,7 +507,15 @@ internal sealed class EntityCanvas(World world) : IJobChunk
         {
             Vector4 color;
             CanvasDrawList list;
-            if (labels.IsEmpty)
+            var onCanvas = false; // the list is where it is drawn
+            if (!emitters.IsEmpty)
+            {
+                ref readonly var emitter = ref emitters[i];
+                if (!emitter.Visible || !(emitter.Color.A >= LeastAlpha) || Particles!.ListOf(emitter.Slot, chunk.Entities[i], out var local) is not { } particles)
+                    continue;
+                (color, list, onCanvas) = (emitter.Color, particles, !local);
+            }
+            else if (labels.IsEmpty)
             {
                 ref readonly var drawing = ref drawings[i];
                 if (!drawing.Visible || !(drawing.Color.A >= LeastAlpha) || drawing.Picture.Value is not { } picture)
@@ -501,10 +540,13 @@ internal sealed class EntityCanvas(World world) : IJobChunk
                 continue;
             var order = orders.IsEmpty ? default : orders[i];
             var place = places.IsEmpty ? GlobalTransform2D.From(locals[i]).Value : places[i].Value;
+            var y = place.Origin.Y;
+            if (onCanvas)
+                place = Transform2D.Identity;
             if (!_clip.Intersects(list.Bounds.Transformed((order.Layer == 0 ? _world : _screen) * place), includeBorders: true))
                 continue;
             ref readonly var look = ref (looks.IsEmpty ? ref plain : ref looks[i]);
-            _keys[used] = KeyOf(chunk.Entities[i], order, place.Origin.Y);
+            _keys[used] = KeyOf(chunk.Entities[i], order, y);
             _rows[used++] = new Row
             {
                 List = list,

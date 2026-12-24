@@ -23,6 +23,7 @@ public sealed partial class SceneTree
     private NodeEntities<LocalTransform2D>? _entities2D;
     private int _originChanges;
     private ParticleEmitters? _particles;
+    private ParticleEmitters2D? _particles2D;
     private EntityLighting? _lighting;
     private Animators? _animators;
     private SpriteAnimators? _spriteAnimators;
@@ -53,7 +54,10 @@ public sealed partial class SceneTree
     /// <param name="entity">The entity.</param>
     /// <param name="destination">Where they go.</param>
     /// <exception cref="InvalidOperationException">Its effect simulates on the GPU.</exception>
-    public int GetParticles(Entity entity, Span<ParticleState> destination) => _particles?.GetParticles(entity, destination) ?? 0;
+    public int GetParticles(Entity entity, Span<ParticleState> destination) =>
+        _world is null || !_world.IsAlive(entity) ? 0
+        : _world.Has<ParticleEmitter2D>(entity) ? _particles2D?.GetParticles(entity, destination) ?? 0
+        : _particles?.GetParticles(entity, destination) ?? 0;
 
     internal void OnNodeMoved(Node3D node) => _entities3D!.OnMoved(node);
 
@@ -212,6 +216,9 @@ public sealed partial class SceneTree
     /// <summary>The particles of the entities, for tests; null before the first frame with a world.</summary>
     internal ParticleEmitters? ParticleEmitters => _particles;
 
+    /// <summary>Those on the 2D canvas.</summary>
+    internal ParticleEmitters2D? ParticleEmitters2D => _particles2D;
+
     // The entities' lights, decals and probes, once the frame's transforms are done.
     private void GatherLighting()
     {
@@ -246,6 +253,8 @@ public sealed partial class SceneTree
             return;
         _particles ??= new ParticleEmitters(this, _world);
         _particles.Process(Paused ? 0f : delta);
+        _particles2D ??= new ParticleEmitters2D(this, _world);
+        _particles2D.Process(Paused ? 0f : delta);
     }
 
     private void DisposeWorld()
@@ -254,6 +263,8 @@ public sealed partial class SceneTree
         _lighting = null;
         _particles?.Dispose();
         _particles = null;
+        _particles2D?.Dispose();
+        _particles2D = null;
         _animators = null;
         _spriteAnimators = null;
         _camera2D = null;
