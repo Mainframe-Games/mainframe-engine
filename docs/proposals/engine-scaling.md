@@ -106,7 +106,8 @@ The audit read `main` at `fe3f357` (2026-12-21) and the M5 baseline recorded on 
   derived barriers, `ReadbackAsync`) and phase 2 (`GpuInstanceSource` on `MultiMesh`, indirect draws in colour, prepass,
   shadow and object-id passes, motion vectors) are done ([Compute](../shaders/compute.md)).
 - Phase 3 (per-instance GPU frustum culling, LOD pick, per-shadow-pass culls), phase 4 (Hi-Z occlusion) and phase 5
-  (two-phase occlusion) are not started. No `GpuCulling` or Hi-Z culling code exists.
+  (two-phase occlusion) are not started. No `GpuCulling` or Hi-Z culling code exists. *(Since then, S4 has built the
+  [GPU scene](../rendering/gpu-scene.md) for static meshes.)*
 - Every non-instanced mesh is still culled on the CPU in `MeshRenderer.Prepare`: a loop over `World3D.GeometryList`
   that, per node, checks visibility, syncs GPU state, picks a LOD and tests the frustum.
 - G21b (render graph and bindless) is unstarted. ADR 0285 limits indirect draws to `drawCount` 1, so a GPU scene costs
@@ -342,7 +343,7 @@ the ECS proposal's own table.
 | Job graph replay, 40 systems, empty bodies | n/a | ≤ 30 µs main-thread overhead |
 | Compute-bound parallel-for, all workers vs one | 2.3× (memory-bound 1M-float case) | ≥ 5× |
 | CPU cull of 100k static mesh entities in cells | 10k draw-list build and sort: 155 µs | 100k in ≤ 150 µs (chunk bounds first) |
-| GPU cull of 1M instances (frustum, LOD, Hi-Z) | spike: 0.25 ms for 1M agents, frustum only | ≤ 0.4 ms GPU |
+| GPU cull of 1M instances (frustum, LOD, Hi-Z) | spike: 0.25 ms for 1M agents, frustum only | ≤ 0.4 ms GPU; S4 reached 0.77 ms, accepted ([ADR 0410](../../memory/decisions/0410-the-gpu-culls-the-main-view.md)) |
 | City street view, city only, p95 frame | 25.2 ms | ≤ 12 ms |
 | Hash grid rebuild, 100k moving entities | n/a | ≤ 0.5 ms on all cores |
 | 1,000 radius queries on the grid | n/a | ≤ 0.2 ms |
@@ -362,8 +363,8 @@ the ECS proposal's own table.
   bounds first, the draw list equals a per-entity reference cull, and it builds in ≤ 150 µs on the M5. Benchmark:
   `CellCullBenchmarks.Cull100k`.
 - Given 1M static instances in the GPU scene, when the cull kernel runs, then the visible count equals a CPU reference
-  cull within 1 instance per frustum plane and the kernel takes ≤ 0.4 ms of GPU time on the M5. Test:
-  `GpuSceneCullMatchesCpuReference`.
+  cull within 1 instance per frustum plane and the kernel takes ≤ 0.4 ms of GPU time on the M5 (0.77 ms accepted, ADR
+  0410). Test: `GpuSceneCullMatchesCpuReference`.
 - Given a wall in front of 1,000 instances, when the camera has looked at the wall for 2 frames, then none of the hidden
   instances draw. Test: `OcclusionCullsHiddenInstances` (G21c phase 4's scenario, on the GPU scene).
 - Given a mesh entity 50 km from the origin with the camera 2 m away, when the frame renders, then its golden equals the

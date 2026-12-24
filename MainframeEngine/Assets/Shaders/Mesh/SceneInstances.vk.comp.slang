@@ -13,8 +13,6 @@
 [[vk::binding(6, 0)]] StructuredBuffer<uint> moved; // the matrices before this frame's moves, 12 words each
 [[vk::binding(7, 0)]] StructuredBuffer<float> seen;
 [[vk::binding(8, 0)]] RWStructuredBuffer<uint> next;
-[[vk::binding(9, 0)]] RWStructuredBuffer<uint> instances; // MeshInstanceData: 21 words
-[[vk::binding(10, 0)]] RWStructuredBuffer<uint> previous; // the same places; only the matrix is read
 
 struct Push
 {
@@ -23,27 +21,36 @@ struct Push
 };
 [[vk::push_constant]] ConstantBuffer<Push> push;
 
-static const uint kWords = 21;
-
-void writeModel(uint v, RWStructuredBuffer<uint> target, uint word, float4 m0, float4 m1, float4 m2)
+// MeshInstanceData. The matrix is in single floats because float4s would make the stride 96 instead of 84 bytes.
+struct MeshInstance
 {
-    float3 origin = views[v].origin;
-    target[word + 0] = asuint(m0.x);
-    target[word + 1] = asuint(m0.y);
-    target[word + 2] = asuint(m0.z);
-    target[word + 3] = 0;
-    target[word + 4] = asuint(m0.w);
-    target[word + 5] = asuint(m1.x);
-    target[word + 6] = asuint(m1.y);
-    target[word + 7] = 0;
-    target[word + 8] = asuint(m1.z);
-    target[word + 9] = asuint(m1.w);
-    target[word + 10] = asuint(m2.x);
-    target[word + 11] = 0;
-    target[word + 12] = asuint(m2.y - origin.x);
-    target[word + 13] = asuint(m2.z - origin.y);
-    target[word + 14] = asuint(m2.w - origin.z);
-    target[word + 15] = asuint(1.0);
+    float m11, m12, m13, m14;
+    float m21, m22, m23, m24;
+    float m31, m32, m33, m34;
+    float m41, m42, m43, m44;
+    uint objectId;
+    uint customXY, customZW;
+    uint instanceIndex;
+    uint decalMask;
+};
+
+[[vk::binding(9, 0)]] RWStructuredBuffer<MeshInstance> instances;
+[[vk::binding(10, 0)]] RWStructuredBuffer<MeshInstance> previous; // the same places; only the matrix is read
+
+// All of it, also what never changes: leaving those words out made the pass twice as slow on the M5.
+MeshInstance placed(uint v, float4 m0, float4 m1, float4 m2, uint objectId, uint decals)
+{
+    float3 at = m2.yzw - views[v].origin;
+    MeshInstance i;
+    i.m11 = m0.x; i.m12 = m0.y; i.m13 = m0.z; i.m14 = 0.0;
+    i.m21 = m0.w; i.m22 = m1.x; i.m23 = m1.y; i.m24 = 0.0;
+    i.m31 = m1.z; i.m32 = m1.w; i.m33 = m2.x; i.m34 = 0.0;
+    i.m41 = at.x; i.m42 = at.y; i.m43 = at.z; i.m44 = 1.0;
+    i.objectId = objectId;
+    i.customXY = 0; i.customZW = 0;
+    i.instanceIndex = 0;
+    i.decalMask = decals;
+    return i;
 }
 
 float4 movedWords(uint word)
@@ -84,18 +91,12 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
         bucket += selectLevel(buckets, bucket, set.levels, error);
         uint place;
         InterlockedAdd(next[bucket], 1, place);
-        uint word = place * kWords;
-        writeModel(v, instances, word, m.m0, m.m1, m.m2);
-        instances[word + 16] = m.objectId;
-        instances[word + 17] = 0;
-        instances[word + 18] = 0;
-        instances[word + 19] = 0;
-        instances[word + 20] = decals != 0 ? mask : 0;
+        instances[place] = placed(v, m.m0, m.m1, m.m2, m.objectId, decals != 0 ? mask : 0);
         if (views[v].writesPrevious == 0)
             continue;
         if (m.movedFrame == views[v].frame)
-            writeModel(v, previous, word, movedWords(m.previous), movedWords(m.previous + 4), movedWords(m.previous + 8));
+            previous[place] = placed(v, movedWords(m.previous), movedWords(m.previous + 4), movedWords(m.previous + 8), 0, 0);
         else
-            writeModel(v, previous, word, m.m0, m.m1, m.m2);
+            previous[place] = placed(v, m.m0, m.m1, m.m2, 0, 0);
     }
 }

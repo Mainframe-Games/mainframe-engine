@@ -103,6 +103,30 @@ internal struct GpuSetRows
     }
 }
 
+/// <summary>Some rows of a chunk.</summary>
+internal struct GpuRowList
+{
+    private int[]? _rows;
+    private int _count;
+
+    public readonly int Count => _count;
+
+    public readonly ReadOnlySpan<int> Rows => _rows.AsSpan(0, _count);
+
+    public void Clear()
+    {
+        _rows ??= new int[4];
+        _count = 0;
+    }
+
+    public void Add(int row)
+    {
+        if (_count == _rows!.Length)
+            Array.Resize(ref _rows, _count * 2);
+        _rows[_count++] = row;
+    }
+}
+
 /// <summary>What the GPU scene knows of a chunk of the render world: where its rows are, and which sets the GPU draws of them.</summary>
 internal struct GpuSceneChunk
 {
@@ -122,8 +146,8 @@ internal struct GpuSceneChunk
     /// <summary>Rows the GPU draws, when they are in view, and those it draws into shadow maps.</summary>
     public GpuSetRows Drawn, Casting;
 
-    /// <summary>There are rows the CPU has to draw, or to cull for shadow passes.</summary>
-    public bool HasCpuRows, HasCpuCasters;
+    /// <summary>The rows the CPU has to draw, and those it has to cull for shadow passes.</summary>
+    public GpuRowList OnCpu, CastingOnCpu;
 
     /// <summary>The version of the world's rows it was last listed in.</summary>
     public int Listed;
@@ -140,22 +164,25 @@ internal struct GpuSceneChunk
         _setChanges = setChanges;
         Drawn.Clear();
         Casting.Clear();
-        HasCpuRows = HasCpuCasters = false;
-        foreach (ref readonly var instance in chunk.ReadColumn<RenderInstance>())
+        OnCpu.Clear();
+        CastingOnCpu.Clear();
+        var instances = chunk.ReadColumn<RenderInstance>();
+        for (var i = 0; i < instances.Length; i++)
         {
+            ref readonly var instance = ref instances[i];
             if ((instance.Flags & GpuScene.Drawn) != GpuScene.Drawn)
                 continue;
             ref readonly var set = ref sets[instance.Set];
             if (GpuScene.Draws(instance.Flags, set))
                 Drawn.Add(instance.Set);
             else
-                HasCpuRows = true;
+                OnCpu.Add(i);
             if ((instance.Flags & RenderInstanceFlags.CastsShadows) == 0 || set.Casters.Length == 0)
                 continue;
             if (GpuScene.Casts(instance.Flags))
                 Casting.Add(instance.Set);
             else
-                HasCpuCasters = true;
+                CastingOnCpu.Add(i);
         }
     }
 
@@ -167,6 +194,8 @@ internal struct GpuSceneChunk
         Changed = true;
         Drawn.Clear(); // here, so that the first instance of a chunk allocates nothing in the middle of a game
         Casting.Clear();
+        OnCpu.Clear();
+        CastingOnCpu.Clear();
     }
 }
 
