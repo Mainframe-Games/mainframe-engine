@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Terrain;
@@ -14,7 +15,7 @@ public sealed class TerrainAllocationTests
         var data = TerrainData.Create(TerrainProfile.Realistic, 64, 0.5f, 16);
         data.SetHeightsFrom(TerrainDataTests.Hills);
         data.SetWaterDepthFrom((x, _) => x < 4 ? 0.5f : 0f);
-        var terrain = h.Add(new Terrain3D { Data = data, Position = new Vector3(-32, 0, -32) });
+        var terrain = h.AddTerrain(data, new Vector3(-32, 0, -32));
         var sink = 0f;
 
         void Queries()
@@ -40,16 +41,18 @@ public sealed class TerrainAllocationTests
     }
 
     [Fact]
-    public void SteadyStateFramesWithACharacterOnTheTerrainAllocateNothing()
+    public void SteadyFramesWithACharacterOnTheTerrainAllocateNothing()
     {
         using var h = new PhysicsHarness3D();
+        var world = h.Tree.World;
         var data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16);
         data.SetHeightsFrom(TerrainDataTests.Hills);
-        h.Add(new Terrain3D { Data = data });
-        var camera = h.Add(new Camera3D { Position = new Vector3(10, 20, 10) });
-        var walker = new WalkerCharacter3D { Position = new Vector3(20, 15, 20), Walk = new Vector3(0.6f, 0, 0.4f) };
-        walker.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.4f, Height = 1.8f } });
-        h.Add(walker);
+        var ground = h.AddTerrain(data);
+        WalkSystems.AddSystems(h.Tree.Schedules);
+        var eye = h.AddEye(new Vector3(10, 20, 10));
+        var walker = world.Spawn(new LocalTransform(new Vector3(20, 9, 20)), new Body3D(BodyMode.Kinematic), new Collider3D(new CapsuleShape3D { Radius = 0.4f, Height = 1.8f }),
+            new Character3D(), new Walk { Velocity = new Vector3(0.6f, 0, 0.4f) });
+        world.Add(walker, default(BodyVelocity3D));
         h.Run(120);
 
         var frame = 0;
@@ -57,11 +60,13 @@ public sealed class TerrainAllocationTests
         {
             for (var i = 0; i < 120; i++, frame++)
             {
-                camera.Position = new Vector3(32 + 40 * MathF.Sin(frame * 0.05f), 25, 32 + 40 * MathF.Cos(frame * 0.05f));
+                world.Get<LocalTransform>(eye).Translation = new Vector3(32 + 40 * MathF.Sin(frame * 0.05f), 25, 32 + 40 * MathF.Cos(frame * 0.05f));
                 h.Run(1);
             }
         }));
-        Assert.True(walker.Moves > 200);
+        var at = world.Read<LocalTransform>(walker).Translation;
+        Assert.True(at.X > 21, $"it is at {at}");
+        Assert.InRange(at.Y - ground.HeightAt(at.X, at.Z), 0.85f, 1.6f); // it stands on a slope
     }
 
     [Fact]
@@ -69,7 +74,7 @@ public sealed class TerrainAllocationTests
     {
         using var h = new PhysicsHarness3D();
         var data = TerrainData.Create(TerrainProfile.Faceted, 64, 2f);
-        var terrain = h.Add(new Terrain3D { Data = data });
+        h.AddTerrain(data);
         _ = data.GetSurfaceTexture(); // the map the Faceted material reads follows every edit
         _ = data.GetUserTexture();
         var cell = new uint[1];
@@ -80,8 +85,8 @@ public sealed class TerrainAllocationTests
             for (var i = 0; i < 50; i++, n++)
             {
                 cell[0] = (uint)(n % 8);
-                terrain.SetCells(TerrainLayers.Surface, 0, new Rect2I(n % 30, 3, 1, 1), cell);
-                terrain.SetCells(TerrainLayers.User, 0, new Rect2I(n % 30, 4, 1, 1), cell);
+                data.SetCells(TerrainLayers.Surface, 0, new Rect2I(n % 30, 3, 1, 1), cell);
+                data.SetCells(TerrainLayers.User, 0, new Rect2I(n % 30, 4, 1, 1), cell);
             }
         }
 

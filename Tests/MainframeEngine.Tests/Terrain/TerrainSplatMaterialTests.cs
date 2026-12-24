@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine.Tests.Terrain;
@@ -221,7 +222,7 @@ public sealed class TerrainSplatMaterialTests
     {
         var data = TerrainData.Create(TerrainProfile.Realistic, 16, 1f, 8);
         data.SetWeightsFrom((x, _, w) => w[x < 8f ? 0 : 8] = 1f);
-        var terrain = new Terrain3D { Data = data, Position = new Vector3(-8, 0, -8) };
+        var terrain = new TerrainGround(data) { Position = new Vector3(-8, 0, -8) };
         var layers = Enumerable.Range(0, 9).Select(i => new TerrainLayer { Tag = $"layer{i}" }).ToArray();
         layers[8] = new TerrainLayer { Tag = "sand", TilingMeters = 2f };
         var material = new TerrainSplatMaterial3D { Layers = layers };
@@ -240,7 +241,6 @@ public sealed class TerrainSplatMaterialTests
 
         Assert.Equal(9f, p.Slope.W);
         Assert.Equal(9, TerrainLayerPacker.Pack(new TerrainSplatMaterial3D { Layers = layers, LayerTextureSize = 2 }).Albedo.Layers);
-        terrain.Free();
     }
 
     [Fact]
@@ -248,12 +248,12 @@ public sealed class TerrainSplatMaterialTests
     {
         var data = TerrainData.Create(TerrainProfile.Realistic, 16, 1f, 8);
         data.SetWeightsFrom((x, _, w) => w[x < 8f ? 0 : 1] = 1f);
-        var terrain = new Terrain3D { Data = data, Position = new Vector3(-8, 0, -8) };
+        var terrain = new TerrainGround(data) { Position = new Vector3(-8, 0, -8) };
         Assert.Null(terrain.SurfaceTagAt(0, 0)); // no splat material
 
         var material = new TerrainSplatMaterial3D { Layers = [new TerrainLayer { Tag = "grass" }, new TerrainLayer { Tag = "rock" }] };
         terrain.Material = material;
-        Assert.Same(terrain, material.Terrain);
+        Assert.Same(data, material.Ground);
         Assert.Equal("grass", terrain.SurfaceTagAt(-4f, 0f));
         Assert.Equal("rock", terrain.SurfaceTagAt(4f, 0f));
 
@@ -261,45 +261,43 @@ public sealed class TerrainSplatMaterialTests
         Assert.Null(terrain.SurfaceTagAt(4f, 0f));
 
         terrain.Material = new StandardMaterial3D();
-        Assert.Null(material.Terrain);
-        terrain.Free();
+        Assert.Null(material.Ground);
     }
 
     [Fact]
     public void SplatMaterialAndLayersRoundTripInAScene()
     {
-        var root = new Node3D { Name = "Root" };
-        var terrain = new Terrain3D
+        using var world = new World();
+        var data = TerrainData.Create(TerrainProfile.Realistic, 16, 1f, 8);
+        var look = new TerrainSplatMaterial3D
         {
-            Name = "Terrain",
-            Data = TerrainData.Create(TerrainProfile.Realistic, 16, 1f, 8),
-            Material = new TerrainSplatMaterial3D
-            {
-                LayerTextureSize = 512,
-                TriplanarStartDegrees = 30f,
-                TriplanarEndDegrees = 50f,
-                AntiTiling = false,
-                DetailDistance = 45f,
-                FarDistance = 120f,
-                FarTilingScale = 3f,
-                MacroStrength = 0.3f,
-                MacroScaleMeters = 64f,
-                Layers =
-                [
-                    new TerrainLayer { Name = "Grass", Tag = "grass", TilingMeters = 3f, HeightBlendContrast = 0.4f, Tint = Color.FromArgb(255, 200, 220, 180), NormalScale = 0.5f },
-                    new TerrainLayer { Name = "Rock", Tag = "rock", TilingMeters = 8f },
-                ],
-            },
+            LayerTextureSize = 512,
+            TriplanarStartDegrees = 30f,
+            TriplanarEndDegrees = 50f,
+            AntiTiling = false,
+            DetailDistance = 45f,
+            FarDistance = 120f,
+            FarTilingScale = 3f,
+            MacroStrength = 0.3f,
+            MacroScaleMeters = 64f,
+            Layers =
+            [
+                new TerrainLayer { Name = "Grass", Tag = "grass", TilingMeters = 3f, HeightBlendContrast = 0.4f, Tint = Color.FromArgb(255, 200, 220, 180), NormalScale = 0.5f },
+                new TerrainLayer { Name = "Rock", Tag = "rock", TilingMeters = 8f },
+            ],
         };
-        root.AddChild(terrain);
-        terrain.Owner = root;
+        world.Spawn(LocalTransform.Identity, new MainframeEngine.Ecs.Terrain(ResourceHandle.Of(data)) { Material = ResourceHandle.Of<Material>(look) });
 
-        var json = SceneSaver.ToJson(root);
-        root.Free();
-        var loaded = PackedScene.Parse(json).Instantiate();
-        var copy = loaded.GetNode<Terrain3D>("Terrain");
-        var material = Assert.IsType<TerrainSplatMaterial3D>(copy.Material);
-        Assert.Same(copy, material.Terrain); // linked again on load
+        using var loaded = new World();
+        EntityScene.Parse(EntityScene.FromWorld(world).ToJson()).Spawn(loaded);
+        var copies = new List<Material?>();
+        foreach (var chunk in loaded.Query<MainframeEngine.Ecs.Terrain>())
+        {
+            foreach (var terrain in chunk.ReadColumn<MainframeEngine.Ecs.Terrain>())
+                copies.Add(terrain.Material.Value);
+        }
+
+        var material = Assert.IsType<TerrainSplatMaterial3D>(Assert.Single(copies));
         Assert.Equal((512, 30f, 50f, false), (material.LayerTextureSize, material.TriplanarStartDegrees, material.TriplanarEndDegrees, material.AntiTiling));
         Assert.Equal((45f, 120f, 3f, 0.3f, 64f), (material.DetailDistance, material.FarDistance, material.FarTilingScale, material.MacroStrength, material.MacroScaleMeters));
         Assert.Equal(2, material.Layers.Length);
@@ -311,6 +309,5 @@ public sealed class TerrainSplatMaterialTests
         var version = material.Version;
         grass.TilingMeters = 5f; // loaded layers are subscribed too
         Assert.True(material.Version > version);
-        loaded.Free();
     }
 }

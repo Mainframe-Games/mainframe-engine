@@ -36,6 +36,7 @@ Requests are worked out while streaming is on, or while the Textures panel is sh
 `MeshRenderer.Prepare` makes the request of every node that passed culling, in every view it prepares (the main view and
 3D sub-viewports), one call per node (`MeshRenderer.TextureRequests.cs`). The maths is in `TextureMipRequest`
 (`Rendering/Streaming/`), pure and unit-tested. Shadow passes add nothing: they sample what is resident.
+What the [GPU culls](gpu-scene.md#texture-streaming) makes its requests a few frames later, from the nearest instance of each mesh and materials.
 
 For each surface whose material is a `StandardMaterial3D`, and each of its albedo, normal, emission and ORM textures:
 

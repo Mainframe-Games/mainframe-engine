@@ -56,15 +56,12 @@ public sealed class TerrainSaveTests : IDisposable
     [Fact]
     public void SavingTheSceneWritesTheLayersBesideItAndLoadingReadsThemBack()
     {
-        var root = new Node3D { Name = "World" };
+        using var world = new World();
         var data = TerrainData.Create(TerrainProfile.Realistic, 32, 1f, 16);
         data.SetHeightsFrom(TerrainDataTests.Hills);
         data.PaintSurface(new System.Numerics.Vector2(10, 10), 3, 4);
-        var terrain = new Terrain3D { Name = "Terrain", Data = data, LodBias = 2f };
-        root.AddChild(terrain);
-        terrain.Owner = root;
-
-        SceneSaver.Save(root, "Assets/Scenes/world.mfscene");
+        var ground = world.Spawn(LocalTransform.Identity, new Terrain(ResourceHandle.Of(data)) { LodBias = 2f });
+        Save(world, ground);
 
         var folder = Path.Combine(_project, "Assets", "Scenes", "world_terrain");
         Assert.True(File.Exists(Path.Combine(folder, TerrainData.ResourceFileName)));
@@ -73,29 +70,27 @@ public sealed class TerrainSaveTests : IDisposable
         Assert.True(File.Exists(Path.Combine(folder, TerrainData.SplatFile(1)))); // layer 4 is in the second map
         Assert.False(File.Exists(Path.Combine(folder, TerrainData.WaterFile)));    // all default
         Assert.Equal("Assets/Scenes/world_terrain/terrain.mfres", data.ResourcePath);
-        var heights = data.Heights.ToArray();
-        root.Free();
         ResourceLoader.ClearCache();
 
-        var scene = ResourceLoader.Load<PackedScene>("Assets/Scenes/world.mfscene");
-        var loaded = (Node3D)scene.Instantiate();
-        var loadedTerrain = (Terrain3D)loaded.GetNode("Terrain")!;
-        Assert.Equal(2f, loadedTerrain.LodBias);
-        Assert.NotNull(loadedTerrain.Data);
-        Assert.Equal(heights, loadedTerrain.Data!.Heights.ToArray());
-        Assert.Equal(4, loadedTerrain.Data.GetSurface(10, 10));
-        loaded.Free();
-        scene.Release();
+        using var loaded = new World();
+        var there = loaded.Read<Terrain>(ResourceLoader.Load<EntityScene>("Assets/Scenes/world.mfscene").Spawn(loaded)["ground"]);
+        Assert.Equal(2f, there.LodBias);
+        Assert.NotSame(data, there.Data.Value);
+        Assert.Equal(data.Heights.ToArray(), there.Data.Value!.Heights.ToArray());
+        Assert.Equal(4, there.Data.Value.GetSurface(10, 10));
     }
 
+    private static void Save(World world, Entity ground) =>
+        EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["ground"] = ground }).Save("Assets/Scenes/world.mfscene");
+
     [Fact]
-    public void ASceneOfEntitiesWritesItsLayersTooAndBuildsTheGroundWhileItLoads()
+    public void TheGroundIsBuiltWhileItsSceneLoads()
     {
         var data = TerrainData.Create(TerrainProfile.Realistic, 32, 1f, 16);
         data.SetHeightsFrom(TerrainDataTests.Hills);
         using var world = new World();
         var ground = world.Spawn(new LocalTransform(new System.Numerics.Vector3(5, 0, 0)), new Terrain(ResourceHandle.Of(data)) { LodBias = 2f });
-        EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["ground"] = ground }).Save("Assets/Scenes/world.mfscene");
+        Save(world, ground);
         Assert.Equal("Assets/Scenes/world_terrain/terrain.mfres", data.ResourcePath);
         ResourceLoader.ClearCache();
 
@@ -124,20 +119,17 @@ public sealed class TerrainSaveTests : IDisposable
     [Fact]
     public void ResavingWritesOnlyChangedLayersIntoTheSameFolder()
     {
-        var root = new Node3D { Name = "World" };
+        using var world = new World();
         var data = TerrainData.Create(TerrainProfile.Realistic, 32, 1f, 16);
         data.SetHeightsFrom(TerrainDataTests.Hills);
-        var terrain = new Terrain3D { Name = "Terrain", Data = data };
-        root.AddChild(terrain);
-        terrain.Owner = root;
-        SceneSaver.Save(root, "Assets/Scenes/world.mfscene");
+        var ground = world.Spawn(LocalTransform.Identity, new Terrain(ResourceHandle.Of(data)));
+        Save(world, ground);
         var heightmap = Path.Combine(_project, "Assets", "Scenes", "world_terrain", TerrainData.HeightmapFile);
         File.WriteAllBytes(heightmap, [9, 9]); // a rewrite would replace this
 
         data.SetWaterDepth(new Rect2I(3, 3, 1, 1), [0.5f]);
-        SceneSaver.Save(root, "Assets/Scenes/world.mfscene");
+        Save(world, ground);
         Assert.Equal([9, 9], File.ReadAllBytes(heightmap));
         Assert.True(File.Exists(Path.Combine(_project, "Assets", "Scenes", "world_terrain", TerrainData.WaterFile)));
-        root.Free();
     }
 }

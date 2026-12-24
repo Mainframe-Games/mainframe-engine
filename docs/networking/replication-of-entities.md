@@ -58,8 +58,46 @@ private static void Decay(Res<MultiplayerApi> net, ref Health health)
 Offline, `IsServer` is true, and the same game runs by itself.
 
 - **Which entity:** `Networked.Id` is the same number on all peers; `api.FindEntity(id)` finds it. It is 0 until the first net tick after the spawn. An id is used again only after 255 others in its place.
-- **Whose:** `Networked.Authority` is the peer it belongs to. Set it on the server; it follows. When that client leaves, its entities are despawned, or are the server's again (`DespawnOwnedOnDisconnect = false`). Entities of the level always stay.
+- **Whose:** `Networked.Authority` is the peer it belongs to. Set it on the server; it follows. When that client leaves, its entities are despawned, also those spawned since the last net tick, or are the server's again (`DespawnOwnedOnDisconnect = false`). Entities of the level always stay.
 - **Events on a client:** `NetworkSpawned(entity)` when something is there with its values, and `NetworkDespawned(id)` when it has gone.
+
+## Messages
+
+What a client wants, such as the input of its player, and what happens once, such as an explosion, go as messages. Systems read them as [events](../engine/ecs.md#events).
+([ADR 0407](../../memory/decisions/0407-messages-of-a-game-are-events.md))
+
+```csharp
+public struct Drive : INetworkTransferable { public uint Tank; public Vector2 Stick; … }
+
+api.RegisterMessage<Drive>();                                // both ends, before starting, in the same order
+
+[System]                                                     // the player's side
+private static void Steer(ResMut<MultiplayerApi> net, in LocalPlayer player, in Networked tank)
+    => net.Value.SendToServer(new Drive { Tank = tank.Id, Stick = player.Stick }, NetChannel.Unreliable);
+
+[System]                                                     // the server's
+private static void Drive(Res<MultiplayerApi> net, EventReader<Received<Drive>> drives, LookupMut<Engine> engines)
+{
+    foreach (ref readonly var it in drives)
+    {
+        if (net.Value.IsServer && net.Value.FindEntity(it.Message.Tank, it.Sender) is { IsNull: false } tank)
+            engines[tank].Throttle = Vector2.Clamp(it.Message.Stick, -Vector2.One, Vector2.One);
+    }
+}
+```
+
+| Call | Who gets it |
+|---|---|
+| `SendToServer(message)` | The server's systems. From the server itself and offline too, so the player who hosts needs no code of their own |
+| `SendToClients(message)` | The systems of every client that has joined, and the server's own, for its player |
+| `SendToClient(peer, message)` | One of them; `ServerPeerId` is the server itself |
+
+- **Check who asks.** Anyone can send any id. `FindEntity(id, sender)` finds the entity only when `sender` is its `Authority`; check the values as well.
+- `Received<T>.Sender` is `ServerPeerId` for what comes from the server and for what it sends to itself. Its own messages arrive at the start of the next frame.
+- A system that sends takes `ResMut<MultiplayerApi>`, because two cannot send at once.
+- An entity has no `Id` in the frame it is spawned. Where something starts with it, give it a component, or let clients read `NetworkSpawned`.
+- Reliable messages come in order with spawns and despawns. Unreliable ones may come before the spawn or after the despawn of what they are about; `FindEntity` is null then.
+- What comes from a peer that has not joined, or has been thrown out, is not heard.
 
 ## Which fields
 
@@ -102,7 +140,6 @@ Entities that do not change cost next to nothing: 10,000 are 0.1 µs to capture 
 
 ## Known issues / limits
 
-- **No RPCs for entities.** Input and commands go as [game messages](networking.md#usage) on `MultiplayerApi.Bus`, with the `Networked.Id` of what they are about.
 - **Everything goes to everyone.** Interest by world cell is a later step ([scaling](../proposals/engine-scaling.md)).
 - **An entity that leaves its parent, or gets another, does so on the server only.**
 - **A part of a scene is replicated only in a new copy of it**: a `Networked` that is added below a root later is an entity of its own, without the scene's other components on the clients.

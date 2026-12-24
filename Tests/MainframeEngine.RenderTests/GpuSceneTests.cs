@@ -28,6 +28,22 @@ public class GpuSceneTests
         Gates.AssertValidationClean(result);
     }
 
+    /// <summary>The scenes check the requests themselves, which come from the GPU here (docs/rendering/gpu-scene.md#texture-streaming).</summary>
+    [Theory]
+    [InlineData("texture-requests", "--frames", "10")]
+    [InlineData("texture-streaming", "--frames", "241")]
+    [InlineData("texture-streaming-walk", "--count", "1", "--alloc", "150:450")]
+    public void TexturesAskForTheSameDetailCulledOnTheGpu(string scene, params string[] arguments)
+    {
+        var result = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["RENDER_GPU_CULLING"] = "1" }, scene, Output($"gpu-scene-{scene}"),
+            ["--hidden", .. arguments]);
+
+        Assert.True(result.MeshGpuInstances > 0, "the GPU culled nothing");
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Assert.True(result.AllocatedBytes is null or 0, $"frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+        Gates.AssertValidationClean(result);
+    }
+
     /// <summary>
     /// Whole scenes with the main view culled on the GPU, against the same culled on the CPU. The checks some of them make themselves are left to their own tests: they
     /// read the CPU's draw lists, or run in a later frame.
@@ -37,7 +53,11 @@ public class GpuSceneTests
     [InlineData("instances", 6)]
     [InlineData("materials", 6)] // next passes, cutouts, blended ones
     [InlineData("decals", 20)] // the GPU finds the decals of each instance
-    [InlineData("shadow-lights", 6)] // casters stay on the CPU
+    [InlineData("shadow-lights", 6)]
+    [InlineData("shadow-cutout", 6)]
+    [InlineData("far-shadow", 10)] // coarse passes
+    [InlineData("shadow-staggered", 10)] // cascades that are kept from earlier frames
+    [InlineData("tree-shadow-handoff", 6)] // casters that are fine or coarse only
     [InlineData("velocity", 20, "--prepass")] // last frame's matrices in the depth prepass
     [InlineData("taa-ghost", 20)]
     [InlineData("visibility-fade", 20)] // what fades stays on the CPU

@@ -446,7 +446,7 @@ private static void Float(ref BodyVelocity3D velocity, in LocalTransform place, 
 - **`Res<Rivers>`** knows single rivers. `Of(entity)` is a `RiverWater`, with the length, the falls, the speed and the height along it. It is null until the start of the frame after the river was spawned, as for
   [terrains](terrain.md#terrains-of-entities).
 - **`Carve`, `Uncarve` and `FitToTerrain`** are for the setup of a game or for a system that takes the `World`, and work on what was spawned just before. The terrain is the one under the river's start, or the one that is passed. `River.CarveId` is saved with the scene, so a carved river can be
-  carved again.
+  carved again. `Rivers.LastCarve` undoes and redoes the last one: the heights, the kept ground and the `CarveId`.
 - **The curve is shared**: a change to it shows in every river that has it, in the same frame.
 - **What draws them** (ribbon, falls, spray, the grid of the sea) is attached to the entity by the engine and is not part of a saved scene. `Visible = false` hides it, and the queries still answer.
 - **`mfe scene upgrade`** converts `River3D`, `Ocean3D` and `SprayCards3D`.
@@ -693,7 +693,7 @@ allocation gate while the camera orbits.
 Ocean (ADR 0298): `OceanWavesTests` (Hs within 10 % over 10,000 points and 60 s, seamless across the clock's wrap,
 directions follow the wind, the tables equal the shader's, whole turns per hour and no looping crests, `HeightAt`
 within 5 mm over 400 points, clock periods dividing the hour, `SceneTree.ShaderTime` advancing and wrapping),
-`Ocean3DTests` (every level drawn once under a low camera, two skipped at 2300 m, levels nesting without gaps or
+`OceanTests` (every level drawn once under a low camera, two skipped at 2300 m, levels nesting without gaps or
 overlaps, a patch's hole, no skirts and its outer edge equal to the coarser level's hole edge, the grid not saved, wave-height queries, 0 B while the camera flies and
 zooms), `WaterMaterial3DTests` (ocean exports off by default and round-tripping, their packing, the foam-coverage table
 equal to the texture's and the shader's). Render ([`OceanRenderTests`](../../Tests/MainframeEngine.RenderTests/OceanRenderTests.cs),
