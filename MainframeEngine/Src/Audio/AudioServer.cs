@@ -497,10 +497,10 @@ public sealed partial class AudioServer : IFrameServer
     /// <summary>
     /// Plays <paramref name="stream"/> once (UI clicks, impacts). With a <paramref name="position"/>
     /// it is positional (inverse attenuation, unit size 1, no max distance). Returns an invalid handle when the
-    /// stream cannot load or every voice of the bus is busy with higher-priority sounds.
+    /// stream cannot load or every voice of the bus is busy with higher-priority sounds. It stands still while the tree is paused, unless <paramref name="whilePaused"/>.
     /// </summary>
     public AudioVoiceHandle PlayOneShot(AudioStream stream, string bus = "SFX", float volumeDb = 0f, float pitchScale = 1f,
-        Vector3? position = null, int priority = 0, ProcessMode processMode = ProcessMode.Pausable)
+        Vector3? position = null, int priority = 0, bool whilePaused = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -518,7 +518,7 @@ public sealed partial class AudioServer : IFrameServer
         ComputeOneShot(volume, pitch, position, ref parameters);
         stream.GetLoopFrames(source, out var loopStart, out var loopEnd);
         var handle = Play(source, busIndex, owner: null, priority, startFrame: 0, stream.Loop, loopStart, loopEnd,
-            position.HasValue, parameters, processMode, stream.PitchRandomness);
+            position.HasValue, parameters, whilePaused, stream.PitchRandomness);
         if (!handle.IsValid)
             return handle;
 
@@ -721,7 +721,7 @@ public sealed partial class AudioServer : IFrameServer
                 continue;
             }
 
-            var run = slot.Owner?.Active ?? CanProcess(slot.ProcessMode, paused);
+            var run = slot.Owner?.Active ?? (slot.WhilePaused || !paused);
             if (run == slot.Paused)
             {
                 slot.Paused = !run;
@@ -755,23 +755,15 @@ public sealed partial class AudioServer : IFrameServer
         }
     }
 
-    // Entities with a sound (docs/audio/audio.md#emitters-as-entities). In edit mode they are silent.
+    // Entities with a sound (docs/audio/audio.md#emitters-as-entities).
     private void UpdateEmitters(bool paused)
     {
-        var world = Tree is { EditMode: false } tree ? tree.WorldOrNull : null;
+        var world = Tree?.WorldOrNull;
         _emitters.Update(this, world, paused);
         _emitters3D.Update(this, world, paused);
         _emitters2D.Update(this, world, paused);
         world?.MusicPlayers.Update(this, paused);
     }
-
-    private static bool CanProcess(ProcessMode mode, bool paused) => mode switch
-    {
-        ProcessMode.Pausable or ProcessMode.Inherit => !paused,
-        ProcessMode.WhenPaused => paused,
-        ProcessMode.Always => true,
-        _ => false,
-    };
 
     private void ComputeOneShot(ref VoiceSlot slot, ref VoiceParams parameters) =>
         ComputeOneShot(slot.OneShotVolume, slot.OneShotPitch, slot.Positional ? slot.OneShotPosition : null, ref parameters);
@@ -861,7 +853,7 @@ public sealed partial class AudioServer : IFrameServer
     private bool TryFindListener(out Entity found, out Transform3D place)
     {
         (found, place) = (default, Transform3D.Identity);
-        if (Tree is not { EditMode: false } tree || tree.WorldOrNull is not { } world)
+        if (Tree is not { } tree || tree.WorldOrNull is not { } world)
             return false;
         if (!ReferenceEquals(world, _listenerWorld))
             (_listenerWorld, _listenerQuery) = (world, world.Query<AudioListener, LocalTransform>());
@@ -927,7 +919,7 @@ public sealed partial class AudioServer : IFrameServer
     // ---------------------------------------------------------------------------------------------
 
     private AudioVoiceHandle Play(AudioSource source, int busIndex, EmitterVoice? owner, int priority, double startFrame,
-        bool loop, long loopStart, long loopEnd, bool positional, VoiceParams initial, ProcessMode processMode = ProcessMode.Pausable,
+        bool loop, long loopStart, long loopEnd, bool positional, VoiceParams initial, bool whilePaused = false,
         float pitchRandomness = 0f)
     {
         var bus = _buses[busIndex];
@@ -959,7 +951,7 @@ public sealed partial class AudioServer : IFrameServer
         slot.Loop = loop;
         slot.LoopStart = loopStart;
         slot.LoopEnd = loopEnd;
-        slot.ProcessMode = processMode;
+        slot.WhilePaused = whilePaused;
         slot.OneShotVolume = 1f;
         slot.OneShotPitch = 1f;
         slot.PitchVariation = NextPitchVariation(pitchRandomness);
@@ -978,7 +970,7 @@ public sealed partial class AudioServer : IFrameServer
         slot.Last = initial;
 
         // Started while it may not run (e.g. the tree is paused): it starts paused, in the same command, before it sounds.
-        slot.Paused = !(owner?.Active ?? CanProcess(processMode, Tree?.Paused ?? false));
+        slot.Paused = !(owner?.Active ?? (whilePaused || Tree is not { Paused: true }));
         StartVoice(index, ref slot, source, startFrame, initial, slot.Paused, seed);
         return new AudioVoiceHandle(index, slot.Generation);
     }
@@ -1237,7 +1229,7 @@ public sealed partial class AudioServer : IFrameServer
         public bool Loop;
         public long LoopStart;
         public long LoopEnd;
-        public ProcessMode ProcessMode;
+        public bool WhilePaused;
         public float OneShotVolume;
         public float OneShotPitch;
         public float PitchVariation;

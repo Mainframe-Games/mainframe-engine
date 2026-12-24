@@ -14,8 +14,9 @@ public sealed class UpgradeReadinessAnalyzerTests
 {
     private static readonly ImmutableArray<MetadataReference> References =
     [
-        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(static p => MetadataReference.CreateFromFile(p)),
-        MetadataReference.CreateFromFile(typeof(Node).Assembly.Location),
+        .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Where(static p => !Path.GetFileName(p).StartsWith("MainframeEngine", StringComparison.Ordinal))
+            .Select(static p => MetadataReference.CreateFromFile(p)),
     ];
 
     private const string Game = """
@@ -57,9 +58,37 @@ public sealed class UpgradeReadinessAnalyzerTests
         }
         """;
 
-    // What the analyzer looks for in a 1.x engine and this one no longer has.
+    // What the analyzer looks for in the 1.x engine that the game is built with.
     private const string Engine = """
         namespace MainframeEngine;
+
+        public sealed class SignalAttribute : System.Attribute;
+
+        public struct GameTime;
+
+        public class SceneTree
+        {
+            public bool HasGroup(string group) => false;
+        }
+
+        public class Node
+        {
+            public SceneTree? Tree => null;
+
+            public void AddToGroup(string group) { }
+
+            public T GetNode<T>(string path) where T : Node, new() => new T();
+
+            public bool HasNode(string path) => false;
+
+            protected virtual void OnReady() { }
+
+            protected virtual void OnProcess(in GameTime gameTime) { }
+
+            protected virtual void OnPhysicsProcess(float delta) { }
+        }
+
+        public class Node3D : Node;
 
         public class PackedScene
         {
@@ -85,7 +114,7 @@ public sealed class UpgradeReadinessAnalyzerTests
     }
 
     private static string[] Messages(ImmutableArray<Diagnostic> diagnostics, string id) =>
-        [.. diagnostics.Where(d => d.Id == id).OrderBy(static d => d.Location.SourceSpan.Start).Select(static d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))];
+        [.. diagnostics.Where(d => d.Id == id && d.Location.SourceTree?.FilePath == "Game.cs").OrderBy(static d => d.Location.SourceSpan.Start).Select(static d => d.GetMessage(System.Globalization.CultureInfo.InvariantCulture))];
 
     [Fact]
     public void NodeSubclassesAreFlagged() => Assert.Equal(

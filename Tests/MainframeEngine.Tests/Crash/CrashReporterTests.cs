@@ -251,14 +251,14 @@ public sealed class CrashReporterTests
             ExitCode = 139,
             Gpu = new CrashGpuInfo { Name = "Apple M3 Pro", VendorId = "0x106b" },
         };
-        report.Session.Node = "/root/Player";
+        report.Session.System = "PlayerSystems.Move";
 
         var json = report.ToJson();
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         Assert.Equal(1, root.GetProperty("format").GetInt32());
         Assert.Equal("UncleanExit", root.GetProperty("kind").GetString());
-        Assert.Equal("/root/Player", root.GetProperty("session").GetProperty("node").GetString());
+        Assert.Equal("PlayerSystems.Move", root.GetProperty("session").GetProperty("system").GetString());
         Assert.Equal("0x106b", root.GetProperty("gpu").GetProperty("vendorId").GetString());
         Assert.True(root.TryGetProperty("gpuLoss", out _));
         Assert.True(root.GetProperty("device").TryGetProperty("tier", out _)); // mobile's fields, null on desktop
@@ -274,16 +274,15 @@ public sealed class CrashReporterTests
     }
 
     [Fact]
-    public void SummaryNamesTheNodeTypeAndCallback()
+    public void SummaryNamesTheSystem()
     {
         var report = new CrashReport { Kind = CrashKind.ManagedException };
         report.Exception.Add(new CrashException { Type = "System.NullReferenceException" });
-        report.Session.NodeType = "Game.PlayerController";
-        report.Session.Callback = "OnPhysicsProcess";
+        report.Session.System = "Game.PlayerSystems.Move";
 
-        Assert.Equal("NullReferenceException in PlayerController.OnPhysicsProcess", report.Summary);
+        Assert.Equal("NullReferenceException in PlayerSystems.Move", report.Summary);
 
-        report.Session.NodeType = null;
+        report.Session.System = null;
         report.Exception[0].Frames.Add(new CrashFrame { Method = "Game.Level.Load(String)" });
         Assert.Equal("NullReferenceException in Level.Load", report.Summary);
     }

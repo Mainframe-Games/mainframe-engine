@@ -24,10 +24,9 @@ are `just` recipes: run `just` for the list with what each does; CI calls `dotne
 | Building, packages, macOS and Linux | [Build and platforms](docs/export/build-and-platforms.md) |
 | Tests, goldens, gates, benchmarks | [Testing](docs/tools/testing.md) |
 
-**Entities, not nodes.** 2.0 moves the engine from a Godot-style node tree to an ECS
-([plan](docs/proposals/ecs-migration.md), [ECS](docs/engine/ecs.md)). Rendering, animation, physics, navigation, audio, UI,
-networking and scenes all have an entity form; their nodes exist until phase 7 deletes the tree. Write new features as
-components and `[System]`s, and add no node types.
+**Entities, not nodes.** Since 2.0 the engine is an ECS ([ECS](docs/engine/ecs.md), [plan](docs/proposals/ecs-migration.md)):
+what a game has is entities with components, and what it does is `[System]`s. The node tree of 1.x is gone; its node types live
+on as data in `Tools/MainframeEngine.Upgrade`, which converts old scenes and describes the render tests.
 
 The editor and the showcase games live in their own repositories, with this one as a submodule (ADR 0289).
 
@@ -79,7 +78,7 @@ Breaking one of these fails a build, a test or a game.
 - **Trim and NativeAOT diagnostics are errors.** Reflection over a runtime type states its needs with
   `[DynamicallyAccessedMembers]`; a suppression says why the warning cannot happen. JSON is source-generated.
 - **File extensions start with `.mf`** and are added to `FileExtensions` (`FileExtensionRuleTests`).
-- **Projects that declare components, nodes or resources reference `MainframeEngine.Generators`** as an analyzer.
+- **Projects that declare components, systems or resources reference `MainframeEngine.Generators`** as an analyzer.
 - `AllowUnsafeBlocks` stays on: Vulkan code needs it.
 
 **Rendering**
@@ -90,7 +89,6 @@ Breaking one of these fails a build, a test or a game.
 - **Memory, uploads, pipelines and disposal go through `IVulkanContext`** (`Allocator`, `Uploads`, `Pipelines`, `Shaders`,
   `Deletions`): never `vkQueueWaitIdle` or `vkDeviceWaitIdle`. Guard the cast: `if (Renderer is IVulkanContext vk)`.
 - **What is written for a shader is relative to `World3D.RenderOrigin`**; CPU code stays in world coordinates.
-- **Node properties that the renderer reads call `MarkRenderDirty`** when they change.
 - Sizes in pixels come from `Engine.FramebufferSize`, not `Window.FramebufferSize` (points under SDL).
 
 **Boundaries**

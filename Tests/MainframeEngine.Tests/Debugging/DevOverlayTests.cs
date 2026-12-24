@@ -1,3 +1,4 @@
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.UI;
 using Silk.NET.Input;
 
@@ -107,9 +108,10 @@ public sealed class DevOverlayTests
         var layer = ui.Tree.Overlay<DevOverlayDocument>()!.Screen;
         Assert.True(layer.Visible);
 
-        ui.Tree.ChangeScene(new Node { Name = "SceneA" });
+        using var world = new World();
+        ui.Tree.ChangeScene(EntityScene.FromWorld(world));
         ui.Tick(2);
-        ui.Tree.ChangeScene(new Node { Name = "SceneB" });
+        ui.Tree.ChangeScene(EntityScene.FromWorld(world));
         ui.Tick(2);
         Assert.Same(layer, ui.Tree.Overlay<DevOverlayDocument>()!.Screen);
         Assert.True(layer.Visible);

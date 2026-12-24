@@ -7,12 +7,12 @@ namespace MainframeEngine;
 /// Polled input for one <see cref="SceneTree"/> (<see cref="SceneTree.Input"/>; the engine's tree is also reachable
 /// through the static <see cref="Input"/>, and a system takes it as <c>Res&lt;InputState&gt;</c>): which keys, buttons and <see cref="InputMap"/> actions are held, their
 /// strengths, and whether they were pressed or released this frame. Fed by every event pushed through the tree
-/// (<see cref="SceneTree.PushInput"/>), before the UI or nodes see it, so a UI that consumes a click does not leave
+/// (<see cref="SceneTree.PushInput"/>), before the UI sees it, so a UI that consumes a click does not leave
 /// an action stuck.
 /// </summary>
 /// <remarks>
-/// "Just pressed" follows Godot: in <see cref="Node.OnProcess"/> it is true for the process frame after the press;
-/// in <see cref="Node.OnPhysicsProcess"/> for the first physics step after it. Queries and event handling do not
+/// "Just pressed" follows Godot: in <see cref="Ecs.Schedule.Update"/> it is true for the frame after the press;
+/// in <see cref="Ecs.Schedule.FixedUpdate"/> for the first physics step after it. Queries and event handling do not
 /// allocate (the action table is rebuilt only when the <see cref="InputMap"/> changes). Main thread only; systems may query it from the threads they run on.
 /// </remarks>
 /// <summary>How the OS cursor behaves (Godot's <c>Input.MouseMode</c>, same ordinals; ADR 0125).</summary>
@@ -188,7 +188,7 @@ public sealed class InputState
     /// Capture holds only while the window has focus (<see cref="IsWindowFocused"/>, as in Godot): without it the OS
     /// cursor is shown and free, and mouse motion reports no relative motion, but this property keeps reading
     /// <see cref="MouseMode.Captured"/>. Capture comes back when the window regains focus (a click into it, or switching
-    /// back to it), so a game that captures in <see cref="Node.OnReady"/> never traps the cursor over another app.
+    /// back to it), so a game that captures at its start never traps the cursor over another app.
     /// </remarks>
     public MouseMode MouseMode
     {
@@ -426,7 +426,7 @@ public sealed class InputState
             return;
         state.Pressed = pressed;
         // Godot: "the earliest we can react to it is the next physics tick". The tree counts a step when it ends, so
-        // between steps the next one is PhysicsFrames; during one (a press made by code in OnPhysicsProcess) it is the
+        // between steps the next one is PhysicsFrames; during one (a press made by a system in FixedUpdate) it is the
         // one after (ADR 0129).
         var nextPhysicsFrame = _tree.IsInPhysicsStep ? _tree.PhysicsFrames + 1 : _tree.PhysicsFrames;
         if (pressed)

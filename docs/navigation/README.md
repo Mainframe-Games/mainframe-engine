@@ -2,7 +2,7 @@
 
 Characters find their way on grids or navigation meshes, in 2D and 3D. Maps are baked from physics shapes, tile maps
 or level geometry, and can be rebuilt while the game runs. Agents follow paths and steer around each other, and path
-queries run on worker threads. Paths are a separate tool: curves that nodes follow, for rails, patrols and moving
+queries run on worker threads. Paths are a separate tool: curves that entities follow, for rails, patrols and moving
 platforms.
 
 ## Pages

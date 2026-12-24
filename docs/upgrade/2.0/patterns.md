@@ -3,30 +3,39 @@
 What each 1.x node pattern becomes in 2.0, and one entry per `MF2xxx` diagnostic. The entries follow the
 [entry format](README.md#entry-format); each anchor is its diagnostic id.
 
-The 2.0 names on this page (`Update`, `Commands`, `Events<T>`, `Res<Time>`) are the ECS proposal's. They change as the
-ECS phases land, and this page changes in the same pull requests. Code under **After** that uses them is a sketch until
-then.
+The node tree is gone since [#381](https://github.com/Mainframe-Games/mainframe-engine/issues/381): code under **After** is what the engine has now.
 
 ## Node patterns to ECS
 
 | 1.x pattern | 2.0 replacement | Sameness pitfall | Entry |
 |---|---|---|---|
 | `Node` subclass with `[Export]` fields | Component struct(s) with the same fields, and systems | Defaults must match: files omit default values | [MF2002](#MF2002) |
-| `OnReady` | A system over `Added<T>`, or a `Startup` system | Runs when the command buffer applies, not mid-frame | |
-| `OnProcess(gameTime)` | An `Update` system, `Res<Time>` | Order was tree order and `ProcessPriority`; now schedule order | [MF2003](#MF2003) |
-| `OnPhysicsProcess(delta)` | A `FixedUpdate` system | Same 60 Hz tick, same step cap | [MF2003](#MF2003) |
-| `OnInput(event)`, `OnUnhandledInput(event)` | A system reading [`ActionInput`](../../engine/ecs.md#input) events | The UI and nodes still consume events first; a button needs an action in the input map; read in the next `Update`, not at once | |
+| `OnReady`, `OnEnterTree` | The system or [setup](../../engine/project-and-gamehost.md#a-game-of-systems) that spawns the entity; a system over a tag that it takes off again | A spawned entity is there after the next sync point, not at once | |
+| `OnExitTree`, `Free` | `Commands.Despawn`, and what the despawning system does beside it | There is no callback: a system that keeps something for an entity asks whether it is still alive | |
+| `OnProcess(gameTime)` | A system in `Update`; [`Res<ScheduleTime>`](../../engine/ecs.md#in-a-scene-tree) has the delta | Order was tree order and `ProcessPriority`; now schedule order | [MF2003](#MF2003) |
+| `OnPhysicsProcess(delta)` | A system in `FixedUpdate` | Same 60 Hz tick, same step cap | [MF2003](#MF2003) |
+| `OnInput(event)`, `OnUnhandledInput(event)` | A system reading [`ActionInput`](../../engine/ecs.md#input) events | The UI still consumes events first; a button needs an action in the input map; read in the next `Update`, not at once | |
 | `GetWorld3D().DirectSpaceState`, `Camera3D.ProjectRayOrigin` in a node | `ResMut<PhysicsDirectSpaceState3D>`, `Res<SceneView>` | The camera is the last frame's; bodies are where the last step left them, also those that the game has moved since | [MF2011](#MF2011) |
-| `[Signal]` events | `Events<T>` queues, or change detection | Signals fired at once; events are read later in the frame | [MF2005](#MF2005) |
-| Groups | Tag components | Query order differs from group order | [MF2006](#MF2006) |
-| `GetNode<T>(path)`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |
-| `Node3D` and `Node2D`, parent and child | `Parent`/`Children`, `LocalTransform`/`GlobalTransform`, in 2D `LocalTransform2D`/`GlobalTransform2D` | Propagation happens once per frame at a fixed point | |
+| `[Signal]` events, `Connect`, `[SignalHandler]`, `ConnectFlags` | [Events](../../engine/ecs.md#events) between systems, or change detection | Signals fired at once; events are read later in the frame | [MF2005](#MF2005) |
+| Groups (`AddToGroup`, `GetNodesInGroup`, `CallGroup`) | Tag components | Query order differs from group order | [MF2006](#MF2006) |
+| `GetNode<T>(path)`, `FindChild`, `Owner`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |
+| `Node3D` and `Node2D`, `AddChild`, `Reparent` | [`Parent`](../../engine/transforms.md), `World.Hierarchy.ChildrenOf`, `LocalTransform`/`GlobalTransform`, in 2D `LocalTransform2D`/`GlobalTransform2D` | Propagation happens once per frame at a fixed point | |
 | `PackedScene.Instantiate()` | A prefab spawned through `Commands` | Spawned entities appear at the next sync point | [MF2007](#MF2007) |
 | `PackedScene.Pack`, `SceneSaver.Save` | [`EntityScene.FromWorld(…).Save`](../../assets/entity-scenes.md#saving) | Every component is written; there is no `Owner` that leaves some out | [MF2007](#MF2007) |
 | `ISceneLoadable` | None: start a task in the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems), and have a system take its result | The loading screen does not wait for it | |
 | `SceneTree.InstantiateSceneAsync`, `SceneLoad.Scene` | `ResourceLoader.LoadThreaded<EntityScene>`, then `Spawn` | Spawn on the main thread or through `Commands` | |
 | `RemovedNodeTypes`, `MissingNode` | A `[SerializedMigration]` on the component | A component that no type has is an error, not kept as it was | |
-| `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
+| `QueueFree`, `CallDeferred` | `Commands.Despawn`, [commands](../../engine/ecs.md#commands) at the next sync point; `SceneTree.CallDeferred` stays for other code | Commands run between systems, not at the end of the frame | |
+| `ProcessMode`, `SetProcess` | The [pause](../../ui/ui-of-entities.md#a-pause-menu) stops `FixedUpdate` and `Update`; what goes on is a system in `PostUpdate`. A tag and `[Without]` switch single entities off | `SceneTreeTimer`s and tweens say with an argument whether they go on | |
+| `SceneTree.CurrentScene`, `ChangeScene(Node)`, `NodeAdded`, `NodeRemoved`, `Find`, `NodeCount` | `SceneEntities` (names and the scene's path), `ChangeScene(EntityScene)`, [queries](../../engine/ecs.md), `World.EntityCount` | None | |
+| `[Tool]`, `SceneTree.EditMode`, `SceneViewport.Simulation`, `ExportAttribute.Handle` and `NodeType` | None: there is no edit mode ([Editor phase-out](../../proposals/editor-phase-out.md)) | `Update` never runs in a tool that does not tick the tree | |
+| `Node.CreateTween`, `Tween.BindNode` | [`SceneTree.CreateTween`](../../engine/scene-graph-and-nodes.md#tweens) with a `TweenMethod` that writes the component | A tween does not end with an entity: `Kill` it, or check that the entity is alive | |
+| `Node.Atr`, `AtrN`, `OnLocaleChanged`, `AutoTranslateMode` | Labels, markers and the UI [translate by themselves](../../localization/localization.md#scene-strings); `Tr` elsewhere, `SceneTree.LocaleChanged` | None | |
+| `SubViewport`, `Texture2D.FromViewport` | [`OffscreenView`](../../rendering/camera-and-environment-of-entities.md#views-into-a-texture) and its `Texture` | Its own world is `OffscreenView.World` | |
+| `AudioServer.PlayOneShot(…, processMode)` | `PlayOneShot(…, whilePaused)` | `WhenPaused` and `Disabled` have no counterpart | |
+| `NodeTypeInfo`, `SignalInfo`, `TypeRegistry.CreateNode` | `ResourceTypeInfo`, for resources only; `ComponentSchema` for components | None | |
+| `Session.Node`, `NodeType`, `Callback` of a `CrashReport` | `System` and `Schedule` ([Crash reporting](../../tools/crash-reporting.md#capture-points)) | A tool that reads `report.json` finds `system` and `schedule` | |
+| `RequestTree` and `Tree` of the editor link | `RequestEntities` and `RequestEntity` | Protocol 9 | |
 | Autoloads | What the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems) makes: resources, entities and systems | The setup runs after a start scene of entities is loaded, not before | [MF2014](#MF2014) |
 | `Timer` | [`Countdown`](../../engine/ecs.md#countdowns) | `TimedOut` for one step instead of a signal | `mfe scene upgrade`, with `Autostart` |
 | `StaticBody3D`, `RigidBody3D`, `AnimatableBody3D`, `CollisionShape3D` and their 2D twins | [`Body3D`, `Collider3D`, `BodyVelocity3D`](../../physics/physics.md#bodies-of-entities), `Body2D` and so on | One collider for a body: several shapes are a `CompoundShape3D`. `Freeze` is another `Mode`; `Teleport` is a written `LocalTransform`; `ApplyImpulse` is on the space, or a changed velocity; the drawn place is in `GlobalTransform` | `mfe scene upgrade` |
@@ -100,7 +109,7 @@ then.
 | `Tree3D`, `TreeScatter` | [`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`](../../worlds/procedural-trees.md#trees-of-entities); `TreeScatter.VariantOf` is `TreePlacements.VariantOf` | `SetPlacements` is `TreePlacements.Set`; `Bake()` is on the species; a ray names the entity of a trunk, whose `Parent` is the tree or forest | `mfe scene upgrade` |
 | `LightProbeVolume` | [`LightProbes` with a `LightProbeBake`](../../rendering/lights-of-entities.md#baking-probes); `Bake`, `Invalidate` and the like on the resource `LightProbeBakes` | Only entities are baked, no nodes; signals are the events `LightProbesBaked` and `LightProbesRebaked`; bake once again after the upgrade | `mfe scene upgrade` |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
-| `Engine.OnUpdate`, `OnShadowPass`, `OnRenderMainPass` | Removed; nodes in 1.3 | Hook order differs from node order | [MF2008](#MF2008) |
+| `Engine.OnUpdate`, `OnShadowPass`, `OnRenderMainPass` | Systems; nodes in 1.3 | Hook order differs from system order | [MF2008](#MF2008) |
 
 ## Replacements that exist in 1.3
 
@@ -133,7 +142,7 @@ numbers on every run ([seeded runs](../../input/input-replay.md#seeded-runs)).
 
 <a id="MF2008"></a>
 
-### MF2008: The legacy Engine hooks become nodes
+### MF2008: The legacy Engine hooks become systems
 
 **Why:** `Engine.OnUpdate`, `OnShadowPass` and `OnRenderMainPass` date from before the scene tree. The tree and the
 render server do all three jobs since 1.0, and 2.0 has no `Engine` subclass to override them in. They are marked
@@ -153,20 +162,21 @@ public sealed class Game(in EngineOptions options) : Engine(options)
 **After:**
 
 ```csharp
-public partial class Spawner : Node
+public static partial class Spawning
 {
-    protected override void OnProcess(in GameTime gameTime) { /* the body of OnUpdate */ }
+    [System]
+    static void Spawn(ResMut<Spawner> spawner, Res<ScheduleTime> time, Commands commands) { /* the body of OnUpdate */ }
 }
 ```
 
-Game-wide logic goes in an autoload node (`project.mfproj` `autoloads`), and with 2.0 in a system ([MF2014](#MF2014)). Hand-drawn geometry becomes a visual node in
-the tree (`MeshInstance3D`, `Sprite3D`, `SpineNode`), and with 2.0 an entity with a `MeshInstance` or a `SpineFigure`: the render server draws it and its shadows. A `GameHost` game
+In 1.3 a node takes over first: an autoload for game-wide logic ([MF2014](#MF2014) has what becomes of it), and a visual node for hand-drawn geometry
+(`MeshInstance3D`, `Sprite3D`, `SpineNode`), which is an entity with a `MeshInstance` or a `SpineFigure` in 2.0: the render server draws it and its shadows. A `GameHost` game
 never needed the hooks.
 
 **Automated:** no.
 
-**Sameness:** `OnUpdate` ran before every node's `OnProcess`. A node runs in tree order, so give the node that takes
-over a low `ProcessPriority`, or make it the first autoload, when other nodes read what it writes.
+**Sameness:** `OnUpdate` ran before every node's `OnProcess`. In 1.3, make the node that takes over the first autoload when other nodes read what it writes; in 2.0, order
+the systems with `[Before]` and `[After]`.
 
 <a id="MF2009"></a>
 
@@ -219,14 +229,14 @@ public partial class Robot : Node3D
 **After:**
 
 ```csharp
-public struct Robot
+[Component]
+public struct Robot()
 {
     public float Speed = 2f;
 }
 ```
 
-**Automated:** `mfe upgrade --to 2.0` will scaffold the component from the `[Export]` members and convert the scenes.
-The behaviour is ported by hand.
+**Automated:** `mfe scene upgrade` converts the engine's nodes in scenes, and reports a game's own node types. Those and their behaviour are ported by hand.
 
 **Sameness:** defaults must match exactly, because files omit values that equal the default.
 
@@ -247,10 +257,11 @@ protected override void OnPhysicsProcess(float delta) => Position += Velocity * 
 
 ```csharp
 [System(Schedule.FixedUpdate)]
-static void Move(Query<Position, Velocity> robots, Res<Time> time) { /* the same body, per entity */ }
+static void Move(ref LocalTransform place, in Velocity velocity, Res<ScheduleTime> time) =>
+    place.Translation += velocity.Value * time.Value.Delta;
 ```
 
-**Automated:** the system is scaffolded; the body is ported by hand.
+**Automated:** no.
 
 **Sameness:** `OnPhysicsProcess` keeps its 60 Hz tick and step cap. The order changes: nodes ran in tree order and by
 `ProcessPriority`, systems run in schedule order. When one type relied on another running first, say so with an
@@ -269,14 +280,13 @@ scene is converted.
 var hud = GetNode<Hud>("../Hud");
 ```
 
-**After:** an `Entity` field on the component, set by the scene converter from the old path, or a query for the
+**After:** an `Entity` field on the component, which a scene file fills in by name, `Res<SceneEntities>` for an entity of the scene by name, or a query for the
 component the code was looking for.
 
-**Automated:** paths that are constant strings or `NodePath` exports are converted. A path built at run time is listed
-in the report and ported by hand.
+**Automated:** `mfe scene upgrade` turns the paths of the engine's nodes into entities. Paths in code are ported by hand.
 
 **Sameness:** a path resolved at run time could find a node that was added later. An entity reference cannot; that
-case needs a lookup system.
+case needs a query.
 
 <a id="MF2005"></a>
 
@@ -291,11 +301,10 @@ thread. A 2.0 event is written to a queue and read by the systems that want it.
 [Signal] public event Action<int>? Damaged;
 ```
 
-**After:** an event struct (`struct Damaged { public Entity Target; public int Amount; }`) written with
-`Events<Damaged>` and read by a system, or change detection on the component the signal described.
+**After:** an event struct (`readonly record struct Damaged(Entity Target, int Amount)`) that one system sends with an
+`EventWriter<Damaged>` and others read with an `EventReader<Damaged>` ([Events](../../engine/ecs.md#events)), or change detection on the component the signal described.
 
-**Automated:** the event struct is scaffolded; raising and handling are ported by hand. Signal connections stored in
-scenes are listed in the report.
+**Automated:** no. `mfe scene upgrade` lists the signal connections stored in scenes.
 
 **Sameness:** handlers no longer run before the line after the raise. Code that reads a handler's result straight
 after raising the signal must move into a system that runs after the readers.
@@ -316,7 +325,7 @@ foreach (var enemy in Tree!.GetNodesInGroup("enemies")) { /* ... */ }
 
 **After:** an empty `struct Enemy` on the entity, and a query over it.
 
-**Automated:** groups stored in scenes are converted to tags. Calls in code are ported by hand.
+**Automated:** no. `mfe scene upgrade` lists the groups stored in scenes.
 
 **Sameness:** a query's order is not a group's order (groups list nodes in the order they joined). Sort when the order
 matters.

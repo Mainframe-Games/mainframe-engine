@@ -303,13 +303,4 @@ public sealed class EntityBodies3DTests : IDisposable
         tree.Shutdown();
         tree.Servers.Dispose();
     }
-
-    [Fact]
-    public void AnEditedTreeStepsNoBodies()
-    {
-        _h.Tree.EditMode = true;
-        var box = Spawn(new Vector3(0, 5, 0));
-        _h.Run(10);
-        Assert.Equal(5f, PositionOf(box).Y);
-    }
 }

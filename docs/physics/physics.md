@@ -213,9 +213,8 @@ flowchart LR
 
 ![Fixed-step timeline](../images/physics-fixed-step.svg)
 
-The scene tree owns the clock ([Scene graph & nodes](../engine/scene-graph-and-nodes.md#the-frame-scenetreetick)): up to 5
-steps of 1/60 s per frame, frame deltas clamped to 0.25 s. In edit mode (the editor) nothing steps, unless the root's `Simulation` is `Running`
-(the editor's Simulate; [Scene graph & nodes](../engine/scene-graph-and-nodes.md#simulation-in-edit-mode)).
+The scene tree owns the clock ([Scene tree](../engine/scene-graph-and-nodes.md#the-frame-scenetreetick)): up to 5
+steps of 1/60 s per frame, frame deltas clamped to 0.25 s.
 
 ```
 frame (not paused):
@@ -436,6 +435,6 @@ allocation gates (3D and 2D). Render tests: `physics` (frames 30 and 150), `phys
 
 ## Related docs
 
-[Milestones](../milestones.md) · [Scene graph & nodes](../engine/scene-graph-and-nodes.md) ·
+[Milestones](../milestones.md) · [Scene tree](../engine/scene-graph-and-nodes.md) ·
 [Scene serialization](../assets/scene-serialization.md) · [Testing](../tools/testing.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) ·
 [Networking](../networking/networking.md) · [Water](../worlds/water.md) (`World3D.Water`: depth, surface and flow queries for wading characters)

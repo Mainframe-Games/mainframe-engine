@@ -9,7 +9,7 @@ diffed in git and edited by the [editor](https://github.com/Mainframe-Games/main
   and how to load, change and save scenes. This page is about what scenes and resources share.
 - **`*.mfres`** — a standalone `Resource` (skies now; materials, meshes, shapes, themes later).
 
-Property access is **source-generated**: `MainframeEngine.Generators` emits a `NodeTypeInfo` (factory,
+Property access is **source-generated**: `MainframeEngine.Generators` emits a `ResourceTypeInfo` (factory,
 typed getter/setter delegates, hints, migrations) for every resource type and a `ComponentSchema` for every component, so
 loading and saving use no reflection. Decisions: [JSON scenes, no binary bake](../../memory/decisions/0011-json-scenes-no-binary-bake.md),
 [source-generated type registry](../../memory/decisions/0012-source-generated-type-registry.md),
@@ -19,46 +19,45 @@ loading and saving use no reflection. Decisions: [JSON scenes, no binary bake](.
 
 | Type | File | Notes |
 |---|---|---|
-| `[Export]`, `[ExportGroup]`, `[Signal]`, `[SignalHandler]`, `[Tool]`, `[TypeName]`, `[SerializedVersion]`, `[SerializedMigration]` | [Serialization/Attributes.cs](../../MainframeEngine/Src/Serialization/Attributes.cs) | namespace `MainframeEngine` |
-| `TypeRegistry`, `NodeTypeInfo`, `ExportPropertyInfo<TOwner,TValue>`, `SignalInfo`, `MigrationInfo`, `ExportHints` | [Serialization/](../../MainframeEngine/Src/Serialization/) | namespace `MainframeEngine.Serialization` |
+| `[Export]`, `[ExportGroup]`, `[TypeName]`, `[SerializedVersion]`, `[SerializedMigration]` | [Serialization/Attributes.cs](../../MainframeEngine/Src/Serialization/Attributes.cs) | namespace `MainframeEngine` |
+| `TypeRegistry`, `ResourceTypeInfo`, `ExportPropertyInfo<TOwner,TValue>`, `MigrationInfo`, `ExportHints` | [Serialization/](../../MainframeEngine/Src/Serialization/) | namespace `MainframeEngine.Serialization` |
 | `ValueCodec<T>`, `Codecs`, `PropertyBag` | [Serialization/Codecs.cs](../../MainframeEngine/Src/Serialization/Codecs.cs), [PropertyBag.cs](../../MainframeEngine/Src/Serialization/PropertyBag.cs) | JSON value encodings; migration input |
 | `SceneWriter`, `SceneFormat`, `ResourceTable`, `PropertyApplier` | [Serialization/](../../MainframeEngine/Src/Serialization/) | internal reader/writer |
 | `Resource`, `ResourceLoader`, `ResourceSaver` | [Resources/](../../MainframeEngine/Src/Resources/) | |
 | `JsonMigration`, `JsonMigrations`, `DurableFile` | [Serialization/JsonMigration.cs](../../MainframeEngine/Src/Serialization/JsonMigration.cs), [DurableFile.cs](../../MainframeEngine/Src/Serialization/DurableFile.cs) | the version upgrade loop of JSON documents (`project.mfproj`, save games, settings); crash-safe file replacement |
 | `AssetDatabase`, `AssetMeta`, `AssetIndex`, `AssetUid` | [Resources/](../../MainframeEngine/Src/Resources/) | UIDs ↔ paths |
-| `NodeRegistrationGenerator` | [MainframeEngine.Generators/](../../MainframeEngine.Generators/) | Roslyn incremental generator (netstandard2.0) |
+| `TypeRegistrationGenerator` | [MainframeEngine.Generators/](../../MainframeEngine.Generators/) | Roslyn incremental generator (netstandard2.0) |
 | `ConfigFile` | [Serialization/ConfigFile.cs](../../MainframeEngine/Src/Serialization/ConfigFile.cs) | Godot's `ConfigFile` over JSON: player settings and other key/value files ([below](#config-files-configfile)) |
 
 ## Property model
 
 ```csharp
-public partial class Lantern3D : Node3D   // `partial` is not required
+public sealed class LanternStyle : Resource
 {
     [Export] public Vector3 Color { get; set; } = Vector3.One;
     [Export(Range = "0,16,0.01")] public float Energy { get; set; } = 1f;
     [ExportGroup("Shadow")] [Export] public bool CastsShadows { get; set; } = true;
-    [Signal] public event Action<Node>? Opened;
 }
 ```
 
-- `[Export]` marks a property or field as serialized and inspector-visible. It must be readable and
+The fields of a [component](entity-scenes.md) need no attribute; `[Export]` on one only adds a hint.
+
+- `[Export]` marks a property or field of a resource as serialized and inspector-visible. It must be readable and
   writable from the declaring assembly (public or internal; no init-only setters).
 - Hints: `Range = "min,max[,step]"`, `File = "*.png,*.jpg"`, `Directory`, `Multiline`, `Flags`,
-  `NodeType` (for `NodePath`), `Translatable` (player-facing text on `string`/`string[]`/`List<string>`: extracted by
-  `mf-l10n`, shown with `Node.Atr`, stored as source text; see [Localization](../localization/localization.md#scene-strings)).
-  `Storage` saves a member without an inspector row (Godot's `PROPERTY_USAGE_STORAGE`: `TileMap.TileMapData`).
-  `Handle = HandleHint.Radius|Length` on a `float` gives game nodes a stock viewport handle in the editor (a radius around
-  the origin or a length along the forward axis, clamped to `Range`; [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#range-handles-and-the-handle-api)).
+  `Translatable` (player-facing text on `string`/`string[]`/`List<string>`: extracted by
+  `mf-l10n`, stored as source text; see [Localization](../localization/localization.md#scene-strings)).
+  `Storage` saves a member without an inspector row (Godot's `PROPERTY_USAGE_STORAGE`).
   `[ExportGroup("Name")]` starts an inspector group for this and the following members (empty name ends it).
 - Supported types: `bool`, integer and floating-point primitives, `string`, enums, `Vector2/3/4`,
   `Quaternion`, `System.Drawing.Color`, `Transform3D`, `Transform2D`, `NodePath`, `Resource` subclasses
   (inline or external), and arrays / `List<T>` of these. Anything else is a compile error (MFG002).
 - `[TypeName("...")]` overrides the scene type name (default: the class name; names must be unique across
-  loaded assemblies). `[Tool]` marks nodes that process in the editor.
+  loaded assemblies).
 - `[EditorIcon("tabler-name", Family = EditorIconFamily.Space3D)]` on a type gives it an editor icon and colour
   family (types without one inherit their nearest base type's; `""` keeps the icon and sets only the family);
   `[Export(Icon = "…")]` or `[EditorIcon("…")]` on a member sets its inspector icon. The XML doc `<summary>` of
-  types and exported members becomes the editor's Add Node description and inspector tooltip. See
+  types and exported members becomes the editor's description and inspector tooltip. See
   [Editor: icons](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#icons).
 
 ### Source generator
@@ -71,7 +70,7 @@ unit tests, every game such as the Demo):
                   OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 ```
 
-For each class deriving from `Node` or `Resource` (generic and file-local types are skipped) it emits, in
+For each class deriving from `Resource` (generic and file-local types are skipped) it emits, in
 one `TypeRegistration_<Assembly>` class, a `[ModuleInitializer]` that calls `TypeRegistry.Register` with:
 
 - the type name, CLR type and base type, and a factory `static () => new T()` (none for abstract types or
@@ -79,36 +78,29 @@ one `TypeRegistration_<Assembly>` class, a `[ModuleInitializer]` that calls `Typ
 - an `ExportPropertyInfo<TOwner, TValue>` per member: `static o => o.Member` / `static (o, v) => o.Member = v`
   and a codec chosen at compile time (`Codecs.Get<float>()`, `Codecs.EnumOf<T>()`, `Codecs.ResourceOf<T>()`,
   `Codecs.ListOf(...)`, `Codecs.ArrayOf(...)`), hints and group;
-- a `SignalInfo` per `[Signal]` event: delegate type, parameter types, typed add/remove accessors and a
-  forwarder factory for deferred/one-shot connections;
-- `MigrationInfo`s, the serialized version and traits (node/resource/tool/abstract);
-- editor metadata: the type's `[EditorIcon]` name and family (`NodeTypeInfo.Icon`/`IconFamily`, declared only — the
-  editor resolves inheritance) and its doc summary (`Description`); per member `ExportHints.Icon`,
-  `ExportHints.Description` and `ExportHints.Handle`. Summaries are read from the `///` trivia (no documentation file needed), stripped to
+- `MigrationInfo`s, the serialized version and whether the type is abstract;
+- editor metadata: the type's `[EditorIcon]` name and family (`ResourceTypeInfo.Icon`/`IconFamily`, declared only — the
+  editor resolves inheritance) and its doc summary (`Description`); per member `ExportHints.Icon` and
+  `ExportHints.Description`. Summaries are read from the `///` trivia (no documentation file needed), stripped to
   plain text (`<see cref>` → the name, tags dropped, at most 600 characters); `<inheritdoc/>` gives none.
 
 The pipeline is incremental: per-type models are value-equatable records, so edits that do not change a
 type's shape do not regenerate. Diagnostics (all errors): MFG001 inaccessible/unwritable export, MFG002
-unsupported type, MFG003 bad signal event, MFG004 duplicate type name, MFG005 invalid migration method,
-MFG006 a type with exports/signals that cannot be registered (e.g. nested in a private type), MFG010
-`Translatable` on a member that is not text, MFG011 an `[AnimationMethod]` that is static, generic, has `ref`/`out`
-parameters or a parameter type `[Export]` cannot serialize, MFG012 a `MainframePackKey` build property that is not 32
+unsupported type, MFG004 duplicate type name, MFG005 invalid migration method,
+MFG006 a type with exports that cannot be registered (e.g. nested in a private type), MFG010
+`Translatable` on a member that is not text, MFG012 a `MainframePackKey` build property that is not 32
 bytes in base64 (the generator also emits the export's pack-key module initializer, [Game export → Packed
 content](../export/game-export.md#packed-content)).
 
-**Animation methods** (G1a): `[AnimationMethod]` methods get a typed invoker and a codec per parameter in the type's
-registration (`NodeTypeInfo.AnimationMethods`, `FindAnimationMethod`), which nothing of the engine calls since the node
-player of clips is gone; it goes with the generator's node side. A `MethodTrack` sends a [`ClipEvent`](../animation/entities.md#values).
+### `TypeRegistry` and `ResourceTypeInfo`
 
-### `TypeRegistry` and `NodeTypeInfo`
-
-- `TypeRegistry.Get(name | Type)`, `GetNearest(Type)` (nearest registered base), `All`, `CreateNode(name)`,
+- `TypeRegistry.Get(name | Type)`, `GetNearest(Type)` (nearest registered base), `All`,
   `Changed` event. A lookup miss runs the module initializers of loaded assemblies that reference the engine
   (registration happens on first access to an assembly); `EnsureRegistered(assembly)` forces it.
 - `UnregisterAssembly(assembly)` before unloading a game assembly; the reloaded assembly registers again
   (a same-named type from a newer load replaces the old one). This is the editor's code-reload path.
-- `NodeTypeInfo.Properties` / `Signals` include base types (base first), `FindProperty`, `FindSignal`,
-  `CreateInstance()`, and `DefaultInstance` — a pristine instance (created once, never added to a tree)
+- `ResourceTypeInfo.Properties` includes base types (base first), `FindProperty`,
+  `CreateInstance()`, and `DefaultInstance` — a pristine instance (created once)
   that defines "default" for saving.
 - `ExportPropertyInfo` offers boxed `GetValue`/`SetValue` for tools (the inspector) and `ValueEquals`/
   `CopyValue`; serialization uses the typed path.
@@ -274,7 +266,7 @@ through an internal `IDurableFileOps` shim, which the tests use to simulate a cr
 - **Types**: `[SerializedVersion(n)]` sets a type's layout version (default 1); entries store `v` when it is
   not 1. On load, `[SerializedMigration(from)]` methods (`static void M(PropertyBag)`) upgrade older data
   step by step (rename, convert or drop properties) before it is applied; saving writes the current
-  version. Example: `MigratedNode` in the unit tests renames `Velocity` → `Speed` (v1→v2) and widens a
+  version. Example: `MigratedResource` in the unit tests renames `Velocity` → `Speed` (v1→v2) and widens a
   scalar `Size` to a vector (v2→v3).
 - **Moving properties into a new sub-resource.** `PropertyBag.SetInlineResource(name, typeName, bag)` stores
   `{"type": …, "props": {…}}` as a value; the resource codec reads that shape as a new inline resource of the file
@@ -350,6 +342,6 @@ The engine's own value types register built-in codecs in `Codecs`: `ShaderParame
 
 ## Related docs
 
-[Scene graph & nodes](../engine/scene-graph-and-nodes.md) · [Demo](../tools/demo.md) · [Testing](../tools/testing.md) ·
+[Scene tree](../engine/scene-graph-and-nodes.md) · [Demo](../tools/demo.md) · [Testing](../tools/testing.md) ·
 [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Networking: replication](../networking/networking.md#replication) ·
 [Shaders](../shaders/shaders.md)

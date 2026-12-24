@@ -1,57 +1,43 @@
 using System.Runtime.CompilerServices;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
 /// <summary>
-/// What a crash report knows beyond the exception: the node and callback an exception left (recorded by the scene tree's
-/// exception filters before the stack unwinds), and providers read only at crash time (scene, frames, the GPU, the
+/// What a crash report knows beyond the exception: the system an exception left (recorded by an exception filter of the
+/// schedules before the stack unwinds), and providers read only at crash time (scene, frames, the GPU, the
 /// settings snapshot). Nothing here runs per frame.
 /// </summary>
 public static class CrashContext
 {
-    /// <summary>The node an exception left, as text: the tree may be gone (or its types unloaded) by the time the report is written.</summary>
-    internal sealed record NodeNote(string Path, string Type, NodeCallback Callback);
+    // The names of systems, as text: the game's types may be unloaded by the time the report is written. Weak on the exception:
+    // one that was caught after all keeps nothing alive.
+    private static readonly ConditionalWeakTable<Exception, SystemNote> Notes = new();
 
-    // Weak on the exception: a noted exception that was caught after all (the editor's simulation guard) must not keep a
-    // game node, type or collectible assembly alive (code reload unloads them).
-    private static readonly ConditionalWeakTable<Exception, NodeNote> Notes = new();
+    /// <summary>The system an exception left.</summary>
+    internal sealed record SystemNote(string System, string Schedule);
 
     /// <summary>
-    /// Records that <paramref name="exception"/> left <paramref name="node"/>'s <paramref name="callback"/>. Always
-    /// returns false, so as an exception filter (<c>catch (Exception e) when (CrashContext.NoteNode(node, …, e))</c>) it
-    /// never catches: the exception propagates unchanged, and the note is taken before the stack unwinds. The innermost
-    /// node wins (filters run inner first), so a child's <c>OnReady</c> thrown through its parent's names the child.
-    /// Only runs when an exception leaves a callback; the non-exceptional path costs nothing.
+    /// Records that <paramref name="exception"/> left <paramref name="system"/>. Always returns false, so as an exception filter
+    /// (<c>catch (Exception e) when (CrashContext.NoteSystem(system, e))</c>) it never catches: the exception propagates
+    /// unchanged, and the note is taken before the stack unwinds. Costs nothing while no exception leaves a system.
     /// </summary>
-    public static bool NoteNode(Node? node, NodeCallback callback, Exception exception)
+    internal static bool NoteSystem(EcsSystem system, Exception exception)
     {
         try
         {
-            if (node is not null && exception is not null && !Notes.TryGetValue(exception, out _))
-                Notes.TryAdd(exception, new NodeNote(PathOf(node), node.GetType().FullName ?? node.GetType().Name, callback));
+            Notes.TryAdd(exception, new SystemNote(system.Name, system.Schedule.ToString()));
         }
         catch (Exception)
         {
-            // Out of memory (or a broken node) while noting: the report goes without the node.
+            // Out of memory while noting: the report goes without the system.
         }
 
         return false;
     }
 
-    private static string PathOf(Node node)
-    {
-        try
-        {
-            return node.IsInsideTree ? node.GetPath().ToString() : node.Name;
-        }
-        catch (Exception)
-        {
-            return node.Name;
-        }
-    }
-
-    /// <summary>The node noted for <paramref name="exception"/> or one of its inner exceptions, or null.</summary>
-    internal static NodeNote? NodeOf(Exception exception)
+    /// <summary>The system noted for <paramref name="exception"/> or one of its inner exceptions, or null.</summary>
+    internal static SystemNote? SystemOf(Exception exception)
     {
         for (var e = exception; e is not null; e = e.InnerException)
         {
@@ -65,20 +51,6 @@ public static class CrashContext
 
         return null;
     }
-
-    /// <summary>The callback's name as a report shows it (<c>OnPhysicsProcess</c>).</summary>
-    internal static string CallbackName(NodeCallback callback) => callback switch
-    {
-        NodeCallback.EnterTree => "OnEnterTree",
-        NodeCallback.Ready => "OnReady",
-        NodeCallback.ExitTree => "OnExitTree",
-        NodeCallback.Process => "OnProcess",
-        NodeCallback.PhysicsProcess => "OnPhysicsProcess",
-        NodeCallback.Input => "OnInput",
-        NodeCallback.UnhandledInput => "OnUnhandledInput",
-        NodeCallback.Deferred => "CallDeferred",
-        _ => "",
-    };
 
     /// <summary>The GPU of the running renderer (set when the renderer starts; null headless).</summary>
     public static GpuInfo? Gpu

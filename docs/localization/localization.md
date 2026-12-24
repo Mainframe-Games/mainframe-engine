@@ -30,7 +30,6 @@ Decisions: [GetText.NET with engine-owned catalogs](../../memory/decisions/0060-
 | `RmlLocalization`, `RmlTextRun` | [Localization/RmlLocalization.cs](../../MainframeEngine/Src/Localization/RmlLocalization.cs) | RML parser shared by extractor and runtime |
 | `ITextTranslator`, `TextTranslator` | [Localization/ITextTranslator.cs](../../MainframeEngine/Src/Localization/ITextTranslator.cs) | the contract the game UI calls |
 | `FontFallbackTable`, `LocaleFontSet` | [Localization/FontFallbackTable.cs](../../MainframeEngine/Src/Localization/FontFallbackTable.cs) | per-locale fonts (`.mfres`) |
-| `AutoTranslateMode`, `Node.Atr`/`AtrN`/`OnLocaleChanged` | [Scene/Node.Localization.cs](../../MainframeEngine/Src/Scene/Node.Localization.cs) | scene strings |
 | `mf-l10n` | [Tools/MainframeEngine.L10n/](../../Tools/MainframeEngine.L10n/) | extract, merge, update, pseudo, compile, check, stats |
 | `build/Localization.targets` | [build/Localization.targets](../../build/Localization.targets) | `.po` → `.mo` at build time |
 
@@ -159,29 +158,24 @@ Tr.LocaleChanged += (_, e) => Log.Info($"{e.PreviousLocale} -> {e.Locale}");
 ## Scene strings
 
 ```csharp
-public sealed class WelcomeBanner : Node
+[Component]
+public struct Sign
 {
-    [Export(Translatable = true)] public string Title { get; set; } = "";
-    public string DisplayTitle { get; private set; } = "";
-
-    protected override void OnReady() => DisplayTitle = Atr(Title);
-    protected override void OnLocaleChanged() => DisplayTitle = Atr(Title);
+    [Export(Translatable = true)]
+    public StringName Text;
 }
 ```
 
-- `[Export(Translatable = true)]` marks player-facing text (`string`, `string[]`, `List<string>`; anything else is
-  error **MFG010**). The generator sets `ExportHints.Translatable`; `NodeTypeInfo.TranslatableProperties` lists them
-  (base types first). The stored value is always the source text (the msgid): saving never writes a translation.
-- A component marks a `StringName` field the same way, as `TextLabel.Text` and `UiMarker.Text` do; `mf-l10n` finds the text in scenes of entities too, and in what a scene changes in a prefab.
-- `Node.AutoTranslateMode` (`Inherit` / `Always` / `Disabled`, exported; the root translates) decides whether
-  `Node.Atr(message, context)` and `AtrN` translate. Changing it re-runs `OnLocaleChanged` on the subtree.
-- On `Tr.SetLocale` every live `SceneTree` (tracked weakly) calls `Node.OnLocaleChanged` on its nodes, parents first,
-  then raises `SceneTree.LocaleChanged`. While the tree is ticking this is deferred to the end of the frame; when the
-  locale changed on another thread it is applied at the start of the tree's next `Tick`. Nodes translate in
-  `OnReady` too (entering a tree is not a locale change).
-- `mf-l10n extract --scenes` reads `.mfscene`/`.mfres` JSON and extracts translatable values of nodes, nested-instance
-  properties and overrides (typed through the instanced scene file), and inline resources, with `#:` references to
-  the value's line and `#.` comments naming the node path and property. Instanced scene paths resolve against
+- `[Export(Translatable = true)]` marks player-facing text: a `StringName` field of a component, as in `TextLabel.Text` and
+  `UiMarker.Text`, or a `string`, `string[]` or `List<string>` property of a resource (anything else is
+  error **MFG010**). The stored value is always the source text (the msgid): saving never writes a translation.
+- `TextLabel` and `UiMarker` translate their text when they show it, also after a change of the locale. A system that shows
+  text of its own asks `Tr._(text)`, and again when `Tr.CurrentLocale` is another one.
+- On `Tr.SetLocale` every live `SceneTree` (tracked weakly) raises `SceneTree.LocaleChanged`. While the tree is ticking this is deferred to the end of the frame; when the
+  locale changed on another thread it is applied at the start of the tree's next `Tick`.
+- `mf-l10n extract --scenes` reads `.mfscene`/`.mfres` JSON and extracts translatable values of components, of what a scene
+  changes in a prefab, and of inline resources, with `#:` references to
+  the value's line and `#.` comments naming the entity and field. Scenes of 1.x (nodes) are read too. Paths of prefabs resolve against
   `--root`, else against the folders above the scene file (so `--root` may be the repository root). It learns which properties are translatable
   from `TypeRegistry` (engine types, plus game assemblies passed with `--assembly`); `--translatable Type.Property`
   adds more. Types it does not know are reported.
@@ -268,8 +262,8 @@ mf-l10n extract -o Assets/locale/messages.pot --include code.pot --include <engi
     --rml Assets --mfproj project.mfproj
 ```
 
-`--mfproj` extracts the `label` of every input action in `project.mfproj` (the settings menu shows them through
-`Atr`, without a context). The Demo's `just l10n-extract` does both; its Spanish and `qps` catalogs translate the menu.
+`--mfproj` extracts the `label` of every input action in `project.mfproj` (the settings menu translates them
+without a context). The Demo's `just l10n-extract` does both; its Spanish and `qps` catalogs translate the menu.
 A second engine domain (`mainframe.mo`, shipped translated) remains an option (proposal open question 3).
 
 ## Pseudo-localization
@@ -294,7 +288,7 @@ tests; the `mf-l10n` recipes do not manage it.
 Unit tests ([Tests/MainframeEngine.Tests/Localization/](../../Tests/MainframeEngine.Tests/Localization/), collection
 `LocalizationState` because `Tr` is process-wide): catalog loading and the fallback chain, contexts, Polish and Russian
 plurals, format safety, interpolated strings, allocation-free lookups, locale switching events and startup locale;
-RML scanning, `TranslateMarkup`, `no-tr` and `PrepareDocument`; node re-translation (immediate, deferred during a tick,
+RML scanning, `TranslateMarkup`, `no-tr` and `PrepareDocument`; `SceneTree.LocaleChanged` (immediate, deferred during a tick,
 cross-thread); `.po` parse/write round trips, `.mo` write/read with hash-table checks, GetText.NET reading our output,
 byte equality with GNU `msgfmt` (skipped when it is not installed); placeholder checks; pseudo-locale; extraction
 from RML/scene/resource/C# fixtures (the C# test runs the real extractor via `dotnet tool run`); and an end-to-end
@@ -328,6 +322,6 @@ Benchmarks: `LocalizationBenchmarks` in [baseline.json](../../Tests/MainframeEng
 
 ## Related docs
 
-[Scene serialization](../assets/scene-serialization.md) · [Scene graph & nodes](../engine/scene-graph-and-nodes.md) ·
+[Scene serialization](../assets/scene-serialization.md) · [Scene tree](../engine/scene-graph-and-nodes.md) ·
 [Game UI](../ui/game-ui.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Shaders](../shaders/shaders.md) ·
 [Demo](../tools/demo.md) · [Milestones](../milestones.md)

@@ -13,10 +13,9 @@ namespace MainframeEngine;
 /// </summary>
 /// <remarks>
 /// The values are the ones <c>--watch &lt;file&gt;</c> names (<c>{"watch":[{"node":"Player","values":["position","Health"]}]}</c>:
-/// node paths from the current scene; <c>position</c> and <c>rotation</c> are the global ones, any other name an
-/// <see cref="ExportAttribute"/> property). Without a file: the global position and rotation of every body of the scene's entities
-/// that can move. In a scene of entities an entry
-/// may say which <c>entity</c> stands for the node (<see cref="WatchedEntities"/>). A line is written before the
+/// paths from the root of the current scene; <c>position</c> and <c>rotation</c> are the global ones, any other name a value of a component). Without a file: the global position and rotation of every body of the scene's entities
+/// that can move. An entry
+/// may say which <c>entity</c> stands for the path (<see cref="WatchedEntities"/>). A line is written before the
 /// tick it is keyed by runs, so it holds the state the step before left. It is a development run: it allocates.
 /// </remarks>
 internal sealed class WatchRun : IDisposable
@@ -32,7 +31,7 @@ internal sealed class WatchRun : IDisposable
     private readonly List<(long Tick, string Kind, string Name)> _events = [];
     private readonly AudioServer? _audio;
     private readonly SaveServer? _saves;
-    private object? _scene;
+    private SceneEntities? _scene;
     private WatchedEntities? _entities;
     private int _updates;
 
@@ -105,12 +104,12 @@ internal sealed class WatchRun : IDisposable
     public void Update()
     {
         var tick = _tree.Input.InputTick;
-        var scene = _tree.CurrentSceneObject;
+        var scene = _tree.CurrentSceneEntities;
         if (!ReferenceEquals(scene, _scene))
         {
             _scene = scene;
             if (scene is not null)
-                _events.Add((tick, "scene", _tree.CurrentScenePath ?? _tree.CurrentScene?.Name ?? ""));
+                _events.Add((tick, "scene", _tree.CurrentScenePath ?? ""));
         }
 
         foreach (var (at, kind, name) in _events)
@@ -127,16 +126,10 @@ internal sealed class WatchRun : IDisposable
         _json.WriteStartObject();
         _json.WriteNumber("tick", tick);
         _json.WriteStartObject("values");
-        if (_tree.CurrentScene is { } nodes)
+        if (scene is not null)
         {
-            if (_watch is not null)
-                WriteWatched(nodes);
-        }
-        else if (scene is not null)
-        {
-            var current = _tree.World.Resource<SceneEntities>();
-            if (_entities?.Scene != current)
-                _entities = new WatchedEntities(_tree.World, current);
+            if (_entities?.Scene != scene)
+                _entities = new WatchedEntities(_tree.World, scene);
             if (_watch is null)
                 _entities.WriteBodies(_json);
             foreach (var (node, entity, values) in _watch ?? [])
@@ -149,79 +142,6 @@ internal sealed class WatchRun : IDisposable
         if (++_updates % FlushEveryUpdates == 0)
             _file.Flush();
     }
-
-    private void WriteWatched(Node scene)
-    {
-        foreach (var (path, _, values) in _watch!)
-        {
-            if (scene.GetNodeOrNull(path) is not { } node)
-            {
-                _json.WriteNull(path); // not in the scene at this tick (not spawned yet, freed)
-                continue;
-            }
-
-            _json.WriteStartObject(path);
-            foreach (var value in values)
-                WriteValue(node, value);
-            _json.WriteEndObject();
-        }
-    }
-
-    private void WriteValue(Node node, string name)
-    {
-        _json.WritePropertyName(name);
-        switch (name, node)
-        {
-            case ("position", Node3D n):
-                Write(n.GlobalPosition);
-                return;
-            case ("rotation", Node3D n):
-                var q = n.GlobalRotation;
-                Write(q.X, q.Y, q.Z, q.W);
-                return;
-        }
-
-        var property = TypeRegistry.GetNearest(node.GetType())?.FindProperty(name);
-        switch (property?.GetValue(node))
-        {
-            case null:
-                _json.WriteNullValue(); // no such [Export] property, or its value is null
-                break;
-            case bool b:
-                _json.WriteBooleanValue(b);
-                break;
-            case int i:
-                _json.WriteNumberValue(i);
-                break;
-            case long l:
-                _json.WriteNumberValue(l);
-                break;
-            case float f:
-                _json.WriteNumberValue(f);
-                break;
-            case double d:
-                _json.WriteNumberValue(d);
-                break;
-            case Vector2 v:
-                Write(v);
-                break;
-            case Vector3 v:
-                Write(v);
-                break;
-            case Quaternion v:
-                Write(v.X, v.Y, v.Z, v.W);
-                break;
-            case var other:
-                _json.WriteStringValue(Convert.ToString(other, System.Globalization.CultureInfo.InvariantCulture));
-                break;
-        }
-    }
-
-    private void Write(Vector2 v) => Write(v.X, v.Y);
-
-    private void Write(Vector3 v) => Write(v.X, v.Y, v.Z);
-
-    private void Write(params ReadOnlySpan<float> numbers) => WatchedEntities.Write(_json, numbers);
 
     private void EndLine()
     {

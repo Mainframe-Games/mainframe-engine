@@ -218,5 +218,5 @@ where a figure is on the canvas. `SpineFolderTests.cs`: which files a folder loa
 
 ## Related docs
 
-[Scene graph & nodes](../engine/scene-graph-and-nodes.md) · [Lighting](../rendering/lighting.md) · [Shadow system](../rendering/shadow-system.md) ·
+[Scene tree](../engine/scene-graph-and-nodes.md) · [Lighting](../rendering/lighting.md) · [Shadow system](../rendering/shadow-system.md) ·
 [Color pipeline](../rendering/color-pipeline.md)

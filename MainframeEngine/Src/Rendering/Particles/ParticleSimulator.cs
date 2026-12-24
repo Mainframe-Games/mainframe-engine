@@ -146,12 +146,12 @@ internal readonly record struct ParticleSortPass(uint Count, uint K, uint J, uin
 internal readonly record struct SetBuffers(ulong State, ulong Schedule, ulong Params, ulong Counters, ulong Instances, ulong Keys,
     ulong Free, ulong Requests);
 
-/// <summary>A run of equal steps the node asked for this frame.</summary>
+/// <summary>A run of equal steps the emitter asked for this frame.</summary>
 internal readonly record struct ParticleRun(int Steps, float Dt, double Start);
 
 /// <summary>
 /// A <see cref="Ecs.ParticleEmitter3D"/> or <see cref="Ecs.ParticleEmitter2D"/> simulated on the GPU (ADR 0303): its buffers (state, schedule, instances, draw
-/// arguments, per-frame-slot constants), descriptor sets, the runs and flags its node queued for the next
+/// arguments, per-frame-slot constants), descriptor sets, the runs and flags its emitter queued for the next
 /// <see cref="ParticleSimulator.Dispatch"/>, and what came back (the live count, <see cref="IVulkanContext.MaxFramesInFlight"/>
 /// frames late). Created and resized by <see cref="ParticleSimulator.Ensure"/>.
 /// </summary>
@@ -173,11 +173,11 @@ internal sealed class ParticleGpuEmitter
     public DescriptorPool Pool;
     public int Counter = -1;
 
-    // What the node set for the next dispatch.
+    // What the emitter set for the next dispatch.
     public readonly ParticleRun[] Runs = new ParticleRun[MaxRuns];
     public int RunCount;
     public uint PendingFlags;                // Clear and Reconfigure, consumed by the dispatch that applies them
-    public GpuParticlePush Frame;            // the per-run fields the node fills (flags without Clear/Reconfigure/CountLive)
+    public GpuParticlePush Frame;            // the per-run fields the emitter fills (flags without Clear/Reconfigure/CountLive)
     public double Clock;                     // the emitter clock after the queued runs
     public int Epoch;                        // restarts so far: readbacks of older epochs are ignored
     public GpuParticleConstants Constants;
@@ -247,7 +247,7 @@ internal sealed class ParticleGpuEmitter
 
 /// <summary>
 /// The GPU particle simulation (ADR 0303, docs/rendering/particles-3d.md#gpu-simulation), built like
-/// <see cref="MeshSkinner"/>: emitters queue their runs of fixed steps from <c>OnProcess</c>; after skinning and before
+/// <see cref="MeshSkinner"/>: emitters queue their runs of fixed steps while the tree processes them; after skinning and before
 /// the <see cref="ComputeStage.BeforeShadows"/> passes, <see cref="Dispatch"/> records every queued emitter phase by
 /// phase with one barrier per phase across all of them: zero the counters and write the draw arguments, simulate
 /// (<c>Particles/ParticleSimulate.vk.comp</c>, runs split into chunks of at most <see cref="MaxStepsPerDispatch"/> steps,

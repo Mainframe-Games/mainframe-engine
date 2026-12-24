@@ -62,7 +62,7 @@ public sealed class UiPages
         if (_pages.Count == 0 && _query.IsEmpty)
             return;
         _step++;
-        var server = tree.EditMode ? null : tree.Servers.Get<UiServer>();
+        var server = tree.Servers.Get<UiServer>();
         PointedAt = (server?.PanelUnderPointer?.Owner as EntityPanel)?.Entity ?? default;
         Focused = (server?.PanelInFocus?.Owner as EntityPanel)?.Entity ?? default;
         foreach (var chunk in _query)

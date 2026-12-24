@@ -46,7 +46,7 @@ internal sealed class ResourceTable(Dictionary<string, JsonElement> entries, str
         var version = entry.TryGetProperty("v", out var v) ? v.GetInt32() : 1;
 
         var info = TypeRegistry.Get(typeName);
-        if (info is not { IsResource: true, IsAbstract: false })
+        if (info is not { IsAbstract: false })
         {
             Log.Warning($"[Scene] '{source}': unknown resource type '{typeName}'; kept as MissingResource.");
             var missing = new MissingResource(typeName, version, props);
@@ -68,7 +68,7 @@ internal sealed class ResourceTable(Dictionary<string, JsonElement> entries, str
     public override Resource CreateInlineResource(string typeName, JsonElement props, int version)
     {
         var info = TypeRegistry.Get(typeName);
-        if (info is not { IsResource: true, IsAbstract: false })
+        if (info is not { IsAbstract: false })
             throw new InvalidDataException($"'{source}': unknown resource type '{typeName}' in a migrated value.");
         var resource = (Resource)info.CreateInstance();
         PropertyApplier.Apply(resource, info, props, version, this, $"{source} (inline {typeName})");
@@ -94,10 +94,10 @@ internal sealed class ResourceTable(Dictionary<string, JsonElement> entries, str
     }
 }
 
-/// <summary>Applies serialized properties to a node or resource, running version migrations first.</summary>
+/// <summary>Applies serialized properties to a resource, running version migrations first.</summary>
 internal static class PropertyApplier
 {
-    public static void Apply(object target, NodeTypeInfo info, JsonElement props, int version, DeserializationContext context, string where)
+    public static void Apply(object target, ResourceTypeInfo info, JsonElement props, int version, DeserializationContext context, string where)
     {
         if (props.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null)
         {
@@ -134,13 +134,13 @@ internal static class PropertyApplier
     }
 
     /// <summary>Applies already-migrated properties (a removed type's upgrade hands over what it did not consume).</summary>
-    public static void Apply(object target, NodeTypeInfo info, PropertyBag bag, DeserializationContext context, string where)
+    public static void Apply(object target, ResourceTypeInfo info, PropertyBag bag, DeserializationContext context, string where)
     {
         foreach (var (name, value) in bag.Entries)
             ApplyOne(target, info, name, value, context, where);
     }
 
-    private static void Migrate(NodeTypeInfo info, PropertyBag bag, int fromVersion, string where)
+    private static void Migrate(ResourceTypeInfo info, PropertyBag bag, int fromVersion, string where)
     {
         for (var v = fromVersion; v < info.Version; v++)
         {
@@ -155,7 +155,7 @@ internal static class PropertyApplier
         }
     }
 
-    private static void ApplyOne(object target, NodeTypeInfo info, string name, JsonElement value, DeserializationContext context, string where)
+    private static void ApplyOne(object target, ResourceTypeInfo info, string name, JsonElement value, DeserializationContext context, string where)
     {
         var property = info.FindProperty(name);
         if (property is null)

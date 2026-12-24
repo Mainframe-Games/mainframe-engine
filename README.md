@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/brand/logo.svg" width="128" alt="Mainframe Engine logo"></p>
 <h1 align="center">Mainframe Engine</h1>
 
-<p align="center"><b>A C# game engine on Vulkan with a Godot-style node tree, and an editor built on its own game UI.</b></p>
+<p align="center"><b>A C# game engine on Vulkan with a data-oriented ECS, and an editor built on its own game UI.</b></p>
 
 <p align="center">
   <a href="https://www.nuget.org/packages/MainframeEngine"><img src="https://img.shields.io/nuget/v/MainframeEngine?logo=nuget&label=MainframeEngine" alt="MainframeEngine on NuGet"></a>
@@ -23,8 +23,9 @@
   <a href="docs/milestones.md"><b>Roadmap</b></a>
 </p>
 
-Mainframe Engine is a modular game engine written in C# for .NET 11. Games are trees of nodes, as in Godot: scenes are
-JSON, nodes are plain C# classes whose properties a source generator registers, and servers own everything behind them
+Mainframe Engine is a modular game engine written in C# for .NET 11. Games are entities, components and
+systems: scenes are JSON, components are plain C# structs that a source generator registers, systems run on every core, and
+servers own everything behind them
 — a Vulkan renderer with HDR, PBR and a full post-processing stack, Jolt and Box2D physics, a SoundFlow audio mixer,
 RmlUi (HTML/CSS) game UI, multiplayer replication, gettext localization, save games and Steam. The editor is built with
 the engine's own game UI and lives in its own repository,
@@ -50,14 +51,14 @@ agentic workflows take a game from the ground up, engine included, all the way t
 ### The game is the engine
 
 There is no runtime for your game to plug into. The engine is a C# library and a game is an ordinary .NET program
-that references it: its `Main` is one line, `return GameHost.Run(args, typeof(Player).Assembly);`, and what you ship is
+that references it: its `Main` is one line, `return GameHost.Run(args, Game.Setup, typeof(Game).Assembly);`, and what you ship is
 your executable with the engine inside it.
 
 - **One language, one process.** Engine and game are C# in the same process: no binding layer, no marshalling, no
   second language for the engine's part. The NuGet package carries symbols and sources, so the debugger steps from
-  your node into the renderer, the physics or the mixer.
+  your system into the renderer, the physics or the mixer.
 - **The editor is a game too.** `EditorApp` is an `Engine` subclass. Its panels are the engine's RmlUi game UI, its
-  viewports are the same scene tree and `SubViewport`s your game uses, and its music, sound designer and video modes
+  viewports are the same scene tree and offscreen views your game uses, and its music, sound designer and video modes
   run on the same audio and UI servers. What the editor does, your game can do.
 - **Play runs the real game.** Play builds your project and starts the executable you will ship, in its own process,
   talking to the editor over the editor link. `--headless` runs that same executable as a dedicated server.
@@ -70,12 +71,14 @@ your executable with the engine inside it.
 ### Why not Godot?
 
 If Godot works for you, use it. It is mature, it has a large community and asset library, it exports to the web and
-mobile, and it has GDScript. Mainframe is for people who want Godot's way of making games with three differences:
+mobile, and it has GDScript. Mainframe differs in four ways:
 
 - **C# all the way down.** Godot is a C++ engine with C# as one of its scripting languages. Here the engine itself is
   C# (see above), and per-frame code makes no allocations, which a CI gate enforces.
-- **Godot's model, kept.** Nodes, the scene tree, signals, `[Export]`, `AStarGrid2D`, `TileSet`
-  and surface shaders with Godot's built-ins (written in Slang) work as you know them, so moving over costs little.
+- **Entities, not nodes.** What a game has is data in contiguous memory and what it does is systems, which run in parallel, so
+  a world of a hundred thousand things is no special case.
+- **Godot's names, where they fit.** `[Export]`, `Tween`, `AStarGrid2D`, `TileSet`, the environment, materials
+  and surface shaders with Godot's built-ins (written in Slang) work as you know them.
 - **The shipping kit is built in.** Save games with backups and migrations, a drop-in settings menu with rebinding,
   Steam and Steam demo builds, export presets with `mf-export` for CI (content packed into one encrypted `Assets.mfpak`, the game optionally one NativeAOT executable), crash reports, gettext localization, gameplay
   recording with a video mode that cuts trailers, and a music editor and sound designer: most of it is what Godot
@@ -203,7 +206,7 @@ The short version. Each row links to the doc that describes that part as it is i
 
 | Feature | What you get |
 |---|---|
-| [Scene system](docs/engine/scene-graph-and-nodes.md) | A Godot-style scene tree with signals, groups and JSON scenes |
+| [ECS](docs/engine/ecs.md) | Entities, components and parallel systems with events, prefabs and [JSON scenes](docs/assets/entity-scenes.md) |
 | [Animation](docs/animation/animation.md) | Keyframe tracks, skinned characters, IK, and procedural walking with hit reactions and motion matching |
 | [Physics](docs/physics/physics.md) | Jolt in 3D and Box2D in 2D, with [joints and ragdolls](docs/physics/physics-joints.md) |
 | [Navigation](docs/navigation/navigation.md) | Grids and navigation meshes in 2D and 3D, agents and avoidance, [paths](docs/navigation/paths.md) and moving platforms |

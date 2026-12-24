@@ -75,7 +75,7 @@ public sealed class GameSession : IDisposable
 
     /// <summary>
     /// Loads <see cref="ProjectSettings.Assemblies"/> (plus <paramref name="extra"/>) into the default context and runs
-    /// their type registration, so scenes can name their node types. Unloadable names are logged.
+    /// their type registration, so scenes can name their components and resources. Unloadable names are logged.
     /// </summary>
     public static IReadOnlyList<Assembly> LoadGameAssemblies(ProjectSettings settings, params ReadOnlySpan<Assembly> extra)
     {
@@ -371,9 +371,6 @@ public sealed class GameSession : IDisposable
                 break;
             case EditorCommandKind.Ping:
                 break; // answered by the report below
-            case EditorCommandKind.RequestTree:
-                Link?.SendTree(SnapshotTree(Tree.Root, out var truncated), truncated);
-                break;
             case EditorCommandKind.RequestArchetypes:
                 Link?.SendArchetypes(Tree.WorldOrNull is { } world ? WorldInspector.Archetypes(world) : []);
                 break;
@@ -425,35 +422,6 @@ public sealed class GameSession : IDisposable
         return Tree.WorldOrNull is { } world
             ? new EditorLinkEntityValues(entity, WorldInspector.NameOf(world, entity), WorldInspector.Describe(world, entity))
             : new EditorLinkEntityValues(entity, "", []);
-    }
-
-    /// <summary>
-    /// The tree under <paramref name="root"/> depth-first (the root at depth 0), at most
-    /// <see cref="EditorLinkProtocol.MaxTreeNodes"/> nodes: what the editor's remote scene tree shows.
-    /// </summary>
-    public static EditorLinkTreeNode[] SnapshotTree(Node root, out bool truncated)
-    {
-        ArgumentNullException.ThrowIfNull(root);
-        var nodes = new List<EditorLinkTreeNode>(256);
-        var stack = new Stack<(Node Node, int Depth)>();
-        stack.Push((root, 0));
-        truncated = false;
-        while (stack.Count > 0)
-        {
-            var (node, depth) = stack.Pop();
-            if (nodes.Count == EditorLinkProtocol.MaxTreeNodes)
-            {
-                truncated = true;
-                break;
-            }
-
-            nodes.Add(new EditorLinkTreeNode(depth, node.Name, node.GetType().Name));
-            var children = node.Children;
-            for (var i = children.Count - 1; i >= 0; i--)
-                stack.Push((children[i], depth + 1));
-        }
-
-        return nodes.ToArray();
     }
 
     /// <summary>

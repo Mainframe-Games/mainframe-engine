@@ -9,7 +9,7 @@ HDR colour, depth, velocity), a **target pool** with ping-pong histories, the **
 upscaled main view ([ADR 0174](../../memory/decisions/0174-taa-upscaling.md), [Render and output resolution](#render-and-output-resolution)).
 Auto exposure, glow, light shafts, FXAA, TAA (ADR 0166) and its upscaling TAAU, FSR 1, SSAO ([ADR 0165](../../memory/decisions/0165-ssao-gtao.md)) and ADR 0168's depth of field and colour grade
 are effects in this system. The world's settings are a `PostProcessProfile` resource ([ADR 0169](../../memory/decisions/0169-post-processing-profile-and-editor-preview.md),
-[The profile](#the-profile)), and a `SubViewport` can run the same stack for its own world
+[The profile](#the-profile)), and an offscreen view can run the same stack for its own world
 ([Sub-viewports](#sub-viewports)): the editor previews post-processing that way. Code: [`Src/Rendering/Post/`](../../MainframeEngine/Src/Rendering/Post/).
 
 ## Frame

@@ -400,18 +400,18 @@ public class Texture2D : Resource
     }
 
     /// <summary>
-    /// A sub-viewport's rendered colour as a texture (Godot's <c>ViewportTexture</c>, <see cref="SubViewport.GetTexture"/>):
+    /// The colour of an offscreen view as a texture (Godot's <c>ViewportTexture</c>, <see cref="OffscreenView.Texture"/>):
     /// canvas items sample the target the canvas server drew this frame, 3D materials the view's image (ADR 0216: a 3D
     /// view's current frame, a 2D view's previous one); its size follows the sub-viewport. It has no CPU pixels.
     /// </summary>
-    public static Texture2D FromViewport(SubViewport viewport)
+    internal static Texture2D FromViewport(SubViewport viewport)
     {
         ArgumentNullException.ThrowIfNull(viewport);
         return new Texture2D { _viewport = viewport, ResourceName = viewport.Name };
     }
 
     /// <summary>The sub-viewport this texture shows (<see cref="FromViewport"/>), or null.</summary>
-    public SubViewport? Viewport => _viewport;
+    internal SubViewport? Viewport => _viewport;
 
     /// <summary>The clip-children owner whose group target this texture shows (internal to the canvas server), or null.</summary>
     internal object? ClipGroup => _clipGroup;

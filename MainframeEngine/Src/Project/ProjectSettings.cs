@@ -55,7 +55,7 @@ public sealed class ProjectSettings
     public string EngineVersion { get; set; } = EngineInfo.Version;
 
     /// <summary>
-    /// Game assemblies (names, without <c>.dll</c>) holding the project's node and resource types. <see cref="GameHost"/>
+    /// Game assemblies (names, without <c>.dll</c>) holding the project's components, systems and resource types. <see cref="GameHost"/>
     /// loads them so their types register before any scene loads; the editor loads them into a collectible context.
     /// </summary>
     public List<string> Assemblies { get; } = [];
@@ -322,7 +322,7 @@ public sealed class WindowSettings
 /// <summary>The <c>physics</c> section: the fixed tick and the 3D/2D server settings.</summary>
 public sealed class PhysicsProjectSettings
 {
-    /// <summary>Fixed rate of <see cref="Node.OnPhysicsProcess"/> and the physics servers.</summary>
+    /// <summary>Fixed rate of <see cref="Ecs.Schedule.FixedUpdate"/> and the physics servers.</summary>
     public int TicksPerSecond
     {
         get;

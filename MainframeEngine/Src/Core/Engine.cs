@@ -121,7 +121,7 @@ public struct EngineOptions()
     /// </summary>
     public float FixedDeltaTime;
 
-    /// <summary>Fixed rate of <see cref="Node.OnPhysicsProcess"/> and the physics servers (M2).</summary>
+    /// <summary>Fixed rate of <see cref="Ecs.Schedule.FixedUpdate"/> and the physics servers (M2).</summary>
     public int PhysicsTicksPerSecond = 60;
 
     /// <summary>The tree's starting <see cref="SceneTree.TimeScale"/> (<c>--time-scale</c>; default 1).</summary>
@@ -239,10 +239,10 @@ public abstract class Engine : IDisposable
     // RenderServer draws its root world after the legacy render hooks open each pass). Games may keep
     // using only the legacy hooks: an empty tree costs nothing.
 
-    /// <summary>The engine-owned scene tree; add nodes under <see cref="Root"/> or call <see cref="SceneTree.ChangeScene(Node)"/>.</summary>
+    /// <summary>The engine-owned scene tree: the game's <see cref="SceneTree.World"/> and its current scene.</summary>
     public SceneTree Tree { get; }
 
-    /// <summary>The tree's root viewport (<c>/root</c>).</summary>
+    /// <summary>The tree's root viewport.</summary>
     public SceneViewport Root => Tree.Root;
 
     /// <summary>
@@ -479,9 +479,8 @@ public abstract class Engine : IDisposable
 
         // Servers are disposed in reverse registration order (after the tree is freed): UI, physics, audio, multiplayer,
         // Steam, then the render server last, so nothing outlives what it depends on (the UI's GPU objects go while the
-        // renderer is alive; multiplayer's Steam transport on SteamServer; every server's nodes are gone before any
+        // renderer is alive; multiplayer's Steam transport on SteamServer; the world is gone before any
         // server goes). Frame servers run in this order too.
-        // M2: the render server replaces the static Node.Initialize; tree input comes from the window.
         Servers.Register(new RenderServer(Renderer));
         if (EngineOptions.SteamAppId != 0)
             Servers.Register(new SteamServer(EngineOptions.SteamAppId, EngineOptions.SteamWriteDevAppIdFile));
@@ -499,7 +498,7 @@ public abstract class Engine : IDisposable
         Servers.Register(new CanvasServer(Tree, () => new System.Numerics.Vector2(FramebufferSize.X, FramebufferSize.Y), Renderer));
         if (EngineOptions.EnableUi)
         {
-            // M8: RmlUi game UI — sees input before the tree's nodes, renders after the tonemap below the dev overlay.
+            // M8: RmlUi game UI — sees input before the game's systems, renders after the tonemap below the dev overlay.
             var uiOptions = EngineOptions.Ui ?? new UiServerOptions();
             if (EngineOptions.ContentScale > 0f)
                 uiOptions = uiOptions with { ContentScale = EngineOptions.ContentScale };
@@ -594,7 +593,7 @@ public abstract class Engine : IDisposable
 
         Tree.Root.SetSize(new System.Numerics.Vector2(FramebufferSize.X, FramebufferSize.Y)); // content scale (stretch) for the 2D canvas
         Tree.Root.PointScale = Window is { Size.X: > 0 } w ? FramebufferSize.X / (float)w.Size.X : 1f;
-        Tree.AdvanceShaderTime(_gameTime.DeltaTime); // before the tick: queries in OnProcess see the rendered clock
+        Tree.AdvanceShaderTime(_gameTime.DeltaTime); // before the tick: systems see the rendered clock
         Tree.Tick(_gameTime); // M2: physics steps, process, deferred calls/frees, transform sync
         if (Tree.Frames.OnDemand && Ui is { } ui && ui.NextUpdateDelay is var uiDelay and < MaxUiWakeSeconds)
             Tree.Frames.RequestIn(TimeSpan.FromSeconds(uiDelay)); // the UI's transitions, animations and caret blink
@@ -846,7 +845,7 @@ public abstract class Engine : IDisposable
     // engine still calls them until 2.0 removes them.
 
     /// <summary>Game logic, before the scene tree's tick.</summary>
-    [Obsolete("Engine.OnUpdate is a legacy hook, removed in 2.0: put per-frame logic in a node's OnProcess (an autoload for game-wide logic).",
+    [Obsolete("Engine.OnUpdate is a legacy hook, removed in 2.0: put per-frame logic in a system.",
         DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
     protected virtual void OnUpdate(in GameTime gameTime)
     {
@@ -880,7 +879,7 @@ public abstract class Engine : IDisposable
     /// </summary>
     protected virtual void OnClose()
     {
-        // M2: free the scene (nodes release their GPU objects), then the servers and cached resources,
+        // M2: free the scene (its GPU objects go), then the servers and cached resources,
         // while the renderer is still alive.
         if (!_quitRequested && !(EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames))
             Tree.NotifyCloseRequested(); // the user closed the window: the game's last chance to save (Godot's close request; not on Quit)
@@ -892,7 +891,7 @@ public abstract class Engine : IDisposable
         if (InputContext is not null)
             foreach (var keyboard in InputContext.Keyboards)
                 keyboard.KeyDown -= OnEngineKeyDown;
-        Jobs.CompleteAll(); // no job outlives the nodes it reads
+        Jobs.CompleteAll(); // no job outlives what it reads
         Tree.Shutdown();
         Servers.Dispose();
         ResourceLoader.ClearCache();

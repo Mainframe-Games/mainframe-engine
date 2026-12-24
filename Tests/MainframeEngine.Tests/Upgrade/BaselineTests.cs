@@ -167,25 +167,23 @@ public sealed class BaselineTests : IDisposable
     public void TheWatchRunWritesTheListedValuesPerUpdateAndSceneChanges()
     {
         var list = Path.Combine(_root, "watch.json");
-        File.WriteAllText(list, """{ "format": 1, "watch": [ { "node": "Mover", "values": ["position", "rotation", "Scale", "Nope"] }, { "node": "Clock", "values": ["OneShot", "Lifetime"] }, { "node": "Later", "values": ["position"] } ] }""");
+        File.WriteAllText(list, """{ "format": 1, "watch": [ { "node": "Mover", "values": ["position", "rotation", "OneShot", "WaitTime", "Nope"] }, { "node": "Later", "values": ["position"] } ] }""");
         var output = Path.Combine(_root, "out", "watch.jsonl");
         var tree = new SceneTree(new ServerRegistry());
-        var scene = new Node3D { Name = "Main" };
-        var mover = new Node3D { Name = "Mover", Position = new Vector3(3, 4, 0) };
-        scene.AddChild(mover);
-        scene.AddChild(new WatchedNode { Name = "Clock", OneShot = true, Lifetime = 2.5f });
-        tree.Root.AddChild(scene);
-        tree.CurrentScene = scene;
+        using (var world = new World())
+            tree.ChangeScene(EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["Mover"] = world.Spawn(new LocalTransform(new Vector3(3, 4, 0)), default(GlobalTransform), new Countdown(2.5f, oneShot: true)) }));
+        var mover = tree.World.Resource<SceneEntities>()["Mover"];
         var options = GameHostOptions.Parse(["--watch-out", output, "--watch", list, "--fixed-fps", "60"]);
 
         using (var run = WatchRun.For(options, new ProjectSettings { Name = "T", MainScene = "Assets/Scenes/Main.mfscene" }, tree, "Test GPU")!)
         {
             run.Update();
-            mover.Position = new Vector3(5, 4, 0);
+            tree.World.Get<LocalTransform>(mover).Translation = new Vector3(5, 4, 0);
+            tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 1 });
             run.Update();
         }
 
-        scene.Free();
+        tree.Shutdown();
         var lines = File.ReadAllLines(output).Select(static line => JsonElement.Parse(line)).ToArray();
         Assert.Equal(4, lines.Length);
         Assert.Equal("Test GPU", lines[0].GetProperty("device").GetString());
@@ -194,10 +192,9 @@ public sealed class BaselineTests : IDisposable
         var first = lines[2].GetProperty("values");
         Assert.Equal(3f, first.GetProperty("Mover").GetProperty("position")[0].GetSingle());
         Assert.Equal(1f, first.GetProperty("Mover").GetProperty("rotation")[3].GetSingle());
-        Assert.Equal(1f, first.GetProperty("Mover").GetProperty("Scale")[1].GetSingle());
         Assert.Equal(JsonValueKind.Null, first.GetProperty("Mover").GetProperty("Nope").ValueKind);
-        Assert.True(first.GetProperty("Clock").GetProperty("OneShot").GetBoolean());
-        Assert.Equal(2.5f, first.GetProperty("Clock").GetProperty("Lifetime").GetSingle());
+        Assert.True(first.GetProperty("Mover").GetProperty("OneShot").GetBoolean());
+        Assert.Equal(2.5f, first.GetProperty("Mover").GetProperty("WaitTime").GetSingle());
         Assert.Equal(JsonValueKind.Null, first.GetProperty("Later").ValueKind);
         Assert.Equal(5f, lines[3].GetProperty("values").GetProperty("Mover").GetProperty("position")[0].GetSingle());
     }
@@ -272,12 +269,4 @@ public sealed class BaselineTests : IDisposable
 
         Assert.Contains("--watch-out", e.Message);
     }
-}
-
-/// <summary>A node of a game with values to watch.</summary>
-public sealed class WatchedNode : Node
-{
-    [Export] public bool OneShot { get; set; }
-
-    [Export] public float Lifetime { get; set; }
 }

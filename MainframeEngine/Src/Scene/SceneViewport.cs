@@ -2,26 +2,22 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Godot's <c>Viewport</c>: the tree root (and, later, sub-viewports for editor views). Holds a
-/// <see cref="MainframeEngine.World3D"/> and a <see cref="MainframeEngine.World2D"/>, the active cameras and
-/// the input-handled flag.
+/// What a picture is made of (Godot's <c>Viewport</c>, which here is no node): a <see cref="MainframeEngine.World3D"/> and a
+/// <see cref="MainframeEngine.World2D"/>, its size and content scale, and debug visuals. The window shows <see cref="SceneTree.Root"/>;
+/// an <see cref="OffscreenView"/> has another.
 /// </summary>
 /// <remarks>
 /// Named <c>SceneViewport</c> rather than Godot's <c>Viewport</c> because the renderer uses
 /// <c>Silk.NET.Vulkan.Viewport</c> unqualified throughout the <c>MainframeEngine</c> namespace (see the Godot-names ADR in memory/decisions).
 /// </remarks>
-[EditorIcon("device-desktop")]
-public class SceneViewport : Node
+public class SceneViewport
 {
-    public SceneViewport()
-        : this(isTreeRoot: false)
+    internal SceneViewport()
     {
     }
 
-    internal SceneViewport(bool isTreeRoot)
-    {
-        IsTreeRoot = isTreeRoot;
-    }
+    /// <summary>The tree this is the <see cref="SceneTree.Root"/> of; null for an offscreen view.</summary>
+    public SceneTree? Tree { get; internal init; }
 
     /// <summary>
     /// Canvas space → viewport pixels for layer 0 of the canvas (Godot's <c>Viewport.canvas_transform</c>; the
@@ -67,9 +63,9 @@ public class SceneViewport : Node
     /// <summary>
     /// Raised when <see cref="Size"/> or the content scale changes (Godot's <c>Viewport.size_changed</c>): a window resize
     /// or a stretch change, once per change, with <see cref="GetVisibleRect"/> already updated. The engine sets the
-    /// root's size before the frame's process, so handlers run before nodes process that frame.
+    /// root's size before the frame's process, so handlers run before the systems of that frame.
     /// </summary>
-    [Signal] public event Action? SizeChanged;
+    public event Action? SizeChanged;
 
     /// <summary>
     /// Sets the target size and recomputes the content scale (the engine calls this for the root each frame); raises
@@ -89,7 +85,7 @@ public class SceneViewport : Node
     private (ContentScaleMode, ContentScaleAspect, Vector2, float, ContentScaleStretch) _scaleKey;
 
     /// <summary>True for <see cref="SceneTree.Root"/>.</summary>
-    public bool IsTreeRoot { get; }
+    internal bool IsTreeRoot => Tree is not null;
 
     /// <summary>The 3D world (render scenario) of this viewport.</summary>
     public World3D World3D { get; internal set; } = new();
@@ -147,12 +143,4 @@ public class SceneViewport : Node
 
     /// <summary>What the entities show on this viewport's canvas; null for none. Of an <see cref="OffscreenView"/>; the root's are found by the canvas server.</summary>
     internal CanvasEntities? CanvasEntities { get; set; }
-
-    /// <summary>True once a node handled the event being routed by <see cref="SceneTree.PushInput"/>.</summary>
-    public bool IsInputHandled { get; private set; }
-
-    /// <summary>Stops the current input event from reaching further nodes.</summary>
-    public void SetInputAsHandled() => IsInputHandled = true;
-
-    internal void BeginInput() => IsInputHandled = false;
 }

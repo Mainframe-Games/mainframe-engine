@@ -34,7 +34,7 @@ in. The goal is to remove the low-hanging fruit: no readable files, no decompila
 - Resisting a determined reverser, a memory dump or a GPU capture. RenderDoc still sees textures and SPIR-V.
 - Protecting game design. Gameplay can always be recorded and cloned.
 - An IL obfuscator. The owner chose NativeAOT instead (it removes the IL, and obfuscation would break every
-  name-based contract: `[Export]`, `[Signal]`, `[Replicated]`, save schemas).
+  name-based contract: `[Component]`, `[Export]`, `[Replicated]`, save schemas).
 - Cooking (KTX2 textures, binary scenes, `.mfmesh`). That is mobile's `mf-cook` (M12.5). Packs carry the source formats.
 - A mod-loading policy. A game that wants moddable files sets `pack: false` or lists them in `loose`.
 
@@ -359,10 +359,10 @@ and [Game export → NativeAOT](game-export.md#nativeaot).
 - **Analyzers are errors in all of `MainframeEngine/Src`**, not only `Src/Saves`, and the Steamworks shims are
   `IsAotCompatible` too. The sites the proposal named were mostly clean already (Silk.NET, SoundFlow, GetText.NET, Jitter2,
   Box2D.NET and the source-generated JSON raised nothing in engine code); the real ones were:
-  - `Node`'s reflection over `GetType()` for overridden callbacks (without it no node processed under NativeAOT: the
+  - (1.x) `Node`'s reflection over `GetType()` for overridden callbacks (without it no node processed under NativeAOT: the
     loading screen never faded). Fixed with a type-level `[DynamicallyAccessedMembers]` on `Node` (methods and public
     properties) and on `Resource` (public properties, for tweens).
-  - `Tween` property paths (nodes and resources annotated; `Color` and `Quaternion` components without reflection).
+  - `Tween` property paths (resources annotated; `Color` and `Quaternion` components without reflection).
   - `SdlEventBatch` (Silk internals kept with `[DynamicDependency]`, so the 0 B event pump installs under NativeAOT too).
   - `ConfigFile`, `TypeRegistry`'s referenced-assembly scan, `GameAssemblyLoader` (editor-only: `[RequiresUnreferencedCode]`),
     `SteamworksLoader`, `CrashBundleWriter`.

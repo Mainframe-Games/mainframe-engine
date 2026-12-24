@@ -259,7 +259,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
   - `MaxInteractDistance` and `RequireLineOfSight` apply to the mouse and crosshair.
   - `UiServer.MaxPanelRendersPerFrame` and `PanelsRenderedLastFrame` are new.
   - Panel textures clamp.
-  - `SubViewport.GetTexture()` keeps `FromViewport`; it shares `TextureGpu`'s borrow code with `FromGpuSource`.
+  - The texture of an offscreen view shares `TextureGpu`'s borrow code with `FromGpuSource`.
   - A held pointer that leaves a custom mesh keeps its last pixel (there is no plane to follow).
 - **`IgnoreExposure`** (open question 2, ADR 0257) divides by an exposure the CPU reads back from auto exposure a couple
   of frames late, rather than sampling the adapted luminance in the shader.
@@ -277,7 +277,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
    (ADR 0254).
 4. **Shim element creation:** not needed; the row model, no native rebuild (ADR 0254).
 5. **Depth-buffer marker occlusion:** no; physics rays only (owner, ADR 0257).
-6. **Panel input precedence:** screen layers before panels; `InputBeforeUi` nodes still come first (ADR 0253, kept by the
+6. **Panel input precedence:** screen layers before panels; in 1.x, nodes with `InputBeforeUi` came first (ADR 0253, kept by the
    owner in ADR 0257).
 7. **Panels and post:** panels are scene geometry, so TAA, glow, exposure and the tonemap apply (ADR 0252, kept by the
    owner in ADR 0257).

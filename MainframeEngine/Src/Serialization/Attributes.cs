@@ -1,8 +1,8 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// Marks a property or field of a <see cref="Node"/> or <see cref="Resource"/> as serialized (written to
-/// <c>.mfscene</c>/<c>.mfres</c> when it differs from the type's default) and shown in the editor inspector.
+/// Marks a property or field of a <see cref="Resource"/> as serialized (written to
+/// <c>.mfscene</c>/<c>.mfres</c> when it differs from the type's default) and shown in an inspector.
 /// The member must be readable and writable from the declaring assembly (public or internal).
 /// <c>MainframeEngine.Generators</c> emits typed accessors for it; no reflection is used at runtime.
 /// </summary>
@@ -31,17 +31,14 @@ public sealed class ExportAttribute : Attribute
     public bool Flags { get; set; }
 
     /// <summary>
-    /// Saved but not shown in the inspector (Godot's <c>PROPERTY_USAGE_STORAGE</c> without <c>EDITOR</c>): bulk data a
-    /// node edits through its own API, such as a <see cref="TileMap"/>'s cells.
+    /// Saved but not shown in the inspector (Godot's <c>PROPERTY_USAGE_STORAGE</c> without <c>EDITOR</c>): bulk data
+    /// that is edited through an API of its own, such as a <see cref="TileMap"/>'s cells.
     /// </summary>
     public bool Storage { get; set; }
 
-    /// <summary>For <see cref="NodePath"/> values: the node type the path must point to.</summary>
-    public Type? NodeType { get; set; }
-
     /// <summary>
-    /// The string is player-facing text: <c>mf-l10n extract</c> writes its scene values to the translation template,
-    /// and the node shows it through <see cref="Node.Atr"/> (re-translating in <see cref="Node.OnLocaleChanged"/>).
+    /// The string is player-facing text: <c>mf-l10n extract</c> writes its values to the translation template,
+    /// and what shows it translates it (<see cref="Localization.Tr"/>).
     /// The stored value stays the source text (the msgid). Only <c>string</c>, <c>string[]</c> and
     /// <c>List&lt;string&gt;</c> members may be translatable (MFG010).
     /// </summary>
@@ -52,27 +49,6 @@ public sealed class ExportAttribute : Attribute
     /// <see cref="EditorIconAttribute"/>). Default: chosen by the editor from the name and value type.
     /// </summary>
     public string? Icon { get; set; }
-
-    /// <summary>
-    /// A stock viewport handle for a <c>float</c> member (editor-viewport-tools G7.3): the editor draws a draggable point
-    /// on the selected node — a radius around its origin or a length along its forward axis — and a drag edits the value
-    /// (clamped to <see cref="Range"/>, one undo step). Meant for game nodes, which do not reference the editor; editor
-    /// plugins write an <c>IHandleProvider</c> instead, which wins over hints.
-    /// </summary>
-    public HandleHint Handle { get; set; }
-}
-
-/// <summary>The stock viewport handle of an <see cref="ExportAttribute.Handle"/> float (G7.3).</summary>
-public enum HandleHint
-{
-    /// <summary>No handle (the default).</summary>
-    None = 0,
-
-    /// <summary>A radius: a sphere (3D) or a circle (2D) around the node's origin, dragged outwards.</summary>
-    Radius,
-
-    /// <summary>A length along the node's forward axis (−Z in 3D, +X in 2D).</summary>
-    Length,
 }
 
 /// <summary>
@@ -84,13 +60,13 @@ public enum EditorIconFamily
     /// <summary>Use the nearest base type's family (the default).</summary>
     Inherit = 0,
 
-    /// <summary>Plain nodes and logic (grey).</summary>
+    /// <summary>Logic (grey).</summary>
     Logic,
 
-    /// <summary>3D nodes (red).</summary>
+    /// <summary>What is in 3D (red).</summary>
     Space3D,
 
-    /// <summary>2D nodes (blue).</summary>
+    /// <summary>What is in 2D (blue).</summary>
     Space2D,
 
     /// <summary>User interface (green).</summary>
@@ -110,12 +86,12 @@ public enum EditorIconFamily
 }
 
 /// <summary>
-/// The editor icon of a node or resource type (scene tree, Add Node dialog, inspector header, file system) or of an
+/// The editor icon of a resource type (inspector header, file system) or of an
 /// exported member (inspector row): a <a href="https://tabler.io/icons">Tabler</a> icon name such as <c>"cube"</c>,
 /// which must be in the editor's icon atlas (its <c>icons.txt</c>, in the
 /// <a href="https://github.com/Mainframe-Games/mainframe-editor">mainframe-editor</a> repository). Types without one
 /// use their nearest base type's icon; an empty name keeps the inherited icon and only sets <see cref="Family"/>.
-/// <c>MainframeEngine.Generators</c> records it in the type's <see cref="Serialization.NodeTypeInfo"/>.
+/// <c>MainframeEngine.Generators</c> records it in the type's <see cref="Serialization.ResourceTypeInfo"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Property | AttributeTargets.Field, Inherited = false)]
 public sealed class EditorIconAttribute(string name) : Attribute
@@ -144,21 +120,6 @@ public sealed class ExportGroupAttribute(string name) : Attribute
 /// </summary>
 [AttributeUsage(AttributeTargets.Struct, Inherited = false)]
 public sealed class SerializableValueAttribute : Attribute;
-
-/// <summary>
-/// Marks a C# event as a signal: listed in the editor's Signals panel and connectable by name
-/// (<see cref="Node.Connect"/>, serialized scene connections). The event stays a normal C# event.
-/// </summary>
-[AttributeUsage(AttributeTargets.Event, Inherited = true)]
-public sealed class SignalAttribute : Attribute;
-
-/// <summary>Allows a non-public method to be the target of a named signal connection.</summary>
-[AttributeUsage(AttributeTargets.Method, Inherited = true)]
-public sealed class SignalHandlerAttribute : Attribute;
-
-/// <summary>The node's process callbacks also run in the editor (Godot's <c>@tool</c>).</summary>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class ToolAttribute : Attribute;
 
 /// <summary>
 /// Overrides the type name written to scene files (default: the class name). Type names must be unique across

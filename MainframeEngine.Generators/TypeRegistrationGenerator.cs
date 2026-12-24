@@ -3,12 +3,12 @@ using Microsoft.CodeAnalysis;
 namespace MainframeEngine.Generators;
 
 /// <summary>
-/// Finds every class deriving from <c>MainframeEngine.Node</c> or <c>MainframeEngine.Resource</c> and emits
-/// their <c>NodeTypeInfo</c> registration (see <see cref="RegistrationEmitter"/>). The pipeline is incremental:
+/// Finds every class deriving from <c>MainframeEngine.Resource</c> and emits
+/// its <c>ResourceTypeInfo</c> registration (see <see cref="RegistrationEmitter"/>). The pipeline is incremental:
 /// per-type models are value-equatable, so edits that do not change a type's shape do not regenerate.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
-public sealed class NodeRegistrationGenerator : IIncrementalGenerator
+public sealed class TypeRegistrationGenerator : IIncrementalGenerator
 {
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {

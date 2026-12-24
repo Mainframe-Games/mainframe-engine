@@ -22,7 +22,7 @@ internal static class EntityPlace
         return place;
     }
 
-    /// <summary>In metres from the middle of <paramref name="origin"/>, as the nodes of a world with that <see cref="World3D.OriginCell"/> (docs/engine/transforms.md#cells).</summary>
+    /// <summary>In metres from the middle of <paramref name="origin"/>, the <see cref="World3D.OriginCell"/> of a world (docs/engine/transforms.md#cells).</summary>
     public static Vector3 In3D(in ChunkView view, int row, WorldCell origin)
     {
         var place = view.Has<Parent>() ? Attached3D(view, row).Translation : view.ReadColumn<LocalTransform>()[row].Translation;

@@ -272,14 +272,12 @@ flowchart LR
     D -- no --> L{"Screens top → bottom<br/>(debugger context first)"}
     L -- "consumed" --> Stop["stop"]
     L -- "modal document" --> Stop
-    L -- "not consumed" --> N["Node.OnInput → OnUnhandledInput"]
+    L -- "not consumed" --> N["ActionInput events for systems"]
 ```
 
 `SceneTree.PushInput` offers every event to the registered `IInputServer`s first (new in M8; the UI server is the
-only one); a consumed event never reaches `OnInput`/`OnUnhandledInput` ([ADR 0051](../../memory/decisions/0051-ui-input-first.md)).
-Exception ([ADR 0138](../../memory/decisions/0138-input-before-ui.md)): nodes with `InputBeforeUi = true` get `OnInput` *before*
-the input servers, which is Godot's `_input` placement. They see keys the UI would take (Tab = focus next, Return on a
-focused button); handling the event stops it, otherwise the UI and the remaining nodes get it as usual.
+only one); a consumed event never reaches the systems ([ADR 0051](../../memory/decisions/0051-ui-input-first.md)).
+The polled `InputState` sees every event, so a system can read a key that the UI also takes (Tab = focus next).
 
 | Input | Behaviour |
 |---|---|
@@ -428,7 +426,7 @@ Every [Demo](../tools/demo.md) scene has a small RmlUi panel (a [`UiPage`](ui-of
   listeners and detach, exceptions swallowed at the boundary, consumed vs propagated input, `nav-*` focus navigation,
   scalar/list/struct/event bindings, GCHandle release, the translate hook, document reload, the debugger, **0 B over 200
   frames** with dirtied bindings.
-- **Server** (`UiServerTests.cs`, headless): lazy loading with `OnReady` models, layers, routing (mouse capture, modal,
+- **Server** (`UiServerTests.cs`, headless): lazy loading with models bound before, layers, routing (mouse capture, modal,
   text fields, gamepad), F8, hot reload (documents, style sheets, recovery), the widget template, **0 B over 200 HUD
   frames**; `UiHelperTests.cs`: key/gamepad/stick maps, reload batching and the watcher, premultiplication, blur
   parameters, source-folder overrides, dp ratios, cursors.
@@ -463,5 +461,5 @@ Every [Demo](../tools/demo.md) scene has a small RmlUi panel (a [`UiPage`](ui-of
 ## Related docs
 
 [Milestones](../milestones.md) · [Native libraries](../export/natives.md) · [Color pipeline](../rendering/color-pipeline.md) ·
-[GPU resources](../rendering/gpu-resources.md) · [Scene graph & nodes](../engine/scene-graph-and-nodes.md#input) ·
+[GPU resources](../rendering/gpu-resources.md) · [Scene tree](../engine/scene-graph-and-nodes.md#input) ·
 [Developer overlay](../tools/dev-overlay.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Localization](../localization/localization.md)

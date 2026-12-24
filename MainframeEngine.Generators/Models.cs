@@ -46,12 +46,6 @@ internal static class EquatableArray
     public static EquatableArray<T> From<T>(IEnumerable<T> items) where T : IEquatable<T> => new(items.ToImmutableArray());
 }
 
-internal enum RegisteredKind
-{
-    Node,
-    Resource,
-}
-
 /// <summary>A location that survives incremental caching (no syntax tree references).</summary>
 internal sealed record LocationInfo(string FilePath, TextSpan Span, LinePositionSpan LineSpan)
 {
@@ -77,16 +71,11 @@ internal sealed record ExportModel(
     bool Directory,
     bool Multiline,
     bool Flags,
-    string? NodeType,
     string? Group,
     bool Translatable,
     string? Icon,
     string? Description,
-    int Handle = 0,
     bool Storage = false);
-
-/// <summary>A <c>[Signal]</c> event.</summary>
-internal sealed record SignalModel(string Name, string DelegateType, EquatableArray<string> ParameterTypes, bool CanForward);
 
 /// <summary>A <c>[SerializedMigration(n)]</c> method.</summary>
 internal sealed record MigrationModel(int FromVersion, string MethodName);
@@ -110,34 +99,21 @@ internal sealed record NetValueModel(string Name, string Type, NetCodecKind Kind
 /// <summary>A <c>[Replicated]</c> field of a component.</summary>
 internal sealed record ReplicatedModel(NetValueModel Value, bool Interpolate);
 
-/// <summary>A parameter of an <c>[AnimationMethod]</c> method: its type and the codec that parses a JSON argument.</summary>
-internal sealed record AnimationParameterModel(string Name, string Type, string CodecExpression);
-
-/// <summary>An <c>[AnimationMethod]</c> method (G1.4): method tracks call it through a generated invoker.</summary>
-internal sealed record AnimationMethodModel(string Name, EquatableArray<AnimationParameterModel> Parameters);
-
 /// <summary>
-/// Everything the emitters need about one node or resource type. Per-member features add a collection here
+/// Everything the emitters need about one resource type. Per-member features add a collection here
 /// and fill it in <see cref="TypeModelBuilder"/>.
 /// </summary>
 internal sealed record TypeModel(
     string FullName,
     string TypeName,
     string? BaseType,
-    RegisteredKind Kind,
-    bool IsAbstract,
     bool HasFactory,
-    bool IsTool,
     int Version,
     EquatableArray<ExportModel> Exports,
-    EquatableArray<SignalModel> Signals,
     EquatableArray<MigrationModel> Migrations,
     LocationInfo? Location,
     EquatableArray<DiagnosticInfo> Diagnostics)
 {
-    /// <summary><c>[AnimationMethod]</c> methods in declaration order (registered with the type).</summary>
-    public EquatableArray<AnimationMethodModel> AnimationMethods { get; init; } = EquatableArray<AnimationMethodModel>.Empty;
-
     /// <summary><c>[EditorIcon("name")]</c> on the type (null: inherit).</summary>
     public string? Icon { get; init; }
 

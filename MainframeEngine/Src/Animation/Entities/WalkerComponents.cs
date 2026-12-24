@@ -33,7 +33,7 @@ public struct Walker(Entity skeleton) : IEntityReferences
     /// <summary>It walks to <see cref="Target"/> instead of in a <see cref="Direction"/>. False again when it is there, with a <see cref="WalkerArrived"/>.</summary>
     public bool GoesToTarget;
 
-    /// <summary>Where to, in metres and in the coordinates of the nodes, whatever <see cref="WorldCell"/> the entity is in.</summary>
+    /// <summary>Where to, in metres and relative to the world's origin cell, whatever <see cref="WorldCell"/> the entity is in.</summary>
     public Vector3 Target;
 
     /// <summary>This near the target, it stops.</summary>
@@ -103,7 +103,7 @@ public struct Walker(Entity skeleton) : IEntityReferences
     public LocomotionDetail Detail { readonly get; internal set; }
 
     /// <summary>Walks to <paramref name="target"/> and stops there.</summary>
-    /// <param name="target">In metres, in the coordinates of the nodes.</param>
+    /// <param name="target">In metres, relative to the world's origin cell.</param>
     public void GoTo(Vector3 target) => (Target, GoesToTarget) = (target, true);
 
     /// <summary>Stops on both feet.</summary>
@@ -118,7 +118,7 @@ public struct Walker(Entity skeleton) : IEntityReferences
 /// <summary>A foot of a <see cref="Walker"/> touched the ground.</summary>
 /// <param name="Entity">The entity with the walker.</param>
 /// <param name="Foot">Which.</param>
-/// <param name="Position">Where, in the coordinates of the nodes.</param>
+/// <param name="Position">Where, relative to the world's origin cell.</param>
 /// <param name="Normal">Of the ground there.</param>
 public readonly record struct FootPlanted(Entity Entity, Foot Foot, Vector3 Position, Vector3 Normal);
 

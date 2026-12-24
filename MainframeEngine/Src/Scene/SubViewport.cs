@@ -19,35 +19,36 @@ public enum SubViewportUpdateMode : byte
 }
 
 /// <summary>
-/// An offscreen view (Godot's <c>SubViewport</c>): its children live in their own <see cref="SceneViewport.World3D"/>
-/// and are rendered with the sub-viewport's camera into its own targets before the main pass — HDR colour + depth
+/// What the renderers draw an <see cref="OffscreenView"/> from: its <see cref="SceneViewport.World3D"/>, rendered through its
+/// camera into its own targets before the main pass — HDR colour + depth
 /// (<see cref="SceneImage"/>, <see cref="DepthImage"/>), the tonemapped sRGB-encoded result (<see cref="ColorImage"/>,
-/// usable as a texture, e.g. in the UI) and, with <see cref="ObjectIds"/>, an
-/// object-ID target for picking. The editor viewport is one of these.
+/// usable as a texture, e.g. in the UI) and, with <see cref="ObjectIds"/>, an object-ID target for picking.
 /// </summary>
 /// <remarks>
-/// Limits: there is one set of shadow maps, used by the main world; a sub-viewport world is lit without shadows unless
-/// it sets <see cref="Shadows"/> and the main world has nothing to shadow (the editor). At most
-/// <see cref="FrameContext.MaxViews"/> - 1 sub-viewports render per frame.
+/// Limits: there is one set of shadow maps, used by the main world; another world is lit without shadows unless
+/// it sets <see cref="Shadows"/> and the main world has nothing to shadow. At most
+/// <see cref="FrameContext.MaxViews"/> - 1 of them render per frame.
 /// </remarks>
-[EditorIcon("device-desktop")]
-public class SubViewport : SceneViewport
+internal sealed class SubViewport : SceneViewport
 {
     private RenderServer? _server;
 
-    /// <summary>The tree that an <see cref="OffscreenView"/> has this drawn for, in which it is no node; null otherwise.</summary>
+    /// <summary>The tree it is drawn for; null while it is not.</summary>
     internal SceneTree? DrawnFor { get; private set; }
 
-    /// <summary>In a tree, or drawn for one.</summary>
-    internal bool IsLive => IsInsideTree || DrawnFor is not null;
+    /// <summary>What its images are named after in GPU tools.</summary>
+    public string Name { get; init; } = "Offscreen view";
+
+    /// <summary>Whether it is drawn.</summary>
+    internal bool IsLive => DrawnFor is not null;
 
     /// <summary>It is not drawn for now, and its picture stays: the entity it is seen through has no camera to use.</summary>
     internal bool HasNoCamera { get; set; }
 
     /// <summary>The canvas renderer that has its picture when it is 2D.</summary>
-    internal VulkanCanvasRenderer? CanvasRenderer => (Tree ?? DrawnFor)?.Servers.Get<CanvasServer>()?.Renderer;
+    internal VulkanCanvasRenderer? CanvasRenderer => DrawnFor?.Servers.Get<CanvasServer>()?.Renderer;
 
-    /// <summary>Has it drawn from now on without being in the tree; null for no longer, which lets go of the picture.</summary>
+    /// <summary>Has it drawn from now on; null for no longer, which lets go of the picture.</summary>
     internal void DrawFor(SceneTree? tree)
     {
         if (ReferenceEquals(tree, DrawnFor))
@@ -69,24 +70,19 @@ public class SubViewport : SceneViewport
     }
 
     /// <summary>Size of the targets in pixels.</summary>
-    [Export(Range = "1,8192,1")]
     public int Width { get; set; } = 512;
 
-    [Export(Range = "1,8192,1")]
     public int Height { get; set; } = 512;
 
     /// <summary>Background where nothing is drawn (sRGB); the world's sky draws over it.</summary>
-    [Export]
     public DrawingColor ClearColor { get; set; } = DrawingColor.FromArgb(255, 46, 46, 51);
 
-    [Export]
     public SubViewportUpdateMode UpdateMode { get; set; }
 
     /// <summary>
     /// No 3D (Godot's <c>disable_3d</c>): the view is 2D only — the canvas server draws its canvas into its own target
     /// (<see cref="GetTexture"/>) before the main canvas, and the render server skips its 3D passes.
     /// </summary>
-    [Export]
     public bool Disable3D { get; set; }
 
     /// <summary>
@@ -94,7 +90,6 @@ public class SubViewport : SceneViewport
     /// canvas, and a 3D view's scene, whose alpha the tonemap then keeps (ADR 0136) — rendered objects over a
     /// transparent background, e.g. item icons saved with <see cref="CaptureImage"/>.
     /// </summary>
-    [Export]
     public bool TransparentBg { get; set; }
 
     /// <summary>
@@ -127,11 +122,9 @@ public class SubViewport : SceneViewport
     /// has visuals; otherwise the first rendering sub-viewport with this set gets it (the editor's view of the edited
     /// scene). Other sub-viewports are lit without shadows.
     /// </summary>
-    [Export]
     public bool Shadows { get; set; }
 
     /// <summary>Also render the object-ID target every frame (hover/picking in tools). Picks work without it.</summary>
-    [Export]
     public bool ObjectIds { get; set; }
 
     /// <summary>
@@ -142,7 +135,6 @@ public class SubViewport : SceneViewport
     /// after the effects, neither graded nor blurred. Off by default: the view gets the engine tonemap alone. Ignored with
     /// <see cref="TransparentBg"/> (the post chain writes opaque images). The editor's scene view turns it on.
     /// </summary>
-    [Export]
     public bool PostProcessing { get; set; }
 
     /// <summary>
@@ -157,11 +149,9 @@ public class SubViewport : SceneViewport
     /// The view's anti-aliasing when <see cref="PostProcessing"/> is on (Godot's <c>screen_space_aa</c> / <c>use_taa</c>
     /// per viewport; the main view uses <c>rendering.antiAliasing</c>). TAA jitters only this view.
     /// </summary>
-    [Export]
     public AntiAliasing AntiAliasing { get; set; }
 
     /// <summary>The sharpen after TAA (0–1; 0 = none), like <c>rendering.taaSharpness</c> for the main view.</summary>
-    [Export(Range = "0,1,0.01")]
     public float TaaSharpness { get; set; } = IVulkanContext.DefaultTaaSharpness;
 
     /// <summary>The render server's state for this view (targets, draw lists).</summary>
@@ -230,52 +220,6 @@ public class SubViewport : SceneViewport
     {
         result = default;
         return _server is not null && RenderServer.TryGetPickResult(this, handle, out result);
-    }
-
-    /// <summary>
-    /// How the subtree behaves while the tree is in <see cref="SceneTree.EditMode"/> (the editor's Simulate, G7.5):
-    /// <see cref="ViewportSimulation.Running"/> runs it as a game — every process and lifecycle callback, game scripts
-    /// included, and its physics spaces step — and <see cref="ViewportSimulation.Paused"/> pauses that subtree alone.
-    /// Input is never dispatched to it. Set it before adding children (their enter and ready callbacks follow it); a
-    /// change while inside the tree (Running ↔ Paused) applies to the subtree at once. Not saved.
-    /// </summary>
-    public ViewportSimulation Simulation
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-            field = value;
-            if (Tree is not { } tree)
-                return;
-            tree.UpdateSimulation(this);
-            PropagateSimulation();
-        }
-    }
-
-    protected override void OnEnterTree()
-    {
-        base.OnEnterTree();
-        _server = Tree?.Servers.Render;
-        _server?.AddSubViewport(this);
-        Tree?.UpdateSimulation(this);
-    }
-
-    protected override void OnExitTree()
-    {
-        _server?.RemoveSubViewport(this);
-        _server = null;
-        Tree?.RemoveSimulation(this);
-        base.OnExitTree();
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        if (disposing)
-            ReleaseTargets();
-
-        base.Dispose(disposing);
     }
 }
 
@@ -370,7 +314,7 @@ internal sealed class SubViewportTargets : IDisposable
         if (_disposed) return;
         _disposed = true;
         // The retired post keeps these targets until the deletion queue disposes it, frames later: drop the last frame's
-        // draws now, so they do not keep the view's nodes (game code's, across an editor code reload) alive.
+        // draws now, so they do not keep what the view showed alive.
         Draws.Clear();
         RetirePost();
         WaterScene?.Dispose();

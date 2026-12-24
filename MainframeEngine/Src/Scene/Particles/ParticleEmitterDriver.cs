@@ -2,15 +2,15 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>The time settings a <see cref="ParticleEmitterDriver"/> steps with (copied from the node's exports).</summary>
+/// <summary>The time settings a <see cref="ParticleEmitterDriver"/> steps with (copied from its effect).</summary>
 internal readonly record struct ParticleClock(int FixedFps, bool Interpolate, float Preprocess, bool OneShot);
 
 /// <summary>
 /// The part of a particle emitter both <see cref="Ecs.ParticleEmitter3D"/> and <see cref="Ecs.ParticleEmitter2D"/> share (ADR 0303): its
 /// clock, the fixed-step accumulator, <c>Preprocess</c>, <c>Restart</c> and the one-shot end, on whichever target it
 /// simulates. On the CPU it steps the <see cref="Simulation"/>; on the GPU it turns the same clock into runs of steps for
-/// the <see cref="ParticleSimulator"/>, and the live count and the one-shot end come from its readback. The node keeps
-/// its exports, its seed and its drawing. Allocation-free once sized.
+/// the <see cref="ParticleSimulator"/>, and the live count and the one-shot end come from its readback. The emitter keeps
+/// its settings, its seed and its drawing. Allocation-free once sized.
 /// </summary>
 internal sealed class ParticleEmitterDriver
 {
@@ -107,7 +107,7 @@ internal sealed class ParticleEmitterDriver
         }
     }
 
-    /// <summary>The node left the tree: back in one, it starts over on whichever path it takes.</summary>
+    /// <summary>The emitter is no longer shown: when it is again, it starts over on whichever path it takes.</summary>
     public void Detach() => OnGpu = false;
 
     /// <summary>Queues one <c>EmitParticle</c> request for the next GPU frame (grows, allocating, only past its capacity).</summary>
@@ -121,7 +121,7 @@ internal sealed class ParticleEmitterDriver
 
     /// <summary>
     /// The CPU path's frame: advances <paramref name="seconds"/> (already speed-scaled). Returns true when a one-shot
-    /// emitter's last particle has just ended (the node raises <c>Finished</c>).
+    /// emitter's last particle has just ended.
     /// </summary>
     public bool AdvanceCpu(float seconds, in ParticleEmitterSettings settings, in ParticleClock clock)
     {

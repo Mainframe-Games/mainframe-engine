@@ -15,7 +15,7 @@ body per chunk, and save one base64 line per chunk.
 
 | Type | File | Role |
 |---|---|---|
-| `TileSet` | `MainframeEngine/Src/Scene/Nodes2D/Tiles/TileSet.cs` | Resource (`.mfres`): `TileSize`, `TileShape` (only `Square`), `PhysicsLayers`, `CustomDataLayers`, `Sources`; cached id and name lookups; `Version` |
+| `TileSet` | `MainframeEngine/Src/Scene/Tiles/TileSet.cs` | Resource (`.mfres`): `TileSize`, `TileShape` (only `Square`), `PhysicsLayers`, `CustomDataLayers`, `Sources`; cached id and name lookups; `Version` |
 | `TileSetPhysicsLayer`, `TileSetCustomDataLayer` | same | Collision layer, mask and `PhysicsMaterial`; a custom data layer's `Name` and `Type` |
 | `TileSetAtlasSource` | `Tiles/TileSetAtlasSource.cs` | A texture cut by a `SpriteSheetGrid` (`Margins`, `Separation`, `TextureRegionSize`); created `Tiles`; `TileOverrides`; texture padding; `CreateTilesFromOpaqueRegions` |
 | `TileData`, `TileCollisionPolygon` | `Tiles/TileData.cs` | Per tile or alternative: `TextureOrigin`, `Modulate`, `ZIndex`, `YSortOrigin`, `Probability`, `Collision`, `CustomData` (typed cached getters) |

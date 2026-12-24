@@ -176,16 +176,6 @@ public sealed class AudioEmitterTests : IDisposable
     }
 
     [Fact]
-    public void ASceneThatIsEditedIsSilent()
-    {
-        _tree.EditMode = true;
-        World.Spawn(new AudioEmitter(ResourceHandle.Of(AudioTestUtil.Constant(0.5f, 5f))) { PlaysWhilePaused = true });
-        Spawn(default, new AudioEmitter3D(ResourceHandle.Of(AudioTestUtil.Constant(0.5f, 5f))));
-        Assert.Equal(0f, AudioTestUtil.Peak(Render(), 0));
-        Assert.Equal(0, _server.Stats.ActiveVoices);
-    }
-
-    [Fact]
     public void ThePitchFollowsWhileItPlays()
     {
         var entity = World.Spawn(new AudioEmitter(ResourceHandle.Of(AudioTestUtil.Sine(1000f, 2f, rate: 22050))));

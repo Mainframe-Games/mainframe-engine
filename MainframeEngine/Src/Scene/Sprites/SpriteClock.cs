@@ -9,7 +9,7 @@ internal enum SpriteTurn : byte
     Finished,
 }
 
-/// <summary>Godot's frame timing of a <see cref="SpriteAnimation"/>, of nodes and entities: turn the page when the frame is over, then let time pass, until none is left.</summary>
+/// <summary>Godot's frame timing of a <see cref="SpriteAnimation"/>: turn the page when the frame is over, then let time pass, until none is left.</summary>
 internal static class SpriteClock
 {
     /// <summary>

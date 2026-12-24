@@ -3,8 +3,8 @@
 ## Purpose
 
 `Engine` owns the window, input, renderer, the engine servers and a `SceneTree`, and drives the
-game loop through Silk.NET's window events. Games subclass it, put nodes in the tree (usually a scene
-loaded from a file) and let the tree run the frame; three optional legacy hooks remain for code that draws
+game loop through Silk.NET's window events. `GameHost` or a subclass puts entities in the tree's world (usually a scene
+loaded from a file) and lets the tree run the frame; three optional legacy hooks remain for code that draws
 or updates by hand.
 
 ## Key types
@@ -42,8 +42,8 @@ public sealed class Game() : Engine(new EngineOptions { GameName = "My Game" })
   `SteamServer` when `SteamAppId` is set, and `MultiplayerApi` as `Engine.Multiplayer` — and routes input into the tree).
 - Call `base.OnClose()` **last** (it frees the scene tree, disposes the servers, clears the resource
   cache, then disposes input and the renderer).
-- Behaviour lives in node types (`OnProcess`, `OnPhysicsProcess`, `OnInput`, …), see
-  [Scene graph & nodes](scene-graph-and-nodes.md). A game can still keep everything in the legacy hooks:
+- Behaviour lives in [systems](ecs.md#systems), which the tree runs ([Scene tree](scene-graph-and-nodes.md)).
+  A game can still keep everything in the legacy hooks:
   an empty tree costs nothing.
 - `Run()` blocks until the window closes and returns an `ExitCode`. `Quit(code)` records the code and
   requests shutdown; the window closes at the end of that iteration's render (SDL raises `Closing`
@@ -69,14 +69,14 @@ public sealed class Game() : Engine(new EngineOptions { GameName = "My Game" })
    → `AudioServer.Create(options.Audio, Tree)` when `Audio.Enabled` (never fails startup: no device means the
    silent null device; see [Audio](../audio/audio.md)) → `PhysicsServer3D`, `PhysicsServer2D` ([Physics](../physics/physics.md))
    → `UiServer` and the `DevOverlay` with its built-in panels ([Developer overlay](../tools/dev-overlay.md)) → `new InputRouter(InputContext, Tree)` → `SetWindowIcon(IconPath)` (StbImageSharp, RGBA).
-   The `SceneTree` itself is created in the constructor (no GPU needed), so nodes can be built before
-   `OnLoad`; visuals that enter the tree before the render server exists get their GPU objects lazily.
+   The `SceneTree` itself is created in the constructor (no GPU needed), so entities can be spawned before
+   `OnLoad`; they get their GPU objects when they are first drawn.
 
 ### Deterministic runs and frame capture
 
 Tests and QA tools set `FixedDeltaTime` (every update gets that delta instead of wall-clock time) and
 `MaxFrames` (the window closes after that many rendered frames; `RenderedFrameCount` excludes skipped
-frames). `CaptureFrame()` — legal from `OnUpdate`, a node's `OnProcess` or a render hook, and only with
+frames). `CaptureFrame()` — legal from `OnUpdate`, a system that takes the `World` or a render hook, and only with
 `EnableFrameCapture` — copies the frame being built back to the CPU; after `EndFrame` the engine calls
 `protected virtual OnFrameCaptured(FrameCapture)`. See [Testing](../tools/testing.md).
 
@@ -97,7 +97,7 @@ sequenceDiagram
     W->>E: Update(delta)
     E->>E: FPSCounter.Update(), fill GameTime
     E->>G: OnUpdate(gameTime)
-    E->>E: Tree.Tick(gameTime) — physics steps, OnProcess, deferred/QueueFree, transform sync, frame servers (UiServer: UI update + render into its command list)
+    E->>E: Tree.Tick(gameTime) — physics steps, systems, deferred calls, transforms, frame servers (UiServer: UI update + render into its command list)
 
     W->>E: Render(delta)
     alt minimised (WindowState or 0×0 drawable)
@@ -181,7 +181,7 @@ frame (`RequestIn`, the UI's next update) counts, as a long frame does: RmlUi's 
 `UiServer`'s clock, which advances by the tree's delta. The tree's 0.25 s clamp (`SceneTree.MaxFrameDelta`) and its
 5-step cap still apply. With `FixedDeltaTime` (`--fixed-fps`) every frame keeps the fixed delta.
 
-**What does not run while idle.** Nodes' `OnProcess`/`OnPhysicsProcess`, timers, tweens, audio-driven signals and
+**What does not run while idle.** Systems, timers, tweens, audio-driven events and
 networking tick only on frames. Code that needs time to pass asks for frames.
 
 Covered by `FrameRequestsTests` (the scheduling decision with a test clock: one frame per request, deadlines, the
@@ -216,8 +216,8 @@ devices ([Testing](../tools/testing.md#render-tests)).
 
 ## Shutdown
 
-`Closing` → `OnClose()` (base): dispose the input router → `Tree.Shutdown()` (frees every node, so
-visuals release their GPU objects and audio players stop) → `Servers.Dispose()` (reverse registration order — registered Render, Steam, Audio, Physics 3D/2D, UI: the UI server
+`Closing` → `OnClose()` (base): dispose the input router → `Tree.Shutdown()` (ends the world, so
+GPU objects are released and sounds stop) → `Servers.Dispose()` (reverse registration order — registered Render, Steam, Audio, Physics 3D/2D, UI: the UI server
 releases RmlUi and its GPU objects first, the physics servers their worlds, the audio server stops the device and
 streaming thread; the render server releases anything still alive and its `ShadowSystem` last) → `ResourceLoader.ClearCache()` →
 dispose input → dispose renderer.
@@ -226,8 +226,8 @@ dispose input → dispose renderer.
 ## Invariants
 
 - `Renderer` is `null!` until `base.OnLoad()` runs.
-- `Servers.Render` is null until `base.OnLoad()` runs; nodes reach servers through `Tree.Servers`
-  (there is no static `Node.Initialize` any more). See [Scene graph & nodes](scene-graph-and-nodes.md).
+- `Servers.Render` is null until `base.OnLoad()` runs; systems reach servers through `Res<ServerRegistry>`,
+  other code through `Tree.Servers`. See [Scene tree](scene-graph-and-nodes.md).
 - Anything drawn by hand must be recorded inside `OnShadowPass` or `OnRenderMainPass`; the command
   buffer is only valid while `IVulkanContext.FrameStarted` is true.
 
@@ -243,4 +243,4 @@ dispose input → dispose renderer.
 ## Related docs
 
 [Architecture overview](architecture-overview.md) · [Vulkan renderer](../rendering/vulkan-renderer.md) ·
-[Demo](../tools/demo.md) · [Build & platforms](../export/build-and-platforms.md) · [Scene graph & nodes](scene-graph-and-nodes.md)
+[Demo](../tools/demo.md) · [Build & platforms](../export/build-and-platforms.md) · [Scene tree](scene-graph-and-nodes.md)

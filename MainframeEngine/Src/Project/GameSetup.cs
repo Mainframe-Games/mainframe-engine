@@ -24,7 +24,7 @@ public sealed class GameSetup
     /// <summary>The project's settings.</summary>
     public ProjectSettings Settings { get; }
 
-    /// <summary>The scene tree the world stands beside, for what is still a node (UI, 2D drawing).</summary>
+    /// <summary>The scene tree that runs the world: scenes, servers, input.</summary>
     public SceneTree Tree { get; }
 }
 
@@ -67,7 +67,7 @@ public struct SettingsScreen
 
 /// <summary>
 /// The world resource a system goes to another scene with: <c>static void Play(EventReader&lt;UiAction&gt; actions, ResMut&lt;NextScene&gt; next)</c> sets
-/// <see cref="Path"/>, and the tree changes to it as with <see cref="SceneTree.ChangeSceneToFile"/>, once the process callbacks of the frame, or of the next one, are done.
+/// <see cref="Path"/>, and the tree changes to it as with <see cref="SceneTree.ChangeSceneToFile"/>, once the systems of the frame, or of the next one, are done.
 /// </summary>
 public struct NextScene
 {

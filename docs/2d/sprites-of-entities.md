@@ -2,7 +2,7 @@
 
 ## Purpose
 
-2D games of systems: pictures, their order, frame animations, drawings, particles, text, lights and the camera without nodes. An entity with a `Sprite` and a `LocalTransform2D` is drawn on the canvas, in pixels with Y down.
+2D games of systems: pictures, their order, frame animations, drawings, particles, text, lights and the camera. An entity with a `Sprite` and a `LocalTransform2D` is drawn on the canvas, in pixels with Y down.
 ([ADR 0362](../../memory/decisions/0362-sprites-and-the-2d-camera-of-entities.md), [ADR 0363](../../memory/decisions/0363-drawings-labels-and-lights-on-the-canvas.md); the rules are the ones of the [2D canvas](canvas.md))
 
 ```csharp

@@ -45,7 +45,7 @@ internal sealed class DecalSelection
     private int[] _order = new int[ShaderLimits.MaxDecals];
     private readonly GpuBuffer?[] _buffers = new GpuBuffer?[IVulkanContext.MaxFramesInFlight];
 
-    // A decal of a node or an entity that the view sees.
+    // A decal that the view sees.
     private struct Candidate
     {
         public DecalSettings Settings;
