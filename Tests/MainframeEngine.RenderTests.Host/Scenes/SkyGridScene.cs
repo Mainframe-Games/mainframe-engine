@@ -54,11 +54,11 @@ public sealed class SkyGridScene(HostOptions host) : RenderTestGame(host)
     {
     }
 
-    protected override void OnShadowPass(in GameTime gameTime)
+    private protected override void OnHostShadowPass(in GameTime gameTime)
     {
     }
 
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
         _camera.AspectRatio = AspectRatio;
         _sky.Draw(_camera);

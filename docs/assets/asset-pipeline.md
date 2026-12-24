@@ -55,16 +55,14 @@ exempt list names it with a reason.
 Third-party formats keep their names (`.slang`, `.spv`, `.rml`, `.rcss`, `.po`/`.mo`, Spine's `.atlas`/`.skel`, media),
 as do temporary and fixed names (`.tmp`, `.bakN`, `.partial`, `.stems`, `shaders.lock`).
 
-Projects made before ADR 0249 still load:
+Projects made before ADR 0249 have the names in the third column. `mfe upgrade` renames the files and the paths that name
+them ([Legacy file names](../upgrade/2.0/files.md#legacy-file-names), the table is `Tools/MainframeEngine.Cli/Upgrade/LegacyFileNames.cs`);
+2.0 reads the current names only:
 
-- `FileExtensions.Matches` accepts the legacy name wherever a loader dispatches on the extension (`ResourceLoader`, the
-  asset scan, export staging, the l10n extractor).
-- `FileExtensions.FindExisting` reads a legacy sidecar (`x.png.meta`, `x.slang.layout.json`, `x.slang.spvlock`) when
-  there is no current one.
-- `AssetDatabase.ToAbsolutePath` and `ContentPaths.Resolve` send a legacy path whose file is gone to the renamed file,
-  so `ChangeSceneToFile("Assets/Scenes/Main.mscene")` and an old `mainScene` keep working after the migration.
-- `SaveServer` renames `slot.msave` and its copies to `.mfsave` once at start.
-- The editor offers `FileExtensionMigration` when it opens such a project ([Projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects)).
+- `ResourceLoader` says to run `mfe upgrade` when it is given a file it has no loader for.
+- `AssetDatabase` writes no `.mfmeta` next to an `x.png.meta`: the new UID would break every reference to the asset, and
+  the upgrade could not rename the old sidecar any more. It logs an error that names `mfe upgrade`.
+- `SaveServer` still renames players' `slot.msave` and its copies to `.mfsave` once at start.
 
 ## Content file system
 

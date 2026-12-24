@@ -270,7 +270,7 @@ public void RenderShadows<TState>(LightEnvironment lights, TState state, ShadowD
 public void RenderShadows(LightEnvironment lights, Action<…> draw2D, Action<…> drawPoint)
 ```
 
-It is called from `RenderServer.RenderShadows` after `Engine.OnShadowPass`, with the command buffer open and no render
+It is called from `RenderServer.RenderShadows`, with the command buffer open and no render
 pass active. Call it at most once per frame. Its GPU work is the profiler's `Shadows` zone (the shared
 `GpuProfiler` query pool, [Profiler → GPU zones](../tools/profiler.md#gpu-zones)); the system has no timestamp pool of its own.
 

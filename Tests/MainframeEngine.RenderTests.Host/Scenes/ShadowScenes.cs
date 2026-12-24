@@ -188,9 +188,9 @@ public sealed class ShadowLightsScene(HostOptions host) : ShadowSceneBase(host)
         scene.AddChild(new OmniLight3D { Name = "LampCool", Position = new Vector3(1.6f, 1.2f, -0.2f), Color = new Vector3(0.4f, 0.7f, 1f), Energy = 1.2f, Range = 6f, ShadowResolution = 256, CastsShadows = true });
     }
 
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
-        base.OnRenderMainPass(gameTime);
+        base.OnHostMainPass(gameTime);
         if (Host.Count == 2 && gameTime.FrameCount == OverlayCheckFrame)
             CheckOverlayMaps();
         if (gameTime.FrameCount != CheckFrame || Shadows is not { } shadows)

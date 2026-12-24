@@ -68,7 +68,7 @@ flowchart LR
 
 ```mermaid
 sequenceDiagram
-    participant C as Creator (load time, OnUpdate)
+    participant C as Creator (load time, a system)
     participant U as UploadQueue
     participant R as VulkanRenderer.BeginFrame
     participant G as GPU
@@ -87,7 +87,7 @@ sequenceDiagram
   re-upload waits for earlier frames' reads), the copies and clears, mip chains (blits,
   when `GpuImage.MipLevels > 1`), then one batch to the final layouts (`SHADER_READ_ONLY_OPTIMAL` for
   textures, `DEPTH_STENCIL_READ_ONLY_OPTIMAL` for shadow maps) and a memory barrier for buffer
-  consumers. Resources created at load time or in `OnUpdate` are ready for that frame.
+  consumers. Resources created at load time or in a system are ready for that frame.
 - **Stored levels** (ADR 0301): `UploadImageMips` and `UploadImageLevels` copy a chain built on the CPU (coverage mips,
   block-compressed or KTX2 data: `CompressedImage`) level by level, every layer of a level in one region, sized in
   whole 4×4 blocks for block formats (`FormatInfo.LevelBytes`); no blits. `GpuTexture.CreateFromLevels` makes 2D and
@@ -109,7 +109,7 @@ compute stage, so a skinned mesh's source buffer uploaded this frame is ready fo
 `Dispose` on every renderer-owned object (`GpuBuffer`, `GpuImage`, `GpuTexture`, `RenderTarget`, sky,
 grid, Spine renderer, screen-gizmo renderer, shadow system, frame context) enqueues `GpuDeletion`s instead of
 waiting for the device. An entry released while frame *N* records is tagged *N*; one released between
-frames (load time, `OnUpdate`) is tagged with the next frame, which records the upload queue's pending
+frames (load time, a system) is tagged with the next frame, which records the upload queue's pending
 copies that may still reference it. It is destroyed (handle first, then its memory) once that frame's
 slot fence has been waited on — at the start of frame *N* + `MaxFramesInFlight`. Frame numbers, not slot indices, so objects released between a
 submit and the next acquire wait for the right fence. Swapchain recreation (device idle) collects

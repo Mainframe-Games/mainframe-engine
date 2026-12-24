@@ -80,7 +80,7 @@ range and that `Sky` (the scene resource) uses the same default.
 
 ```mermaid
 sequenceDiagram
-    participant G as Game.OnRenderMainPass
+    participant G as RenderServer.RenderMain
     participant S as SkyEnvironment
     participant GPU
     G->>S: Draw(camera)  (first, before geometry)

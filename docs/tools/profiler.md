@@ -156,8 +156,8 @@ that frame's GPU data has arrived (or after eight frames without it).
 
 ## GPU zones
 
-`GpuProfiler` is owned by `VulkanRenderer` and exposed as `IVulkanContext.GpuProfiler`, so code drawing in
-`OnRenderMainPass` can add zones: `using var _ = vk.GpuProfiler.Zone(cb, MyMarker);`.
+`GpuProfiler` is owned by `VulkanRenderer` and exposed as `IVulkanContext.GpuProfiler`, so code that records
+commands can add zones: `using var _ = vk.GpuProfiler.Zone(cb, MyMarker);`.
 
 - **One pool.** `MaxFramesInFlight × MaxGpuZones × 2` timestamp queries (512 by default); frame slot *s* owns its own
   range. The mask comes from the graphics family's `timestampValidBits`. `IsSupported` is false without
@@ -202,7 +202,7 @@ The built-in zones, in recording order:
 | `Offscreen` > `Picking` | pass | `RenderServer.RenderOffscreen`: skies' LUTs, sub-viewports (their own zones nest inside), object-ID picking |
 | `Prepass` | pass | `BeginPrepass` → `EndPrepass` (when the depth prepass runs) |
 | one per post effect | pass | `PostProcessStack.Record` around each enabled effect, named by `PostEffect.Name`: `ssao`, `contact shadows` (after the prepass); `taa`, `upscale`, `volumetric fog`, `auto exposure`, `depth of field`, `glow`, `light shafts` (before the tonemap); `fxaa`, `taa sharpen`, `color grade`, `velocity view` (after it) |
-| `Main pass` | pass | the scene pass: sky, visuals, `OnRenderMainPass` |
+| `Main pass` | pass | the scene pass: sky, visuals |
 | `UI offscreen` | pass | the overlay renderers' offscreen work (UI layers, clip masks, filters) |
 | `Tonemap` | in-pass | the tonemap draw (it ends inside the swapchain pass when no `AfterTonemap` effect runs) |
 | `Overlay` | in-pass | the overlay pass; with `DetailedGpuZones` one nested zone per overlay renderer, named by its type |
@@ -214,7 +214,7 @@ GPU zone markers have their own ids: the CPU scope `Shadows` and the GPU zone `S
 | Scope | Where |
 |---|---|
 | `Frame` | the whole frame (opened by `BeginFrame`) |
-| `Update` > `OnUpdate`, `Tree.Tick` | `Engine.OnUpdate` (the legacy hook; `HeadlessHost` has `Update` too) |
+| `Update` > `HostUpdate`, `Tree.Tick` | what `GameHost` does before the tree's tick (`HeadlessHost` has `Update` too) |
 | `Scene load` | `SceneTree`'s scene-load advance |
 | `Physics step` > `<Server>.FixedStep` | each fixed step, then one scope per fixed-step server (`PhysicsServer3D.FixedStep`, `PhysicsServer2D.FixedStep`) |
 | `Process`, `Deferred`, `Transform sync` | the tree's process pass, deferred calls and frees (before and after process), transform sync |

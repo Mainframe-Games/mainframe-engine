@@ -84,8 +84,8 @@ public sealed class Shader : Resource
         var source = ContentFiles.ReadAllText(fullPath);
         var name = Path.GetFileName(fullPath);
         var parsed = SurfaceShaderSource.Parse(source, name);
-        var layoutPath = FileExtensions.FindExisting(fullPath, SurfaceShaderLayout.Extension, ContentFiles.Exists);
-        if (layoutPath is null)
+        var layoutPath = fullPath + SurfaceShaderLayout.Extension;
+        if (!ContentFiles.Exists(layoutPath))
         {
             Log.Warning($"[Shader] '{path}' has no layout file (x.slang.mflayout.json): it is not built; build it with mf-shaders (`just canvas-shaders <folder>` in the engine checkout, needs slangc).");
             var empty = new SurfaceShaderLayout(parsed.Kind, [], 0, [], new SurfaceRenderModes(), parsed.Vertex is not null, parsed.Fragment is not null);

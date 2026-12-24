@@ -284,7 +284,8 @@ public static partial class ResourceLoader
             return ReadResourceFile(bytes, pathKey);
 
         throw new NotSupportedException($"No loader for '{pathKey}' (expected {SceneFormat.SceneExtension}, " +
-                                        $"{SceneFormat.ResourceExtension} or an imported type: {string.Join(", ", AssetImporters.Extensions)}).");
+                                        $"{SceneFormat.ResourceExtension} or an imported type: {string.Join(", ", AssetImporters.Extensions)}). " +
+                                        "Files named as in old projects (.mscene, .mres, ...) are renamed by 'mfe upgrade'.");
     }
 
     // Images, models, ...: the importer for the extension, with the .mfmeta sidecar's UID and settings.
