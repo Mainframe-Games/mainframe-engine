@@ -33,7 +33,7 @@ public readonly record struct RiverMeshData(Vector3[] Positions, Vector3[] Norma
 public readonly record struct RiverFall(Vector3 Lip, Vector3 Foot, float Width, float Drop, Vector2 Downstream);
 
 /// <summary>Shape and flow settings for <see cref="RiverBuilder"/> (River3D's exports).</summary>
-internal struct RiverSettings
+internal record struct RiverSettings
 {
     public float SectionLength;
     public int CrossSegments;

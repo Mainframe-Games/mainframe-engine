@@ -52,6 +52,18 @@ public static class NodeSceneConverter
                     to.Entity(Terrain.From(node) with { Visible = to.Visible });
             },
             "Data", "Material", "WaterMaterial", "LodBias", "MacroTextureEnabled", "MacroTextureResolution");
+        Add<River3D>(
+            static (to, node) =>
+            {
+                if (node.Curve is not null)
+                    to.Entity(River.From(node) with { Visible = to.Visible });
+            },
+            "Curve", "Material", "FallMaterial", "SprayMaterial", "CarveId", "SectionLength", "CrossSegments", "UvLength", "EnforceDownhill", "MinSpeed", "MaxSpeed", "SpeedPerSqrtSlope",
+            "SlopeWindow", "FallSlope", "FallMinHeight", "Spray", "BankWidth", "ShoreLift", "TerrainPath");
+        Add<Ocean3D>(
+            static (to, node) => to.Entity(Ocean.From(node) with { Visible = to.Visible }), "Material", "BaseSpacing", "PatchQuads", "Extent", "FallbackDepth", "LodBias");
+        Add<SprayCards3D>(
+            static (to, node) => to.Entity(SprayCards.From(node) with { Visible = to.Visible }), "Material", "Extents", "Count", "CardSize", "Drift", "Seed");
         Add<MultiMeshInstance3D>(
             static (to, node) =>
             {

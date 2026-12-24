@@ -21,6 +21,9 @@ internal sealed class EntitySlots<T>
         public uint Seen;
     }
 
+    /// <summary>The highest slot there has been, for <see cref="Find"/>.</summary>
+    public int Last => _count - 1;
+
     /// <summary>Slots that belong to an entity.</summary>
     public int InUse => _count - 1 - _free.Count;
 
