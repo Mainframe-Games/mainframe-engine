@@ -296,11 +296,13 @@ updates its entry here.
 - The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
   submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
 - `Tools/MainframeEngine.Upgrade/` — scenes of 1.x (ADR 0403, `docs/assets/entity-scenes.md#from-nodes`): the node types as data without behaviour (`Nodes/`; `NodeTypes` reads them by reflection), `NodeScene` (formats 1 and 2, models),
-  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry) with `ComponentsOfNodes`
+  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry) with `ComponentsOfNodes`;
+  `GameTypes`, `GameNodeType` and `GameSceneParts` for a game's own node classes (#433)
 - `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
   authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/animation/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
   G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/audio/audio.md#placeholder-sounds-mfe-sfx;
-  `Upgrade/`: `mfe upgrade` (`ProjectUpgrade`, `LegacyFileNames`, `ReadinessScan`), docs/upgrade/2.0/files.md, and
+  `Upgrade/`: `mfe upgrade` (`ProjectUpgrade`, `LegacyFileNames`, `ReadinessScan`), docs/upgrade/2.0/files.md,
+  `mfe upgrade --to 2.0` (#433, ADR 0440: `NodeUpgrade`, `GameCode` reads the node classes with Roslyn, `CodeScaffold` writes components and systems), docs/upgrade/2.0/converting.md, and
   `mfe upgrade baseline [--check]` (`BaselineCommand`, `Baseline`: a game's watched values, events and screenshots per
   scene in `upgrade/baseline/`, issue #430, docs/upgrade/2.0/sameness.md#recording-a-baseline))
 - The 2.0 upgrade path (#425, #426, #428, `docs/upgrade/2.0/`): every change a game must make has an `MF2xxx` id with an

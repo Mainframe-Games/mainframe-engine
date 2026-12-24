@@ -516,11 +516,17 @@ public static class NodeSceneConverter
     /// <param name="root">The root of the scene.</param>
     /// <param name="problems">What could not be converted.</param>
     /// <param name="numbers">The nodes that have an entity, and its number in the prefab.</param>
-    internal static EntityScene? Convert(Node root, out IReadOnlyList<string> problems, out Dictionary<Node, int> numbers)
+    internal static EntityScene? Convert(Node root, out IReadOnlyList<string> problems, out Dictionary<Node, int> numbers) => Convert(root, null, out problems, out numbers);
+
+    /// <param name="root">The root of the scene.</param>
+    /// <param name="game">Gets what the file has to say beside the scene; null for a scene without nodes of a game, where a group or a signal is a problem.</param>
+    /// <param name="problems">What could not be converted.</param>
+    /// <param name="numbers">The nodes that have an entity, and its number in the prefab.</param>
+    internal static EntityScene? Convert(Node root, GameSceneParts? game, out IReadOnlyList<string> problems, out Dictionary<Node, int> numbers)
     {
         ArgumentNullException.ThrowIfNull(root);
         using var world = new World();
-        var work = new Work(world, root);
+        var work = new Work(world, root) { Game = game };
         work.Convert(root, default, true);
         work.Skin();
         work.Animate();
@@ -538,6 +544,7 @@ public static class NodeSceneConverter
             (work.Environment ??= new SceneEnvironment()).Canvas = work.Canvas;
         var scene = EntityScene.FromWorld(world, work.Ids, work.Environment, work.Instances, out var numbered);
         numbers = work.Entities.ToDictionary(static pair => pair.Key, pair => numbered[pair.Value]);
+        game?.Name(root, work.Entities, work.Ids);
         return scene;
     }
 
@@ -906,6 +913,9 @@ public static class NodeSceneConverter
 
         public World World => world;
 
+        /// <summary>What the nodes of a game have beside the engine's components; null when only the engine's nodes are converted.</summary>
+        public GameSceneParts? Game { get; init; }
+
         public List<string> Problems { get; } = [];
 
         /// <summary>The quads and materials of sprites, which those that look alike share.</summary>
@@ -925,8 +935,13 @@ public static class NodeSceneConverter
 
         public void Problem(Node node, string text)
         {
-            var type = node is MissingNode missing ? missing.OriginalType : node.GetType().Name;
-            Problems.Add($"{(node == root ? node.Name : root.GetPathTo(node).Path)} ({type}): {text}");
+            Problems.Add(Say(node, text));
+        }
+
+        private string Say(Node node, string text)
+        {
+            var type = node is MissingNode missing ? missing.OriginalType : node.GameType?.Name ?? node.GetType().Name;
+            return $"{(node == root ? node.Name : root.GetPathTo(node).Path)} ({type}): {text}";
         }
 
         public void Take(Node node) => _done.Add(node);
@@ -1350,6 +1365,11 @@ public static class NodeSceneConverter
                         if (track is not MethodTrack) // which are events, with or without a target
                             Problem(player, $"its clips move '{track.Path}', which is no entity with a place");
                     }
+                    else if (track is ValueTrack or BezierTrack && Game is not null && moved.GameType?.Find(property) is { Kind: GameExportKind.Value })
+                    {
+                        if (!world.Has<AnimationTarget>(target)) // the field is the game's: it is there when the game runs
+                            world.Add(target, new AnimationTarget(entity, track.Path.Path));
+                    }
                     else if (track is ValueTrack or BezierTrack && EntityValue.Find(world, target, property, [], out var why) is null)
                     {
                         Problem(player, $"its clips set '{property}' of '{track.Path}': {why}");
@@ -1405,12 +1425,31 @@ public static class NodeSceneConverter
         public void Convert(Node node, Entity parent, bool visible)
         {
             if (_done.Contains(node))
+            {
+                if (Game is not null && (node.GameType is not null || node.Groups.Count > 0) && node.Parent is { } body && _entities.TryGetValue(body, out var its))
+                {
+                    _entities[node] = its; // a shape is a part of its body
+                    CheckWiring(node);
+                    Game.Add(node);
+                }
+
                 return;
+            }
+
             visible &= node switch { Node3D spatial => spatial.Visible, CanvasItem item => item.Visible, CanvasLayer layer => layer.Visible, _ => true };
             CheckWiring(node);
 
             Entity entity = default;
-            if (node is MissingNode || !s_entries.TryGetValue(node.GetType(), out var entry))
+            var isKnown = s_entries.TryGetValue(node.GetType(), out var entry);
+            if (Game is not null && !isKnown && node is not MissingNode)
+            {
+                // The rest of the scene does not wait for it: its place is kept, for what the game makes of it and for what is under it.
+                Game.Note(Say(node, $"{AdviceFor(node)}; its entity has {(node is Node3D or Node2D ? "only its place" : "nothing of it")}"));
+                var place = node is Node3D ? typeof(Node3D) : node is Node2D ? typeof(Node2D) : typeof(Node);
+                isKnown = s_entries.TryGetValue(place, out entry);
+            }
+
+            if (!isKnown || entry is null || node is MissingNode)
             {
                 Problem(node, node is MissingNode ? "a type of the game; write its component, and add it to the entity" : AdviceFor(node));
             }
@@ -1421,9 +1460,20 @@ public static class NodeSceneConverter
             }
             else
             {
-                CheckProperties(node, entry.Carried);
+                if (s_entries.ContainsKey(node.GetType()))
+                    CheckProperties(node, entry.Carried);
                 entity = Spawn(node, ref parent);
-                entry.Convert(new NodeConversion(this, node, entity, visible), node);
+                var conversion = new NodeConversion(this, node, entity, visible);
+                entry.Convert(conversion, node);
+                if (Game is not null && (node.GameType is not null || node.Groups.Count > 0))
+                {
+                    if (entity.IsNull)
+                        Name(node, entity = world.Spawn()); // for its component or its group
+                    if (node.GameType is { Draws: true })
+                        conversion.Drawn(new Drawing { Visible = visible, Color = conversion.Modulate });
+                    Game.Add(node);
+                }
+
                 if (node is Node2D { ClipChildren: not ClipChildrenMode.Disabled } and not CanvasGroup && !entity.IsNull)
                     world.Add(entity, new SpriteGroup(clips: true));
                 if (node is Node2D flat && !entity.IsNull && !world.Has<DrawOrder>(entity) && OrderOf(flat) is { Sort: not DepthSort.None } order)
@@ -1611,11 +1661,18 @@ public static class NodeSceneConverter
 
         private void CheckWiring(Node node)
         {
+            foreach (var (signal, method) in node.Connections)
+            {
+                if (Game is not null)
+                    Game.Note(Say(node, $"its signal {signal} calls {method}; read the event in a system"));
+                else
+                    Problem(node, $"its signal {signal} calls {method}; read the event in a system");
+            }
+
+            if (Game is not null)
+                return; // which gives the entity a tag for each group
             foreach (var group in node.Groups)
                 Problem(node, $"is in the group '{group}'; give its entity a tag component");
-
-            foreach (var (signal, method) in node.Connections)
-                Problem(node, $"its signal {signal} calls {method}; read the event in a system");
         }
 
         public void CheckProperties(Node node, string[] carried)
@@ -1624,7 +1681,11 @@ public static class NodeSceneConverter
                 return;
             foreach (var property in info.Properties)
             {
-                if (!carried.Contains(property.Name) && !s_place.Contains(property.Name) && !(node is CanvasItem && s_canvas.Contains(property.Name)) && !property.ValueEquals(node, fresh))
+                if (carried.Contains(property.Name) || s_place.Contains(property.Name) || (node is CanvasItem && s_canvas.Contains(property.Name)) || property.ValueEquals(node, fresh))
+                    continue;
+                if (Game is not null && property.Name is nameof(Node.ProcessPriority) or nameof(Node.ProcessMode))
+                    Game?.Note(Say(node, $"sets {property.Name}; say it with the order and the schedule of its systems"));
+                else
                     Problem(node, $"{property.Name} has no place in a component");
             }
         }

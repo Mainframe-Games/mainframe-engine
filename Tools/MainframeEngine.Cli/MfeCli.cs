@@ -22,6 +22,7 @@ internal static class MfeCli
           mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render, gait
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
           mfe upgrade [--check]   A project's files brought to the formats this engine writes; --check only lists them
+          mfe upgrade --to 2.0    A 1.x game's scenes and node classes turned into entities, components and systems to fill
           mfe scene upgrade       Scenes of nodes turned into scenes of entities; --check only says what would not convert
           mfe upgrade baseline    What a game does, recorded per scene to upgrade/baseline; --check compares a new run
           mfe help                This text; `mfe run help`, `mfe test help`, `mfe perf help`, `mfe replay help`, `mfe anim help`, `mfe sfx help` and `mfe upgrade help` say more
@@ -111,12 +112,23 @@ internal sealed class MfeProject : IDisposable
     private readonly AssetDatabase _previousAssets;
     private readonly string? _previousDirectory;
 
-    private MfeProject(string root)
+    private MfeProject(string root, bool upgradesAutoloads)
     {
         Root = root;
         _previousAssets = AssetDatabase.Current;
         _previousDirectory = ContentPaths.ProjectDirectory;
-        Settings = ProjectSettings.Load(root);
+        var level = Log.LogLevel;
+        if (upgradesAutoloads)
+            Log.LogLevel &= ~Log.Level.Error; // its one error is that nothing is made of the autoloads; what cannot be read throws
+        try
+        {
+            Settings = ProjectSettings.Load(root);
+        }
+        finally
+        {
+            Log.LogLevel = level;
+        }
+
         ContentPaths.ProjectDirectory = root;
         AssetDatabase.Current = new AssetDatabase(root);
         AssetDatabase.Current.Refresh(createMissingMeta: false);
@@ -130,7 +142,7 @@ internal sealed class MfeProject : IDisposable
     /// <summary>The project's 3D gravity (m/s²), for arcs and the physics check.</summary>
     public float Gravity => Settings.Physics.Physics3D.Gravity.Length() is var g and > 0f ? g : 9.8f;
 
-    public static MfeProject Open(string? directory) => new(FindRoot(directory));
+    public static MfeProject Open(string? directory, bool upgradesAutoloads = false) => new(FindRoot(directory), upgradesAutoloads);
 
     /// <summary>The project's folder: <paramref name="directory"/>, or the nearest one above the working directory with a <c>project.mfproj</c>.</summary>
     public static string FindRoot(string? directory)
