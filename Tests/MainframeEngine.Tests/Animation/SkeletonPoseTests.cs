@@ -2,176 +2,58 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Animation;
 
-/// <summary>#366: poses worked out together are the ones each player alone would have set, whoever reads them and when.</summary>
+/// <summary><see cref="SkeletonPose"/>: bones that follow their parents, and the palette of the skin on them.</summary>
 public sealed class SkeletonPoseTests
 {
-    private const int Bones = 12;
-    private static readonly GameTime Frame = new() { DeltaTime = 1f / 60f };
+    private static readonly Quaternion s_quarter = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2);
 
-    private static Skeleton3D Skeleton(string name)
+    private static Transform3D At(float x, float y) => Transform3D.FromTrs(new Vector3(x, y, 0), Quaternion.Identity, Vector3.One);
+
+    private static void AssertNear(Vector3 expected, Vector3 actual) => Assert.True(Vector3.Distance(expected, actual) < 1e-4f, $"expected {expected}, got {actual}");
+
+    [Fact]
+    public void GlobalPosesChainParentsFirst()
     {
-        var skeleton = new Skeleton3D { Name = name };
-        for (var i = 0; i < Bones; i++)
-            skeleton.AddBone($"B{i}", i - 1, new Transform3D(Basis.Identity, new Vector3(0f, i, 0f)));
-        return skeleton;
-    }
-
-    private static MainframeEngine.Animation Clip(string name, int seed, int bones)
-    {
-        var random = new Random(seed);
-        var clip = new MainframeEngine.Animation { ResourceName = name, Length = 1f, LoopMode = AnimationLoopMode.Linear };
-        for (var i = 0; i < bones; i++)
-        {
-            clip.AddTrack(new Rotation3DTrack
-            {
-                Path = "Skeleton",
-                Bone = $"B{i}",
-                Times = [0f, 0.4f, 0.8f],
-                Values = [.. Enumerable.Range(0, 3).Select(_ => Quaternion.CreateFromYawPitchRoll(random.NextSingle(), random.NextSingle(), random.NextSingle()))],
-                Interpolation = i % 2 == 0 ? AnimationInterpolation.Linear : AnimationInterpolation.Cubic,
-            });
-            if (i % 3 == 0)
-                clip.AddTrack(new Position3DTrack { Path = "Skeleton", Bone = $"B{i}", Times = [0f, 0.5f], Values = [Vector3.UnitY, new Vector3(random.NextSingle())] });
-            if (i % 5 == 0)
-                clip.AddTrack(new Scale3DTrack { Path = "Skeleton", Bone = $"B{i}", Times = [0f, 0.5f], Values = [Vector3.One, new Vector3(1f + random.NextSingle())] });
-        }
-
-        return clip;
-    }
-
-    private sealed class Crowd : IDisposable
-    {
-        public readonly SceneTree Tree = new(new ServerRegistry());
-        public readonly List<AnimationPlayer> Players = [];
-        public readonly List<Skeleton3D> Skeletons = [];
-        private readonly JobScheduler _jobs;
-
-        public Crowd(int count, int workers)
-        {
-            _jobs = new JobScheduler(workers, "Poses test");
-            SkeletonPoseQueue.Of(Tree).Scheduler = _jobs;
-            var library = new AnimationLibrary();
-            library.Animations.Add(Clip("a", 1, Bones));
-            library.Animations.Add(Clip("b", 2, Bones / 2)); // the rest blends to the rest pose
-            for (var i = 0; i < count; i++)
-            {
-                var root = new Node3D { Name = $"C{i}" };
-                var skeleton = Skeleton("Skeleton");
-                var player = new AnimationPlayer { Name = "Player" };
-                player.AddAnimationLibrary("", library);
-                root.AddChild(skeleton);
-                root.AddChild(player);
-                Tree.Root.AddChild(root);
-                Players.Add(player);
-                Skeletons.Add(skeleton);
-                player.Play("a", customSpeed: 0.5f + i * 0.03f);
-            }
-        }
-
-        public void Dispose() => _jobs.Dispose();
-    }
-
-    private static string Pose(Skeleton3D skeleton) => string.Join("\n", Enumerable.Range(0, Bones).Select(b =>
-        $"{skeleton.GetBonePosePosition(b)} {skeleton.GetBonePoseRotation(b)} {skeleton.GetBonePoseScale(b)} {skeleton.GetBoneGlobalPoseMatrix(b)}"));
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(3)]
-    [InlineData(7)]
-    public void PosesTogetherAreThePosesOneByOne(int workers)
-    {
-        const int count = 40;
-        using var together = new Crowd(count, workers);
-        using var alone = new Crowd(count, 0);
-        for (var frame = 0; frame < 40; frame++)
-        {
-            foreach (var crowd in new[] { together, alone })
-            {
-                for (var i = 0; i < count; i++)
-                {
-                    var player = crowd.Players[i];
-                    if (frame == 5 + i % 4)
-                        player.Play("b", customBlend: 0.3);
-                    if (frame == 12 + i % 4) // during the crossfade: from the pose as it is
-                        player.Play("a", customBlend: 0.2);
-                    if (frame == 30 && i % 3 == 0)
-                        player.Stop();
-                    if (ReferenceEquals(crowd, alone))
-                    {
-                        player.Advance(Frame.DeltaTime);
-                        Pose(crowd.Skeletons[i]); // reading it now has it worked out now
-                    }
-                }
-
-                if (ReferenceEquals(crowd, together))
-                    crowd.Tree.Tick(Frame);
-            }
-
-            for (var i = 0; i < count; i++)
-                Assert.Equal(Pose(alone.Skeletons[i]), Pose(together.Skeletons[i]));
-        }
+        var pose = new Rig { BoneNames = ["A", "B"], BoneParents = [-1, 0], BoneRests = [At(0, 1), At(0, 1)] }.CreatePose();
+        AssertNear(new Vector3(0, 2, 0), pose.GlobalOf(1).Origin);
+        pose.SetRotation(0, s_quarter); // +Y turns to −X
+        AssertNear(new Vector3(-1, 1, 0), pose.GlobalOf(1).Origin);
+        pose.SetScale(0, new Vector3(2));
+        AssertNear(new Vector3(-2, 1, 0), pose.GlobalOf(1).Origin);
+        AssertNear(new Vector3(0, 2, 0), pose.GlobalRestOf(1).Origin);
+        pose.Reset();
+        AssertNear(new Vector3(0, 2, 0), pose.GlobalOf(1).Origin);
+        Assert.Equal(-1, pose.FindBone("C"));
     }
 
     [Fact]
-    public void AReaderRightAfterTheUpdateSeesIt()
+    public void AVertexWithoutWeightsStaysAndNewPosesAllocateNothing()
     {
-        using var crowd = new Crowd(1, 0);
-        var (player, skeleton) = (crowd.Players[0], crowd.Skeletons[0]);
-        var before = Pose(skeleton);
-        var version = skeleton.PoseVersion;
-        player.Advance(0.2);
-        Assert.NotEqual(version, skeleton.PoseVersion);
-        Assert.NotEqual(before, Pose(skeleton));
-
-        // What code sets after the update stays, and what it set before is animated over.
-        skeleton.SetBonePoseRotation(1, Quaternion.Identity);
-        player.Advance(0.1);
-        skeleton.SetBonePoseRotation(2, Quaternion.Identity);
-        Assert.NotEqual(Quaternion.Identity, skeleton.GetBonePoseRotation(1));
-        Assert.Equal(Quaternion.Identity, skeleton.GetBonePoseRotation(2));
-    }
-
-    [Fact]
-    public void APoseThatWaitsIsNotLostToAnotherClip()
-    {
-        using var read = new Crowd(1, 0);
-        using var unread = new Crowd(1, 0);
-        foreach (var crowd in new[] { read, unread })
+        // Two vertices on bone 0, one shared by bones 1 and 2, one with no weights.
+        var surface = new MeshSurface([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0), new(0, 1, 0)], [], [], [0, 1, 2, 0, 2, 3])
         {
-            crowd.Players[0].Advance(0.2);
-            if (ReferenceEquals(crowd, read))
-                Pose(crowd.Skeletons[0]);
-            crowd.Players[0].Play("b", customBlend: 0); // moves half of the bones: the others keep the pose of a
-            crowd.Players[0].Advance(0.1);
-        }
+            Joints = [0, 1, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0],
+            Weights = [new Vector4(1, 0, 0, 0), new Vector4(0.5f, 0.5f, 0, 0), new Vector4(1, 0, 0, 0), Vector4.Zero],
+        };
+        var mesh = new ArrayMesh();
+        mesh.AddSurface(surface);
+        var pose = new Rig { BoneNames = ["Root", "Arm", "Hand"], BoneParents = [-1, 0, 1], BoneRests = [Transform3D.Identity, At(0, 1), At(1, 0)] }.CreatePose();
+        var state = new SkinState();
+        Assert.True(state.Update(mesh, null, pose, Matrix4x4.Identity)); // no skin: joint i is bone i at its rest
+        pose.SetPosition(0, new Vector3(0, 3, 0));
+        Assert.True(state.Update(mesh, null, pose, Matrix4x4.Identity));
+        AssertNear(surface.Positions[0] + new Vector3(0, 3, 0), state.SkinPoint(surface.Positions[0], surface.Joints.AsSpan(0, 4), surface.Weights[0]));
+        AssertNear(surface.Positions[3], state.SkinPoint(surface.Positions[3], surface.Joints.AsSpan(12, 4), surface.Weights[3]));
+        Assert.True(state.Bounds.Max.Y >= 3f);
 
-        Assert.Equal(Pose(read.Skeletons[0]), Pose(unread.Skeletons[0]));
-        Assert.NotEqual(Quaternion.Identity, unread.Skeletons[0].GetBonePoseRotation(Bones - 1));
-    }
-
-    [Fact]
-    public void FreeingASkeletonThatWaitsIsHarmless()
-    {
-        using var crowd = new Crowd(3, 0);
-        crowd.Players[1].Advance(0.1);
-        var skeleton = crowd.Skeletons[1];
-        skeleton.Parent!.RemoveChild(skeleton);
-        skeleton.Dispose();
-        crowd.Tree.Tick(Frame);
-        crowd.Tree.Tick(Frame);
-        crowd.Players[1].Play("b");
-    }
-
-    [Fact]
-    public void SteadyPosesAllocateNothing()
-    {
-        using var crowd = new Crowd(30, 0);
-        for (var i = 0; i < 120; i++)
-            crowd.Tree.Tick(Frame);
+        var turn = 0f;
         Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
-            for (var i = 0; i < 60; i++)
-                crowd.Tree.Tick(Frame);
+            for (var i = 0; i < 100; i++)
+            {
+                pose.SetRotation(1, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, turn += 0.01f));
+                state.Update(mesh, null, pose, Matrix4x4.Identity);
+            }
         }));
     }
 }

@@ -25,7 +25,7 @@ internal enum ModelPartKind
 }
 
 /// <summary>
-/// A part of a model as <see cref="ModelImporter"/> read it: what its entities (<see cref="ToEntities"/>) and its nodes (<see cref="ToNodes"/>) are made from (ADR 0402).
+/// A part of a model as <see cref="ModelImporter"/> read it: what its entities (<see cref="ToEntities"/>) are made from (ADR 0402).
 /// </summary>
 internal sealed class ModelPart(ModelPartKind kind, string name)
 {
@@ -166,40 +166,6 @@ internal sealed class ModelPart(ModelPartKind kind, string name)
             }
 
             world.Add(animated, new Animator(ResourceHandle.Of(AnimationLibrary.Combine(clips.Libraries)), "") { Skeleton = bones == animated ? default : bones });
-        }
-    }
-
-    /// <summary>The model as nodes, outside of the tree, all owned by the first.</summary>
-    /// <param name="made">Gets the node of each part, if it is not null.</param>
-    [SuppressMessage("Reliability", "CA2000", Justification = "The nodes belong to the root, which the caller has.")]
-    public Node ToNodes(Dictionary<Node, ModelPart>? made = null)
-    {
-        return Make(this, null, null);
-
-        Node Make(ModelPart part, Node? parent, Node? root)
-        {
-            Node node = part.Kind switch
-            {
-                ModelPartKind.Mesh => new MeshInstance3D { Mesh = part.Mesh, Skin = part.Skin },
-                ModelPartKind.Skeleton => new Skeleton3D { BoneNames = part.Rig!.BoneNames, BoneParents = part.Rig.BoneParents, BoneRests = part.Rig.BoneRests },
-                ModelPartKind.Attachment => new BoneAttachment3D { BoneName = part.Bone },
-                ModelPartKind.Clips => new AnimationPlayer(),
-                _ => new Node3D(),
-            };
-            node.Name = part.Name;
-            if (node is Node3D placed)
-                (placed.Position, placed.Rotation, placed.Scale) = (part.Position, part.Rotation, part.Scale);
-            if (node is MeshInstance3D { Skin: not null } skinned)
-                skinned.Skeleton = "..";
-            if (node is AnimationPlayer player)
-                player.Libraries.AddRange(part.Libraries);
-            made?.Add(node, part);
-            parent?.AddChild(node);
-            node.Owner = root;
-            foreach (var child in part._children)
-                Make(child, node, root ?? node);
-
-            return node;
         }
     }
 

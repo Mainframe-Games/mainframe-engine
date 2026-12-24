@@ -336,7 +336,6 @@ them in reverse order after the tree is freed.
 | `MeshInstance3D`, `Sprite3D` (`GeometryInstance3D`) | `MeshRenderer` | `Mesh`, `MaterialOverride`; never drawn one by one: culled, sorted and batched into instanced draws (M3, [Materials & meshes](../rendering/materials-and-meshes.md)) |
 | `MultiMeshInstance3D` (`GeometryInstance3D`) | `MeshRenderer`, `MultiMeshGpu` | `Multimesh`: every instance of a `MultiMesh` as one render item, from a persistent instance buffer (ADR 0151, [MultiMesh](../rendering/materials-and-meshes.md#multimesh-adr-0151)) |
 | `SubViewport` | its own `World3D`, offscreen targets | rendered before the main pass; picking; shown in the UI as an `engine://` image |
-| `Skeleton3D`, `BoneAttachment3D`; skinned `MeshInstance3D` | `MeshRenderer`, `MeshSkinner` | bones as data (names, parents, rests; poses at run time); a skinned mesh (`Skeleton`, `Skin`) is pre-skinned by a compute pass each frame and then drawn like any mesh; an attachment follows a bone. `AnimationPlayer` (a plain `Node`) plays their clips ([Animation and skinning](../animation/animation.md), ADR 0207) |
 | `Path2D`, `PathFollow2D` | `Curve2D` | a curve in the scene, in pixels; followers place themselves (and their children) at `Progress` and turn `+X` along the curve when `Rotates` ([Paths](../navigation/paths.md), ADR 0242) |
 | `Camera3D` | `PerspectiveCamera` | `Current`, `Fov`, `Near`, `Far`; looks along `-Z`; `RenderCamera` is the synced math camera |
 | `Camera2D` | `OrthographicCamera` | `Current`, `Zoom`, `Distance` |

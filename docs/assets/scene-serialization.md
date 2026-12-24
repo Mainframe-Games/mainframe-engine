@@ -97,8 +97,8 @@ bytes in base64 (the generator also emits the export's pack-key module initializ
 content](../export/game-export.md#packed-content)).
 
 **Animation methods** (G1a): `[AnimationMethod]` methods get a typed invoker and a codec per parameter in the type's
-registration (`NodeTypeInfo.AnimationMethods`, `FindAnimationMethod`), which `MethodTrack` keys call with arguments
-parsed once from JSON ([Animation and skinning](../animation/animation.md#animationplayer)). No reflection.
+registration (`NodeTypeInfo.AnimationMethods`, `FindAnimationMethod`), which nothing of the engine calls since the node
+player of clips is gone; it goes with the generator's node side. A `MethodTrack` sends a [`ClipEvent`](../animation/entities.md#values).
 
 ### `TypeRegistry` and `NodeTypeInfo`
 

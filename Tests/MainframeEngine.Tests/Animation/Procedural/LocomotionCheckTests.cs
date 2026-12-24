@@ -10,16 +10,12 @@ public class LocomotionCheckTests
 {
     /// <summary>
     /// A second rig: 1.3× as tall, A-pose rest, VRM (VRoid) names, bone frames that are not the canonical ones, in
-    /// centimetres (the node's scale takes it to metres and to its height).
+    /// centimetres (its scale takes it to metres and to its height).
     /// </summary>
-    internal static Skeleton3D TallCharacter()
-    {
-        var skeleton = SyntheticHumanoid.Build(RigFamily.VRoid, aPose: true, boneFrames: true, unitsPerMetre: 100f);
-        skeleton.Transform = Transform3D.FromTrs(Vector3.Zero, Quaternion.Identity, new Vector3(1.3f / 100f));
-        return skeleton;
-    }
+    internal static (Rig Bones, float Scale) TallCharacter() =>
+        (SyntheticHumanoid.Build(RigFamily.VRoid, aPose: true, boneFrames: true, unitsPerMetre: 100f), 1.3f / 100f);
 
-    private static (MainframeEngine.Animation Clip, AnimationCheckReport Report, GaitScene Scene, float Cadence) WalkAndCheck(Func<Skeleton3D>? skeleton, float speed)
+    private static (MainframeEngine.Animation Clip, AnimationCheckReport Report, GaitScene Scene, float Cadence) WalkAndCheck(Func<(Rig Bones, float Scale)>? skeleton, float speed)
     {
         var scene = new GaitScene(skeleton: skeleton, setup: l => l.Style = "walk");
         scene.Legs.SetSpeed(speed);

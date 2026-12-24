@@ -23,7 +23,7 @@ public class HumanoidRigAllocationTests
         }
         else
         {
-            var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
+            var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo).CreatePose();
             rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
         }
 
@@ -52,7 +52,7 @@ public class HumanoidRigAllocationTests
     [Fact]
     public void TheReadOverloadMatchesTheAllocatingRead()
     {
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Blender, boneFrames: true, aPose: true);
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Blender, boneFrames: true, aPose: true).CreatePose();
         var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
         rig.ApplyPose(new HumanoidPose { [HumanoidBone.RightUpperArm] = new JointAngles(30f, -50f, 10f), [HumanoidBone.Spine] = new JointAngles(10f) });
         var into = new HumanoidPose { [HumanoidBone.Neck] = new JointAngles(99f) };

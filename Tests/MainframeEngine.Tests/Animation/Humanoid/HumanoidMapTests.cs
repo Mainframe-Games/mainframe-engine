@@ -17,7 +17,7 @@ public class HumanoidMapTests
     [MemberData(nameof(NamedFamilies))]
     public void EveryNamedBoneOfAFamilyMapsByName(RigFamily family)
     {
-        var skeleton = SyntheticHumanoid.Build(family);
+        var skeleton = SyntheticHumanoid.Build(family).CreatePose();
 
         var map = HumanoidMap.Detect(skeleton, null, out var report);
 
@@ -35,7 +35,7 @@ public class HumanoidMapTests
     [Fact]
     public void MixamoSpinesNumberIntoSpineChestAndUpperChest()
     {
-        var map = HumanoidMap.Detect(SyntheticHumanoid.Build(RigFamily.Mixamo), null, out _);
+        var map = HumanoidMap.Detect(SyntheticHumanoid.Build(RigFamily.Mixamo).CreatePose(), null, out _);
 
         Assert.Equal("mixamorig:Spine", map.Get(HumanoidBone.Spine));
         Assert.Equal("mixamorig:Spine1", map.Get(HumanoidBone.Chest));
@@ -49,7 +49,7 @@ public class HumanoidMapTests
     [Fact]
     public void UnrealTwistIkAndRootBonesStayUnmapped()
     {
-        var map = HumanoidMap.Detect(SyntheticHumanoid.Build(RigFamily.Unreal), null, out var report);
+        var map = HumanoidMap.Detect(SyntheticHumanoid.Build(RigFamily.Unreal).CreatePose(), null, out var report);
 
         Assert.Equal("pelvis", map.Get(HumanoidBone.Hips));
         Assert.Equal("ball_r", map.Get(HumanoidBone.RightToes));
@@ -60,8 +60,8 @@ public class HumanoidMapTests
     [Fact]
     public void AnUnnamedRigMapsByStructure()
     {
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Unnamed);
-        var reference = SyntheticHumanoid.Build(RigFamily.Mixamo);
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Unnamed).CreatePose();
+        var reference = SyntheticHumanoid.Build(RigFamily.Mixamo).CreatePose();
         var referenceMap = HumanoidMap.Detect(reference, null, out _);
 
         var map = HumanoidMap.Detect(skeleton, null, out var report);
@@ -80,8 +80,8 @@ public class HumanoidMapTests
     public void StructureFindsSidesOnARigFacingSideways()
     {
         var facingX = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, MathF.PI / 2f);
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Unnamed, facing: facingX, aPose: true);
-        var reference = SyntheticHumanoid.Build(RigFamily.Mixamo);
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Unnamed, facing: facingX, aPose: true).CreatePose();
+        var reference = SyntheticHumanoid.Build(RigFamily.Mixamo).CreatePose();
         var referenceMap = HumanoidMap.Detect(reference, null, out _);
 
         var map = HumanoidMap.Detect(skeleton, null, out var report);
@@ -156,6 +156,12 @@ public class HumanoidMapTests
     public void NamesSplitIntoTokens(string name, string expected) =>
         Assert.Equal(expected, string.Join('|', HumanoidDetector.Tokenize(name)));
 
-    internal static Skeleton3D ImportCharacter() =>
-        ModelImporter.ImportNodes(CharacterPath, ModelImportSettings.Default).GetNode<Skeleton3D>("Armature");
+    internal static SkeletonPose ImportCharacter() => BonesOf(CharacterPath);
+
+    /// <summary>The bones of a model file, at rest.</summary>
+    internal static SkeletonPose BonesOf(string path)
+    {
+        static Rig? Find(ModelPart part) => part.Rig ?? part.Children.Select(Find).FirstOrDefault(static rig => rig is not null);
+        return Find(ModelImporter.ImportParts(path))!.CreatePose();
+    }
 }

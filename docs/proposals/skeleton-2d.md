@@ -327,7 +327,7 @@ The layout rules:
 
 - **One object per timeline, with parallel arrays.** Times go in `t[]`, values in `v[]` (a scalar, or an array when
   the value has several components) and interpolation in `curve[]`, one entry per segment. That is
-  [Keyframe animation](../animation/animation.md#animationplayer)'s flat-array rule. A changed key changes one or two
+  [Keyframe animation](../animation/animation.md#clips-and-tracks)'s flat-array rule. A changed key changes one or two
   lines in a diff. Agents can read and write it.
 - **Curves.** A segment is `"linear"`, `"stepped"`, or a cubic bezier `[cx1, cy1, cx2, cy2]` in normalised segment
   space, with x the time fraction and y the value fraction, as in Spine. A multi-component value has either one shared
@@ -736,7 +736,7 @@ public struct SkeletonNetState : INetworkTransferable, IEquatable<SkeletonNetSta
 
 ### AnimationPlayer bridge
 
-G1a's `AnimationPlayer` ([Keyframe animation](../animation/animation.md#animationplayer)) is for cutscenes and props.
+G1a's `AnimationPlayer` ([Keyframe animation](../animation/animation.md#clips-and-tracks)) is for cutscenes and props.
 It reaches skeletons without a new track type:
 
 - `ValueTrack`s on `SkeletonSprite2D` exports (`Clip`, `Skins`, `TimeScale`) and on the graph player's parameters, through
@@ -751,7 +751,7 @@ It reaches skeletons without a new track type:
 ### Compute skinning
 
 Every visible skeleton's vertices are skinned on the GPU by one compute pass. That is G1b's planned step
-([Keyframe animation → G1b](../animation/animation.md#skeletons-skins-and-attachments)), built here first:
+([Keyframe animation → G1b](../animation/animation.md#rigs-and-skins)), built here first:
 
 - **Frame order.** `RenderServer.SkinMeshes(Root)` (new) runs after `Renderer.BeginFrame()` and before `OnShadowPass`,
   with no render pass active.

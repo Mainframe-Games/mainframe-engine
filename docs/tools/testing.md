@@ -110,9 +110,8 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 | `DebugDrawTests`, `FixedStepHookTests` | `DebugLines` primitives and cap, server debug draw; `BeforeFixedSteps`/`AfterFixedSteps` order and pause |
 
 Skeletal animation (ADR 0207/0208) has its suites under [`Animation/`](../../Tests/MainframeEngine.Tests/Animation/):
-`SkinnedImportTests` (the generated `character.glb`: skeleton, skin, clips, loop modes and events, CPU skinning, posed
-bounds), `AnimationPlayerTests` (playback, crossfades, queue, events, process modes, `BoneAttachment3D`, round trip) and
-`AnimationHeadlessTests` (events under `HeadlessHost`, **0 bytes** of steady playback with crossfades); see
+`CharacterEntityTests` (the generated `character.glb`: skeleton, skin, clips, loop modes and events, CPU skinning, posed
+bounds, root motion, a server), `AnimatorTests` and `AnimatorValueTests` (playback, crossfades, events, fields, **0 bytes**); see
 [Animation and skinning → Testing](../animation/animation.md#testing).
 
 Compute (docs/shaders/compute.md) has `Rendering/ComputeShaderBuildTests` (a kernel's layout from slangc's reflection,
@@ -240,7 +239,7 @@ sequenceDiagram
   `particles-gpu-*` scenes and `particles-million`, and the 2D emitter's `particles-2d-match`, `particles-2d-draw` (the 0
   B gate) and `particles-2d` (golden) (ADR 0303; [Particles → tests](../rendering/particles-3d.md#tests)), `polygon2d-skin` (ADR 0202:
   a textured strip at rest and skinned to three bent bones, a vertex-coloured fan), `skinned` (ADR 0207: two imported
-  skinned characters posed by their `AnimationPlayer`s with CSM and point shadows, an outline overlay and a hand-attached
+  skinned characters posed by their `Animator`s with CSM and point shadows, an outline overlay and a hand-attached
   hammer and torch; self-checks the skinning dispatches and a pick on the raised hand; golden) and `skinned-crowd`
   (`--count` characters, default 12, crossfading: the 0 B gate with the prepass and TAA, and the 120 fps budget),
   `compute-readback`, `compute-chain` and `compute-dispose` (the public compute API: readback values and latency, passes

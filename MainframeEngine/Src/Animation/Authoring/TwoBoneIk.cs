@@ -74,24 +74,6 @@ public static class TwoBoneIk
         return Vector3.Distance(skeleton.GlobalOf(end).Origin, target);
     }
 
-    /// <inheritdoc cref="Apply(SkeletonPose, int, int, int, Vector3, Vector3, Quaternion?)"/>
-    public static float Apply(Skeleton3D skeleton, int upper, int lower, int end, Vector3 target, Vector3 pole,
-        Quaternion? endRotation = null)
-    {
-        ArgumentNullException.ThrowIfNull(skeleton);
-        var left = Apply(skeleton.Pose, upper, lower, end, target, pole, endRotation);
-        skeleton.PoseWritten();
-        return left;
-    }
-
-    /// <inheritdoc cref="SetGlobalRotation(SkeletonPose, int, Quaternion)"/>
-    public static void SetGlobalRotation(Skeleton3D skeleton, int bone, Quaternion global)
-    {
-        ArgumentNullException.ThrowIfNull(skeleton);
-        SetGlobalRotation(skeleton.Pose, bone, global);
-        skeleton.PoseWritten();
-    }
-
     /// <summary>Sets a bone's local rotation so its global (skeleton-space) rotation is <paramref name="global"/>.</summary>
     public static void SetGlobalRotation(SkeletonPose skeleton, int bone, Quaternion global)
     {

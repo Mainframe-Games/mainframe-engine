@@ -393,7 +393,7 @@ public sealed class Walkers : IJobChunk
             return;
         }
 
-        walking.Joints = new PoseJoints(pose, 1f); // so that it is told once
+        walking.Joints = new RigJoints(pose, 1f); // so that it is told once
         Log.Warning($"[Walker] {entity} does not walk: its skeleton has no {missing}.");
     }
 
@@ -406,7 +406,7 @@ public sealed class Walkers : IJobChunk
     private static void Start(Walking walking, in Walker walker, SkeletonPose pose, HumanoidMap map, int joints = -1)
     {
         var scale = walking.Space.Basis.X.Length();
-        walking.Joints = new PoseJoints(pose, scale > 1e-6f && float.IsFinite(scale) ? scale : 1f, joints);
+        walking.Joints = new RigJoints(pose, scale > 1e-6f && float.IsFinite(scale) ? scale : 1f, joints);
         walking.Joints.Place(walking.Space);
         walking.Core = new WalkerCore(walking);
         Set(walking, walker, hasCharacter: false);
@@ -510,7 +510,7 @@ public sealed class Walkers : IJobChunk
         private bool _blocked;
 
         public WalkerCore? Core;
-        public PoseJoints? Joints;
+        public RigJoints? Joints;
         public EntityJoints? Parts; // of a robot
         public WalkerRagdoll? Ragdoll;
         public int JointsVersion;

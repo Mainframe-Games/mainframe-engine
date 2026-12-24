@@ -3,8 +3,8 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The bones of one skeleton and how they stand now: each has a position, rotation and scale relative to its parent bone. A <see cref="Skeleton3D"/>
-/// has one, and so has every entity with a <see cref="Ecs.Skeleton"/> (<see cref="Ecs.Skeletons.PoseOf"/>). Setting a pose allocates nothing.
+/// The bones of one skeleton and how they stand now: each has a position, rotation and scale relative to its parent bone. Every entity
+/// with a <see cref="Ecs.Skeleton"/> has one (<see cref="Ecs.Skeletons.PoseOf"/>). Setting a pose allocates nothing.
 /// </summary>
 /// <remarks>Different poses may be used on different threads; one pose by one thread at a time.</remarks>
 public sealed class SkeletonPose

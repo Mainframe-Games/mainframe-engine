@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Animation;
 
-/// <summary>Clips on entities (docs/animation/entities.md#clips): the same poses as an <see cref="AnimationPlayer"/>, events, root motion and targets.</summary>
+/// <summary>Clips on entities (docs/animation/entities.md#clips): the poses of the clips, crossfades, events, root motion and targets.</summary>
 public sealed class AnimatorTests : IDisposable
 {
     private const float Delta = 1f / 60f;
@@ -85,44 +85,104 @@ public sealed class AnimatorTests : IDisposable
 
     private static void AssertNear(Vector3 expected, Vector3 actual) => Assert.True(Vector3.Distance(expected, actual) < 1e-4f, $"expected {expected}, got {actual}");
 
-    /// <summary>Starts, loops, crossfades, a crossfade that another start interrupts, speed and the end of a clip: bone for bone what the node does.</summary>
+    /// <summary>Starts, loops, crossfades, a crossfade that another start interrupts, speed and the end of a clip: what the clips have at that time, mixed.</summary>
     [Fact]
-    public void ItPosesTheBonesAsAnAnimationPlayerDoes()
+    public void ItPosesTheBonesAsItsClipsHaveThem()
     {
-        var skeleton = new Skeleton3D { Name = "Skeleton" };
-        for (var i = 0; i < s_bones.Length; i++)
-            skeleton.AddBone(s_bones[i], s_parents[i], s_rests[i]);
-        var root = new Node3D { Name = "Rig" };
-        root.AddChild(skeleton);
-        var player = new AnimationPlayer { CallbackModeProcess = AnimationCallbackMode.Manual };
-        player.AddAnimationLibrary("", Clips());
-        root.AddChild(player);
-        _tree.Root.AddChild(root);
-
         var entity = Spawn(new Animator(ResourceHandle.Of(_library)));
         var pose = World.Skeletons.PoseOf(entity)!;
         (int Frame, string Clip, float Blend, float Speed)[] plan =
             [(0, "walk", 0f, 1f), (45, "idle", 0.3f, 1f), (55, "walk", 0.4f, 1.5f), (150, "hit", 0.1f, 1f), (220, "idle", 0f, 3f)];
-        var next = 0;
-        for (var frame = 0; frame < 420; frame++)
+        SkeletonPose? left = null; // a switch without a crossfade leaves what the new clip does not move
+        SkeletonPose Sample(string clip, double seconds)
         {
-            var starts = next < plan.Length && plan[next].Frame == frame;
-            if (starts)
+            var animation = _library.Get(clip)!;
+            var length = (double)animation.Length;
+            var at = animation.LoopMode switch
             {
-                var (_, clip, blend, speed) = plan[next++];
-                World.Get<Animator>(entity).Play(clip, blend, speed);
-                player.Play(clip, blend, speed);
+                AnimationLoopMode.Linear => seconds % length,
+                AnimationLoopMode.PingPong => length - Math.Abs((seconds % (2 * length)) - length),
+                _ => Math.Min(seconds, length),
+            };
+            var sampled = _rig.CreatePose();
+            for (var bone = 0; bone < s_bones.Length && left is not null; bone++)
+            {
+                sampled.SetPosition(bone, left.GetPosition(bone));
+                sampled.SetRotation(bone, left.GetRotation(bone));
+                sampled.SetScale(bone, left.GetScale(bone));
             }
 
-            player.Advance(starts ? 0f : Delta);
-            Tick();
+            ClipSampler.Apply(animation, sampled, "Skeleton", at);
+            return sampled;
+        }
+
+        // What only the new clip moves is as it has it at once.
+        SkeletonPose Mix(SkeletonPose from, string? of, SkeletonPose to, string clip, float weight)
+        {
+            bool Fades<T>(int bone) where T : AnimationTrack => of is null || Has<T>(of, bone) || !Has<T>(clip, bone);
+            bool Has<T>(string name, int bone) where T : AnimationTrack => _library.Get(name)!.Tracks.OfType<T>().Any(track => BoneOf(track) == s_bones[bone]);
+            static string BoneOf(AnimationTrack track) => track switch { Position3DTrack t => t.Bone, Rotation3DTrack t => t.Bone, Scale3DTrack t => t.Bone, _ => "" };
             for (var bone = 0; bone < s_bones.Length; bone++)
             {
-                AssertNear(skeleton.GetBonePosePosition(bone), pose.GetPosition(bone));
-                AssertNear(skeleton.GetBonePoseScale(bone), pose.GetScale(bone));
-                Assert.True(Math.Abs(Quaternion.Dot(skeleton.GetBonePoseRotation(bone), pose.GetRotation(bone))) > 0.99999f, $"frame {frame}, {s_bones[bone]}");
+                if (Fades<Position3DTrack>(bone))
+                    to.SetPosition(bone, Vector3.Lerp(from.GetPosition(bone), to.GetPosition(bone), weight));
+                if (Fades<Rotation3DTrack>(bone))
+                    to.SetRotation(bone, Quaternion.Slerp(from.GetRotation(bone), to.GetRotation(bone), weight));
+                if (Fades<Scale3DTrack>(bone))
+                    to.SetScale(bone, Vector3.Lerp(from.GetScale(bone), to.GetScale(bone), weight));
+            }
+
+            return to;
+        }
+
+        var at = -1;
+        SkeletonPose? held = null; // the mix that a start interrupted
+        var last = _rig.CreatePose();
+        for (var frame = 0; frame < 420; frame++)
+        {
+            if (at + 1 < plan.Length && plan[at + 1].Frame == frame)
+            {
+                held = at >= 0 && (frame - plan[at].Frame) * Delta < plan[at].Blend ? last : null;
+                at++;
+                left = at > 0 && plan[at].Blend == 0f ? last : null;
+                World.Get<Animator>(entity).Play(plan[at].Clip, plan[at].Blend, plan[at].Speed);
+            }
+
+            Tick();
+            var (start, clip, blend, speed) = plan[at];
+            var since = (frame - start) * (double)Delta;
+            var expected = Sample(clip, since * speed);
+            if (since < blend)
+            {
+                // The clip before goes on under a crossfade, at its own speed.
+                var before = held ?? Sample(plan[at - 1].Clip, (frame - 1 - plan[at - 1].Frame) * (double)Delta * plan[at - 1].Speed);
+                expected = Mix(before, held is null ? plan[at - 1].Clip : null, expected, clip, (float)(since / blend));
+            }
+
+            last = expected;
+            for (var bone = 0; bone < s_bones.Length; bone++)
+            {
+                AssertNear(expected.GetPosition(bone), pose.GetPosition(bone));
+                AssertNear(expected.GetScale(bone), pose.GetScale(bone));
+                Assert.True(Math.Abs(Quaternion.Dot(expected.GetRotation(bone), pose.GetRotation(bone))) > 0.99999f, $"frame {frame}, {s_bones[bone]}");
             }
         }
+    }
+
+    [Fact]
+    public void EventsComeBackwardsAndOnceAPassOfAPingPong()
+    {
+        var up = new MainframeEngine.Animation { Length = 1f, LoopMode = AnimationLoopMode.PingPong };
+        up.AddEvent("Low", 0.25f);
+        up.AddEvent("Top", 0.9f);
+        _library.Add("up", up);
+        var entity = Spawn("up");
+        Tick(121); // up and down
+        Assert.Equal(["Low", "Top", "Top", "Low"], Events());
+
+        World.Get<Animator>(entity).Play("walk", speed: -1f);
+        Tick(61);
+        Assert.Equal(["Right", "Left"], Events());
     }
 
     [Fact]

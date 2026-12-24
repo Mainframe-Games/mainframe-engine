@@ -87,7 +87,7 @@ public sealed record ModelImportSettings
     /// <summary>Let Assimp merge meshes to reduce draw calls (loses per-node mesh identity).</summary>
     public bool OptimizeMeshes { get; init; }
 
-    /// <summary>Import the file's animation clips into an <see cref="AnimationPlayer"/> (ADR 0208).</summary>
+    /// <summary>Import the file's animation clips for an <see cref="Ecs.Animator"/> (ADR 0208).</summary>
     public bool ImportAnimations { get; init; } = true;
 
     /// <summary>Drop keys that linear interpolation reproduces (within a small tolerance) and channels that never move.</summary>
@@ -124,7 +124,7 @@ public sealed record ModelImportSettings
 
     /// <summary>
     /// G1c: <see cref="AnimationLibrary"/> <c>.mfres</c> files (project paths, <c>"libraries"</c>) put on the model's
-    /// <see cref="AnimationPlayer"/> before its imported clips, so every instance plays them and a library clip wins over an
+    /// <see cref="Ecs.Animator"/> before its imported clips, so every instance plays them and a library clip wins over an
     /// imported clip of the same name. The pose baker adds the library it writes.
     /// </summary>
     public IReadOnlyList<string> Libraries { get; init; } = [];
@@ -373,11 +373,10 @@ public sealed record ModelImportSettings
 /// meshes, materials and textures.</para>
 /// <para>Colours in model files are linear (glTF); they are converted to the engine's sRGB-authored material
 /// colours. Not imported yet: cameras, lights, morph targets, PBR metallic/roughness (Blinn-Phong for now).</para>
-/// <para>It reads a model into <see cref="ModelPart"/>s, which entities and nodes are made from (ADR 0402). As nodes, bones (ADR 0208) become one <see cref="Skeleton3D"/> (at the armature node), skinned meshes
-/// <see cref="MeshInstance3D"/>s under it with a <see cref="Skin"/> and up to four weights per vertex, other nodes under
-/// bones <see cref="BoneAttachment3D"/>s, and the clips <see cref="Animation"/>s in an <see cref="AnimationLibrary"/> on an
-/// <see cref="AnimationPlayer"/> child of the root (loop modes and events from glTF animation extras and the
-/// <c>.mfmeta</c> clips).</para>
+/// <para>It reads a model into <see cref="ModelPart"/>s, which entities are made from (ADR 0402). Bones (ADR 0208) become one <see cref="Ecs.Skeleton"/> (at the armature),
+/// skinned meshes <see cref="Ecs.MeshInstance"/>s attached to it with a <see cref="Skin"/> and up to four weights per vertex, what is under bones
+/// <see cref="Ecs.BoneAttachment"/>s, and the clips <see cref="Animation"/>s in an <see cref="AnimationLibrary"/> of an <see cref="Ecs.Animator"/> on the root
+/// (loop modes and events from glTF animation extras and the <c>.mfmeta</c> clips).</para>
 /// </remarks>
 public sealed unsafe class ModelImporter : IAssetImporter
 {
@@ -424,20 +423,18 @@ public sealed unsafe class ModelImporter : IAssetImporter
         }
     }
 
-    /// <summary>Imports <paramref name="path"/> into a new node tree (no caching), e.g. for tools.</summary>
-    public static Node ImportNodes(string path, ModelImportSettings? settings = null)
-    {
-        var fullPath = AssetDatabase.Current.ToAbsolutePath(path);
-        return Read(fullPath, AssetDatabase.Current.ToProjectPath(fullPath), settings ?? ModelImportSettings.Default).ToNodes();
-    }
-
     /// <summary>Imports <paramref name="path"/> as entities (no caching), e.g. for tools.</summary>
     /// <param name="path">The model.</param>
     /// <param name="settings">How; null for the defaults.</param>
-    public static EntityScene ImportEntities(string path, ModelImportSettings? settings = null)
+    public static EntityScene ImportEntities(string path, ModelImportSettings? settings = null) => ImportParts(path, settings).ToEntities(out _);
+
+    /// <summary>Imports <paramref name="path"/> as the parts that its entities are made from. They are shared: do not change them.</summary>
+    /// <param name="path">The model.</param>
+    /// <param name="settings">How; null for the defaults.</param>
+    internal static ModelPart ImportParts(string path, ModelImportSettings? settings = null)
     {
         var fullPath = AssetDatabase.Current.ToAbsolutePath(path);
-        return Read(fullPath, AssetDatabase.Current.ToProjectPath(fullPath), settings ?? ModelImportSettings.Default).ToEntities(out _);
+        return Read(fullPath, AssetDatabase.Current.ToProjectPath(fullPath), settings ?? ModelImportSettings.Default);
     }
 
     private static ModelPart Read(string fullPath, string projectPath, ModelImportSettings settings)
@@ -550,7 +547,7 @@ public sealed unsafe class ModelImporter : IAssetImporter
         private readonly Dictionary<uint, StandardMaterial3D> _materials = [];
         private readonly Dictionary<string, Texture2D?> _textures = new(StringComparer.Ordinal);
 
-        // ADR 0208: the skeleton. Bone nodes leave the node tree and become bones of one Skeleton3D, built at the bones'
+        // ADR 0208: the skeleton. Bone nodes leave the node tree and become bones of one skeleton, built at the bones'
         // armature node (the parent of their common ancestor); skinned meshes move under it.
         private readonly HashSet<nint> _boneNodes = [];
         private AiNode* _skeletonNode;

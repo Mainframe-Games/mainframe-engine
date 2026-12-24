@@ -92,7 +92,7 @@ public static class NodeRobot
         var robot = Spawn(world, root, root);
         var joints = EntityJoints.Of(world, root, [.. Map().ToDictionary().Select(joint => (robot[joint.Value], joint.Key))], legEnd, out var problem);
         Assert.True(joints is not null, problem);
-        return (robot, joints, new HumanoidRig(new PoseJoints(joints.Pose, 1f, joints.Count), joints.Map));
+        return (robot, joints, new HumanoidRig(new RigJoints(joints.Pose, 1f, joints.Count), joints.Map));
     }
 
     /// <summary>The robot's joints as <see cref="HumanoidDetector"/> takes them.</summary>

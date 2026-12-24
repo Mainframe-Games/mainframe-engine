@@ -44,8 +44,7 @@ without one, rely on `describe` and `check`.
    `Animator.Play("jump")` on the model's entity that has the `Animator` (the first bake links the library in the model's
    `.mfmeta`, so every instance has it). For `root: "motion"`, set the animator's `RootBone` to the hips bone and
    `FixedStep`, and move the `Character3D` by `RootPosition` and `RootYaw` in a `Schedule.FixedUpdate` system
-   (docs/animation/entities.md, "Root motion"). In a game of nodes: `Play` on the instance's `AnimationPlayer`, its
-   `RootMotionTrack` and `RootMotionBone`, and `CharacterBody3D.ApplyRootMotion(player)`. In the
+   (docs/animation/entities.md, "Root motion"). In the
    editor, selecting the model's instance shows its clips in the Animation panel, read-only, to preview them.
 
 ## Workflow: changing a clip

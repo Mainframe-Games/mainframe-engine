@@ -13,24 +13,17 @@ public sealed class EntityRagdollTests : IDisposable
     private World World => _h.Tree.World;
 
     // An arm along +X from (0, 2, 0), 0.5 m from bone to bone.
-    private static Skeleton3D Arm(params string[] names)
+    private static Rig Arm() => new()
     {
-        var skeleton = new Skeleton3D { Name = "Skeleton", Position = new Vector3(0, 2, 0) };
-        var parent = -1;
-        foreach (var name in names)
-            parent = skeleton.AddBone(name, parent, parent < 0 ? Transform3D.Identity : Transform3D.FromTrs(new Vector3(0.5f, 0, 0), Quaternion.Identity, Vector3.One));
-        skeleton.ResetBonePoses();
-        return skeleton;
-    }
-
-    private static Skeleton3D Arm() => Arm("Root", "A", "B", "C", "Tip");
+        BoneNames = ["Root", "A", "B", "C", "Tip"],
+        BoneParents = [-1, 0, 1, 2, 3],
+        BoneRests = [Transform3D.Identity, .. Enumerable.Repeat(Transform3D.FromTrs(new Vector3(0.5f, 0, 0), Quaternion.Identity, Vector3.One), 4)],
+    };
 
     private (Entity Skeleton, Entity[] Bones) Spawn(Ragdoll ragdoll)
     {
         _h.AddFloor();
-        var arm = Arm();
-        var skeleton = World.Spawn(new LocalTransform(arm.Position), new Skeleton(ResourceHandle.Of(Rig.From(arm))), ragdoll);
-        arm.Free();
+        var skeleton = World.Spawn(new LocalTransform(new Vector3(0, 2, 0)), new Skeleton(ResourceHandle.Of(Arm())), ragdoll);
         var bones = Ragdoll.Build(World, skeleton);
         _h.Run(2);
         return (skeleton, bones);

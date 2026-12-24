@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// A <see cref="BvhFile"/> as the engine's own: a <see cref="Skeleton3D"/> of its joints (offsets as rest positions, in
+/// A <see cref="BvhFile"/> as the engine's own: a <see cref="Rig"/> of its joints (offsets as rest positions, in
 /// metres), an <see cref="Animation"/> of its frames (a rotation track per joint, the root's position track: root motion),
 /// and a <see cref="HumanoidMap"/> (G1g.4d). <see cref="HumanoidRig"/> then reads canonical poses off the skeleton, so a
 /// clip from any BVH skeleton plays on any humanoid rig and builds a <see cref="MotionDatabase"/>. The 100STYLE dataset's
@@ -55,17 +55,7 @@ public static class BvhImport
         return true;
     }
 
-    /// <summary>A skeleton of the file's joints at rest (no rotation, each at its offset), <paramref name="scale"/> metres per unit.</summary>
-    public static Skeleton3D ToSkeleton(BvhFile bvh, float scale, string name = "Skeleton")
-    {
-        ArgumentNullException.ThrowIfNull(bvh);
-        var skeleton = new Skeleton3D { Name = name };
-        foreach (var joint in bvh.Joints)
-            skeleton.AddBone(joint.Name, joint.Parent, Transform3D.FromTrs(joint.Offset * scale, Quaternion.Identity, Vector3.One));
-        return skeleton;
-    }
-
-    /// <summary>The bones of <see cref="ToSkeleton"/> without a node.</summary>
+    /// <summary>The file's joints at rest (no rotation, each at its offset), <paramref name="scale"/> metres per unit.</summary>
     public static Rig ToRig(BvhFile bvh, float scale, string name = "Skeleton")
     {
         ArgumentNullException.ThrowIfNull(bvh);
@@ -79,7 +69,7 @@ public static class BvhImport
     }
 
     /// <summary>
-    /// The frames <c>[first, first + count)</c> (all by default) as a clip for <see cref="ToSkeleton"/>'s skeleton at
+    /// The frames <c>[first, first + count)</c> (all by default) as a clip for a skeleton of <see cref="ToRig"/> at
     /// <paramref name="path"/>: a rotation track per joint, a position track per joint with position channels (the root's:
     /// root motion), starting at 0 s.
     /// </summary>
@@ -196,9 +186,5 @@ public static class BvhImport
 
     /// <summary>The humanoid map of the bones of <see cref="ToRig"/>: <see cref="XsensMap"/> for 100STYLE, else detected from the names.</summary>
     public static HumanoidMap Map(BvhFile bvh, SkeletonPose skeleton, out HumanoidMapReport report) =>
-        HumanoidMap.Detect(skeleton, IsXsens(bvh) ? XsensMap : null, out report);
-
-    /// <summary>The humanoid map of <see cref="ToSkeleton"/>'s skeleton: <see cref="XsensMap"/> for 100STYLE, else detected from the names.</summary>
-    public static HumanoidMap Map(BvhFile bvh, Skeleton3D skeleton, out HumanoidMapReport report) =>
         HumanoidMap.Detect(skeleton, IsXsens(bvh) ? XsensMap : null, out report);
 }

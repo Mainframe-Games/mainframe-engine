@@ -247,7 +247,7 @@ the script is not kept by the engine ([open question 1](#open-questions)).
    imported model's `AnimationPlayer` ([Linking libraries](#linking-libraries-to-models)).
 
 **This needs two small changes to G1a.** Transform tracks (`Position3DTrack`, `Rotation3DTrack`, `Scale3DTrack`) have
-per-key `Transitions` (shipped with G1a, [Animation and skinning](../animation/animation.md#animationplayer)), so eases survive
+per-key `Transitions` (shipped with G1a, [Animation and skinning](../animation/animation.md#clips-and-tracks)), so eases survive
 baking; `Animation` still needs `[Export] string BakedHash` ([Edits](#edits-keys-are-the-truth)), added with G1c.
 
 ### Edits: keys are the truth

@@ -1,13 +1,12 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// The bones of a model, shared by every entity with a <see cref="Ecs.Skeleton"/> of it: names, parents and rests, as a <see cref="Skeleton3D"/>
-/// has them. How they stand is each entity's own.
+/// The bones of a model, shared by every entity with a <see cref="Ecs.Skeleton"/> of it: names, parents and rests. How they stand is each entity's own.
 /// </summary>
 [EditorIcon("bone")]
 public sealed class Rig : Resource
 {
-    /// <inheritdoc cref="Skeleton3D.BoneNames"/>
+    /// <summary>The bone names (unique; bone tracks and skins find bones by name).</summary>
     [Export]
     public string[] BoneNames
     {
@@ -19,7 +18,7 @@ public sealed class Rig : Resource
         }
     } = [];
 
-    /// <inheritdoc cref="Skeleton3D.BoneParents"/>
+    /// <summary>Each bone's parent index, −1 for a root. A parent comes before its children.</summary>
     [Export]
     public int[] BoneParents
     {
@@ -31,7 +30,7 @@ public sealed class Rig : Resource
         }
     } = [];
 
-    /// <inheritdoc cref="Skeleton3D.BoneRests"/>
+    /// <summary>Each bone's rest (bind) transform relative to its parent bone (or the skeleton for roots).</summary>
     [Export]
     public Transform3D[] BoneRests
     {
@@ -45,14 +44,6 @@ public sealed class Rig : Resource
 
     /// <summary>Bumped when the bones change.</summary>
     public int Version { get; private set; }
-
-    /// <summary>The bones of <paramref name="skeleton"/>.</summary>
-    /// <param name="skeleton">The node.</param>
-    public static Rig From(Skeleton3D skeleton)
-    {
-        ArgumentNullException.ThrowIfNull(skeleton);
-        return new Rig { BoneNames = [.. skeleton.BoneNames], BoneParents = [.. skeleton.BoneParents], BoneRests = [.. skeleton.BoneRests] };
-    }
 
     /// <summary>A pose of these bones at their rests that belongs to no entity: for tools that bake, check or read clips (docs/animation/animation.md).</summary>
     public SkeletonPose CreatePose()

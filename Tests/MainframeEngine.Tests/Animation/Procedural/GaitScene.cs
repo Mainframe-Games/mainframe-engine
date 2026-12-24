@@ -116,7 +116,7 @@ internal sealed class GaitScene : IDisposable
     public const float Dt = PhysicsHarness3D.Step;
 
     public GaitScene(bool robot = false, Action<PhysicsHarness3D>? ground = null, Action<WalkerLegs>? setup = null,
-        Func<Skeleton3D>? skeleton = null, float yawDegrees = 0f, bool ragdoll = false)
+        Func<(Rig Bones, float Scale)>? skeleton = null, float yawDegrees = 0f, bool ragdoll = false)
     {
         Harness = new PhysicsHarness3D();
         Harness.Tree.Schedules.Add(new Gravity.FallSystem());
@@ -136,10 +136,9 @@ internal sealed class GaitScene : IDisposable
         }
         else
         {
-            var model = skeleton?.Invoke() ?? SyntheticHumanoid.Build(RigFamily.Mixamo);
-            bones = World.Spawn(new LocalTransform(model.Position, model.Rotation, model.Scale), default(GlobalTransform), new Parent(Body),
-                new MainframeEngine.Ecs.Skeleton(ResourceHandle.Of(MainframeEngine.Rig.From(model))));
-            model.Free();
+            var (model, scale) = skeleton?.Invoke() ?? (SyntheticHumanoid.Build(RigFamily.Mixamo), 1f);
+            bones = World.Spawn(new LocalTransform(Vector3.Zero, Quaternion.Identity, new Vector3(scale)), default(GlobalTransform), new Parent(Body),
+                new MainframeEngine.Ecs.Skeleton(ResourceHandle.Of(model)));
             if (ragdoll)
                 AddRagdoll(bones);
         }

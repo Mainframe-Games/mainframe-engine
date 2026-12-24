@@ -34,16 +34,16 @@ public class AnimationChecksTests
 
     private static (AnimationCheckReport Report, PoseScript Script) Check(string json, Func<AnimationCheckOptions, AnimationCheckOptions>? options = null)
     {
-        var (root, skeleton, rig) = PoseBakerTests.Character();
+        var (skeleton, rig) = PoseBakerTests.Character();
         var script = PoseScriptParser.Parse(json);
-        var clip = PoseBaker.Bake(script, rig, root.GetPathTo(skeleton)).Animation;
+        var clip = PoseBaker.Bake(script, rig, Armature).Animation;
         var settings = AnimationCheckOptions.ForScript(script);
-        return (AnimationChecks.Run(clip, rig, root.GetPathTo(skeleton), options?.Invoke(settings) ?? settings), script);
+        return (AnimationChecks.Run(clip, rig, Armature, options?.Invoke(settings) ?? settings), script);
     }
 
     private static AnimationCheckReport CheckClip(Func<HumanoidRig, MainframeEngine.Animation> build, AnimationCheckOptions? options = null)
     {
-        var (_, _, rig) = PoseBakerTests.Character();
+        var (_, rig) = PoseBakerTests.Character();
         return AnimationChecks.Run(build(rig), rig, Armature, options);
     }
 
@@ -139,10 +139,10 @@ public class AnimationChecksTests
         var report = CheckClip(rig =>
         {
             // Twist the shin 30° about its own bone (towards the foot): a hinge cannot do that.
-            var skeleton = rig.Skeleton;
+            var skeleton = rig.Pose;
             var shin = skeleton.FindBone("LowerLeg.L");
-            var along = Vector3.Normalize(skeleton.GetBoneRest(skeleton.FindBone("Foot.L")).Origin);
-            var rest = skeleton.GetBoneRest(shin).Basis.GetRotation();
+            var along = Vector3.Normalize(skeleton.RestOf(skeleton.FindBone("Foot.L")).Origin);
+            var rest = skeleton.RestOf(shin).Basis.GetRotation();
             return new MainframeEngine.Animation
             {
                 ResourceName = "twisted",
@@ -253,8 +253,8 @@ public class AnimationChecksTests
     [Fact]
     public void WithoutOptionsTheDeclaredChecksAreSkipped()
     {
-        var (root, skeleton, rig) = PoseBakerTests.Character();
-        var clip = PoseBaker.Bake(PoseScriptParser.Parse(Squat), rig, root.GetPathTo(skeleton)).Animation;
+        var (skeleton, rig) = PoseBakerTests.Character();
+        var clip = PoseBaker.Bake(PoseScriptParser.Parse(Squat), rig, Armature).Animation;
 
         var report = AnimationChecks.Run(clip, rig, Armature);
 
@@ -265,15 +265,15 @@ public class AnimationChecksTests
     [Fact]
     public void ChecksLeaveTheSkeletonsPoseAlone()
     {
-        var (root, skeleton, rig) = PoseBakerTests.Character();
-        var clip = PoseBaker.Bake(PoseScriptParser.Parse(Squat), rig, root.GetPathTo(skeleton)).Animation;
+        var (skeleton, rig) = PoseBakerTests.Character();
+        var clip = PoseBaker.Bake(PoseScriptParser.Parse(Squat), rig, Armature).Animation;
         var spine = skeleton.FindBone("Spine");
         var posed = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.4f);
-        skeleton.SetBonePoseRotation(spine, posed);
+        skeleton.SetRotation(spine, posed);
 
         AnimationChecks.Run(clip, rig, Armature);
 
-        Assert.Equal(posed, skeleton.GetBonePoseRotation(spine));
+        Assert.Equal(posed, skeleton.GetRotation(spine));
     }
 
     [Fact]
