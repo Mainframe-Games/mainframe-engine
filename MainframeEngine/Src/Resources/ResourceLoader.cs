@@ -231,9 +231,17 @@ public static partial class ResourceLoader
             return Cache.GetValueOrDefault(uid);
     }
 
+    internal static void AddReference(Resource resource)
+    {
+        lock (Gate)
+            resource.AddReference();
+    }
+
     // The count changes and the last reference evicts under Gate, where Load adds references: a Release racing another
     // thread's Load can neither lose a reference nor evict a resource that Load has just handed out.
-    internal static void Release(Resource resource)
+    /// <param name="resource">The resource.</param>
+    /// <param name="withHandles">Takes back the handles too, of what the last reference went from and of the resources in it: for one that no entity has any more.</param>
+    internal static void Release(Resource resource, bool withHandles = false)
     {
         lock (Gate)
         {
@@ -249,15 +257,17 @@ public static partial class ResourceLoader
             }
         }
 
-        Unload(resource);
+        Unload(resource, withHandles);
     }
 
-    private static void Unload(Resource resource)
+    private static void Unload(Resource resource, bool withHandles = false)
     {
         if (resource.Unloaded)
             return;
         resource.Unloaded = true;
-        resource.Dependencies?.ReleaseExternal();
+        resource.Dependencies?.ReleaseExternal(withHandles);
+        if (withHandles)
+            resource.ReleaseHandles();
         resource.Dependencies = null;
         resource.OnUnloaded();
     }

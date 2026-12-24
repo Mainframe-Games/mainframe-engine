@@ -54,6 +54,9 @@ public struct EngineOptions()
     /// </summary>
     public bool RenderOnDemand;
 
+    /// <summary><see cref="SceneTree.LoadsCellsHere"/>: for runs that have to repeat.</summary>
+    internal bool LoadsCellsHere;
+
     /// <summary>
     /// Per-pass GPU breadcrumbs (G15): each pass writes the frame number into a small host-visible buffer at its start and
     /// end, so a lost device (<see cref="VulkanDeviceLostException"/>) names the passes the GPU was in. About twenty small
@@ -350,7 +353,7 @@ public abstract class Engine : IDisposable
             _profilerToken = MainframeEngine.Profiler.Acquire();
         // M9: catalogs load before any game code runs, so constructors and OnLoad can translate.
         Localization.Tr.Configure(engineOptions.Localization ?? new Localization.LocalizationOptions(), engineOptions.Locale);
-        Tree = new SceneTree { PhysicsTicksPerSecond = engineOptions.PhysicsTicksPerSecond, TimeScale = engineOptions.TimeScale }; // M2
+        Tree = new SceneTree { PhysicsTicksPerSecond = engineOptions.PhysicsTicksPerSecond, TimeScale = engineOptions.TimeScale, LoadsCellsHere = engineOptions.LoadsCellsHere }; // M2
         Tree.Frames.OnDemand = engineOptions.RenderOnDemand;
         MainframeEngine.Input.Current = Tree.Input; // M10: Input.IsActionPressed(...) reads the engine's tree
         Tree.QuitRequested += code =>

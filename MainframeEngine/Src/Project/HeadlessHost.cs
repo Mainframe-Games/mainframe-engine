@@ -31,7 +31,7 @@ public sealed class HeadlessHost : IDisposable
         Profiler.SetMainThread();
         EngineCounters.EnsureRegistered();
         Localization.Tr.Configure(_options.Localization ?? new Localization.LocalizationOptions(), _options.Locale);
-        Tree = new SceneTree { PhysicsTicksPerSecond = _options.PhysicsTicksPerSecond, TimeScale = _options.TimeScale };
+        Tree = new SceneTree { PhysicsTicksPerSecond = _options.PhysicsTicksPerSecond, TimeScale = _options.TimeScale, LoadsCellsHere = _options.LoadsCellsHere };
         Input.Current = Tree.Input;
         Tree.QuitRequested += code => Quit((ExitCode)code);
         GameHost.Project = settings;

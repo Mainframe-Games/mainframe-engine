@@ -133,6 +133,11 @@ An entity with a `SpineFigure` and a `LocalTransform` (lit, with a shadow) or a 
 skeleton; figures share a `SpineModel` with the folder of the export and its scale. Write `Clip` to play another animation. Bones,
 tracks and mixes are in the resource `SpineFigures`. See [Spine](../2d/spine.md).
 
+## Large worlds
+
+A world too large for memory is split into cells with `StreamedCells.Split`, and the camera or the player gets a `StreamingSource`. Systems that need the ground under a place ask
+`Res<WorldStreaming>`. See [World streaming](world-streaming.md).
+
 ## Localization
 
 Player-facing strings go through `Tr` (`Tr._("…")`, `Tr.P(ctx, "…")`, `Tr.N(singular, plural, n)`) with string
