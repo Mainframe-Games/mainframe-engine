@@ -1,42 +1,27 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// Owns the root <see cref="SceneViewport"/> and runs the frame for every node inside it (Godot's
-/// <c>SceneTree</c>). <see cref="Engine"/> owns one and calls <see cref="Tick"/> once per frame; tests and tools
-/// can create their own.
+/// Runs the frame of a game (Godot's <c>SceneTree</c>, without nodes): the systems of its <see cref="World"/>, the current scene, the servers, timers, tweens and input.
+/// <see cref="Engine"/> owns one and calls <see cref="Tick"/> once per frame; tests and tools can create their own.
 /// </summary>
 /// <remarks>
 /// <para>One <see cref="Tick"/>:</para>
 /// <list type="number">
 /// <item>Fixed physics steps: <c>accumulator += min(dt, <see cref="MaxFrameDelta"/>)</c>, then up to
-/// <see cref="MaxPhysicsStepsPerFrame"/> steps of <c>1 / <see cref="PhysicsTicksPerSecond"/></c>, each calling
-/// <see cref="Node.OnPhysicsProcess"/> (priority, then tree order) and the fixed-step servers. The leftover
-/// fraction is <see cref="PhysicsInterpolationFraction"/>.</item>
-/// <item><see cref="Node.OnProcess"/> (priority, then tree order) and the tree's timers.</item>
-/// <item>Deferred calls, then <see cref="Node.QueueFree"/> deletions.</item>
-/// <item>Transform notifications for 2D/3D nodes whose global transform changed (server sync).</item>
+/// <see cref="MaxPhysicsStepsPerFrame"/> steps of <c>1 / <see cref="PhysicsTicksPerSecond"/></c>, each running
+/// <see cref="Ecs.Schedule.FixedUpdate"/> and the fixed-step servers. The leftover fraction is <see cref="PhysicsInterpolationFraction"/>.</item>
+/// <item>A scene change that waits, the tree's timers and tweens, then <see cref="Ecs.Schedule.Update"/>.</item>
+/// <item>Deferred calls.</item>
+/// <item><see cref="Ecs.Schedule.PostUpdate"/>, the transforms of the frame, and <see cref="Ecs.Schedule.Extract"/>.</item>
 /// <item>Per-frame servers.</item>
 /// </list>
 /// <para>Steady-state ticks do not allocate. Not thread-safe: use from one thread.</para>
 /// </remarks>
 public sealed partial class SceneTree
 {
-    private readonly Dictionary<NodeId, Node> _nodesById = [];
-    private readonly NodeList _process = new(NodeListKind.Process);
-    private readonly NodeList _physics = new(NodeListKind.Physics);
-    private readonly NodeList _input = new(NodeListKind.Input);
-    private readonly NodeList _unhandledInput = new(NodeListKind.UnhandledInput);
-    private readonly Dictionary<string, SceneGroup> _groups = new(StringComparer.Ordinal);
     private readonly List<DeferredCall> _deferred = [];
-    private readonly List<Node> _deleteQueue = [];
-    private readonly List<ITransformNotifiable> _transformQueue = [];
     private readonly List<SceneTreeTimer> _timers = [];
-    private readonly Stack<Node> _orderStack = new();
-    private readonly List<Node[]> _callGroupBuffers = [];
-    private int _callGroupDepth;
 
-    private int _structureVersion;
-    private int _treeOrderVersion = -1;
     private double _accumulator;
     private bool _inTick;
     private bool _shutDown;
@@ -47,16 +32,14 @@ public sealed partial class SceneTree
     {
         Servers = servers ?? new ServerRegistry();
         Input = new InputState(this);
-        Root = new SceneViewport(isTreeRoot: true) { Name = "root" };
-        Root.PropagateEnterTree(this, null, 0);
-        Root.PropagateReady();
-        Localization.Tr.Track(this); // M9: re-translate nodes when the locale changes
+        Root = new SceneViewport { Tree = this };
+        Localization.Tr.Track(this); // M9: pages and overlays show the new language when the locale changes
     }
 
-    /// <summary>The root viewport (<c>/root</c>); holds the default <see cref="World3D"/> and <see cref="World2D"/>.</summary>
+    /// <summary>The root viewport, which the window shows; holds the default <see cref="World3D"/> and <see cref="World2D"/>.</summary>
     public SceneViewport Root { get; }
 
-    /// <summary>Engine servers (rendering now; physics, audio and UI in later milestones).</summary>
+    /// <summary>Engine servers: rendering, physics, navigation, audio, UI.</summary>
     public ServerRegistry Servers { get; }
 
     /// <summary>
@@ -71,135 +54,11 @@ public sealed partial class SceneTree
     /// </summary>
     public InputState Input { get; }
 
-    /// <summary>True while <see cref="Node.OnPhysicsProcess"/> callbacks and the fixed-step servers run.</summary>
+    /// <summary>True while <see cref="Ecs.Schedule.FixedUpdate"/> and the fixed-step servers run.</summary>
     public bool IsInPhysicsStep { get; private set; }
 
-    /// <summary>
-    /// The scene set with <see cref="ChangeScene(Node)"/>, a child of <see cref="Root"/>. Assignable as in Godot: the
-    /// node must be a child of <see cref="Root"/> (or null), and the scene it replaces is not freed, so the next
-    /// <see cref="ChangeScene(Node)"/> frees the new one instead (a test harness hands "current" to a scene it stood up).
-    /// </summary>
-    public Node? CurrentScene
-    {
-        get => _currentScene;
-        set
-        {
-            if (value is not null && !ReferenceEquals(value.Parent, Root))
-                throw new InvalidOperationException("SceneTree.CurrentScene must be a child of SceneTree.Root (or null).");
-            _currentScene = value;
-        }
-    }
-
-    private Node? _currentScene;
-
-    /// <summary>Pauses <see cref="ProcessMode.Pausable"/> nodes and the fixed-step servers (physics).</summary>
+    /// <summary>Stands still what the game does: <see cref="Ecs.Schedule.FixedUpdate"/>, <see cref="Ecs.Schedule.Update"/>, animations, particles and the fixed-step servers (physics).</summary>
     public bool Paused { get; set; }
-
-    /// <summary>
-    /// Edit mode (the editor, Godot's editor hint): only nodes whose type is marked <see cref="ToolAttribute"/>
-    /// (<see cref="Node.IsTool"/>) run <see cref="Node.OnProcess"/>, <see cref="Node.OnPhysicsProcess"/>,
-    /// <see cref="Node.OnInput"/> and <see cref="Node.OnUnhandledInput"/>, and the fixed-step servers (physics) do not
-    /// step — worlds exist for rendering, picking and gizmos but nothing simulates. Lifecycle callbacks
-    /// (enter/ready/exit), deferred calls, frees, transform sync and frame servers run as usual.
-    /// </summary>
-    public bool EditMode { get; set; }
-
-    /// <summary>
-    /// In <see cref="EditMode"/>: the types whose own callbacks are scripts (the editor passes the game's code), which do not
-    /// run unless the type is <see cref="ToolAttribute">[Tool]</see> (Godot's editor rule, ADR 0127): lifecycle callbacks
-    /// fall back to the nearest non-script base type's, <c>OnDraw</c> is skipped. Null (default): every callback runs.
-    /// </summary>
-    public Func<Type, bool>? EditModeScripts { get; set; }
-
-    // Sub-viewports inside the tree whose Simulation is set (the editor's Simulate, G7.5).
-    private readonly List<SubViewport> _simulations = [];
-    private int _runningSimulations;
-
-    /// <summary>True while a sub-viewport of the tree simulates (running or paused; the editor's Simulate, G7.5).</summary>
-    public bool IsSimulating => _simulations.Count > 0;
-
-    /// <summary>
-    /// The first exception thrown by a simulated node's callback (or a physics signal, timer or deferred call while a
-    /// simulation runs), caught so it does not escape <see cref="Tick"/>; the editor stops the simulation when it is set.
-    /// Logged with the node's path and the throwing source line. Null when there is none; see <see cref="ClearSimulationFault"/>.
-    /// </summary>
-    public Exception? SimulationFault { get; private set; }
-
-    /// <summary>Forgets <see cref="SimulationFault"/> (a new simulation starts clean).</summary>
-    public void ClearSimulationFault() => SimulationFault = null;
-
-    internal void UpdateSimulation(SubViewport viewport)
-    {
-        _simulations.Remove(viewport);
-        if (viewport.Simulation != ViewportSimulation.None && ReferenceEquals(viewport.Tree, this))
-            _simulations.Add(viewport);
-        CountRunning();
-    }
-
-    internal void RemoveSimulation(SubViewport viewport)
-    {
-        if (_simulations.Remove(viewport))
-            CountRunning();
-    }
-
-    private void CountRunning()
-    {
-        _runningSimulations = 0;
-        foreach (var simulation in _simulations)
-            if (simulation.Simulation == ViewportSimulation.Running)
-                _runningSimulations++;
-    }
-
-    // Records an exception from simulated code (the first one is kept) with the throwing source line, for the Output link.
-    internal void RecordSimulationFault(Exception exception, Node? node)
-    {
-        SimulationFault ??= exception;
-        string? file = null;
-        var line = 0;
-        foreach (var frame in new System.Diagnostics.StackTrace(exception, fNeedFileInfo: true).GetFrames())
-        {
-            if (frame.GetFileName() is { Length: > 0 } name)
-            {
-                file = name;
-                line = frame.GetFileLineNumber();
-                break;
-            }
-        }
-
-        var where = node is null ? "" : $" in {node.GetPath()}";
-        var message = $"[Simulate] {exception.GetType().Name}{where}: {exception.Message}\n{exception.StackTrace}";
-        if (file is not null)
-            Log.Error(message, sourceFilePath: file, sourceLineNumber: line);
-        else
-            Log.Error(message);
-    }
-
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private void InvokeProcessGuarded(Node node, in GameTime gameTime)
-    {
-        try
-        {
-            node.InvokeProcess(gameTime);
-        }
-        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
-        {
-            RecordSimulationFault(e, node);
-        }
-    }
-
-    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-    private void InvokePhysicsProcessGuarded(Node node, float delta)
-    {
-        try
-        {
-            node.InvokePhysicsProcess(delta);
-        }
-        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
-        {
-            RecordSimulationFault(e, node);
-        }
-    }
-
 
     /// <summary>Fixed physics rate (default 60 Hz).</summary>
     public int PhysicsTicksPerSecond
@@ -233,14 +92,14 @@ public sealed partial class SceneTree
     public float PhysicsInterpolationFraction { get; private set; }
 
     /// <summary>
-    /// Delta time (seconds) <see cref="Tick"/> gave process callbacks for the frame being (or last) processed: the frame's
+    /// Delta time (seconds) <see cref="Tick"/> gave <see cref="Ecs.Schedule.Update"/> for the frame being (or last) processed: the frame's
     /// delta minus the physics time it dropped (see <see cref="Tick"/>), times <see cref="TimeScale"/>.
     /// </summary>
     public float ProcessDeltaTime { get; private set; }
 
     /// <summary>
     /// How fast game time runs against real time (Godot's <c>Engine.time_scale</c>; default 1). It multiplies the delta
-    /// given to <see cref="Node.OnProcess"/> and <see cref="Node.OnPhysicsProcess"/>, the physics servers' step, the tree's
+    /// given to systems (<see cref="ScheduleTime"/>), the physics servers' step, the tree's
     /// timers (<see cref="CreateTimer"/>, <see cref="Ecs.Countdown"/>) and tweens. The number of physics steps per real second
     /// stays <see cref="PhysicsTicksPerSecond"/>, so at 8 each step simulates 8 times as long (as in Godot, less precise).
     /// Audio is not scaled. 0 freezes game time.
@@ -265,10 +124,7 @@ public sealed partial class SceneTree
     /// <summary>Fixed physics steps run so far.</summary>
     public ulong PhysicsFrames { get; private set; }
 
-    /// <summary>Nodes currently inside the tree (including the root).</summary>
-    public int NodeCount => _nodesById.Count;
-
-    /// <summary>Wall time of the last frame's process callbacks, seconds (Godot's <c>TIME_PROCESS</c> monitor).</summary>
+    /// <summary>Wall time of what the last frame ran before the transforms: timers, tweens, overlays and <see cref="Ecs.Schedule.Update"/>, seconds (Godot's <c>TIME_PROCESS</c> monitor).</summary>
     public double ProcessSeconds { get; private set; }
 
     /// <summary>The wrap period of <see cref="ShaderTime"/>, in seconds.</summary>
@@ -277,7 +133,7 @@ public sealed partial class SceneTree
     /// <summary>
     /// The clock shaders animate with (<c>frame.clip.z</c>: water flow, wind, waves): seconds, wrapping every
     /// <see cref="ShaderTimePeriod"/>. The engine (and <see cref="HeadlessHost"/>) advances it by the frame's delta
-    /// before the tree ticks, so during <c>OnProcess</c> and <c>OnPhysicsProcess</c> it is the value this frame renders
+    /// before the tree ticks, so in every system it is the value this frame renders
     /// with (<see cref="Ecs.Ocean"/>'s wave queries match the drawn sea).
     /// </summary>
     public double ShaderTime { get; private set; }
@@ -285,7 +141,7 @@ public sealed partial class SceneTree
     /// <summary>Advances <see cref="ShaderTime"/> by <paramref name="delta"/> seconds.</summary>
     internal void AdvanceShaderTime(double delta) => ShaderTime = (ShaderTime + delta) % ShaderTimePeriod;
 
-    /// <summary>Wall time of the last frame's physics steps (callbacks and simulation), seconds (<c>TIME_PHYSICS_PROCESS</c>).</summary>
+    /// <summary>Wall time of the last frame's physics steps (systems and simulation), seconds (<c>TIME_PHYSICS_PROCESS</c>).</summary>
     public double PhysicsProcessSeconds { get; private set; }
 
     /// <summary>True while <see cref="Tick"/> runs.</summary>
@@ -297,87 +153,37 @@ public sealed partial class SceneTree
     /// <summary>Raised at the start of each fixed physics step.</summary>
     public event Action? PhysicsFrame;
 
-    /// <summary>Raised after a node entered the tree (before its <see cref="Node.OnEnterTree"/>).</summary>
-    public event Action<Node>? NodeAdded;
-
-    /// <summary>Raised when a node leaves the tree (after its <see cref="Node.OnExitTree"/>).</summary>
-    public event Action<Node>? NodeRemoved;
-
     /// <summary>
-    /// Raised after <see cref="Localization.Tr.SetLocale"/>, once every node in the tree has run
-    /// <see cref="Node.OnLocaleChanged"/> (at the end of the frame when the locale changed during <see cref="Tick"/>).
+    /// Raised after <see cref="Localization.Tr.SetLocale"/>, once pages and overlays show the new language (at the end of the
+    /// frame when the locale changed during <see cref="Tick"/>).
     /// </summary>
     public event Action? LocaleChanged;
 
     /// <summary>
     /// Code reload: removes this tree's event handlers whose code lives in <paramref name="assembly"/> (an unloading game
-    /// assembly) — a game node that subscribed to <see cref="LocaleChanged"/> and friends without unsubscribing would
-    /// otherwise keep the assembly alive for as long as the (editor's) tree lives.
+    /// assembly), which would otherwise keep the assembly alive for as long as the tree lives.
     /// </summary>
     internal void ReleaseCodeOf(System.Reflection.Assembly assembly)
     {
         ProcessFrame = CodeReload.Without(ProcessFrame, assembly, "SceneTree.ProcessFrame");
         PhysicsFrame = CodeReload.Without(PhysicsFrame, assembly, "SceneTree.PhysicsFrame");
-        NodeAdded = CodeReload.Without(NodeAdded, assembly, "SceneTree.NodeAdded");
-        NodeRemoved = CodeReload.Without(NodeRemoved, assembly, "SceneTree.NodeRemoved");
         LocaleChanged = CodeReload.Without(LocaleChanged, assembly, "SceneTree.LocaleChanged");
-        // The callback lists' iteration snapshots still hold the nodes of the last frame (freed game nodes included).
-        _process.ClearSnapshot();
-        _physics.ClearSnapshot();
-        _input.ClearSnapshot();
-        _unhandledInput.ClearSnapshot();
     }
-
-    /// <summary>The node with <paramref name="id"/> if it is inside this tree.</summary>
-    public Node? Find(NodeId id) => _nodesById.GetValueOrDefault(id);
 
     // ------------------------------------------------------------------------------------------------
     // Scenes
     // ------------------------------------------------------------------------------------------------
 
-    /// <summary>
-    /// Replaces <see cref="CurrentScene"/> with <paramref name="scene"/> (added under <see cref="Root"/>). The
-    /// old scene is freed. During a <see cref="Tick"/> or an input dispatch (<see cref="PushInput"/>, which runs outside
-    /// the tick) the change waits for Godot's scene change flush: after the frame's process callbacks and its deferred
-    /// calls, before timers. So a click handler never frees the scene, or builds the next one, while the UI is still
-    /// dispatching that click, and the new scene first processes on the next frame (the click is no longer "just
-    /// pressed"). Only the last change of a frame is applied; an earlier pending scene is freed without entering the tree.
-    /// </summary>
-    public void ChangeScene(Node scene)
-    {
-        ArgumentNullException.ThrowIfNull(scene);
-        CancelSceneLoad(); // ADR 0183: the newer change wins over an asynchronous load still in progress
-        if (!_inTick && _inputDepth == 0)
-        {
-            ChangeSceneNow(scene);
-            return;
-        }
-
-        if (_pendingScene is { } replaced && !ReferenceEquals(replaced, scene))
-            replaced.Free();
-        DropPendingEntityScene();
-        _pendingScene = scene;
-    }
-
-    // The scene a deferred ChangeScene will make current (Godot's pending_new_scene), applied by FlushPendingScene.
-    private Node? _pendingScene;
-
-    // Godot's SceneTree::process: _process, the message queue flush, then _flush_scene_change, then timers.
+    // Godot's SceneTree::process: the message queue flush, then _flush_scene_change, then timers.
     private void FlushPendingScene()
     {
-        if (_pendingScene is null && _pendingEntityScene is null)
+        if (_pendingEntityScene is null)
             return;
-        FlushDeferredCalls();
-        if (_pendingScene is { } scene) // (a deferred call may have changed it again)
-        {
-            _pendingScene = null;
-            ChangeSceneNow(scene);
-        }
-        else if (_pendingEntityScene is { } entities)
-        {
-            _pendingEntityScene = null;
-            ChangeSceneNow(entities);
-        }
+        FlushDeferred();
+        if (_pendingEntityScene is not { } scene) // (a deferred call may have changed it again)
+            return;
+        _pendingEntityScene = null;
+        ChangeSceneNow(scene);
     }
 
     /// <summary>
@@ -390,32 +196,14 @@ public sealed partial class SceneTree
     public void UnloadCurrentScene()
     {
         CancelSceneLoad();
-        FreeCurrentScene();
-    }
-
-    private void FreeCurrentScene()
-    {
-        CurrentScene?.Free();
-        CurrentScene = null;
         DespawnEntityScene();
-    }
-
-    private void ChangeSceneNow(Node scene)
-    {
-        if (_pendingScene is { } pending && !ReferenceEquals(pending, scene))
-            pending.Free(); // an immediate change outranks one still waiting for the frame
-        _pendingScene = null;
-        DropPendingEntityScene();
-        FreeCurrentScene();
-        Root.AddChild(scene);
-        CurrentScene = scene;
     }
 
     // ------------------------------------------------------------------------------------------------
     // Frame
     // ------------------------------------------------------------------------------------------------
 
-    /// <summary>Runs one frame: physics steps, process, deferred calls and frees, transform sync, servers.</summary>
+    /// <summary>Runs one frame: physics steps, timers and systems, deferred calls, transforms, servers.</summary>
     public void Tick(in GameTime gameTime)
     {
         ObjectDisposedException.ThrowIf(_shutDown, this);
@@ -450,7 +238,6 @@ public sealed partial class SceneTree
             var tolerance = step * 1e-6;
             var steps = 0;
             var paused = Paused;
-            var stepServers = !paused && (!EditMode || _runningSimulations > 0); // G7.5: a running simulation steps in edit mode
             var physicsStart = System.Diagnostics.Stopwatch.GetTimestamp();
             while (_accumulator + tolerance >= step && steps < MaxPhysicsStepsPerFrame)
             {
@@ -468,7 +255,7 @@ public sealed partial class SceneTree
             }
             PhysicsProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(physicsStart).TotalSeconds;
             PhysicsInterpolationFraction = (float)Math.Clamp(_accumulator / step, 0, 1);
-            if (stepServers)
+            if (!paused)
                 _world?.StepFraction = PhysicsInterpolationFraction;
 
             // Godot's rule (main.cpp, Main::iteration): process sees the frame's time minus the physics steps it dropped, so a
@@ -477,7 +264,7 @@ public sealed partial class SceneTree
             processTime.DeltaTime = (float)Math.Max(0, gameTime.DeltaTime - dropped) * TimeScale;
             ProcessDeltaTime = processTime.DeltaTime;
             using (EngineMarkers.Deferred.Auto())
-                FlushDeferredCallsMaybeGuarded(); // Godot's process: the message queue flushes before the callbacks (calls queued by ready, input)
+                FlushDeferred(); // Godot's process: the message queue flushes first (calls queued by input)
             var processStart = System.Diagnostics.Stopwatch.GetTimestamp();
             using (EngineMarkers.Process.Auto())
             {
@@ -486,7 +273,7 @@ public sealed partial class SceneTree
                 _rebinding?.Process(processTime.DeltaTime);
             }
 
-            if (!Paused && !EditMode)
+            if (!Paused)
             {
                 RunSchedule(Ecs.Schedule.Update, processTime.DeltaTime);
                 DriftClouds(processTime.DeltaTime);
@@ -494,11 +281,10 @@ public sealed partial class SceneTree
 
             ProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(processStart).TotalSeconds;
             using (EngineMarkers.Deferred.Auto())
-                FlushDeferredMaybeGuarded();
+                FlushDeferred();
             using (EngineMarkers.TransformSync.Auto())
             {
                 PostUpdateWorld(processTime.DeltaTime);
-                FlushTransformNotifications();
                 RunSchedule(Ecs.Schedule.Extract, processTime.DeltaTime);
                 MoveCanvas(processTime.DeltaTime);
                 GatherLighting(processTime.DeltaTime);
@@ -507,7 +293,7 @@ public sealed partial class SceneTree
             }
 
             _world?.UiPages.Show(this);
-            ShowWorldToServers(); // the navigation maps are synced per frame while nothing steps: paused, or in the editor
+            ShowWorldToServers(); // the navigation maps are synced per frame while nothing steps: paused
             var frameServers = Servers.FrameServers;
             var frameMarkers = Servers.FrameServerMarkers;
             for (var i = 0; i < frameServers.Length; i++)
@@ -541,119 +327,17 @@ public sealed partial class SceneTree
     private void RunPhysicsStepCore(float delta)
     {
         PhysicsFrame?.Invoke();
-
         var paused = Paused;
-        var editMode = EditMode;
-        Node? current = null; // G15: the node whose callback is running, for a crash report's exception filter
-        try
-        {
-            if (_simulations.Count == 0)
-            {
-                // No simulation (every game, and the editor outside Simulate): the loop without the per-node G7.5 checks.
-                foreach (var node in _physics.Snapshot(this))
-                {
-                    if (ReferenceEquals(node?.Tree, this) && !node.IsQueuedForDeletion && node.WantsPhysicsProcess && node.CanProcess(paused) &&
-                        (!editMode || node.IsTool))
-                    {
-                        current = node;
-                        node.InvokePhysicsProcess(delta);
-                    }
-                }
-            }
-            else
-            {
-                foreach (var node in _physics.Snapshot(this))
-                {
-                    if (ReferenceEquals(node?.Tree, this) && !node.IsQueuedForDeletion && node.WantsPhysicsProcess && node.CanProcess(paused) &&
-                        (!editMode || node.RunsInEditMode))
-                    {
-                        current = node;
-                        if (node.IsSimulated)
-                            InvokePhysicsProcessGuarded(node, delta); // G7.5: game code in the editor never escapes Tick
-                        else
-                            node.InvokePhysicsProcess(delta);
-                    }
-                }
-            }
-        }
-        catch (Exception e) when (CrashContext.NoteNode(current, NodeCallback.PhysicsProcess, e))
-        {
-            // Never reached: the filter only notes the node, before the stack unwinds (G15).
-        }
-
-        if (IsSimulating)
-        {
-            try
-            {
-                PhysicsStepTail(delta, paused, editMode);
-            }
-            catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
-            {
-                RecordSimulationFault(e, null); // a timer, tween, deferred call or physics signal of the simulation
-            }
-        }
-        else
-        {
-            PhysicsStepTail(delta, paused, editMode);
-        }
-
-        PhysicsFrames++;
-    }
-
-    // Deferred calls and frees may run a simulation's game code (G7.5): guarded only while one exists.
-    private void FlushDeferredCallsMaybeGuarded()
-    {
-        if (!IsSimulating)
-        {
-            FlushDeferredCalls();
-            return;
-        }
-
-        try
-        {
-            FlushDeferredCalls();
-        }
-        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
-        {
-            RecordSimulationFault(e, null);
-        }
-    }
-
-    private void FlushDeferredMaybeGuarded()
-    {
-        if (!IsSimulating)
-        {
-            FlushDeferred();
-            return;
-        }
-
-        try
-        {
-            FlushDeferred();
-        }
-        catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
-        {
-            RecordSimulationFault(e, null);
-        }
-    }
-
-    private void PhysicsStepTail(float delta, bool paused, bool editMode)
-    {
-        FlushDeferredCalls(); // Godot's physics_process: the message queue flushes after the callbacks, before timers
+        FlushDeferred(); // Godot's physics_process: the message queue flushes before timers
         UpdateTimers(delta, physics: true);
         UpdateTweens(delta, physics: true);
 
-        // TimeScale 0: no game time passes, so the physics servers don't step. In edit mode only a running simulation
-        // steps them, and they step only its spaces (G7.5).
-        if (!paused && !editMode && delta > 0f)
+        // TimeScale 0: no game time passes, so nothing steps.
+        if (!paused && delta > 0f)
         {
             Animate(delta, fixedStep: true);
             RunSchedule(Ecs.Schedule.FixedUpdate, delta);
             _world?.Walkers.Drive(this, delta);
-        }
-
-        if (!paused && (!editMode || _runningSimulations > 0) && delta > 0f)
-        {
             var fixedServers = Servers.FixedStepServers;
             var fixedMarkers = Servers.FixedStepServerMarkers;
             ShowWorldToServers();
@@ -663,9 +347,10 @@ public sealed partial class SceneTree
                 fixedServers[i].FixedStep(delta);
             }
         }
+
+        PhysicsFrames++;
     }
 
-    // Entities have no moment in which they meet a server, as nodes do.
     private void ShowWorldToServers()
     {
         if (_world is null)
@@ -683,77 +368,21 @@ public sealed partial class SceneTree
     private void RunProcess(in GameTime gameTime)
     {
         ProcessFrame?.Invoke();
-
-        var paused = Paused;
-        var editMode = EditMode;
-        Node? current = null; // G15: the node whose callback is running, for a crash report's exception filter
-        try
-        {
-            if (_simulations.Count == 0)
-            {
-                // No simulation: the loop without the per-node G7.5 checks (ProcessTick10k).
-                foreach (var node in _process.Snapshot(this))
-                {
-                    if (ReferenceEquals(node?.Tree, this) && !node.IsQueuedForDeletion && node.WantsProcess && node.CanProcess(paused) &&
-                        (!editMode || node.IsTool))
-                    {
-                        current = node;
-                        node.InvokeProcess(gameTime);
-                    }
-                }
-            }
-            else
-            {
-                foreach (var node in _process.Snapshot(this))
-                {
-                    if (ReferenceEquals(node?.Tree, this) && !node.IsQueuedForDeletion && node.WantsProcess && node.CanProcess(paused) &&
-                        (!editMode || node.RunsInEditMode))
-                    {
-                        current = node;
-                        if (node.IsSimulated)
-                            InvokeProcessGuarded(node, gameTime);
-                        else
-                            node.InvokeProcess(gameTime);
-                    }
-                }
-            }
-        }
-        catch (Exception e) when (CrashContext.NoteNode(current, NodeCallback.Process, e))
-        {
-            // Never reached: the filter only notes the node, before the stack unwinds (G15).
-        }
-
         FlushPendingScene();
-        if (IsSimulating)
-        {
-            try
-            {
-                UpdateTimers(gameTime.DeltaTime, physics: false);
-                UpdateTweens(gameTime.DeltaTime, physics: false);
-            }
-            catch (Exception e) when (e is not (OutOfMemoryException or StackOverflowException))
-            {
-                RecordSimulationFault(e, null);
-            }
-        }
-        else
-        {
-            UpdateTimers(gameTime.DeltaTime, physics: false);
-            UpdateTweens(gameTime.DeltaTime, physics: false);
-        }
+        UpdateTimers(gameTime.DeltaTime, physics: false);
+        UpdateTweens(gameTime.DeltaTime, physics: false);
     }
 
     /// <summary>
-    /// Routes an input event: the <see cref="IInputServer"/>s first (the game UI — a consumed event stops there),
-    /// then <see cref="Node.OnInput"/> then <see cref="Node.OnUnhandledInput"/>, each in reverse tree order,
-    /// stopping once <see cref="SceneViewport.SetInputAsHandled"/> is called. Nodes that cannot process (pause) are
-    /// skipped. An event that nobody handled reaches the systems as <see cref="ActionInput"/>s. Returns true if the event was handled.
+    /// Routes an input event: the overlays the engine shows, then the <see cref="IInputServer"/>s (the game UI). The first that
+    /// takes it ends its way, and it counts as handled. One that nobody handled reaches the systems as <see cref="ActionInput"/>s,
+    /// unless the tree is paused. Returns true if the event was handled.
     /// </summary>
     public bool PushInput(InputEvent inputEvent)
     {
         ArgumentNullException.ThrowIfNull(inputEvent);
         var first = _actionInputs.Count;
-        var forSystems = _world is not null && !Paused && !EditMode; // as for a node, which gets none while it cannot process
+        var forSystems = _world is not null && !Paused;
         _inputDepth++;
         try
         {
@@ -780,58 +409,19 @@ public sealed partial class SceneTree
         // Polled state sees every event, even ones the UI consumes below, so a released key never sticks.
         Input.ProcessEvent(inputEvent, _actionInputs);
         Recorder?.ObserveInput(inputEvent); // before the UI can consume it: menus clicked while recording are still play
-        var paused = Paused;
-        var editMode = EditMode;
-        Root.BeginInput();
-
         if (PushInputToOverlays(inputEvent) || _rebinding?.Handle(inputEvent) == true)
-        {
-            Root.SetInputAsHandled();
             return true;
-        }
-
-        // Godot's _input stage for the nodes that ask for it (InputBeforeUi), then the UI, then everyone else.
-        var nodes = _input.Snapshot(this);
-        for (var i = nodes.Length - 1; i >= 0 && !Root.IsInputHandled; i--)
-        {
-            var node = nodes[i];
-            if (ReferenceEquals(node?.Tree, this) && node.InputBeforeUi && node.WantsInput && node.CanProcess(paused) && (!editMode || node.IsTool))
-                node.InvokeInput(inputEvent);
-        }
-
-        if (Root.IsInputHandled)
-            return true;
-
         foreach (var server in Servers.InputServers)
         {
             if (server.HandleInput(inputEvent))
-            {
-                Root.SetInputAsHandled();
                 return true;
-            }
         }
 
-        nodes = _input.Snapshot(this);
-        for (var i = nodes.Length - 1; i >= 0 && !Root.IsInputHandled; i--)
-        {
-            var node = nodes[i];
-            if (ReferenceEquals(node?.Tree, this) && !node.InputBeforeUi && node.WantsInput && node.CanProcess(paused) && (!editMode || node.IsTool))
-                node.InvokeInput(inputEvent);
-        }
-
-        nodes = _unhandledInput.Snapshot(this);
-        for (var i = nodes.Length - 1; i >= 0 && !Root.IsInputHandled; i--)
-        {
-            var node = nodes[i];
-            if (ReferenceEquals(node?.Tree, this) && node.WantsUnhandledInput && node.CanProcess(paused) && (!editMode || node.IsTool))
-                node.InvokeUnhandledInput(inputEvent);
-        }
-
-        return Root.IsInputHandled;
+        return false;
     }
 
     // ------------------------------------------------------------------------------------------------
-    // Deferred calls and deletion
+    // Deferred calls
     // ------------------------------------------------------------------------------------------------
 
     private readonly record struct DeferredCall(Action? Action, Action<object?>? StateAction, object? State)
@@ -859,191 +449,30 @@ public sealed partial class SceneTree
         _deferred.Add(new DeferredCall(null, action, state));
     }
 
-    internal void QueueDelete(Node node) => _deleteQueue.Add(node);
-
     /// <summary>
-    /// Runs queued deferred calls only (including ones queued while flushing), as Godot's message queue flush does before
-    /// process and after each physics step's callbacks; queued frees wait for <see cref="FlushDeferred"/>.
+    /// Runs queued deferred calls, including ones queued while flushing. <see cref="Tick"/> does so before timers in every
+    /// physics step, before the frame's process, before a scene change that waits, and after the systems.
     /// </summary>
-    private void FlushDeferredCalls()
+    public void FlushDeferred()
     {
+        const int maxCallsPerFlush = 1_000_000;
+
+        // A call that throws is dropped with the ones before it, so the exception surfaces once instead of every
+        // following frame re-running what already ran.
         var i = 0;
-        var calls = 0;
         try
         {
             for (; i < _deferred.Count; i++)
             {
-                if (++calls > 1_000_000)
-                {
-                    i = _deferred.Count - 1;
+                if (i == maxCallsPerFlush)
                     throw new InvalidOperationException("Deferred calls keep re-queueing themselves.");
-                }
-
                 _deferred[i].Invoke();
             }
-        }
-        catch (Exception e) when (CrashContext.NoteNode(DeferredNode(i), NodeCallback.Deferred, e))
-        {
-            // Never reached: the filter only notes the node, before the stack unwinds (G15).
         }
         finally
         {
             _deferred.RemoveRange(0, Math.Min(i + 1, _deferred.Count));
         }
-    }
-
-    // The node a deferred call belongs to (a lambda's target or the call's state), for a crash report.
-    private Node? DeferredNode(int index) =>
-        (uint)index < (uint)_deferred.Count ? _deferred[index].Action?.Target as Node ?? _deferred[index].State as Node : null;
-
-    /// <summary>
-    /// Runs queued deferred calls (including ones queued while flushing), then frees queued nodes; repeats
-    /// until both queues are empty. <see cref="Tick"/> calls this after process; deferred calls also run before process and
-    /// after each physics step's callbacks (Godot's message queue flushes).
-    /// </summary>
-    public void FlushDeferred()
-    {
-        const int maxCallsPerFlush = 1_000_000;
-        var calls = 0;
-        while (_deferred.Count > 0 || _deleteQueue.Count > 0)
-        {
-            // A call (or free) that throws is dropped with the ones before it, so the exception surfaces
-            // once instead of every following frame re-running what already ran.
-            var i = 0;
-            try
-            {
-                for (; i < _deferred.Count; i++)
-                {
-                    if (++calls > maxCallsPerFlush)
-                    {
-                        i = _deferred.Count - 1;
-                        throw new InvalidOperationException("Deferred calls keep re-queueing themselves.");
-                    }
-
-                    _deferred[i].Invoke();
-                }
-            }
-            catch (Exception e) when (CrashContext.NoteNode(DeferredNode(i), NodeCallback.Deferred, e))
-            {
-                // Never reached: the filter only notes the node, before the stack unwinds (G15).
-            }
-            finally
-            {
-                _deferred.RemoveRange(0, Math.Min(i + 1, _deferred.Count));
-            }
-
-            i = 0;
-            try
-            {
-                for (; i < _deleteQueue.Count; i++)
-                {
-                    var node = _deleteQueue[i];
-                    if (!node.IsFreed)
-                        node.Free();
-                }
-            }
-            finally
-            {
-                _deleteQueue.RemoveRange(0, Math.Min(i + 1, _deleteQueue.Count));
-            }
-        }
-    }
-
-    // ------------------------------------------------------------------------------------------------
-    // Groups
-    // ------------------------------------------------------------------------------------------------
-
-    private sealed class SceneGroup
-    {
-        public readonly List<Node> Nodes = [];
-        public int SortedVersion = -1;
-        public bool Dirty;
-    }
-
-    /// <summary>Nodes in <paramref name="group"/>, in tree order. The list is live: copy it before modifying the tree.</summary>
-    public IReadOnlyList<Node> GetNodesInGroup(string group)
-    {
-        if (!_groups.TryGetValue(group, out var g))
-            return [];
-        SortGroup(g);
-        return g.Nodes;
-    }
-
-    public bool HasGroup(string group) => _groups.TryGetValue(group, out var g) && g.Nodes.Count > 0;
-
-    /// <summary>The first node in <paramref name="group"/> (tree order), or null.</summary>
-    public Node? GetFirstNodeInGroup(string group)
-    {
-        var nodes = GetNodesInGroup(group);
-        return nodes.Count > 0 ? nodes[0] : null;
-    }
-
-    /// <summary>Calls <paramref name="action"/> on every node in <paramref name="group"/> (tree order); safe if the action changes the tree.</summary>
-    public void CallGroup(string group, Action<Node> action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        CallGroup(group, action, static (node, a) => a(node));
-    }
-
-    /// <summary>Allocation-free <see cref="CallGroup(string, Action{Node})"/> with explicit state for static lambdas.</summary>
-    public void CallGroup<TState>(string group, TState state, Action<Node, TState> action)
-    {
-        ArgumentNullException.ThrowIfNull(action);
-        if (!_groups.TryGetValue(group, out var g) || g.Nodes.Count == 0)
-            return;
-        SortGroup(g);
-
-        // Snapshot into a buffer per nesting depth (a callback may call CallGroup again), reused across frames.
-        var count = g.Nodes.Count;
-        var depth = _callGroupDepth++;
-        if (depth == _callGroupBuffers.Count)
-            _callGroupBuffers.Add([]);
-        var buffer = _callGroupBuffers[depth];
-        if (buffer.Length < count)
-            _callGroupBuffers[depth] = buffer = new Node[Math.Max(count, buffer.Length * 2)];
-        try
-        {
-            g.Nodes.CopyTo(buffer);
-            for (var i = 0; i < count; i++)
-            {
-                var node = buffer[i];
-                if (ReferenceEquals(node?.Tree, this) && node.IsInGroup(group))
-                    action(node, state);
-            }
-        }
-        finally
-        {
-            Array.Clear(buffer, 0, count);
-            _callGroupDepth--;
-        }
-    }
-
-    internal void AddToGroup(string group, Node node)
-    {
-        if (!_groups.TryGetValue(group, out var g))
-            _groups[group] = g = new SceneGroup();
-        g.Nodes.Add(node);
-        g.Dirty = true;
-    }
-
-    internal void RemoveFromGroup(string group, Node node)
-    {
-        if (!_groups.TryGetValue(group, out var g))
-            return;
-        // Nodes usually leave in reverse order (bottom-up exit), so search from the end.
-        var index = g.Nodes.LastIndexOf(node);
-        if (index >= 0)
-            g.Nodes.RemoveAt(index);
-    }
-
-    private void SortGroup(SceneGroup group)
-    {
-        if (!group.Dirty && group.SortedVersion == _structureVersion)
-            return;
-        EnsureTreeOrder();
-        group.Nodes.Sort(TreeOrderComparer.Instance);
-        group.Dirty = false;
-        group.SortedVersion = _structureVersion;
     }
 
     // ------------------------------------------------------------------------------------------------
@@ -1110,96 +539,8 @@ public sealed partial class SceneTree
         }
     }
 
-    // ------------------------------------------------------------------------------------------------
-    // Node bookkeeping
-    // ------------------------------------------------------------------------------------------------
-
-    internal void OnNodeEntered(Node node)
-    {
-        if (!_nodesById.TryAdd(node.Id, node))
-            throw new InvalidOperationException($"{node.Id} is already inside the tree.");
-
-        UpdateCallbackLists(node);
-        foreach (var group in node.Groups)
-            AddToGroup(group.Name, node);
-        if (node is ITransformNotifiable notifiable)
-            notifiable.OnEnteredTree();
-        if (_world is not null)
-            AddEntity(node);
-        MarkStructureChanged();
-        NodeAdded?.Invoke(node);
-    }
-
-    internal void OnNodeExited(Node node)
-    {
-        _nodesById.Remove(node.Id);
-        if (_world is not null)
-            RemoveEntity(node);
-        _process.Remove(node);
-        _physics.Remove(node);
-        _input.Remove(node);
-        _unhandledInput.Remove(node);
-        foreach (var group in node.Groups)
-            RemoveFromGroup(group.Name, node);
-        if (ReferenceEquals(node, CurrentScene))
-            CurrentScene = null;
-        MarkStructureChanged();
-        NodeRemoved?.Invoke(node);
-    }
-
-    internal void OnNodeCallbacksChanged(Node node) => UpdateCallbackLists(node);
-
-    private void UpdateCallbackLists(Node node)
-    {
-        _process.Set(node, node.WantsProcess);
-        _physics.Set(node, node.WantsPhysicsProcess);
-        _input.Set(node, node.WantsInput);
-        _unhandledInput.Set(node, node.WantsUnhandledInput);
-    }
-
-    internal void QueueTransformNotification(ITransformNotifiable node) => _transformQueue.Add(node);
-
-    private void FlushTransformNotifications()
-    {
-        // Index loop: a notification may move other nodes and queue more.
-        for (var i = 0; i < _transformQueue.Count; i++)
-            _transformQueue[i].FlushTransformNotification();
-        _transformQueue.Clear();
-    }
-
-    internal void MarkStructureChanged() => _structureVersion++;
-
-    internal void MarkProcessOrderDirty()
-    {
-        _process.MarkDirty();
-        _physics.MarkDirty();
-    }
-
-    /// <summary>Assigns <see cref="Node.TreeOrder"/> by an iterative depth-first walk when the tree changed.</summary>
-    private void EnsureTreeOrder()
-    {
-        if (_treeOrderVersion == _structureVersion)
-            return;
-
-        long order = 0;
-        _orderStack.Clear();
-        _orderStack.Push(Root);
-        while (_orderStack.Count > 0)
-        {
-            var node = _orderStack.Pop();
-            node.TreeOrder = order++;
-            var children = node.ChildList;
-            if (children is null)
-                continue;
-            for (var i = children.Count - 1; i >= 0; i--)
-                _orderStack.Push(children[i]);
-        }
-
-        _treeOrderVersion = _structureVersion;
-    }
-
     /// <summary>
-    /// Frees every node (scene first, then the root) so servers and GPU resources are released. The tree
+    /// Unloads the scene and disposes the <see cref="World"/>, so servers and GPU resources are released. The tree
     /// cannot be used afterwards. Called by <see cref="Engine"/> on close.
     /// </summary>
     public void Shutdown()
@@ -1209,27 +550,18 @@ public sealed partial class SceneTree
 
         ShutdownSceneLoads();
         CloseOverlays();
-        CurrentScene = null;
-        _pendingScene?.Free();
-        _pendingScene = null;
         DropPendingEntityScene();
-        while (Root.ChildCount > 0)
-            Root.GetChild(Root.ChildCount - 1).Free();
         FlushDeferred();
-        Root.ExitTreeAsRoot();
-        Root.Free();
         _timers.Clear();
-        _transformQueue.Clear();
         DisposeWorld();
         _shutDown = true;
         Localization.Tr.Untrack(this);
     }
 
     /// <summary>
-    /// The locale changed (<see cref="Localization.Tr"/>): runs <see cref="Node.OnLocaleChanged"/> on every node, parents
-    /// first, then <see cref="LocaleChanged"/>. Deferred to the end of the frame while ticking, so nodes never re-translate
-    /// in the middle of process callbacks, and to the next <see cref="Tick"/> when the locale changed on another thread
-    /// than the one that created the tree.
+    /// The locale changed (<see cref="Localization.Tr"/>): the overlays show the new language, then <see cref="LocaleChanged"/>.
+    /// Deferred to the end of the frame while ticking, and to the next <see cref="Tick"/> when the locale changed on another
+    /// thread than the one that created the tree.
     /// </summary>
     internal void OnLocaleChanged()
     {
@@ -1254,126 +586,8 @@ public sealed partial class SceneTree
     {
         if (_shutDown)
             return;
-        Root.PropagateLocaleChanged();
         RetranslateOverlays();
         LocaleChanged?.Invoke();
-    }
-
-    private sealed class TreeOrderComparer : IComparer<Node>
-    {
-        public static readonly TreeOrderComparer Instance = new();
-
-        public int Compare(Node? x, Node? y) => x!.TreeOrder.CompareTo(y!.TreeOrder);
-    }
-
-    private sealed class PriorityComparer : IComparer<Node>
-    {
-        public static readonly PriorityComparer Instance = new();
-
-        public int Compare(Node? x, Node? y)
-        {
-            var byPriority = x!.ProcessPriority.CompareTo(y!.ProcessPriority);
-            return byPriority != 0 ? byPriority : x.TreeOrder.CompareTo(y.TreeOrder);
-        }
-    }
-
-    private enum NodeListKind
-    {
-        Process,
-        Physics,
-        Input,
-        UnhandledInput,
-    }
-
-    /// <summary>
-    /// Nodes with one callback enabled: swap-remove membership (each node stores its index), sorted lazily
-    /// when membership, priorities or the tree changed, iterated through a reused snapshot so callbacks can
-    /// change the tree.
-    /// </summary>
-    private sealed class NodeList(NodeListKind kind)
-    {
-        private readonly List<Node> _nodes = [];
-        private Node[] _snapshot = [];
-        private bool _dirty;
-        private int _sortedVersion = -1;
-
-        public void Set(Node node, bool member)
-        {
-            if (member)
-                Add(node);
-            else
-                Remove(node);
-        }
-
-        public void MarkDirty() => _dirty = true;
-
-        /// <summary>Drops the last iteration's references (the next <see cref="Snapshot"/> refills it).</summary>
-        // Safe during an iteration: the loops skip the cleared (null) slots for the rest of that frame.
-        public void ClearSnapshot() => Array.Clear(_snapshot);
-
-        private void Add(Node node)
-        {
-            ref var index = ref IndexOf(node);
-            if (index >= 0)
-                return;
-            index = _nodes.Count;
-            _nodes.Add(node);
-            _dirty = true;
-        }
-
-        public void Remove(Node node)
-        {
-            ref var index = ref IndexOf(node);
-            if (index < 0)
-                return;
-
-            var last = _nodes.Count - 1;
-            if (index != last)
-            {
-                var moved = _nodes[last];
-                _nodes[index] = moved;
-                IndexOf(moved) = index;
-            }
-
-            _nodes.RemoveAt(last);
-            index = -1;
-            _dirty = true;
-        }
-
-        public ReadOnlySpan<Node> Snapshot(SceneTree tree)
-        {
-            if (_dirty || _sortedVersion != tree._structureVersion)
-            {
-                tree.EnsureTreeOrder();
-                _nodes.Sort(kind is NodeListKind.Process or NodeListKind.Physics
-                    ? PriorityComparer.Instance
-                    : TreeOrderComparer.Instance);
-                for (var i = 0; i < _nodes.Count; i++)
-                    IndexOf(_nodes[i]) = i;
-                _dirty = false;
-                _sortedVersion = tree._structureVersion;
-            }
-
-            var count = _nodes.Count;
-            if (_snapshot.Length < count)
-                _snapshot = new Node[Math.Max(count, _snapshot.Length * 2)];
-            _nodes.CopyTo(_snapshot);
-            // Stale references past `count` are harmless (never read) but keep freed nodes alive; clear them.
-            if (_snapshot.Length > count && _snapshot[count] is not null)
-                Array.Clear(_snapshot, count, _snapshot.Length - count);
-            return new ReadOnlySpan<Node>(_snapshot, 0, count);
-        }
-
-        private ref int IndexOf(Node node)
-        {
-            if (kind == NodeListKind.Process)
-                return ref node.ProcessListIndex;
-            if (kind == NodeListKind.Physics)
-                return ref node.PhysicsListIndex;
-            if (kind == NodeListKind.Input)
-                return ref node.InputListIndex;
-            return ref node.UnhandledInputListIndex;
-        }
     }
 }
 
@@ -1396,11 +610,4 @@ public sealed class SceneTreeTimer
     public event Action? Timeout;
 
     internal void RaiseTimeout() => Timeout?.Invoke();
-}
-
-/// <summary>Implemented by 2D/3D nodes: the tree batches their transform-changed notifications (server sync).</summary>
-internal interface ITransformNotifiable
-{
-    void OnEnteredTree();
-    void FlushTransformNotification();
 }

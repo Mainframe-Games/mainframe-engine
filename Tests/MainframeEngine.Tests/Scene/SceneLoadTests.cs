@@ -104,6 +104,13 @@ public sealed class SceneLoadTests : IDisposable
         Assert.False(ResourceLoader.IsCached(uid));
     }
 
+    // A scene of code, with one entity.
+    private static EntityScene Built()
+    {
+        using var world = new World();
+        return EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["here"] = world.Spawn(LocalTransform.Identity) });
+    }
+
     [Fact]
     public void AMissingSceneFails()
     {
@@ -111,15 +118,14 @@ public sealed class SceneLoadTests : IDisposable
         RunToCompletion(load);
         Assert.Equal(SceneLoadStage.Failed, load.Stage);
         Assert.IsType<FileNotFoundException>(load.Error);
-        Assert.Null(_tree.CurrentScene);
+        Assert.Null(_tree.CurrentScenePath);
     }
 
     [Fact]
     public void CancellingStopsTheLoadAndReleasesWhatItRead()
     {
         var uid = SaveLevel("Cancelled");
-        var previous = new Node3D { Name = "Previous" };
-        _tree.ChangeScene(previous);
+        _tree.ChangeScene(Built());
         var load = _tree.ChangeSceneToFileAsync(uid, new SceneLoadOptions { HoldSeconds = 1000f }); // read, and waiting to enter
         var watch = Stopwatch.StartNew();
         while (load.Stage != SceneLoadStage.Decoding || !load.IsWorkerIdle)
@@ -135,7 +141,7 @@ public sealed class SceneLoadTests : IDisposable
 
         Assert.Equal(SceneLoadStage.Canceled, load.Stage);
         Assert.Null(load.Error);
-        Assert.Same(previous, _tree.CurrentScene);
+        Assert.False(_tree.World.Resource<SceneEntities>().Find("here").IsNull);
         Assert.False(_tree.IsLoading);
         Assert.False(ResourceLoader.IsCached(uid));
     }
@@ -146,8 +152,7 @@ public sealed class SceneLoadTests : IDisposable
         var uid = SaveLevel("Overtaken");
         var load = _tree.ChangeSceneToFileAsync(uid);
 
-        var replacement = new Node3D { Name = "Replacement" };
-        _tree.ChangeScene(replacement);
+        _tree.ChangeScene(Built());
         Assert.Null(_tree.CurrentLoad);
 
         var watch = Stopwatch.StartNew();
@@ -159,7 +164,7 @@ public sealed class SceneLoadTests : IDisposable
         }
 
         Assert.Equal(SceneLoadStage.Canceled, load.Stage);
-        Assert.Same(replacement, _tree.CurrentScene);
+        Assert.False(_tree.World.Resource<SceneEntities>().Find("here").IsNull);
 
         // A second async change replaces the first the same way.
         var first = _tree.ChangeSceneToFileAsync(uid);

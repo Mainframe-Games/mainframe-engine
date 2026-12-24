@@ -46,8 +46,7 @@ public readonly record struct Aabb(Vector3 Min, Vector3 Max)
     }
 
     /// <summary>
-    /// The box enclosing this box transformed by <paramref name="matrix"/> (row-vector convention: <c>v · M</c>, as
-    /// <see cref="Node3D.ModelMatrix"/>). Exact for the transformed corners (Arvo's method).
+    /// The box enclosing this box transformed by <paramref name="matrix"/> (row-vector convention: <c>v · M</c>). Exact for the transformed corners (Arvo's method).
     /// </summary>
     public Aabb Transform(in Matrix4x4 matrix)
     {

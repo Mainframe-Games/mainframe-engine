@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace MainframeEngine.Serialization;
 
 /// <summary>
-/// One <see cref="ExportAttribute"/> member of a node or resource type: name, value type, hints and typed
+/// One <see cref="ExportAttribute"/> member of a resource type: name, value type, hints and typed
 /// accessors. The non-generic surface (boxed <see cref="GetValue"/>/<see cref="SetValue"/>) is for tools such as
 /// the editor inspector; serialization goes through the generic subclass without boxing.
 /// </summary>
@@ -28,7 +28,7 @@ public abstract class ExportPropertyInfo
     public string? Group { get; }
 
     /// <summary>The type that declares the member.</summary>
-    public NodeTypeInfo DeclaringType { get; internal set; } = null!;
+    public ResourceTypeInfo DeclaringType { get; internal set; } = null!;
 
     public abstract object? GetValue(object owner);
 
@@ -134,55 +134,4 @@ public sealed class ExportPropertyInfo<TOwner, TValue> : ExportPropertyInfo wher
 
     internal override void Read(JsonElement element, object owner, DeserializationContext context) =>
         _setter((TOwner)owner, Codec.Read(element, context));
-}
-
-/// <summary>
-/// A <see cref="SignalAttribute"/> event: its delegate type and parameters, and generated add/remove accessors,
-/// so connections can be made by name without reflection on the event.
-/// </summary>
-public sealed class SignalInfo
-{
-    private readonly Action<object, Delegate> _add;
-    private readonly Action<object, Delegate> _remove;
-    private readonly Func<Action<object?[]>, Delegate>? _createForwarder;
-
-    public SignalInfo(
-        string name,
-        Type delegateType,
-        Type[] parameterTypes,
-        Action<object, Delegate> add,
-        Action<object, Delegate> remove,
-        Func<Action<object?[]>, Delegate>? createForwarder)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(name);
-        Name = name;
-        DelegateType = delegateType ?? throw new ArgumentNullException(nameof(delegateType));
-        ParameterTypes = parameterTypes ?? throw new ArgumentNullException(nameof(parameterTypes));
-        _add = add ?? throw new ArgumentNullException(nameof(add));
-        _remove = remove ?? throw new ArgumentNullException(nameof(remove));
-        _createForwarder = createForwarder;
-    }
-
-    public string Name { get; }
-
-    public Type DelegateType { get; }
-
-    public IReadOnlyList<Type> ParameterTypes { get; }
-
-    public NodeTypeInfo DeclaringType { get; internal set; } = null!;
-
-    /// <summary>Subscribes <paramref name="handler"/> (of <see cref="DelegateType"/>) to the event on <paramref name="source"/>.</summary>
-    public void Add(object source, Delegate handler) => _add(source, handler);
-
-    public void Remove(object source, Delegate handler) => _remove(source, handler);
-
-    /// <summary>
-    /// A delegate of <see cref="DelegateType"/> that packs its arguments into an array for <paramref name="sink"/>
-    /// (deferred and one-shot connections). Only void signals with up to 8 parameters support it.
-    /// </summary>
-    public Delegate CreateForwarder(Action<object?[]> sink) =>
-        _createForwarder?.Invoke(sink)
-        ?? throw new NotSupportedException($"Signal '{Name}' cannot be connected deferred or one-shot.");
-
-    public override string ToString() => $"{Name}({string.Join(", ", ParameterTypes.Select(t => t.Name))})";
 }

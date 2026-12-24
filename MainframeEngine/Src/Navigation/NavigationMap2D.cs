@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// <summary>
 /// The navigation of one <see cref="World2D"/>: the grids (<see cref="Ecs.WalkableGrid2D"/>, <see cref="Ecs.WalkableTiles2D"/>) and the mesh (<see cref="Ecs.WalkableArea2D"/>
 /// and <see cref="Ecs.PathLink2D"/>) of its entities. It compares them with their components at each sync, after each fixed step or in the frame's process when no step ran
-/// (edit mode, a paused tree), so every query of a tick sees the same map. A sync that changed anything bumps <see cref="IterationId"/>, which makes agents look for new
+/// (a paused tree), so every query of a tick sees the same map. A sync that changed anything bumps <see cref="IterationId"/>, which makes agents look for new
 /// paths. Main thread only.
 /// </summary>
 public sealed class NavigationMap2D

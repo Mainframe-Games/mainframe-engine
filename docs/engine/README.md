@@ -1,8 +1,8 @@
 # Engine core
 
-A game is a project (`project.mfproj`) with a library of nodes that `GameHost` runs. Nodes live in one scene tree, as
-in Godot, and reach engine systems (rendering, physics, audio, UI) through servers. Each frame runs fixed-step physics,
-then node processing, then rendering. Heavy work runs on a job system with dedicated worker threads.
+A game is a project (`project.mfproj`) with components and systems that `GameHost` runs. Its entities live in one [world](ecs.md),
+which the engine's scene tree ticks, and reach engine systems (rendering, physics, audio, UI) through servers. Each frame runs
+fixed-step physics, then the systems, then rendering. Heavy work runs on a job system with dedicated worker threads.
 
 ## Pages
 
@@ -11,7 +11,7 @@ then node processing, then rendering. Heavy work runs on a job system with dedic
 | [Architecture overview](architecture-overview.md) | Layers, assemblies, where each part of the repository lives, dependencies and who owns what |
 | [Key patterns](key-patterns.md) | How games use the engine and how engine code is written: game projects, frame order, per-frame resources, UI |
 | [Engine lifecycle](engine-lifecycle.md) | Startup, the frame loop and shutdown |
-| [Scene graph and nodes](scene-graph-and-nodes.md) | `Node`, `SceneTree`, transforms, groups, signals and servers |
+| [Scene tree](scene-graph-and-nodes.md) | `SceneTree`: the frame step by step, scene changes, timers, tweens, input and servers |
 | [Projects and GameHost](project-and-gamehost.md) | `project.mfproj`, `GameHost` and its flags, the editor link and code reload |
 | [Jobs](jobs.md) | The job system: scheduling, dependencies and worker threads |
 | [ECS](ecs.md) | The data-oriented core for 2.0: worlds, entities, archetype chunks, queries, commands, systems and schedules (what is built so far) |

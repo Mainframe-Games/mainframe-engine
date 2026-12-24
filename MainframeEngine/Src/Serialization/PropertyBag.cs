@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace MainframeEngine.Serialization;
 
 /// <summary>
-/// The raw (JSON) serialized properties of one node or resource, handed to
+/// The raw (JSON) serialized properties of one resource or component, handed to
 /// <see cref="SerializedMigrationAttribute"/> methods to upgrade old data before it is applied. Values are
 /// <see cref="JsonElement"/>s in the file's encoding (vectors as arrays, enums as names, ...).
 /// </summary>

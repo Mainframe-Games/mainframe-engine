@@ -15,7 +15,7 @@ internal sealed class ShownScene
     private readonly World _world;
     private readonly Dictionary<Node, Entity> _entities = [];
     private readonly List<(Node3D Node, Entity Entity, Transform3D At)> _places = [];
-    private readonly List<(Node Node, NodeTypeInfo Type, object?[] Values, int Children)> _shown = [];
+    private readonly List<(Node Node, ResourceTypeInfo Type, object?[] Values, int Children)> _shown = [];
     private readonly Entity[] _all;
 
     public ShownScene(World world, Node root)

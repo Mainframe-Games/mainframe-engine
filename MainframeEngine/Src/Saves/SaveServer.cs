@@ -10,7 +10,7 @@ namespace MainframeEngine;
 /// <summary>
 /// Save games: named slots of a game-defined payload (<see cref="SaveSchema{T}"/>) in <c>.mfsave</c> files, written on a
 /// worker so saving never hitches. <see cref="GameHost"/> and <see cref="HeadlessHost"/> register one over
-/// <c>{user data}/saves</c> (<see cref="LocalSaveStorage"/>); nodes reach it with <c>Tree.Servers.Get&lt;SaveServer&gt;()</c>.
+/// <c>{user data}/saves</c> (<see cref="LocalSaveStorage"/>); game code reaches it with <c>Tree.Servers.Get&lt;SaveServer&gt;()</c>, a system with <c>Res&lt;ServerRegistry&gt;</c>.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -129,7 +129,6 @@ public sealed partial class SaveServer : IFrameServer
     }
 
     /// <summary>Raised on the main thread (from <see cref="Process"/>, or by <see cref="Save{T}"/>) for every save that ends.</summary>
-    [Signal]
     public event Action<SaveResult>? Saved;
 
     /// <summary>True when <paramref name="slot"/> is a valid slot name: <c>[a-z0-9_-]{1,64}</c>.</summary>

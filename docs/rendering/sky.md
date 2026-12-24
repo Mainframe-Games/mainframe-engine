@@ -8,7 +8,7 @@ a game the sky is the `Sky` of the [`SceneEnvironment`](camera-and-environment-o
 procedural/sun/physical parameters below); the render server builds the matching `SkyEnvironment` on first use,
 rebuilds it when the mode or images change, records its offscreen work (`Prepare`: the physical sky's LUTs) at the start
 of `RenderOffscreen`, and draws it first in the main pass. See
-[Scene graph & nodes](../engine/scene-graph-and-nodes.md#servers-and-render-nodes).
+[Scene tree](../engine/scene-graph-and-nodes.md#servers-and-render-nodes).
 The sky also lights the world: it is captured into image-based lighting cubes ([below](#image-based-lighting),
 [ADR 0150](../../memory/decisions/0150-pbr-shading-and-sky-ibl.md)) for PBR reflections and, optionally, ambient light.
 Every sky type, the physical one included, is captured through its own fragment shader (without the sun disc).

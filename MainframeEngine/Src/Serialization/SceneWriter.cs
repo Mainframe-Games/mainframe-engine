@@ -167,7 +167,7 @@ internal sealed partial class SceneWriter : SerializationContext
         }
     }
 
-    private void WriteProps(Utf8JsonWriter w, object target, NodeTypeInfo info, object? reference, string propertyName)
+    private void WriteProps(Utf8JsonWriter w, object target, ResourceTypeInfo info, object? reference, string propertyName)
     {
         var started = false;
         foreach (var property in info.Properties)
@@ -189,7 +189,7 @@ internal sealed partial class SceneWriter : SerializationContext
             w.WriteEndObject();
     }
 
-    private static NodeTypeInfo InfoFor(object value) =>
+    private static ResourceTypeInfo InfoFor(object value) =>
         TypeRegistry.Get(value.GetType())
         ?? throw new InvalidOperationException(
             $"{value.GetType().FullName} is not registered, so it cannot be saved. Reference MainframeEngine.Generators " +

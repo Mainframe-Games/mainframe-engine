@@ -9,7 +9,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Loads a game assembly (a project's <c>MyGame.dll</c>) into a <b>collectible</b> <see cref="AssemblyLoadContext"/> so a
-/// tool — the editor — can use its node types and later unload it and load a rebuilt copy without restarting
+/// tool can use its components and resource types and later unload it and load a rebuilt copy without restarting
 /// (code reload). The engine and everything already loaded by the host are shared with the default context; the
 /// game's private dependencies load into its context from its build output. Files are read into memory, so the build
 /// can overwrite them while they are loaded.
@@ -52,7 +52,7 @@ public sealed class GameAssemblyLoader : IDisposable
     public WeakReference? LastUnloadedContext => _lastContext;
 
     /// <summary>
-    /// Loads <see cref="AssemblyPath"/> into a new collectible context and registers its node and resource types (the
+    /// Loads <see cref="AssemblyPath"/> into a new collectible context and registers its resource types and components (the
     /// assembly is <see cref="Assembly"/>). Returns nothing on purpose: a caller's local holding the assembly (even an
     /// unused return value in a Debug build) would keep the context alive past <see cref="Unload"/>.
     /// </summary>
@@ -93,7 +93,7 @@ public sealed class GameAssemblyLoader : IDisposable
     /// <summary>
     /// Unregisters the game's types, forgets cached resources of them and unloads the context, then runs the GC until
     /// the context is collected or <paramref name="timeout"/> (default 5 s) passes. Returns true when it was collected;
-    /// false means something still references game code (a node, a delegate, a static) — the context stays in memory.
+    /// false means something still references game code (an object, a delegate, a static) — the context stays in memory.
     /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     public bool Unload(TimeSpan? timeout = null)
@@ -143,7 +143,7 @@ public sealed class GameAssemblyLoader : IDisposable
             return false;
         var name = assembly.GetName().Name;
         Jobs.CompleteAll(); // no job may still run (or hold) game code
-        // The game assembly and every private dependency loaded with it (which may declare node types too).
+        // The game assembly and every private dependency loaded with it (which may declare types too).
         foreach (var loaded in context.Assemblies)
         {
             ResourceLoader.ReleaseTypesOf(loaded);
@@ -247,7 +247,7 @@ public sealed class GameAssemblyLoader : IDisposable
 
         protected override Assembly? Load(AssemblyName assemblyName)
         {
-            // Shared with the host: the engine (one TypeRegistry, one Node type) and anything the host already has.
+            // Shared with the host: the engine (one TypeRegistry) and anything the host already has.
             foreach (var loaded in Default.Assemblies)
                 if (AssemblyName.ReferenceMatchesDefinition(assemblyName, loaded.GetName()))
                     return null;

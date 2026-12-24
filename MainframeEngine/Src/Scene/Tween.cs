@@ -8,8 +8,7 @@ namespace MainframeEngine;
 /// Animates properties, waits and calls over time (a port of Godot 4.7's <c>Tween</c>): steps of tweeners run one after
 /// another (<see cref="Chain"/>) or together (<see cref="Parallel"/>, <see cref="SetParallel"/>), each step finishing when its
 /// slowest tweener does, the time left over carried into the next step; <see cref="SetLoops"/> repeats the whole sequence.
-/// Create one with <see cref="Node.CreateTween"/> (bound to the node: it pauses with it and dies when it is freed) or
-/// <see cref="SceneTree.CreateTween"/>. The tree steps tweens after timers, in process or physics frames
+/// Create one with <see cref="SceneTree.CreateTween"/>. The tree steps tweens after timers, in process or physics frames
 /// (<see cref="SetProcessMode"/>). Property paths are Godot's: <c>"modulate:a"</c>, <c>"position:x"</c>, <c>"rotation"</c>
 /// (snake_case names map to the C# properties; <c>:x/:y/:z/:w</c> and <c>:r/:g/:b/:a</c> index vector components).
 /// </summary>
@@ -51,14 +50,13 @@ public sealed class Tween
     /// <summary>Godot's <c>Tween.TweenPauseMode</c>.</summary>
     public enum TweenPauseMode
     {
-        /// <summary>Pauses with the bound node (or the tree, when unbound).</summary>
+        /// <summary>Pauses with the tree.</summary>
         Bound,
         Stop,
         Process,
     }
 
     private readonly List<List<Tweener>> _tweeners = [];
-    private Node? _bound;
     private bool _parallelEnabled;
     private bool _defaultParallel;
     private int _currentStep;
@@ -131,13 +129,6 @@ public sealed class Tween
         var tweener = new MethodTweener(this, method, from, to, duration);
         Append(tweener);
         return tweener;
-    }
-
-    /// <summary>Binds the tween to <paramref name="node"/>: it pauses with it and dies when the node is freed.</summary>
-    public Tween BindNode(Node node)
-    {
-        _bound = node ?? throw new ArgumentNullException(nameof(node));
-        return this;
     }
 
     public Tween SetTrans(TransitionType trans)
@@ -220,10 +211,6 @@ public sealed class Tween
 
     internal bool CanProcess(bool treePaused)
     {
-        if (_bound is not null && !Node.IsInstanceValid(_bound))
-            return true; // Godot: a freed bound node lets the step run, which ends the tween
-        if (_bound is not null && PauseMode == TweenPauseMode.Bound)
-            return _bound.IsInsideTree && _bound.CanProcess(treePaused);
         return !treePaused || PauseMode == TweenPauseMode.Process;
     }
 
@@ -232,21 +219,13 @@ public sealed class Tween
     {
         if (_dead)
             return false;
-        if (_bound is not null)
-        {
-            if (!Node.IsInstanceValid(_bound))
-                return false;
-            if (!_bound.IsInsideTree)
-                return true;
-        }
-
         if (!Running)
             return true;
         if (!_started)
         {
             if (_tweeners.Count == 0)
             {
-                Log.Error($"[Tween] {(_bound is null ? "A tween" : $"A tween bound to '{_bound.Name}'")} started with no tweeners.");
+                Log.Error("[Tween] A tween started with no tweeners.");
                 return false;
             }
 
@@ -679,7 +658,7 @@ public sealed class PropertyTweener : Tweener
     {
         if (IsFinished)
             return false;
-        if (!_target.TryGetTarget(out var target) || target is Node { IsFreed: true })
+        if (!_target.TryGetTarget(out var target))
         {
             Finish();
             return false;
@@ -846,15 +825,13 @@ internal sealed class TweenPropertyPath
     }
 
     /// <summary>
-    /// The type whose public properties a tween looks up: nodes and resources keep theirs under trimming and NativeAOT
+    /// The type whose public properties a tween looks up: resources keep theirs under trimming and NativeAOT
     /// (their types are annotated). Other objects keep the properties the game itself uses; a property trimming removed
     /// fails in <see cref="Parse"/> with the property's name.
     /// </summary>
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)]
     public static Type TypeOf(object target)
     {
-        if (target is Node node)
-            return node.ReflectedType();
         if (target is Resource resource)
             return resource.ReflectedType();
         return OtherType(target);

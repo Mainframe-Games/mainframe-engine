@@ -42,11 +42,11 @@ public sealed class LabelStyle : Resource
     /// <summary>The outline of the shadow, in pixels.</summary>
     [Export(Range = "0,64,1")] public int ShadowOutlineSize { get; set => field = Math.Max(0, value); }
 
-    /// <summary>Where the line sits across the node: its left edge, centre or right edge on it (Fill = Left).</summary>
+    /// <summary>Where the line sits across the label: its left edge, centre or right edge on it (Fill = Left).</summary>
     [ExportGroup("Block")]
     [Export] public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Center;
 
-    /// <summary>Where the line (the font's height) sits against the node.</summary>
+    /// <summary>Where the line (the font's height) sits against the label.</summary>
     [Export] public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Center;
 
     /// <summary>The width in pixels that <see cref="Autowrap"/> wraps in and the lines align across (Godot's default 500).</summary>

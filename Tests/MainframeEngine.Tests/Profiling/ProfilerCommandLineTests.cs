@@ -35,7 +35,7 @@ public sealed class ProfilerCommandLineTests : IDisposable
             var settings = new ProjectSettings { Name = "TraceTest" };
             settings.Audio.Enabled = false;
             using var host = new HeadlessHost(settings, GameHostOptions.Parse(["--fixed-fps", "240", "--profile-trace", path, "--profile-frames", "12"]));
-            host.Tree.Root.AddChild(new ScopeNode());
+            host.Tree.ProcessFrame += static () => Tick.Auto().Dispose();
             Assert.Equal(ExitCode.Ok, host.Run());
             Assert.Equal(12u, host.Frames);
 
@@ -50,19 +50,11 @@ public sealed class ProfilerCommandLineTests : IDisposable
                 Assert.Contains("Process", names);
                 Assert.Contains("CommandLine.Tick", names);
             });
-            Assert.Contains(trace.Counters.Values, c => c.Name == "Nodes");
+            Assert.Contains(trace.Counters.Values, c => c.Name == "Entities");
         }
         finally
         {
             directory.Delete(recursive: true);
-        }
-    }
-
-    private sealed class ScopeNode : Node
-    {
-        protected override void OnProcess(in GameTime gameTime)
-        {
-            using var _ = Tick.Auto();
         }
     }
 }

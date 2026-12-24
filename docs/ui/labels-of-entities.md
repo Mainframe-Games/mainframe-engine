@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Text without a node, in the 3D world and on the [2D canvas](../2d/sprites-of-entities.md#text): a sign, a name over a head, the damage of a hit. An entity with a `TextLabel` and a place shows it, thousands of them in a few draws.
+Text in the 3D world and on the [2D canvas](../2d/sprites-of-entities.md#text): a sign, a name over a head, the damage of a hit. An entity with a `TextLabel` and a place shows it, thousands of them in a few draws.
 ([ADR 0361](../../memory/decisions/0361-labels-markers-and-panels-of-entities.md))
 [World-space UI](world-space-ui.md) has the layout, the fonts and the renderer.
 
@@ -36,7 +36,7 @@ It is shown as it is, goes with the entity, and `null` brings the component's ow
 
 ## How it is drawn
 
-Labels of entities and of nodes are drawn together by `Text3DRenderer` ([ADR 0258](../../memory/decisions/0258-batched-label3d-renderer.md)), so they sort among each other. `LabelRun` has the glyphs of a
+All labels are drawn together by `Text3DRenderer` ([ADR 0258](../../memory/decisions/0258-batched-label3d-renderer.md)), so they sort among each other. `LabelRun` has the glyphs of a
 label. It lays them out again only when the text, the style or the locale is another one, so moving labels costs no allocation. Picking gives the entity.
 
 ## Tests

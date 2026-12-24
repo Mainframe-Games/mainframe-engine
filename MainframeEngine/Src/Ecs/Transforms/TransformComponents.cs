@@ -120,7 +120,7 @@ public struct GlobalTransform : IEquatable<GlobalTransform>
     /// <summary>The same product, for a language without operators.</summary>
     public static GlobalTransform Multiply(in GlobalTransform parent, in GlobalTransform child) => parent * child;
 
-    // Multiplies and adds apart, never fused, in the order of Transform3D: every processor then gives the same bits, and so does a node.
+    // Multiplies and adds apart, never fused, in the order of Transform3D: every processor then gives the same bits.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector128<float> Combine(Vector128<float> parent, Vector128<float> c0, Vector128<float> c1, Vector128<float> c2)
     {

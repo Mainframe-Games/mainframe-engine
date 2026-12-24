@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// <summary>
 /// The render scenario of a <see cref="SceneViewport"/> (Godot's <c>World3D</c>): what its entities show, its lights and
 /// its environment. The <see cref="RenderServer"/> draws it with the viewport's
-/// camera. Separate viewports (the editor's scene views) get separate worlds.
+/// camera. An <see cref="OffscreenView"/> can have another.
 /// </summary>
 public sealed class World3D
 {
@@ -36,28 +36,15 @@ public sealed class World3D
     /// placing things in a part of the world kilometres from the origin: their positions are then small numbers again. A change does
     /// not touch the positions, so it moves all of them.
     /// </summary>
-    public WorldCell OriginCell
-    {
-        get;
-        set
-        {
-            if (field == value)
-                return;
-            field = value;
-            OriginChanges++;
-        }
-    }
+    public WorldCell OriginCell { get; set; }
 
     /// <summary>What this frame's positions on the GPU are relative to, in the world's coordinates; the render server moves it.</summary>
     internal Vector3 RenderOrigin { get; set; }
 
-    /// <summary>How often an <see cref="OriginCell"/> of any world changed.</summary>
-    internal static int OriginChanges { get; private set; }
-
     /// <summary>Water queries over this world's water bodies (<see cref="Ecs.River"/>, …): depth, surface height, flow.</summary>
     public WaterQueries Water { get; } = new();
 
-    /// <summary>Lights registered by light nodes, packed into the lights UBO by the renderer.</summary>
+    /// <summary>The lights in this world, packed into the lights UBO by the renderer.</summary>
     public LightEnvironment Lights { get; } = new();
 
     /// <summary>The particles of the entities that are drawn in this world; null while there are none.</summary>

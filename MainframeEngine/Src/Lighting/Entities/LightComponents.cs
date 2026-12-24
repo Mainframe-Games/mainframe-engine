@@ -133,8 +133,8 @@ public struct DirectionalLightSource() : ILightSource<DirectionalLight>
 
     /// <summary>
     /// Replaces <see cref="Ecs.DirectionalLightSource.Color"/> and <see cref="Ecs.DirectionalLightSource.Energy"/> as the physical sky's sun illuminance
-    /// (xyz = sRGB colour, w = energy); null (default) uses them. Set it to the sun's unattenuated light when the node's
-    /// own colour already carries the atmosphere's transmittance. Not exported.
+    /// (xyz = sRGB colour, w = energy); null (default) uses them. Set it to the sun's unattenuated light when the
+    /// colour already carries the atmosphere's transmittance. Not exported.
     /// </summary>
     public Vector4? SkyIlluminance;
 
@@ -215,6 +215,6 @@ internal static class LightWriting
         light.Intensity = energy;
     }
 
-    /// <summary>The <c>-Z</c> axis, as <see cref="Node3D.GlobalForward"/>.</summary>
+    /// <summary>The <c>-Z</c> axis: forward.</summary>
     public static Vector3 Direction(in Matrix4x4 place) => Vector3.Normalize(new Vector3(-place.M31, -place.M32, -place.M33));
 }

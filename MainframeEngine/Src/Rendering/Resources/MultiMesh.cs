@@ -88,7 +88,7 @@ public sealed class MultiMesh : Resource
     public GpuInstanceSource? GpuInstances { get; set; }
 
     /// <summary>
-    /// Bounds to use instead of computing them from the instances (<see cref="GetAabb"/>), in the instance node's space;
+    /// Bounds to use instead of computing them from the instances (<see cref="GetAabb"/>), in the space of the entity;
     /// <see cref="Aabb.Empty"/> (the default) computes them. Set it when <see cref="VisibleInstanceCount"/> changes often
     /// (each change otherwise walks the drawn instances once). Runtime only: not saved.
     /// </summary>
@@ -220,7 +220,7 @@ public sealed class MultiMesh : Resource
     public void NotifyChanged() => Touch();
 
     /// <summary>
-    /// The bounds of the drawn instances in the instance node's space: the mesh's bounds under each transform
+    /// The bounds of the drawn instances in the space of the entity: the mesh's bounds under each transform
     /// (<see cref="Aabb.Empty"/> without a mesh or instances), or <see cref="CustomAabb"/> when set. Cached until the
     /// transforms or the mesh change.
     /// </summary>

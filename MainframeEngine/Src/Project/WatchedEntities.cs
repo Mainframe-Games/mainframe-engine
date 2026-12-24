@@ -7,7 +7,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// What <c>--watch-out</c> writes of a scene of entities (docs/upgrade/2.0/sameness.md#watching-entities): places and component fields, under the names that the watch
-/// list gives them, so that a run compares with one of the same game on nodes.
+/// list gives them, so that a run compares with one of the same game on the nodes of 1.x.
 /// </summary>
 internal sealed class WatchedEntities(World world, SceneEntities scene) : SerializationContext
 {
@@ -114,7 +114,7 @@ internal sealed class WatchedEntities(World world, SceneEntities scene) : Serial
 
     private bool Has(ComponentSchema schema, Entity entity) => world.Has(entity, schema.Component);
 
-    // Where it is drawn, as the global position of a node: a body is between its last two steps.
+    // Where it is drawn, in the world: a body is between its last two steps.
     private bool WritePlace(Utf8JsonWriter json, Entity entity, string what)
     {
         if (world.Has<LocalTransform2D>(entity))

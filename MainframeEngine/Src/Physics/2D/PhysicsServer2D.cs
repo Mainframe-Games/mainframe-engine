@@ -138,8 +138,7 @@ public sealed class PhysicsServer2D : IFixedStepServer, IFrameServer
             return;
         if (Space is null && EntityBodies2D.AnyIn(world))
             Space = new PhysicsSpace2D(tree.Root.World2D, world, Settings);
-        if (!tree.EditMode || tree.Root.ResolvedSimulation == ViewportSimulation.Running) // the editor steps only a running simulation (G7.5)
-            Space?.Step(delta);
+        Space?.Step(delta);
     }
 
     /// <summary>Per frame (after transform sync): debug drawing.</summary>

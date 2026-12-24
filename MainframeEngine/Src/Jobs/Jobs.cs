@@ -10,8 +10,8 @@ namespace MainframeEngine;
 /// private readonly Action&lt;int&gt; _step;          // cached once: 0 B per frame
 /// private JobHandle _sim;
 /// public Crowd() => _step = StepChunk;
-/// protected override void OnPhysicsProcess(float delta) => _sim = Jobs.Schedule(Chunks, _step);
-/// protected override void OnProcess(float delta) { _sim.Complete(); PackForRender(); }
+/// public void Step() => _sim = Jobs.Schedule(Chunks, _step);   // from a system in FixedUpdate
+/// public void Pack() { _sim.Complete(); PackForRender(); }     // from one in Update
 /// </code></example>
 public static class Jobs
 {

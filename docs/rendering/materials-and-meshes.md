@@ -153,7 +153,7 @@ subclasses (apart from `OutlineMaterial3D`, `FoliageMaterial3D`, `WaterMaterial3
 
 - **`Material.NextPass`** (Godot's `next_pass`): a material drawn after this one over the same surfaces. Chains are
   followed for up to `Material.MaxPassChain` (8) materials, so a cycle stops there. Changing any `NextPass` bumps
-  `Material.ChainGeneration`, which makes nodes re-resolve their chains.
+  `Material.ChainGeneration`, which makes instances re-resolve their chains.
 - **`OutlineMaterial3D`**: Godot's common inverted-hull outline shader as a built-in material.
   - Properties: `Color` (sRGB) and `Width` (render-target pixels).
   - Front faces are culled and it is unshaded and blended, like the Godot shader, which writes `ALPHA`. It casts no
@@ -638,15 +638,17 @@ scanned and released (deletion queue) once the frame's fence has signalled.
    later. An id is that of an entity (`PickResult.IdOf`); one that is gone by then is a miss.
 
 The frame never waits. Tasks complete on the render thread, at the start of `PrepareFrame`, after every result has
-been gathered: continuations run inline on the main thread and may pick again or change the tree. The root view
+been gathered: continuations run inline on the main thread and may pick again or change the world. The root view
 renders the ID pass only on frames with pending picks. A `SubViewport` renders it every frame when `ObjectIds` is
 set, for editor hover. A view whose colour updates are disabled still answers picks: the frame renders only its ID
 pass. A view without a camera answers every pick with a miss.
 
-## Offscreen views (`SubViewport`)
+<a id="offscreen-views-subviewport"></a>
 
-`SubViewport` is a `SceneViewport` node, so its children live in its own `World3D`, with its own cameras, lights
-and environment. While it is inside a tree with `UpdateMode != Disabled` (`Once` renders a single frame), the
+## Offscreen views
+
+An [`OffscreenView`](camera-and-environment-of-entities.md#views-into-a-texture) is a view into a texture. Behind it is an internal `SubViewport`: a
+`SceneViewport` with a camera of its own that shows the `World3D` of the root or one of its own. With `UpdateMode != Disabled` (`Once` renders a single frame), the
 render server renders it after the shadow pass and before the main pass. It uses frame view *k* of the
 `FrameContext`: own camera, lights and extent.
 
@@ -656,12 +658,11 @@ render server renders it after the shadow pass and before the main pass. It uses
 | `ColorImage` | `R8G8B8A8_UNORM` (`MUTABLE_FORMAT`) | tonemapped (exposure, ACES) and sRGB-encoded by `SubViewportCompositor`, ready for UI; publish its render target once with `UiServer.RegisterTexture(name, viewport.ColorTarget!)` and show it as `<img src="engine://name"/>`; on 3D materials through `GetTexture()` (below) |
 | `ObjectIdImage` | `R32_UINT` + depth | picking (`ObjectIds` or pending picks) |
 
-Entities have [`OffscreenView`](camera-and-environment-of-entities.md#views-into-a-texture)s, which are drawn by the same code: a `SubViewport` outside of the tree
-(`DrawnFor`) that shows the root's `World3D` or one of its own. In the root's, the sky, the reflection probes and the render origin are those of the frame.
+In the root's world, the sky, the reflection probes and the render origin of a view are those of the frame.
 
 **On 2D sprites.** The canvas samples `Presented` as it is, sRGB values with straight alpha, so a 3D view is a texture for `Sprite`s too (ADR 0399).
 
-**On 3D materials (ADR 0216).** `GetTexture()` works in any material texture slot (albedo, emission, normal, ORM,
+**On 3D materials (ADR 0216).** `OffscreenView.Texture` works in any material texture slot (albedo, emission, normal, ORM,
 particle materials, spatial shader samplers), Godot's `material.albedo_texture = $SubViewport.get_texture()`:
 - `TextureGpu` borrows the view's image instead of uploading pixels (`GpuTexture.Borrow`). Colour slots sample it through
   an `R8G8B8A8_SRGB` view (`GpuImage.ViewAs`), so the sRGB-encoded values decode to linear like an sRGB texture; data
@@ -809,5 +810,5 @@ pipelines draw the view like any mesh; the prepass uses `MeshDepthSkinned` for t
 
 [GPU resources](gpu-resources.md) · [Asset pipeline](../assets/asset-pipeline.md) · [Shaders](../shaders/shaders.md) ·
 [Shadow system](shadow-system.md) · [Color pipeline](color-pipeline.md) ·
-[Scene graph & nodes](../engine/scene-graph-and-nodes.md) · [Scene serialization](../assets/scene-serialization.md) ·
+[Scene tree](../engine/scene-graph-and-nodes.md) · [Scene serialization](../assets/scene-serialization.md) ·
 [Testing](../tools/testing.md)

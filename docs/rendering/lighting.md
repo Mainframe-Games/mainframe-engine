@@ -32,7 +32,7 @@ which the tree collects once a frame into its world's `LightEnvironment`
 | `ShaderLimits.MaxClusteredLights` | 2048 (unshadowed lights in view, [clustered](#clustered-lights)) |
 
 - `AddLight(Light)` routes the light by its runtime type. Unknown subclasses are ignored.
-  `RemoveLight(Light)` removes it (light nodes do both on enter/exit); `Count` counts every light.
+  `RemoveLight(Light)` removes it (the light components do both); `Count` counts every light.
 - Lists (`DirectionalLights`, `PointLights`, `SpotLights`) are `internal`.
 - **Shadowed lights in the UBO, unshadowed ones clustered**
   ([ADR 0306](../../memory/decisions/0306-clustered-lights.md)): the UBO and the shadow planner take only lit lights
@@ -55,9 +55,9 @@ which the tree collects once a frame into its world's `LightEnvironment`
   switched-off lamp costs no shader loop and no shadow map. Without a selection (no camera) a lit light after a dark
   one is skipped until the next one.
 - `RenderServer.PrepareFrame` selects once per world per frame, before the shadow plan and any UBO write, with the
-  camera of the view that renders that world: the root world with the main camera, a `SubViewport`'s own world with
+  camera of the view that renders that world: the root world with the main camera, an offscreen view's own world with
   its camera (every viewport owns its world, so this is per view). A world with no camera that frame keeps its last
-  order. Tree-less code calls `SelectLights` itself, or keeps the first lights added.
+  order. Code without a world calls `SelectLights` itself, or keeps the first lights added.
 - Light gizmos are `LightGizmos.Draw(ScreenGizmoBatch, camera, viewport, lights, scale)`
   (`Rendering/Gizmos/`), queued by `RenderServer.RenderMain` for the root viewport while
   `RenderServer.ShowLightGizmos` is on: point lights as a dot with range rings, spot lights as cones, and
@@ -267,7 +267,7 @@ warning. A background bake reads the scene on the main thread only as far as `Pr
 (transforms, placements, variants, the terrain's cells, copied: ≈ 0.2 s for the Forest in a Debug build) and builds the
 proxies on its task ([ADR 0238](../../memory/decisions/0238-editor-async-loading.md); before, ≈ 4.7 s on the main
 thread). **Baking:** `LightProbeBakes.Bake` in code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every
-volume of the start scene, saves under `--project`'s folder, quits; works with `--headless`). Meshes that are still nodes are not baked.
+volume of the start scene, saves under `--project`'s folder, quits; works with `--headless`).
 
 **Shading** (`include/probes.slang`, `include/indirect.slang`). Set 0 binding 6 holds the volume
 (`FrameContext.ProbeVolumeBinding`), `FrameData.probe*` the grid (origin, 1/spacing, layout, counts, energy, layer
@@ -608,10 +608,10 @@ lightens the shadow: `lights.slang` uses `lerp(1, shadow, opacity)` for directio
 // An entity: the direction is the -Z of its place.
 world.Spawn(new LocalTransform(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.5f)), new DirectionalLightSource { Energy = 0.9f });
 
-// Tree-less: a LightEnvironment by hand.
+// Without a world: a LightEnvironment by hand.
 var lights = new LightEnvironment();
 lights.AddLight(new DirectionalLight { Direction = Vector3.Normalize(new(0, -0.5f, -1)), Intensity = 0.9f });
-node.Draw(camera, lights);                                   // main pass
+shape.Draw(camera, lights);                                  // main pass
 shadowSystem.RenderShadows(lights, draw2D, drawPoint);       // shadow pass (no camera fit, no culling)
 ```
 

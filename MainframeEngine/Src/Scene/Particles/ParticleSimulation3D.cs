@@ -47,7 +47,7 @@ internal struct ParticleEmitterSettings
     public bool LocalCoords;
     public uint Seed;
 
-    /// <summary>The emitter's world matrix (row-vector, <see cref="Node3D.ModelMatrix"/>; a 2D emitter's global transform).</summary>
+    /// <summary>The emitter's world matrix (row-vector; a 2D emitter's global transform).</summary>
     public Matrix4x4 Emitter;
 
     public ParticleProcessMaterial? Material;

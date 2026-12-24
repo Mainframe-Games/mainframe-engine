@@ -97,7 +97,7 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         for (var i = _maps.Count - 1; i >= 0; i--)
         {
             var map = _maps[i];
-            if (!map.IsEmpty || map.Viewport is { IsInsideTree: true })
+            if (!map.IsEmpty || map.Viewport is { Tree: not null })
                 continue;
             _maps.RemoveAt(i);
             if (ReferenceEquals(map.World.NavigationMap, map))
@@ -107,7 +107,7 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         for (var i = 0; i < _maps.Count; i++)
         {
             var map = _maps[i];
-            if (map.Viewport is not { IsInsideTree: true } viewport)
+            if (map.Viewport is not { Tree: not null } viewport)
                 continue;
             if (DebugDrawEnabled)
             {

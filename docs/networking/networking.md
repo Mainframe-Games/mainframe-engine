@@ -355,7 +355,7 @@ sequenceDiagram
   off; set `MessageBus.LogPackets` to log every message at debug level (this allocates).
 - **Benchmarks.** `MessageBenchmarks` (encode a snapshot; decode and dispatch one), `NetBufferBenchmarks` and
   `ReplicationBenchmarks` live in [`Tests/MainframeEngine.Benchmarks`](../../Tests/MainframeEngine.Benchmarks/).
-  Baselines are in `baseline.json`. Replication, every node changed (Apple M5, 0 B each):
+  Baselines are in `baseline.json`. Replication in 1.x, every node changed (Apple M5, 0 B each; [entities](replication-of-entities.md) are faster):
 
   | Benchmark | 100 nodes | 1000 nodes |
   |---|---|---|
@@ -366,7 +366,7 @@ sequenceDiagram
 ### Threading
 
 `MessageBus` and the transports are single-threaded: drive them from the game loop. Events and handlers run inside
-`Poll`. `NetBufferPool`, `EnetLibrary` and `NodeId.GetNext` (`Interlocked`) are thread-safe.
+`Poll`. `NetBufferPool` and `EnetLibrary` are thread-safe.
 
 ## Platform
 
@@ -395,10 +395,8 @@ ENet natives are our own builds, not the package's. See [Native libraries](../ex
 - **Snapshot size.** Without a budget a snapshot with every one of 1000 boxes changing is ~32 KB, fragmented
   (unreliably) by ENet; losing a fragment loses the snapshot (later ones carry the changes again). Set
   `MaxSnapshotBytes` to spread such bursts. No quantization or compression yet.
-- **Not replicated** (of nodes)**:** reparenting or renaming a networked node after its spawn, nodes added to a spawned scene at
-  runtime (spawn them with `Spawn(scene, parent)` instead), and anything that is not a `[Replicated]` member.
 - **Listen server.** The server is a normal peer that renders its own tree; there is no local client on the host
-  (the host's nodes are the authoritative ones).
+  (the host's entities are the authoritative ones).
 - **Stale natives.** A publish for one RID still contains the other OSes' natives, because the referenced engine is
   built RID-agnostic. They are harmless but add size (ENet ~150 KB per OS, `mfrmlui` ~5 MB). Fixing this needs
   consumer-side targets, as in the NuGet distribution plan.
@@ -414,5 +412,5 @@ ENet natives are our own builds, not the package's. See [Native libraries](../ex
 
 ## Related docs
 
-[Replication of entities](replication-of-entities.md) · [Native libraries](../export/natives.md) · [Steamworks](steamworks.md) · [Scene graph & nodes](../engine/scene-graph-and-nodes.md) ·
+[Replication of entities](replication-of-entities.md) · [Native libraries](../export/natives.md) · [Steamworks](steamworks.md) · [Scene tree](../engine/scene-graph-and-nodes.md) ·
 [Scene serialization](../assets/scene-serialization.md) · [Demo](../tools/demo.md) · [Testing](../tools/testing.md)

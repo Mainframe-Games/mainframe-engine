@@ -151,7 +151,7 @@ public static partial class PathFollowers
         var basis = PathMotion.BasisOn(curve, follower.Progress, follower.RotationMode, follower.Tilt);
         transform.Translation = curve.SampleBaked(follower.Progress, follower.Cubic) + basis.X * follower.Offset.X + basis.Y * follower.Offset.Y;
         if (follower.RotationMode != PathRotationMode.None)
-            transform.Rotation = Quaternion.Normalize(basis.GetRotation()); // as a node keeps it
+            transform.Rotation = Quaternion.Normalize(basis.GetRotation());
     }
 
     /// <inheritdoc cref="Advance(ref LocalTransform, ref PathFollower3D, float)"/>

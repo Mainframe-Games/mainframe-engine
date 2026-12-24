@@ -4,8 +4,8 @@ using MainframeEngine.Localization;
 
 namespace MainframeEngine.Tests.Localization;
 
-/// <summary>A node with player-facing text, as games write them (scene-translation tests, extraction fixtures).</summary>
-public sealed class LocalizedLabel : Node
+/// <summary>A type with player-facing text, as games write them (extraction fixtures).</summary>
+public sealed class LocalizedLabel : Resource
 {
     [Export(Translatable = true)]
     public string Text { get; set; } = string.Empty;
@@ -18,19 +18,6 @@ public sealed class LocalizedLabel : Node
 
     [Export]
     public DialogueLine? Line { get; set; }
-
-    /// <summary>What the label shows: <see cref="Text"/> through <see cref="Node.Atr"/>.</summary>
-    public string Displayed { get; private set; } = string.Empty;
-
-    public int LocaleChanges { get; private set; }
-
-    protected override void OnReady() => Displayed = Atr(Text);
-
-    protected override void OnLocaleChanged()
-    {
-        LocaleChanges++;
-        Displayed = Atr(Text);
-    }
 }
 
 /// <summary>A resource with a translatable string.</summary>

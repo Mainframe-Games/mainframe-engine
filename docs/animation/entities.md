@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A character without nodes is an entity with a [`Skeleton`](#a-skeleton), and entities for its meshes and what it carries.
+A character is an entity with a [`Skeleton`](#a-skeleton), and entities for its meshes and what it carries.
 ([ADR 0355](../../memory/decisions/0355-skeletons-of-entities.md); [the ECS](../engine/ecs.md))
 
 ## From a model
@@ -265,7 +265,7 @@ private static void GiveRagdoll(Entity entity, in Skeleton skeleton, Commands co
 
 ## Drawing
 
-A skinned mesh is bent on the GPU before the frame's passes, like that of a node ([skinning](animation.md)). Its shadow, its motion vectors, its outline and picking all see the pose, and it is culled by the bounds of the pose.
+A skinned mesh is bent on the GPU before the frame's passes ([skinning](animation.md)). Its shadow, its motion vectors, its outline and picking all see the pose, and it is culled by the bounds of the pose.
 
 - Each skinned entity has vertices of its own, so it is not batched with others that look alike.
 - Palettes are built on the job workers. A character whose pose did not change for two frames is not skinned again.

@@ -7,13 +7,13 @@ namespace MainframeEngine.Upgrade;
 internal static class NodeTypes
 {
     private static readonly Lock s_lock = new();
-    private static readonly Dictionary<Type, NodeTypeInfo> s_infos = [];
+    private static readonly Dictionary<Type, ResourceTypeInfo> s_infos = [];
     private static readonly Dictionary<string, Type> s_types = typeof(NodeTypes).Assembly.GetTypes()
         .Where(static type => type.IsAssignableTo(typeof(Node)) && !type.IsAbstract && type != typeof(MissingNode))
         .ToDictionary(static type => type.Name, StringComparer.Ordinal);
 
     /// <summary>The type that scenes call <paramref name="name"/>; null for one of a game.</summary>
-    public static NodeTypeInfo? Get(string name)
+    public static ResourceTypeInfo? Get(string name)
     {
         lock (s_lock)
             return s_types.TryGetValue(name, out var type) ? Get(type) : null;
@@ -27,10 +27,10 @@ internal static class NodeTypes
     }
 
     /// <summary>The type of <paramref name="node"/>.</summary>
-    public static NodeTypeInfo Of(Node node) => Get(node.GetType());
+    public static ResourceTypeInfo Of(Node node) => Get(node.GetType());
 
     /// <summary>A type, with all the properties it has, those of the types it derives from first.</summary>
-    public static NodeTypeInfo Get(Type type)
+    public static ResourceTypeInfo Get(Type type)
     {
         lock (s_lock)
         {
@@ -45,8 +45,8 @@ internal static class NodeTypes
                 .Where(static method => method.IsDefined(typeof(SerializedMigrationAttribute)))
                 .Select(static method => new MigrationInfo(method.GetCustomAttribute<SerializedMigrationAttribute>()!.FromVersion, method.CreateDelegate<Action<PropertyBag>>()))
                 .ToArray();
-            return s_infos[type] = new NodeTypeInfo(
-                type.Name, type, null, type.IsAbstract ? null : () => Activator.CreateInstance(type)!, properties, [], migrations, migrations.Length + 1, NodeTypeTraits.Node);
+            return s_infos[type] = new ResourceTypeInfo(
+                type.Name, type, null, type.IsAbstract ? null : () => Activator.CreateInstance(type)!, properties, migrations, migrations.Length + 1);
         }
     }
 

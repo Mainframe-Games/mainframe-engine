@@ -1,10 +1,9 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// An engine server: the owner of the GPU, physics, audio or UI objects behind a family of nodes (Godot's
-/// servers). Nodes hold editable state and reach their server through <see cref="SceneTree.Servers"/>; the
-/// server holds the expensive objects. Servers are created by <see cref="Engine"/> after the renderer and
-/// disposed, in reverse registration order, after the scene tree has been freed.
+/// An engine server: the owner of the GPU, physics, audio or UI objects behind a family of components (Godot's
+/// servers). Components hold what can be edited and saved, the server the expensive objects; <see cref="SceneTree.Servers"/> has them. Servers are created by <see cref="Engine"/> after the renderer and
+/// disposed, in reverse registration order, after the scene tree has shut down.
 /// </summary>
 public interface IServer : IDisposable;
 
@@ -14,16 +13,15 @@ public interface IFrameServer : IServer
     void Process(in GameTime gameTime);
 }
 
-/// <summary>A server that steps with the fixed physics tick, after <see cref="Node.OnPhysicsProcess"/> (physics).</summary>
+/// <summary>A server that steps with the fixed physics tick, after <see cref="Ecs.Schedule.FixedUpdate"/> (physics).</summary>
 public interface IFixedStepServer : IServer
 {
     void FixedStep(float delta);
 }
 
 /// <summary>
-/// A server that sees input before the scene tree's nodes (the game UI, <see cref="UiServer"/>): when
-/// <see cref="HandleInput"/> returns true the event is consumed and <see cref="Node.OnInput"/> /
-/// <see cref="Node.OnUnhandledInput"/> never see it.
+/// A server that sees input before the game's systems (the game UI, <see cref="UiServer"/>): when
+/// <see cref="HandleInput"/> returns true the event is consumed and no <see cref="ActionInput"/> comes of it.
 /// </summary>
 public interface IInputServer : IServer
 {

@@ -194,7 +194,7 @@ public struct Transform3D : IEquatable<Transform3D>
 /// <summary>
 /// Euler conversions with the engine's convention: rotations in degrees applied about X, then Y, then Z
 /// (extrinsic, i.e. <c>Rx × Ry × Rz</c> in <c>System.Numerics</c> row-vector form). This is the order
-/// <c>Node3D.RotationDegrees</c> has always used, so existing scenes keep their look.
+/// the engine has always used, so existing scenes keep their look.
 /// </summary>
 public static class EulerAngles
 {

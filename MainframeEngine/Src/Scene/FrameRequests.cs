@@ -9,7 +9,7 @@ namespace MainframeEngine;
 /// </summary>
 /// <remarks>
 /// Every SDL event (input, window resize/expose/focus) produces a frame without a request. While on demand, game time
-/// stops during an open-ended wait: the frame after it does not catch up. Nodes' <see cref="Node.OnProcess"/>, timers
+/// stops during an open-ended wait: the frame after it does not catch up. Systems, timers
 /// and tweens run only on frames, so code that needs time to pass asks for frames (<see cref="RequestFor"/>).
 /// </remarks>
 public sealed class FrameRequests

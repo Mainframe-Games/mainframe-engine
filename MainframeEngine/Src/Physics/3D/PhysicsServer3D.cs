@@ -50,8 +50,7 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
             return;
         if (Space is null && EntityBodies3D.AnyIn(world))
             Space = new PhysicsSpace3D(tree.Root.World3D, world, Settings);
-        if (!tree.EditMode || tree.Root.ResolvedSimulation == ViewportSimulation.Running) // the editor steps only a running simulation (G7.5)
-            Space?.Step(delta);
+        Space?.Step(delta);
     }
 
     /// <summary>Per frame (after transform sync): debug drawing.</summary>

@@ -3,7 +3,7 @@ namespace MainframeEngine;
 /// <summary>What ended (or troubled) the run a <see cref="CrashReport"/> describes.</summary>
 public enum CrashKind
 {
-    /// <summary>An exception reached <see cref="GameHost.Run"/> (a node callback, a server, the renderer) on the main thread.</summary>
+    /// <summary>An exception reached <see cref="GameHost.Run"/> (a system, a server, the renderer) on the main thread.</summary>
     ManagedException,
 
     /// <summary>An exception no code caught on another thread (<c>AppDomain.UnhandledException</c>); the process ends.</summary>
@@ -42,26 +42,12 @@ public enum CrashDisposition
     Sent,
 }
 
-/// <summary>The node callback that was running when an exception left it (<see cref="CrashReport"/>'s <c>session.callback</c>).</summary>
-public enum NodeCallback
-{
-    None,
-    EnterTree,
-    Ready,
-    ExitTree,
-    Process,
-    PhysicsProcess,
-    Input,
-    UnhandledInput,
-    Deferred,
-}
-
 /// <summary>An earlier run's report bundle, as listed by <see cref="CrashReporter.PendingReports"/> (only its header is read).</summary>
 /// <param name="Folder">The bundle folder (<c>{crashes}/2026-10-11T10-42-07-a1b2</c>).</param>
 /// <param name="Id">The report id (32 hex digits).</param>
 /// <param name="Kind">What happened.</param>
 /// <param name="TimestampUtc">When it was written.</param>
-/// <param name="Summary">One line for people: "NullReferenceException in PlayerController.OnPhysicsProcess".</param>
+/// <param name="Summary">One line for people: "NullReferenceException in PlayerSystems.Move".</param>
 public readonly record struct CrashReportInfo(string Folder, string Id, CrashKind Kind, DateTime TimestampUtc, string Summary);
 
 /// <summary>

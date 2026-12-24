@@ -242,5 +242,15 @@ public abstract class EcsSystem
 
     internal void BindTo(World world) => Bind(world);
 
-    internal void ExecuteChunk(ChunkView chunk) => Execute(chunk);
+    internal void ExecuteChunk(ChunkView chunk)
+    {
+        try
+        {
+            Execute(chunk);
+        }
+        catch (Exception e) when (CrashContext.NoteSystem(this, e))
+        {
+            // Never reached: the filter only notes the system for a crash report, before the stack unwinds.
+        }
+    }
 }

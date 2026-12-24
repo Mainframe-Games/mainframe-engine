@@ -4,7 +4,7 @@ A float steps by 4 mm at 50 km, which a view matrix turns into visible jitter. T
 **render origin** near the camera ([#440](https://github.com/Mainframe-Games/mainframe-engine/issues/440),
 [ADR 0323](../../memory/decisions/0323-world-coordinates.md), design in [World coordinates](../proposals/world-coordinates.md#the-render-origin)).
 
-A game does nothing for it. Its nodes, shaders and compute passes keep the coordinates of the world, and near the world's origin
+A game does nothing for it. Its entities, shaders and compute passes keep the coordinates of the world, and near the world's origin
 every number is the same as without one.
 
 ## The rule
@@ -14,7 +14,7 @@ every number is the same as without one.
   there until the camera is more than 1,024 m away again. Moving back over the line does not move it.
 - **It has no height.** Fog, clouds and water compare Y with a height of the world. A world is wide rather than tall; a game that
   climbs many kilometres sets `World3D.OriginCell`.
-- **The CPU works in the coordinates of the nodes**: culling, picking, light selection and level of detail. Only what is written for a
+- **The CPU works in the coordinates of the world**: culling, picking, light selection and level of detail. Only what is written for a
   shader is relative. `RenderOrigin` has the arithmetic; its `View` makes the translation of a view matrix again from
   `position - origin`, because the matrix of the camera has already lost it.
 
@@ -27,7 +27,7 @@ every number is the same as without one.
 | Light probes, reflection probes, the terrain macro rectangle | `FrameContext.WriteCamera` |
 | Instances a game's compute pass wrote (`GpuInstanceSource`) | `Mesh/InstancesRelative.vk.comp` copies the list, and last frame's, right after the `BeforeShadows` stage; `MultiMeshGpu` owns the copies and the draws bind them |
 | Mesh instances, their previous transforms, shadow casters, multimeshes | `MeshInstanceData`, from `InstanceWriter`, `RenderCulling.PlaceCasters`, `MeshRenderer` and `MultiMeshGpu` |
-| Shadow maps | `ShadowPlanner.Plan`: plans relative to the origin; the frustum of a `ShadowPass` stays in the coordinates of the nodes |
+| Shadow maps | `ShadowPlanner.Plan`: plans relative to the origin; the frustum of a `ShadowPass` stays in the coordinates of the world |
 | Decals, Spine, 3D text, particles | Their model matrix, or the box of the decal, where they fill it in |
 | Debug lines and gizmos | Every vertex, while it is copied to the GPU, and only when the origin is not zero |
 | The scene grids | A push constant; the analytic grid takes the origin modulo 1,000 cells for its near lines |
@@ -68,7 +68,7 @@ origin is in the frame block (`frame.renderOrigin`), and `include/frame.slang` h
   (`include/instance_hash.slang`): the origin of the instance in the world in 1/16 m, and for the wind phase of a branch also the bits of
   its pivot as the mesh has it. The tint and the sway of a tree then stay the same in every pass and after every move.
 - **The shadow casters** have no frame block: the origin comes with the light's matrix in set 0.
-- **The CPU mirrors** (`OceanWaves`, `CloudField`) work in the coordinates of the nodes, as the shaders do after this.
+- **The CPU mirrors** (`OceanWaves`, `CloudField`) work in the coordinates of the world, as the shaders do after this.
 
 A shader that takes a direction from two points subtracts them before it adds the camera's position. Volumetric fog and clouds did not,
 and their rays were off by a thousandth of a radian a kilometre from the origin.
@@ -78,11 +78,11 @@ the sky's depth. Leaves had a white fringe against the sky, which is gone.
 
 ## What it does not fix
 
-What the CPU computes in the coordinates of the nodes keeps the precision of those: at 50 km a node moves in steps of 4 mm, and so do
+What the CPU computes in the coordinates of the world keeps the precision of those: at 50 km an entity without a [`WorldCell`](../engine/transforms.md#cells) moves in steps of 4 mm, and so do
 particles simulated in world coordinates, on the CPU and the GPU. Slow smoke stops there. Use local coordinates, or set
 `World3D.OriginCell` near the place of the action.
 
-Within 1,024 m of the origin of the nodes, cameras also make their view matrix exactly as in 1.x (`RenderOrigin.CameraView`), so
+Within 1,024 m of the origin of the world, cameras also make their view matrix exactly as in 1.x (`RenderOrigin.CameraView`), so
 those scenes do not change by a pixel.
 
 ## Tests

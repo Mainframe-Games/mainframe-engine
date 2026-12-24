@@ -49,7 +49,7 @@ private static void KeepOnTheGround(ref LocalTransform place, in Sheep sheep, Re
 
 ## Key types
 
-All in [`Src/Scene/Nodes3D/Terrain/`](../../MainframeEngine/Src/Scene/Nodes3D/Terrain/).
+All in [`Src/Scene/Terrain/`](../../MainframeEngine/Src/Scene/Terrain/).
 
 | Type | What |
 |---|---|

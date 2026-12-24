@@ -3,13 +3,13 @@ using MainframeEngine.Serialization;
 namespace MainframeEngine;
 
 /// <summary>
-/// Shared data referenced by nodes and other resources (Godot's <c>Resource</c>): skies now; meshes, materials,
+/// Shared data referenced by components and other resources (Godot's <c>Resource</c>): skies now; meshes, materials,
 /// physics shapes, audio streams and UI themes in later milestones. Resources are either <i>inline</i>
 /// (stored inside the scene or resource file that uses them) or <i>external</i> (their own <c>.mfres</c> file,
 /// referenced by UID and loaded once through <see cref="ResourceLoader"/>).
 /// </summary>
 /// <remarks>
-/// Serialized members are marked <see cref="ExportAttribute"/>, exactly as on nodes. Like nodes, constructors
+/// Serialized members are marked <see cref="ExportAttribute"/>. Constructors
 /// must be cheap: the registry creates a pristine instance of each type to learn its defaults.
 /// <see cref="ResourceLoader"/> reference-counts external resources (<see cref="Release"/>) and calls
 /// <see cref="OnUnloaded"/> when the last reference goes; GPU-backed resources release their objects there.

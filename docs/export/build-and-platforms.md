@@ -272,7 +272,7 @@ UNORM view intermittently resolves to a stale drawable (why the default swapchai
 
 ## Known issues
 
-- `SpineFolder` (node code) still lists its folder relative to the working directory.
+- `SpineFolder` still lists its folder relative to the working directory.
 - Node-side shape shaders are still loaded by path through `File.ReadAllBytes` (CWD-relative), not the
   shader-module cache; the materials rewrite moves them.
 - The window layer may report no monitor while a Mac's display sleeps; the engine then skips window

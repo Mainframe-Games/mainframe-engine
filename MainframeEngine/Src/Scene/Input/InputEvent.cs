@@ -4,8 +4,7 @@ using Silk.NET.Input;
 namespace MainframeEngine;
 
 /// <summary>
-/// Base of the input events routed through the tree (<see cref="SceneTree.PushInput"/> →
-/// <see cref="Node.OnInput"/> / <see cref="Node.OnUnhandledInput"/>).
+/// Base of the input events routed through the tree (<see cref="SceneTree.PushInput"/>): the UI, then as <see cref="ActionInput"/>s the systems.
 /// </summary>
 /// <remarks>
 /// The engine reuses one instance per event type to keep input allocation-free: read what you need inside the

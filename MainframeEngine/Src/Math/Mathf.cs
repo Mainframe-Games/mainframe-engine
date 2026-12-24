@@ -1150,7 +1150,7 @@ namespace MainframeEngine
         /// <seealso cref="DbToLinear(float)"/>
         /// <example>
         /// <code>
-        /// // "slider" refers to a node that inherits Range such as HSlider or VSlider.
+        /// // "slider" is a control with a value.
         /// // Its range must be configured to go from 0 to 1.
         /// // Change the bus name if you'd like to change the volume of a specific bus only.
         /// AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex("Master"), GD.LinearToDb(slider.value));
@@ -1170,7 +1170,7 @@ namespace MainframeEngine
         /// <seealso cref="DbToLinear(double)"/>
         /// <example>
         /// <code>
-        /// // "slider" refers to a node that inherits Range such as HSlider or VSlider.
+        /// // "slider" is a control with a value.
         /// // Its range must be configured to go from 0 to 1.
         /// // Change the bus name if you'd like to change the volume of a specific bus only.
         /// AudioServer.SetBusVolumeDb(AudioServer.GetBusIndex("Master"), GD.LinearToDb(slider.value));

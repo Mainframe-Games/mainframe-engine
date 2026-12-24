@@ -109,13 +109,13 @@ public sealed record UiServerOptions
 /// The game UI server (docs/ui/game-ui.md): owns RmlUi (initialise/shutdown, fonts, the system and file
 /// interfaces), the render interface (<see cref="VulkanUiRenderer"/> on the engine's device, or
 /// <see cref="NullUiRenderer"/> headless), one context per <see cref="UiScreen"/>, input routing, hot reload and the
-/// visual debugger. Registered by <see cref="Engine"/>; nodes reach it through <c>Tree.Servers.Get&lt;UiServer&gt;()</c>.
+/// visual debugger. Registered by <see cref="Engine"/>; game code reaches it through <c>Tree.Servers.Get&lt;UiServer&gt;()</c>.
 /// </summary>
 /// <remarks>
 /// <para><b>Frame:</b> after the scene tree's process step (<see cref="IFrameServer"/>) every visible layer's
 /// documents are loaded if needed, its context is sized to the framebuffer, updated and rendered into the UI command
 /// list; the GPU work runs in the overlay pass after tonemapping.</para>
-/// <para><b>Input:</b> as an <see cref="IInputServer"/> the server sees every event before the scene tree's nodes,
+/// <para><b>Input:</b> as an <see cref="IInputServer"/> the server sees every event before the game's systems,
 /// layers top to bottom. RmlUi's raw <c>Process*</c> return is inverted (true = not consumed); the binding resolves it
 /// so <see cref="HandleInput"/> returns true only when the UI consumed the event. A mouse button pressed outside the
 /// UI keeps the mouse with the game until released; a focused text field takes all keys; a modal document blocks
@@ -384,19 +384,6 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     public void RegisterTexture(string name, Texture2D texture) => Renderer?.RegisterTexture(name, texture);
 
     /// <summary>
-    /// Publishes a 2D sub-viewport (<see cref="SubViewport.Disable3D"/>) as <c>engine://name</c>, the canvas-view element
-    /// for minimaps, previews and other live 2D scenes inside a document: the image the canvas server drew this frame,
-    /// following resizes; nothing is drawn before its first pass. No-op without the Vulkan renderers.
-    /// </summary>
-    public void RegisterTexture(string name, SubViewport viewport)
-    {
-        ArgumentNullException.ThrowIfNull(viewport);
-        if (Renderer is not { } ui || viewport.CanvasRenderer is not { } canvas)
-            return;
-        ui.RegisterTexture(name, () => canvas.ViewOf(viewport), UiTextureConversion.None);   // canvas targets hold premultiplied gamma values
-    }
-
-    /// <summary>
     /// Publishes an <see cref="OffscreenView"/> as <c>engine://name</c>: a minimap or the picture of an item inside a document. It shows what was drawn this frame and follows
     /// resizes; nothing is there before the view is drawn for the first time. No-op without the Vulkan renderer.
     /// </summary>
@@ -644,7 +631,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     private static WeakReference<UiServer>? s_live; // RmlUi is process-global: at most one server exists
 
     /// <summary>
-    /// Code reload (<see cref="GameAssemblyLoader.Unload"/>, after the game's nodes were freed): removes data models whose
+    /// Code reload (<see cref="GameAssemblyLoader.Unload"/>, after the game's scene was unloaded): removes data models whose
     /// bindings still call or hold code from <paramref name="assembly"/> (a game that bound a model straight on a layer's
     /// context and never disposed it), finishes RmlUi's deferred unload of documents closed since the last frame (their
     /// element listeners hold game delegates) and releases queued handles — so the UI keeps no reference into the

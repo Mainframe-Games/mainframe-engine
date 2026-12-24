@@ -20,7 +20,7 @@ internal static class GameCompiler
     private static readonly ImmutableArray<MetadataReference> References =
     [
         .. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p)),
-        MetadataReference.CreateFromFile(typeof(Node).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(Resource).Assembly.Location),
     ];
 
     public static string Compile(string source, string assemblyName, string directory, params string[] referencePaths)
@@ -30,7 +30,7 @@ internal static class GameCompiler
             [CSharpSyntaxTree.ParseText(source, path: assemblyName + ".cs", encoding: Encoding.UTF8)],
             [.. References, .. referencePaths.Select(p => MetadataReference.CreateFromFile(p))],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new NodeRegistrationGenerator(), new ComponentGenerator(), new ReplicatedComponentGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new TypeRegistrationGenerator(), new ComponentGenerator(), new ReplicatedComponentGenerator());
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
         Assert.Empty(generatorDiagnostics);
 
@@ -253,11 +253,11 @@ public sealed class GameAssemblyLoaderTests : IDisposable
     public void PrivateDependenciesLoadFromTheGameFolderIntoTheSameContext()
     {
         var bin = Path.Combine(_root, "bin", "deps");
-        var dependency = GameCompiler.Compile("namespace Helpers; public static class Damage { public static int Double(int x) => x * 2; } public class HelperNode : MainframeEngine.Node { }", "ReloadHelpers", bin);
+        var dependency = GameCompiler.Compile("namespace Helpers; public static class Damage { public static int Double(int x) => x * 2; } public class HelperData : MainframeEngine.Resource { }", "ReloadHelpers", bin);
         var game = GameCompiler.Compile("""
             using MainframeEngine;
             namespace DepGame;
-            public class DepNode : Node { [Export] public int Power { get; set; } = Helpers.Damage.Double(21); }
+            public class DepData : Resource { [Export] public int Power { get; set; } = Helpers.Damage.Double(21); }
             """, "DepGame", bin, dependency);
         using var loader = new GameAssemblyLoader(game);
         loader.Load();
@@ -265,17 +265,16 @@ public sealed class GameAssemblyLoaderTests : IDisposable
         Assert.Equal(42, UsePower());
         Assert.True(loader.Unload(TimeSpan.FromSeconds(10)));
         Assert.DoesNotContain(AppDomain.CurrentDomain.GetAssemblies(), a => a.GetName().Name == "ReloadHelpers" && !a.IsCollectible);
-        Assert.Null(TypeRegistry.Get("HelperNode")); // the dependency's types went too, and a later scan does not bring them back
+        Assert.Null(TypeRegistry.Get("HelperData")); // the dependency's types went too, and a later scan does not bring them back
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int UsePower()
     {
-        var node = TypeRegistry.CreateNode("DepNode");
-        var power = (int)TypeRegistry.Get("DepNode")!.FindProperty("Power")!.GetValue(node)!;
-        Assert.NotNull(TypeRegistry.Get("HelperNode")); // registered by a lookup-miss scan of the loaded dependency
-        Assert.True(node.GetType().Assembly.IsCollectible);
-        node.Free();
+        var data = TypeRegistry.Get("DepData")!.CreateInstance();
+        var power = (int)TypeRegistry.Get("DepData")!.FindProperty("Power")!.GetValue(data)!;
+        Assert.NotNull(TypeRegistry.Get("HelperData")); // registered by a lookup-miss scan of the loaded dependency
+        Assert.True(data.GetType().Assembly.IsCollectible);
         return power;
     }
 

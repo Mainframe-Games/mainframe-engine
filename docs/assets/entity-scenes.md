@@ -55,7 +55,7 @@ private static void Play(EventReader<UiAction> actions, ResMut<NextScene> next)
 ```
 
 One scene is current, and `NextScene` or `SceneTree.ChangeSceneToFile` puts another in its place ([ADR 0380](../../memory/decisions/0380-one-current-scene-of-nodes-or-entities.md)).
-It happens between the callbacks of a frame, and the last change counts.
+It happens between the schedules of a frame, and the last change counts.
 
 - The entities of the old scene are despawned with everything attached to them. What systems spawned beside them stays, such as a player who goes from level to level: attach to an entity of the scene what should go with it, or give it the tag `WithScene`. The tag is for what
   moves by itself, such as a crate that falls: a body that is attached goes where its parent goes.
@@ -157,7 +157,7 @@ mfe scene upgrade                              # every scene of nodes in Assets/
 mfe scene upgrade Assets/Scenes/Lamp.mfscene   # these files
 ```
 
-The nodes are not the engine's. `Tools/MainframeEngine.Upgrade` has the node types of 1.x as data, with the properties and defaults that they had and no behaviour ([ADR 0403](../../memory/decisions/0403-nodes-of-1x-are-data.md)):
+The engine has no nodes. `Tools/MainframeEngine.Upgrade` has the node types of 1.x as data, with the properties and defaults that they had and no behaviour ([ADR 0403](../../memory/decisions/0403-nodes-of-1x-are-data.md)):
 `NodeScene.Load` reads scenes in formats 1 and 2 into them, with the scenes and models within a scene, and `NodeSceneConverter` turns them into entities.
 
 `NodeSceneConverter` has an entry for each node type that says what its entity gets. A property that is not at its default and has no place in a component is a problem, as is

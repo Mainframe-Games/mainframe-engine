@@ -20,8 +20,6 @@ public sealed partial class SceneTree
     private static readonly SettingsMenuOptions s_settingsMenu = new() { PauseTree = true };
     private World? _world;
     private Schedules? _schedules;
-    private NodeEntities<LocalTransform>? _entities3D;
-    private int _originChanges;
     private ParticleEmitters? _particles;
     private ParticleEmitters2D? _particles2D;
     private EntityLighting? _lighting;
@@ -34,22 +32,17 @@ public sealed partial class SceneTree
     private CanvasEntities? _canvas;
 
     /// <summary>
-    /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/>
-    /// in the tree has an <see cref="Node3D.Entity"/> in it whose transform is the node's (docs/engine/transforms.md#nodes). A game that never asks for
-    /// it pays nothing.
+    /// The world of the game's entities. The first use creates it.
     /// </summary>
     public World World => _world ?? CreateWorld();
 
     /// <summary>
     /// The systems of <see cref="World"/>, run by <see cref="Tick"/>: <see cref="Schedule.FixedUpdate"/> in every physics step
-    /// after the nodes and before the physics servers, <see cref="Schedule.Update"/> after the nodes' process callbacks,
-    /// <see cref="Schedule.PostUpdate"/> and <see cref="Schedule.Extract"/> around the transform notifications. The first two stand
-    /// still while the tree is paused or in <see cref="EditMode"/>.
+    /// before the physics servers, <see cref="Schedule.Update"/> after the timers,
+    /// <see cref="Schedule.PostUpdate"/> and <see cref="Schedule.Extract"/> around the frame's transforms. The first two stand
+    /// still while the tree is paused.
     /// </summary>
     public Schedules Schedules => _schedules ??= new Schedules(World);
-
-    /// <summary>The node an entity of <see cref="World"/> stands for, or null for an entity of its own.</summary>
-    public Node? NodeOf(Entity entity) => _entities3D?.NodeOf(entity);
 
     /// <summary>
     /// Copies the live particles of an entity's <see cref="ParticleEmitter3D"/> into <paramref name="destination"/> (up to its length). Returns how many; 0 for an entity without particles.
@@ -80,8 +73,6 @@ public sealed partial class SceneTree
 
     private ParticleEmitters Particles(World world) => _particles ??= new ParticleEmitters(Servers, Root.World3D, world);
 
-    internal void OnNodeMoved(Node3D node) => _entities3D!.OnMoved(node);
-
     /// <summary><see cref="World"/> if it was asked for: reading this does not create it.</summary>
     internal World? WorldOrNull => _world;
 
@@ -89,8 +80,6 @@ public sealed partial class SceneTree
     {
         ObjectDisposedException.ThrowIf(_shutDown, this);
         _world = new World();
-        _entities3D = new NodeEntities<LocalTransform>(_world);
-        _originChanges = World3D.OriginChanges;
         _world.SetResource(Input);
         _rebinding = new InputRebinding(Input);
         _world.SetResource(_rebinding);
@@ -119,51 +108,13 @@ public sealed partial class SceneTree
         _world.SetResource(default(GamePause));
         _world.SetResource(Root.DebugLines);
         _world.SetResource<SceneEnvironment>(null!); // none, which systems can see, instead of an error
-        LinkSubtree(Root);
         return _world;
-
-        void LinkSubtree(Node node)
-        {
-            AddEntity(node);
-            var children = node.Children;
-            for (var i = 0; i < children.Count; i++)
-            {
-                if (_nodesById.ContainsKey(children[i].Id)) // not one that is still to enter, or has just left
-                    LinkSubtree(children[i]);
-            }
-        }
-    }
-
-    private void AddEntity(Node node)
-    {
-        if (node is Node3D node3D)
-            _entities3D?.Add(node3D);
-    }
-
-    private void RemoveEntity(Node node)
-    {
-        if (node is Node3D node3D)
-            _entities3D?.Remove(node3D);
-    }
-
-    private void SyncEntities()
-    {
-        _entities3D!.Sync();
-        if (_originChanges == World3D.OriginChanges)
-            return;
-        _originChanges = World3D.OriginChanges;
-        foreach (var linked in _entities3D.Nodes)
-        {
-            if (linked is Node3D node && _world!.IsAlive(linked.LinkedEntity))
-                _world.Set(linked.LinkedEntity, node.GetWorld3D()?.OriginCell ?? default);
-        }
     }
 
     private void RunSchedule(Schedule schedule, float delta)
     {
         if (_schedules is null || _schedules.Count(schedule) == 0)
             return;
-        SyncEntities();
         _world!.Skeletons.Prepare();
         _world.SetResource(new ScheduleTime { Delta = delta });
         var paused = Paused;
@@ -179,13 +130,12 @@ public sealed partial class SceneTree
             Input.EndSystems();
         }
 
-        SyncEntities();
         var settings = _world.Resource<SettingsScreen>();
         if (!settings.Open)
             Overlay<SettingsMenu>()?.Close(); // the game goes on if it did before, unless a system says otherwise
         if (_world.Resource<GamePause>().Paused != paused)
             Paused = !paused;
-        if (settings.Open && !EditMode)
+        if (settings.Open)
             SettingsMenu.Open(this, settings.Options ?? s_settingsMenu);
         ref var next = ref _world.Resource<NextScene>();
         if (next.Path is { } path)
@@ -221,12 +171,11 @@ public sealed partial class SceneTree
         SyncScenery(_world); // what systems spawned and edited
         Animate(delta, fixedStep: false);
         MoveSun(delta);
-        if (!Paused && !EditMode)
+        if (!Paused)
             _world.Walkers.Process(this, delta);
         RunSchedule(Schedule.PostUpdate, delta);
         if (_schedules is not null && _schedules.Count(Schedule.PostUpdate) > 0)
             return; // ends by working them out
-        SyncEntities();
         _world.PropagateTransforms();
     }
 
@@ -242,7 +191,7 @@ public sealed partial class SceneTree
     // The clips of the entities, while nothing stands still.
     private void Animate(float delta, bool fixedStep)
     {
-        if (_world is null || Paused || EditMode)
+        if (_world is null || Paused)
             return;
         _animators ??= new Animators(_world);
         _animators.Advance(delta, fixedStep);
@@ -292,7 +241,7 @@ public sealed partial class SceneTree
     // The 2D camera of the entities, once the frame's transforms are done.
     private void MoveCanvas(float delta)
     {
-        if (_world is null || EditMode)
+        if (_world is null)
             return;
         _camera2D ??= new EntityCamera2D(Root, _world);
         _camera2D.Update(Paused ? 0f : delta);
@@ -301,13 +250,11 @@ public sealed partial class SceneTree
     // The sun and the moon of the entities. A game that starts paused has them too.
     private void MoveSun(float delta)
     {
-        if (EditMode)
-            return;
         _days ??= new DayCycles(_world!);
         _days.Advance(_world!.HasResource<SceneEnvironment>() ? _world.Resource<SceneEnvironment>() : null, Paused ? 0f : delta);
     }
 
-    // The clouds of an environment that is a resource, which has no node to move them.
+    // The clouds of an environment that is a resource.
     private void DriftClouds(float delta)
     {
         if (_world is not null && _world.HasResource<SceneEnvironment>())
@@ -318,7 +265,7 @@ public sealed partial class SceneTree
     // stand still but are still drawn.
     private void ProcessParticles(float delta)
     {
-        if (_world is null || EditMode)
+        if (_world is null)
             return;
         Particles(_world).Process(Paused ? 0f : delta);
         _particles2D ??= new ParticleEmitters2D(Servers, _world);
@@ -328,7 +275,7 @@ public sealed partial class SceneTree
     // The pictures that entities draw of this world and of others, once all else in this one is where it belongs.
     private void ProcessViews(float delta)
     {
-        if (_world is null || EditMode)
+        if (_world is null)
             return;
         _views ??= new OffscreenViews(this, _world);
         _views.Process(Paused ? 0f : delta);
@@ -365,6 +312,5 @@ public sealed partial class SceneTree
         _world = null;
         _rebinding = null;
         _schedules = null;
-        _entities3D = null;
     }
 }

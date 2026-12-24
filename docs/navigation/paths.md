@@ -1,6 +1,6 @@
 # Paths (curves, followers, moving platforms)
 
-**Status:** G13 is complete. The 3D nodes shipped first
+**Status:** G13 is complete. The 3D paths shipped first
 ([ADR 0215](../../memory/decisions/0215-path3d-and-pathfollow3d-first-slice.md)), then 2D paths and the 2D curve tool
 ([ADR 0242](../../memory/decisions/0242-path2d-and-the-curve-tool.md)), then moving platforms, the 3D curve tool, the
 closest-point grid and the Forest's rails ([ADR 0243](../../memory/decisions/0243-moving-platforms-and-the-3d-curve-tool.md)).
@@ -20,8 +20,8 @@ navigation along paths (`AStar3D` covers waypoint graphs) and network prediction
 | `Curve2D` | `MainframeEngine/Src/Resources/Curve2D.cs` | 2D Bézier resource in pixels (Godot's API), same bake |
 | `PathFollower3D`, `PathFollower2D`, `PathFollowers` | `MainframeEngine/Src/Ecs/Paths/PathFollowers.cs` | Followers of a curve, in 3D and 2D, and their systems |
 | `CurveBaker` (internal) | `MainframeEngine/Src/Resources/CurveBaker.cs` | The bake both curves share: adaptive subdivision, equal-arc resampling, tangents |
-| `PathMotion` (internal) | `MainframeEngine/Src/Scene/Nodes3D/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
-| `CurveTerrainFit` | `MainframeEngine/Src/Scene/Nodes3D/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `Rivers.FitToTerrain`) |
+| `PathMotion` (internal) | `MainframeEngine/Src/Scene/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
+| `CurveTerrainFit` | `MainframeEngine/Src/Scene/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `Rivers.FitToTerrain`) |
 | `CurveEditor`, `CurveEditing`, `ICurveTarget` (`Curve2DTarget`, `Curve3DTarget`) | [`MainframeEngine.Editor/Src/Viewport/Curves/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport/Curves) (editor repo) | The editor's curve tool, 2D and 3D |
 
 A follower is an entity with the curve. Its children ride along:
@@ -169,7 +169,7 @@ map's bar slot) and `CurveEditor` takes the view's clicks:
 Moves snap to the toolbar's translate step when Snap is on. Every gesture is one undo step (`SetCurvePointsAction`:
 the whole point array before and after, applied as copies so later in-place edits never reach the history); Esc or a
 right click during a drag puts the curve back. The tool works on an `ICurveTarget` (points and handles in local 3D
-coordinates, 2D with z = 0, plus the node's transform), so the 3D curve tool (G13.6) adds a target for `Curve3D` rather
+coordinates, 2D with z = 0, plus the path's transform), so the 3D curve tool (G13.6) adds a target for `Curve3D` rather
 than a second tool.
 
 ![A new Path2D in the Demo's Paths 2D scene: a closed, smoothed curve with points and tangent handles under the curve bar](../images/editor-path2d.png)
