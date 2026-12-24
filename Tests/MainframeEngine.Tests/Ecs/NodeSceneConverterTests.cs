@@ -623,7 +623,7 @@ public sealed class NodeSceneConverterTests : IDisposable
     public void ARobotOfNodesBecomesJointsOfItsWalker()
     {
         var root = new Node3D { Name = "Moth" };
-        var parts = NodeTwins.Of(NodeRobot.Build());
+        var parts = NodeRobot.Build();
         root.AddChild(parts);
         var legs = new ProceduralLocomotion3D { Name = "Legs", JointsRoot = $"../{parts.Name}", LegEndOffset = NodeRobot.LegEnd };
         root.AddChild(legs);

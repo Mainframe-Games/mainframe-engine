@@ -115,7 +115,7 @@ public enum ShaderSetId : byte
 /// it blends without TAA's presence mark.
 /// </param>
 /// <param name="Fade">
-/// A fading instance's draw (#309, <see cref="VisibilityRangeFadeMode.Self"/>; <see cref="SupportsFade"/> shader sets):
+/// A fading instance's draw (#309, <see cref="Ecs.VisibilityRange"/>; <see cref="SupportsFade"/> shader sets):
 /// the fragment shader dithers by the pushed fade pair (<c>include/visibility_fade.slang</c>). A prepassed one also tests
 /// EQUAL, like a prepassed cutout, but keeps its discard: a stand-in coplanar with the instance it replaces has the same
 /// depth, so EQUAL alone would let it cover the other's pixels.

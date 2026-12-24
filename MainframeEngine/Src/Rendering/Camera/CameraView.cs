@@ -3,9 +3,9 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// A perspective camera where an entity is, looking along its <c>-Z</c>: what <see cref="Camera3D"/> is for a node
-/// (docs/rendering/camera-and-environment-of-entities.md). With a <see cref="LocalTransform"/> it is what the tree's root viewport is seen
-/// through, unless that has a <see cref="Camera3D"/>. Of several, the one with the highest <see cref="Priority"/> is used.
+/// A perspective camera where an entity is, looking along its <c>-Z</c>
+/// (docs/rendering/camera-and-environment-of-entities.md). With a <see cref="LocalTransform"/> it is what the window shows the world
+/// through. Of several, the one with the highest <see cref="Priority"/> is used.
 /// </summary>
 [Component]
 public struct CameraView()
@@ -25,26 +25,15 @@ public struct CameraView()
     /// <summary>The camera with the highest is used; among equals the one that was in use, else any.</summary>
     public int Priority;
 
-    /// <inheritdoc cref="Camera3D.ShadowQualityLimit"/>
+    /// <summary>
+    /// The highest shadow quality its view renders with (issue #303): lower than the project's
+    /// (<see cref="RenderServer.ShadowQuality"/>) for a far or overview camera. Changing the level the shadow pass uses re-creates the
+    /// maps whose size changes, once. <see cref="ShadowQuality.Off"/> counts as <see cref="ShadowQuality.Low"/>.
+    /// </summary>
     public ShadowQuality ShadowQualityLimit = ShadowQuality.High;
 
-    /// <summary>The lens, as <see cref="Camera3D.Attributes"/>: depth of field and film effects in place of the environment's.</summary>
+    /// <summary>The lens (ADR 0168): depth of field and film effects in place of the environment's.</summary>
     public ResourceHandle<CameraAttributesPractical> Attributes;
-
-    /// <summary>The settings of a node.</summary>
-    /// <param name="node">The node.</param>
-    public static CameraView From(Camera3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new CameraView
-        {
-            Fov = node.Fov,
-            Near = node.Near,
-            Far = node.Far,
-            ShadowQualityLimit = node.ShadowQualityLimit,
-            Attributes = node.Attributes is { } attributes ? ResourceHandle.Of(attributes) : default,
-        };
-    }
 
     /// <summary>
     /// The ray through a pixel of a view, for picking with the mouse: from the camera, with a direction of length 1.

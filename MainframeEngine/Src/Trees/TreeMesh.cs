@@ -221,7 +221,7 @@ public sealed class TreeMesh : Resource
     /// The visibility range of level <paramref name="lod"/> of <paramref name="count"/>: [0, <paramref name="lod1"/>),
     /// [<paramref name="lod1"/>, <paramref name="lod2"/>), [<paramref name="lod2"/>, <paramref name="max"/>) (0 = no
     /// upper bound), so exactly one level draws at any distance. Begin/End as
-    /// <see cref="GeometryInstance3D.VisibilityRangeBegin"/>/<see cref="GeometryInstance3D.VisibilityRangeEnd"/>. The last
+    /// <see cref="Ecs.VisibilityRange"/>'s. The last
     /// level runs to <paramref name="max"/>; a level whose range is empty (a distance of 0, or levels past the third)
     /// gets (<see cref="float.MaxValue"/>, <see cref="float.MaxValue"/>): never drawn.
     /// </summary>

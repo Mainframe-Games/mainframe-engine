@@ -130,29 +130,6 @@ public sealed class SceneEdgeCaseTests : IDisposable
     }
 
     [Fact]
-    public void OnlyOneCameraKeepsTheCurrentFlag()
-    {
-        var a = new Camera3D { Name = "A" };
-        var b = new Camera3D { Name = "B" };
-        _tree.Root.AddChild(a);
-        _tree.Root.AddChild(b);
-
-        a.Current = true;
-        b.Current = true;
-        Assert.False(a.Current);
-        Assert.Same(b, _tree.Root.ActiveCamera3D);
-
-        a.Current = true;
-        Assert.Same(a, _tree.Root.ActiveCamera3D);
-        Assert.False(b.Current);
-
-        var late = new Camera3D { Name = "Late", Current = true };
-        _tree.Root.AddChild(late);
-        Assert.Same(late, _tree.Root.ActiveCamera3D);
-        Assert.False(a.Current);
-    }
-
-    [Fact]
     public void ChangeSceneToFileHoldsAndReleasesItsReference()
     {
         using var world = new World();

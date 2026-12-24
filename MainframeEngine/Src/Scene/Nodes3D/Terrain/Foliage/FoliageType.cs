@@ -99,7 +99,7 @@ public sealed class FoliageType : Resource
     public float ThinBand { get; set => Set(ref field, value); } = 25f;
 
     /// <summary>
-    /// Tiles per terrain chunk side (1, 2, 4 …): one <see cref="MultiMeshInstance3D"/> per tile. Smaller tiles follow the
+    /// Tiles per terrain chunk side (1, 2, 4 …): one <see cref="Ecs.MultiMeshInstance"/> per tile. Smaller tiles follow the
     /// thinning more closely at the cost of more draws.
     /// </summary>
     [Export(Range = "1,8,1")]

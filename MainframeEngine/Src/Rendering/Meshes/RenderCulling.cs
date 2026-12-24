@@ -50,9 +50,6 @@ internal struct RenderBatch
 
     /// <summary>The draw's instances need their decal mask.</summary>
     public bool Decals;
-
-    /// <summary>The instances' nodes are told the level they draw at (<see cref="GeometryInstance3D.RenderLod"/>).</summary>
-    public bool ReportsLod;
 }
 
 /// <summary>A row a view has to handle on the main thread.</summary>
@@ -77,7 +74,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
 
     private enum Step
     {
-        Meshes,
         View,
         Casters,
         PlaceView,
@@ -99,7 +95,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         public int Count;
         public int Next;
         public bool Decals;
-        public bool ReportsLod;
     }
 
     private sealed class Slice
@@ -171,7 +166,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     private byte _passMask;
     private RenderRows? _rows;
     private uint _tick;
-    private byte[] _meshes = [];
     private DecalSelection? _decals;
     private void* _target;
 
@@ -206,15 +200,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         if (_sets[set].Casters is not null && info.Casters is not null)
             _setChanges++;
         _sets[set] = info;
-    }
-
-    /// <summary>Marks in <paramref name="used"/>, by mesh slot, the meshes of every instance that could be drawn.</summary>
-    public void FindMeshes(RenderWorld world, byte[] used)
-    {
-        Collect(world);
-        _meshes = used;
-        Run(Step.Meshes);
-        Release();
     }
 
     /// <summary>
@@ -437,21 +422,11 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         var slice = _slices[chunk];
         switch (_step)
         {
-            case Step.Meshes: FindMeshes(slice); break;
             case Step.View: CullView(slice, _maps[thread]); break;
             case Step.Casters: CullCasters(slice, _maps[thread]); break;
             case Step.PlaceView: PlaceView(slice); break;
             default: PlaceCasters(slice); break;
         }
-    }
-
-    private void FindMeshes(Slice slice)
-    {
-        var used = _meshes;
-        for (var c = slice.FirstChunk; c < slice.FirstChunk + slice.ChunkCount; c++)
-            foreach (ref readonly var instance in Rows.InstancesOf(c))
-                if ((instance.Flags & Drawn) == Drawn && used[instance.Mesh] == 0)
-                    used[instance.Mesh] = 1; // threads may both write the same 1
     }
 
     private static void Begin(Slice slice, SetMap map)
@@ -521,11 +496,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 ref readonly var instance = ref instances[i];
                 var flags = instance.Flags;
                 if ((flags & Drawn) != Drawn)
-                {
-                    if ((flags & RenderInstanceFlags.PerFrame) != 0)
-                        AddOneByOne(slice, c << 16 | i, colourOnly: false);
                     continue;
-                }
 
                 if ((flags & RenderInstanceFlags.FacesCamera) != 0)
                 {
@@ -538,11 +509,11 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 ref readonly var bounds = ref allBounds[i].World;
                 ref readonly var range = ref ranges[i];
                 var inRange = true;
-                if ((flags & (RenderInstanceFlags.AsksRange | RenderInstanceFlags.HasRange)) != 0)
+                if ((flags & RenderInstanceFlags.HasRange) != 0)
                 {
                     var distance = Vector3.Distance(camera, bounds.Center);
-                    inRange = GeometryInstance3D.IsInVisibilityRange(distance, range.Begin, range.End);
-                    if ((flags & RenderInstanceFlags.AsksRange) != 0 || inRange && (flags & RenderInstanceFlags.Fades) != 0 && range.IsFading(distance))
+                    inRange = VisibilityRange.Holds(distance, range.Begin, range.End);
+                    if (inRange && (flags & RenderInstanceFlags.Fades) != 0 && range.IsFading(distance))
                     {
                         AddOneByOne(slice, c << 16 | i, colourOnly: false);
                         continue;
@@ -682,8 +653,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
             {
                 ref readonly var instance = ref instances[i];
                 var flags = instance.Flags;
-                if ((flags & (casts | RenderInstanceFlags.AsksRange | RenderInstanceFlags.FacesCamera)) != casts)
-                    continue; // one whose node is asked is in the view's own list of casters
+                if ((flags & (casts | RenderInstanceFlags.FacesCamera)) != casts)
+                    continue; // one that faces the camera is in the view's own list of casters
                 if (_scene is not null && GpuScene.Casts(flags))
                     continue;
                 ref readonly var bounds = ref allBounds[i].World;
@@ -696,7 +667,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 if ((flags & RenderInstanceFlags.HasRange) != 0)
                 {
                     var distance = Vector3.Distance(camera, bounds.Center);
-                    inRange = GeometryInstance3D.IsInVisibilityRange(distance, range.Begin, range.End);
+                    inRange = VisibilityRange.Holds(distance, range.Begin, range.End);
                     if (inRange && (flags & RenderInstanceFlags.Fades) != 0 && range.IsFading(distance))
                         continue; // so is a fading one
                 }
@@ -823,7 +794,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                     ref var batch = ref _batches[index];
                     groups[g].Next = batch.Next;
                     groups[g].Decals = batch.Decals;
-                    groups[g].ReportsLod = batch.ReportsLod;
                     batch.Next += groups[g].Count;
                 }
             }
@@ -850,12 +820,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                     slice.DecalInstances++;
                 if (!group.Decals)
                     mask = 0u;
-            }
-
-            if (group.ReportsLod && !rows.Instance(seen.Row).IsEntity)
-            {
-                var node = _world!.NodeAt(rows.Instance(seen.Row).Node);
-                node.RenderLod = firstDraw ? group.Lod : Math.Max(node.RenderLod, group.Lod);
             }
 
             target[group.Next++] = new PlacedInstance { Row = seen.Row, DecalMask = mask };

@@ -209,13 +209,11 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
 - **Camera motion** for everything: the prepass vertex shaders output this frame's unjittered clip position
   (`unjitterClip`) and last frame's through `FrameData.PreviousViewProjection`; the fragment shader divides
   (`velocityFromClip`, `include/frame.slang`).
-- **Moving nodes**: last frame's model matrix at vertex binding 3 (`VertexLayouts.PreviousInstanceBinding`, locations
+- **What moves**: last frame's model matrix at vertex binding 3 (`VertexLayouts.PreviousInstanceBinding`, locations
   10–13). `MeshInstanceData` (84 bytes since G6.5's decal mask) has no room for a second matrix, so a
   prepassed view's instance allocation is followed by a block of previous `MeshInstanceData` for its opaque instances,
   bound at binding 3 with an offset that lines up the instance indices. The render world keeps an instance's model matrix
-  from before it moved ([Render world](render-world.md#writing-instances)), also while it is out of view. Skinned meshes,
-  sprites and the other nodes asked every frame keep it in `GeometryInstance3D.Motion` (`MotionHistory`) when the prepass
-  draws them; one not drawn last frame moves with the camera only for one frame. Physics bodies need nothing extra: their model matrix is the interpolated
+  from before it moved ([Render world](render-world.md#writing-instances)), also while it is out of view. A skinned mesh or billboard not drawn last frame moves with the camera only for one frame. Physics bodies need nothing extra: their model matrix is the interpolated
   render pose.
 - **Multimeshes** are static: binding 3 is their own instance buffer, so instances move with the camera only.
 - **Foliage wind**: `FoliageDepth.vk.vert` evaluates `windOffset` twice, with `frame.wind`/`windParams`/`clip.z` and
@@ -227,7 +225,7 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
   still see what is behind them.
 - **In-world text**: `TextLabel`s (unshaded; `Text3DRenderer`) write their depth and velocity in the same pass as
   glass, just before TAA resolves (see [Labels](#taa) below). Shadow-casting cutout labels are meshes the prepass draws.
-- Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces such as blended `Sprite3D`s,
+- Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces such as billboards,
   lit blended labels and transparent `UiPanel`s, water, particles) shows the velocity of what is behind it;
   sub-viewports have no velocity.
 
@@ -629,7 +627,7 @@ world.SetResource(new SceneEnvironment { PostProcess = look, CameraAttributes = 
 
 - **The split (Godot's).** Sky, ambient and reflected light, fog and wind stay on `SceneEnvironment`; the lens (depth of
   field, vignette, grain, aberration) is `CameraAttributesPractical` on `SceneEnvironment.CameraAttributes`, replaced by
-  the current camera's `Camera3D.Attributes`. `SceneEnvironment.PostProcessSettings` is profile + environment lens; the
+  the current camera's `CameraView.Attributes`. `SceneEnvironment.PostProcessSettings` is profile + environment lens; the
   render server applies the camera's lens on top. Contact shadows are the sun's (`DirectionalLightSource.ContactShadows`),
   anti-aliasing the project's (`rendering.antiAliasing`) or the sub-viewport's.
 - **Packed and live.** Every setter updates the profile's `Settings` (`PostProcessSettings`, the internal struct the
@@ -679,7 +677,7 @@ writes opaque images). The editor's scene view is the user ([Editor → Viewport
 ## Game-defined effects (later)
 
 The shape is ready for a Godot `CompositorEffect`-like hook: a public `PostEffect` base (stage, order, enable rule,
-create/resize/record), a `Compositor` resource on `SceneEnvironment` (or `Camera3D`) listing effect instances, and the
+create/resize/record), a `Compositor` resource on `SceneEnvironment` (or `CameraView`) listing effect instances, and the
 render server adding them to the view's stack when the world changes. What stays internal until then: the Vulkan
 handles in `PostEffectContext` (M11's encoder API would replace them with backend-neutral targets and passes), and the
 pipeline helpers. Game effects would get the same `SceneTextures`, pool and camera.
@@ -750,7 +748,7 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 - Sub-viewports without `PostProcessing` have no post effects, prepass or velocity. Hidden editor tabs keep their post state (TAA history, pool).
 - What the prepass does not draw has no velocity of its own (see above). Water, falls and spray mark themselves reactive
   for TAA and transparent `StandardMaterial3D`s mark their presence; particles (G6.3) and Spine do not yet, so they may
-  smear under TAA when they animate. `TextLabel`s write their own depth and velocity; blended `Sprite3D`s, lit
+  smear under TAA when they animate. `TextLabel`s write their own depth and velocity; billboards, lit
   (`Shaded`) blended labels and transparent `UiPanel`s do not, and a `NoDepthTest` label seen through nearer geometry
   is reprojected with that geometry. Glass edges are still reprojected by the motion of what is behind them, so they
   can lag a little while the camera moves.

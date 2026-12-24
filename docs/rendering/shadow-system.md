@@ -147,7 +147,7 @@ matrix, its depth range and whether it had casters (`ShadowPlanner`'s cache), an
 
 ### Coarse casters
 
-`GeometryInstance3D.ShadowCasterLod` says which passes an instance casts into: `All` (default), `Fine` (only the fine
+`MeshInstance.ShadowCasterLod` says which passes an instance casts into: `All` (default), `Fine` (only the fine
 passes: the nearer cascades, atlas tiles, cubes) or `Coarse` (the coarse passes **from any distance**, its visibility
 range ignored for them, and the fine passes while in range, so near cascades still get far trees' long shadows and no
 tree is drawn twice). The coarse passes are the light's last `ShadowCoarseCascades` cascades and the
@@ -496,7 +496,7 @@ The limits cap the per-light settings below; they never raise them.
 any time (the planner re-packs the atlas and re-creates maps whose size changed); `Off` must be chosen before visuals
 create GPU resources, like `ShadowsEnabled`.
 
-**Per view (issue #303).** `Camera3D.ShadowQualityLimit` (default `High`, exported) lowers the level for the view the
+**Per view (issue #303).** `CameraView.ShadowQualityLimit` (default `High`) lowers the level for the view the
 shadow pass draws for: `RenderServer.RenderShadows` applies `ViewShadowQuality(ShadowQuality, camera)`, the lower of
 the project's level and the limit of that view's current camera (a `SceneViewport.CameraOverride`, the editor's, has
 none). A camera only lowers the level, so the player's settings-menu choice stays the ceiling; `Off` is refused (the
@@ -626,7 +626,7 @@ Before M4, 116 MiB was allocated whatever the lights.
 - Offscreen views (`SubViewport`) of other worlds have no shadows, except one view with `SubViewport.Shadows` while the
   main world has no visuals (the editor): `RenderServer.RenderShadows` then plans and draws the maps for that view's
   world and camera instead.
-- Shadow quality changes per view (`Camera3D.ShadowQualityLimit`) but not with distance inside one view: a game that
+- Shadow quality changes per view (`CameraView.ShadowQualityLimit`) but not with distance inside one view: a game that
   wants a coarser level far from the scene sets the camera's limit from its distance (with a margin, so maps are not
   re-created back and forth).
 - Point lights past the fourth shadowed one, and atlas tiles that do not fit at the minimum size, light without a

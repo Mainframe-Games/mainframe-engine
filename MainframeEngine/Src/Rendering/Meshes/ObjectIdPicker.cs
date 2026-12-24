@@ -4,17 +4,17 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>What is under a pixel of a view's object-ID target.</summary>
-/// <param name="ObjectId">The id written by the ID pass (a <see cref="GeometryInstance3D"/>'s <see cref="Node.Id"/>, or an entity's index with the highest bit set); 0 = nothing.</param>
-/// <param name="Node">The node with that id while it is still inside the tree, else null.</param>
-public readonly record struct PickResult(uint ObjectId, Node? Node)
+/// <param name="ObjectId">The id written by the ID pass (an entity's index with the highest bit set); 0 = nothing.</param>
+/// <param name="Entity">The entity that is drawn there, while it is alive.</param>
+public readonly record struct PickResult(uint ObjectId, Entity Entity)
 {
-    /// <summary>The entity whose <see cref="MeshInstance"/> it is, while it is alive.</summary>
-    public Entity Entity { get; init; }
-
     /// <summary>True when the pixel shows a pickable instance.</summary>
     public bool Hit => ObjectId != 0;
 
     public static PickResult Miss => default;
+
+    /// <summary>The id the pass writes for <paramref name="entity"/>, for a <see cref="GpuInstanceSource"/>'s instances.</summary>
+    public static uint IdOf(Entity entity) => EntityMeshes.ObjectIdBit | (uint)entity.Index;
 }
 
 /// <summary>Ticket for a pick request; poll it with <c>TryGetPickResult</c>.</summary>
@@ -89,7 +89,7 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
     }
 
     /// <summary>
-    /// Queues a rectangle (view pixels, origin top-left): the distinct nodes and entities whose ids it shows, read back like a point
+    /// Queues a rectangle (view pixels, origin top-left): the distinct entities whose ids it shows, read back like a point
     /// pick, through one transient buffer of width × height ids released once read. One region is copied per frame slot.
     /// </summary>
     public PickHandle RequestRegion(int x, int y, int width, int height, TaskCompletionSource<PickResult[]>? completion = null)
@@ -101,21 +101,17 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
     }
 
     /// <summary>What the ID pass wrote <paramref name="id"/> for, among what is still there.</summary>
-    internal static PickResult ResultOf(uint id, SceneTree? tree, World? world) => (id & EntityMeshes.ObjectIdBit) == 0
-        ? new PickResult(id, tree?.Find(new NodeId(id)))
-        : new PickResult(id, null) { Entity = world?.EntityAt((int)(id & ~EntityMeshes.ObjectIdBit)) ?? default };
+    internal static PickResult ResultOf(uint id, World? world) =>
+        new(id, (id & EntityMeshes.ObjectIdBit) != 0 && world is not null ? world.EntityAt((int)(id & ~EntityMeshes.ObjectIdBit)) : default);
 
-    /// <summary>Appends the nodes of a finished region request to <paramref name="nodes"/> (true once per handle).</summary>
-    public bool TryTakeRegion(PickHandle handle, List<Node> nodes)
+    /// <summary>Appends the entities of a finished region request to <paramref name="entities"/> (true once per handle).</summary>
+    public bool TryTakeRegion(PickHandle handle, List<Entity> entities)
     {
-        ArgumentNullException.ThrowIfNull(nodes);
+        ArgumentNullException.ThrowIfNull(entities);
         if (!_completedRegions.Remove(handle.Value, out var found))
             return false;
         foreach (var result in found)
-        {
-            if (result.Node is { } node)
-                nodes.Add(node);
-        }
+            entities.Add(result.Entity);
 
         return true;
     }
@@ -192,8 +188,8 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
         _ctx.Vk.CmdPipelineBarrier(cb, PipelineStageFlags.TransferBit, PipelineStageFlags.HostBit, 0, 1, &barrier, 0, null, 0, null);
     }
 
-    // Region results: the distinct ids of each finished rectangle resolved to nodes and entities (a one-off scan on the frame it lands).
-    private void CollectRegions(SceneTree? tree, World? world, ulong completedFrame, List<Action> finished)
+    // Region results: the distinct ids of each finished rectangle resolved to entities (a one-off scan on the frame it lands).
+    private void CollectRegions(World? world, ulong completedFrame, List<Action> finished)
     {
         foreach (var miss in _regionMisses)
             Finish(miss, []);
@@ -210,7 +206,7 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
                     _regionIds.Add(id);
             var results = new List<PickResult>(_regionIds.Count);
             foreach (var id in _regionIds)
-                if (ResultOf(id, tree, world) is { } result && (result.Node is not null || !result.Entity.IsNull))
+                if (ResultOf(id, world) is { Entity.IsNull: false } result)
                     results.Add(result);
             Finish(request, [.. results]);
             buffer.Dispose(); // handed to the deletion queue
@@ -284,11 +280,11 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
 
     /// <summary>
     /// Resolves the requests whose frames have finished (<see cref="DeletionQueue.CompletedFrame"/>) through
-    /// <paramref name="tree"/> and <paramref name="world"/>. Polled results are stored; awaited ones are appended to <paramref name="completions"/>
+    /// <paramref name="world"/>. Polled results are stored; awaited ones are appended to <paramref name="completions"/>
     /// for the caller to complete once it is done iterating (continuations run inline). Allocation-free when nothing
     /// is in flight.
     /// </summary>
-    public void Collect(SceneTree? tree, World? world, List<(TaskCompletionSource<PickResult> Completion, PickResult Result)> completions, List<Action> regions)
+    public void Collect(World? world, List<(TaskCompletionSource<PickResult> Completion, PickResult Result)> completions, List<Action> regions)
     {
         ArgumentNullException.ThrowIfNull(completions);
         if (!HasInFlight)
@@ -303,7 +299,7 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
 
         _misses.Clear();
         var completedFrame = _ctx.Deletions.CompletedFrame;
-        CollectRegions(tree, world, completedFrame, regions);
+        CollectRegions(world, completedFrame, regions);
         for (var slot = 0; slot < Slots; slot++)
         {
             var batch = _inFlight[slot];
@@ -314,7 +310,7 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
             for (var i = 0; i < batch.Count; i++)
             {
                 var id = ids[i];
-                var result = id == 0 ? PickResult.Miss : ResultOf(id, tree, world);
+                var result = id == 0 ? PickResult.Miss : ResultOf(id, world);
                 var request = batch[i];
                 if (request.Completion is { } completion)
                     completions.Add((completion, result));

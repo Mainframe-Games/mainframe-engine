@@ -143,12 +143,6 @@ internal struct GpuSceneChunk
         HasCpuRows = HasCpuCasters = false;
         foreach (ref readonly var instance in chunk.ReadColumn<RenderInstance>())
         {
-            if ((instance.Flags & RenderInstanceFlags.PerFrame) != 0)
-            {
-                HasCpuRows = true;
-                continue;
-            }
-
             if ((instance.Flags & GpuScene.Drawn) != GpuScene.Drawn)
                 continue;
             ref readonly var set = ref sets[instance.Set];
@@ -188,9 +182,8 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
 {
     internal const RenderInstanceFlags Drawn = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
 
-    // What asks a node, or the view's camera, or blends: SceneCull.vk.comp's kOnCpu.
-    private const RenderInstanceFlags OnCpu =
-        RenderInstanceFlags.PerFrame | RenderInstanceFlags.AsksRange | RenderInstanceFlags.Fades | RenderInstanceFlags.FacesCamera;
+    // What depends on the view's camera, or dithers: in SceneCull.vk.comp's kOnCpu too, with two bits that no instance has any more.
+    private const RenderInstanceFlags OnCpu = RenderInstanceFlags.Fades | RenderInstanceFlags.FacesCamera;
 
     private const int InitialRows = 1024;
 

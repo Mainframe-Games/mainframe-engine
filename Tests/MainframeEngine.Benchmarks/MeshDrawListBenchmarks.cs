@@ -1,5 +1,6 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -39,19 +40,21 @@ public unsafe class MeshDrawListBenchmarks
             _culling.SetInfo(set, new RenderSetInfo { Draws = [levels], Casters = [levels], Levels = levels.Length + 1 });
         }
 
+        var strays = new List<Entity>();
         for (var i = 0; i < Count; i++)
         {
-            var node = new MeshInstance3D();
-            _world.Add(node);
+            var row = _world.Add(i, (uint)i + 1);
             var model = Matrix4x4.CreateRotationY(i % 90) * Matrix4x4.CreateTranslation(i % 400 - 200, 0, i / 400 - 125);
-            _world.Write(node, model, _bounds.Transform(model), new RenderRange { LodBias = 1f, MaxScale = 1f }, 1, moves: false);
-            ref var instance = ref _world.Instance(node);
+            if (_world.Write(row, model, _bounds.Transform(model), new RenderRange { LodBias = 1f, MaxScale = 1f }, 1, moves: false))
+                strays.Add(row);
+            ref var instance = ref _world.Instance(row);
             instance.Set = i & 3;
             instance.Flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows;
             if (i < Few)
                 _models[i] = Matrix4x4.CreateTranslation(i % 100 - 50, 0, i / 100 - 50);
         }
 
+        _world.AddStrays(strays);
         _world.MoveToAreas();
         _part = Lens(new Vector3(0, 30, 60));
         _all = Lens(new Vector3(0, 300, 300));

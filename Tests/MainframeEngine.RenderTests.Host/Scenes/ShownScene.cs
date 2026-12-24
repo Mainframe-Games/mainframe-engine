@@ -146,12 +146,12 @@ internal static class SceneNodes
             return new Vector2(clip.X / clip.W + 1f, 1f - clip.Y / clip.W) * 0.5f * size;
         }
 
-        /// <summary>The camera as it is drawn with, where the node is now.</summary>
+        /// <summary>The camera as it is drawn with, where it is now.</summary>
         public PerspectiveCamera SyncRenderCamera(float aspectRatio)
         {
             var drawn = s_drawn.GetValue(camera, static _ => new PerspectiveCamera());
             (drawn.FieldOfView, drawn.Near, drawn.Far) = (camera.Fov, camera.Near, camera.Far);
-            MainframeEngine.Camera3D.Place(drawn, camera.GlobalTransform, aspectRatio);
+            CameraProjection.Place(drawn, camera.GlobalTransform, aspectRatio);
             return drawn;
         }
     }

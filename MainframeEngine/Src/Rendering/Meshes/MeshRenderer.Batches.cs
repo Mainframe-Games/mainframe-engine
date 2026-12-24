@@ -7,7 +7,7 @@ internal readonly record struct RenderSetDraw(MaterialGpu Material, int Surface,
 
 /// <summary>
 /// A mesh with the materials it is drawn with (#362): instances that share one are culled into the same batches. Kept by the
-/// nodes that show it, and found by its content, so equal nodes share a set whoever made them.
+/// looks of the entities that show it (<see cref="EntityLook"/>), and found by its content, so equal ones share a set whoever made them.
 /// </summary>
 internal sealed class RenderSet
 {
@@ -58,8 +58,6 @@ internal sealed unsafe partial class MeshRenderer
     private readonly Dictionary<RenderSet.Key, RenderSet> _sets = [];
     private readonly List<RenderSet?> _setTable = []; // by RenderSet.Slot
     private readonly Stack<int> _freeSets = new();
-    private byte[] _usedMeshes = [];
-    private int _meshChanges; // meshes whose geometry changed so far
 
     /// <summary>The culling of every view and shadow pass (tests read its batches).</summary>
     internal RenderCulling Culling { get; } = new();
@@ -68,19 +66,6 @@ internal sealed unsafe partial class MeshRenderer
     internal RenderSet SetAt(int slot) => _setTable[slot]!;
 
     // ── Sets ───────────────────────────────────────────────────────────────────
-
-    // The set of a node whose mesh and materials are resolved.
-    private RenderSet SetFor(GeometryInstance3D node, MeshGpu mesh, bool mirrored)
-    {
-        if (node.GpuSet is { } current)
-        {
-            if (current.Mirrored == mirrored && current.MeshGeneration == mesh.Generation)
-                return current;
-            ReleaseSet(node);
-        }
-
-        return node.GpuSet = AcquireSet(mesh, node.GpuMaterials, node.GpuExtraPasses, mirrored);
-    }
 
     // The set with this content. ReleaseSet gives it back.
     private RenderSet AcquireSet(MeshGpu mesh, MaterialGpu?[] materials, MeshExtraPass[] extras, bool mirrored)
@@ -106,14 +91,6 @@ internal sealed unsafe partial class MeshRenderer
         set.RefCount++;
         PrepareSet(set);
         return set;
-    }
-
-    private void ReleaseSet(GeometryInstance3D node)
-    {
-        if (node.GpuSet is not { } set)
-            return;
-        node.GpuSet = null;
-        ReleaseSet(set);
     }
 
     private void ReleaseSet(RenderSet set)
@@ -211,53 +188,12 @@ internal sealed unsafe partial class MeshRenderer
     // ── Meshes ─────────────────────────────────────────────────────────────────
 
     // Brings a mesh up to date once per frame.
-    private void UpdateMesh(MeshGpu mesh, ulong frame)
+    private static void UpdateMesh(MeshGpu mesh, ulong frame)
     {
         if (mesh.PreparedFrame == frame)
             return;
         mesh.PreparedFrame = frame;
-        var generation = mesh.Generation;
-        var had = mesh.HasGeometry;
         mesh.HasGeometry = mesh.Update();
-        if (mesh.Generation != generation || mesh.HasGeometry != had)
-            _meshChanges++;
-    }
-
-    // Updates each mesh in use once per frame, and has the instances of a changed one read again.
-    private void CheckMeshes(RenderWorld render, ulong frame)
-    {
-        if (render.MeshesVersion != render.Version)
-        {
-            if (_usedMeshes.Length < _meshTable.Count)
-                _usedMeshes = new byte[Math.Max(_meshTable.Count, _usedMeshes.Length * 2)];
-            Culling.FindMeshes(render, _usedMeshes);
-            render.MeshesVersion = render.Version;
-            render.Meshes.Clear();
-            for (var slot = 0; slot < _meshTable.Count; slot++)
-            {
-                if (_usedMeshes[slot] == 0)
-                    continue;
-                _usedMeshes[slot] = 0;
-                render.Meshes.Add(slot);
-            }
-        }
-
-        foreach (var slot in render.Meshes)
-            UpdateMesh(_meshTable[slot]!, frame);
-
-        if (render.SeenMeshChanges == _meshChanges)
-            return;
-        render.SeenMeshChanges = _meshChanges;
-        const RenderInstanceFlags drawn = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
-        foreach (var chunk in render.Instances)
-        {
-            foreach (ref readonly var instance in chunk.ReadColumn<RenderInstance>())
-            {
-                if (!instance.IsEntity && (instance.Flags & drawn) == drawn && _meshTable[instance.Mesh] is { } mesh
-                    && (mesh.Generation != instance.MeshGeneration || !mesh.HasGeometry))
-                    render.MarkDirty(render.NodeAt(instance.Node));
-            }
-        }
     }
 
     // ── Views ──────────────────────────────────────────────────────────────────
@@ -267,7 +203,7 @@ internal sealed unsafe partial class MeshRenderer
     {
         var view = pass.View;
         var lens = pass.Lens;
-        using var held = render.Instances.GetEnumerator(); // a node's own range test must not change the world while rows are in use
+        using var held = render.Instances.GetEnumerator(); // nothing may add or remove an instance while rows are in use
         var scene = SceneFor(view, render);
         do
             Culling.CullView(render, lens, scene);
@@ -286,7 +222,6 @@ internal sealed unsafe partial class MeshRenderer
                 continue;
             var draw = _setTable[batch.Set]!.Draws[batch.Draw];
             batch.Decals = draw.Material.ReceivesDecals;
-            batch.ReportsLod = !draw.Extra && _setTable[batch.Set]!.Mesh.MaxLevels > 1;
         }
 
         view.Rows.CopyFrom(Culling.Rows);
@@ -335,29 +270,7 @@ internal sealed unsafe partial class MeshRenderer
             }
 
             foreach (var (row, colourOnly) in Culling.OneByOne(s))
-            {
-                ref readonly var instance = ref Culling.Rows.Instance(row);
-                if (instance.IsEntity)
-                {
-                    AddFromRow(row, instance, colourOnly, pass);
-                    continue;
-                }
-
-                var node = render.NodeAt(instance.Node);
-                if ((instance.Flags & RenderInstanceFlags.PerFrame) != 0)
-                {
-                    AddFromNode(node, pass);
-                    continue;
-                }
-
-                ref readonly var bounds = ref Culling.Rows.Bounds(row);
-                ref readonly var range = ref Culling.Rows.Range(row);
-                var inRange = colourOnly || node.IsInVisibilityRange(lens.CameraPosition, bounds);
-                var fade = inRange && !colourOnly ? node.GetVisibilityFade(lens.CameraPosition, bounds) : new Vector2(1f, 0f);
-                PrepareMaterials(node.GpuMaterials, node.GpuExtraPasses, CurrentFrame);
-                AddInstance(pass, LookOf(node, instance.Node, pass, bounds, inRange, casts: !colourOnly), _meshTable[instance.Mesh]!, Culling.Rows.Model(row), bounds, null,
-                    (instance.Flags & RenderInstanceFlags.Mirrored) != 0, inRange, fade, range.MaxScale, range.LodBias, row);
-            }
+                AddFromRow(row, Culling.Rows.Instance(row), colourOnly, pass);
         }
 
         Culling.Release();

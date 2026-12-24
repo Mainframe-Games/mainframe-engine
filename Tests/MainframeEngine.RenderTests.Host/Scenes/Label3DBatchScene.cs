@@ -81,7 +81,7 @@ public sealed class Label3DBatchScene(HostOptions host) : ShadowSceneBase(host)
         {
             // The middle of the target's text (its outline included), projected with the camera that draws it.
             var size = new Vector2(Vulkan.SwapchainExtent.Width, Vulkan.SwapchainExtent.Height);
-            var pixel = MainframeEngine.Camera3D.UnprojectPosition(Camera.SyncRenderCamera(AspectRatio), _target.GlobalPosition, size);
+            var pixel = CameraProjection.UnprojectPosition(Camera.SyncRenderCamera(AspectRatio), _target.GlobalPosition, size);
             _pick = render.PickAsync((int)pixel.X, (int)pixel.Y);
         }
 

@@ -64,7 +64,7 @@ internal struct RenderChunk
         {
             ref readonly var instance = ref instances[i];
             var flags = instance.Flags;
-            ByRow |= (flags & (RenderInstanceFlags.PerFrame | RenderInstanceFlags.AsksRange | RenderInstanceFlags.FacesCamera)) != 0;
+            ByRow |= (flags & RenderInstanceFlags.FacesCamera) != 0;
             if ((flags & drawn) != drawn)
                 continue;
             Drawn++;
@@ -163,9 +163,4 @@ internal sealed partial class RenderWorld
         shared.Update(view, tick, sets, setChanges);
         return ref shared;
     }
-
-    /// <summary>The meshes in use when the instances were at <see cref="MeshesVersion"/>, by place in the renderer's table.</summary>
-    public List<int> Meshes { get; } = [];
-
-    public int MeshesVersion { get; set; } = -1;
 }

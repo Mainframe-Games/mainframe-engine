@@ -18,29 +18,24 @@ public sealed class GameOfSystemsTests : IDisposable
     private void Tick() => _tree.Tick(new GameTime { DeltaTime = 1f / 60f });
 
     [Fact]
-    public void TheRootIsSeenThroughAnEntitysCameraAsThroughANodes()
+    public void TheRootIsSeenThroughAnEntitysCamera()
     {
         var at = new LocalTransform(new Vector3(3f, 2f, 5f), Quaternion.CreateFromYawPitchRoll(0.4f, -0.2f, 0f), Vector3.One);
-        var node = new Camera3D { Fov = 60f, Near = 0.5f, Far = 200f, Position = at.Translation, Rotation = at.Rotation };
-        _tree.Root.AddChild(node);
-        var expected = Render();
-        _tree.Root.RemoveChild(node);
         Assert.Null(RenderServer.GetRenderCamera(_tree.Root, new(800, 400)));
 
-        var camera = _tree.World.Spawn(at, CameraView.From(node));
+        var camera = _tree.World.Spawn(at, new CameraView { Fov = 60f, Near = 0.5f, Far = 200f });
         Tick();
-        Near(expected, Render());
+        var render = RenderServer.GetRenderCamera(_tree.Root, new(800, 400))!;
+        var forward = Vector3.Transform(-Vector3.UnitZ, at.Rotation);
+        Near(Matrix4x4.CreateLookAt(at.Translation, at.Translation + forward, Vector3.UnitY), render.ViewMatrix);
+        Near(new PerspectiveCamera { FieldOfView = 60f, Near = 0.5f, Far = 200f, AspectRatio = 2f }.ProjectionMatrix, render.ProjectionMatrix);
+        Assert.Equal((at.Translation, 0f), (render.Position, Vector3.Distance(forward, render.Forward)), Close);
 
         _tree.World.Despawn(camera);
         Tick();
         Assert.Null(_tree.Root.ViewCamera);
-        node.Free();
 
-        Matrix4x4 Render()
-        {
-            var render = RenderServer.GetRenderCamera(_tree.Root, new(800, 400))!;
-            return render.ViewMatrix * render.ProjectionMatrix;
-        }
+        static bool Close((Vector3 At, float Off) a, (Vector3 At, float Off) b) => a.At == b.At && MathF.Abs(a.Off - b.Off) < 1e-5f;
 
         static void Near(in Matrix4x4 a, in Matrix4x4 b)
         {
@@ -50,7 +45,7 @@ public sealed class GameOfSystemsTests : IDisposable
     }
 
     [Fact]
-    public void TheHighestPriorityIsUsedAndANodeComesFirst()
+    public void TheHighestPriorityIsUsed()
     {
         var world = _tree.World;
         var first = world.Spawn(new LocalTransform(new Vector3(1f, 0f, 0f)), new CameraView());
@@ -67,10 +62,6 @@ public sealed class GameOfSystemsTests : IDisposable
         world.Despawn(first);
         Tick();
         Assert.Equal(2f, _tree.Root.ViewCamera!.Eye.X);
-
-        var node = new Camera3D { Position = new Vector3(9f, 0f, 0f) };
-        _tree.Root.AddChild(node);
-        Assert.Equal(9f, _tree.Root.ViewCamera!.Eye.X);
     }
 
     [Fact]
@@ -104,17 +95,21 @@ public sealed class GameOfSystemsTests : IDisposable
     }
 
     [Fact]
-    public void ARayGoesThroughThePixelAsTheNodesDoes()
+    public void ARayGoesThroughThePixel()
     {
         var at = new LocalTransform(new Vector3(3f, 2f, 5f), Quaternion.CreateFromYawPitchRoll(0.4f, -0.2f, 0.1f), Vector3.One);
-        var node = new Camera3D { Fov = 60f, Position = at.Translation, Rotation = at.Rotation };
-        _tree.Root.AddChild(node);
+        var view = new CameraView { Fov = 60f };
+        _tree.World.Spawn(at, view);
+        Tick();
         var pixel = new Vector2(130f, 310f);
 
-        var (origin, direction) = CameraView.From(node).RayThrough(GlobalTransform.From(at), pixel, _tree.Root.Size);
+        var (origin, direction) = view.RayThrough(GlobalTransform.From(at), pixel, _tree.Root.Size);
 
-        Assert.True(Vector3.Distance(node.ProjectRayOrigin(pixel), origin) < 1e-5f);
-        Assert.True(Vector3.Distance(node.ProjectRayNormal(pixel), direction) < 1e-4f);
+        var seen = _tree.Root.ViewCamera!.RayThrough(pixel); // from the matrices
+        Assert.True(Vector3.Distance(seen.Origin, origin) < 1e-5f);
+        Assert.True(Vector3.Distance(seen.Direction, direction) < 1e-4f);
+        var camera = RenderServer.GetRenderCamera(_tree.Root, new(800, 400))!;
+        Assert.True(Vector2.Distance(pixel, CameraProjection.UnprojectPosition(camera, origin + direction * 7f, _tree.Root.Size)) < 0.05f);
     }
 
     [Fact]

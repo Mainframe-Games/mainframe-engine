@@ -2,19 +2,18 @@
 
 ## Purpose
 
-The renderer keeps its own copy of what it needs from every mesh instance, as entities in the [ECS](../engine/ecs.md). A frame
-then reads a few bytes per instance from contiguous memory instead of asking each node, and only nodes that changed are
-read again. This is the first step of moving rendering onto the ECS
-([ECS migration](../proposals/ecs-migration.md), issue [#361](https://github.com/Mainframe-Games/mainframe-engine/issues/361),
-ADR 0325). Game code does not see it: nodes work as before.
+The renderer keeps its own copy of what it needs from every mesh, as entities in an [ECS](../engine/ecs.md) world of its own. A frame
+then reads a few bytes per instance from contiguous memory, and only what changed in the game's world is read again
+(issue [#361](https://github.com/Mainframe-Games/mainframe-engine/issues/361), ADR 0325). A game does not see it: it has
+[entities with a `MeshInstance`](#entities).
 
 ## How it works
 
-Each `World3D` has a `RenderWorld` with one entity per `GeometryInstance3D` in its tree, and one per [mesh of an entity](#entities):
+Each `World3D` has a `RenderWorld` with one row per [mesh of an entity](#entities):
 
 | Component | Holds |
 |---|---|
-| `RenderInstance` | which node and mesh, the mesh's generation, flags (visible, casts shadows, mirrored, …) |
+| `RenderInstance` | whose row it is, the set it is drawn with, flags (visible, casts shadows, mirrored, …) |
 | `RenderModel` | the model matrix |
 | `RenderPreviousModel` | the model matrix before the last change, for motion vectors |
 | `RenderBounds` | the world bounds |
@@ -22,23 +21,18 @@ Each `World3D` has a `RenderWorld` with one entity per `GeometryInstance3D` in i
 
 ```mermaid
 flowchart LR
-    N["Node: a property or<br/>transform changes"] -->|MarkRenderDirty| D["Changed list"]
-    D --> X["MeshRenderer.Extract<br/>once per frame"]
+    N["Chunks of the game's world<br/>with new change ticks"] --> X["MeshRenderer.Extract<br/>once per frame"]
     X --> C["Columns"]
     C --> V["Each view: range,<br/>frustum, casters"]
     V --> L["Draw lists"]
 ```
 
-- **Changes are reported.** Setting a property the renderer reads, moving the node or a parent, and showing or hiding
-  either puts the node on a list. `Extract` empties it before the first view of the frame.
+- **Only what changed is read.** `Extract` looks at the change ticks of the game's chunks before the first view of the frame.
 - **Meshes are checked once per frame each**, not per instance. When one changed, the instances that show it are read again.
 - **Out of view means not touched.** An instance outside a view's range or frustum costs only its row, casting or not.
-- **Nodes that cannot report changes are asked for every view**, as before: skinned meshes, sprites, labels, UI panels,
-  multimeshes, spray and terrain chunks. A game's subclass of `MeshInstance3D` is read from the columns, but its
-  `IsInVisibilityRange` is called for every view, because it may be overridden.
-- **Nodes without anything to draw yet** (no mesh, an empty mesh, a load that is still pacing its GPU uploads) stay on the list.
-
-A view draws the same instances as when every node is asked, in another order.
+- **Some are posed for every view**: skinned meshes, what faces the camera and multimeshes. Labels, panels, particles and Spine
+  have renderers of their own.
+- **What has nothing to draw yet** (no mesh, an empty mesh, a load that is still pacing its GPU uploads) is not `Ready` and is looked at again.
 
 ## Entities
 
@@ -57,17 +51,15 @@ world.Add(entity, new VisibilityRange(0f, 80f) { EndMargin = 5f });      // fade
 - **It needs a `GlobalTransform`** to have a `Parent`, or to be drawn between two physics steps when it is a body.
 - **`EntityMeshes` reads the game's world once a frame**, before the first view, and only chunks whose [change ticks](../engine/ecs.md#change-ticks) are new.
   Instances that only moved are written on the job workers.
-- **Entities with the same mesh, material and overlay share an `EntityLook`**: the GPU resources and the set they are drawn with. They are in one batch
-  with nodes that look the same.
-- **100,000 of them** cost nothing while they stand still, 0.5 ms when 1,000 spread over all of them moved and 8 ms when all did, on a 4-core cloud machine
-  (reading as many nodes takes 14 ms there).
+- **Entities with the same mesh, material and overlay share an `EntityLook`**: the GPU resources and the set they are drawn with. They are in one batch.
+- **100,000 of them** cost nothing while they stand still, 0.5 ms when 1,000 spread over all of them moved and 8 ms when all did, on a 4-core cloud machine.
 - **Picking** returns it in `PickResult.Entity`.
 - **A mesh with a `Skinned`** follows [a skeleton](../animation/entities.md) and has a look of its own.
 - **Not yet:** a mesh that changes every frame has all entities compared again, about a millisecond for 100,000.
 
 ### Billboards
 
-`FacesCamera` turns an entity's `MeshInstance` to every camera that sees it, its shadow to the main one, as [`Sprite3D.Billboard`](materials-and-meshes.md#billboards-adr-0199) does:
+`FacesCamera` turns an entity's `MeshInstance` to every camera that sees it, its shadow to the main one ([how](materials-and-meshes.md#billboards-adr-0199)):
 
 ```csharp
 var quad = ResourceHandle.Of<Mesh>(new QuadMesh { Size = new(0.5f, 0.5f) });
@@ -75,12 +67,12 @@ var flame = ResourceHandle.Of<Material>(new StandardMaterial3D { AlbedoTexture =
 world.Spawn(new LocalTransform(place), new MeshInstance(quad, flame), new FacesCamera(BillboardMode.FixedY));
 ```
 
-This is also what a `Sprite3D` is for entities: `MeshInstance.From(sprite)` makes the quad and the material, and `mfe scene upgrade` shares them between sprites that look alike. Every view turns each of them on the main
+A `Sprite3D` of 1.x becomes such a quad, facing the camera or not; `mfe scene upgrade` shares the mesh and the material between sprites that look alike. Every view turns each of them on the main
 thread and draws it alone, so use a [multimesh](#multimeshes) or [particles](particles-3d.md) for thousands.
 
 ### Multimeshes
 
-A `MultiMeshInstance` draws a [`MultiMesh`](materials-and-meshes.md#multimesh-adr-0151) where its entity is, as `MultiMeshInstance3D` does for a node
+A `MultiMeshInstance` draws a [`MultiMesh`](materials-and-meshes.md#multimesh-adr-0151) where its entity is
 ([ADR 0368](../../memory/decisions/0368-multimeshes-of-entities.md)):
 
 ```csharp
@@ -112,7 +104,7 @@ flowchart LR
 - **Rows move once per frame**, before the first view, because views refer to rows. What changes its area later in the frame is moved in
   the next one; until then its chunk only has larger bounds.
 - **Instances wider than a cell** (terrain-sized meshes) are in one group and tested by row: their bounds would spoil an area's.
-- **Nodes that are asked every frame** (skinned meshes, sprites) and those with nothing to draw yet are in no area.
+- **What is posed for every view** (skinned meshes, what faces the camera) and those with nothing to draw yet are in no area.
 
 Areas are groups of the [ECS](../engine/ecs.md#how-it-works): entities with the same components in chunks of their own.
 
@@ -136,16 +128,15 @@ flowchart LR
   furthest visibility range and which sets cast (`RenderChunk`). The worker that meets a chunk reads its rows again only when one
   changed. A chunk out of view or out of range is then one test, and still counts in the statistics and the casters' bounds. In one that
   is in view as a whole, no row is tested.
-- **What makes a chunk go by row:** an instance whose node must be asked (a game's class that may override
-  `IsInVisibilityRange`), one that casts from beyond its range, or, out of view, any with a range.
+- **What makes a chunk go by row:** an instance that casts from beyond its range, or, out of view, any with a range.
 - **Each shadow pass reads the rows itself**, with its own frustum and the view's levels of detail, instead of filtering a list of
   every caster. A chunk whose casters all lie outside the pass is skipped.
 - **A set's materials are prepared once a view or a pass needs it.** When that changes what culling was told (a material became
   see-through), the cull runs again.
 - **The result does not depend on the number of workers.** Slices are the same whatever runs them and are added up in order. A
   world with one slice (about 2,000 rows) is culled without waking a worker.
-- **Some instances still go one by one** on the main thread: those the columns do not describe (skinned meshes, sprites,
-  multimeshes, a game's own range test), blended materials, which sort by depth, and instances fading at the end of their range.
+- **Some instances still go one by one** on the main thread: those the columns do not describe (skinned meshes, multimeshes,
+  what faces the camera), blended materials, which sort by depth, and instances fading at the end of their range.
 
 The GPU can do this for the main view and its shadow passes instead: [GPU scene](gpu-scene.md).
 
@@ -160,8 +151,7 @@ and decal mask from the columns straight into the mapped instance buffer, on all
   (`RenderWorld.RowVersion`), the view draws no meshes that frame.
 - **Motion comes from the columns.** An instance that moved this frame has its last matrix in `RenderPreviousModel`; any other had
   the one it has now. An instance that just appeared, or whose world was not drawn the frame before, starts at rest.
-- **Instances added one by one** carry their own matrix (`SingleInstance`), because a sprite's faces the view's camera. Nodes
-  that are asked every frame keep their previous matrix themselves (`GeometryInstance3D.Motion`).
+- **Instances added one by one** carry their own matrix (`SingleInstance`), because a billboard's faces the view's camera.
 - **Shadow passes** write their instances the same way, while they cull.
 
 The columns are also what GPU-driven rendering ([proposal](../proposals/gpu-driven-rendering.md)) would upload: matrices and
@@ -169,27 +159,12 @@ bounds lie packed per chunk, and each chunk knows when a column last changed.
 
 ## Adding a property the renderer reads
 
-Its setter has to call `MarkRenderDirty()` when the node's class says `ReportsRenderChanges`; `MeshInstance3D`
-does. Forgetting it shows as a change that only appears after the node moves. Add the property to `RenderExtractionScene`, which
-changes nodes at random and compares both ways of building the lists.
+`EntityMeshes` reads it from the component into the row, and `RenderCulling` and the [GPU scene](gpu-scene.md)'s kernels follow it. A property
+that decides which entities share a draw belongs in the `EntityLook` they are matched by.
 
 ## Cost
 
-100,000 boxes and spheres in one view, about 800 of them visible, on a 4-core cloud machine. Shadows here are finding the
-casters; a pass is extra.
-
-| Moving | Asking every node | Render world | With shadows: every node | With shadows: render world |
-|---|---|---|---|---|
-| none | 17.7 ms | 0.4 ms | 15.6 ms | 0.5 ms |
-| 1,000 | 7.8 ms | 1.0 ms | 14.3 ms | 0.7 ms |
-| 10,000 | 8.0 ms | 1.7 ms | 14.6 ms | 1.8 ms |
-| all 100,000 | 14.8 ms | 14.2 ms | 20.7 ms | 17.1 ms |
-
-The machine is shared, so single values vary by a few milliseconds. Four shadow passes that draw 111,000 casters between
-them take another 1.9 ms there, 5.0 ms on one core. When everything moves, reading the nodes into the columns is nearly all of
-the time; that goes away when transforms live in the ECS themselves (phase 2).
-
-The same parts alone, for 100,000 instances (`MeshDrawListBenchmarks`):
+For 100,000 instances (`MeshDrawListBenchmarks`):
 
 | | M5, 10 cores | 4-core cloud machine |
 |---|---|---|
@@ -201,8 +176,6 @@ The same parts alone, for 100,000 instances (`MeshDrawListBenchmarks`):
 
 ## Tests
 
-- `RenderExtractionTests.RenderExtractionMatchesNodePath` (render tests): 300 instances of every kind, 12 random changes a frame
-  for 240 frames; the instances drawn in the view and in four shadow passes compared every frame.
 - `EntityMeshesTests` (unit tests): what of an entity reaches the columns, and 5,000 moving ones on three workers. `EntityLightingTests` (render tests) compares
   scenes with their nodes turned into entities ([how to run any test that way](lights-of-entities.md#tests)).
 - `EntityMeshBenchmarks`: 100,000 meshes of entities, still, 1,000 moved and all moved, 0 B.
@@ -211,4 +184,4 @@ The same parts alone, for 100,000 instances (`MeshDrawListBenchmarks`):
 - `CellCullBenchmarks`: 100,000 instances in 1,600 cells: a view, a shadow pass, and a view after 1,000 moved, 0 B.
 - `MeshDrawListBenchmarks`: a view, a shadow pass and writing the instances of 100,000 rows, 0 B.
 - `InstanceWriterTests` (unit tests): 10,000 instances in runs of 1 to 5,001 on 0, 3 and 7 workers, and what counts as motion.
-- `RenderWorldTests` (unit tests): order, which instances share chunks, when an area splits, reuse of places, what marks a node, leaving the tree while changed.
+- `RenderWorldTests` (unit tests): which instances share chunks, when an area splits, reuse of places.

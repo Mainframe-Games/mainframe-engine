@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Geometry made of one or more <see cref="MeshSurface"/>s (submeshes), each with its own default material
-/// (Godot's <c>Mesh</c>). Drawn by <see cref="MeshInstance3D"/>; the render server uploads it once (device-local
+/// (Godot's <c>Mesh</c>). Drawn by <see cref="Ecs.MeshInstance"/>; the render server uploads it once (device-local
 /// vertex + index buffers) and shares it between every instance.
 /// </summary>
 /// <remarks>
@@ -221,7 +221,7 @@ public sealed class MeshSurface : Resource
     /// <summary>
     /// Coarser levels of detail (G6.4), in ascending <see cref="MeshLod.Error"/>; the surface itself is level 0. At most
     /// <see cref="MeshLod.MaxLevels"/> − 1. The renderer picks a level per instance by projected error
-    /// (<see cref="GeometryInstance3D.LodBias"/>, <c>rendering.meshLodThreshold</c>). Assign a new array (or call
+    /// (<see cref="Ecs.MeshInstance.LodBias"/>, <c>rendering.meshLodThreshold</c>). Assign a new array (or call
     /// <see cref="NotifyChanged"/>) after changing a level.
     /// </summary>
     [Export]

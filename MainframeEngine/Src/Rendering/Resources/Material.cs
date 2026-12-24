@@ -449,7 +449,7 @@ public sealed class StandardMaterial3D : Material
     /// How a <see cref="Ecs.ParticleEmitter3D"/> draw pass turns each particle toward the camera (Godot's <c>billboard_mode</c>;
     /// ADR 0206): <see cref="MainframeEngine.BillboardMode.Particles"/> faces it and keeps the particle's angle, or, with
     /// <see cref="ParticleProcessMaterial.ParticleFlagAlignY"/>, stretches along the velocity. Mesh surfaces ignore it
-    /// (<see cref="Sprite3D.Billboard"/> billboards whole sprites).
+    /// (<see cref="Ecs.FacesCamera"/> turns a whole mesh).
     /// </summary>
     [ExportGroup("Billboard")]
     [Export]
@@ -592,7 +592,7 @@ public sealed class StandardMaterial3D : Material
 /// vertex is pushed along its clip-space normal by <see cref="Width"/> pixels and only back faces are drawn, so the
 /// surface it is drawn over hides all but a rim of constant screen width. Unshaded, blended like the Godot shader
 /// (which writes <c>ALPHA</c>), no shadows. Use it as a <see cref="Material.NextPass"/> or a
-/// <see cref="GeometryInstance3D.MaterialOverlay"/>.
+/// <see cref="Ecs.MeshInstance.Overlay"/>.
 /// </summary>
 [EditorIcon("palette")]
 public sealed class OutlineMaterial3D : Material

@@ -55,7 +55,6 @@ public sealed partial class RenderServer
         var frame = vk.Frame;
         frame.SetView(view, extent);
         frame.ResetView(view);
-        EnsureResources(world);
         frame.Environment = world.GetFrameEnvironment();
         BindSkyLighting(frame, world, atlas.Draws);
         frame.EnvironmentMaps = world.ActiveEnvironment?.SkyLightingMaps; // the capture reflects the sky, never the probes
