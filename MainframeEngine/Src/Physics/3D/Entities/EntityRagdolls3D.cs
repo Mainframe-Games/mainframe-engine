@@ -344,7 +344,7 @@ internal sealed class EntityRagdolls3D
         foreach (var (part, impulse, position) in _blows)
         {
             if (part is { Simulated: true, Body: > 0 })
-                _backend.AddImpulse(part.Body - 1, impulse, position);
+                _backend.AddImpulse(part.Body - 1, impulse, position + _space.FromWorld);
         }
 
         _blows.Clear();
@@ -475,7 +475,7 @@ internal sealed class EntityRagdolls3D
         void InSpace(Part of, ReadOnlySpan<Transform3D> animated, out Vector3 position, out Quaternion rotation)
         {
             (figure.Place * animated[of.Bone] * of.Offset).Decompose(out position, out rotation, out _);
-            position += figure.Cell.RelativeTo(_space.World3D.OriginCell);
+            position += figure.Cell.RelativeTo(_space.Origin);
             rotation = Quaternion.Normalize(rotation);
         }
     }

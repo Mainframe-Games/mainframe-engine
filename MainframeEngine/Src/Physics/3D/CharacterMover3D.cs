@@ -93,6 +93,10 @@ internal ref struct CharacterMover3D
                 // only the motion's collisions set the floor/wall/ceiling state (ADR 0128).
                 if (Vector3.Dot(Velocity, contacts[i].Normal) > 1e-4f)
                     continue;
+                // The closest floor is the one it stands on. Another may be the edge of the next piece of the same ground, whose tilted normal would
+                // throw a runner up; if it does go up there, the slide below meets it.
+                if (State.OnFloor && IsFloor(contacts[i].Normal))
+                    continue;
                 Classify(contacts[i].Normal, contacts[i].Point, contacts[i].Slot);
             }
 

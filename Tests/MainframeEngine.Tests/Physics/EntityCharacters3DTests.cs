@@ -41,6 +41,25 @@ public sealed class EntityCharacters3DTests : IDisposable
         Assert.True(Of(entity).OnFloor);
     }
 
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(0.3f)]
+    public void ItRunsLevelOverTheSeamsOfAFloor(float maxStepHeight)
+    {
+        for (var i = 0; i < 80; i++)
+            _h.AddStaticBox(new Vector3(i * 1.03f, -0.5f, 0), new Vector3(1.03f, 1, 4)); // met at every phase of a step
+        var entity = Spawn(new Vector3(0, 0.91f, 0), new Vector3(15, 0, 0), maxStepHeight);
+        _h.Run(20);
+        var (least, most) = (float.MaxValue, float.MinValue);
+        for (var i = 0; i < 240; i++)
+        {
+            _h.Run(1);
+            (least, most) = (MathF.Min(least, PositionOf(entity).Y), MathF.Max(most, PositionOf(entity).Y));
+        }
+
+        Assert.True(most - least < 0.001f, $"{least} to {most}");
+    }
+
     [Fact]
     public void AnEntityCarriesIt()
     {
