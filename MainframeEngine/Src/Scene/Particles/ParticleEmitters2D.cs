@@ -11,16 +11,17 @@ internal sealed class ParticleEmitters2D : IJobChunk, IRenderResourceOwner, IDis
 {
     private const int ParticlesForJobs = 2048; // fewer are done before a sleeping worker would have started
 
-    private readonly SceneTree _tree;
+    private readonly ServerRegistry _servers;
+    private readonly World _world;
     private readonly Query _query;
     private readonly EntitySlots<Running> _slots = new();
     private readonly List<Running> _onCpu = [];
     private readonly Action<Running> _release;
     private RenderServer? _server;
 
-    public ParticleEmitters2D(SceneTree tree, World world)
+    public ParticleEmitters2D(ServerRegistry servers, World world)
     {
-        _tree = tree;
+        (_servers, _world) = (servers, world);
         _query = world.Query<ParticleEmitter2D, LocalTransform2D>();
         _release = Release;
     }
@@ -183,7 +184,7 @@ internal sealed class ParticleEmitters2D : IJobChunk, IRenderResourceOwner, IDis
 
     public int GetParticles(Entity entity, Span<ParticleState> destination)
     {
-        var emitter = _tree.World.Read<ParticleEmitter2D>(entity);
+        var emitter = _world.Read<ParticleEmitter2D>(entity);
         if (emitter.Effect.Value is { SimulationTarget: ParticleSimulationTarget.Gpu })
         {
             throw new InvalidOperationException(
@@ -201,7 +202,7 @@ internal sealed class ParticleEmitters2D : IJobChunk, IRenderResourceOwner, IDis
 
     private ParticleRenderer? Renderer()
     {
-        if (_server is null && _tree.Servers.Render is { } server)
+        if (_server is null && _servers.Render is { } server)
         {
             _server = server;
             server.Track(this);

@@ -564,6 +564,7 @@ public sealed partial class SceneTree
                 MoveCanvas(processTime.DeltaTime);
                 GatherLighting(processTime.DeltaTime);
                 ProcessParticles(processTime.DeltaTime);
+                ProcessViews(processTime.DeltaTime);
             }
 
             _world?.UiPages.Show(this);
