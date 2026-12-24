@@ -63,6 +63,11 @@ All versions are in `Directory.Packages.props`. Silk.NET is unified on **2.23.0*
 | Facepunch.Steamworks | 2.4.1 (vendored, `Plugins/Facepunch.Steamworks`; not a package) | Steam wrappers through the `MainframeEngine.Steamworks` shim (Win64/Posix builds); Valve's `steam_api` natives in `runtimes/<rid>/native/` ([Steamworks](../networking/steamworks.md#layers)) |
 | SoundFlow | 1.4.1 (exact) | Audio device, mixer graph, MP3/FLAC decoding ([Audio](../audio/audio.md), [ADR 0030](../../memory/decisions/0030-soundflow-audio-backend.md)). Ships its miniaudio natives in `runtimes/<rid>/native/` (win-x64/x86/arm64, linux-x64/arm/arm64, osx-x64/arm64, …); NuGet copies them to the app's `runtimes/` and SoundFlow resolves them. |
 | NVorbis | 0.10.5 (exact) | OGG Vorbis decoding, managed ([ADR 0032](../../memory/decisions/0032-ogg-via-nvorbis.md)) |
+| Jolt Physics | 5.7.0 (a submodule built into `mfjolt`; not a package) | 3D physics, called only from `Src/Physics` ([Physics](../physics/physics.md)) |
+| Box2D.NET | see props (exact) | 2D physics, called only from `Src/Physics` |
+| RmlUi + FreeType | 6.3 (built into `mfrmlui`; not a package) | Game UI ([Game UI](../ui/game-ui.md)) |
+| Clipper2 | 1.5.4 | `Geometry2D` polygon booleans and offsets ([Math](../math/math.md)) |
+| DotRecast.Recast, .Detour | 2026.3.1 | 3D navigation meshes, called only from `Src/Navigation/Meshes3D` ([Navigation](../navigation/navigation.md)) |
 | xunit.v3, xunit.runner.visualstudio, Microsoft.NET.Test.Sdk, coverlet.collector | see props | Tests only |
 | BenchmarkDotNet | see props | Benchmarks only |
 
@@ -236,6 +241,14 @@ flowchart TD
 
 The renderer then enables `VK_KHR_portability_enumeration` (instance) and `VK_KHR_portability_subset`
 (device) only when they are advertised, so Windows/Linux are unaffected.
+
+The Vulkan SDK (lunarg.com) is recommended for development: it has the validation layers and `slangc`. Render tests and
+`just qa` need the display awake (`caffeinate -u -t 600 &`).
+
+On macOS only a bundle's Info.plist sets an app's name (Dock tooltip, menu bar). `build/macos/DevAppBundle.targets`
+([ADR 0096](../../memory/decisions/0096-macos-app-name.md)) assembles a development `.app`, a symlink to the apphost, for the editor's repository
+and for games. Games get theirs through `build/MainframeGame.props`, named and iconed from `name` and `window.icon` in
+`project.mfproj` ([app name and icon](../engine/project-and-gamehost.md#app-name-and-icon-adr-0182)).
 
 **Rule:** never call bare `Vk.GetApi()` in engine code; take `Vk` from `IVulkanContext`.
 
