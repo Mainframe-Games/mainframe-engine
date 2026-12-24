@@ -91,9 +91,11 @@ public sealed class HeadlessHost : IDisposable
         if (_options.Profiler?.RecordFromStart == true)
             _profilerToken = Profiler.Acquire();
         _profileTrace = ProfilerTraceRun.For(options, settings.Name, hasGpu: false);
+        _debug = DebugLink.Open(new DebugTarget(Tree, settings, options, Quit, Capture: null));
     }
 
     private readonly InputRun? _inputRun;
+    private readonly IDebugServer? _debug; // --debug-port
     private int _profilerToken;
     private readonly ProfilerTraceRun? _profileTrace;
 
@@ -196,13 +198,20 @@ public sealed class HeadlessHost : IDisposable
             return;
         }
 
-        if (!Tree.IsLoading && _inputRun?.Update() == true) // before the tick: the replay's events for the step about to run
+        _debug?.Update();
+        if (!Tree.IsLoading && !Tree.StandsStill)
         {
-            Quit(ExitCode.Ok); // --state-out is written
-            return;
+            if (_inputRun?.Update() == true) // before the tick: the replay's events for the step about to run
+            {
+                Quit(ExitCode.Ok); // --state-out is written
+                return;
+            }
+
+            _debug?.BeforeStep();
         }
 
         Tree.Root.SetSize(_size); // recomputes the content scale once the session has applied the project's stretch
+        time.DeltaTime = Tree.HeldDelta(time.DeltaTime);
         Tree.AdvanceShaderTime(time.DeltaTime); // as Engine: servers and clients query the same waves
         Tree.Tick(time);
         Frames++;
@@ -247,6 +256,7 @@ public sealed class HeadlessHost : IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        _debug?.Dispose();
         _profileTrace?.Exit();
         RunSession.Current?.Collect(); // while the tree lives
         _inputRun?.Dispose();

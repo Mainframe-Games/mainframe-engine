@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What only Debug builds of a game carry (ADR 0434): the debug server behind the debug-port flag (docs/tools/debug-link.md).
+    build/MainframeGame.props references it from a game's executable in Debug, never from an export, and the engine finds it by
+    name. The package has it in mainframe/devtools/.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>MainframeEngine.DevTools</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MainframeEngine.Tests" />
+  </ItemGroup>
+
+</Project>

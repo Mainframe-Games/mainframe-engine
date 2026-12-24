@@ -56,10 +56,11 @@ public class GameHost : Engine
     private bool _startPending;
     private SceneLoad? _startLoad;
     private bool _loadingShotRequested;
-    private readonly Queue<(string Path, int Frame)> _capturePaths = new(); // one per CaptureFrame the host asked for, in order
+    private readonly Queue<(string Path, int Frame, Action<int, int, string?>? Done)> _capturePaths = new(); // one per CaptureFrame the host asked for, in order
     private int _nextScreenshotAt; // index into HostOptions.ScreenshotAt
     private InputRun? _inputRun; // --seed, --record-input, --replay-input
     private WatchRun? _watchRun; // --watch-out
+    private IDebugServer? _debug; // --debug-port
     private bool _firstFrameLogged;
     private bool _loadedLogged;
 
@@ -252,6 +253,12 @@ public class GameHost : Engine
         catch (ArgumentException e)
         {
             Log.Error($"[GameHost] {e.Message}");
+            return (int)ExitCode.BadCommandLine;
+        }
+
+        if (options.DebugPort is not null && !DebugLink.IsAvailable)
+        {
+            Log.Error($"[GameHost] {DebugLink.Missing}");
             return (int)ExitCode.BadCommandLine;
         }
 
@@ -521,6 +528,8 @@ public class GameHost : Engine
             Quit(ExitCode.Error);
         }
 
+        _debug = DebugLink.Open(new DebugTarget(Tree, Settings, HostOptions, code => Quit(code), CaptureForDebugLink));
+
         CreateRecorder();
         SetCrashContext();
     }
@@ -732,6 +741,7 @@ public class GameHost : Engine
             return;
         }
 
+        _debug?.Update();
         if (Tree.IsLoading)
         {
             // --loading-screenshot: the loading screen at half progress (or its last frame, if the load skips past it).
@@ -739,12 +749,15 @@ public class GameHost : Engine
                 (load.Progress >= 0.5f || load.IsCompleted))
             {
                 _loadingShotRequested = true;
-                _capturePaths.Enqueue((loadingShot, 0));
+                _capturePaths.Enqueue((loadingShot, 0, null));
                 CaptureFrame();
             }
 
             return; // frames count once the game is on screen
         }
+
+        if (Tree.StandsStill)
+            return; // held by the debug link: this frame is not one of the game
 
         if (_inputRun?.Update() == true) // before the tree's tick: the replay's events for the step about to run
         {
@@ -752,25 +765,32 @@ public class GameHost : Engine
             return;
         }
 
+        _debug?.BeforeStep();
         _watchRun?.Update();
         _updates++;
         var capture = false;
         if (HostOptions.ScreenshotPath is { } screenshot && _updates == HostOptions.ScreenshotFrame)
         {
-            _capturePaths.Enqueue((screenshot, _updates));
+            _capturePaths.Enqueue((screenshot, _updates, null));
             capture = true;
         }
 
         var at = HostOptions.ScreenshotAt;
         if (_nextScreenshotAt < at.Count && at[_nextScreenshotAt] == _updates)
         {
-            _capturePaths.Enqueue((HostOptions.ScreenshotAtPath(at[_nextScreenshotAt++]), _updates));
+            _capturePaths.Enqueue((HostOptions.ScreenshotAtPath(at[_nextScreenshotAt++]), _updates, null));
             capture = true;
         }
 
         if (!capture)
             return;
-        RunSession.Current?.OnCapture();
+        RunSession.Current?.SkipAllocations();
+        CaptureFrame();
+    }
+
+    private void CaptureForDebugLink(string path, Action<int, int, string?> done)
+    {
+        _capturePaths.Enqueue((path, _updates, done));
         CaptureFrame();
     }
 
@@ -837,10 +857,12 @@ public class GameHost : Engine
                 capture.SavePng(path);
                 RunSession.Current?.AddScreenshot(path, shot.Frame);
                 Log.Info($"[GameHost] Screenshot saved to {Path.GetFullPath(path)} ({capture.Width}x{capture.Height}).");
+                shot.Done?.Invoke(capture.Width, capture.Height, null);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 Log.Error($"[GameHost] Could not save the screenshot '{path}': {e.Message}");
+                shot.Done?.Invoke(0, 0, e.Message);
             }
         }
     }
@@ -869,6 +891,7 @@ public class GameHost : Engine
             }
         }
 
+        _debug?.Dispose();
         _profileTrace?.Exit();
         RunSession.Current?.Collect(); // while the tree and the renderer live
         _inputRun?.Dispose();

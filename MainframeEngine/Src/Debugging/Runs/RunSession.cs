@@ -163,6 +163,46 @@ internal sealed class RunSession : ILogSink
         return Volatile.Read(ref _ending)?.Code;
     }
 
+    /// <summary>The report as it would be if the run ended now, without an ending.</summary>
+    public string Snapshot()
+    {
+        var report = new RunReportFile
+        {
+            Engine = _report.Engine,
+            Commit = _report.Commit,
+            Project = _report.Project,
+            Scene = _tree?.CurrentScenePath,
+            Arguments = _report.Arguments,
+            Started = _report.Started,
+            Seconds = Math.Round(Stopwatch.GetElapsedTime(_started).TotalSeconds, 3),
+            Exit = new RunExit { Reason = "running" },
+            Frames = _frame,
+            Ticks = Math.Max(0, Tick),
+            Seed = GameRandom.Seed,
+            Device = _report.Device,
+            Replay = _report.Replay,
+            Allocations = _report.Allocations,
+            LogFile = _report.LogFile,
+        };
+        if (_measures)
+        {
+            var snapshot = Profiler.Snapshot;
+            report.Timings = _frames.Summarize(snapshot);
+            _frames.ReadCounters(snapshot, report.Counters);
+        }
+
+        if (_validation is { } validation)
+            report.Validation = new RunValidation { Enabled = validation.IsEnabled, Errors = validation.ErrorCount, Warnings = validation.WarningCount };
+        lock (_gate)
+        {
+            report.Log = new RunLog { ErrorCount = _errors, WarningCount = _warnings, Errors = [.. _report.Log.Errors], Warnings = [.. _report.Log.Warnings] };
+            report.Screenshots = [.. _report.Screenshots];
+            report.Checks = [.. _report.Checks];
+            report.Values = new Dictionary<string, double>(_report.Values);
+            return report.ToJson();
+        }
+    }
+
     private void MeasureLastFrame()
     {
         if (!_measuredLastFrame || _frame <= AllocationWarmupFrames || _frame <= _skipAllocationsTo || !Profiler.IsRecording)
@@ -180,7 +220,7 @@ internal sealed class RunSession : ILogSink
     }
 
     /// <summary>A frame is about to be captured: the frames that read it back allocate.</summary>
-    public void OnCapture() => _skipAllocationsTo = _frame + FramesAroundScreenshot;
+    public void SkipAllocations() => _skipAllocationsTo = _frame + FramesAroundScreenshot;
 
     public void AddScreenshot(string path, long frame)
     {
