@@ -203,6 +203,18 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>As <see cref="Has{T}"/>, for the id of a component type.</summary>
     internal bool Has(Entity entity, int component) => Record(entity).Chunk!.Archetype.Has(component);
 
+    /// <summary>The bytes of an entity's component, for a tool that knows its type only at run time; empty for a tag and for one it does not have. Valid until the next structural change.</summary>
+    internal ReadOnlySpan<byte> Bytes(Entity entity, int component)
+    {
+        ref var record = ref Record(entity);
+        var chunk = record.Chunk!;
+        var column = chunk.Archetype.ColumnOf(component);
+        if (column < 0)
+            return default;
+        var size = chunk.Archetype.Sizes[column];
+        return new ReadOnlySpan<byte>(chunk.Data + chunk.Offsets[column] + (record.Row * size), size);
+    }
+
     /// <summary>
     /// The entity's <typeparamref name="T"/>, for reading and writing in place; marks its column changed. The reference
     /// is valid until the next structural change. Throws when the entity is not alive or has no <typeparamref name="T"/>.

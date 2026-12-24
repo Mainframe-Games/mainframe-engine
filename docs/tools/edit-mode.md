@@ -1,13 +1,13 @@
 # Edit mode
 
-**Status:** 🚧 step IE1 of the [in-game editor](../proposals/in-game-editor.md) is in `2.0`: look around, play, step and select. Changing values comes with IE2
+**Status:** 🚧 steps IE1, IE2 and IE5 of the [in-game editor](../proposals/in-game-editor.md) are in `2.0`: look around, play, select, and change components. Handles to move things come with IE3, saving with IE4
 ([ADR 0317](../../memory/decisions/0317-in-game-editor.md), [ADR 0450](../../memory/decisions/0450-edit-mode-holds-the-game.md))
 
 ## Purpose
 
 Press **F9** in a Debug build of any game: the camera comes loose, the game holds still, and a click selects what is under the mouse. F9 again gives the game back as it was. No code in the game is needed.
 
-It is for looking at a scene and saying what should change. Frame times and other numbers are in the [developer overlay](dev-overlay.md) (F12), which draws above edit mode and works in it.
+It is for looking at a scene and trying what should change. Nothing is saved yet: what was changed is gone when the scene loads again. Frame times and other numbers are in the [developer overlay](dev-overlay.md) (F12), which draws above edit mode and works in it.
 A program that wants to look at entities uses the [debug link](debug-link.md).
 
 ## Keys
@@ -22,6 +22,7 @@ A program that wants to look at entities uses the [debug link](debug-link.md).
 | Space | play or hold the game |
 | `.` | one fixed step |
 | F | look at the selection from as far as shows all of it |
+| Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y (Cmd on a Mac) | undo and redo |
 | Esc | leave a text field, then deselect, then close |
 
 The bar has buttons for the same, and for the speed of the game's time (1/16 to 4 times).
@@ -46,6 +47,30 @@ again at most twice a second while entities come and go.
 
 The box around the selection holds its meshes and those of everything attached to it. An entity without a mesh gets a cross.
 
+## Components
+
+On the right are the components of the selection, each with its fields. The game's own components are there too, without any code for it. What the game changes while it plays is shown ten times a second.
+
+| Value | How it is changed |
+|---|---|
+| Number, vector | drag it sideways, with Shift for a tenth and Ctrl for ten times the speed; or click it and type. Tab goes to the next one, Enter or a click elsewhere takes it, Esc does not |
+| Rotation | the same, in degrees around X, Y and Z |
+| `bool` | click |
+| Enum | click to list its values, then click one; of a `[Flags]` enum each is on or off |
+| Colour | click to open its hue, saturation, value and hex digits |
+| Text | click and type |
+| Entity | shown by name; click to select it |
+| Resource, such as a mesh | opens to its exported properties, which change for everybody who uses it |
+| Anything else | shown, not changed |
+
+- **`[ExportRange]`** on a field limits what can be set, and a drag of 300 points goes from one end to the other.
+- **A material** says how many meshes share it. **Make unique** gives this mesh a copy of its own, and what is changed after that is seen on this mesh only.
+- **Add** lists the components that a scene file can hold; type a part of the name and press Enter. **Remove** takes one away.
+- **Undo** goes back one change at a time. A whole drag is one change. A change to an entity that is gone is passed over.
+- Components that the engine works out itself, or that files do not hold, can be opened but not changed.
+
+A change is an ordinary write to the component, so systems that ask for what has changed see it in the same frame. Something that writes the same field each frame, such as an animation, wins while the game plays.
+
 ## Release builds
 
 Edit mode is in `MainframeEngine.DevTools`, which only Debug builds of a game reference, with its document embedded. A Release build or an export has no code and no file of it; `just template-smoke` checks that.
@@ -63,9 +88,14 @@ Closed, it costs a key check: nothing is made before it is first opened. Open wi
 | `EditCamera` | [EditCamera.cs](../../MainframeEngine.DevTools/EditMode/EditCamera.cs) | The camera that flies |
 | `EntityList` | [EntityList.cs](../../MainframeEngine.DevTools/EditMode/EntityList.cs) | The rows of the list, without its document |
 | `EditPanels` | [EditPanels.cs](../../MainframeEngine.DevTools/EditMode/EditPanels.cs) | The document, `edit.rml` and `edit.rcss` |
+| `Inspector` | [Inspector.cs](../../MainframeEngine.DevTools/EditMode/Inspector.cs) | The rows of the components, dragging and typing, without its document |
+| `Slot` and its kinds | [Slot.cs](../../MainframeEngine.DevTools/EditMode/Slot.cs) | One value that can be read and set: a field, a property of a resource, a part of a colour |
+| `Numbers` | [Numbers.cs](../../MainframeEngine.DevTools/EditMode/Numbers.cs) | Vectors, rotations and number types as numbers |
+| `ComponentSwitch` | [ComponentSwitch.cs](../../MainframeEngine.DevTools/EditMode/ComponentSwitch.cs) | Adding and removing a component, and undoing that |
+| `EditHistory` | [EditHistory.cs](../../MainframeEngine.DevTools/EditMode/EditHistory.cs) | Undo and redo |
 | `EntityBox` | [EntityBox.cs](../../MainframeEngine.DevTools/EditMode/EntityBox.cs) | The box around the selection |
 | `EditModeLink`, `IEngineTool` | [EditModeLink.cs](../../MainframeEngine/Src/Debugging/EditMode/EditModeLink.cs) | How the engine finds it |
 
 ## Tests
 
-`EditModeTests` (unit) and `EditModeRenderTests`, which clicks a box in a drawn scene.
+`EditModeTests` and `InspectorTests` (unit), and `EditModeRenderTests`, which clicks a box in a drawn scene.

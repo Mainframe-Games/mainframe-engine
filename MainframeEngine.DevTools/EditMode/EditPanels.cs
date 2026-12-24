@@ -20,11 +20,38 @@ internal sealed class EditPanels : UiOverlay
         .Member("arrow", static r => !r.HasChildren ? 0 : r.IsExpanded ? 2 : 1)
         .Member("selected", static r => r.IsSelected);
 
+    private static readonly RmlStructType<Shown> s_field = new RmlStructType<Shown>()
+        .Member("label", static f => f.Row.Label)
+        .Member("indent", static f => f.Row.Depth * 10)
+        .Member("arrow", static f => !f.Row.CanOpen ? 0 : f.Row.IsOpen ? 2 : 1)
+        .Member("head", static f => f.Row.Kind == RowKind.Head)
+        .Member("option", static f => f.Row.Kind == RowKind.Option)
+        .Member("toggle", static f => f.Row.Kind == RowKind.Toggle)
+        .Member("on", static f => f.Row.IsOn)
+        .Member("swatch", static f => f.Row.Swatch)
+        .Member("action", static f => f.Row.Action)
+        .Member("typed", static f => f.Row.CellCount > 0)
+        .Member("cells", static f => f.Row.CellCount)
+        .Member("value", static f => f.Row.CellCount > 0 ? "" : f.Row.Cells[0])
+        .Member("c0", static f => f.Text(0))
+        .Member("c1", static f => f.Text(1))
+        .Member("c2", static f => f.Text(2))
+        .Member("c3", static f => f.Text(3))
+        .Member("typing", static f => f.Row.Typing)
+        .Member("marked", static f => f.Row.Typing >= 0 && f.Inspector.IsMarked(f.Row, f.Row.Typing));
+
     private readonly EditMode _mode;
+    private readonly List<Shown> _fields = [];
+    private int _inspected = -1;
     private readonly SceneTree _tree;
     private RmlDataModel? _model;
     private State _shown;
     private int _rows = -1;
+
+    private readonly record struct Shown(Inspector Inspector, InspectorRow Row)
+    {
+        public string Text(int cell) => cell < Row.CellCount ? Inspector.Shown(Row, cell) : "";
+    }
 
     // Compared each frame, so that text is only made when something else is to be read.
     private readonly record struct State(bool Playing, float TimeScale, float Speed, Entity Selected, Vector3 Position, int Count, int Left, int First, int Capacity);
@@ -61,6 +88,16 @@ internal sealed class EditPanels : UiOverlay
             .Bind("thumbHeight", this, static p => Percent(p._shown.Capacity, p._shown.Count))
             .Bind("filter", list, static l => l.Filter, static (l, value) => l.Filter = value)
             .BindList("rows", list.Shown, s_row)
+            .BindList("fields", _fields, s_field)
+            .Bind("problem", _mode.Inspector, static i => i.Problem)
+            .Bind("inspects", this, static p => !p._shown.Selected.IsNull)
+            .Event("press", e => _mode.Inspector.Press(Row(e), (int)e.GetArgument(1).GetDouble(), (float)e.Event.GetParameter("mouse_x", 0.0) / Math.Max(_tree.Root.PointScale, 0.01f)))
+            .Event("choose", e => _mode.Inspector.Click(Row(e)))
+            .Event("open", e => _mode.Inspector.Open(Row(e)))
+            .Event("act", e => _mode.Inspector.Act(Row(e)))
+            .Event("add", _mode.Inspector.ToggleAdding)
+            .Event("undo", _mode.Inspector.Undo)
+            .Event("redo", _mode.Inspector.Redo)
             .Event("play", _mode.TogglePlay)
             .Event("step", _mode.Step)
             .Event("slower", () => ChangeTimeScale(0.5f))
@@ -119,6 +156,16 @@ internal sealed class EditPanels : UiOverlay
             _model.Dirty("rows");
         }
 
+        if (_inspected != _mode.Inspector.Version)
+        {
+            _inspected = _mode.Inspector.Version;
+            _fields.Clear();
+            foreach (var row in _mode.Inspector.Rows)
+                _fields.Add(new Shown(_mode.Inspector, row));
+            _model.Dirty("fields");
+            _model.Dirty("problem");
+        }
+
         var state = new State(_mode.IsPlaying, _tree.TimeScale, _mode.Camera.Speed, list.Selected, PositionOf(list.Selected), list.Count, list.Left, list.First, list.Capacity);
         if (state == _shown)
             return;
@@ -127,6 +174,7 @@ internal sealed class EditPanels : UiOverlay
         _model.Dirty("scale");
         _model.Dirty("speed");
         _model.Dirty("selection");
+        _model.Dirty("inspects");
         _model.Dirty("count");
         _model.Dirty("left");
         _model.Dirty("scrolls");

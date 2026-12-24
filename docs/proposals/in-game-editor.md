@@ -16,6 +16,8 @@ Built on the entities of 2.0, not on nodes ([ADR 0450](../../memory/decisions/04
 - What is there is described in [Edit mode](../tools/edit-mode.md). It is part of `MainframeEngine.DevTools`, not an assembly `MainframeEngine.InGameEditor`, and its document is embedded.
 - The game is held (`SceneTree.Hold`), not paused; the key is `Engine.EditModeKey`; the tests are `EditModeTests` and `EditModeRenderTests`.
 - There is no `IInspectorSource` and no source of nodes. The inspector (IE2) lists an entity's components, with what was planned for IE5.
+- A colour opens to rows for hue, saturation, value and hex digits, not to a picker square: they drag and type like every other number.
+- Text and numbers are typed into plain elements that `Inspector` keeps the text of, not into RmlUi inputs, so all of it is tested without a document.
 - Keys W, E and R are for flying only while the right mouse button is held, so they are free for the gizmos (IE3).
 
 ## Summary and recommendation
@@ -296,13 +298,13 @@ public abstract class InspectorField
 - [x] **IE1 (#411): shell.** Project, packaging and Debug-only reference, `IEngineTool`
   seam, F9, pause/step/time scale, fly camera, click-select, selection box, hierarchy panel. Copy the old editor's
   RCSS base.
-- [ ] **IE2 (#412): inspector.** `IInspectorSource`, node source, the field templates (number scrub, vector, colour picker,
+- [x] **IE2 (#412): inspector.** `IInspectorSource`, node source, the field templates (number scrub, vector, colour picker,
   enum, bool, string, resource), Make unique, undo/redo.
 - [ ] **IE3 (#413): gizmos.** Port `TransformGizmo` and its tests; local/world; snapping; light/camera/audio icons.
 - [ ] **IE4 (#414): save or revert.** Copy, paste and delete of objects, Changes panel, unsaved badge, the review list (keep selected, keep all, revert
   all) on demand and on quit, write-back to `.mfscene` and `.mfres` files, and the `.mfedits.json` patch for
   code-built objects.
-- [ ] **IE5 (#415): ECS.** Facade "Components" section once ECS phase 2 lands; `EntityInspectorSource`, entity list and
+- [x] **IE5 (#415): ECS.** Facade "Components" section once ECS phase 2 lands; `EntityInspectorSource`, entity list and
   add/remove component once ECS phase 6 lands.
 
 IE1–IE3 deliver the look-and-tweak loop; IE4 adds the save-or-revert review the owner asked for; 5 follows

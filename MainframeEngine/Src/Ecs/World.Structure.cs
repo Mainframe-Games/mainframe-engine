@@ -159,10 +159,12 @@ public sealed unsafe partial class World
     /// <summary>Takes the entity's <typeparamref name="T"/> away, moving it to the archetype without it; false when it had none.</summary>
     /// <typeparam name="T">The component or tag type.</typeparam>
     public bool Remove<T>(Entity entity)
-        where T : unmanaged
+        where T : unmanaged => Remove(entity, ComponentType<T>.Id);
+
+    /// <summary>As <see cref="Remove{T}"/>, for the id of a component type.</summary>
+    internal bool Remove(Entity entity, int id)
     {
         ref var record = ref Record(entity);
-        var id = ComponentType<T>.Id;
         var source = record.Chunk!.Archetype;
         var edge = source.GetWithRemoved(id); // there is one only when the archetype has the component
         if (edge is null && !source.Has(id))
