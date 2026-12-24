@@ -157,6 +157,9 @@ mfe scene upgrade                              # every scene of nodes in Assets/
 mfe scene upgrade Assets/Scenes/Lamp.mfscene   # these files
 ```
 
+The nodes are not the engine's. `Tools/MainframeEngine.Upgrade` has the node types of 1.x as data, with the properties and defaults that they had and no behaviour ([ADR 0403](../../memory/decisions/0403-nodes-of-1x-are-data.md)):
+`NodeScene.Load` reads scenes in formats 1 and 2 into them, with the scenes and models within a scene, and `NodeSceneConverter` turns them into entities.
+
 `NodeSceneConverter` has an entry for each node type that says what its entity gets. A property that is not at its default and has no place in a component is a problem, as is
 a node type without an entry, a persistent group or a signal connection. Problems are listed with the node, and then no file is written.
 
@@ -165,7 +168,7 @@ a node type without an entry, a persistent group or a signal connection. Problem
 - **A hidden node** gives meshes, labels and what is drawn in 2D that are not `Visible`. Other things cannot be hidden, so a hidden light is a problem.
 - **Files keep their UID.** Scenes within a scene are written out as entities; models stay references, with what the scene changed on them. A scene that is part of one that stays, or is an autoload, is a problem.
 - **What is drawn in 2D** gets the colour, z, material, filter and layer that it had from the nodes above it, and its place in the order as `DrawOrder.Order`.
-- **A game's own node types** become components by hand. Code that converts scenes itself can teach the converter: `NodeSceneConverter.Add<Door>((to, door) => to.Entity(new Lock { Code = door.Code }), nameof(Door.Code))`.
+- **A game's own node types** become components by hand. Until then they are a problem that names the type. Code that references `MainframeEngine.Upgrade` and converts scenes itself can teach the converter a class that derives from its `Node`: `NodeSceneConverter.Add<Door>((to, door) => to.Entity(new Lock { Code = door.Code }), nameof(Door.Code))`.
 
 Entries exist for: places, meshes, multimeshes, 3D sprites, the camera, the environment, day and night, lights, light and reflection probes, decals, GPU particles, sound players, the listener, adaptive music, timers with `Autostart`, paths and their followers,
 skeletons, animation players, models, ragdolls, Spine characters,
@@ -179,7 +182,7 @@ and what is in a `SubViewport` is spawned into the world of an [`OffscreenView`]
 The `mfgame` template has a level and a prefab in this format, which `build/template-smoke.sh` runs from the folder, from an encrypted pack and as NativeAOT.
 
 `Tests/MainframeEngine.Tests/Ecs/EntitySceneTests.cs`: spawning, saving and loading again, every engine component at its defaults, scenes in scenes, versions, errors, a game's main scene.
-`ComponentGeneratorTests.cs`: fields and MFG017. `NodeSceneConverterTests.cs`: the converter and the command. `ModelEntityTests.cs`: models, alone and in files. The render tests `EntityLightingTests.AConvertedSceneLooksTheSame`
+`ComponentGeneratorTests.cs`: fields and MFG017. `NodeSceneConverterTests.cs`: the converter and the command. `Upgrade/NodeSceneTests.cs`: scenes of nodes read as data. `ModelEntityTests.cs`: models, alone and in files. The render tests `EntityLightingTests.AConvertedSceneLooksTheSame`
 draw a scene as nodes, and again converted, written and loaded.
 
 ## Known limits

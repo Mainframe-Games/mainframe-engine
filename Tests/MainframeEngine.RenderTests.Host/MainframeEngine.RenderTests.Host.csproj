@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\MainframeEngine\MainframeEngine.csproj" />
+    <ProjectReference Include="..\..\Tools\MainframeEngine.Upgrade\MainframeEngine.Upgrade.csproj" />
   </ItemGroup>
 
   <!-- Shared test content (Tests/Content): glTF test model, SpineBoy, ambience, the logo image and the compiled catalogs. -->
