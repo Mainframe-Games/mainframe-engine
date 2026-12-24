@@ -29,7 +29,7 @@ internal abstract class WalkerHost
     /// <summary>Turns the body to its left, in radians.</summary>
     public abstract void Turn(float yaw);
 
-    /// <summary>Puts the body somewhere else and turns it. Only a walker with a simulator asks for it.</summary>
+    /// <summary>Puts the body somewhere else and turns it. Only a walker that fell asks for it.</summary>
     public virtual void Place(Vector3 position, float yaw)
     {
     }

@@ -146,8 +146,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
     private bool _staggering;
     private Vector2 _sway; // degrees: bend towards the facing, towards the left
     private Vector2 _swayRate;
-    private PhysicalBoneSimulator3D? _simulator;
-    private string[] _reactionBones = [];
+    private WalkerRagdoll? _ragdoll;
     private float _reactionLeft = -1f; // seconds the upper body still simulates (−1: not)
 
     // Crowds (G1g.2d): what the pose job reads instead of nodes (captured on the main thread), and the level of detail.
@@ -175,8 +174,9 @@ internal sealed partial class WalkerCore(WalkerHost host)
     private float _downTime; // seconds in the state
     private float _restTime; // seconds the ragdoll has been still
     private bool _faceDown;
-    private float _driveStrength;
+    private float _driveStrength; // of the ragdoll before it fell, for when it is up again
     private float _holdStrength;
+    private float _brace; // how much of them a fall begins with
     private Vector3 _alignedAt;
     private Transform3D[] _lying = []; // the ragdoll's bodies where they lay, put back after the body moves under them
     private bool _putBack; // where the body is moving under the lying hips
@@ -249,8 +249,11 @@ internal sealed partial class WalkerCore(WalkerHost host)
     /// <summary>The level of detail this frame.</summary>
     public LocomotionDetail Detail => _detail;
 
-    /// <summary>A hit simulates the upper body.</summary>
-    public bool HasSimulator => _simulator is not null;
+    /// <summary>A hit simulates the upper body, and a big one knocks it down.</summary>
+    public bool HasRagdoll => _ragdoll is not null;
+
+    /// <summary>It moves bodies now, or may start to in the next step or frame: that is not for a worker.</summary>
+    public bool NeedsMainThread => _ragdoll is not null && (_down != Down.Standing || _reactionLeft >= 0f || _push != Vector3.Zero);
 
     /// <summary>Begins with <paramref name="rig"/>, or stands still without one.</summary>
     public void Start(HumanoidRig? rig)
@@ -266,14 +269,25 @@ internal sealed partial class WalkerCore(WalkerHost host)
         Resolve(Style);
     }
 
-    /// <summary>The bodies a hit simulates, and the bones of the upper body by their names.</summary>
-    public void SetSimulator(PhysicalBoneSimulator3D? simulator, string[] upperBody)
+    /// <summary>The bodies it falls with. Without them it staggers, however hard the shove.</summary>
+    public void SetRagdoll(WalkerRagdoll? ragdoll)
     {
         if (_reactionLeft >= 0f)
-            _simulator?.PhysicalBonesStopSimulation();
+            _ragdoll?.Stop();
         _reactionLeft = -1f;
-        _simulator = simulator;
-        _reactionBones = upperBody;
+        if (ragdoll is null && _down is Down.Fallen or Down.Aligning)
+            LeaveRagdoll(); // it gets up from where the rig shows it
+        _ragdoll = ragdoll;
+    }
+
+    /// <summary>The bones from the spine up. All of them are simulated or none: a held body jointed to a simulated one would fight it.</summary>
+    public static bool[] UpperBodyOf(HumanoidRig rig, SkeletonPose pose)
+    {
+        var upper = new bool[pose.BoneCount];
+        var spine = rig.GetRigBone(HumanoidBone.Spine);
+        for (var bone = Math.Max(spine, 0); bone < upper.Length && spine >= 0; bone++)
+            upper[bone] = bone == spine || (pose.ParentOf(bone) is var above and >= 0 && upper[above]);
+        return upper;
     }
 
     /// <summary>The style in use (after <see cref="AutoGait"/>).</summary>
@@ -455,7 +469,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         if (_down == Down.Fallen)
         {
             // A ragdoll on the ground: the nearest body takes it, and it lies longer.
-            Nearest(position)?.ApplyImpulse(impulse * (1.5f * Nearest(position)!.Mass / Mass), position);
+            Strike(impulse, position);
             _restTime = 0f;
             return;
         }
@@ -479,32 +493,33 @@ internal sealed partial class WalkerCore(WalkerHost host)
 
         _swayRate += new Vector2(Vector3.Dot(change, facing), Vector3.Dot(change, Left(facing))) * (SwayKick * height);
 
-        if (_simulator is { } simulator && height > 0f && _reactionBones.Length > 0)
+        if (_ragdoll is { HasUpperBody: true } ragdoll && height > 0f)
         {
             if (_reactionLeft < 0f)
-                simulator.PhysicalBonesStartSimulation(_reactionBones);
+                ragdoll.Simulate(upperBodyOnly: true);
             _reactionLeft = ReactionTime;
-            // The struck body takes 1.5 times the body's change of speed: it moves before the rest of the body follows.
-            if (Nearest(position) is { } struck)
-                struck.ApplyImpulse(impulse * (1.5f * struck.Mass / Mass), position);
+            Strike(impulse, position);
         }
     }
 
-    // The simulated body nearest a point.
-    private PhysicalBone3D? Nearest(Vector3 position)
+    // The simulated body nearest the point takes 1.5 times the whole body's change of speed: it moves before the rest follows.
+    private void Strike(Vector3 impulse, Vector3 position)
     {
-        PhysicalBone3D? struck = null;
+        if (_ragdoll is not { } ragdoll)
+            return;
+        var struck = -1;
         var nearest = float.MaxValue;
-        foreach (var bone in _simulator!.PhysicalBones)
+        for (var body = 0; body < ragdoll.Count; body++)
         {
-            if (!bone.IsSimulatingPhysics)
+            if (!ragdoll.IsSimulated(body))
                 continue;
-            var distance = Vector3.DistanceSquared(bone.GlobalPosition, position);
+            var distance = Vector3.DistanceSquared(ragdoll.PlaceOf(body).Origin, position);
             if (distance < nearest)
-                (nearest, struck) = (distance, bone);
+                (nearest, struck) = (distance, body);
         }
 
-        return struck;
+        if (struck >= 0)
+            ragdoll.ApplyImpulse(struck, impulse * (1.5f * ragdoll.MassOf(struck) / Mass), position);
     }
 
     /// <summary>The most a hit bends the upper body (degrees, each way).</summary>
@@ -868,7 +883,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         _capture = Balance.CaptureOffset(_push, omega);
         _staggering = !supported && _capture.Length() > StaggerOffset;
         // No step reaches a capture point this far from the body, whichever foot is down: with a ragdoll, it falls.
-        if (_capture.Length() > FallReach * _legLength * (1f - InjuredFall * hurt) && _simulator is not null)
+        if (_capture.Length() > FallReach * _legLength * (1f - InjuredFall * hurt) && _ragdoll is not null)
             Fall();
     }
 
@@ -884,18 +899,18 @@ internal sealed partial class WalkerCore(WalkerHost host)
     /// <summary>How much nearer the feet a fully injured leg falls (share of the leg's length).</summary>
     private const float InjuredFall = 0.5f;
 
-    // Every body simulates, its drives and holds fade out, and the push goes to the bodies by their height (the feet keep
+    // Every body simulates, its drives and holds fade out (what a hit moved already goes limp at once, or its hold on the pose would turn it over), and the push goes to the bodies by their height (the feet keep
     // their footing, the upper body goes over).
     private void Fall()
     {
-        var simulator = _simulator!;
-        if (_reactionLeft < 0f)
-            (_driveStrength, _holdStrength) = (simulator.DriveStrength, simulator.HoldStrength);
+        var ragdoll = _ragdoll!;
+        (_driveStrength, _holdStrength) = (ragdoll.DriveStrength, ragdoll.HoldStrength);
+        _brace = _reactionLeft >= 0f ? 0f : 1f;
         _reactionLeft = -1f;
-        simulator.PhysicalBonesStartSimulation();
+        ragdoll.Simulate(upperBodyOnly: false);
         var feet = host.Position.Y;
-        foreach (var bone in simulator.PhysicalBones)
-            bone.LinearVelocity += _push * Math.Clamp((bone.GlobalPosition.Y - feet) / _legLength, 0f, 1.5f);
+        for (var body = 0; body < ragdoll.Count; body++)
+            ragdoll.AddVelocity(body, _push * Math.Clamp((ragdoll.PlaceOf(body).Origin.Y - feet) / _legLength, 0f, 1.5f));
         _push = _capture = _captureShown = _drive = Vector3.Zero;
         _staggering = false;
         _sway = _swayRate = Vector2.Zero;
@@ -920,14 +935,14 @@ internal sealed partial class WalkerCore(WalkerHost host)
     private void Lie(float delta)
     {
         host.Velocity = new Vector3(0f, host.Velocity.Y, 0f);
-        if (_down == Down.Fallen && _simulator is { PhysicalBones.Length: > 0 } simulator)
+        if (_down == Down.Fallen && _ragdoll is { Count: > 0 } ragdoll)
         {
             _downTime += delta;
-            var fade = MathF.Max(0f, 1f - _downTime / FallFade);
-            simulator.DriveStrength = _driveStrength * fade;
-            simulator.HoldStrength = _holdStrength * fade;
+            var fade = _brace * MathF.Max(0f, 1f - _downTime / FallFade);
+            ragdoll.DriveStrength = _driveStrength * fade;
+            ragdoll.HoldStrength = _holdStrength * fade;
             // The pelvis at rest is the body at rest (hands and feet of a limp ragdoll keep twitching).
-            var still = simulator.PhysicalBones[0].LinearVelocity.LengthSquared() < RestSpeed * RestSpeed;
+            var still = ragdoll.VelocityOf(0).LengthSquared() < RestSpeed * RestSpeed;
             _restTime = still ? _restTime + delta : 0f;
             if (_downTime >= LieTime && (_restTime >= RestFor || _downTime >= MaxLie))
                 Align();
@@ -946,12 +961,12 @@ internal sealed partial class WalkerCore(WalkerHost host)
         // Face down it stands facing where its head lay; face up, sitting up, it faces its feet.
         var facing = Flat(_faceDown ? head - hips : hips - head);
         var (ground, _) = Probe(hips);
-        // The bodies are nodes under the character body and move with it: keep where they lie.
-        var bones = _simulator!.PhysicalBones;
-        if (_lying.Length != bones.Length)
-            _lying = new Transform3D[bones.Length];
-        for (var i = 0; i < bones.Length; i++)
-            _lying[i] = bones[i].GlobalTransform;
+        // Bodies that are nodes under the character move with it: keep where they lie.
+        var ragdoll = _ragdoll!;
+        if (_lying.Length != ragdoll.Count)
+            _lying = new Transform3D[ragdoll.Count];
+        for (var i = 0; i < _lying.Length; i++)
+            _lying[i] = ragdoll.PlaceOf(i);
         _putBack = false;
         _alignedAt = new Vector3(hips.X, ground.Y, hips.Z);
         host.Place(_alignedAt, SignedAngle(Facing(), facing));
@@ -992,7 +1007,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
 
         if (delta <= 0f)
             return false;
-        // Down or getting up: on the main thread, written there (a walker with a simulator is not in a crowd anyway).
+        // Down or getting up: on the main thread, written there (NeedsMainThread).
         if (_down != Down.Standing)
         {
             GetUp(delta);
@@ -1112,6 +1127,21 @@ internal sealed partial class WalkerCore(WalkerHost host)
         _detail = detail;
     }
 
+    // Down, it is the walker's again: it begins to get up from what the rig shows.
+    private void LeaveRagdoll()
+    {
+        if (_ragdoll is { } ragdoll)
+        {
+            ragdoll.Stop();
+            (ragdoll.DriveStrength, ragdoll.HoldStrength) = (_driveStrength, _holdStrength);
+        }
+
+        (_down, _downTime) = (Down.GettingUp, 0f);
+        _groundFit = float.NaN;
+        _takeOver = _mask;
+        _switchPending = true;
+    }
+
     // Aligned, the ragdoll is held again and the node takes the whole pose from what the rig shows into the get-up, fitted
     // to the ground; at its end it stands on both feet and the gait takes over, both through the inertializer.
     private void GetUp(float delta)
@@ -1124,27 +1154,22 @@ internal sealed partial class WalkerCore(WalkerHost host)
             // A character body moves to a set position over the next physics step and renders interpolated: hand over once it
             // shows there, so the pose read from the ragdoll is relative to where the body is.
             _downTime += delta;
+            _ragdoll!.Show();
             var space = rig.SpaceTransform;
             var shown = space.TransformPoint(rig.GetJointGlobalPose(rig.GetRigBone(HumanoidBone.Hips)).Origin);
             if (Flat3(host.Position - _alignedAt).LengthSquared() > 1e-4f)
                 return;
             if (!_putBack)
             {
-                var bones = _simulator!.PhysicalBones;
-                for (var i = 0; i < bones.Length && i < _lying.Length; i++)
-                    bones[i].Teleport(_lying[i]);
+                for (var i = 0; i < _ragdoll.Count && i < _lying.Length; i++)
+                    _ragdoll.Teleport(i, _lying[i]);
                 _putBack = true;
                 return;
             }
 
             if (Flat3(shown - _alignedAt).LengthSquared() > 0.01f && _downTime < 0.5f)
                 return;
-            _simulator!.PhysicalBonesStopSimulation();
-            (_simulator.DriveStrength, _simulator.HoldStrength) = (_driveStrength, _holdStrength);
-            (_down, _downTime) = (Down.GettingUp, 0f);
-            _groundFit = float.NaN;
-            _takeOver = _mask;
-            _switchPending = true;
+            LeaveRagdoll();
         }
 
         _downTime += delta;
@@ -1219,7 +1244,8 @@ internal sealed partial class WalkerCore(WalkerHost host)
         if (_reactionLeft > 0f)
             return;
         _reactionLeft = -1f;
-        _simulator?.PhysicalBonesStopSimulation();
+        _ragdoll?.Show();
+        _ragdoll?.Stop();
         _takeOver |= ReactionMask & _mask;
         _switchPending = true;
     }
