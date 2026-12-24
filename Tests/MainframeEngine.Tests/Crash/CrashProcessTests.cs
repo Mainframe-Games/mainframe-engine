@@ -14,9 +14,9 @@ public sealed class CrashProcessTests
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(2);
 
-    private sealed record Run(int ExitCode, string Output, string Crashes);
+    internal sealed record Run(int ExitCode, string Output, string Crashes);
 
-    private sealed class Game : IDisposable
+    internal sealed class Game : IDisposable
     {
         public Game() => UserData = Path.Combine(Path.GetTempPath(), "mf-crashgame-" + Guid.NewGuid().ToString("N")[..10]);
 
@@ -103,7 +103,7 @@ public sealed class CrashProcessTests
 
         var run = game.Start("managed");
 
-        Assert.True(run.ExitCode == 1, run.Output);
+        Assert.True(run.ExitCode == (int)ExitCode.Crashed, run.Output);
         var report = Assert.Single(game.Reports());
         Assert.Equal(CrashKind.ManagedException, report.Kind);
         Assert.Equal("/root/Crasher", report.Session.Node);
@@ -134,7 +134,7 @@ public sealed class CrashProcessTests
 
         var run = game.Start("ready");
 
-        Assert.True(run.ExitCode == 1, run.Output);
+        Assert.True(run.ExitCode == (int)ExitCode.Crashed, run.Output);
         var report = Assert.Single(game.Reports());
         Assert.Equal("/root/Crasher/Child", report.Session.Node);
         Assert.Equal("OnReady", report.Session.Callback);
@@ -223,7 +223,7 @@ public sealed class CrashProcessTests
 
         var run = game.Start("managed", extra: ["--editor-port", server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
 
-        Assert.True(run.ExitCode == 1, run.Output);
+        Assert.True(run.ExitCode == (int)ExitCode.Crashed, run.Output);
         var seen = new List<EditorLinkMessage>();
         Wait.For(server, seen, m => m.Type == EditorLinkMessageType.Goodbye);
         var crashIndex = seen.FindIndex(m => m.Type == EditorLinkMessageType.CrashReport);

@@ -23,7 +23,7 @@ Decisions: [project file + GameHost](../../memory/decisions/0090-project-file-an
 | `GameHost : Engine`, `GameHostOptions`, `GameSession` | [Project/](../../MainframeEngine/Src/Project/) | runs a project; command line; the testable session logic |
 | `UserSettings`, `UserSettingsSection` | [Project/UserSettings.cs](../../MainframeEngine/Src/Project/UserSettings.cs) | the player's `settings.json`: audio, input, display, language ([below](#user-settings)) |
 | `InputMap`, `InputAction`, `InputBinding`, `InputState`, `Input` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) | actions; per-tree polled state (`SceneTree.Input`); static facade |
-| `Log`, `LogEntry`, `ILogSink`, `ConsoleLogSink`, `FileLogSink`, `MemoryLogSink` | [Debugging/](../../MainframeEngine/Src/Debugging/) | structured log routing |
+| `Log`, `LogEntry`, `ILogSink`, `ConsoleLogSink`, `FileLogSink`, `JsonLinesLogSink`, `MemoryLogSink` | [Debugging/](../../MainframeEngine/Src/Debugging/) | structured log routing |
 | `UserDataPaths`, `EngineInfo` | [Core/](../../MainframeEngine/Src/Core/) | per-user folders; engine version |
 | `SaveServer`, `SaveSchema<T>`, `SaveInfo`, `SaveSlotInfo`, `SaveResult`, `SaveLoad<T>`, `SaveOptions` | [Saves/](../../MainframeEngine/Src/Saves/) | save games: slots, `.mfsave` files, async writes, recovery |
 | `ISaveStorage`, `LocalSaveStorage`, `ICloudSaveBackend`, `CloudSaveMeta`, `CloudSaveFile`, `SaveConflictPolicy` | [Saves/](../../MainframeEngine/Src/Saves/) | storage seam; local files; the cloud hook (M13 backends) |
@@ -230,7 +230,7 @@ return GameHost.Run(args, typeof(MyNode).Assembly);                           //
 `GameHost.Run` parses the command line, loads the project (`--project`, else `project.mfproj` next to the app),
 adds a `FileLogSink` (`{user data}/{name}/logs/{name}.log`), loads the game assemblies (the ones passed plus
 `ProjectSettings.Assemblies`, by name) and runs a `GameHost`. Exit code: 0, 1 (failed start, e.g. the main scene
-does not load), 2 (bad command line).
+does not load), 64 (bad command line), 70 (unhandled exception) or the game's own; [Run reports](../tools/run-reports.md#exit-codes) has them all.
 
 | Flag | Effect |
 |---|---|
@@ -248,6 +248,7 @@ does not load), 2 (bad command line).
 | `--seed <n>` | seed `GameRandom`, the game's random numbers ([Seeded runs & input replay](../input/input-replay.md)) |
 | `--record-input <file.mfinput>` · `--replay-input <file.mfinput>` | record the input devices to a file, or replay one in place of the devices (sets `--fixed-fps`, `--seed`, `--scene` from the file, `--sync-load`, deterministic 3D physics) |
 | `--watch-out <file.jsonl>` · `--watch <file.json>` | write watched values per update and the run's events as JSON Lines; the second names the values (default: every moving physics body). `mfe upgrade baseline` uses them ([Keeping the game the same](../upgrade/2.0/sameness.md#recording-a-baseline)) |
+| `--report <file.json>` · `--fail-on <list>` · `--budget cpu=<ms>,gpu=<ms>` · `--timeout <s>` · `--log-json <file.jsonl>` | say whether the run worked: a JSON report, exit codes with a meaning, a JSON log. `mfe run` passes them ([Run reports](../tools/run-reports.md)) |
 | `--dev-overlay` | start with the developer overlay (F12) shown (QA captures) |
 | `--sync-load` | load the start scene synchronously, without the loading screen (as `loading.async: false`; before/after timings) |
 | `--loading-hold <s>` | keep the loading screen up at least this long before the scene enters (QA of its look) |

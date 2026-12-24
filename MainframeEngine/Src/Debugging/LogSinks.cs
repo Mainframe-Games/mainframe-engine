@@ -34,6 +34,9 @@ public sealed class ConsoleLogSink : ILogSink
     /// <summary>Levels this sink prints (on top of <see cref="Log.LogLevel"/>). Default: all.</summary>
     public Log.Level Levels { get; set; } = (Log.Level)~0;
 
+    /// <summary>Print to <see cref="Console.Error"/>: stdout carries the JSON log (<c>--log-json -</c>).</summary>
+    public bool ToStandardError { get; set; }
+
     public void Write(in LogEntry entry)
     {
         if ((Levels & entry.Level) == 0)
@@ -62,7 +65,7 @@ public sealed class ConsoleLogSink : ILogSink
 
         var line = builder.ToString();
         lock (_gate)
-            Console.WriteLine(line);
+            (ToStandardError ? Console.Error : Console.Out).WriteLine(line);
     }
 }
 

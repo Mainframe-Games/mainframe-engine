@@ -56,7 +56,7 @@ public class GameHost : Engine
     private bool _startPending;
     private SceneLoad? _startLoad;
     private bool _loadingShotRequested;
-    private readonly Queue<string> _capturePaths = new(); // one per CaptureFrame the host asked for, in order
+    private readonly Queue<(string Path, int Frame)> _capturePaths = new(); // one per CaptureFrame the host asked for, in order
     private int _nextScreenshotAt; // index into HostOptions.ScreenshotAt
     private InputRun? _inputRun; // --seed, --record-input, --replay-input
     private WatchRun? _watchRun; // --watch-out
@@ -226,8 +226,8 @@ public class GameHost : Engine
     /// <summary>
     /// Parses <paramref name="args"/>, loads the project (<c>--project</c>, else <c>project.mfproj</c> next to the app),
     /// registers <paramref name="gameAssemblies"/> and <see cref="ProjectSettings.Assemblies"/>, logs to the console and a
-    /// rotating file in the user data folder, and runs until the window closes. Returns the process exit code (2 for a
-    /// bad command line, 1 for a failed start).
+    /// rotating file in the user data folder, and runs until the window closes. Returns the process exit code
+    /// (<see cref="ExitCode"/>, or the game's own from <see cref="SceneTree.Quit(int)"/>).
     /// </summary>
     public static int Run(string[] args, params Assembly[] gameAssemblies) => Run(args, null, gameAssemblies);
 
@@ -252,9 +252,25 @@ public class GameHost : Engine
         catch (ArgumentException e)
         {
             Log.Error($"[GameHost] {e.Message}");
-            return 2;
+            return (int)ExitCode.BadCommandLine;
         }
 
+        try
+        {
+            RunSession.Begin(options, args);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"[GameHost] The run cannot be reported: {e.Message}");
+            return (int)ExitCode.Error;
+        }
+
+        var exit = RunProject(args, options, setup, gameAssemblies);
+        return RunSession.Current?.End(exit) ?? exit;
+    }
+
+    private static int RunProject(string[] args, GameHostOptions options, Action<GameSetup>? setup, Assembly[] gameAssemblies)
+    {
         ProjectSettings settings;
         try
         {
@@ -299,13 +315,19 @@ public class GameHost : Engine
 
         // G15 (ADR 0221): native dumps need the runtime's variables before it starts; a shipped desktop game that asks
         // for them runs as its own supervised child (before the file log, which the child owns).
-        if (CrashSupervisor.ShouldSupervise(settings, options) && CrashSupervisor.Run(args, settings) is { } childExit)
-            return childExit;
+        if (CrashSupervisor.ShouldSupervise(settings, options))
+        {
+            RunSession.Current?.Abandon(); // the child reports its run
+            if (CrashSupervisor.Run(args, settings) is { } childExit)
+                return childExit;
+            RunSession.Begin(options, args);
+        }
 
         var fileLog = options.LogFile ? TryCreateFileLog(settings.UserDataFolderName) : null;
         if (fileLog is not null)
             Log.AddSink(fileLog);
         InstallCrashReporter(settings, fileLog, options.Headless);
+        RunSession.Current?.WatchThreads();
         if (options.Headless)
             return RunHeadless(settings, options, setup, gameAssemblies, fileLog);
 
@@ -328,6 +350,7 @@ public class GameHost : Engine
         {
             // The report first: shutting down after a lost device can throw again and must not hide this.
             failure = e;
+            exit = (int)ExitCode.Crashed;
             ReportFatal(e);
         }
         finally
@@ -346,6 +369,7 @@ public class GameHost : Engine
     private static void ReportFatal(Exception exception)
     {
         CrashReporter.WriteReport(exception, CrashKind.ManagedException);
+        RunSession.Current?.Crashed(exception);
         Log.Fatal(exception);
     }
 
@@ -363,7 +387,7 @@ public class GameHost : Engine
             if (failure is null)
             {
                 failure = e;
-                exit = (int)ExitCode.Error;
+                exit = (int)ExitCode.Crashed;
                 ReportFatal(e);
             }
             else
@@ -423,6 +447,7 @@ public class GameHost : Engine
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             failure = e;
+            exit = (int)ExitCode.Crashed;
             ReportFatal(e);
         }
         finally
@@ -457,6 +482,7 @@ public class GameHost : Engine
         if (Servers.Get<NavigationServer2D>() is { } navigation)
             Settings.Navigation.ApplyTo(navigation); // G3.10
         Settings.Jobs.Apply(); // #242
+        RunSession.Current?.Attach(Tree, Settings.Name, (Renderer as IVulkanContext)?.Validation);
         if (Settings.Window.MaxFps > 0)
             MaxFPS = Settings.Window.MaxFps;
         if (Renderer is IVulkanContext vk)
@@ -699,6 +725,13 @@ public class GameHost : Engine
 
         Session.Update(gameTime);
         Tree.Recorder?.OnUpdate(Tree.IsLoading, Tree.Paused); // before the early return: loading frames are recorded too
+        if (RunSession.Current?.Update(Tree.IsLoading) is { } ended)
+        {
+            if (CurrentExitCode == ExitCode.Ok) // a failed start keeps its own code
+                Quit(ended); // --fail-on, --timeout
+            return;
+        }
+
         if (Tree.IsLoading)
         {
             // --loading-screenshot: the loading screen at half progress (or its last frame, if the load skips past it).
@@ -706,7 +739,7 @@ public class GameHost : Engine
                 (load.Progress >= 0.5f || load.IsCompleted))
             {
                 _loadingShotRequested = true;
-                _capturePaths.Enqueue(loadingShot);
+                _capturePaths.Enqueue((loadingShot, 0));
                 CaptureFrame();
             }
 
@@ -719,19 +752,21 @@ public class GameHost : Engine
         var capture = false;
         if (HostOptions.ScreenshotPath is { } screenshot && _updates == HostOptions.ScreenshotFrame)
         {
-            _capturePaths.Enqueue(screenshot);
+            _capturePaths.Enqueue((screenshot, _updates));
             capture = true;
         }
 
         var at = HostOptions.ScreenshotAt;
         if (_nextScreenshotAt < at.Count && at[_nextScreenshotAt] == _updates)
         {
-            _capturePaths.Enqueue(HostOptions.ScreenshotAtPath(at[_nextScreenshotAt++]));
+            _capturePaths.Enqueue((HostOptions.ScreenshotAtPath(at[_nextScreenshotAt++]), _updates));
             capture = true;
         }
 
-        if (capture)
-            CaptureFrame();
+        if (!capture)
+            return;
+        RunSession.Current?.OnCapture();
+        CaptureFrame();
     }
 
     private void StartAsync()
@@ -787,13 +822,15 @@ public class GameHost : Engine
     protected override void OnFrameCaptured(FrameCapture capture)
     {
         // One capture can answer two requests of the same update (--screenshot and --screenshot-at on one frame).
-        while (_capturePaths.TryDequeue(out var path))
+        while (_capturePaths.TryDequeue(out var shot))
         {
+            var path = shot.Path;
             try
             {
                 if (Path.GetDirectoryName(Path.GetFullPath(path)) is { Length: > 0 } directory)
                     Directory.CreateDirectory(directory);
                 capture.SavePng(path);
+                RunSession.Current?.AddScreenshot(path, shot.Frame);
                 Log.Info($"[GameHost] Screenshot saved to {Path.GetFullPath(path)} ({capture.Width}x{capture.Height}).");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -828,6 +865,7 @@ public class GameHost : Engine
         }
 
         _profileTrace?.Exit();
+        RunSession.Current?.Collect(); // while the tree and the renderer live
         _inputRun?.Dispose();
         _watchRun?.Dispose();
         Session.Shutdown(CurrentExitCode);

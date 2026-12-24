@@ -266,6 +266,9 @@ public static class CrashReporter
 
     // ── This run ──────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>The bundle folder of this run's fatal report, once written.</summary>
+    internal static string? LastFatalFolder { get; private set; }
+
     /// <summary>
     /// The fatal path: writes the report of <paramref name="exception"/> and returns its bundle folder (null when not
     /// installed, when a crash was already written this run, or when it could not be written). Never throws.
@@ -285,7 +288,7 @@ public static class CrashReporter
 
         Volatile.Write(ref s_fatalException, exception);
         s_reserve = null; // headroom for an out-of-memory report
-        return WriteCore(exception, kind, note: null, fatal: true);
+        return LastFatalFolder = WriteCore(exception, kind, note: null, fatal: true);
     }
 
     /// <summary>
