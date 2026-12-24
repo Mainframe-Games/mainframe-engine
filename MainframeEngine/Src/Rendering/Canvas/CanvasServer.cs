@@ -168,6 +168,20 @@ public sealed class CanvasServer : IFrameServer
             }
         }
 
+        for (var g = 0; g < (entities?.GroupCount ?? 0); g++)
+        {
+            if (entities!.LayerOf(g) is not { } on)
+                continue;
+            for (var c = 0; c < _canvasCount; c++)
+            {
+                var entry = _canvasEntries[c];
+                if (entry.Layer != on)
+                    continue;
+                entities.AppendGroup(frame, g, targetSize, entry.Modulate, entry.Transform, entry.Lights.Count > 0 ? entry.Lights : null, entry.LightBase);
+                break;
+            }
+        }
+
         frame.BeginPass(sub, targetSize, clear);
         for (var c = 0; c < _canvasCount; c++)
         {

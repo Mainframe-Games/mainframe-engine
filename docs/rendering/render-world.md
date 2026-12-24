@@ -63,8 +63,20 @@ world.Add(entity, new VisibilityRange(0f, 80f) { EndMargin = 5f });      // fade
   (reading as many nodes takes 14 ms there).
 - **Picking** returns it in `PickResult.Entity`.
 - **A mesh with a `Skinned`** follows [a skeleton](../animation/entities.md) and has a look of its own.
-- **Not yet:** the light probe baker does not see entities.
-  A mesh that changes every frame has all entities compared again, about a millisecond for 100,000.
+- **Not yet:** a mesh that changes every frame has all entities compared again, about a millisecond for 100,000.
+
+### Billboards
+
+`FacesCamera` turns an entity's `MeshInstance` to every camera that sees it, its shadow to the main one, as [`Sprite3D.Billboard`](materials-and-meshes.md#billboards-adr-0199) does:
+
+```csharp
+var quad = ResourceHandle.Of<Mesh>(new QuadMesh { Size = new(0.5f, 0.5f) });
+var flame = ResourceHandle.Of<Material>(new StandardMaterial3D { AlbedoTexture = fire, ShadingMode = ShadingMode.Unshaded, Transparency = AlphaMode.Blend });
+world.Spawn(new LocalTransform(place), new MeshInstance(quad, flame), new FacesCamera(BillboardMode.FixedY));
+```
+
+This is also what a `Sprite3D` is for entities: `MeshInstance.From(sprite)` makes the quad and the material, and `mfe scene upgrade` shares them between sprites that look alike. Every view turns each of them on the main
+thread and draws it alone, so use a [multimesh](#multimeshes) or [particles](particles-3d.md) for thousands.
 
 ### Multimeshes
 

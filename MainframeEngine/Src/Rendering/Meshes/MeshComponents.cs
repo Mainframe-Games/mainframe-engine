@@ -59,6 +59,42 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
             GIMode = node.GIMode,
         };
     }
+
+    /// <summary>What <paramref name="node"/> draws: a <see cref="QuadMesh"/> with a material of its own. For many of the same, keep one and use it again.</summary>
+    /// <param name="node">The node. One that faces the camera needs a <see cref="FacesCamera"/> besides.</param>
+    /// <exception cref="ArgumentException">It has no texture.</exception>
+    public static MeshInstance From(Sprite3D node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        var quad = node.GetRenderMesh() ?? throw new ArgumentException("The node has no texture.", nameof(node));
+        return new MeshInstance(ResourceHandle.Of(quad), ResourceHandle.Of(node.GetRenderMaterial(quad, 0)))
+        {
+            Overlay = node.MaterialOverlay is { } overlay ? ResourceHandle.Of(overlay) : default,
+            LodBias = node.LodBias,
+            Visible = node.Visible,
+            CastsShadows = node.CastShadows,
+            ShadowCasterLod = node.ShadowCasterLod,
+            GIMode = node.GIMode,
+        };
+    }
+}
+
+/// <summary>
+/// Turns an entity's <see cref="MeshInstance"/> to every camera that sees it, for flat things such as a flame, an icon or a tree far away
+/// (docs/rendering/render-world.md#billboards). Its place and size count, and how it is turned does not. Each is a draw of its own.
+/// </summary>
+/// <param name="mode">How it turns.</param>
+[Component]
+public struct FacesCamera(BillboardMode mode)
+{
+    /// <summary>How it turns.</summary>
+    public BillboardMode Mode = mode;
+
+    /// <summary>All the way.</summary>
+    public FacesCamera()
+        : this(BillboardMode.Enabled)
+    {
+    }
 }
 
 /// <summary>

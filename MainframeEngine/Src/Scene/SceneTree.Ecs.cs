@@ -25,6 +25,7 @@ public sealed partial class SceneTree
     private ParticleEmitters? _particles;
     private ParticleEmitters2D? _particles2D;
     private EntityLighting? _lighting;
+    private InputRebinding? _rebinding;
     private Animators? _animators;
     private SpriteAnimators? _spriteAnimators;
     private EntityCamera2D? _camera2D;
@@ -75,6 +76,8 @@ public sealed partial class SceneTree
         _entities2D = new NodeEntities<LocalTransform2D>(_world);
         _originChanges = World3D.OriginChanges;
         _world.SetResource(Input);
+        _rebinding = new InputRebinding(Input);
+        _world.SetResource(_rebinding);
         _world.SetResource(Servers);
         _world.SetResource(Servers.Get<Networking.MultiplayerApi>()!); // null without one, which systems can see
         _world.SetResource(default(GameExit));
@@ -257,6 +260,7 @@ public sealed partial class SceneTree
         _world.Terrains.Show(Root.CameraOverride?.Position ?? view?.Eye, delta);
         _world.Oceans.Show(view?.Eye, view?.Fov ?? 0f, Root.Size.Y);
         _world.SpineFigures.Gather(Root.World3D, Servers.Render);
+        _world.ReferenceGrids.Gather(Root.World3D, Servers.Render);
     }
 
     // The 2D camera of the entities, once the frame's transforms are done.
@@ -318,9 +322,11 @@ public sealed partial class SceneTree
         _world?.UiPages.Close();
         _world?.MusicPlayers.Clear();
         _world?.SpineFigures.Clear();
+        _world?.ReferenceGrids.Clear();
         ReleaseEntityScene();
         _world?.Dispose();
         _world = null;
+        _rebinding = null;
         _schedules = null;
         _entities3D = null;
         _entities2D = null;

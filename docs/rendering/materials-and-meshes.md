@@ -799,7 +799,7 @@ pipelines draw the view like any mesh; the prepass uses `MeshDepthSkinned` for t
 - Decals reach only opaque `StandardMaterial3D` and terrain surfaces, not `MultiMesh` instances, foliage, water or spatial
   shaders; at most 32 per view.
 - Billboards are a node feature (`Sprite3D.Billboard`); `StandardMaterial3D` has no `BillboardMode` yet, so a `MeshInstance3D`
-  can't billboard, and there is no `Particles` mode.
+  can't billboard (an entity's `MeshInstance` can, with a [`FacesCamera`](render-world.md#billboards)), and there is no `Particles` mode.
 - Only `StandardMaterial3D`, `OutlineMaterial3D`, `FoliageMaterial3D`, `WaterMaterial3D`, `TerrainSplatMaterial3D`, `TerrainMaterial3D` and spatial
   `ShaderMaterial`s are rendered. Spatial surface shaders have no `light()`, instance parameters or more than 4 textures yet (ADRs 0205, 0237).
 - Foliage wind does not bend normals, and the object-ID pass draws foliage unswayed.

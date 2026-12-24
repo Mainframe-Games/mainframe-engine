@@ -171,11 +171,19 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         }
     }
 
-    // An entity's instance that is not in a batch: a blended material, or one that fades. colourOnly: its shadow is in one.
+    // An entity's instance that is not in a batch: a blended material, one that fades, or one that faces the camera. colourOnly: its shadow is in one.
     private void AddFromRow(int row, in RenderInstance instance, bool colourOnly, in ViewPass pass)
     {
         var set = _setTable[instance.Set]!;
-        ref readonly var bounds = ref Culling.Rows.Bounds(row);
+        var model = Culling.Rows.Model(row);
+        var bounds = Culling.Rows.Bounds(row);
+        var faces = (instance.Flags & RenderInstanceFlags.FacesCamera) != 0;
+        if (faces)
+        {
+            model = Billboard.Face(model, pass.Entities!.FacesAt(~instance.Node), pass.ViewMatrix);
+            bounds = set.Mesh.Bounds.Transform(model);
+        }
+
         ref readonly var range = ref Culling.Rows.Range(row);
         var distance = System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center);
         var inRange = colourOnly || GeometryInstance3D.IsInVisibilityRange(distance, range.Begin, range.End);
@@ -191,7 +199,8 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
             CasterPasses = !colourOnly && pass.Lens.CollectCasters && (instance.Flags & RenderInstanceFlags.CastsShadows) != 0
                 ? CasterPasses(instance.CasterLod, inRange)
                 : (byte)0,
+            FacesCamera = faces,
         };
-        AddInstance(pass, look, set.Mesh, Culling.Rows.Model(row), bounds, null, set.Mirrored, inRange, fade, range.MaxScale, range.LodBias, row);
+        AddInstance(pass, look, set.Mesh, model, bounds, null, set.Mirrored, inRange, fade, range.MaxScale, range.LodBias, row);
     }
 }

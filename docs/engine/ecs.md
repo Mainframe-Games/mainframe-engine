@@ -462,6 +462,19 @@ static void Shoot(EventReader<ActionInput> input, Res<SceneView> view, ResMut<Ph
 - `SceneView` shows the last frame, as the player saw it.
 - Take the physics as `ResMut`, also to ask it only: then no two systems ask it at once.
 
+A menu that has the player choose a key asks the resource `InputRebinding`, which has the rules of the [`InputRebinder`](project-and-gamehost.md#input-actions) node. Neither the UI nor the game sees what is pressed:
+
+```csharp
+[System(Schedule.PostUpdate)] // goes on while the game is paused
+static void Rebind(ResMut<InputRebinding> rebinding, ResMut<ControlsMenu> menu, Res<InputState> input)
+{
+    if (rebinding.Value.TryTake(out var result, out var binding) && result == InputRebindingResult.Captured)
+        input.Value.Map.Rebind(menu.Value.Action, InputDeviceClass.KeyboardMouse, binding);
+}
+
+rebinding.Value.Begin(InputDeviceClass.KeyboardMouse); // when the player clicks the button
+```
+
 `SceneEnvironment` is one the game sets itself ([Camera and environment of entities](../rendering/camera-and-environment-of-entities.md)). `FixedUpdate` and `Update` stand still while the tree is
 paused and in edit mode. Nodes and entities share transforms: [Transforms in the ECS](transforms.md#nodes).
 

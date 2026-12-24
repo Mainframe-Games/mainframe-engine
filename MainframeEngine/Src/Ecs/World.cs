@@ -152,6 +152,9 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>The skeletons of its <see cref="SpineFigure"/>s.</summary>
     internal SpineFigures SpineFigures => field ??= new SpineFigures(this);
 
+    /// <summary>The grids of its entities.</summary>
+    internal ReferenceGrids ReferenceGrids => field ??= new ReferenceGrids(this);
+
     /// <summary>The music of its <see cref="MusicPlayer"/>s.</summary>
     internal MusicPlayers MusicPlayers => field ??= new MusicPlayers(this);
 
