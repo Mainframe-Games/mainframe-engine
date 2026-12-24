@@ -234,6 +234,14 @@ public abstract class Engine : IDisposable
     /// <summary>The key that toggles <see cref="DevOverlayVisible"/>.</summary>
     public Key DevOverlayKey { get; set; } = Key.F12;
 
+    /// <summary>
+    /// The key that opens and closes edit mode, as Ctrl+Shift+E does (docs/tools/edit-mode.md). Only Debug builds of a game have edit mode; in others it does
+    /// nothing. <see cref="Key.Unknown"/> for neither.
+    /// </summary>
+    public Key EditModeKey { get; set; } = Key.F9;
+
+    private bool _toggleEditMode; // at the next update: a key and a button of the overlay come in the middle of something
+
     // --- M2 scene tree ------------------------------------------------------------------------------
     // The engine owns a SceneTree and runs it every frame (the RenderServer draws its
     // root world). An empty tree costs nothing.
@@ -508,6 +516,8 @@ public abstract class Engine : IDisposable
             DevOverlay = new DevOverlay(Tree) { Visible = DevOverlayVisible };
             Servers.Register(DevOverlay);
             DevOverlayPanels.AddBuiltIns(DevOverlay, this);
+            if (EditModeLink.IsAvailable)
+                DevOverlayPanels.AddEditMode(DevOverlay, ToggleEditMode);
         }
 
         Action<bool>? confineMouse = Tree.Window is SilkWindowControl windowControl ? windowControl.SetMouseConfined : null;
@@ -540,6 +550,28 @@ public abstract class Engine : IDisposable
     {
         if (key == DevOverlayKey && key != Key.Unknown)
             DevOverlayVisible = !DevOverlayVisible;
+        else if (EditModeKey != Key.Unknown && (key == EditModeKey || (key == Key.E && IsHeld(Key.ControlLeft, Key.ControlRight) && IsHeld(Key.ShiftLeft, Key.ShiftRight))))
+            ToggleEditMode();
+
+        bool IsHeld(Key left, Key right) => keyboard.IsKeyPressed(left) || keyboard.IsKeyPressed(right);
+    }
+
+    /// <summary>Opens or closes edit mode at the next update.</summary>
+    internal void ToggleEditMode() => _toggleEditMode = true;
+
+    private void UpdateEditMode(float delta)
+    {
+        if (_toggleEditMode)
+        {
+            _toggleEditMode = false;
+            if (Tree.Tool is { IsOpen: true } open)
+                open.Close();
+            else if (Ui is not null && !Tree.IsLoading)
+                (Tree.Tool ??= EditModeLink.Create(Tree))?.Open();
+        }
+
+        if (Tree.Tool is { IsOpen: true } tool)
+            tool.Update(delta);
     }
 
     private void SetWindowIcon(in string? path = null)
@@ -589,6 +621,7 @@ public abstract class Engine : IDisposable
 
         Tree.Root.SetSize(new System.Numerics.Vector2(FramebufferSize.X, FramebufferSize.Y)); // content scale (stretch) for the 2D canvas
         Tree.Root.PointScale = Window is { Size.X: > 0 } w ? FramebufferSize.X / (float)w.Size.X : 1f;
+        UpdateEditMode(_gameTime.DeltaTime);
         _gameTime.DeltaTime = Tree.HeldDelta(_gameTime.DeltaTime);
         Tree.AdvanceShaderTime(_gameTime.DeltaTime); // before the tick: systems see the rendered clock
         Tree.Tick(_gameTime); // M2: physics steps, process, deferred calls/frees, transform sync
@@ -709,7 +742,8 @@ public abstract class Engine : IDisposable
         var renderStart = Stopwatch.GetTimestamp();
         if (Renderer is IVulkanContext vulkan)
         {
-            vulkan.FrameDeltaTime = _gameTime.DeltaTime; // auto exposure adapts over this frame's delta (ADR 0154)
+            // Auto exposure adapts over this frame's delta (ADR 0154), and to where edit mode looks while the game stands still.
+            vulkan.FrameDeltaTime = Tree.Tool is { IsOpen: true } ? Tree.RealDelta : _gameTime.DeltaTime;
             vulkan.Frame.Time = (float)Tree.ShaderTime;
         }
 
@@ -872,6 +906,8 @@ public abstract class Engine : IDisposable
         if (InputContext is not null)
             foreach (var keyboard in InputContext.Keyboards)
                 keyboard.KeyDown -= OnEngineKeyDown;
+        Tree.Tool?.Dispose();
+        Tree.Tool = null;
         Jobs.CompleteAll(); // no job outlives what it reads
         Tree.Shutdown();
         Servers.Dispose();

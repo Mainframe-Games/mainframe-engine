@@ -246,7 +246,20 @@ public sealed class InputState
     }
 
     /// <summary>The mode the OS cursor is in: <see cref="MouseMode"/>, except Visible while capture waits for focus.</summary>
-    internal MouseMode AppliedMouseMode => _mouseMode == MouseMode.Captured && !IsWindowFocused ? MouseMode.Visible : _mouseMode;
+    internal MouseMode AppliedMouseMode => (MouseModeOverride ?? _mouseMode) is var mode && mode == MouseMode.Captured && !IsWindowFocused ? MouseMode.Visible : mode;
+
+    /// <summary>What a tool over the game has the cursor do instead of <see cref="MouseMode"/>, which the game goes on reading and setting; null for none.</summary>
+    internal MouseMode? MouseModeOverride
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            MouseModeChanged?.Invoke(AppliedMouseMode);
+        }
+    }
 
     /// <summary>Raised with <see cref="AppliedMouseMode"/> when it may have changed; the engine sets the OS cursor mode from it.</summary>
     internal Action<MouseMode>? MouseModeChanged { get; set; }
@@ -263,7 +276,7 @@ public sealed class InputState
         IsWindowFocused = focused;
         if (!focused)
             ReleaseAll();
-        if (_mouseMode == MouseMode.Captured)
+        if ((MouseModeOverride ?? _mouseMode) == MouseMode.Captured)
             MouseModeChanged?.Invoke(AppliedMouseMode);
         return true;
     }

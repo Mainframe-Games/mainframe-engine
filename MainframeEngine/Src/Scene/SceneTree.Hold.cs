@@ -4,6 +4,7 @@ public sealed partial class SceneTree
 {
     private bool _held;
     private int _heldSteps;
+    private float _realDelta;
 
     /// <summary>
     /// Whether the debug link holds the game. Unlike <see cref="Paused"/> the game does not know: no time passes and no system runs but those of
@@ -13,6 +14,12 @@ public sealed partial class SceneTree
 
     /// <summary>The fixed steps that a held game still has to take, one a frame.</summary>
     internal int HeldSteps => _heldSteps;
+
+    /// <summary>The tool that is over the game, or was; null until one is opened. While it <see cref="IEngineTool.IsOpen"/>, the devices are its own.</summary>
+    internal IEngineTool? Tool { get; set; }
+
+    /// <summary>The seconds of this frame before <see cref="HeldDelta"/>: for what goes on while the game stands still.</summary>
+    internal float RealDelta => _realDelta;
 
     /// <summary>Whether the next <see cref="Tick"/> moves nothing.</summary>
     internal bool StandsStill => _held && _heldSteps == 0;
@@ -28,7 +35,11 @@ public sealed partial class SceneTree
     internal void Release() => (_held, _heldSteps) = (false, 0);
 
     /// <summary>The time that a frame of <paramref name="delta"/> seconds has for the game: none, or one fixed step, while it is held.</summary>
-    internal float HeldDelta(float delta) => !_held ? delta : _heldSteps > 0 ? 1f / PhysicsTicksPerSecond : 0f;
+    internal float HeldDelta(float delta)
+    {
+        _realDelta = delta;
+        return !_held ? delta : _heldSteps > 0 ? 1f / PhysicsTicksPerSecond : 0f;
+    }
 
     // A frame that shows the world as it is, with what the debug link changed in it.
     private void ShowHeldFrame(GameTime gameTime)
