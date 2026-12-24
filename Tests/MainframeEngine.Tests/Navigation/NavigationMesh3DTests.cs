@@ -46,16 +46,37 @@ public sealed class NavigationMesh3DTests : IDisposable
         return body;
     }
 
+    private World World => _tree.World;
+
+    private static NavigationMesh Settings() => new() { AgentRadius = 0.4f, CellSize = 0.2f, CellHeight = 0.1f };
+
+    private void Attach(Entity to, Vector3 centre, Vector3 size, float roll = 0f) =>
+        World.Spawn(new LocalTransform(centre, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, float.DegreesToRadians(roll)), Vector3.One), new Parent(to), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = size }));
+
+    // The same as Level, of entities.
+    private Entity Ground(out NavigationMesh mesh, bool ramp = true)
+    {
+        mesh = Settings();
+        var area = World.Spawn(LocalTransform.Identity, new WalkableArea3D(ResourceHandle.Of(mesh)));
+        Attach(area, new Vector3(0, -0.5f, 0), new Vector3(20, 1, 20));
+        Attach(area, new Vector3(0, 1, 0), new Vector3(2, 2, 2));
+        Attach(area, new Vector3(7, 0.75f, 6), new Vector3(4, 1.5f, 4));
+        if (ramp)
+            Attach(area, new Vector3(3.2f, 0.75f, 6), new Vector3(4.5f, 0.2f, 2), 20f);
+        Assert.True(GroundBaker.Bake(World, area, out var error), error);
+        Run(1);
+        return area;
+    }
+
     // A 20 × 20 m floor with a 2 m pillar in the middle, a platform 1.5 m up at x 5–9, and a ramp onto it from x = 1.
-    private NavigationRegion3D Level(bool ramp = true)
+    private NavigationRegion3D Level()
     {
         var region = new NavigationRegion3D { Name = "Region", NavigationMesh = new NavigationMesh { AgentRadius = 0.4f, CellSize = 0.2f, CellHeight = 0.1f } };
         _scene.AddChild(region);
         Box(region, new Vector3(0, -0.5f, 0), new Vector3(20, 1, 20), "Floor");
         Box(region, new Vector3(0, 1, 0), new Vector3(2, 2, 2), "Pillar");
         Box(region, new Vector3(7, 0.75f, 6), new Vector3(4, 1.5f, 4), "Platform");
-        if (ramp)
-            Box(region, new Vector3(3.2f, 0.75f, 6), new Vector3(4.5f, 0.2f, 2), "Ramp", new Vector3(0, 0, 20f));
+        Box(region, new Vector3(3.2f, 0.75f, 6), new Vector3(4.5f, 0.2f, 2), "Ramp", new Vector3(0, 0, 20f));
         Run(1);
         Assert.True(region.Bake());
         Run(1);
@@ -72,11 +93,10 @@ public sealed class NavigationMesh3DTests : IDisposable
     [Fact]
     public void AreasAndGridsOfEntitiesAreGroundToo()
     {
-        var region = Level();
-        var mesh = region.NavigationMesh!;
+        var first = Ground(out var mesh);
         var expected = Query(new Vector3(-8, 0, 0), new Vector3(8, 0, 0)).Points.ToArray();
-        region.QueueFree();
-        var world = _tree.World;
+        var world = World;
+        world.Despawn(first);
         var area = world.Spawn(new LocalTransform(new Vector3(100, 5, 0)), new WalkableArea3D(ResourceHandle.Of(mesh)));
         var cells = new NavigationGridData { Region = new Rect2I(0, 0, 10, 10) };
         for (var z = 0; z < 9; z++)
@@ -149,12 +169,10 @@ public sealed class NavigationMesh3DTests : IDisposable
     [Fact]
     public void ABakeCarvesObstaclesByTheAgentRadius()
     {
-        var region = Level();
-        var mesh = region.NavigationMesh!;
+        var area = Ground(out var mesh);
         Assert.True(mesh.IsBaked);
         Assert.True(mesh.PolygonCount > 4);
         Assert.Equal(mesh.Vertices.Length, mesh.Vertices.Distinct().Count());
-        Assert.Same(region, Assert.Single(Map.MeshRegions));
 
         // The pillar (±1 m) plus the radius (0.4 m) is not walkable; the floor beside it is.
         var inside = Map.GetClosestPoint(new Vector3(0, 0, 0));
@@ -166,22 +184,20 @@ public sealed class NavigationMesh3DTests : IDisposable
         var path = Query(new Vector3(-6, 0, 0), new Vector3(6, 0, 0));
         Assert.Equal(GridPathStatus.Found, path.Status);
         Assert.Contains(path.Points.ToArray(), p => MathF.Abs(p.Z) >= 1.3f); // round the pillar
-        Assert.All(path.Owners.ToArray(), o => Assert.Same(region, o));
-        Assert.True(region.LastBakeMilliseconds > 0);
+        Assert.All(path.OwnerEntities.ToArray(), o => Assert.Equal(area, o));
     }
 
     [Fact]
     public void ARampLeadsOntoThePlatform()
     {
-        Level();
+        var area = Ground(out _);
         var path = Query(new Vector3(-6, 0, 6), new Vector3(7, 1.5f, 6));
         Assert.Equal(GridPathStatus.Found, path.Status);
         Assert.InRange(path.Points[^1].Y, 1.3f, 1.7f);
 
         // Without the ramp the platform is an island: the path stops at its foot.
-        foreach (var child in _scene.Children.ToArray())
-            child.Free();
-        Level(ramp: false);
+        World.Despawn(area); // with what is attached
+        Ground(out _, ramp: false);
         var partial = Query(new Vector3(-6, 0, 6), new Vector3(7, 1.5f, 6));
         Assert.Equal(GridPathStatus.Partial, partial.Status);
         Assert.True(partial.Points[^1].Y < 0.5f);
@@ -192,7 +208,7 @@ public sealed class NavigationMesh3DTests : IDisposable
     [Fact]
     public void EntitiesWalkUpTheRampTheSameOnAnyNumberOfWorkers()
     {
-        Level();
+        Ground(out _);
         PathWalkSystems.AddSystems(_tree.Schedules);
         var world = _tree.World;
         List<Vector3> Walk(int workers)
@@ -223,7 +239,7 @@ public sealed class NavigationMesh3DTests : IDisposable
     [Fact]
     public void FunnelPathsAreShortAndEdgeCrossingsAddPoints()
     {
-        Level();
+        Ground(out _);
         var funnel = Query(new Vector3(-6, 0, -6), new Vector3(6, 0, -6));
         Assert.Equal(2, funnel.Count); // a straight line across open floor
         var crossings = new NavigationPath3D();
@@ -235,32 +251,34 @@ public sealed class NavigationMesh3DTests : IDisposable
     [Fact]
     public void MeshesOrCollisionAreParsedAsTheSettingsSay()
     {
-        var region = new NavigationRegion3D { Name = "Region", NavigationMesh = new NavigationMesh() };
-        _scene.AddChild(region);
-        region.AddChild(new MeshInstance3D { Name = "Ground", Position = new Vector3(0, -0.5f, 0), Mesh = new BoxMesh { Size = new Vector3(10, 1, 10) } });
-        Run(1);
-        Assert.True(region.Bake()); // Both: the visible mesh
-        region.NavigationMesh!.ParsedGeometryType = NavigationParsedGeometryType.StaticColliders;
-        Assert.Null(region.BakeData(out var error));
+        var mesh = new NavigationMesh();
+        var area = World.Spawn(LocalTransform.Identity, new WalkableArea3D(ResourceHandle.Of(mesh)));
+        World.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), new Parent(area), new MeshInstance(ResourceHandle.Of<Mesh>(new BoxMesh { Size = new Vector3(10, 1, 10) })));
+        Assert.True(GroundBaker.Bake(World, area, out _)); // Both: the visible mesh
+        mesh.ParsedGeometryType = NavigationParsedGeometryType.StaticColliders;
+        Assert.False(GroundBaker.Bake(World, area, out var error));
         Assert.Contains("no source geometry", error);
-        region.NavigationMesh.ParsedGeometryType = NavigationParsedGeometryType.MeshInstances;
-        Assert.NotNull(region.BakeData(out _));
+        mesh.ParsedGeometryType = NavigationParsedGeometryType.MeshInstances;
+        Assert.True(GroundBaker.Bake(World, area, out _));
+        mesh.ParsedGeometryType = NavigationParsedGeometryType.Both;
+        mesh.CollisionMask = 1; // which is for shapes only
+        Assert.True(GroundBaker.Bake(World, area, out _));
     }
 
     [Fact]
-    public void MovedRegionsCarryTheirMesh()
+    public void MovedAreasCarryTheirMesh()
     {
-        var region = Level();
+        var area = Ground(out _);
         var before = Query(new Vector3(-6, 0, -6), new Vector3(-2, 0, -6));
         var iteration = Map.IterationId;
-        region.Position = new Vector3(100, 0, 0);
+        World.Get<LocalTransform>(area).Translation = new Vector3(100, 0, 0);
         Run(1);
         Assert.True(Map.IterationId > iteration);
         var after = Query(new Vector3(94, 0, -6), new Vector3(98, 0, -6));
         Assert.Equal(GridPathStatus.Found, after.Status);
         Assert.Equal(before.Points[^1] + new Vector3(100, 0, 0), after.Points[^1]);
 
-        region.Enabled = false;
+        World.Get<WalkableArea3D>(area).Enabled = false;
         Run(1);
         Assert.Equal(GridPathStatus.InvalidPoint, Query(new Vector3(94, 0, -6), new Vector3(98, 0, -6)).Status);
     }
@@ -268,96 +286,64 @@ public sealed class NavigationMesh3DTests : IDisposable
     [Fact]
     public void BakesAreDeterministicAndClearable()
     {
-        var region = Level();
-        var data = region.NavigationMesh!.DetourData;
-        var second = region.BakeData(out _)!.Value;
-        Assert.Equal(data, second.DetourData);
-        Assert.Equal(region.NavigationMesh.Vertices, second.Vertices);
-        region.NavigationMesh.Clear();
+        var area = Ground(out var mesh);
+        var (data, vertices) = (mesh.DetourData, mesh.Vertices);
+        Assert.True(GroundBaker.Bake(World, area, out _));
+        Assert.Equal(data, mesh.DetourData);
+        Assert.Equal(vertices, mesh.Vertices);
+        mesh.Clear();
         Run(1);
-        Assert.False(region.NavigationMesh.IsBaked);
+        Assert.False(mesh.IsBaked);
         Assert.Equal(GridPathStatus.InvalidPoint, Query(new Vector3(-6, 0, -6), new Vector3(6, 0, -6)).Status);
     }
 
     [Fact]
     public void CorruptDetourDataIsIgnoredWithAWarning()
     {
-        var region = Level();
-        region.NavigationMesh!.DetourData = "dtmd1:AAAA";
+        Ground(out var mesh);
+        mesh.DetourData = "dtmd1:AAAA";
         Run(1);
         Assert.Equal(GridPathStatus.InvalidPoint, Query(new Vector3(-6, 0, -6), new Vector3(6, 0, -6)).Status);
-        region.NavigationMesh.DetourData = "nonsense";
+        mesh.DetourData = "nonsense";
         Run(1);
         Assert.Equal(GridPathStatus.InvalidPoint, Query(new Vector3(-6, 0, -6), new Vector3(6, 0, -6)).Status);
-    }
-
-    private sealed class Climber : CharacterBody3D
-    {
-        public NavigationAgent3D Agent => GetNode<NavigationAgent3D>("Agent");
-
-        protected override void OnPhysicsProcess(float delta)
-        {
-            var horizontal = Vector3.Zero;
-            if (!Agent.IsNavigationFinished())
-            {
-                var to = Agent.GetNextPathPosition() - GlobalPosition;
-                to.Y = 0f;
-                if (to.LengthSquared() > 1e-6f)
-                    horizontal = Vector3.Normalize(to) * 3f;
-            }
-
-            Velocity = new Vector3(horizontal.X, Velocity.Y - 9.8f * delta, horizontal.Z);
-            MoveAndSlide();
-        }
     }
 
     [Fact]
     public void ACharacterWalksUpTheRampOntoThePlatform()
     {
-        Level();
-        var body = new Climber { Name = "Climber", Position = new Vector3(-6, 0.9f, 6) };
-        body.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.35f, Height = 1.8f } });
-        body.AddChild(new NavigationAgent3D { Name = "Agent", PathHeightOffset = 0.9f, PathDesiredDistance = 0.5f, TargetDesiredDistance = 0.4f });
-        _scene.AddChild(body);
-        Run(2);
-        body.Agent.TargetPosition = new Vector3(7, 1.5f, 6);
-        for (var i = 0; i < 60 * 15 && !body.Agent.IsTargetReached(); i++)
+        Ground(out _);
+        PathCharacterSystems.AddSystems(_tree.Schedules);
+        var body = PathCharacterSystems.Spawn(World, new Vector3(-6, 0.9f, 6), new Vector3(7, 1.5f, 6), radius: 0.35f, height: 1.8f);
+        for (var i = 0; i < 60 * 15 && World.Read<PathAgent3D>(body).State != PathAgentState.Arrived; i++)
             Run(1);
-        Assert.True(body.Agent.IsTargetReached(), $"at {body.GlobalPosition}");
-        Assert.InRange(body.GlobalPosition.Y, 2.2f, 2.6f); // the capsule's centre 0.9 m over the platform's top
+        var at = World.Read<LocalTransform>(body).Translation;
+        Assert.True(World.Read<PathAgent3D>(body).State == PathAgentState.Arrived, $"at {at}");
+        Assert.InRange(at.Y, 2.2f, 2.6f); // the capsule's centre 0.9 m over the platform's top
     }
 
     [Fact]
     public void SixtyFourAgentsOnANavmeshAllocateNothing()
     {
+        using var alone = new JobScheduler(0, "Navigation test");
+        _navigation.PathAgents.Scheduler = alone; // the paths of other tests are not looked for on this thread
         _navigation.DebugDrawEnabled = true;
-        var region = Level();
-        var markers = new Node3D[64];
-        var agents = new NavigationAgent3D[64];
-        for (var i = 0; i < markers.Length; i++)
-        {
-            markers[i] = new Node3D { Name = $"Walker{i}", Position = new Vector3(-8 + i % 8 * 0.6f, 0, -8 + i / 8 * 0.6f) };
-            agents[i] = new NavigationAgent3D { Name = "Agent", TargetRepathDistance = 1f, PathDesiredDistance = 0.3f };
-            markers[i].AddChild(agents[i]);
-            _scene.AddChild(markers[i]);
-        }
-
-        Run(1);
+        var area = Ground(out _);
+        PathWalkSystems.AddSystems(_tree.Schedules);
+        var agents = new Entity[64];
+        for (var i = 0; i < agents.Length; i++)
+            agents[i] = World.Spawn(new LocalTransform(new Vector3(-8 + i % 8 * 0.6f, 0, -8 + i / 8 * 0.6f)), new PathAgent3D { TargetRepathDistance = 1f, PathDesiredDistance = 0.3f });
         var tick = 0;
         void Tick()
         {
             for (var i = 0; i < agents.Length; i++)
             {
                 var angle = (tick % 300) / 300f * MathF.Tau + i;
-                agents[i].TargetPosition = new Vector3(MathF.Cos(angle) * (4f + i * 0.05f), 0, MathF.Sin(angle) * 4f - 2f);
-                if (agents[i].IsNavigationFinished())
-                    continue;
-                var to = agents[i].GetNextPathPosition() - markers[i].Position;
-                markers[i].Position += to.LengthSquared() > 0.01f ? Vector3.Normalize(to) * 0.1f : to;
+                World.Get<PathAgent3D>(agents[i]).Target = new Vector3(MathF.Cos(angle) * (4f + i * 0.05f), 0, MathF.Sin(angle) * 4f - 2f);
             }
 
             if (tick % 60 == 0)
-                region.Position = new Vector3(0, 0, tick / 60 % 2 == 0 ? 0f : 0.001f); // a move: the map changes, agents repath
+                World.Get<LocalTransform>(area).Translation.Z = tick / 60 % 2 == 0 ? 0f : 0.001f; // a move: the map changes, agents repath
             Run(1);
             _tree.Root.DebugLines.Clear();
             tick++;
@@ -365,12 +351,11 @@ public sealed class NavigationMesh3DTests : IDisposable
 
         for (var i = 0; i < 600; i++)
             Tick();
-        var allocated = AllocationGate.SmallestWindow(() =>
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
             for (var i = 0; i < 300; i++)
                 Tick();
-        });
-        Assert.Equal(0, allocated);
-        Assert.Contains(agents, a => a.CurrentPath.Count >= 2);
+        }));
+        Assert.Contains(agents, a => _navigation.PathOf(World.Read<PathAgent3D>(a))?.Count >= 2);
     }
 }

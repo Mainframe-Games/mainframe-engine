@@ -1,11 +1,12 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Navigation;
 
 /// <summary>
-/// G3.11: <see cref="NavigationServer3D"/>, <see cref="NavigationGrid3D"/> (the XZ grid at a height, baked from 3D static
-/// bodies) and <see cref="NavigationAgent3D"/> — sync, queries, heights, the bake's box, agents walking a
-/// <see cref="CharacterBody3D"/> round a wall, the debug draw, and the allocation gate's 3D case (<b>0 bytes</b>).
+/// G3.11: <see cref="NavigationServer3D"/>, <see cref="WalkableGrid3D"/> (the XZ grid at a height, baked from 3D static
+/// bodies) and <see cref="PathAgent3D"/> — sync, queries, heights, the bake's box, agents walking a
+/// <see cref="Character3D"/> round a wall, the debug draw, and the allocation gate's 3D case (<b>0 bytes</b>).
 /// </summary>
 public sealed class Navigation3DTests : IDisposable
 {
@@ -48,6 +49,22 @@ public sealed class Navigation3DTests : IDisposable
         var body = Add(new StaticBody3D { Name = name, Position = centre });
         body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
         return body;
+    }
+
+    private World World => _tree.World;
+
+    private Entity Solid(Vector3 centre, Vector3 size) =>
+        World.Spawn(new LocalTransform(centre), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = size }));
+
+    private Entity Ground(out NavigationGridData cells, float height = 0f)
+    {
+        Solid(new Vector3(10, height - 0.5f, 6), new Vector3(30, 1, 20));
+        Solid(new Vector3(10.5f, height + 1f, 4.5f), new Vector3(1, 2, 9));
+        cells = new NavigationGridData { Region = new Rect2I(0, 0, 20, 12) };
+        var grid = World.Spawn(new LocalTransform(new Vector3(0, height, 0)), new WalkableGrid3D(ResourceHandle.Of(cells), Vector2.One), new GridBake());
+        Assert.True(GroundBaker.Bake(World, grid, out var error), error);
+        Run(1);
+        return grid;
     }
 
     // A 20 × 12 m grid of 1 m cells at the origin, a floor slab under it, a wall across x = 10 from z = 0 to 9.
@@ -93,171 +110,133 @@ public sealed class Navigation3DTests : IDisposable
     }
 
     [Fact]
+    public void ABakeOfEntitiesMarksWhatIsInTheWay()
+    {
+        var grid = Ground(out var cells);
+        Assert.Equal(9, cells.SolidCount); // the wall's cells (10, 0..8); the floor is below AgentMaxClimb
+        Assert.True(cells.IsCellSolid(new Vector2I(10, 4)));
+        Assert.False(cells.IsCellSolid(new Vector2I(10, 9)));
+
+        Solid(new Vector3(3.5f, 0.1f, 3.5f), new Vector3(1, 0.2f, 1)); // stepped over
+        Solid(new Vector3(5.5f, 3f, 3.5f), Vector3.One); // walked under
+        World.Spawn(new LocalTransform(new Vector3(7.5f, 0.5f, 3.5f)), new Body3D(), new Collider3D(new BoxShape3D { Size = Vector3.One })); // it moves
+        Assert.True(GroundBaker.Bake(World, grid, out _));
+        Assert.Equal(9, cells.SolidCount);
+        World.Get<GridBake>(grid) = new GridBake { AgentRadius = 0.6f, AgentHeight = 3f }; // which grows each into its neighbours
+        Assert.True(GroundBaker.Bake(World, grid, out _));
+        Assert.True(cells.IsCellSolid(new Vector2I(9, 4)) && cells.IsCellSolid(new Vector2I(11, 4)));
+        Assert.True(cells.IsCellSolid(new Vector2I(5, 3)));
+        Assert.False(cells.IsCellSolid(new Vector2I(8, 4)));
+    }
+
+    [Fact]
     public void QueriesRunOnThePlaneAtTheGridsHeight()
     {
-        var grid = Level(height: 2f);
-        Assert.Same(grid, Assert.Single(Map.Regions));
+        var grid = Ground(out _, height: 2f);
         var path = new NavigationPath3D();
         var status = Map.QueryPath(new NavigationPathQuery3D(new Vector3(2.5f, 2f, 2.5f), new Vector3(17.5f, 2f, 2.5f)), path);
         Assert.Equal(GridPathStatus.Found, status);
-        Assert.Same(grid, path.Region);
         Assert.Equal(new Vector3(2.5f, 2f, 2.5f), path.Points[0]);
         Assert.Equal(new Vector3(17.5f, 2f, 2.5f), path.Points[^1]);
         Assert.All(path.Points.ToArray(), p => Assert.Equal(2f, p.Y));
         Assert.Contains(path.Points.ToArray(), p => p.Z >= 9f); // round the end of the wall
-        Assert.All(path.Owners.ToArray(), o => Assert.Same(grid, o));
+        Assert.All(path.OwnerEntities.ToArray(), o => Assert.Equal(grid, o));
 
         Assert.Equal(new Vector3(9.5f, 2f, 4.5f), Map.GetClosestPoint(new Vector3(10.4f, 5f, 4.5f))); // the wall's cell: the nearest open one
         Assert.Equal(GridPathStatus.InvalidPoint, Map.QueryPath(new NavigationPathQuery3D(new Vector3(-5, 0, 0), new Vector3(5, 0, 5)), path));
-        Assert.Equal(new Vector2I(3, 7), grid.CellAt(new Vector3(3.2f, 0, 7.9f)));
-        Assert.Equal(new Vector3(3.5f, 2f, 7.5f), grid.CellCenter(new Vector2I(3, 7)));
     }
 
     [Fact]
     public void EditsAndMovesApplyAtTheNextSync()
     {
-        var grid = Level();
+        var grid = Ground(out var cells);
+        var gap = new Vector3(10.5f, 0, 9.5f);
         var iteration = Map.IterationId;
-        grid.SetCellSolid(new Vector2I(10, 9), true);
-        Assert.False(grid.LiveGrid.IsPointSolid(new Vector2I(10, 9)));
+        cells.SetCellSolid(new Vector2I(10, 9), true);
+        Assert.Equal(gap, Map.GetClosestPoint(gap));
         Run(1);
-        Assert.True(grid.LiveGrid.IsPointSolid(new Vector2I(10, 9)));
+        Assert.NotEqual(gap, Map.GetClosestPoint(gap));
         Assert.True(Map.IterationId > iteration);
 
         iteration = Map.IterationId;
-        grid.Position = new Vector3(0, 1, 0);
+        World.Get<LocalTransform>(grid).Translation.Y = 1f;
         Run(1);
         Assert.True(Map.IterationId > iteration);
-        Assert.Equal(1f, grid.PlacedHeight);
+        Assert.Equal(new Vector3(3.5f, 1f, 3.5f), Map.GetClosestPoint(new Vector3(3.5f, 0, 3.5f)));
         iteration = Map.IterationId;
         Run(2);
         Assert.Equal(iteration, Map.IterationId); // nothing changed: no new iteration
     }
 
-    private sealed class Walker3D : CharacterBody3D
-    {
-        public NavigationAgent3D Agent => GetNode<NavigationAgent3D>("Agent");
-        public readonly List<string> Signals = [];
-
-        protected override void OnReady()
-        {
-            Agent.PathChanged += () => Signals.Add("path");
-            Agent.TargetReached += () => Signals.Add("target");
-            Agent.NavigationFinished += () => Signals.Add("finished");
-        }
-
-        protected override void OnPhysicsProcess(float delta)
-        {
-            if (Agent.IsNavigationFinished())
-            {
-                Velocity = new Vector3(0, Velocity.Y - 9.8f * delta, 0);
-                MoveAndSlide();
-                return;
-            }
-
-            var to = Agent.GetNextPathPosition() - GlobalPosition;
-            to.Y = 0f;
-            var horizontal = to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) * 4f : Vector3.Zero;
-            Velocity = new Vector3(horizontal.X, Velocity.Y - 9.8f * delta, horizontal.Z);
-            MoveAndSlide();
-        }
-    }
-
     [Fact]
     public void ACharacterWalksRoundTheWallToTheTarget()
     {
-        Level();
-        var body = new Walker3D { Name = "Walker", Position = new Vector3(2.5f, 1f, 2.5f) };
-        body.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.4f, Height = 2f } });
-        body.AddChild(new NavigationAgent3D { Name = "Agent", PathHeightOffset = 1f, PathDesiredDistance = 0.5f, TargetDesiredDistance = 0.5f });
-        Add(body);
-        Run(2);
-        body.Agent.TargetPosition = new Vector3(17.5f, 0f, 2.5f);
+        Ground(out _);
+        PathCharacterSystems.AddSystems(_tree.Schedules);
+        var body = PathCharacterSystems.Spawn(World, new Vector3(2.5f, 1f, 2.5f), new Vector3(17.5f, 0f, 2.5f), radius: 0.4f, height: 2f);
         var furthest = 0f;
-        for (var i = 0; i < 60 * 20 && !body.Agent.IsTargetReached(); i++)
+        for (var i = 0; i < 60 * 20 && World.Read<PathAgent3D>(body).State != PathAgentState.Arrived; i++)
         {
             Run(1);
-            furthest = MathF.Max(furthest, body.GlobalPosition.Z);
+            furthest = MathF.Max(furthest, World.Read<LocalTransform>(body).Translation.Z);
         }
 
-        Assert.True(body.Agent.IsTargetReached(), $"at {body.GlobalPosition}");
+        var at = World.Read<LocalTransform>(body).Translation;
+        Assert.True(World.Read<PathAgent3D>(body).State == PathAgentState.Arrived, $"at {at}");
         Assert.True(furthest > 8.5f, "went round the wall's end");
-        Assert.Equal(["path", "target", "finished"], body.Signals);
-        Assert.InRange(body.GlobalPosition.Y, 0.9f, 1.1f); // stayed on the floor
+        Assert.InRange(at.Y, 0.9f, 1.1f); // stayed on the floor
     }
 
     [Fact]
     public void AgentsRepathWhenACellIsBlocked()
     {
-        var grid = Level();
-        var walker = Add(new Node3D { Name = "Marker", Position = new Vector3(2.5f, 0, 10.5f) });
-        var agent = new NavigationAgent3D { Name = "Agent" };
-        walker.AddChild(agent);
+        Ground(out var cells);
+        var agent = World.Spawn(new LocalTransform(new Vector3(2.5f, 0, 10.5f)), new PathAgent3D(new Vector3(17.5f, 0, 10.5f)));
         Run(1);
-        agent.TargetPosition = new Vector3(17.5f, 0, 10.5f);
-        agent.GetNextPathPosition();
-        var changes = 0;
-        agent.PathChanged += () => changes++;
+        Assert.Equal(GridPathStatus.Found, _navigation.PathOf(World.Read<PathAgent3D>(agent))!.Status);
         for (var z = 9; z < 12; z++)
-            grid.SetCellSolid(new Vector2I(10, z), true); // the gap closes
+            cells.SetCellSolid(new Vector2I(10, z), true); // the gap closes
         Run(1);
-        agent.GetNextPathPosition();
-        Assert.Equal(1, changes);
-        Assert.Equal(GridPathStatus.Partial, agent.CurrentPath.Status);
+        Assert.Equal(GridPathStatus.Partial, _navigation.PathOf(World.Read<PathAgent3D>(agent))!.Status);
     }
 
     [Fact]
     public void TheDebugDrawShowsGridsAndPaths()
     {
-        Level();
-        var marker = Add(new Node3D { Name = "Marker", Position = new Vector3(2.5f, 0, 2.5f) });
-        var agent = new NavigationAgent3D { Name = "Agent", DebugEnabled = true };
-        marker.AddChild(agent);
+        Ground(out _);
+        World.Spawn(new LocalTransform(new Vector3(2.5f, 0, 2.5f)), new PathAgent3D(new Vector3(17.5f, 0, 2.5f)));
         Run(1);
-        agent.TargetPosition = new Vector3(17.5f, 0, 2.5f);
-        agent.GetNextPathPosition();
         var lines = _tree.Root.DebugLines;
         lines.Clear();
         Run(1);
-        var agentOnly = lines.LineCount;
-        Assert.True(agentOnly > 3);
+        Assert.Equal(0, lines.LineCount);
         _navigation.DebugDrawEnabled = true;
-        lines.Clear();
         Run(1);
-        Assert.True(lines.LineCount >= agentOnly + 4 + 9 * 6, $"{lines.LineCount} lines"); // the outline, each solid cell's outline and cross
+        Assert.True(lines.LineCount >= 3 + 4 + 9 * 6, $"{lines.LineCount} lines"); // the path, the outline, each solid cell's outline and cross
     }
 
     [Fact]
     public void SixtyFourAgentsAllocateNothing()
     {
+        using var alone = new JobScheduler(0, "Navigation test");
+        _navigation.PathAgents.Scheduler = alone; // the paths of other tests are not looked for on this thread
         _navigation.DebugDrawEnabled = true;
-        var grid = Level();
-        var markers = new Node3D[64];
-        var agents = new NavigationAgent3D[64];
-        for (var i = 0; i < markers.Length; i++)
-        {
-            markers[i] = Add(new Node3D { Name = $"Walker{i}", Position = new Vector3(0.5f + i % 8 * 0.5f, 0, 0.5f + i / 8 * 1.4f) });
-            agents[i] = new NavigationAgent3D { Name = "Agent", TargetRepathDistance = 1f };
-            markers[i].AddChild(agents[i]);
-        }
-
-        Run(1);
+        Ground(out var cells);
+        PathWalkSystems.AddSystems(_tree.Schedules);
+        var agents = new Entity[64];
+        for (var i = 0; i < agents.Length; i++)
+            agents[i] = World.Spawn(new LocalTransform(new Vector3(0.5f + i % 8 * 0.5f, 0, 0.5f + i / 8 * 1.4f)), new PathAgent3D { TargetRepathDistance = 1f });
         var tick = 0;
         void Tick()
         {
             for (var i = 0; i < agents.Length; i++)
             {
                 var angle = (tick % 300) / 300f * MathF.Tau + i;
-                agents[i].TargetPosition = new Vector3(10 + MathF.Cos(angle) * (4f + i * 0.08f), 0, 6 + MathF.Sin(angle) * 4f);
-                if (agents[i].IsNavigationFinished())
-                    continue;
-                var next = agents[i].GetNextPathPosition();
-                var to = next - markers[i].Position;
-                markers[i].Position += to.LengthSquared() > 0.01f ? Vector3.Normalize(to) * 0.1f : to;
+                World.Get<PathAgent3D>(agents[i]).Target = new Vector3(10 + MathF.Cos(angle) * (4f + i * 0.08f), 0, 6 + MathF.Sin(angle) * 4f);
             }
 
             if (tick % 30 == 0)
-                grid.SetCellSolid(new Vector2I(15, 6), tick / 30 % 2 == 0);
+                cells.SetCellSolid(new Vector2I(15, 6), tick / 30 % 2 == 0);
             Run(1);
             _tree.Root.DebugLines.Clear();
             tick++;
@@ -265,12 +244,34 @@ public sealed class Navigation3DTests : IDisposable
 
         for (var i = 0; i < 600; i++)
             Tick();
-        var allocated = AllocationGate.SmallestWindow(() =>
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
             for (var i = 0; i < 300; i++)
                 Tick();
-        });
-        Assert.Equal(0, allocated);
-        Assert.Contains(agents, a => a.CurrentPath.Count > 2);
+        }));
+        Assert.Contains(agents, a => _navigation.PathOf(World.Read<PathAgent3D>(a))?.Count > 2);
     }
+}
+
+/// <summary>Characters that go where their agent says, on their feet.</summary>
+internal static partial class PathCharacterSystems
+{
+    public static Entity Spawn(World world, Vector3 at, Vector3 target, float radius, float height)
+    {
+        var body = world.Spawn(new LocalTransform(at), new Body3D(BodyMode.Kinematic), new Collider3D(new CapsuleShape3D { Radius = radius, Height = height }), default(BodyVelocity3D), new Character3D());
+        world.Add(body, new PathAgent3D(target) { HeightOffset = height / 2f, PathDesiredDistance = 0.5f, TargetDesiredDistance = 0.4f });
+        return body;
+    }
+
+    [System(Schedule.FixedUpdate)]
+    private static void Walk(ref BodyVelocity3D velocity, in LocalTransform transform, in PathAgent3D agent, in Character3D character, Res<ScheduleTime> time)
+    {
+        var to = (agent.Next - transform.Translation) * new Vector3(1, 0, 1);
+        var along = agent.State == PathAgentState.Following && to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) * 4f : Vector3.Zero;
+        velocity.Linear = along with { Y = velocity.Linear.Y - 9.8f * time.Value.Delta };
+    }
+
+    [System(Schedule.FixedUpdate)]
+    private static void Walk2D(ref BodyVelocity2D velocity, in LocalTransform2D transform, in PathAgent2D agent, in Character2D character) =>
+        velocity.Linear = agent.State == PathAgentState.Following ? transform.Translation.DirectionTo(agent.Next) * 160f : Vector2.Zero;
 }
