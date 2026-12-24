@@ -1,5 +1,7 @@
+extern alias DevTools;
+
 using System.Numerics;
-using MainframeEngine.DevTools;
+using DevTools::MainframeEngine.DevTools;
 using MainframeEngine.Ecs;
 using MainframeEngine.Tests.TestAssets;
 using Silk.NET.Input;
