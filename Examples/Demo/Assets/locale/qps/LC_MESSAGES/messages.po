@@ -285,8 +285,8 @@ msgstr "[Çlîçk åððs wålls ~~~~]"
 msgid "Particles"
 msgstr "[Pårtîçlés ~~]"
 
-msgid "GpuParticles3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
-msgstr "[GpûPårtîçlés3Ð: åððîtîvé HÐR flåmés åñð spårks thåt glöw, lît smöké sörtéð båçk tö fröñt, åñð å råîñ böx öf vélöçîtý-ålîgñéð stréåks. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "ParticleEmitter3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
+msgstr "[PårtîçléÉmîttér3Ð: åððîtîvé HÐR flåmés åñð spårks thåt glöw, lît smöké sörtéð båçk tö fröñt, åñð å råîñ böx öf vélöçîtý-ålîgñéð stréåks. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Rain"
 msgstr "[Råîñ ~]"
@@ -300,8 +300,8 @@ msgstr "[Bûrst öf spårks ~~~]"
 msgid "Paths 2D"
 msgstr "[Påths 2Ð ~~]"
 
-msgid "Path2D curves with PathFollow2D followers: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
-msgstr "[Påth2Ð çûrvés wîth PåthFöllöw2Ð föllöwérs: çårs låppîñg å çlöséð tråçk, å lîft thåt pîñg-pöñgs, åñð å gûårð wålkîñg å påtröl röûté. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Curves with PathFollower2D entities on them: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
+msgstr "[Çûrvés wîth PåthFöllöwér2Ð éñtîtîés öñ thém: çårs låppîñg å çlöséð tråçk, å lîft thåt pîñg-pöñgs, åñð å gûårð wålkîñg å påtröl röûté. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Pause"
 msgstr "[Påûsé ~]"
@@ -309,8 +309,8 @@ msgstr "[Påûsé ~]"
 msgid "Paths 3D"
 msgstr "[Påths 3Ð ~~]"
 
-msgid "Platforms on Path3D followers carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
-msgstr "[Plåtförms öñ Påth3Ð föllöwérs çårrý thé çåpsûlé: rîðé thé lîft, thé férrý ör thé tûrñtåblé. WÅSÐ wålks, Spåçé jûmps. ~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Platforms on PathFollower3Ds carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgstr "[Plåtförms öñ PåthFöllöwér3Ðs çårrý thé çåpsûlé: rîðé thé lîft, thé férrý ör thé tûrñtåblé. WÅSÐ wålks, Spåçé jûmps. ~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Ride the camera rail"
 msgstr "[Rîðé thé çåmérå råîl ~~~~~]"
@@ -712,6 +712,9 @@ msgstr "[Ûñréåðåblé ~~]"
 
 msgid "Aim at the terminal"
 msgstr "[Åîm åt thé térmîñål ~~~~]"
+
+msgid "Click in the scene"
+msgstr "[Çlîçk îñ thé sçéñé ~~~~]"
 
 msgid "Drop crate"
 msgstr "[Ðröp çråté ~~]"
