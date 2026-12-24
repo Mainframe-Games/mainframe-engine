@@ -92,8 +92,9 @@ public sealed class DevOverlay : IServer, IFrameServer
     {
         if (!_visible)
             return;
-        Frame?.Invoke(gameTime.DeltaTime);
-        _sinceRefresh += gameTime.DeltaTime;
+        var delta = _tree.StandsStill ? _tree.RealDelta : gameTime.DeltaTime; // it goes on over a game that is held
+        Frame?.Invoke(delta);
+        _sinceRefresh += delta;
         if (_sinceRefresh < _refreshInterval)
             return;
         _sinceRefresh = 0f;

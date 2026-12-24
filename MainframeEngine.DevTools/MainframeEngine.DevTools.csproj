@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    What only Debug builds of a game carry (ADR 0434): the debug server behind the debug-port flag (docs/tools/debug-link.md).
+    What only Debug builds of a game carry (ADR 0434): the debug server behind the debug-port flag (docs/tools/debug-link.md) and edit
+    mode (docs/tools/edit-mode.md), whose document is embedded so that no Release build has a file of it.
     build/MainframeGame.props references it from a game's executable in Debug, never from an export, and the engine finds it by
     name. The package has it in mainframe/devtools/.
   -->
@@ -15,6 +16,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="EditMode/edit.rml" LogicalName="edit.rml" />
+    <EmbeddedResource Include="EditMode/edit.rcss" LogicalName="edit.rcss" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MainframeEngine.RenderTests.Host" />
     <InternalsVisibleTo Include="MainframeEngine.Tests" />
   </ItemGroup>
 
