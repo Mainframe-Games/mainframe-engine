@@ -55,6 +55,7 @@ internal sealed class CodeSwap
         if (replicated.Length > 0 && tree.Servers.Get<MultiplayerApi>() is { Mode: not MultiplayerMode.Offline })
             throw new InvalidOperationException("The game is in a network session, whose peers have agreed on the components of the old code.");
         Jobs.CompleteAll();
+        tree.World.Streaming.WaitForWorkers();
 
         var infos = TypeRegistry.All.Where(info => old.Contains(info.Type.Assembly)).ToArray();
         var schemas = ComponentSchemas.All.Where(schema => old.Contains(schema.Type.Assembly)).ToArray();

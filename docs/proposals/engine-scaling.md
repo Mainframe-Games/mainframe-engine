@@ -222,6 +222,8 @@ want a cheap structure rebuilt every frame. So there are two.
 
 ### 4. World streaming on cells
 
+Built: [World streaming](../engine/world-streaming.md), ADR 0411. Navigation in tiles is S9.
+
 A streamed world is a grid of cells, each a prefab in the pack, loaded around streaming sources by background jobs and
 merged in bounded steps.
 
@@ -242,6 +244,9 @@ merged in bounded steps.
   supports tiles; not built yet); texture streaming already handles residency.
 
 ### 5. A pipelined frame (G21e) on the render world
+
+**After 2.0** (Brogan, 2026-12-25). Measured on the M5 with the city's 554,400 instances, the main thread works about 3.4 ms per frame, below the 6 ms that #443 asks for. The rest of what looked like CPU
+time was the wait for the display inside `vkQueueSubmit`.
 
 Today the main thread runs the tick, then render prep, then recording. The ECS render world turns this into a pipeline:
 frame N's extracted data is rendered while frame N+1 simulates.
@@ -323,7 +328,7 @@ S2 (world coordinates) and S3 (cell-grouped render chunks) are built inside ECS 
 | S2 | World coordinates: `WorldCell` plus offset, camera-relative extraction; bulk prefab spawn pulled forward | ECS phase 2 | inside phase 2 |
 | S3 | Cell-grouped render chunks with bounds; CPU culling by chunk bounds first | ECS phase 1 | inside phase 1 |
 | S4 | GPU scene: persistent instance table from render chunks, one cull dispatch, per-bucket indirect draws (G21c phase 3, widened) | After ECS phase 1 | 2–3 weeks |
-| S5 | Pipelined frame (G21e): overlap simulation with render prep; per-worker command pools and secondary command buffers | After ECS phases 1 and 2 | 3–4 weeks |
+| S5 | After 2.0: pipelined frame (G21e): overlap simulation with render prep; per-worker command pools and secondary command buffers | After ECS phases 1 and 2 | 3–4 weeks |
 | S6 | Hi-Z occlusion (G21c phase 4), accepted on the city's street view | After S4 | 1–2 weeks |
 | S7 | Streaming v1: cells in packs, streaming sources, staging world, budgeted merge, HLOD proxies at export, terrain tiles | After S2 | 4–6 weeks |
 | S8 | Shared hash grid; avoidance and perception on it | ECS phases 3 and 4 | 1–2 weeks |

@@ -6,6 +6,7 @@ using DevTools::MainframeEngine.DevTools;
 using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
 using MainframeEngine.Tests.Scene;
+using EditColors = DevTools::MainframeEngine.DevTools.Colors;
 
 namespace MainframeEngine.Tests.Debugging;
 
@@ -154,7 +155,7 @@ public sealed class ChangeReviewTests : IDisposable
 
         _mode.ToggleReview();
         Assert.Equal(3, Count);
-        Assert.Equal(("crate", "LocalTransform.Translation", "1, 0, 0 → 3, 4, 6"), (_mode.Review.Rows[0].Owner, _mode.Review.Rows[0].What, _mode.Review.Rows[0].Values));
+        Assert.Equal(("crate", "LocalTransform.Translation", "1, 0, 0 » 3, 4, 6"), (_mode.Review.Rows[0].Owner, _mode.Review.Rows[0].What, _mode.Review.Rows[0].Values));
         _mode.Review.Toggle(1);
         _mode.Review.Toggle(2);
         _mode.KeepSelected();
@@ -283,6 +284,23 @@ public sealed class ChangeReviewTests : IDisposable
         _mode.KeepAll();
         Assert.Contains("\"Size\": [1, 1, 1]", Text("level.mfscene"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AColourIsListedAsItsHexDigitsUnderTheEntityThatHasIt()
+    {
+        var paint = (StandardMaterial3D)World.Read<MeshInstance>(Scene["crate"]).Material.Value!;
+        var slot = PropertySlot.Of(paint).First(static slot => slot.Name == nameof(StandardMaterial3D.AlbedoColor));
+        slot.Set(EditColors.With(slot.Get()!, new Vector4(1f, 0.4f, 0f, 1f)));
+        _mode.Inspector.History.Add(new ValueChange(slot, EditColors.With(slot.Get()!, Vector4.One), slot.Get(), null) { SeenOn = "crate" });
+        _mode.Review.Update();
+        var row = Assert.Single(_mode.Review.Rows);
+        Assert.Equal(("crate", "StandardMaterial3D.AlbedoColor", "#ffffff » #ff6600"), (row.Owner, row.What, row.Values));
+    }
+
+    [Theory]
+    [InlineData(1f, 0.4f, 0f, 0.5f, "#ff6600 50%")]
+    [InlineData(2.5f, 1f, 0f, 1f, "2.5, 1, 0")] // brighter than white
+    public void AColourSaysWhatHexDigitsDoNot(float red, float green, float blue, float alpha, string text) => Assert.Equal(text, EditColors.Show(new Vector4(red, green, blue, alpha)));
 
     [Fact]
     public void AMaterialMadeUniqueIsOneMoreInTheFile()

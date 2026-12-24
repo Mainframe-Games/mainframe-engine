@@ -13,6 +13,7 @@ internal sealed class ResourceTable(Dictionary<string, JsonElement> entries, str
 {
     private readonly Dictionary<string, Resource> _resolved = new(StringComparer.Ordinal);
     private readonly List<Resource> _external = [];
+    private readonly HashSet<Resource> _kept = new(ReferenceEqualityComparer.Instance); // for the handles in the file
 
     public string Source => source;
 
@@ -23,6 +24,13 @@ internal sealed class ResourceTable(Dictionary<string, JsonElement> entries, str
     public Func<string, Entity>? Entities { get; init; }
 
     public override Entity FindEntity(string id) => Entities is { } find ? find(id) : base.FindEntity(id);
+
+    // One reference for all of its handles: unloading with them drops it again.
+    internal override void Keep(Resource resource)
+    {
+        if (_kept.Add(resource))
+            ResourceLoader.AddReference(resource);
+    }
 
     public override Resource GetResource(string key)
     {
@@ -88,11 +96,25 @@ internal sealed class ResourceTable(Dictionary<string, JsonElement> entries, str
     }
 
     /// <summary>Drops the references this table took on external resources.</summary>
-    public void ReleaseExternal()
+    /// <param name="withHandles">Takes back the handles of what goes, and of the inline resources.</param>
+    public void ReleaseExternal(bool withHandles = false)
     {
         foreach (var r in _external)
             if (r.ReferenceCount > 0)
-                r.Release();
+                ResourceLoader.Release(r, withHandles);
+        if (withHandles)
+        {
+            foreach (var resource in _kept)
+            {
+                if (!resource.IsExternal)
+                    resource.ReleaseHandles();
+                else if (resource.ReferenceCount > 0)
+                    ResourceLoader.Release(resource, withHandles: true);
+            }
+
+            _kept.Clear();
+        }
+
         _external.Clear();
     }
 }

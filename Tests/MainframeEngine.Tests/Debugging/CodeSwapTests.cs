@@ -262,6 +262,19 @@ public sealed class CodeSwapTests : IDisposable
     }
 
     [Fact]
+    public void AResourceOfTheGameCanStillTakeItsHandlesBack()
+    {
+        var game = Edit("var boots = new Boots { Grip = 4 };", "var boots = Feet.Worn = new Boots { Grip = 4 };") + "\npublic static class Feet { public static Boots Worn; public static Resource Get() => Worn; }";
+        Start(game);
+        Tick();
+        Swap(game);
+
+        ((Resource)Call("Feet", "Get")!).ReleaseHandles();
+
+        Assert.Equal("1 1 Calm   ; 3 1 Angry  1 Angry; 2 Angry one True 2 2 setup", About());
+    }
+
+    [Fact]
     public void ChildrenGoOnFollowingTheirParent()
     {
         const string Family = """

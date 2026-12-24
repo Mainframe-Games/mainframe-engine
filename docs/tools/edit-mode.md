@@ -82,7 +82,7 @@ What is selected has handles, always on top and as large from far away as from n
 
 - **Move:** an arrow goes along its axis, a square along two, and the circle in the middle across the view.
 - **Turn:** a circle for each axis. The drag goes along the circle from where it was taken hold of, and on past a whole turn.
-- **Scale:** a box for each axis, along the entity's own, and the one in the middle for all three.
+- **Scale:** a box for each axis, along the entity's own, and the one in the middle for all three. The box goes with the mouse, and back to its place when it is let go.
 
 **Snap** goes in steps of 0.25 m, 15 degrees and a tenth of the size, counted from where the drag began. What is attached to something else is moved in the world, whatever its parent's place, and a whole drag is one change to undo.
 
@@ -103,7 +103,7 @@ These act on the selection with everything attached to it.
 
 ## Keeping changes
 
-Changes are tried out first: they stay while you play, and no file has them. **Changes** on the bar shows the list, with what each value was and is. While edit mode is closed, a line in the corner of the game says how many there are.
+Changes are tried out first: they stay while you play, and no file has them. **Changes** on the bar shows the list, with what each value was and is. A material or mesh without a file of its own is listed under the entity on which you changed it. While edit mode is closed, a line in the corner of the game says how many there are.
 
 Click a row to choose between keep and revert. Then:
 

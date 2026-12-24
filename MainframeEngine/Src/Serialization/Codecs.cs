@@ -31,6 +31,9 @@ public abstract class DeserializationContext
     /// </summary>
     public virtual Resource CreateInlineResource(string typeName, JsonElement props, int version) =>
         throw new NotSupportedException($"An inline {typeName} cannot be read here.");
+
+    /// <summary>A handle keeps its resource, also after the scene that named it is unloaded.</summary>
+    internal virtual void Keep(Resource resource) => ResourceLoader.AddReference(resource);
 }
 
 /// <summary>
@@ -301,7 +304,7 @@ public static class Codecs
         {
             if (ResourceOf<TResource>().Read(element, context) is not { } resource)
                 return default;
-            resource.AddReference(); // a handle keeps its resource, also after the scene that named it is unloaded
+            context.Keep(resource);
             return ResourceHandle.Of(resource);
         }
 

@@ -261,6 +261,7 @@ public sealed class SceneLoad
         // Warming up: count the frames rendered since the scene entered.
         _warmFrames++;
         var paced = !_pacing || (_prefetch is not { HasPendingWork: true } && SceneLoadPacing.DeferredLastFrame == 0);
+        paced &= _tree.WorldOrNull?.Streaming.IsComplete ?? true; // the cells of a streamed world
         if (_warmFrames >= Options.WarmUpFrames && paced)
             Complete(SceneLoadStage.Done, null);
     }
