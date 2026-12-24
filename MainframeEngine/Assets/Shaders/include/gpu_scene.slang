@@ -44,7 +44,8 @@ struct CullView
     uint firstSet; // of its CullSets
     uint writesPrevious;
     uint casterPasses; // a shadow pass: MeshRenderer.FinePasses or CoarsePasses; 0: a view
-    uint pad0, pad1;
+    float requestNear;      // the least distance of a texture request; below 0: the view makes none
+    float requestLookahead; // how much nearer than they are its instances count
     float4 light;      // of a shadow pass: its place and range, 0: endless
     float4 decalLower[MAX_DECALS];
     float4 decalUpper[MAX_DECALS];

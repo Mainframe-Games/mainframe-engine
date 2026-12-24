@@ -123,7 +123,8 @@ public sealed class TerrainMacroTextureTests : IDisposable
             MacroTexture = true,
             MacroTextureResolution = 64,
         });
-        Assert.NotEqual(terrain.IsBakingMacroTexture, terrain.MacroTexture is not null); // the build bakes on a worker thread, which may be done already
+        // The build bakes on a worker thread, which may be done before the frame that built the terrain has ended.
+        Assert.True(terrain.IsBakingMacroTexture || terrain.MacroTexture is not null);
         // A wall-clock deadline, not a frame count: a busy CI runner can starve the worker for seconds.
         var deadline = Stopwatch.StartNew();
         while (terrain.MacroTexture is null && deadline.Elapsed < TimeSpan.FromSeconds(30))

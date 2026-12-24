@@ -35,10 +35,9 @@ internal sealed unsafe partial class MeshRenderer
     internal GpuScene? Scene => _scene;
 
     // The scene to cull the view from on the GPU, or null: it is recorded before the frame's first pass, so a view that is prepared later cannot.
-    // Texture requests want every instance in view on the CPU.
     private GpuScene? SceneFor(MeshViewDraws view, RenderWorld render)
     {
-        if (!GpuCulling || !view.AllowsGpuCulling || _ctx.FrameStarted || TextureRequests)
+        if (!GpuCulling || !view.AllowsGpuCulling || _ctx.FrameStarted)
             return null;
         _scene ??= new GpuScene(_ctx, ((IGpuSceneHost)_ctx).MaxGpuSceneBuffer);
         return _scene.Begin(render) ? _scene : null;
@@ -59,6 +58,8 @@ internal sealed unsafe partial class MeshRenderer
             view.DecalUpper[k] = new Vector4(bounds.Max, 0f);
         }
 
+        if (TextureRequests)
+            (view.RequestNear, view.RequestLookahead) = (pass.RequestNear, TextureMipRequest.Lookahead(TextureRequestSpeed));
         cull.BeginView(_setTable.Count, view);
         for (var s = 0; s < Culling.SliceCount; s++)
         {
@@ -99,6 +100,7 @@ internal sealed unsafe partial class MeshRenderer
         view.UsesGpuScene = true;
         cull.Create(view.Prepassed);
         Stats.GpuInstances += cull.Tested;
+        RequestGpuTextures(cull, pass);
         if (cull.BucketCount == 0)
             return;
         // The draws have no instances in the view's own buffer, but a view without any there is not drawn at all.
@@ -132,6 +134,26 @@ internal sealed unsafe partial class MeshRenderer
         }
     }
 
+    // The textures of the instances the GPU draws, at the distances it measured a few frames ago, and the sets to measure in this one.
+    private void RequestGpuTextures(GpuCull cull, in ViewPass pass)
+    {
+        cull.Measure(TextureRequests);
+        if (cull.Distances is not { } distances)
+            return;
+        var lens = pass.Lens;
+        var pixelsPerMetre = TextureMipRequest.PixelsPerMetre(lens.LodPixelScale, lens.LodPerspective, 1f);
+        foreach (ref readonly var near in distances.Latest)
+        {
+            if (ReferenceEquals(_setTable[near.Set.Slot], near.Set))
+                RequestTextures(near.Set.Mesh, near.Set.Materials, near.Distance, TextureMipRequest.PixelsPerMetre(lens.LodPixelScale, lens.LodPerspective, near.Distance),
+                    1f / near.ScaledDistance, pixelsPerMetre);
+        }
+
+        distances.Clear();
+        foreach (var slot in cull.SetsInView)
+            distances.Ask(_setTable[slot]!);
+    }
+
     private static GpuCullBucket Bucket(MeshGpu mesh, int surface, int level, bool decals)
     {
         var levels = mesh.Lods[surface];
@@ -157,6 +179,7 @@ internal sealed unsafe partial class MeshRenderer
             Origin = origin,
             LodThreshold = lens.LodThreshold,
             Perspective = lens.LodPerspective ? 1u : 0u,
+            RequestNear = -1f,
         };
         frustum.CopyPlanes(view.Planes);
         return view;

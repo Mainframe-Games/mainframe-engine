@@ -18,8 +18,10 @@ Hi-Z occlusion (S6) needs the instances on the GPU.
 - **Count, add up, write**, in three compute passes, so that the instance buffer holds what is in view and not every bucket's worst case.
 - **All shadow passes of a frame are culled in one go**, as further views with their own frustum, light and buckets: a dispatch per pass would need a barrier each. Their buffers exist only after the last
   pass is listed, so `ShadowSystem` has a step between culling and the first render pass.
+- **Texture requests are read back.** The cull pass keeps the least distance per set, and the CPU has it about three frames later. Asking per chunk on the CPU instead would
+  request the finest level for everything in the chunk the camera is in, because a chunk is not small in space.
 - **`drawIndirectFirstInstance` is optional.** Devices without it, and everything the tables do not describe (fading, facing the camera, blended, asked every frame), stay on the CPU's path in the same draw list.
-- **Off by default** (`RenderServer.GpuCulling`) until texture streaming works with it and it has been measured on the M5.
+- **Off by default** (`RenderServer.GpuCulling`) until it has been measured on the M5.
 
 ## Consequences
 
