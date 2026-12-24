@@ -589,6 +589,7 @@ public abstract class Engine : IDisposable
 
         Tree.Root.SetSize(new System.Numerics.Vector2(FramebufferSize.X, FramebufferSize.Y)); // content scale (stretch) for the 2D canvas
         Tree.Root.PointScale = Window is { Size.X: > 0 } w ? FramebufferSize.X / (float)w.Size.X : 1f;
+        _gameTime.DeltaTime = Tree.HeldDelta(_gameTime.DeltaTime);
         Tree.AdvanceShaderTime(_gameTime.DeltaTime); // before the tick: systems see the rendered clock
         Tree.Tick(_gameTime); // M2: physics steps, process, deferred calls/frees, transform sync
         if (Tree.Frames.OnDemand && Ui is { } ui && ui.NextUpdateDelay is var uiDelay and < MaxUiWakeSeconds)

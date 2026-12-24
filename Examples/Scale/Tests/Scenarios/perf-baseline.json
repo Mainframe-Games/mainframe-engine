@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "devices": {
+    "Apple M5": {
+      "scenarios": {
+        "city": {
+          "commit": "8922757d",
+          "configuration": "Release",
+          "frames": 600,
+          "milliseconds": {
+            "cpu p50": 8.196,
+            "cpu p95": 9.248,
+            "gpu p50": 5.481,
+            "gpu p95": 6.356
+          }
+        },
+        "city_gpu_culling": {
+          "commit": "8922757d",
+          "configuration": "Release",
+          "frames": 600,
+          "milliseconds": {
+            "cpu p50": 9.668,
+            "cpu p95": 13.611,
+            "gpu p50": 6.364,
+            "gpu p95": 6.885
+          }
+        }
+      }
+    },
+    "headless (macOS Arm64, 10 cores)": {
+      "scenarios": {
+        "city_headless": {
+          "commit": "8922757d",
+          "configuration": "Release",
+          "frames": 600,
+          "milliseconds": {
+            "cpu p50": 1.459,
+            "cpu p95": 1.698
+          }
+        }
+      }
+    }
+  }
+}

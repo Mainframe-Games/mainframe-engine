@@ -27,6 +27,7 @@ source generator that game code must run, and build steps. The package carries a
 | `tools/mf-l10n/` | `mf-l10n` (managed files + runtimeconfig; no `deps.json`, so the host loads the folder's assemblies and none of the natives it never calls) | `Localization.targets` compiles `Assets/locale/**/*.po` to `.mo` with it |
 | `tools/mf-export/` | `mf-export`, the player-build exporter the editor's File › Export runs too ([Game export](game-export.md)): managed files + runtimeconfig, like `mf-l10n` | `MainframeExportTool` (set by `MainframeGame.props`) names its `.dll` ([Player builds](#player-builds)) |
 | `tools/mf-shaders/` | `mf-shaders`, the surface-shader builder ([Shaders → Surface shaders](../shaders/shaders.md#surface-shaders)): managed files + runtimeconfig, like `mf-l10n` | `MainframeShadersTool` (set by `MainframeGame.props`) names its `.dll`; the `MainframeShaders` target runs it ([Surface shaders](#surface-shaders)) |
+| `mainframe/devtools/` | `MainframeEngine.DevTools.dll`, the [debug server](../tools/debug-link.md) | `MainframeGame.props` references it from the game's executable in Debug builds, never in an export |
 | `mainframe/shaders/include/**` | the engine's `Assets/Shaders/include/**/*.slang`: the `mainframe.*` modules game shaders import and the includes their generated passes use | `MainframeShaderInclude` (set by `MainframeGame.props`); every build of the game's executable copies it to `.mainframe/shaders/include/` for editors |
 | `buildTransitive/` | `MainframeEngine.props` (imports `MainframeGame.props`), `MainframeEngine.targets`, `Localization.targets`, `macos/` (the dev `.app` bundle, and `BundleAppHost.targets`: the apphost of a packaged `.app`, [Release → macOS bundle layout](release.md#macos-bundle-layout)) | imported by every project that references the package, directly or through a game library |
 | `README.md`, `icon.png` | the nuget.org page ([`MainframeEngine/PACKAGE.md`](../../MainframeEngine/PACKAGE.md)) and the logo | — |
@@ -106,7 +107,7 @@ The archives are `<Exe>-<version>-osx-arm64.zip` (the `.app`; macOS presets need
 
 `build/pack-nuget.sh [version] [out]` (`just pack`) packs both packages at one version in four steps (the engine's pack also checks [API compatibility](#api-compatibility)):
 
-1. It builds `mf-l10n`, `mf-export` and `mf-shaders`. Those projects reference the engine, so the engine's own pack
+1. It builds `mf-l10n`, `mf-export`, `mf-shaders` and `MainframeEngine.DevTools`. Those projects reference the engine, so the engine's own pack
    cannot build them: the reference would wait on the project instance that is packing.
 2. It runs `dotnet pack MainframeEngine -c Release -p:Version=…`.
 3. It runs `dotnet pack MainframeEngine.Templates` at the same version. The packed `template.json` defaults

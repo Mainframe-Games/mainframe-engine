@@ -227,6 +227,14 @@ public sealed partial class SceneTree
         _inTick = true;
         try
         {
+            if (StandsStill)
+            {
+                ShowHeldFrame(gameTime);
+                return;
+            }
+
+            if (_held)
+                _heldSteps--;
             if (_world is not null)
                 SyncScenery(_world); // there before the first step of physics
             var step = 1.0 / PhysicsTicksPerSecond;

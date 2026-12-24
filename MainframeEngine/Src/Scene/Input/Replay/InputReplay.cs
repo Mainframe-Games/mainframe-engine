@@ -88,6 +88,33 @@ internal sealed class InputReplay
         return Read(reader);
     }
 
+    /// <summary>Events of the debug link: the lines of a file, whose ticks (0 when left out) count from <paramref name="from"/>.</summary>
+    /// <exception cref="InvalidDataException">An event is not one of a file.</exception>
+    internal static InputReplay OfEvents(JsonElement events, long from)
+    {
+        var entries = new List<Entry>();
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var e in events.EnumerateArray())
+        {
+            var count = entries.Count;
+            if (e.ValueKind != JsonValueKind.Object)
+                throw new InvalidDataException("An event is an object, as {\"action\": \"jump\", \"hold\": 6}.");
+            ReadEvent(e, e.TryGetProperty("tick", out var tick) ? Tick(tick) : 0, entries, [], names);
+            if (entries.Count == count)
+                throw new InvalidDataException($"No input event: {e.GetRawText()}");
+        }
+
+        foreach (ref var entry in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(entries))
+            entry.Tick += from;
+        return new InputReplay(new InputReplayHeader(), Sorted(entries), []);
+    }
+
+    private static Entry[] Sorted(List<Entry> entries)
+    {
+        entries.Sort(static (a, b) => a.Tick != b.Tick ? a.Tick.CompareTo(b.Tick) : a.Order.CompareTo(b.Order));
+        return [.. entries];
+    }
+
     private static InputReplay Read(TextReader reader)
     {
         InputReplayHeader? header = null;
@@ -107,7 +134,7 @@ internal sealed class InputReplay
                 if (header is null)
                     header = InputReplayHeader.Parse(root);
                 else
-                    ReadEvent(root, entries, hashes, names);
+                    ReadEvent(root, root.TryGetProperty("tick", out var tick) ? Tick(tick) : -1, entries, hashes, names);
             }
             catch (Exception e) when (e is JsonException or InvalidDataException or InvalidOperationException or FormatException)
             {
@@ -117,13 +144,14 @@ internal sealed class InputReplay
 
         if (header is null)
             throw new InvalidDataException("The file is empty.");
-        entries.Sort(static (a, b) => a.Tick != b.Tick ? a.Tick.CompareTo(b.Tick) : a.Order.CompareTo(b.Order));
-        return new InputReplay(header, [.. entries], hashes);
+        return new InputReplay(header, Sorted(entries), hashes);
     }
 
-    private static void ReadEvent(JsonElement line, List<Entry> entries, Dictionary<long, ulong> hashes, Dictionary<string, string> names)
+    private static long Tick(JsonElement value) => value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var tick) ? tick : -1;
+
+    private static void ReadEvent(JsonElement line, long tick, List<Entry> entries, Dictionary<long, ulong> hashes, Dictionary<string, string> names)
     {
-        if (line.ValueKind != JsonValueKind.Object || !line.TryGetProperty("tick", out var tickValue) || !tickValue.TryGetInt64(out var tick) || tick < 0)
+        if (tick < 0)
             throw new InvalidDataException("An event needs a \"tick\" of 0 or more.");
         var entry = new Entry { Tick = tick, Order = entries.Count };
         if (line.TryGetProperty("pressed", out var pressed))

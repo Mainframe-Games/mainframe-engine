@@ -11,7 +11,7 @@ namespace MainframeEngine;
 /// </summary>
 internal sealed class WatchedEntities(World world, SceneEntities scene) : SerializationContext
 {
-    private const string PositionName = "position", RotationName = "rotation";
+    internal const string PositionName = "position", RotationName = "rotation";
 
     public SceneEntities Scene => scene;
 
@@ -90,7 +90,7 @@ internal sealed class WatchedEntities(World world, SceneEntities scene) : Serial
     {
         var (name, source) = value.Split('=', 2) is [var given, var from] ? (given, from) : (value, value);
         json.WritePropertyName(name);
-        if (source is PositionName or RotationName && WritePlace(json, entity, source))
+        if (source is PositionName or RotationName && WritePlace(json, world, entity, source))
             return;
 
         if (source.Contains('.', StringComparison.Ordinal))
@@ -114,8 +114,8 @@ internal sealed class WatchedEntities(World world, SceneEntities scene) : Serial
 
     private bool Has(ComponentSchema schema, Entity entity) => world.Has(entity, schema.Component);
 
-    // Where it is drawn, in the world: a body is between its last two steps.
-    private bool WritePlace(Utf8JsonWriter json, Entity entity, string what)
+    /// <summary>Where an entity is drawn, in the world: a body is between its last two steps. False, and nothing written, for one without a place.</summary>
+    internal static bool WritePlace(Utf8JsonWriter json, World world, Entity entity, string what)
     {
         if (world.Has<LocalTransform2D>(entity))
         {

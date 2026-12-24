@@ -38,6 +38,7 @@ Run the row that fits while you work. Before the push, run the [gates](#gates) o
 |---|---|---|
 | Any C# | `just build`, then `dotnet test Tests/MainframeEngine.Tests --filter <Name>` | 0 warnings (they are errors), and your tests pass |
 | What a game does when it runs | `just mfe run --project Examples/Demo --scene Assets/Scenes/<x>.mfscene` | exit code 0. It prints errors with frame, file and line, frame times and screenshots: look at those ([run reports](docs/tools/run-reports.md)) |
+| Something that only shows while the game runs | `just mfe run … --debug-port 0 --frames 0 &`, then `just mfe debug --wait 60 run.pause`, `inspect.get`, `inspect.set`, `input.send`, `run.step`, `capture.screenshot`, `run.quit` | you saw what you looked for ([debug link](docs/tools/debug-link.md)) |
 | Something the Demo shows | `just mfe test <scene> --project Examples/Demo` (`--update` when it should change) | exit code 0 ([scenario tests](docs/tools/scenario-tests.md)) |
 | Rendering | `just test-render-filter <Name>` (needs a GPU and a display) | goldens match, no validation message, 0 B per frame |
 | Rendering, and the picture should change | `just golden-update`, and `just goldens-from-ci <run-id>` for lavapipe | you looked at every changed PNG before committing it |
