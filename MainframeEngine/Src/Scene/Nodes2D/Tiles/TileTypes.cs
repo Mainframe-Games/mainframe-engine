@@ -36,19 +36,6 @@ public enum TileCellNeighbor : byte
     TopRightCorner = 15,
 }
 
-/// <summary>When a tile map layer draws its collision shapes (Godot's <c>TileMapLayer.DebugVisibilityMode</c>).</summary>
-public enum DebugVisibilityMode : byte
-{
-    /// <summary>When physics debug drawing is on (and in the editor).</summary>
-    Default,
-
-    /// <summary>Never.</summary>
-    ForceHide,
-
-    /// <summary>Always, at run time too.</summary>
-    ForceShow,
-}
-
 #pragma warning disable CA1720 // Godot's variant type names
 /// <summary>The type of a <see cref="TileSetCustomDataLayer"/> (the Godot variant types tiles use).</summary>
 public enum CustomDataType : byte
@@ -63,7 +50,7 @@ public enum CustomDataType : byte
 #pragma warning restore CA1720
 
 /// <summary>
-/// One cell of a <see cref="TileMapLayer"/>: the atlas source id, the tile's atlas coordinates and its alternative id
+/// One cell of a <see cref="TileMap"/>: the atlas source id, the tile's atlas coordinates and its alternative id
 /// (whose high bits are the flip and transpose flags, <see cref="TileSetAtlasSource.TransformFlipH"/>…). Godot 4.3's
 /// <c>tile_map_data</c> record without the coordinates.
 /// </summary>

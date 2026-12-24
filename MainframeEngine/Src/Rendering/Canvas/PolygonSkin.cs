@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Which bones the points of a polygon follow, for a <see cref="Polygon2D"/> and for a <see cref="PolygonDrawing"/>: the four heaviest of each point, with their weights
+/// Which bones the points of a polygon follow, for a <see cref="PolygonDrawing"/>: the four heaviest of each point, with their weights
 /// normalised, as Godot has it. Godot moves the points on the GPU with the same maths.
 /// </summary>
 internal sealed class PolygonSkin

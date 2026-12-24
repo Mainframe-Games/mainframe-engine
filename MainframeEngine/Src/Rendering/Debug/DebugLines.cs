@@ -10,7 +10,7 @@ namespace MainframeEngine;
 /// </summary>
 /// <remarks>
 /// 2D producers (the 2D physics debug draw) add their lines in the z = 0 plane, in pixels, which is where
-/// <see cref="Camera2D"/> looks. A batch holds at most <see cref="MaxLines"/>; further lines are dropped (counted in
+/// 2D camera looks. A batch holds at most <see cref="MaxLines"/>; further lines are dropped (counted in
 /// <see cref="DroppedLines"/>) so a batch nobody draws (minimised window) cannot grow without bound.
 /// </remarks>
 public sealed class DebugLines

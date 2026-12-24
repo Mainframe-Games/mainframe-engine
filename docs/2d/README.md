@@ -1,7 +1,7 @@
 # 2D
 
 2D games draw through a canvas that follows Godot 4's rules for draw order, modulation and blending, so a game ported
-from Godot draws the same pixels. Sprites, tile maps, 2D particles and text are canvas items batched into few draw
+from Godot draws the same pixels. Sprites, tile maps, 2D particles and text are components, batched into few draw
 calls. 2D uses pixels with Y down; 2D physics and navigation have their own pages under [Physics](../physics/README.md)
 and [Navigation](../navigation/README.md).
 
@@ -9,10 +9,10 @@ and [Navigation](../navigation/README.md).
 
 | Page | What it covers |
 |---|---|
-| [2D canvas](canvas.md) | `Node2D`, `Sprite2D`, custom `OnDraw`, canvas layers, draw order, batching, 2D lights and text |
-| [Sprites of entities](sprites-of-entities.md) | 2D without nodes: `Sprite`, `DrawOrder`, animations, drawings, text, lights and `CameraView2D` |
-| [Animated sprites](animated-sprites.md) | `SpriteFrames` and `AnimatedSprite2D`: frame animations from sprite sheets |
-| [Tile maps](tile-maps.md) | `TileSet` and `TileMap`, shown by `TileMapLayer` nodes or `TileLayer` entities: atlases, chunks, y-sorting and collision |
+| [Sprites of entities](sprites-of-entities.md) | `Sprite`, `DrawOrder`, animations, drawings, text, lights and `CameraView2D` |
+| [2D canvas](canvas.md) | What is below them: the frame, canvas shaders, stretch, lights, post-processing, text and polygons |
+| [Animated sprites](animated-sprites.md) | `SpriteFrames` and `SpriteAnimator`: frame animations from sprite sheets |
+| [Tile maps](tile-maps.md) | `TileSet` and `TileMap`, shown by a `TileLayer`: atlases, chunks, y-sorting and collision |
 | [Spine](spine.md) | `SpineFigure` and `SpineModel`: Spine skeletons, their animations and shadows, on all cores |
 
 ## Planned

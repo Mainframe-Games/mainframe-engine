@@ -32,7 +32,7 @@ public sealed class SpriteAnimation : Resource
     private Texture2D?[] _textures = [];
     private SpriteFrame[] _frames = [];
 
-    /// <summary>The animation's name (<see cref="AnimatedSprite2D.Animation"/>, <see cref="AnimatedSprite2D.Play"/>).</summary>
+    /// <summary>The animation's name (<see cref="Ecs.SpriteAnimator.Animation"/>).</summary>
     [Export]
     public string Name
     {
@@ -147,7 +147,7 @@ public sealed class SpriteAnimation : Resource
 }
 
 /// <summary>
-/// Named flipbook animations for <see cref="AnimatedSprite2D"/> (Godot's <c>SpriteFrames</c>, ADR 0223). Frames keep
+/// Named flipbook animations for a <see cref="Ecs.SpriteAnimator"/> (Godot's <c>SpriteFrames</c>, ADR 0223). Frames keep
 /// a texture index and a region rather than one texture each (no <c>AtlasTexture</c>), so a sheet stays one
 /// <see cref="Texture2D"/> with one <c>.mfmeta</c> and slicing lives here, not in import settings. Name lookups are
 /// cached and allocate nothing.

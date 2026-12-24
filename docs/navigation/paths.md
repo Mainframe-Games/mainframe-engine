@@ -18,7 +18,6 @@ navigation along paths (`AStar3D` covers waypoint graphs) and network prediction
 |---|---|---|
 | `Curve3D` | `MainframeEngine/Src/Resources/Curve3D.cs` | Bézier resource baked to equal arc length; `Closed`, tangents, up vectors |
 | `Curve2D` | `MainframeEngine/Src/Resources/Curve2D.cs` | 2D Bézier resource in pixels (Godot's API), same bake |
-| `Path2D`, `PathFollow2D` | `MainframeEngine/Src/Scene/Nodes2D/Paths/` | The nodes in 2D: a path, and a follower that places itself and its children |
 | `PathFollower3D`, `PathFollower2D`, `PathFollowers` | `MainframeEngine/Src/Ecs/Paths/PathFollowers.cs` | Followers of a curve, in 3D and 2D, and their systems |
 | `CurveBaker` (internal) | `MainframeEngine/Src/Resources/CurveBaker.cs` | The bake both curves share: adaptive subdivision, equal-arc resampling, tangents |
 | `PathMotion` (internal) | `MainframeEngine/Src/Scene/Nodes3D/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
@@ -108,18 +107,10 @@ static void Arrive(in PathFollower3D follower, ref Train train) =>
 - `PathFollower2D` is the same along a `Curve2D`, in pixels, with `Rotates` instead of the rotation modes.
 - No allocation per frame.
 
-## `Path2D` and `PathFollow2D`
-
-`Path2D : Node2D` holds a `Curve2D` (local space) `Curve`, `DebugColor`,
-`CurveChanged`, and it re-places its `PathFollow2D` children when the curve changes. `PathFollow2D` has Godot's
-`Progress` (pixels), `ProgressRatio`, `HOffset`, `VOffset`, `Rotates` (default on: `+X` along the curve),
-`CubicInterp` and `Loop`, and the extensions `Speed` (pixels per second), `PingPong`,
-`ProcessCallback`, `Looped` and `EndReached`. As in Godot, with `Rotates` the offsets are along and across the curve;
-without it they are along the path's own X and Y. A follower that is not a child of a `Path2D` warns once and stays
-put. No allocation per frame (`PathFollowerTests.FollowingAllocatesNothing`).
+## Patrols
 
 A patrol is a follower used as a "carrot": put its `Progress` a little past the walker's closest offset
-(`curve.GetClosestOffset(path.ToLocal(walker.GlobalPosition)) + lookAhead`, or the hinted query near last frame's
+(`curve.GetClosestOffset(walker) + lookAhead`, or the hinted query near last frame's
 offset) and steer the walker toward it. The walker joins the route from wherever it is and resumes after a detour. The
 Demo's `Guard2D` and `Guard3D` are this recipe; with G3's agents the carrot becomes
 `PathAgent2D.Target`.
@@ -229,7 +220,7 @@ up vectors on a loop and at a closed seam, `Reverse`, serialization, 0 B), `Path
 clamp, offsets, every rotation mode, tilt, `Speed` with loop, stop and ping-pong, the physics callback, curve changes,
 serialization, 0 B with 16 followers), `Curve2DTests` (Godot's API, closed curves, tangents and rotation, smooth points,
 `Reverse`, closest points, serialization, a committed bake hash, 0 B), `PathFollowerTests` too (the same follower cases
-in 2D), `PathFollowerTests` (#369: entities against nodes in every rotation mode, a curve changed under 5,000 followers, released
+in 2D), `PathFollowerTests` (#369: a curve changed under 5,000 followers, released
 handles, 0 B), `ClosestPointTests` (grid against scan, hinted, 0 B) and `MovingPlatformTests`. The editor's
 `Curves/CurveEditorTests` and `CurveEditor3DTests` cover each gesture and command with its undo and redo, insert
 keeping the shape, snapping, cancel, the history never sharing the curve's storage, camera-plane and vertical drags,
@@ -244,8 +235,6 @@ and the guards' laps; the editor repo's `Tests/QA/editor-walkthrough.qa` draws, 
   `ICurveTarget`; `River3DTool` (G8c.4) is not built, but the river's fit to the terrain is the tool's
   (`CurveTerrainFit`). Reverse, Smooth, Height Above and Fit to Ground sit on the bar rather than in the inspector; a
   right click on a point removes it (Godot). Ground snap targets only `Terrain3D` (the proposal's open question 4).
-- **`PathFollow2D` offsets.** Without `Rotates`, `HOffset`/`VOffset` are along the path's X and Y, as in Godot; with it,
-  along and across the curve.
 - **Platforms carry by displacement, not velocity.** The rider moves by the platform's exact rigid motion for the
   step after its slide (the proposal moved it by `v + ω × r` before the slide), so turntables do not fling riders
   outward and lifts do not fight recovery.

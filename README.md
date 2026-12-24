@@ -74,7 +74,7 @@ mobile, and it has GDScript. Mainframe is for people who want Godot's way of mak
 
 - **C# all the way down.** Godot is a C++ engine with C# as one of its scripting languages. Here the engine itself is
   C# (see above), and per-frame code makes no allocations, which a CI gate enforces.
-- **Godot's model, kept.** Nodes, the scene tree, signals, `[Export]`, `MoveAndSlide`, `AStarGrid2D`, `TileMapLayer`
+- **Godot's model, kept.** Nodes, the scene tree, signals, `[Export]`, `MoveAndSlide`, `AStarGrid2D`, `TileSet`
   and surface shaders with Godot's built-ins (written in Slang) work as you know them, so moving over costs little.
 - **The shipping kit is built in.** Save games with backups and migrations, a drop-in settings menu with rebinding,
   Steam and Steam demo builds, export presets with `mf-export` for CI (content packed into one encrypted `Assets.mfpak`, the game optionally one NativeAOT executable), crash reports, gettext localization, gameplay
@@ -186,8 +186,8 @@ The short version. Each row links to the doc that describes that part as it is i
 | Feature | What you get |
 |---|---|
 | [Canvas & text](docs/2d/canvas.md) | Godot-compatible canvas items, sprites, layers, y-sort and TrueType text |
-| [Animated sprites](docs/2d/animated-sprites.md) | Flipbooks sliced from sprite sheets, as Godot's `AnimatedSprite2D` |
-| [Tile maps](docs/2d/tile-maps.md) | Godot's `TileSet` and `TileMapLayer` with collision and custom data |
+| [Animated sprites](docs/2d/animated-sprites.md) | Flipbooks sliced from sprite sheets, with the timing of Godot's `AnimatedSprite2D` |
+| [Tile maps](docs/2d/tile-maps.md) | Tile sets and maps as in Godot, with collision and custom data |
 | [Spine](docs/2d/spine.md) | Spine skeletons under a 2D or 3D camera, lit and casting shadows |
 
 ### Worlds

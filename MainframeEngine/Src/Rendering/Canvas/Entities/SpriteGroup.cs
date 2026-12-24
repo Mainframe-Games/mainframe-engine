@@ -2,7 +2,7 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// Draws an entity and all that is below it as one picture, so that fading it does not show where its parts overlap, or cuts what is below it to its own shape:
-/// what <see cref="CanvasGroup"/> and <see cref="CanvasItem.ClipChildren"/> are for nodes (docs/2d/sprites-of-entities.md#groups). It is put where the entity's
+/// as Godot's <c>CanvasGroup</c> and <c>clip_children</c> (docs/2d/sprites-of-entities.md#groups). It is put where the entity's
 /// <see cref="DrawOrder"/> says; the orders of the parts count among themselves. A group in a group is drawn as parts of the outer one.
 /// </summary>
 /// <remarks>Each group has a picture of the size of the window: use it for what needs it, not for every character.</remarks>

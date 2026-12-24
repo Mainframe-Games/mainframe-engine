@@ -198,7 +198,7 @@ public sealed partial class PhysicsSpace2D
     // ------------------------------------------------------------------------------------------------------------
 
     /// <summary>The collision object or tile layer that a body belongs to; null for an entity's.</summary>
-    internal static Node2D? NodeOf(B2BodyId body) => b2Body_GetUserData(body).GetRef<BodyRecord2D>()?.Owner;
+    internal static Node2D? NodeOf(B2BodyId body) => b2Body_GetUserData(body).GetRef<BodyRecord2D>()?.Node;
 
     internal Entity EntityOf(B2BodyId body) => EntityBodies2D.TryGetSlot(b2Body_GetUserData(body), out var slot) ? Entities!.EntityOf(slot) : Entity.Null;
 

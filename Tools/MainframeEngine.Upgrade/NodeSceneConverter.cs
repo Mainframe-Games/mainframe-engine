@@ -971,7 +971,7 @@ public static class NodeSceneConverter
                     break;
             }
 
-            order.Z = Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax);
+            order.Z = Math.Clamp(order.Z, -4096, 4096);
             for (var above = node.Parent; above is not null and not SubViewport; above = above.Parent)
             {
                 if (above is not CanvasLayer layer)

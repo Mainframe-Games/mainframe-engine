@@ -9,7 +9,7 @@ namespace MainframeEngine;
 /// rules as <see cref="Node3D"/>.
 /// </summary>
 [EditorIcon("axis-y", Family = EditorIconFamily.Space2D)]
-public class Node2D : CanvasItem, ITransformNotifiable, ILinkedNode<LocalTransform2D>
+public class Node2D : Node, ITransformNotifiable, ILinkedNode<LocalTransform2D>
 {
     private Vector2 _position;
     private float _rotation;
@@ -214,20 +214,8 @@ public class Node2D : CanvasItem, ITransformNotifiable, ILinkedNode<LocalTransfo
         _track &= ~Track.Moved;
     }
 
-    /// <summary>The parent the transform is relative to: the parent <see cref="Node2D"/>, or null for roots and top-level nodes.</summary>
-    public Node2D? ParentNode2D => TopLevel ? null : Parent as Node2D;
-
-    public override Transform2D GetTransform() => Transform;
-
-    public override Transform2D GetGlobalTransform() => GlobalTransform;
-
-    // As in Godot, toggling top level does not move the node: its local transform is reinterpreted (as global or back).
-    private protected override void OnTopLevelChanged()
-    {
-        QueueForEntity(); // which gets another parent
-        _globalDirty = false;
-        InvalidateGlobal();
-    }
+    /// <summary>The parent the transform is relative to: the parent <see cref="Node2D"/>, or null.</summary>
+    public Node2D? ParentNode2D => Parent as Node2D;
 
     /// <summary>Requests <see cref="OnTransformChanged"/> after process when the global transform changed.</summary>
     public void SetNotifyTransform(bool enable)

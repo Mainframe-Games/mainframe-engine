@@ -22,11 +22,10 @@ public sealed class TweenTests
     public void SubPropertiesEaseLikeGodot()
     {
         var (tree, node) = Setup();
-        node.Modulate = Vector4.One;
-        node.CreateTween().TweenProperty(node, "modulate:a", 0f, 1.0); // default Linear (Godot: TRANS_LINEAR, EASE_IN_OUT)
+        node.CreateTween().TweenProperty(node, "scale:y", 0f, 1.0); // default Linear (Godot: TRANS_LINEAR, EASE_IN_OUT)
         Run(tree, 0.5f);
-        Assert.Equal(0.5f, node.Modulate.W, 3);
-        Assert.Equal(1f, node.Modulate.X); // other components untouched
+        Assert.Equal(0.5f, node.Scale.Y, 3);
+        Assert.Equal(1f, node.Scale.X); // other components untouched
 
         var x = node.CreateTween();
         x.TweenProperty(node, "position:x", 100f, 1.0).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);

@@ -32,7 +32,7 @@ public sealed class ExportAttribute : Attribute
 
     /// <summary>
     /// Saved but not shown in the inspector (Godot's <c>PROPERTY_USAGE_STORAGE</c> without <c>EDITOR</c>): bulk data a
-    /// node edits through its own API, such as <see cref="TileMapLayer"/>'s cells.
+    /// node edits through its own API, such as a <see cref="TileMap"/>'s cells.
     /// </summary>
     public bool Storage { get; set; }
 

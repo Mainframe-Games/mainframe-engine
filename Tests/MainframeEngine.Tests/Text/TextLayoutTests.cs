@@ -23,7 +23,7 @@ public sealed class TextLayoutTests
     }
 
     [Fact]
-    public void WordWrapIsGreedyAndMatchesLabel2D()
+    public void WordWrapIsGreedy()
     {
         var font = Lato();
         const string text = "The quick brown fox jumps over the lazy dog";
@@ -32,9 +32,6 @@ public sealed class TextLayoutTests
         Assert.Equal("The quick brown", lines[0]);
         foreach (var line in lines)
             Assert.True(font.GetStringSize(line, fontSize: 16).X <= width, line);
-
-        var label = new Label2D { Font = font, FontSize = 16, Width = width, Autowrap = AutowrapMode.Word, Text = text };
-        Assert.Equal(lines, label.GetLines());
     }
 
     [Fact]

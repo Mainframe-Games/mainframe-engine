@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// A 2D light at an entity with a <see cref="LocalTransform2D"/>: what <see cref="PointLight2D"/> is for a node. Its texture says where it is bright. 32 are drawn in a frame
+/// A 2D light at an entity with a <see cref="LocalTransform2D"/>: as Godot's <c>PointLight2D</c>. Its texture says where it is bright. 32 are drawn in a frame
 /// (docs/2d/sprites-of-entities.md#lights).
 /// </summary>
 /// <param name="texture">The shape of the light, from <see cref="ResourceHandle.Of{T}"/>.</param>
@@ -47,24 +47,5 @@ public struct CanvasLight(ResourceHandle<Texture2D> texture)
     public CanvasLight()
         : this(default)
     {
-    }
-
-    /// <summary>The settings of a node.</summary>
-    /// <param name="node">The node.</param>
-    public static CanvasLight From(PointLight2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new CanvasLight(node.Texture is { } texture ? ResourceHandle.Of(texture) : default)
-        {
-            Color = Sprite.Mix(node.Color),
-            Energy = node.Energy,
-            Scale = node.TextureScale,
-            Offset = node.Offset,
-            BlendMode = node.BlendMode,
-            LightMask = node.RangeItemCullMask,
-            ZMin = node.RangeZMin,
-            ZMax = node.RangeZMax,
-            Enabled = node.Enabled && node.Visible,
-        };
     }
 }

@@ -116,7 +116,7 @@ internal sealed class ObstructionOutlines(List<Vector2[]> output)
         }
     }
 
-    /// <summary>What a <see cref="Polygon2D"/> or a <see cref="PolygonDrawing"/> draws.</summary>
+    /// <summary>What a <see cref="PolygonDrawing"/> draws.</summary>
     public void AddPolygon(ReadOnlySpan<Vector2> points, int[][]? polygons, int inner, Vector2 offset, in Transform2D transform)
     {
         if (points.Length < 3)

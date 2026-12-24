@@ -36,10 +36,8 @@ internal static class NodeTwins
         foreach (var property in TypeRegistry.GetNearest(from.GetType())!.Properties)
             type.FindProperty(property.Name)!.SetValue(to, property.GetValue(from));
 
-        // What a file does not have: a rotation that was not set in degrees, and that a sprite plays already.
+        // What a file does not have: a rotation that was not set in degrees.
         if (from is Node3D place && to is MainframeEngine.Upgrade.Node3D placed)
             placed.Rotation = place.Rotation;
-        if (from is AnimatedSprite2D sprite && sprite.IsPlaying() && to is MainframeEngine.Upgrade.AnimatedSprite2D playing)
-            (playing.Autoplay, playing.SpeedScale) = (sprite.Animation, sprite.GetPlayingSpeed());
     }
 }

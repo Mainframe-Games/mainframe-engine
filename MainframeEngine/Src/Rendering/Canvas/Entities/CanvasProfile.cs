@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// How the 2D canvas of a game of systems looks: a tint, and what a <see cref="CanvasEnvironment"/> node has. It is the <see cref="SceneEnvironment.Canvas"/> of the world's
+/// How the 2D canvas of a game of systems looks: a tint, and the effects over it. It is the <see cref="SceneEnvironment.Canvas"/> of the world's
 /// <see cref="SceneEnvironment"/>, read every frame (docs/2d/sprites-of-entities.md#the-look-of-the-canvas).
 /// </summary>
 [EditorIcon("brightness-half", Family = EditorIconFamily.Space2D)]
@@ -109,34 +109,4 @@ public sealed class CanvasProfile : Resource
         GrainSize = GrainSize,
         ChromaticAberration = ChromaticAberration,
     };
-
-    /// <summary>The settings of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static CanvasProfile From(CanvasEnvironment node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new CanvasProfile
-        {
-            Enabled = node.Enabled,
-            MaxLayer = node.MaxLayer,
-            GlowIntensity = node.GlowIntensity,
-            GlowThreshold = node.GlowThreshold,
-            GlowSoftKnee = node.GlowSoftKnee,
-            GlowSpread = node.GlowSpread,
-            Brightness = node.Brightness,
-            Contrast = node.Contrast,
-            Saturation = node.Saturation,
-            Lift = node.Lift,
-            Gamma = node.Gamma,
-            Gain = node.Gain,
-            Tint = node.Tint,
-            VignetteStrength = node.VignetteStrength,
-            VignetteRadius = node.VignetteRadius,
-            VignetteSoftness = node.VignetteSoftness,
-            VignetteColor = node.VignetteColor,
-            GrainAmount = node.GrainAmount,
-            GrainSize = node.GrainSize,
-            ChromaticAberration = node.ChromaticAberration,
-        };
-    }
 }

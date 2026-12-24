@@ -1,11 +1,11 @@
-# Tile maps (`TileSet`, `TileMapLayer`)
+# Tile maps (`TileSet`, `TileMap`, `TileLayer`)
 
 **Status:** shipped (Gameplay toolkit G2b; [ADR 0225](../../memory/decisions/0225-tile-map-layers-sub-items-and-tile-bodies.md),
 editor [ADR 0226](../../memory/decisions/0226-tile-map-editor.md)). Animated sprites (G2a) are in
 [Animated sprites](animated-sprites.md).
 
 Godot 4.3's tile maps for the [2D canvas](canvas.md): a `TileSet` resource cuts atlas textures into tiles with collision
-polygons and custom data, and each `TileMapLayer` node, or [entity with a `TileLayer`](#entities), paints cells with them. Layers store, draw and collide in chunks,
+polygons and custom data, a `TileMap` resource has the cells painted with them, and an [entity with a `TileLayer`](#entities) shows it. Maps store, draw and collide in chunks,
 draw through the canvas batcher (about one batch per atlas), y-sort row by row with characters, get one static Box2D
 body per chunk, and save one base64 line per chunk.
 
@@ -20,13 +20,12 @@ body per chunk, and save one base64 line per chunk.
 | `TileSetAtlasSource` | `Tiles/TileSetAtlasSource.cs` | A texture cut by a `SpriteSheetGrid` (`Margins`, `Separation`, `TextureRegionSize`); created `Tiles`; `TileOverrides`; texture padding; `CreateTilesFromOpaqueRegions` |
 | `TileData`, `TileCollisionPolygon` | `Tiles/TileData.cs` | Per tile or alternative: `TextureOrigin`, `Modulate`, `ZIndex`, `YSortOrigin`, `Probability`, `Collision`, `CustomData` (typed cached getters) |
 | `TileMap` | `Tiles/TileMap.cs`, `.Rendering.cs` | Resource: cells, chunks, their draw lists, coordinates |
-| `TileMapLayer` | `Tiles/TileMapLayer.cs` | The node: a `TileMap` of its own, and its bodies |
 | `TileLayer` | `Src/Rendering/Canvas/Entities/TileLayer.cs` | The component: shows a `TileMap` |
 | `TileCell` | `Tiles/TileTypes.cs` | Record struct: source id, atlas x/y, alternative (with the transform flags); `Empty` |
-| `TileShape`, `TileCellNeighbor`, `DebugVisibilityMode`, `CustomDataType` | same | Godot's enums |
-| `TileChunk`, `TileMapDataCodec` | `Tiles/` | Internal: a chunk's cells, sub-items and bodies; the saved format |
-| `CanvasSubItem` | `Src/Scene/Canvas/CanvasSubItem.cs` | Internal: a draw list a canvas item owns besides its own |
-| `TileBodies2D`, `TileShapes`, `TilePolygons` | `Src/Physics/2D/` | A node's chunk bodies (of entities: `Entities/EntityBodies2D.Tiles.cs`); the merged shapes of a chunk; flip/transpose, full-tile test, convex decomposition (all Box2D calls stay in `Src/Physics`) |
+| `TileShape`, `TileCellNeighbor`, `CustomDataType` | same | Godot's enums |
+| `TileChunk`, `TileMapDataCodec` | `Tiles/` | Internal: a chunk's cells and sub-items; the saved format |
+| `CanvasSubItem` | `Src/Scene/Canvas/CanvasSubItem.cs` | Internal: a draw list of a chunk |
+| `TileShapes`, `TilePolygons` | `Src/Physics/2D/` | The merged shapes of a chunk (its bodies: `Entities/EntityBodies2D.Tiles.cs`); flip/transpose, full-tile test, convex decomposition (all Box2D calls stay in `Src/Physics`) |
 
 ## `TileSet` and atlas sources
 
@@ -52,75 +51,60 @@ body per chunk, and save one base64 line per chunk.
   set), so a layer redraws and rebuilds its bodies when anything in its tile set changes. Lists edited in place need
   `NotifyChanged()`.
 
-## `TileMapLayer`
+## `TileMap`
 
-One layer per node (Godot 4.3 deprecated the multi-layer `TileMap`): z index, modulate, material, visibility and y-sort
-come from `CanvasItem`, and layers are ordered by the tree.
+One layer per map, as in Godot 4.3's `TileMapLayer`: colour, visibility, order and material are those of the entity that shows it.
 
 | Member | Notes |
 |---|---|
-| `Enabled`, `TileSet`, `YSortOrigin`, `XDrawOrderReversed`, `RenderingQuadrantSize` (1–64, default 16), `CollisionEnabled`, `CollisionVisibilityMode` | Godot's names and defaults; one chunk size for drawing and physics |
+| `TileSet`, `YSortEnabled`, `YSortOrigin`, `XDrawOrderReversed`, `RenderingQuadrantSize` (1–64, default 16) | Godot's names and defaults; one chunk size for drawing and physics |
 | `SetCell(coords, sourceId, atlasCoords, alternative)`, `EraseCell`, `Clear`, `SetCellData(coords, TileCell)`, `GetCell` | A source id of −1 or no atlas coordinates erase; coordinates are 16-bit (−32768…32767) |
 | `GetCellSourceId`, `GetCellAtlasCoords`, `GetCellAlternativeTile`, `GetCellTileData`, `IsCellFlippedH/V`, `IsCellTransposed` | −1 / (−1, −1) / null for empty cells |
 | `GetUsedCells(list)`, `GetUsedCellsById(list, source, atlas, alternative)`, `GetUsedRect()`, `UsedCellCount`, `ChunkCount` | Fill the caller's list (no allocation once it is sized) |
-| `LocalToMap`, `MapToLocal` (cell centre), `GetNeighborCell` (square neighbours), `GetCoordsForCollision(globalPosition, normal, out coords)` | `Node2D.ToLocal`/`ToGlobal` turn global points into the layer's space |
-| `UpdateInternals()` | Apply pending chunk rebuilds (drawing and bodies) now |
+| `LocalToMap`, `MapToLocal` (cell centre), `GetNeighborCell` (square neighbours), `GetCoordsForCollision(position, normal, out coords)` | All in the space of the map: the inverse of the entity's transform brings a point there |
 | `Changed` | Raised by every cell edit, property change and tile set change |
 | `TileMapData` | `[Export(Storage = true)]`: the saved cells, never shown in the inspector |
 
 **Chunks.** Cells live in `TileChunk`s keyed by `floor(cell / RenderingQuadrantSize)`: a flat cell array, a used count,
-render and physics dirty flags, sub-items and bodies. `SetCell` writes the cell and queues the chunk once; a chunk is
+a version and sub-items. `SetCell` writes the cell and queues the chunk once; a chunk is
 created on its first cell and removed with its last. Painting 1 000 cells in a frame rebuilds each touched chunk once.
 Changing `RenderingQuadrantSize` re-chunks every cell. Cells naming a missing source or tile are kept, not drawn, with
 one warning (Godot's `fix_invalid_tiles`).
 
 ### Drawing: canvas sub-items
 
-A chunk should not be a node (it would be saved, listed and returned by `GetChildren`), so canvas items gain
-**sub-items**: draw lists they own besides their own (Godot's rendering quadrants). The culler attaches an item's
-sub-items right after its own list and before its node children, each culled on its own bounds with its own z offset
-and the owner's modulate, self modulate, material, light mask and texture filter; `CulledCanvasItem.DrawList` is the
-list the frame builder reads. A layer's own list stays empty; its redraw rebuilds only dirty chunks.
+A chunk has **sub-items**: draw lists of its own (Godot's rendering quadrants). `EntityCanvas` culls each on its own bounds, with its own z offset
+and the colour, material, light mask and texture filter of the entity. Only the chunks that changed are built again.
 
-- A chunk is one sub-item per tile `ZIndex` (z added to the layer's), with one textured quad per cell in Godot's order:
+- A chunk is one sub-item per tile `ZIndex` (added to the `Z` of the entity), with one textured quad per cell in Godot's order:
   rows top to bottom, x reversed with `XDrawOrderReversed`; the region centred on the cell minus `TextureOrigin`, flips
   as negative sizes, a transpose swapping axes (Godot's `draw_tile`), times `TileData.Modulate`.
 - Chunks are ordered by (y, x). Consecutive quads with one atlas texture and state merge in `CanvasFrame`, so a layer
   using one atlas draws in one batch however many chunks are visible.
 - **Y-sort.** With `YSortEnabled`, each chunk row is a sub-item per (row, tile `YSortOrigin`, z), placed at the row's
-  sort position — cell centre + `TileData.YSortOrigin` + the layer's `YSortOrigin` — and sorted with the layer's
-  children (and nested y-sorted layers'). A character inside the layer walks behind a tree whose canopy tile has a
+  sort position — cell centre + `TileData.YSortOrigin` + the layer's `YSortOrigin` — and sorted with
+  what else is sorted by height. A character walks behind a tree whose canopy tile has a
   y-sort origin of one cell (it sorts at the trunk's base) and in front of it below that.
-- **Cost.** `CanvasFrame` transforms vertices on the CPU each frame: three full-screen layers of 16 px tiles at
-  1920 × 1080 (a 512 × 512 ground, a sparse layer, a y-sorted object layer) build in ≈ 1.8 ms
-  (`TileMapBenchmarks.TileMapLayerFrameBuild`, 0 B). Off-screen chunks cost a bounds test; y-sorted rows are sorted
+- **Cost.** `CanvasFrame` transforms vertices on the CPU each frame: `TileMapBenchmarks.TileLayersOfEntities`
+  scrolls three full-screen layers of 16 px tiles at 1920 × 1080 (a 512 × 512 ground, a sparse layer, a y-sorted object layer; 0 B). Off-screen chunks cost a bounds test; y-sorted rows are sorted
   each frame whether visible or not. Static GPU buffers per chunk remain an option that needs no API change.
 
 ### Physics: one static body per chunk
 
-`TileBodies2D` (created when the layer enters the tree with `CollisionEnabled` and a tile set that has physics layers,
-so a purely visual layer never creates a physics space) keeps one Box2D static body per chunk per physics layer with
-shapes:
+`EntityBodies2D` keeps one Box2D static body per chunk per physics layer of the tile set, unless the `TileLayer` has `Collides` off. A purely visual
+layer never creates a physics space. The shapes:
 
 - Polygons are transformed by the cell's flags and placed at the cell's centre. A **full-tile square** is marked in a
   grid and merged greedily into rectangles (a row run, extended down while the rows below have the same run free), which
   cuts shape counts on solid ground and removes the seams characters snag on. Any other polygon stays one Box2D polygon
   when convex with ≤ 8 points, else it is ear-clipped (`CanvasPrimitives.Triangulate`) and merged across diagonals into
   convex pieces of ≤ 8 points (Hertel–Mehlhorn; slivers dropped).
-- **Owner.** `BodyRecord2D` has an `Owner` (`Node2D`): the collision object, or the layer for tile bodies, which have no
-  `CollisionObject2D` and are never in the space's object lists. **Breaking:** `RayHit2D.Collider`,
-  `ShapeCastHit2D.Collider`, `KinematicCollision2D.Collider` and the `IntersectShape`/`IntersectPoint` result lists are
-  `Node2D` (Godot's `get_collider()` returns an `Object`); `is Player` checks keep compiling, member access on a
-  `CollisionObject2D` needs a cast. Areas' `BodyEntered`/`BodyExited` and contact monitors report a layer once however
-  many of its chunk bodies they touch.
+- **Whose they are.** Hits, contacts and areas name the entity, and once however many of its chunk bodies they touch.
 - `GetCoordsForCollision` returns the cell a hit touched, pushing the point half a pixel into the surface (Godot's
   idiom; hits carry no shape tag).
-- Rebuilds run in the physics space's flush — before a step, before a query, before the debug draw — never inside a
-  step. A rebuild keeps the body and replaces its shapes (overlapping areas see no exit/enter) and wakes dynamic bodies
-  in the chunk's bounds; erasing a chunk's last shape destroys its body. Moving the layer teleports its bodies; a scale
-  change rebuilds them.
-- **Debug draw.** Tile shapes draw with physics debug drawing (always in the editor) unless `CollisionVisibilityMode`
-  is `ForceHide`; `ForceShow` draws them at run time.
+- Bodies are made and changed before a fixed step. A rebuild keeps the body and replaces its shapes and wakes the dynamic bodies
+  that touch it; erasing a chunk's last shape destroys its body. Moving the entity moves its bodies; a change of scale
+  rebuilds them.
 
 ### Serialization: one base64 line per chunk
 
@@ -134,7 +118,7 @@ allocation, no reflection).
 
 ## Entities
 
-([ADR 0364](../../memory/decisions/0364-tile-maps-are-a-resource.md)) A `TileMap` is what a `TileMapLayer` has inside, as a resource, with the same methods. An entity with a `TileLayer` and a `LocalTransform2D` shows it:
+([ADR 0364](../../memory/decisions/0364-tile-maps-are-a-resource.md)) An entity with a `TileLayer` and a `LocalTransform2D` shows it:
 
 ```csharp
 var ground = new TileMap { TileSet = tiles };
@@ -150,7 +134,7 @@ world.Spawn(new LocalTransform2D(), new TileLayer(ResourceHandle.Of(ground)), ne
 - **Sharing.** Entities may share a map, and all of them show what is painted on it. A map from a file is the same one for every scene that loads it, so give a level that changes its own with `Duplicate()`.
 - **Drawing** is in `EntityCanvas`: a chunk (or a row) is one of its rows, culled and written on the workers.
 
-A scene file holds a `TileMap` like any resource, with the lines [described above](#serialization-one-base64-line-per-chunk). `mfe scene upgrade` converts `TileMapLayer`; `TileMap.From(node)` does it in code.
+A scene file holds a `TileMap` like any resource, with the lines [described above](#serialization-one-base64-line-per-chunk). `mfe scene upgrade` converts the `TileMapLayer`s of a 1.x scene.
 
 ## Editor
 
@@ -220,39 +204,28 @@ chunk and body rebuild, and the shadow repaths). It is in the nav bar's 2D categ
 
 ## Tests
 
-- **Unit:** `Canvas/TileMapLayerTests` (chunks, negative coordinates, coordinates, used cells, re-chunking, sub-item
-  order and culling, y-sorted rows with children, z sub-items, flips, invalid tiles, padding, opaque regions,
-  alternatives, custom data, a 0-byte scrolling 256 × 256 layer with y-sorted objects); `Canvas/TileMapSerializationTests`
-  (chunk lines, determinism, a Godot record array, bad data, the layout rule, the `Storage` hint, a `TileSet` `.mfres`);
-  `Physics/TileBodies2DTests` (merged rectangles, decomposition, rays and point queries reporting the layer,
-  `GetCoordsForCollision`, flips, a character sliding along 20 tiles across two chunks, erasing, moving and scaling the
-  layer, boxes resting and falling, an area seeing the layer once, no bodies without physics layers, 0 B stepping).
-- **Entities:** `Ecs/TileLayerTests` (vertices of the node, sorting with sprites, painting, shared maps, bodies that rest, stand, move and end, hits and cells, a scene file, 0 B); `EntityLightingTests.AConvertedCanvasLooksTheSame` compares the `tiles` picture with the nodes'.
+- **Unit:** `Canvas/TileMapTests` (chunks, negative coordinates, coordinates, used cells, re-chunking, padding, opaque regions,
+  alternatives, custom data, chunk lines, a Godot record array, bad data, the `Storage` hint); `Canvas/TileSetSerializationTests`
+  (the layout rule, a `TileSet` `.mfres`); `Physics/TileShapesTests` (merged rectangles, decomposition, flips);
+  `Ecs/TileLayerTests` (vertices, sorting with sprites, z, flips, missing tiles, painting, shared maps, bodies that rest, stand, move and end, hits and cells, a scene file, 0 B while scrolling).
 - **Editor:** `TilePaintTests` (stamp, Bresenham, rect patterns, bucket contiguous/global/bounds, seeded random scatter,
   Godot's transforms, the shortcut table) and `TileMapEditorTests` (the bar and tabs follow the selection, strokes as one
   undo entry with exact undo/redo, line/rect/bucket, picker, select/copy/paste/delete, shortcuts and Esc, layer switcher
   and highlight, the ghost, TileSet edits undone).
 - **Render:** `tiles` golden (flips and transposes, y-sorted rows with sprites behind and in front), `tiles-seam`
   (no neighbour at zoom 1.37 with linear filtering and padding), `tiles --count 256` allocation gate.
-- **Benchmark:** `TileMapBenchmarks.TileMapLayerFrameBuild` in `baseline.json`; `TileLayersOfEntities` is the same for entities.
+- **Benchmark:** `TileMapBenchmarks.TileLayersOfEntities`.
 - **Demo:** `Tiles2DSceneTests`; `SceneFilesTests` covers `tiles_2d`. QA: the editor repo's `readme-screenshots.qa`
   (editor-tilemap, editor-tileset) and `editor-walkthrough.qa` steps.
 
 ## Changes from the proposal
 
-- **Collision results** widened to `Node2D`, as recommended; no shape tag on hits (`GetCoordsForCollision` uses the
-  half-pixel idiom). Areas and contact monitors de-duplicate a layer's chunk bodies.
-- Tile bodies are only created with physics layers; rebuilds run in the space's flush (step, query, debug draw) rather
-  than `BeforeFixedSteps`, which edit mode never calls.
 - Rebuilt bodies keep their Box2D body and replace its shapes.
 - `UvClipping` is stored but not applied (padding prevents bleeding).
 - `TileData` has no flip/transpose members of its own (alternative flags only).
 - Editor: the paint bar overlays the view instead of shrinking it; tile data is edited in the TileSet tab, not the
   inspector; collision points are placed and moved by clicking snap points (no drag, no edge double-click); the palette
   zooms with buttons; the SpriteFrames editor stays in the inspector (ADR 0224).
-- `CanvasItem.EditorModulate` (editor-only dimming) is new.
-- The scrolling-camera allocation gate scrolls the layer: a moving `Camera2D` in the full renderer allocates ≈ 2 KB per
-  frame through the 3D path's orthographic camera (unrelated to tiles; a follow-up).
 
 ## Later (G2b.6)
 

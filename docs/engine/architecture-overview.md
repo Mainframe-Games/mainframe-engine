@@ -31,7 +31,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | Folder | Contents | Doc |
 |---|---|---|
 | `Core/` | `Engine`, `EngineOptions`, `GameTime`, `FPSCounter`, `ExitCode`, `RenderingBackend` | [Engine lifecycle](engine-lifecycle.md) |
-| `Scene/` | `Node`, `SceneTree`, `SceneViewport`, `World3D`, `Node3D`/`Node2D`, `Transform3D`/`Transform2D`, `NodePath`, `NodeId`; `Nodes2D/` (`Camera2D`), `Input/` | [Scene graph & nodes](scene-graph-and-nodes.md) |
+| `Scene/` | `Node`, `SceneTree`, `SceneViewport`, `World3D`, `Node3D`/`Node2D`, `Transform3D`/`Transform2D`, `NodePath`, `NodeId`; `Input/` | [Scene graph & nodes](scene-graph-and-nodes.md) |
 | `Scene/SubViewport.cs` | `SubViewport` | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Rendering/Resources/` | `Mesh`/`ArrayMesh`/`MeshSurface`, primitive meshes, `StandardMaterial3D`, `Texture2D` | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Rendering/Meshes/` | `MeshRenderer` (batching), `PipelineStateCache`, `DrawList`, `Aabb`/`Frustum`, picking, sub-viewport compositor | [Materials & meshes](../rendering/materials-and-meshes.md) |
@@ -113,13 +113,13 @@ updates its entry here.
 - Particles (ADRs 0206, 0303): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, the CPU
   target of both nodes (planar for 2D), with per-particle `ParticleRandom` streams and `ParticleCurveTables`;
   `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`; `ParticleEffect3D` + `ParticleEmitter3D`, run by `ParticleEmitters`:
-  particles of entities, #370, ADR 0339; `ParticleEffect2D` + `ParticleEmitter2D` on the canvas, run by `ParticleEmitters2D`, ADR 0365; `ParticleQuads`, shared with `GpuParticles2D`),
-  `Scene/Particles/ParticleEmitter3D.cs`, `Scene/Nodes2D/GpuParticles2D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its
+  particles of entities, #370, ADR 0339; `ParticleEffect2D` + `ParticleEmitter2D` on the canvas, run by `ParticleEmitters2D`, ADR 0365; `ParticleQuads`),
+  `Scene/Particles/ParticleEmitter3D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its
   own pipelines, not `MeshRenderer`; `ParticleSimulator`: the GPU target's compute kernels
   `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/`ParticleSort` (bitonic) with `include/particles.slang`,
   GPU `EmitParticle`, and indirect draws; 2D draws in the canvas, `Canvas/CanvasParticle.vk.vert`, one
   `vkCmdDrawIndirect` per emitter); see `docs/rendering/particles-3d.md`
-- Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
+- Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`PathMotion`, `CurveTerrainFit`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
   `Resources/CurveBaker.cs`; followers in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
   `docs/navigation/paths.md`
@@ -233,7 +233,7 @@ updates its entry here.
   screen-space reflections (ADR 0299: `include/hiz.slang`'s Hi-Z trace for water and opaque PBR, `Post/ScreenSpaceReflections.cs`
   and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`)
 - World-space UI (G11, `docs/ui/world-space-ui.md`): `Rendering/Text/` (labels: multi-line, fallbacks, `FixedSize` via
-  `Rendering/Meshes/Billboard.cs`), `Text/TextLayout.cs` (line breaking shared with `Label2D`), `Text/LocaleFallbackFonts.cs`,
+  `Rendering/Meshes/Billboard.cs`), `Text/TextLayout.cs` (line breaking), `Text/LocaleFallbackFonts.cs`,
   `UI/World/` (`MarkerRows` + `Assets/UI/markers/`, ADR 0254; `PanelHost` + `UiPanelTarget`, ADRs
   0252/0253), `UI/IUiContextHost.cs` (layers and panels own contexts), `UI/UiServer.Panels.cs` (gating, ray input),
   `UI/Rendering/VulkanUiRenderer.Panels.cs` (segments replayed before the scene through `IPreSceneRenderer`, resolve +
@@ -245,8 +245,8 @@ updates its entry here.
 - Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`), `Scene/Input/InputRebinding.cs` ("press a key", on `InputCapture`)
 - Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs`; walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
 - Spine of entities (ADR 0370, `docs/2d/spine.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (of the figures of an export), `SpineCanvas.cs` (triangles on the 2D canvas), `SpineFolder.cs`, `SpineSkeletonDataResource.cs`
-- 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the nodes' `CanvasFrame`; `SpriteAnimator`,
-  `SpriteClock` shared with `AnimatedSprite2D`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, the resource that `TileMapLayer` nodes have inside (`Scene/Nodes2D/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`; ADR 0398: `SpriteGroup` for groups and clips, `CanvasBone` + `CanvasSkin` in `CanvasBones.cs`, with `PolygonSkin` shared with `Polygon2D`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D` shared with `Camera2D`)
+- 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the `CanvasFrame`; `SpriteAnimator`,
+  with `SpriteClock`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, a resource (`Scene/Nodes2D/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`; ADR 0398: `SpriteGroup` for groups and clips, `CanvasBone` + `CanvasSkin` in `CanvasBones.cs`, with `PolygonSkin`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D`)
 - Screens of the engine without nodes (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`, `DevOverlayDocument`), run by `Scene/SceneTree.Overlays.cs`
 - UI of entities (ADR 0360, `docs/ui/ui-of-entities.md`): `UI/Entities/` (`UiPage`, `UiPages` + `UiValues`, `UiAction`), shown by `SceneTree.Tick` before the frame servers;
   `UiScreen` and `UiView` are its layer and its document; `GamePause` (`Project/GameSetup.cs`);

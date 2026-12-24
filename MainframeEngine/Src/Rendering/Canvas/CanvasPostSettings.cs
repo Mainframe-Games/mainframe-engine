@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The 2D canvas's post-processing for one frame (ADR 0185), copied from the root viewport's <see cref="CanvasEnvironment"/>
+/// The 2D canvas's post-processing for one frame (ADR 0185), copied from the world's <see cref="CanvasProfile"/>
 /// by the canvas server. The canvas layers up to <see cref="MaxLayer"/> are drawn into their own target, then glow, the
 /// colour adjustments, vignette, chromatic aberration and grain run over it in gamma space (the canvas layer's space), and
 /// the layers above <see cref="MaxLayer"/> draw on top untouched. <see cref="Enabled"/> false (the default) skips all of it.

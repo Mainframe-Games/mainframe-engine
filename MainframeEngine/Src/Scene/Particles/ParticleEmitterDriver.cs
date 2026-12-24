@@ -6,7 +6,7 @@ namespace MainframeEngine;
 internal readonly record struct ParticleClock(int FixedFps, bool Interpolate, float Preprocess, bool OneShot);
 
 /// <summary>
-/// The part of a particle emitter both <see cref="Ecs.ParticleEmitter3D"/> and <see cref="GpuParticles2D"/> share (ADR 0303): its
+/// The part of a particle emitter both <see cref="Ecs.ParticleEmitter3D"/> and <see cref="Ecs.ParticleEmitter2D"/> share (ADR 0303): its
 /// clock, the fixed-step accumulator, <c>Preprocess</c>, <c>Restart</c> and the one-shot end, on whichever target it
 /// simulates. On the CPU it steps the <see cref="Simulation"/>; on the GPU it turns the same clock into runs of steps for
 /// the <see cref="ParticleSimulator"/>, and the live count and the one-shot end come from its readback. The node keeps
@@ -43,9 +43,6 @@ internal sealed class ParticleEmitterDriver
         get => Simulation.Emitting;
         set => Simulation.Emitting = value;
     }
-
-    /// <summary>Whether the emitter has simulated since its last restart.</summary>
-    public bool HasStarted => OnGpu ? GpuClock > 0 : Simulation.Time > 0;
 
     /// <summary>Particles alive now; on the GPU, the count read back from <paramref name="gpu"/> (0 until one comes back).</summary>
     public int LiveCount(ParticleGpuEmitter? gpu) => OnGpu ? GpuLiveCount(gpu) : Simulation.LiveCount;

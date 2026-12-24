@@ -4,7 +4,12 @@ using MainframeEngine.Tests.Scene;
 
 namespace MainframeEngine.Tests.Ecs;
 
-/// <summary>Drawings that bend with bones of entities (ADR 0398, docs/2d/sprites-of-entities.md#bones), with the numbers of <see cref="Canvas.Polygon2DSkinningTests"/>.</summary>
+using Bone2D = MainframeEngine.Upgrade.Bone2D;
+using Node2D = MainframeEngine.Upgrade.Node2D;
+using Polygon2D = MainframeEngine.Upgrade.Polygon2D;
+using Skeleton2D = MainframeEngine.Upgrade.Skeleton2D;
+
+/// <summary>Drawings that bend with bones of entities (ADR 0398, docs/2d/sprites-of-entities.md#bones).</summary>
 public sealed class CanvasBonesTests : IDisposable
 {
     private readonly SceneTree _tree = new(new ServerRegistry());
@@ -127,13 +132,15 @@ public sealed class CanvasBonesTests : IDisposable
         root.AddChild(skeleton);
         skeleton.AddChild(a);
         a.AddChild(b);
-        strip.AddBone("A/B", _strip.BoneWeights[1]); // in another order than the bones
-        strip.AddBone("A", _strip.BoneWeights[0]);
-        _tree.ChangeScene(root);
+        strip.BonePaths = ["A/B", "A"]; // in another order than the bones
+        strip.BoneWeights = [_strip.BoneWeights[1], _strip.BoneWeights[0]];
+        var rig = Rig();
+        World.Get<LocalTransform2D>(rig.B).Rotation = 0.7f;
         var expected = Drawn();
-        var scene = NodeTwins.Convert(root, out var problems);
+        foreach (var entity in new[] { rig.Strip, rig.B, rig.A, rig.Skeleton })
+            World.Despawn(entity);
+        var scene = MainframeEngine.Upgrade.NodeSceneConverter.Convert(root, out var problems);
         Assert.Empty(problems);
-        root.Visible = false;
         scene!.Spawn(World);
         var actual = Drawn();
         Assert.Equal(expected.Length, actual.Length);

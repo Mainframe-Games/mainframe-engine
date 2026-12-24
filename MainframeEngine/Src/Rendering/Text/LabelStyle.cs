@@ -96,34 +96,6 @@ public sealed class LabelStyle : Resource
     /// </summary>
     [Export] public bool IgnoreExposure { get; set; }
 
-    /// <summary>
-    /// The style of <paramref name="node"/> for an entity where the node is. The box that the node aligns its text in becomes part of the <see cref="Offset"/>, for the text it has now.
-    /// </summary>
-    /// <param name="node">The node.</param>
-    public static LabelStyle From(Label2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        var size = node.Size;
-        return new LabelStyle
-        {
-            Font = node.Font,
-            FontSize = node.FontSize,
-            OutlineSize = node.OutlineSize,
-            OutlineColor = node.OutlineColor,
-            ShadowColor = node.ShadowColor,
-            ShadowOffset = node.ShadowOffset,
-            ShadowOutlineSize = node.ShadowOutlineSize,
-            HorizontalAlignment = node.HorizontalAlignment,
-            VerticalAlignment = node.VerticalAlignment,
-            Width = node.Width,
-            Autowrap = node.Autowrap,
-            LineSpacing = node.LineSpacing,
-            Offset = new Vector2(
-                node.HorizontalAlignment switch { HorizontalAlignment.Center => MathF.Floor(size.X / 2f), HorizontalAlignment.Right => size.X, _ => 0f },
-                node.VerticalAlignment switch { VerticalAlignment.Center => MathF.Floor(size.Y / 2f), VerticalAlignment.Bottom => size.Y, _ => 0f }),
-        };
-    }
-
     internal LabelLayout Layout => new()
     {
         Font = Font,

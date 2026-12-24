@@ -659,7 +659,7 @@ render server renders it after the shadow pass and before the main pass. It uses
 Entities have [`OffscreenView`](camera-and-environment-of-entities.md#views-into-a-texture)s, which are drawn by the same code: a `SubViewport` outside of the tree
 (`DrawnFor`) that shows the root's `World3D` or one of its own. In the root's, the sky, the reflection probes and the render origin are those of the frame.
 
-**On 2D sprites.** The canvas samples `Presented` as it is, sRGB values with straight alpha, so a 3D view is a texture for `Sprite2D`s and `Sprite`s too (ADR 0399).
+**On 2D sprites.** The canvas samples `Presented` as it is, sRGB values with straight alpha, so a 3D view is a texture for `Sprite`s too (ADR 0399).
 
 **On 3D materials (ADR 0216).** `GetTexture()` works in any material texture slot (albedo, emission, normal, ORM,
 particle materials, spatial shader samplers), Godot's `material.albedo_texture = $SubViewport.get_texture()`:

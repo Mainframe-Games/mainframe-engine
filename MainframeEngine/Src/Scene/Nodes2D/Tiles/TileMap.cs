@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The cells of a layer of tiles: what an entity shows with a <see cref="Ecs.TileLayer"/>, and what a <see cref="TileMapLayer"/> node has inside. They show
+/// The cells of a layer of tiles: what an entity shows with a <see cref="Ecs.TileLayer"/>. They show
 /// tiles of a <see cref="TileSet"/> and are stored, drawn and collided in square chunks of <see cref="RenderingQuadrantSize"/> cells, of which only those
 /// that change are done again. Saved as one base64 line per chunk. See docs/2d/tile-maps.md.
 /// </summary>
@@ -30,9 +30,6 @@ public sealed partial class TileMap : Resource
     private int _quadrantSize = 16;
     private int _usedCount;
 
-    /// <summary>The node this map is of; null for a map of its own.</summary>
-    internal TileMapLayer? Node { get; init; }
-
     /// <summary>The tiles the cells refer to.</summary>
     [Export]
     public TileSet? TileSet
@@ -53,7 +50,7 @@ public sealed partial class TileMap : Resource
 
     /// <summary>
     /// Sorts each row by its height with what else has a <see cref="Ecs.DepthSort.ByY"/> order, so that characters walk behind and in front of what stands
-    /// on the map. For nodes this is the layer's <see cref="CanvasItem.YSortEnabled"/>.
+    /// on the map.
     /// </summary>
     [Export]
     public bool YSortEnabled
@@ -146,15 +143,7 @@ public sealed partial class TileMap : Resource
     internal List<CanvasSubItem> SubItems => _subs;
 
     /// <summary>What to call it in the log.</summary>
-    internal string Label => Node is { } node ? $"'{node.Name}'" : ToString();
-
-    /// <summary>A map with the cells and settings of a node.</summary>
-    /// <param name="layer">The node.</param>
-    public static TileMap From(TileMapLayer layer)
-    {
-        ArgumentNullException.ThrowIfNull(layer);
-        return (TileMap)layer.Map.Duplicate();
-    }
+    internal string Label => ToString();
 
     // ── Cells ─────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -242,7 +231,6 @@ public sealed partial class TileMap : Resource
         _usedCount = 0;
         _orderDirty = false;
         Version++;
-        Node?.QueueRedraw();
         RaiseChanged();
     }
 
@@ -390,7 +378,6 @@ public sealed partial class TileMap : Resource
 
         if (physics)
             chunk.Version = ++Version;
-        Node?.OnChunkDirty(chunk, physics);
     }
 
     private void MarkAllDirty(bool physics = true)
@@ -398,7 +385,6 @@ public sealed partial class TileMap : Resource
         foreach (var chunk in _chunks.Values)
             MarkChunkDirty(chunk, physics);
         _subsDirty = true;
-        Node?.QueueRedraw();
     }
 
     private void RemoveChunk(TileChunk chunk)
@@ -415,9 +401,8 @@ public sealed partial class TileMap : Resource
         }
     }
 
-    private void ReleaseChunk(TileChunk chunk)
+    private static void ReleaseChunk(TileChunk chunk)
     {
-        Node?.OnChunkRemoved(chunk);
         foreach (var sub in chunk.SubItems)
             sub.DrawList.Clear();
         chunk.SubItems.Clear();
@@ -465,7 +450,6 @@ public sealed partial class TileMap : Resource
     private void OnTileSetChanged()
     {
         MarkAllDirty();
-        Node?.OnTilesChanged();
         RaiseChanged();
     }
 
