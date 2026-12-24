@@ -52,6 +52,15 @@ internal sealed class EditMode : IEngineTool
     /// <summary>The components of the selected entity.</summary>
     public Inspector Inspector { get; }
 
+    /// <summary>What moves, turns and scales the selected entity.</summary>
+    public TransformHandles Handles { get; } = new();
+
+    /// <summary>The signs of lights, cameras and sounds.</summary>
+    public EntityIcons Icons { get; } = new();
+
+    /// <summary>Handles go in steps; Ctrl turns that around for as long as it is down.</summary>
+    public bool Snaps { get; set; }
+
     /// <summary>The entity that is selected, or <see cref="Entity.Null"/>.</summary>
     public Entity Selected => Entities.Selected;
 
@@ -89,6 +98,7 @@ internal sealed class EditMode : IEngineTool
         if (!IsOpen)
             return;
         IsOpen = false;
+        EndDrag();
         LetGo();
         _pick = default;
         _tree.WindowFocusChanged -= OnFocusChanged;
@@ -121,7 +131,11 @@ internal sealed class EditMode : IEngineTool
     public void SetTimeScale(float scale) => _tree.TimeScale = scale;
 
     /// <summary>Selects an entity, and shows where it is in the list.</summary>
-    public void Select(Entity entity) => Entities.Select(entity);
+    public void Select(Entity entity)
+    {
+        EndDrag();
+        Entities.Select(entity);
+    }
 
     /// <summary>Moves the camera so that the selected entity fills the view.</summary>
     public void FrameSelection()
@@ -143,6 +157,7 @@ internal sealed class EditMode : IEngineTool
         if (IsLooking)
             Camera.Fly(FlyDirection(), IsDown(Key.ShiftLeft, Key.ShiftRight), delta);
         Entities.Update(delta);
+        UpdateHandles();
         Inspector.Update(Selected, delta);
         _panels?.Update();
         DrawSelection();
@@ -164,6 +179,12 @@ internal sealed class EditMode : IEngineTool
             return;
         }
 
+        if (Handles.IsDragging && inputEvent is InputEventMouseMotion held)
+        {
+            _mouse = held.Position; // the entity follows at the next update
+            return;
+        }
+
         if (Inspector.IsTyping && inputEvent is InputEventKey or InputEventText)
         {
             Type(inputEvent);
@@ -182,7 +203,12 @@ internal sealed class EditMode : IEngineTool
             case InputEventMouseButton { Pressed: false } up:
                 _panels?.BlurButton();
                 if (up.Button == MouseButton.Left)
+                {
                     Inspector.Release();
+                    UpdateHandles(); // to where the mouse was let go
+                    EndDrag();
+                }
+
                 break;
             case InputEventMouseButton { Pressed: true } button when !taken:
                 _mouse = button.Position;
@@ -190,7 +216,7 @@ internal sealed class EditMode : IEngineTool
                 Inspector.EndTyping();
                 if (button.Button == MouseButton.Right)
                     StartLooking();
-                else if (button.Button == MouseButton.Left)
+                else if (button.Button == MouseButton.Left && !TakeHandle())
                     Pick(button.Position);
                 break;
             case InputEventMouseWheel wheel when IsLooking || (!taken && _panels?.IsUnderMouse != true): // RmlUi takes only what scrolls an element
@@ -230,6 +256,18 @@ internal sealed class EditMode : IEngineTool
             case Key.Z when command:
                 Inspector.Undo();
                 break;
+            case Key.W:
+                SetMode(HandleMode.Move);
+                break;
+            case Key.E:
+                SetMode(HandleMode.Turn);
+                break;
+            case Key.R:
+                SetMode(HandleMode.Scale);
+                break;
+            case Key.X when !command:
+                ToggleOwnAxes();
+                break;
             case Key.Space:
                 TogglePlay();
                 break;
@@ -238,6 +276,9 @@ internal sealed class EditMode : IEngineTool
                 break;
             case Key.F:
                 FrameSelection();
+                break;
+            case Key.Escape when Handles.IsDragging:
+                CancelDrag();
                 break;
             case Key.Escape when !Selected.IsNull:
                 Select(Entity.Null);
@@ -297,6 +338,12 @@ internal sealed class EditMode : IEngineTool
 
     private void Pick(Vector2 point)
     {
+        if (Icons.At(point) is { IsNull: false } sign)
+        {
+            SelectHit(sign, point);
+            return;
+        }
+
         if (_tree.Servers.Render is not { } render)
             return;
         var pixel = point * _tree.Root.PointScale;
@@ -330,14 +377,66 @@ internal sealed class EditMode : IEngineTool
         return hit;
     }
 
+    // ── Handles ────────────────────────────────────────────────────────────────
+
+    /// <summary>What the handles do from now on. A drag goes on as it began.</summary>
+    public void SetMode(HandleMode mode)
+    {
+        if (!Handles.IsDragging)
+            Handles.Mode = mode;
+    }
+
+    public void ToggleOwnAxes()
+    {
+        if (!Handles.IsDragging)
+            Handles.IsOwn = !Handles.IsOwn;
+    }
+
+    private HandleView ViewNow() => new(Camera.View, Vector2.Max(_tree.Root.Size / Math.Max(_tree.Root.PointScale, 0.01f), Vector2.One));
+
+    private bool TakeHandle() =>
+        _tree.WorldOrNull is { } world && EntityBox.TryGet(world, Selected, _tree.Root.World3D.OriginCell, out var place, out _) && Handles.Begin(ViewNow(), world, Selected, place, _mouse);
+
+    private void UpdateHandles()
+    {
+        if (Handles.IsDragging)
+            Handles.Drag(ViewNow(), _mouse, Snaps != IsDown(Key.ControlLeft, Key.ControlRight));
+        else if (!IsLooking && _panels?.IsUnderMouse != true && _tree.WorldOrNull is { } world && EntityBox.TryGet(world, Selected, _tree.Root.World3D.OriginCell, out var place, out _))
+            Handles.Hover(ViewNow(), world, Selected, place, _mouse);
+        else
+            Handles.Forget();
+    }
+
+    // One change to undo, however far it went.
+    private void EndDrag()
+    {
+        if (Handles.End() is { } change)
+            Inspector.RememberTransform(Selected, change.Field, change.Before);
+    }
+
+    private void CancelDrag()
+    {
+        if (Handles.End() is not { } change)
+            return;
+        Inspector.RememberTransform(Selected, change.Field, change.Before);
+        Inspector.Undo();
+    }
+
     private void DrawSelection()
     {
         var gizmos = _tree.Root.OverlayGizmos;
         gizmos.Clear(); // of a frame that was not drawn
-        if (_tree.WorldOrNull is not { } world || !EntityBox.TryGet(world, Selected, _tree.Root.World3D.OriginCell, out var place, out var box))
+        if (_tree.WorldOrNull is not { } world)
             return;
+        var (view, scale) = (ViewNow(), _tree.Root.PointScale);
         gizmos.SetCamera(Camera.View.Position, Camera.View.Forward, Camera.View.Up, orthographic: false);
-        EntityBox.Draw(gizmos, place, box, Camera.View, BoxColor, 2f * _tree.Root.PointScale);
+        Icons.Draw(gizmos, view, world, _tree.Root.World3D.OriginCell, scale);
+        if (!EntityBox.TryGet(world, Selected, _tree.Root.World3D.OriginCell, out var place, out var box))
+            return;
+        if (!EntityIcons.DrawShape(gizmos, world, Selected, place, view.Size.X / view.Size.Y, 1.5f * scale) || !box.IsEmpty)
+            EntityBox.Draw(gizmos, place, box, Camera.View, BoxColor, 2f * scale);
+        if (TransformHandles.CanChange(world, Selected))
+            Handles.Draw(gizmos, view, place, scale);
     }
 
     public void Dispose()

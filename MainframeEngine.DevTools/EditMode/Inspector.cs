@@ -313,6 +313,13 @@ internal sealed class Inspector(SceneTree tree)
             Remember(slot, before);
     }
 
+    /// <summary>Notes for undo that the handles changed a field of the <see cref="LocalTransform"/>, all of a drag at once.</summary>
+    public void RememberTransform(Entity entity, string field, object before)
+    {
+        if (_world is { } world && ComponentSchemas.Find(typeof(LocalTransform)) is { } schema)
+            Remember(FieldSlot.Of(new ComponentSlot(world, entity, schema)).First(slot => slot.Name == field), before);
+    }
+
     private void Remember(Slot slot, object? before)
     {
         if (slot.Exists && slot.Get() is var after && !Equals(before, after))
