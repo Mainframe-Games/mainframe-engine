@@ -103,6 +103,11 @@ public sealed class GpuSceneScene(HostOptions host, bool all = false) : RenderTe
             Compare(frame);
         if (frame % Round == 1 && frame > 1)
             Change();
+        if (frame == Round * 4 + 1)
+        {
+            for (var i = _entities.Count; i > 0; i--) // more than the GPU's tables have room for: what is in them moves to larger ones
+                Spawn();
+        }
         if (frame > Round && !IsShadowRound(frame) && frame % Round == 4)
             Reference();
         if (frame > Round && IsShadowRound(frame) && frame % Round == 5)

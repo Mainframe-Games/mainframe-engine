@@ -398,7 +398,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         if (UploadedFrame == ctx.FrameNumber)
             return;
         UploadedFrame = ctx.FrameNumber;
-        Grow();
+        Grow(cb);
         ListChanges();
         var rows = (ulong)Math.Max(_staged, 1);
         var staging = Fit(ref _staging[ctx.FrameSlot], rows * GpuSceneRow.Size, BufferUsageFlags.StorageBufferBit); // the kernels read both as they are
@@ -454,22 +454,35 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         return buffer = GpuBuffer.Create(ctx, Math.Max(Math.Max(size, Math.Min(size + size / 2, largest)), 64 << 10), usage, GpuMemoryUsage.Dynamic);
     }
 
-    // Makes the tables as large as the places given away. New ones are empty, so every chunk is written again.
-    private void Grow()
+    // Makes the tables as large as the places given away. What is in them moves along on the GPU: writing every row again would take tens of milliseconds.
+    private void Grow(CommandBuffer cb)
     {
         if (_used <= _capacity && Bounds is not null)
             return;
+        var before = _capacity;
         _capacity = Math.Max(Math.Max(InitialRows, _used), (int)Math.Min((ulong)(_capacity + _capacity / 2), MaxRows));
-        Bounds?.Dispose();
-        Details?.Dispose();
-        Models?.Dispose();
-        Details = GpuBuffer.Create(ctx, (ulong)_capacity * GpuSceneDetail.Size, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
-        Bounds = GpuBuffer.Create(ctx, (ulong)_capacity * GpuSceneBounds.Size, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
-        Models = GpuBuffer.Create(ctx, (ulong)_capacity * GpuSceneModel.Size, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
-        foreach (ref var chunk in _chunks.AsSpan())
-            chunk.Changed = true;
-        _held = new Held[_capacity];
-        Array.Fill(_held, new Held(-1, 0));
+        if (before > 0)
+            ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit, PipelineStageFlags.TransferBit, AccessFlags.TransferReadBit);
+        Bounds = Larger(cb, Bounds, before, GpuSceneBounds.Size);
+        Details = Larger(cb, Details, before, GpuSceneDetail.Size);
+        Models = Larger(cb, Models, before, GpuSceneModel.Size);
+        if (before > 0)
+            ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit, PipelineStageFlags.ComputeShaderBit,
+                AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit);
+        Array.Resize(ref _held, _capacity);
+        Array.Fill(_held, new Held(-1, 0), before, _capacity - before);
+    }
+
+    private GpuBuffer Larger(CommandBuffer cb, GpuBuffer? table, int rows, int rowSize)
+    {
+        var larger = GpuBuffer.Create(ctx, (ulong)_capacity * (ulong)rowSize,
+            BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferSrcBit | BufferUsageFlags.TransferDstBit, GpuMemoryUsage.DeviceLocal);
+        if (table is null)
+            return larger;
+        var region = new BufferCopy { Size = (ulong)rows * (ulong)rowSize };
+        ctx.Vk.CmdCopyBuffer(cb, table.Handle, larger.Handle, 1, in region);
+        table.Dispose(); // once the GPU is done with it
+        return larger;
     }
 
     private void ListChanges()
