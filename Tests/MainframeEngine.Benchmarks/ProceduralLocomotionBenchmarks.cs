@@ -1,29 +1,25 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
 /// <summary>
-/// Procedural locomotion (G1g.1, docs/animation/animation.md#procedural-locomotion-g1g): one frame (one physics step) of 1,
-/// 100 and 1 000 skeleton characters walking a square, each a capsule <see cref="CharacterBody3D"/> the node drives, two
-/// ground probes a foot, the gait and the pose written to an 18-bone Mixamo-named skeleton. Physics (single-threaded
-/// Jolt, the capsules' MoveAndSlide) is in the frame: the node's share is the difference to a crowd without it.
-/// <see cref="UseJobs"/> (G1g.2d): the pose maths on the shared job workers, or every walker on the main thread. No
-/// camera, so every walker is at full detail.
+/// Walking characters (G1g.1, docs/animation/entities.md#walking): one frame (one physics step) of 1, 100 and 1 000 characters
+/// walking a square, each a capsule <see cref="Character3D"/> that a <see cref="Walker"/> steers, two ground probes a foot, the
+/// gait and the pose written to an 18-bone Mixamo-named skeleton. Physics and the characters' moves are in the frame, on the
+/// job workers. <see cref="LocomotionCrowdBenchmarks"/> has the walking alone. No camera, so every walker is at full detail.
 /// </summary>
 [MemoryDiagnoser]
 public class ProceduralLocomotionBenchmarks
 {
     private SceneTree _tree = null!;
-    private ProceduralLocomotion3D[] _walkers = [];
+    private Entity[] _walkers = [];
     private int _frame;
     private readonly GameTime _step = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
 
     [Params(1, 100, 1000)]
     public int Characters { get; set; }
-
-    [Params(false, true)]
-    public bool UseJobs { get; set; }
 
     [GlobalSetup]
     public void Setup()
@@ -31,23 +27,22 @@ public class ProceduralLocomotionBenchmarks
         var servers = new ServerRegistry();
         servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(servers);
-        var scene = new Node3D { Name = "Crowd" };
-        var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };
-        floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 1, 200) } });
-        scene.AddChild(floor);
-        _walkers = new ProceduralLocomotion3D[Characters];
+        var world = _tree.World;
+        world.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), default(GlobalTransform), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(200, 1, 200) }));
+        var skeleton = Humanoid();
+        var rig = ResourceHandle.Of(Rig.From(skeleton));
+        skeleton.Free();
+        var capsule = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f };
+        _walkers = new Entity[Characters];
         for (var i = 0; i < Characters; i++)
         {
-            var body = new Walker { Name = $"Walker{i}", Position = new Vector3(i % 32 * 4f - 62f, 0, i / 32 * 4f - 62f) };
-            body.AddChild(new CollisionShape3D { Position = new Vector3(0, 0.9f, 0), Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f } });
-            body.AddChild(Humanoid());
-            var legs = new ProceduralLocomotion3D { Name = "Locomotion", Skeleton = "../Skeleton", UseJobs = UseJobs };
-            body.AddChild(legs);
-            scene.AddChild(body);
-            _walkers[i] = legs;
+            var body = world.Spawn(new LocalTransform(new Vector3(i % 32 * 4f - 62f, 0, i / 32 * 4f - 62f)), default(GlobalTransform),
+                new Body3D(BodyMode.Kinematic), new Collider3D(capsule, new Vector3(0, 0.9f, 0)), default(BodyVelocity3D));
+            world.Add(body, new Character3D());
+            world.Add(body, new Walker(world.Spawn(LocalTransform.Identity, default(GlobalTransform), new Parent(body), new Skeleton(rig))));
+            _walkers[i] = body;
         }
 
-        _tree.ChangeScene(scene);
         for (var i = 0; i < 240; i++)
             Frame();
     }
@@ -61,7 +56,7 @@ public class ProceduralLocomotionBenchmarks
             var angle = _frame / 120 % 4 * MathF.PI / 2f;
             var direction = new Vector3(MathF.Sin(angle), 0, MathF.Cos(angle));
             foreach (var walker in _walkers)
-                walker.SetDirection(direction);
+                _tree.World.Get<Walker>(walker).Direction = direction;
         }
 
         _tree.Tick(_step);
@@ -107,17 +102,5 @@ public class ProceduralLocomotionBenchmarks
 
         skeleton.ResetBonePoses();
         return skeleton;
-    }
-
-    // Gravity and the node's commanded velocity, moved and slid every physics step.
-    private sealed class Walker : CharacterBody3D
-    {
-        protected override void OnPhysicsProcess(float delta)
-        {
-            var velocity = Velocity;
-            velocity.Y -= 9.81f * delta;
-            Velocity = velocity;
-            MoveAndSlide();
-        }
     }
 }

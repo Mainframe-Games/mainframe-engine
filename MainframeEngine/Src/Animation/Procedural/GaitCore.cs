@@ -157,7 +157,7 @@ public struct GaitSample
 }
 
 /// <summary>
-/// The gait's clock and shape (G1g): pure maths over structs, no nodes. A cycle is two steps: the left foot touches down at
+/// The gait's clock and shape (G1g): pure maths over structs. A cycle is two steps: the left foot touches down at
 /// phase 0, the right half a cycle later (later still for a limp favouring the right). The phase advances by the cadence;
 /// changing style or speed changes the rate, never the phase, so walk and run blend without a pop. Parameters approach the
 /// target ones over <see cref="BlendTime"/>. Allocates nothing.

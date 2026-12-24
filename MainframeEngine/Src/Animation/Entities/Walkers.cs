@@ -52,7 +52,7 @@ public sealed class Walkers : IJobChunk
 
     /// <summary>
     /// A hit or a shove. What of it is horizontal pushes the character, whose feet step after it until they have caught it; above the hips it bends the upper body,
-    /// and on a leg it hurts that. With a <see cref="Ragdoll"/> on its skeleton, a big one knocks it down. As <see cref="ProceduralLocomotion3D.ApplyImpulse"/>.
+    /// and on a leg it hurts that. With a <see cref="Ragdoll"/> on its skeleton, a big one knocks it down.
     /// </summary>
     /// <param name="entity">The entity with the <see cref="Walker"/>, or with a <see cref="RagdollBone"/> of its skeleton: whatever a ray hit.</param>
     /// <param name="impulse">In N·s.</param>
@@ -67,7 +67,10 @@ public sealed class Walkers : IJobChunk
         return true;
     }
 
-    /// <summary>Hurts a leg, or heals it. From <see cref="ProceduralLocomotion3D.LimpInjury"/> on the entity limps.</summary>
+    /// <summary>The injury from which a leg makes an entity limp (<see cref="Injure"/>).</summary>
+    public const float LimpInjury = WalkerCore.LimpInjury;
+
+    /// <summary>Hurts a leg, or heals it. From <see cref="LimpInjury"/> on the entity limps.</summary>
     /// <param name="entity">The entity with the <see cref="Walker"/>.</param>
     /// <param name="foot">Which leg.</param>
     /// <param name="amount">Added to what it has, which stays from 0 to 1. Negative heals.</param>
@@ -104,7 +107,7 @@ public sealed class Walkers : IJobChunk
     /// <param name="entity">The entity with the <see cref="Walker"/>.</param>
     public HumanoidRig? RigOf(Entity entity) => Find(entity)?.Core!.Rig;
 
-    /// <summary>The frame of its <see cref="WalkerSettings.Database"/> that a walker plays, or -1 while it walks without: <see cref="ProceduralLocomotion3D.MatchedFrame"/>.</summary>
+    /// <summary>The frame of its <see cref="WalkerSettings.Database"/> that a walker plays, or -1 while it walks without.</summary>
     /// <param name="entity">The entity with the <see cref="Walker"/>.</param>
     public int MatchedFrameOf(Entity entity) => Find(entity) is { Core: { IsMatching: true } core } ? core.MatchedFrame : -1;
 

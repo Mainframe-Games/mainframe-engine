@@ -3,10 +3,10 @@ using System.Numerics;
 namespace MainframeEngine;
 
 // Motion matching (G1g.4c): with a Database, the walker plays the frames whose features best match where it is going and
-// where its feet are, searched every SearchInterval. The feet stay the node's own (planted where the ground is, stepping on
+// where its feet are, searched every SearchInterval. The feet stay the walker's own (planted where the ground is, stepping on
 // stairs, catching shoves), and the clip plays in time with their clock; the clip gives the pelvis's turn and tilt and the
 // upper body. With MatchLegs (G1g.4f) the clip drives the legs too: the gait's steps are as uneven as the clip's (its measured
-// step asymmetry, G1g.4g), a swinging foot follows the clip's ankle and the pelvis its height, while the node still locks planted feet,
+// step asymmetry, G1g.4g), a swinging foot follows the clip's ankle and the pelvis its height, while the walker still locks planted feet,
 // probes landings on the real ground and sizes strides to the body's speed. A switch of frames is hidden by the inertializer (the upper body) and a decaying offset (the pelvis, which
 // the legs are solved under). Pure fields and arrays between Capture and Show: it runs on the job workers with the rest of
 // the pose maths, and allocates nothing.
@@ -54,7 +54,7 @@ internal sealed partial class WalkerCore
     private bool _steep; // the drive is slowing for stairs or a steep ramp
     private float _lengthAsymmetry; // the clip's uneven step lengths in use: (right − left) / (right + left), eased
 
-    // Set by the owner; ProceduralLocomotion3D documents them.
+    // WalkerSettings documents them.
     public MotionDatabase? Database
     {
         get;
@@ -165,7 +165,7 @@ internal sealed partial class WalkerCore
         if (_matchCursor >= 0f && delta > 0f)
         {
             // Played at the body's speed (within reason), and a little faster or slower to keep the clip's steps (its phase,
-            // from its stored contacts) in time with the feet's clock: the feet stay the node's.
+            // from its stored contacts) in time with the feet's clock: the feet stay the walker's.
             var clipSpeed = database.RootSpeed((int)_matchCursor);
             var rate = clipSpeed > 0.3f ? Math.Clamp(CurrentSpeed / clipSpeed, 0.7f, 1.4f) : 1f;
             var clipPhase = database.GaitPhase((int)_matchCursor);
@@ -194,7 +194,7 @@ internal sealed partial class WalkerCore
     }
 
     // The query: the trajectory the intent asks for (the velocity and facing reach it with TrajectoryTime), the feet where
-    // the node has them, and the body's velocity, in the root space of the body's facing; normalised as the database's.
+    // the walker has them, and the body's velocity, in the root space of the body's facing; normalised as the database's.
     private void Query(MotionDatabase database, float delta, Span<float> query)
     {
         var yaw = _facingYaw * Deg;
@@ -294,8 +294,8 @@ internal sealed partial class WalkerCore
     }
 
     // The clip's swing of a foot nearest the cursor (the one under way, or else the closer of the last and the next), sampled
-    // at the node's own swing progress: the clip's ankle against its straight line from lift-off to landing, its height
-    // into _clipRaise and its sideways step into _clipSide (world). Zero at lift-off and landing, so the node's feet land
+    // at the walker's own swing progress: the clip's ankle against its straight line from lift-off to landing, its height
+    // into _clipRaise and its sideways step into _clipSide (world). Zero at lift-off and landing, so the walker's feet land
     // where it probed. False if the clip has no whole swing near the cursor.
     private bool ClipSwing(int s, float progress)
     {

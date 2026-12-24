@@ -27,8 +27,6 @@ public sealed class MotionDatabaseBuilder
     public MotionDatabaseBuilder(HumanoidRig rig, NodePath skeletonPath)
     {
         ArgumentNullException.ThrowIfNull(rig);
-        if (rig.JointsRoot is not null)
-            throw new ArgumentException("A motion database is built on a skeleton rig.", nameof(rig));
         _rig = rig;
         _skeleton = rig.Pose;
         _skeletonPath = skeletonPath;

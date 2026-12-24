@@ -49,14 +49,14 @@ internal static class HumanoidDetector
     {
         public required string[] Names;
 
-        // The names to classify: the node name for a rig of nodes, whose Names are paths from its root.
+        // The names to classify: a joint's own name for a body of parts, whose Names are paths.
         public required string[] Leaves;
 
-        // Bones in a leg at least: a skeleton's leg has a foot (3); a rig of nodes may end at the knee (2, no ankle).
+        // Bones in a leg at least: a skeleton's leg has a foot (3); a body of parts may end at the knee (2, no ankle).
         public required int MinLegBones;
 
-        // The facing assumed when the feet have no toes to tell: +Z for a skeleton (glTF), −Z for a rig of nodes (a
-        // Node3D's forward).
+        // The facing assumed when the feet have no toes to tell: +Z for a skeleton (glTF), −Z for a body of parts (the
+        // engine's forward).
         public required float FacingZ;
         public required int[] Parents;
         public required Vector3[] Positions;
@@ -74,10 +74,6 @@ internal static class HumanoidDetector
     public static HumanoidMap Detect(SkeletonPose pose, IReadOnlyDictionary<string, string>? overrides,
         out HumanoidMapReport report) =>
         Detect(Read(pose), overrides, out report);
-
-    public static HumanoidMap Detect(Node3D jointsRoot, IReadOnlyDictionary<string, string>? overrides,
-        out HumanoidMapReport report) =>
-        Detect(Read(jointsRoot), overrides, out report);
 
     /// <summary>A joint of a body that is made of parts, each after the one it is on.</summary>
     /// <param name="Path">What the map calls it.</param>
@@ -166,32 +162,6 @@ internal static class HumanoidDetector
         }
 
         return Build(names, names, parents, positions, minLegBones: 3, facingZ: 1f);
-    }
-
-    // A rig of nodes: every descendant whose type is exactly Node3D is a joint (meshes, bodies, lights and cameras hung on
-    // the joints are not), named by its path from the root, positioned in the root's space.
-    private static Skeleton Read(Node3D root)
-    {
-        var nodes = new List<Node3D>();
-        var parents = new List<int>();
-        var positions = new List<Vector3>();
-        void Walk(Node node, int parent, Transform3D parentGlobal)
-        {
-            foreach (var child in node.Children)
-            {
-                if (child is not Node3D joint || child.GetType() != typeof(Node3D))
-                    continue;
-                var global = parentGlobal * joint.Transform;
-                nodes.Add(joint);
-                parents.Add(parent);
-                positions.Add(global.Origin);
-                Walk(joint, nodes.Count - 1, global);
-            }
-        }
-
-        Walk(root, -1, Transform3D.Identity);
-        return Build([.. nodes.Select(n => root.GetPathTo(n).ToString())], [.. nodes.Select(n => n.Name)], [.. parents],
-            [.. positions], minLegBones: 2, facingZ: -1f);
     }
 
     private static Skeleton Build(string[] names, string[] leaves, int[] parents, Vector3[] positions, int minLegBones,

@@ -203,7 +203,6 @@ internal sealed class BodyRecord3D(CollisionObject3D node, PhysicsSpace3D space,
     {
         Layer = Node.CollisionLayer;
         Mask = Node.CollisionMask;
-        Group = Node.ExclusionGroup;
         if (HasBody)
             Backend.OnFilterChanged(this);
     }
@@ -325,7 +324,6 @@ public sealed partial class PhysicsSpace3D : IDisposable
             Kind = node.Kind,
             Layer = node.CollisionLayer,
             Mask = node.CollisionMask,
-            Group = node.ExclusionGroup,
         };
         node.Record = record;
         _records.Add(record);
@@ -540,7 +538,7 @@ public sealed partial class PhysicsSpace3D : IDisposable
     {
         // A body held kinematic by a ragdoll follows its node every frame: interpolating it would render it a step
         // behind, and the next node move would start from that lagging pose (ADR 0212).
-        record.Interpolated = record.IsMoving && record.Node.PhysicsInterpolation && record.Node is not RigidBody3D { HeldKinematic: true };
+        record.Interpolated = record.IsMoving && record.Node.PhysicsInterpolation;
         SetMember(_moving, record, record.IsMoving);
         SetMember(_areas, record, record.Kind == PhysicsBodyKind.Area);
         var monitor = record.Node is RigidBody3D { ContactMonitor: true };

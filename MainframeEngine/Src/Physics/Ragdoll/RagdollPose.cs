@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Mixes the bones that bodies move into the pose of a skeleton, for <see cref="PhysicalBoneSimulator3D"/> and <see cref="EntityRagdolls3D"/>. It remembers the
+/// Mixes the bones that bodies move into the pose of a skeleton, for <see cref="EntityRagdolls3D"/>. It remembers the
 /// animated pose under what it wrote: a bone that still stands as <see cref="Write"/> left it was not posed by the animation since (no track, paused, clips at
 /// the physics rate), and mixing the mixture again would lead away from the animation.
 /// </summary>

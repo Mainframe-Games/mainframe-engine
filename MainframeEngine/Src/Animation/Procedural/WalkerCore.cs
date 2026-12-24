@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// One procedural walker: the gait, the feet, the pose and the reactions of <see cref="ProceduralLocomotion3D"/> and of an entity with an
+/// One procedural walker: the gait, the feet, the pose and the reactions of an entity with a
 /// <see cref="Ecs.Walker"/> (docs/animation/animation.md, docs/animation/entities.md#walking). What it stands in is its <see cref="WalkerHost"/>.
 /// </summary>
 /// <remarks>
@@ -112,10 +112,10 @@ internal sealed partial class WalkerCore(WalkerHost host)
     private bool _switchPending;
     private readonly float[] _injury = new float[2]; // per leg, 0–1 (Injure, leg hits)
     private ulong _blending; // the bones the inertializer's last switch covered
-    private ulong _takeOver; // bones the node starts writing: their switch starts from what the rig shows
+    private ulong _takeOver; // bones the walker starts writing: their switch starts from what the rig shows
     private float _weight = -1f; // the weight applied, easing to Weight
 
-    // Layers (G1g.2c): bones out of WriteMask belong to another writer (an AnimationPlayer's clip, game code). The node
+    // Layers (G1g.2c): bones out of WriteMask belong to another writer (a clip, game code). The walker
     // reads what it wrote this frame (before its own write) and last frame, so parts taken over start with their velocity,
     // and parts handed back blend into it: a second inertializer adds the decaying offset to the other writer's pose.
     private readonly Inertializer _handOff = new();
@@ -149,7 +149,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
     private WalkerRagdoll? _ragdoll;
     private float _reactionLeft = -1f; // seconds the upper body still simulates (−1: not)
 
-    // Crowds (G1g.2d): what the pose job reads instead of nodes (captured on the main thread), and the level of detail.
+    // Crowds (G1g.2d): what the pose job reads instead of the world (captured on the main thread), and the level of detail.
     private Transform3D _space;
     private float _facingYaw;
     private bool _facingRead; // ReadFacing
@@ -178,11 +178,10 @@ internal sealed partial class WalkerCore(WalkerHost host)
     private float _holdStrength;
     private float _brace; // how much of them a fall begins with
     private Vector3 _alignedAt;
-    private Transform3D[] _lying = []; // the ragdoll's bodies where they lay, put back after the body moves under them
-    private bool _putBack; // where the body is moving under the lying hips
+    private bool _placed; // whether the body has shown there for a frame
     private float _groundFit; // the hips' height offset that puts the lowest part on the ground (metres, canonical)
 
-    // What the owner sets, a component or a node, before the walker is asked to drive or to process.
+    // What the component sets, before the walker is asked to drive or to process.
     public string Style = "walk";
     public GaitStyle?[] Styles = [];
     public bool AutoGait = true;
@@ -448,8 +447,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
     /// <summary>
     /// Turns the head towards a world point (null: back to the facing): head, neck and chest share the turn, the head most,
     /// each within its <see cref="HumanoidLimits"/> (a point behind is as far round as they go). Eased in and out and
-    /// followed at a person's speed; a rig of nodes with only a head (and a spine) turns those. Not
-    /// <see cref="Node3D.LookAt(Vector3, Vector3?)"/>, which turns the node itself.
+    /// followed at a person's speed; a robot with only a head (and a spine) turns those.
     /// </summary>
     public void LookAt(Vector3? point) => _lookTarget = point;
 
@@ -961,36 +959,16 @@ internal sealed partial class WalkerCore(WalkerHost host)
         // Face down it stands facing where its head lay; face up, sitting up, it faces its feet.
         var facing = Flat(_faceDown ? head - hips : hips - head);
         var (ground, _) = Probe(hips);
-        // Bodies that are nodes under the character move with it: keep where they lie.
-        var ragdoll = _ragdoll!;
-        if (_lying.Length != ragdoll.Count)
-            _lying = new Transform3D[ragdoll.Count];
-        for (var i = 0; i < _lying.Length; i++)
-            _lying[i] = ragdoll.PlaceOf(i);
-        _putBack = false;
         _alignedAt = new Vector3(hips.X, ground.Y, hips.Z);
         host.Place(_alignedAt, SignedAngle(Facing(), facing));
         host.Velocity = Vector3.Zero;
-        (_down, _downTime) = (Down.Aligning, 0f);
+        (_down, _downTime, _placed) = (Down.Aligning, 0f, false);
     }
 
     private float Outside(Vector3 point) =>
         Balance.Outside(point, _feet[0].Position, _feet[0].Planted, _feet[1].Position, _feet[1].Planted, Balance.FootRadius, out _);
 
     // ── Each frame ───────────────────────────────────────────────────────
-
-    /// <summary>A whole frame on the calling thread.</summary>
-    public void Process(float delta)
-    {
-        if (!Prepare(delta))
-            return;
-        ReadForFeet();
-        StepFeet();
-        if (!FinishFeet())
-            return;
-        BuildPose(_frameDelta);
-        Show(_frameDelta);
-    }
 
     // A frame is Prepare, ReadForFeet, StepFeet, FinishFeet, then the pose (BuildPose, Show). Only StepFeet and the pose may run on a worker.
 
@@ -1072,7 +1050,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
 
     /// <summary>
     /// Whether a worker may write the rig this frame: a skeleton that no other walker of the frame writes (two walkers with
-    /// their own <see cref="WriteMask"/> can share one). Joints that are nodes are written on the main thread. Call after every
+    /// their own <see cref="WriteMask"/> can share one). Call after every
     /// walker's <see cref="FinishFeet"/>: signals fire there, and a handler may ask for a clip's pose.
     /// </summary>
     internal bool ClaimSkeleton(ulong frame) => _rig!.Joints.Claim(frame);
@@ -1084,7 +1062,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         _rig!.Joints.SolveClaimed();
     }
 
-    // What the pose maths reads of the nodes, read here on the main thread.
+    // What the pose maths reads of the world, read here on the main thread.
     private void Capture()
     {
         _space = _rig!.SpaceTransform;
@@ -1142,7 +1120,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         _switchPending = true;
     }
 
-    // Aligned, the ragdoll is held again and the node takes the whole pose from what the rig shows into the get-up, fitted
+    // Aligned, the ragdoll is held again and the walker takes the whole pose from what the rig shows into the get-up, fitted
     // to the ground; at its end it stands on both feet and the gait takes over, both through the inertializer.
     private void GetUp(float delta)
     {
@@ -1159,11 +1137,10 @@ internal sealed partial class WalkerCore(WalkerHost host)
             var shown = space.TransformPoint(rig.GetJointGlobalPose(rig.GetRigBone(HumanoidBone.Hips)).Origin);
             if (Flat3(host.Position - _alignedAt).LengthSquared() > 1e-4f)
                 return;
-            if (!_putBack)
+            // And one frame more: its new facing shows a frame after its place.
+            if (!_placed)
             {
-                for (var i = 0; i < _ragdoll.Count && i < _lying.Length; i++)
-                    _ragdoll.Teleport(i, _lying[i]);
-                _putBack = true;
+                _placed = true;
                 return;
             }
 
@@ -1235,7 +1212,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         host.GotUp();
     }
 
-    // After ReactionTime the simulated upper body is held again, and the node takes it back from the pose it shows.
+    // After ReactionTime the simulated upper body is held again, and the walker takes it back from the pose it shows.
     private void EndReaction(float delta)
     {
         if (_reactionLeft < 0f)
@@ -1367,7 +1344,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         var incline = Incline(travel);
         var target = style.Evaluate(speed, _legLength, incline);
         var motion = new GaitMotion(speed, Vector3.Dot(_acceleration, travel), _yawRate);
-        // A matched clip's uneven steps (a limp) time the node's own clock (G1g.4g); the core eases it between clips. Not
+        // A matched clip's uneven steps (a limp) time the walker's own clock (G1g.4g); the core eases it between clips. Not
         // on stairs: their steps are a tread each, fitted for even timing.
         // shortcut: stairs are known from the body's drive only, a walker following another body keeps uneven steps on them; upgrade when one needs it.
         // The step lengths likewise (a shorter step on one side); both scaled by MatchLegsStrength (G1g.4h).
@@ -1878,7 +1855,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         Show(delta);
     }
 
-    // The pose maths (pelvis, legs, feet, spine, head, arms) into _pose. Touches no node: it may run on a job worker, and
+    // The pose maths (pelvis, legs, feet, spine, head, arms) into _pose. Touches no entity: it may run on a job worker, and
     // reads what Capture read on the main thread.
     internal void BuildPose(float delta)
     {
@@ -2213,7 +2190,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
     }
 
     // Writes the pose through the inertializer: a switch this frame starts an offset from what was shown (carried on by
-    // its velocity) or, for parts the node takes over, from what the other writer shows (with its velocity when the node
+    // its velocity) or, for parts the walker takes over, from what the other writer shows (with its velocity when the walker
     // watched it last frame); the offset decays over BlendTime. Parts handed back are written as the other writer's pose
     // plus the hand-off's decaying offset until it ends.
     internal void Show(float delta)
@@ -2228,8 +2205,8 @@ internal sealed partial class WalkerCore(WalkerHost host)
             var fresh = _hasLast ? _takeOver : ulong.MaxValue;
             if (_hasLast)
             {
-                // Bones the node already wrote start from their own motion; bones taken over from the other writer's
-                // pose, moving as it moved (or at rest when the node did not watch it), or from the hand-off's.
+                // Bones the walker already wrote start from their own motion; bones taken over from the other writer's
+                // pose, moving as it moved (or at rest when the walker did not watch it), or from the hand-off's.
                 for (var b = 0; b < HumanoidBones.Count; b++)
                 {
                     var bone = (HumanoidBone)b;
@@ -2288,7 +2265,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         _hasLast = true;
     }
 
-    // What the other writers show this frame, before the node writes, for the bones out of the mask, those being taken over
+    // What the other writers show this frame, before the walker writes, for the bones out of the mask, those being taken over
     // and those handed back. A handed-back bone nobody wrote since (it still shows the hand-off's write) keeps its target.
     private void ReadOther(HumanoidRig rig)
     {
@@ -2319,7 +2296,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
         _watched = watch;
     }
 
-    // Parts dropped from the mask: from what the node showed, carried on by its velocity, into the other writer's pose
+    // Parts dropped from the mask: from what the walker showed, carried on by its velocity, into the other writer's pose
     // (bones still decaying from an earlier hand-off restart from what it showed).
     private void HandBack(HumanoidRig rig, float delta)
     {
@@ -2350,7 +2327,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
             return;
         }
 
-        // The handed-back bones on top of what is now on the rig: the node's pose for its own bones, the other writer's
+        // The handed-back bones on top of what is now on the rig: the walker's pose for its own bones, the other writer's
         // for the rest (ApplyPose aims each bone in the frame of its canonical parents).
         // shortcut: the offset starts from the pose before Weight's blend; exact at Weight 1, the common case.
         (_handShown, _handShownBefore) = (_handShownBefore, _handShown);

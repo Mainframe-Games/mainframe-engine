@@ -407,7 +407,7 @@ internal sealed partial class JoltBackend3D : IDisposable
     /// <see cref="SetJoint"/> follows. Throws <see cref="ArgumentException"/> for degenerate data.
     /// </summary>
     public void CreateJoint(JointRecord3D record) =>
-        record.Jolt = record.Node is BoneDrive3D ? _world.AddPull(IdOf(record.A), IdOf(record.B)) : _world.AddJoint(Describe(record));
+        record.Jolt = _world.AddJoint(Describe(record));
 
     private static JoltJointDesc Describe(JointRecord3D record)
     {
@@ -433,16 +433,7 @@ internal sealed partial class JoltBackend3D : IDisposable
     public static void SetJointEnabled(JointRecord3D record, bool enabled) => JoltWorld.SetJointEnabled(record.Jolt, enabled);
 
     /// <summary>Takes the limits, motors and springs from the node.</summary>
-    public static void SetJoint(JointRecord3D record)
-    {
-        if (record.Node is BoneDrive3D drive)
-            SetPull(record, drive.Pull);
-        else
-            JoltWorld.SetJoint(record.Jolt, Describe(record));
-    }
-
-    /// <summary>The target and strength of a <see cref="BoneDrive3D"/>.</summary>
-    public static void SetPull(JointRecord3D record, in JointPull3D pull) => SetPull(record.Jolt, pull);
+    public static void SetJoint(JointRecord3D record) => JoltWorld.SetJoint(record.Jolt, Describe(record));
 
     /// <summary>The target and strength of a pull, for the next step; wakes nothing.</summary>
     public static void SetPull(nint joint, in JointPull3D pull) => JoltWorld.SetPull(joint, new JoltPull

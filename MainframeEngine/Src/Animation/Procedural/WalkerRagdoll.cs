@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The bodies a <see cref="WalkerCore"/> falls with, of a <see cref="PhysicalBoneSimulator3D"/> or a <see cref="Ecs.Ragdoll"/>. The first is the pelvis. The
+/// The bodies a <see cref="WalkerCore"/> falls with, of an <see cref="Ecs.Ragdoll"/>. The first is the pelvis. The
 /// walker calls it on the main thread only, in the coordinates of the <see cref="World3D"/>.
 /// </summary>
 internal abstract class WalkerRagdoll
@@ -36,12 +36,7 @@ internal abstract class WalkerRagdoll
 
     public abstract void ApplyImpulse(int body, Vector3 impulse, Vector3 position);
 
-    /// <summary>Puts a body back where it lay, after the character was put somewhere else: bodies that are nodes under it went along.</summary>
-    public virtual void Teleport(int body, in Transform3D place)
-    {
-    }
-
-    /// <summary>Has the rig show the bodies as they are now, when clips may have posed it since. For a node the simulator does, later than its player.</summary>
+    /// <summary>Has the rig show the bodies as they are now, when clips may have posed it since.</summary>
     public virtual void Show()
     {
     }

@@ -11,7 +11,7 @@ Joints connect bodies, and ragdolls drive a skeleton from simulated bones.
 | Page | What it covers |
 |---|---|
 | [Physics](physics.md) | Physics servers, bodies, shapes, character movement, areas, queries and interpolation, in 2D and 3D |
-| [Physics joints and ragdolls](physics-joints.md) | Joint types, the six-degree-of-freedom joint, `Ragdoll3D` and physical bones |
+| [Physics joints and ragdolls](physics-joints.md) | Joint types, the six-degree-of-freedom joint, ragdolls |
 
 ## Planned
 
