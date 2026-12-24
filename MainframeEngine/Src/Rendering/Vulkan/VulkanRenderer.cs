@@ -143,6 +143,13 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
     public CommandPool CommandPool => _commandPool;
     public Queue GraphicsQueue => _graphicsQueue;
     public bool FrameStarted => _frameStarted;
+
+    /// <summary>
+    /// Whether a frame's <c>vkQueueSubmit</c> counts as waiting. MoltenVK takes the display's next image inside it: 93 % of the call on an M5, 5 ms of a frame of
+    /// 8.5 ms. The rest, about 0.3 ms, encodes the commands.
+    /// </summary>
+    internal static readonly bool SubmitWaits = OperatingSystem.IsMacOS();
+
     public double LastFrameWaitMilliseconds => Stopwatch.GetElapsedTime(0, _frameWaitTicks).TotalMilliseconds;
     public int FrameSlot => _currentFrame;
     public CommandBuffer CurrentCommandBuffer => _frameStarted ? _commandBuffers[_currentFrame] : default;
@@ -402,6 +409,8 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         var submitTicks = Stopwatch.GetTimestamp();
         using (EngineMarkers.Submit.Auto())
             _vk.QueueSubmit(_graphicsQueue, 1, in submitInfo, frameFence).Check("vkQueueSubmit (frame)");
+        if (SubmitWaits)
+            _frameWaitTicks += Stopwatch.GetTimestamp() - submitTicks;
         _gpuProfiler?.Submitted(submitTicks);
         NoteSubmitted();
         SimulateDeviceLoss(frameFence);

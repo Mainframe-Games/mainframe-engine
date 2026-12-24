@@ -204,7 +204,8 @@ internal sealed class RunFrames
     }
 
     private static bool IsWait(ushort marker) =>
-        marker == EngineMarkers.WaitFence.Id || marker == EngineMarkers.Acquire.Id || marker == EngineMarkers.Present.Id;
+        marker == EngineMarkers.WaitFence.Id || marker == EngineMarkers.Acquire.Id || marker == EngineMarkers.Present.Id
+        || (VulkanRenderer.SubmitWaits && marker == EngineMarkers.Submit.Id);
 
     private static double Milliseconds(long ticks) => Round(ticks * 1000.0 / Stopwatch.Frequency);
 

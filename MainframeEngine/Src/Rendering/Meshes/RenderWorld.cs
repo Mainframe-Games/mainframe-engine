@@ -52,6 +52,9 @@ internal struct RenderInstance
 
     /// <summary>The frame (its low 32 bits) the model matrix last changed in: <see cref="RenderPreviousModel"/> holds for that frame.</summary>
     public uint MovedFrame;
+
+    /// <summary>The world's change tick when anything of the row was last written: with <see cref="Slot"/> it says whether a copy of the row is current.</summary>
+    public uint Revision;
 }
 
 /// <summary>The instance's model matrix.</summary>
@@ -122,7 +125,7 @@ internal sealed partial class RenderWorld
     public Entity Add(int slot, uint objectId)
     {
         RowVersion++;
-        return _entities.Spawn(new RenderInstance { Slot = slot, ObjectId = objectId }, default(RenderModel), default(RenderPreviousModel), default(RenderBounds), default(RenderRange));
+        return _entities.Spawn(new RenderInstance { Slot = slot, ObjectId = objectId, Revision = _entities.ChangeTick }, default(RenderModel), default(RenderPreviousModel), default(RenderBounds), default(RenderRange));
     }
 
     public void Remove(Entity instance)
@@ -134,7 +137,12 @@ internal sealed partial class RenderWorld
     }
 
     /// <summary>The instance's row, to change.</summary>
-    public ref RenderInstance Instance(Entity instance) => ref _entities.Get<RenderInstance>(instance);
+    public ref RenderInstance Instance(Entity instance)
+    {
+        ref var row = ref _entities.Get<RenderInstance>(instance);
+        row.Revision = _entities.ChangeTick;
+        return ref row;
+    }
 
     /// <summary>
     /// Stores where an instance is in frame <paramref name="frame"/>. <paramref name="moves"/>: it was there in the frame before, so a different matrix is
@@ -145,10 +153,11 @@ internal sealed partial class RenderWorld
         // Looked up once for all columns: this runs for every instance that moves.
         var chunk = _entities.Locate(instance, out var row);
         ref var current = ref Column<RenderModel>(chunk, row).Value;
-        ref var movedFrame = ref Column<RenderInstance>(chunk, row).MovedFrame;
-        if (!moves || movedFrame != frame) // read twice in a frame: the first time saw last frame's matrix
+        ref var written = ref Column<RenderInstance>(chunk, row);
+        if (!moves || written.MovedFrame != frame) // read twice in a frame: the first time saw last frame's matrix
             Column<RenderPreviousModel>(chunk, row).Value = moves ? current : model;
-        movedFrame = frame;
+        written.MovedFrame = frame;
+        written.Revision = _entities.ChangeTick;
         current = model;
         Column<RenderBounds>(chunk, row).World = bounds;
         Column<RenderRange>(chunk, row) = range;

@@ -11,7 +11,7 @@ Hi-Z occlusion (S6) needs the instances on the GPU.
 
 ## Decision
 
-- **The render world stays the truth, and the GPU has a copy of its rows** in tables, updated chunk by chunk through the ECS change ticks. A changed chunk is copied as a whole: rows have no ticks of their own.
+- **The render world stays the truth, and the GPU has a copy of its rows** in tables, updated through the ECS change ticks. *(Until 2026-12-25 a changed chunk was copied as a whole. In a city with a pedestrian in every chunk that was every row, every frame: 2.3 ms of GPU time and 1.4 ms on the CPU. Rows have a revision of their own since, and a compute pass scatters the changed ones.)*
 - **The CPU still culls chunks.** It is one test for up to 600 instances, it keeps the compute passes to what may be in view, and it names the sets whose materials and pipelines must be ready.
 - **One indirect draw per draw and level of detail of a set**, each its own `vkCmdDrawIndexedIndirect` with a count of instances that may be 0. Vulkan's guaranteed minimum has neither
   `multiDrawIndirect` nor `drawIndirectCount` (ADR 0285), and the number of draws does not grow with that of instances.
