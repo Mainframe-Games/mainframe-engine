@@ -14,6 +14,9 @@ public static class DemoSystems
         BorrowedSettings.AddTo(tree);
         Pace.AddSystems(tree.Schedules);
         PathFollowers.AddSystems(tree.Schedules);
+        AnimationSystems.AddTo(tree);
+        RagdollSystems.AddTo(tree);
+        SpineSystems.AddTo(tree);
         WalkSystems.AddTo(tree);
         OrbitViews.AddSystems(tree.Schedules);
         ParticlesSystems.AddSystems(tree.Schedules);

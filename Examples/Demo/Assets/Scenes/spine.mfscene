@@ -1,11 +1,20 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_dd5b85182ae1",
   "resources": {
-    "Sky_5kj71": {
-      "type": "Sky"
+    "SceneEnvironment_jlofm": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": { "res": "Sky_je212" }
+      }
     },
-    "StandardMaterial3D_s8kz4": {
+    "PlaneMesh_w1haf": {
+      "type": "PlaneMesh",
+      "props": {
+        "Size": [30, 30]
+      }
+    },
+    "StandardMaterial3D_w1haf": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -13,13 +22,13 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "PlaneMesh_dcv7g": {
-      "type": "PlaneMesh",
+    "BoxMesh_6ok0f": {
+      "type": "BoxMesh",
       "props": {
-        "Size": [30, 30]
+        "Size": [14, 6, 0.2]
       }
     },
-    "StandardMaterial3D_m5k6m": {
+    "StandardMaterial3D_6ok0f": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -27,100 +36,96 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_ukl3e": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [14, 6, 0.2]
-      }
-    }
-  },
-  "nodes": [
-    {
-      "name": "spine",
-      "type": "Node3D"
-    },
-    {
-      "name": "Camera3D",
-      "parent": ".",
-      "type": "Camera3D",
-      "props": {
-        "Position": [0, 1.5, 7],
-        "RotationDegrees": [-1.6365775, 0, 0],
-        "Current": true
-      }
-    },
-    {
-      "name": "Camera2D",
-      "parent": ".",
-      "type": "Camera2D",
-      "props": {
-        "Enabled": false
-      }
-    },
-    {
-      "name": "Environment",
-      "parent": ".",
-      "type": "WorldEnvironment",
-      "v": 2,
-      "props": {
-        "Sky": { "res": "Sky_5kj71" }
-      }
-    },
-    {
-      "name": "Sun",
-      "parent": ".",
-      "type": "DirectionalLight3D",
-      "props": {
-        "RotationDegrees": [-35, 40, 0],
-        "Energy": 1.2
-      }
-    },
-    {
-      "name": "Floor",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_s8kz4" },
-        "Mesh": { "res": "PlaneMesh_dcv7g" }
-      }
-    },
-    {
-      "name": "Backdrop",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [0, 3, -1.2],
-        "MaterialOverride": { "res": "StandardMaterial3D_m5k6m" },
-        "Mesh": { "res": "BoxMesh_ukl3e" }
-      }
-    },
-    {
-      "name": "Pivot",
-      "parent": ".",
-      "type": "Node3D"
-    },
-    {
-      "name": "SpineBoy",
-      "parent": "Pivot",
-      "type": "SpineNode",
+    "SpineModel_z6shz": {
+      "type": "SpineModel",
       "props": {
         "Folder": "Assets/Models/Spine/SpineBoy",
-        "Animation": "walk",
-        "SpineScale": 0.005
+        "Scale": 0.005
+      }
+    },
+    "Sky_je212": {
+      "type": "Sky"
+    }
+  },
+  "environment": { "res": "SceneEnvironment_jlofm" },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView": {},
+        "LocalTransform": {
+          "Translation": [0, 1.5, 7],
+          "Rotation": [-0.014281, 0, 0, 0.999898]
+        },
+        "SpineStage": {}
       }
     },
     {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "camera2D",
+      "components": {
+        "CameraView2D": {
+          "Enabled": false
+        },
+        "LocalTransform2D": {},
+        "SpineStage": {}
       }
     },
     {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "SpinePanel"
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {
+          "Energy": 1.2
+        },
+        "LocalTransform": {
+          "Rotation": [-0.282571, 0.32619, 0.102847, 0.896201]
+        },
+        "SpineStage": {}
+      }
+    },
+    {
+      "id": "floor",
+      "components": {
+        "LocalTransform": {},
+        "MeshInstance": {
+          "Mesh": { "res": "PlaneMesh_w1haf" },
+          "Material": { "res": "StandardMaterial3D_w1haf" }
+        }
+      }
+    },
+    {
+      "id": "wall",
+      "components": {
+        "LocalTransform": {
+          "Translation": [0, 3, -1.2]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_6ok0f" },
+          "Material": { "res": "StandardMaterial3D_6ok0f" }
+        },
+        "SpineStage": {}
+      }
+    },
+    {
+      "id": "spineBoy",
+      "components": {
+        "LocalTransform": {},
+        "SpineFigure": {
+          "Model": { "res": "SpineModel_z6shz" },
+          "Clip": "walk"
+        },
+        "SpineStage": {}
+      }
+    },
+    {
+      "id": "panel",
+      "components": {
+        "SpinePanel": {},
+        "UiPage": {
+          "Source": "Assets/Spine/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
+      }
     }
   ]
 }
