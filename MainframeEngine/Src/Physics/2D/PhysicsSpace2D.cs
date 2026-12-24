@@ -21,35 +21,19 @@ internal struct ShapeEntry2D
 }
 
 /// <summary>
-/// The physics state of one 2D body in a <see cref="PhysicsSpace2D"/> (Box2D units: metres): a collision object's, or
-/// one static chunk body of a <see cref="TileMapLayer"/> (<see cref="TileBodies2D"/>, which has no
-/// <see cref="CollisionObject2D"/> and is never in the space's object lists).
+/// The physics state of one 2D body in a <see cref="PhysicsSpace2D"/> (Box2D units: metres).
 /// </summary>
 internal sealed class BodyRecord2D
 {
-    private readonly CollisionObject2D? _node;
-
     public BodyRecord2D(CollisionObject2D node, PhysicsSpace2D space, long sequence)
-        : this(node, node, space, sequence)
     {
-    }
-
-    public BodyRecord2D(CollisionObject2D? node, Node2D owner, PhysicsSpace2D space, long sequence)
-    {
-        _node = node;
-        Owner = owner;
+        Node = node;
         Space = space;
         Sequence = sequence;
     }
 
-    /// <summary>The collision object (only records in the space's object lists have one; tile bodies throw).</summary>
-    public CollisionObject2D Node => _node ?? throw new InvalidOperationException("A tile layer's body has no collision object.");
-
-    /// <summary>The node collisions and signals report: the collision object, or the <see cref="TileMapLayer"/>.</summary>
-    public readonly Node2D Owner;
-
-    /// <summary>True for a tile layer's chunk body.</summary>
-    public bool IsTileBody => _node is null;
+    /// <summary>The collision object.</summary>
+    public readonly CollisionObject2D Node;
 
     public readonly PhysicsSpace2D Space;
     public readonly long Sequence;
@@ -136,11 +120,11 @@ internal sealed class BodyRecord2D
     /// How far a point riding this body (a character on a platform, G13.5) moves in the coming step of
     /// <paramref name="delta"/> seconds: a kinematic body's node already moved this step carries the point rigidly to its
     /// new pose; otherwise the body's velocities of its last step (dynamic: its current ones) turn and move it. Static
-    /// bodies, tile bodies, areas and characters carry nothing.
+    /// bodies, areas and characters carry nothing.
     /// </summary>
     public Vector2 PlatformDisplacement(Vector2 point, float delta)
     {
-        if (Removed || IsTileBody || !HasBody || delta <= 0f)
+        if (Removed || !HasBody || delta <= 0f)
             return Vector2.Zero;
         Vector2 linear;
         float angular;
@@ -314,9 +298,9 @@ internal sealed class BodyRecord2D
             return 0;
         var count = 0;
         foreach (var other in overlaps.Keys)
-            if (!results.Contains(other.Owner)) // a tile layer's chunk bodies report the layer once
+            if (!results.Contains(other.Node))
             {
-                results.Add(other.Owner);
+                results.Add(other.Node);
                 count++;
             }
 
@@ -379,8 +363,8 @@ public sealed partial class PhysicsSpace2D : IDisposable
     /// <summary>The conversion factor used by this space (fixed when it was created).</summary>
     public float PixelsPerMeter { get; }
 
-    /// <summary>Collision objects, tile layers and bodies of entities in the space.</summary>
-    public int ObjectCount => _records.Count + _tileLayers.Count + (Entities?.Count ?? 0);
+    /// <summary>Collision objects and bodies of entities in the space.</summary>
+    public int ObjectCount => _records.Count + (Entities?.Count ?? 0);
 
     /// <summary>Bodies currently awake (simulated).</summary>
     public int ActiveBodyCount => b2World_GetAwakeBodyCount(_world);
@@ -539,25 +523,24 @@ public sealed partial class PhysicsSpace2D : IDisposable
         var count = _areas.Count + _monitors.Count;
         if (count == 0)
             return;
-        var removedArea = removed.Owner as Area2D;
+        var removedArea = removed.Node as Area2D;
         var receivers = ArrayPool<BodyRecord2D>.Shared.Rent(count);
         var n = 0;
         try
         {
             foreach (var area in _areas)
                 if ((removedArea is null ? area.Overlaps : area.AreaOverlaps) is { } overlaps && overlaps.Remove(removed) &&
-                    !IsEnterPending(area, removed) && !HasOwner(overlaps, removed.Owner))
+                    !IsEnterPending(area, removed))
                     receivers[n++] = area;
             foreach (var monitor in _monitors)
-                if (monitor.Overlaps is { } touching && touching.Remove(removed) && !IsEnterPending(monitor, removed) &&
-                    !HasOwner(touching, removed.Owner))
+                if (monitor.Overlaps is { } touching && touching.Remove(removed) && !IsEnterPending(monitor, removed))
                     receivers[n++] = monitor;
             for (var i = 0; i < n; i++)
             {
                 if (receivers[i].Removed)
                     continue;
                 if (removedArea is null)
-                    receivers[i].Node.EmitBodyExited(removed.Owner);
+                    receivers[i].Node.EmitBodyExited(removed.Node);
                 else
                     ((Area2D)receivers[i].Node).EmitAreaExited(removedArea);
             }
@@ -691,7 +674,6 @@ public sealed partial class PhysicsSpace2D : IDisposable
     private void Flush(bool stepping)
     {
         FlushBodies(stepping);
-        FlushTileLayers();
         FlushJoints(); // after the bodies: their poses and masses are current
     }
 
@@ -1159,7 +1141,7 @@ public sealed partial class PhysicsSpace2D : IDisposable
             foreach (var otherId in SpaceQuery2D.Own.Overlap(_world, geometry.MakeProxy(transform.p, transform.q), area.Mask, area.Body, areas: true))
             {
                 if (TryGetShape(otherId, out var other) && !ReferenceEquals(other.Record, area) &&
-                    other.Record.Owner is Area2D { Monitorable: true })
+                    other.Record.Node is Area2D { Monitorable: true })
                     Touch(area, overlaps, other.Record, PhysicsEventKind.AreaAreaEntered);
             }
         }
@@ -1173,20 +1155,8 @@ public sealed partial class PhysicsSpace2D : IDisposable
             return;
         }
 
-        // A tile layer is one body to its signals (Godot keys overlaps by object): only its first chunk body enters.
-        var reported = other.IsTileBody && HasOwner(set, other.Owner);
         set.Add(other, _step);
-        if (!reported)
-            _events.Add(new PhysicsEvent<BodyRecord2D>(entered, receiver, other, receiver.Sequence, other.Sequence));
-    }
-
-    // True when another record of `owner` (a tile layer's other chunk bodies) is in the set.
-    private static bool HasOwner(Dictionary<BodyRecord2D, long> set, Node2D owner)
-    {
-        foreach (var record in set.Keys)
-            if (ReferenceEquals(record.Owner, owner))
-                return true;
-        return false;
+        _events.Add(new PhysicsEvent<BodyRecord2D>(entered, receiver, other, receiver.Sequence, other.Sequence));
     }
 
     private void Untouch(BodyRecord2D receiver, Dictionary<BodyRecord2D, long> set, PhysicsEventKind exited, bool everything = false)
@@ -1198,8 +1168,6 @@ public sealed partial class PhysicsSpace2D : IDisposable
             if (!everything && seen == _step)
                 continue;
             set.Remove(other);
-            if (other.IsTileBody && HasOwner(set, other.Owner))
-                continue; // the layer is still touched through another chunk body
             _events.Add(new PhysicsEvent<BodyRecord2D>(exited, receiver, other, receiver.Sequence, other.Sequence));
         }
     }
@@ -1228,11 +1196,11 @@ public sealed partial class PhysicsSpace2D : IDisposable
                 {
                     case PhysicsEventKind.ContactEntered:
                     case PhysicsEventKind.AreaEntered:
-                        e.Receiver.Node.EmitBodyEntered(e.Other!.Owner);
+                        e.Receiver.Node.EmitBodyEntered(e.Other!.Node);
                         break;
                     case PhysicsEventKind.ContactExited:
                     case PhysicsEventKind.AreaExited:
-                        e.Receiver.Node.EmitBodyExited(e.Other!.Owner);
+                        e.Receiver.Node.EmitBodyExited(e.Other!.Node);
                         break;
                     case PhysicsEventKind.AreaAreaEntered:
                         ((Area2D)e.Receiver.Node).EmitAreaEntered((Area2D)e.Other!.Node);
@@ -1253,6 +1221,20 @@ public sealed partial class PhysicsSpace2D : IDisposable
         }
     }
 
+    // New shapes do not wake sleeping bodies resting where they appear: wake every dynamic body in the chunk's bounds.
+    internal void WakeInBounds(B2BodyId tiles)
+    {
+        if (b2Body_GetShapeCount(tiles) == 0)
+            return;
+        var aabb = b2Body_ComputeAABB(tiles);
+        foreach (var id in SpaceQuery2D.Own.Overlap(_world, aabb, uint.MaxValue, tiles))
+        {
+            var body = b2Shape_GetBody(id);
+            if (b2Body_GetType(body) == B2BodyType.b2_dynamicBody)
+                b2Body_SetAwake(body, true);
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------------------
     // Debug draw
     // ------------------------------------------------------------------------------------------------------------
@@ -1267,12 +1249,9 @@ public sealed partial class PhysicsSpace2D : IDisposable
     {
         if (!shapes)
         {
-            DrawTileLayersDebug(lines, forcedOnly: true);
             DrawJointsDebug(lines);
             return;
         }
-
-        DrawTileLayersDebug(lines, forcedOnly: false);
 
         foreach (var record in _records)
         {
@@ -1285,7 +1264,7 @@ public sealed partial class PhysicsSpace2D : IDisposable
             };
             var node = record.Node;
             for (var i = 0; i < node.ChildCount; i++)
-                if (node.GetChild(i) is CollisionShape2D { Disabled: false, Shape: { } shape } owner && owner.IsVisibleInTree())
+                if (node.GetChild(i) is CollisionShape2D { Disabled: false, Shape: { } shape } owner)
                     shape.DrawDebug(lines, owner.GlobalTransform, color);
         }
 
@@ -1312,10 +1291,6 @@ public sealed partial class PhysicsSpace2D : IDisposable
             joint.Node.Record = null;
         }
 
-        foreach (var tiles in _tileLayers)
-            tiles.OnSpaceDisposed();
-        _tileLayers.Clear();
-        _dirtyTileLayers.Clear();
         _records.Clear();
         _moving.Clear();
         _areas.Clear();

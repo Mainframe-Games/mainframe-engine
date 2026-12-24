@@ -10,6 +10,13 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.AnimatedSprite2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.AnimationBlendTime</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -80,7 +87,28 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Bone2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.BoneAttachment3D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Camera2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Camera2DProcessCallback</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -94,7 +122,77 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Canvas</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.CanvasCuller</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.CanvasEnvironment</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.CanvasGroup</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.CanvasItem</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.CanvasLayer</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.CanvasModulate</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.ClipChildrenMode</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.CulledCanvasItem</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.DayNightCycle</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.DebugVisibilityMode</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -116,6 +214,13 @@
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.GeometryInstance3D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.GpuParticles2D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -171,6 +276,13 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Label2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.Label3D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -186,6 +298,13 @@
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.LightProbeVolume</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Marker2D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -430,6 +549,13 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Path2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.Path3D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -437,7 +563,21 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.PathFollow2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.PathFollow3D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.PathProcessCallback</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -465,6 +605,20 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.PointLight2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Polygon2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.PropertyBinding</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -480,6 +634,13 @@
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.RayCast3D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.RemoteTransform2D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -535,6 +696,13 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Skeleton2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.Skeleton3D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -577,6 +745,13 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.Sprite2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.Sprite3D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -599,6 +774,13 @@
   <Suppression>
     <DiagnosticId>CP0001</DiagnosticId>
     <Target>T:MainframeEngine.TerrainFoliage3D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0001</DiagnosticId>
+    <Target>T:MainframeEngine.TileMapLayer</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -745,6 +927,13 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
+    <Target>F:MainframeEngine.CanvasPass.ClipOwner</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
     <Target>F:MainframeEngine.CrashPrompt.LayerName</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -802,6 +991,34 @@
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:MainframeEngine.AudioServer.get_CurrentListener</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.CanvasFrame.Append(System.Collections.Generic.List{MainframeEngine.CulledCanvasItem},System.Numerics.Vector4,MainframeEngine.Transform2D@,MainframeEngine.Transform2D@,System.Collections.Generic.IReadOnlyList{MainframeEngine.PointLight2D},System.Int32)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.CanvasFrame.Append(System.Collections.Generic.List{MainframeEngine.CulledCanvasItem},System.Numerics.Vector4,MainframeEngine.Transform2D@,MainframeEngine.Transform2D@)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.CanvasFrame.BeginPass(MainframeEngine.SubViewport,System.Numerics.Vector2,System.Nullable{System.Numerics.Vector4},MainframeEngine.CanvasItem)</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.CanvasServer.get_LastRedraws</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -1529,6 +1746,20 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.SceneTree.FlushCanvasRedraws</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.SceneTree.get_PendingCanvasRedraws</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:MainframeEngine.SceneTree.InstantiateSceneAsync(System.String,System.Action{MainframeEngine.Node,MainframeEngine.PackedScene},MainframeEngine.SceneLoadOptions)</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
@@ -1536,7 +1767,35 @@
   </Suppression>
   <Suppression>
     <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.SceneViewport.get_ActiveCamera2D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
     <Target>M:MainframeEngine.SceneViewport.get_ActiveCamera3D</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.SceneViewport.get_CanvasEnvironment</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.SceneViewport.get_CanvasLayers</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0002</DiagnosticId>
+    <Target>M:MainframeEngine.SceneViewport.get_RootCanvas</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>
@@ -1712,6 +1971,13 @@
   <Suppression>
     <DiagnosticId>CP0007</DiagnosticId>
     <Target>T:MainframeEngine.LoadingScreen</Target>
+    <Left>lib/net11.0/MainframeEngine.dll</Left>
+    <Right>lib/net11.0/MainframeEngine.dll</Right>
+    <IsBaselineSuppression>true</IsBaselineSuppression>
+  </Suppression>
+  <Suppression>
+    <DiagnosticId>CP0007</DiagnosticId>
+    <Target>T:MainframeEngine.Node2D</Target>
     <Left>lib/net11.0/MainframeEngine.dll</Left>
     <Right>lib/net11.0/MainframeEngine.dll</Right>
     <IsBaselineSuppression>true</IsBaselineSuppression>

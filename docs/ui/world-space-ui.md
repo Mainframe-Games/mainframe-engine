@@ -45,8 +45,7 @@ For an `ICamera` (`RenderServer.GetRenderCamera`, no TAA jitter) and a view size
   rasterised into the primary font's atlas pages; kerning applies only between glyphs of one face; lines keep the
   primary font's ascent and descent. `Font.Layout`/`MeasureLine` also take an extra list searched after `Fallbacks`.
 - `TextLayout.BreakLines` (internal) breaks text at `\n`/`\r\n` and wraps inside a width with Godot's `AutowrapMode`
-  (`Arbitrary`, `Word`, `WordSmart`; greedy, spaces at a break dropped). `Label2D` and `TextLabel` share it; `Label2D`'s
-  output is unchanged.
+  (`Arbitrary`, `Word`, `WordSmart`; greedy, spaces at a break dropped).
 - `LocaleFallbackFonts` (internal) loads the faces the project's `FontFallbackTable` (`Assets/locale/fonts.mfres`) names for
   `Tr.LocaleChain`, the same table the game UI loads into RmlUi ([Localization](../localization/localization.md)). A label uses them when
   its font lacks a glyph, so CJK text shows once the project lists a CJK face.
@@ -195,7 +194,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 
 ## Testing
 
-- Unit: `SceneViewTests` (rays and where a point is seen), `TextLayoutTests` (newlines, wrap modes equal to `Label2D`'s, fallback glyphs
+- Unit: `SceneViewTests` (rays and where a point is seen), `TextLayoutTests` (newlines, wrap modes, fallback glyphs
   sharing the atlas, Latin text unchanged by fallbacks), `TextLabelTests` (lines, alignment, autowrap, uppercase,
   `FixedSize` scale, alpha cut; which labels are batched, outline glyphs first and around the text, glyph runs rebuilt only
   on change, the lit label's mesh and materials), `UiMarkerTests` (projection, fade, scale, edge clamp and angle behind
@@ -228,7 +227,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 ## Changes from the proposal
 
 - **Label options.** `TextLayout` breaks lines into strings rather than writing `GlyphQuad`s into a caller span
-  (layout runs only when a label changes); `Font.Draw` keeps its single-line path, and `Label2D` and labels in the world share the
+  (layout runs only when a label changes); `Font.Draw` keeps its single-line path, and labels on the canvas and in the world share the
   breaking (ADR 0251). `AlphaCut` reuses `SpriteAlphaCut`; `TextRenderPriority` is the text's material priority (Godot's
   `render_priority`, since 1.x's `VisualInstance3D.RenderPriority` was node order). `VisibilityRangeEnd` is
   a plain cut (no 10 % fade). There is no `Fog` toggle: labels always fog.

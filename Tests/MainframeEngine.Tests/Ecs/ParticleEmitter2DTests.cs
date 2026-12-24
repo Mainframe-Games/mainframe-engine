@@ -55,57 +55,6 @@ public sealed class ParticleEmitter2DTests : IDisposable
     private Entity Spawn(ParticleEffect2D effect, Vector2 at) =>
         _tree.World.Spawn(new LocalTransform2D(at), new ParticleEmitter2D(ResourceHandle.Of(effect)) { Seed = ParticleEffect2D.SeedOf(effect.Amount) });
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnEntityHasTheParticlesAndTheQuadsOfTheNode(bool local)
-    {
-        var effect = Effect();
-        (effect.LocalCoords, effect.Preprocess, effect.Explosiveness) = (local, 0.3f, 0.2f);
-        var node = new GpuParticles2D
-        {
-            SimulationTarget = ParticleSimulationTarget.Cpu,
-            Texture = _dot,
-            Amount = 50,
-            Lifetime = 0.5f,
-            ProcessMaterial = effect.ProcessMaterial,
-            LocalCoords = local,
-            Preprocess = 0.3f,
-            Explosiveness = 0.2f,
-            AmountRatio = 0.8f,
-            Modulate = new Vector4(1f, 0.5f, 1f, 0.5f),
-            Position = new Vector2(150, 100),
-            Rotation = 0.4f,
-            Scale = new Vector2(2f),
-        };
-        _tree.ChangeScene(node);
-        var entity = _tree.World.Spawn(new LocalTransform2D(node.Position, 0.4f, node.Scale),
-            new ParticleEmitter2D(ResourceHandle.Of(ParticleEffect2D.From(node))) { Seed = ParticleEffect2D.SeedOf(50), AmountRatio = 0.8f, Color = new Color(1f, 0.5f, 1f, 0.5f) });
-        var expected = new ParticleState[64];
-        var actual = new ParticleState[64];
-        for (var i = 0; i < 60; i++)
-        {
-            node.Position += new Vector2(1, 0);
-            _tree.World.Get<LocalTransform2D>(entity).Translation = node.Position;
-            Run(1);
-            var count = node.GetParticles(expected);
-            Assert.Equal(count, _tree.GetParticles(entity, actual));
-            Assert.Equal(count, _tree.World.Read<ParticleEmitter2D>(entity).LiveCount);
-            for (var k = 0; k < count; k++)
-                Assert.True(Vector3.Distance(expected[k].Position, actual[k].Position) < 1e-3f);
-        }
-
-        Assert.True(_tree.World.Read<ParticleEmitter2D>(entity).LiveCount > 10);
-        var vertices = _server.Frame.Vertices.ToArray();
-        var half = vertices.Length / 2;
-        Assert.Equal(_tree.World.Read<ParticleEmitter2D>(entity).LiveCount * 4, half);
-        for (var i = 0; i < half; i++)
-        {
-            Assert.True(Vector2.Distance(vertices[i].Position, vertices[half + i].Position) < 1e-2f, $"{i}: {vertices[i].Position} {vertices[half + i].Position}");
-            Assert.True(Vector4.Distance(vertices[i].Color, vertices[half + i].Color) < 1e-4f);
-        }
-    }
-
     // A hundred that live for a second and go down, 100 pixels a second.
     private ParticleEffect2D Rain() => new()
     {
@@ -315,5 +264,63 @@ public sealed class ParticleEmitter2DTests : IDisposable
         var read = other.Read<ParticleEmitter2D>(EntityScene.Parse(EntityScene.FromWorld(world, ids).ToJson()).Spawn(other)["Fire"]);
         Assert.Equal((0.5f, Colors.Red, true), (read.AmountRatio, read.Color, read.Emitting));
         Assert.Equal((33, true, new Rect2(1, 2, 3, 4), 60f), (read.Effect.Value!.Amount, read.Effect.Value.LocalCoords, read.Effect.Value.VisibilityRect, read.Effect.Value.ProcessMaterial!.InitialVelocityMax));
+    }
+
+    [Fact]
+    public void AGpuEmittersDrawIsOneParticleCommandWithNoVerticesBoundedByItsVisibilityRect()
+    {
+        var list = new CanvasDrawList();
+        var texture = Texture2D.FromPixels(2, 2, new byte[16]);
+        list.AddParticles(texture, new ParticleGpuEmitter(), new Rect2(new Vector2(-50f, -20f), new Vector2(100f, 40f)));
+        Assert.Equal(0, list.VertexCount);
+        Assert.Equal(new Rect2(new Vector2(-50f, -20f), new Vector2(100f, 40f)), list.Bounds);
+        var command = Assert.Single(list.Commands.ToArray());
+        Assert.NotNull(command.Particles);
+        Assert.Equal(0, command.IndexCount);
+
+        // A quad with the same texture after it is a command of its own (it never merges into the particles).
+        CanvasPrimitives.TextureRect(list, texture, new Rect2(Vector2.Zero, Vector2.One), Vector4.One, tile: false);
+        Assert.Equal(2, list.CommandCount);
+        Assert.Null(list.Commands[1].Particles);
+    }
+
+    [Fact]
+    public void CurvesSampleLinearlyAndClamp()
+    {
+        var curve = new Curve { Offsets = [0f, 0.5f, 1f], Values = [0f, 2f, 1f] };
+        Assert.Equal(0f, curve.Sample(-1f));
+        Assert.Equal(1f, curve.Sample(0.25f), 5);
+        Assert.Equal(1.5f, curve.Sample(0.75f), 5);
+        Assert.Equal(1f, curve.Sample(2f));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyLocalParticlesGoAlongWithTheirEntity(bool local)
+    {
+        var effect = Rain();
+        (effect.LocalCoords, effect.Preprocess, effect.ProcessMaterial!.InitialVelocityMin, effect.ProcessMaterial.InitialVelocityMax) = (local, 0.9f, 0f, 0f);
+        var entity = Spawn(effect, new Vector2(100, 100));
+        Run(1);
+        Assert.InRange(Live(entity).Length, 80, 100); // as if it had run for that long
+        _tree.World.Set(entity, new LocalTransform2D(new Vector2(150, 100), 0f, new Vector2(2f)));
+        Run(3);
+        var moved = Live(entity).Count(particle => Vector3.Distance(particle.Position, new Vector3(150, 100, 0)) < 1e-3f);
+        Assert.InRange(moved, local ? Live(entity).Length : 1, local ? Live(entity).Length : 10);
+        // The quads are as large as the entity, wherever the particles are.
+        var quad = _server.Frame.Vertices;
+        Assert.Equal(local ? 8f : 4f, Vector2.Distance(quad[0].Position, quad[1].Position), 2);
+    }
+
+    [Fact]
+    public void WithoutARendererTheGpuShowsNoneAndTheyCannotBeRead()
+    {
+        var effect = Rain();
+        effect.SimulationTarget = ParticleSimulationTarget.Gpu; // the default
+        var entity = Spawn(effect, new Vector2(100, 100));
+        Run(30);
+        Assert.Equal((0, 0), (_tree.World.Read<ParticleEmitter2D>(entity).LiveCount, _server.Frame.VertexCount));
+        Assert.Throws<InvalidOperationException>(() => _tree.GetParticles(entity, new ParticleState[4]));
     }
 }

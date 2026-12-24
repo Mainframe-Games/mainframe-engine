@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// A 2D cubic Bézier path in pixels (Godot's <c>Curve2D</c>, G13): points with <c>in</c>/<c>out</c> control offsets,
 /// baked into points at equal arc length (<see cref="BakeInterval"/>) for sampling by distance
 /// (<see cref="SampleBaked"/>) and closest-point queries (<see cref="GetClosestOffset"/>). A <see cref="Closed"/> curve
-/// adds the segment from the last point back to the first. <see cref="Path2D"/> holds one; <see cref="PathFollow2D"/>
+/// adds the segment from the last point back to the first. A <see cref="Ecs.PathFollower2D"/>
 /// follows it.
 /// </summary>
 /// <remarks>

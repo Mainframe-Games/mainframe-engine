@@ -1,7 +1,7 @@
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Emits particles on the 2D canvas from where an entity is: what <see cref="GpuParticles2D"/> is for a node, with the settings in a <see cref="ParticleEffect2D"/> that many
+/// Emits particles on the 2D canvas from where an entity is, with the settings in a <see cref="ParticleEffect2D"/> that many
 /// entities share (docs/2d/sprites-of-entities.md#particles). With a <see cref="LocalTransform2D"/> the tree simulates it once a frame, on the target the effect says; there is
 /// no system to add. The particles go with their entity.
 /// </summary>

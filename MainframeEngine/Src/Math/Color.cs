@@ -11,7 +11,7 @@ namespace MainframeEngine
     /// A color represented by red, green, blue, and alpha (RGBA) components.
     /// The alpha component is often used for transparency.
     /// Values are in floating-point and usually range from 0 to 1.
-    /// Some properties (such as <see cref="CanvasItem.Modulate"/>) may accept values
+    /// Some properties (such as <see cref="Ecs.Sprite.Color"/>) may accept values
     /// greater than 1 (overbright or HDR colors).
     ///
     /// If you want to supply values in a range of 0 to 255, you should use

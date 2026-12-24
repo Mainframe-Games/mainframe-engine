@@ -2,41 +2,41 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>A filled polygon as a <see cref="CanvasDrawing"/>: what a <see cref="Polygon2D"/> is for a node. After a change, call <see cref="CanvasDrawing.QueueRedraw"/>.</summary>
+/// <summary>A filled polygon as a <see cref="CanvasDrawing"/>, as Godot's <c>Polygon2D</c>. After a change, call <see cref="CanvasDrawing.QueueRedraw"/>.</summary>
 [EditorIcon("polygon", Family = EditorIconFamily.Resource)]
 public sealed class PolygonDrawing : CanvasDrawing
 {
-    /// <inheritdoc cref="Polygon2D.Polygon"/>
+    /// <summary>The points (Godot's <c>polygon</c>): the outline, then <see cref="InternalVertexCount"/> internal vertices.</summary>
     [Export] public Vector2[] Polygon { get; set; } = [];
 
-    /// <inheritdoc cref="Polygon2D.UV"/>
+    /// <summary>Texture coordinates in texture pixels, one per point; empty: the points themselves.</summary>
     [Export] public Vector2[] UV { get; set; } = [];
 
-    /// <inheritdoc cref="Polygon2D.Color"/>
+    /// <summary>The fill (multiplied with the texture), used when <see cref="VertexColors"/> does not have one colour per point.</summary>
     [Export] public Color Color { get; set; } = Colors.White;
 
-    /// <inheritdoc cref="Polygon2D.VertexColors"/>
+    /// <summary>A colour per point (Godot's <c>vertex_colors</c>); any other length uses <see cref="Color"/>.</summary>
     [Export] public Color[] VertexColors { get; set; } = [];
 
-    /// <inheritdoc cref="Polygon2D.Offset"/>
+    /// <summary>Added to every point (pixels).</summary>
     [Export] public Vector2 Offset { get; set; }
 
-    /// <inheritdoc cref="Polygon2D.Texture"/>
+    /// <summary>The picture that fills it; none for plain colours.</summary>
     [Export] public Texture2D? Texture { get; set; }
 
-    /// <inheritdoc cref="Polygon2D.TextureOffset"/>
+    /// <summary>Moves the picture (pixels of the texture).</summary>
     [Export] public Vector2 TextureOffset { get; set; }
 
-    /// <inheritdoc cref="Polygon2D.TextureScale"/>
+    /// <summary>Scales the picture: 2 shows it half as large.</summary>
     [Export] public Vector2 TextureScale { get; set; } = Vector2.One;
 
-    /// <inheritdoc cref="Polygon2D.TextureRotation"/>
+    /// <summary>Turns the picture (radians).</summary>
     [Export] public float TextureRotation { get; set; }
 
-    /// <inheritdoc cref="Polygon2D.Polygons"/>
+    /// <summary>Index lists, each a polygon triangulated on its own (Godot's <c>polygons</c>); empty: the outline.</summary>
     [Export] public int[][] Polygons { get; set; } = [];
 
-    /// <inheritdoc cref="Polygon2D.InternalVertexCount"/>
+    /// <summary>How many of the last points are internal: left out of the outline, used by <see cref="Polygons"/> and skinning.</summary>
     [Export(Range = "0,100000,1")] public int InternalVertexCount { get; set; }
 
     /// <summary>
@@ -47,27 +47,6 @@ public sealed class PolygonDrawing : CanvasDrawing
 
     /// <summary>As of the last time it was drawn; null without weights.</summary>
     internal PolygonSkin? Skin { get; private set; }
-
-    /// <summary>The polygon of a node, as it is without its skeleton.</summary>
-    /// <param name="node">The node.</param>
-    public static PolygonDrawing From(Polygon2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new PolygonDrawing
-        {
-            Polygon = node.Polygon,
-            UV = node.UV,
-            Color = node.Color,
-            VertexColors = node.VertexColors,
-            Offset = node.Offset,
-            Texture = node.Texture,
-            TextureOffset = node.TextureOffset,
-            TextureScale = node.TextureScale,
-            TextureRotation = node.TextureRotation,
-            Polygons = node.Polygons,
-            InternalVertexCount = node.InternalVertexCount,
-        };
-    }
 
     /// <inheritdoc/>
     protected override void OnDraw()

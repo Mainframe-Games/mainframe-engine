@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// A grid of booleans (Godot's <c>BitMap</c>, ported from Godot 4's <c>scene/resources/bit_map.cpp</c>, MIT): build one
 /// from a texture's alpha (<see cref="CreateFromImageAlpha(Texture2D, float)"/>), grow or shrink it
 /// (<see cref="GrowMask"/>) and trace its opaque regions into polygons (<see cref="OpaqueToPolygons"/>) for collision
-/// shapes, <see cref="Polygon2D"/>s or soft bodies. Named <c>BitMask</c> because <see cref="Bitmap"/> (RGBA pixels) differs
+/// shapes, <see cref="PolygonDrawing"/>s or soft bodies. Named <c>BitMask</c> because <see cref="Bitmap"/> (RGBA pixels) differs
 /// from Godot's name only by case (ADR 0010). Built at run time: its bits are not saved in scenes.
 /// </summary>
 [EditorIcon("grid-3x3")]

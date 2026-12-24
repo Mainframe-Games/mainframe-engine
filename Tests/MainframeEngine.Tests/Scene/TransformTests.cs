@@ -242,9 +242,6 @@ public sealed class TransformTests
         Assert.Equal(0f, inv.Origin.Y, 4);
         Assert.Equal(new Vector2(2, 3).X, t.Scale.X, 4);
         Assert.Equal(new Vector2(2, 3).Y, t.Scale.Y, 4);
-
-        root.Visible = false;
-        Assert.False(child.IsVisibleInTree());
     }
 
     [Fact]

@@ -201,7 +201,7 @@ public class StaticBody2D : PhysicsBody2D
 }
 
 /// <summary>
-/// A body moved by its node, such as a lift on a <see cref="PathFollow2D"/> (Godot's <c>AnimatableBody2D</c>; G13.5):
+/// A body moved by its node, such as a lift (Godot's <c>AnimatableBody2D</c>; G13.5):
 /// each move reaches Box2D in one step as a velocity, so it pushes rigid bodies and carries the
 /// <see cref="CharacterBody2D"/>s standing on it. Move it from <see cref="Node.OnPhysicsProcess"/>.
 /// </summary>

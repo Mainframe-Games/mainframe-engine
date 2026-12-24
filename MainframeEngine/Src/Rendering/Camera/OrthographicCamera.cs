@@ -3,7 +3,7 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// Orthographic camera math. Scenes use the <see cref="Camera2D"/> node, which drives one of these;
+/// Orthographic camera math. Scenes use the <see cref="Ecs.CameraView2D"/> of an entity, which drives one of these;
 /// tree-less code can use it directly.
 /// </summary>
 public class OrthographicCamera : ICamera

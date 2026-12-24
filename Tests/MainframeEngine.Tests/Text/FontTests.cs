@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Text;
 
@@ -84,28 +85,23 @@ public sealed class FontTests : IDisposable
         Assert.Equal(0, stroked.Alpha[row * stroked.Width + (6 - stroked.Left)]);
     }
 
-    private sealed class Text : Node2D
-    {
-        public Font? Font;
-        protected override void OnDraw()
-        {
-            DrawStringOutline(Font!, new Vector2(10, 30), "A b", fontSize: 20, size: 4, modulate: new Vector4(0, 0, 0, 1));
-            DrawString(Font!, new Vector2(10, 30), "A b", HorizontalAlignment.Center, 200, 20);
-        }
-    }
-
     [Fact]
     public void DrawStringEmitsOneQuadPerVisibleGlyphFromTheAtlas()
     {
-        var root = new Text { Name = "Text", Font = Font.FromData(Lato) };
-        _tree.ChangeScene(root);
-        _server.Process(new GameTime { DeltaTime = 1f / 60f });
+        var font = Font.FromData(Lato);
+        var picture = new CanvasDrawing();
+        picture.DrawStringOutline(font, new Vector2(10, 30), "A b", fontSize: 20, size: 4, modulate: new Vector4(0, 0, 0, 1));
+        picture.DrawString(font, new Vector2(10, 30), "A b", HorizontalAlignment.Center, 200, 20);
+        _tree.World.Spawn(new LocalTransform2D(), new Drawing(ResourceHandle.Of(picture)));
+        var time = new GameTime { DeltaTime = 1f / 60f };
+        _tree.Tick(time);
+        _server.Process(time);
         var frame = _server.Frame;
         var batch = Assert.Single(frame.Batches); // outline and text share the atlas page
         Assert.Equal(4 * 6, batch.IndexCount);   // two glyphs each, the space draws nothing
         Assert.NotNull(batch.Texture);
         // Centred: (200 − advance) / 2 floored, from x 10; the outlined 'A' starts 2 px further left than the text's.
-        var advance = root.Font.GetStringSize("A b", fontSize: 20).X;
+        var advance = font.GetStringSize("A b", fontSize: 20).X;
         var xs = Enumerable.Range(0, (int)batch.IndexCount).Select(i => frame.Vertices[(int)frame.Indices[batch.FirstIndex + i]].Position.X).ToList();
         Assert.Contains(xs, x => x <= 10 + MathF.Floor((200 - advance) / 2));
     }

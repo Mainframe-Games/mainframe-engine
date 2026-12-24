@@ -439,7 +439,7 @@ public sealed class GeneratorTests
     [Fact]
     public void EngineTypesAreRegisteredWithTheirExports()
     {
-        foreach (var name in new[] { "Node", "Node3D", "Node2D", "Camera2D",
+        foreach (var name in new[] { "Node", "Node3D", "Node2D",
                      "Sky", "BoxMesh", "StandardMaterial3D", "Texture2D", "SubViewport", "EntityScene" })
             Assert.NotNull(TypeRegistry.Get(name));
 
@@ -454,7 +454,7 @@ public sealed class GeneratorTests
             TypeRegistry.Get(typeof(Node))!.DeclaredSignals.Select(s => s.Name));
         Assert.Equal("0,180,0.1", TypeRegistry.Get("Sky")!.FindProperty("CustomFov")!.Hints.Range);
         Assert.Equal(["Procedural", "Sun", "Physical", "Night", "Clouds"], TypeRegistry.Get("Sky")!.DeclaredProperties.Select(p => p.Group).OfType<string>().Distinct());
-        Assert.IsType<Camera2D>(TypeRegistry.CreateNode("Camera2D"));
+        Assert.IsType<Node3D>(TypeRegistry.CreateNode("Node3D"));
         Assert.Throws<InvalidOperationException>(() => TypeRegistry.CreateNode("Sky"));
 
         Assert.True(TypeRegistry.Get(typeof(ToolNode))!.IsTool);

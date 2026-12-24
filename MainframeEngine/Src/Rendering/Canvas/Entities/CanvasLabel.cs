@@ -4,7 +4,7 @@ using MainframeEngine.Localization;
 
 namespace MainframeEngine;
 
-/// <summary>The glyphs of the <see cref="TextLabel"/> of one entity on the 2D canvas, in the order of a <see cref="Label2D"/>: shadow, outline, text.</summary>
+/// <summary>The glyphs of the <see cref="TextLabel"/> of one entity on the 2D canvas, in this order: shadow, outline, text.</summary>
 internal sealed class CanvasLabel
 {
     private readonly LabelBlock _block = new();

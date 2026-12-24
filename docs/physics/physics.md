@@ -365,10 +365,8 @@ space.IntersectShape(shape, transform, results);   // List<CollisionObject3D>, e
 space.IntersectPoint(point, results);
 ```
 
-- In 2D the collider is a `Node2D` (G2b, ADR 0225; Godot's `get_collider()` is an `Object`): a collision object, or a
-  [`TileMapLayer`](../2d/tile-maps.md#physics-one-static-body-per-chunk) for tiles (one static body per chunk, no
-  `CollisionShape2D`: `Shape` is null; `GetCoordsForCollision` finds the cell). `IntersectShape`/`IntersectPoint` fill a
-  `List<Node2D>`, `KinematicCollision2D.Collider` is a `Node2D` too.
+- In 2D the collider is a `Node2D`, or null for an entity: `RayHit2D.Entity` then says whose body it is, also for
+  [tiles](../2d/tile-maps.md#physics-one-static-body-per-chunk) (one static body per chunk; `GetCoordsForCollision` finds the cell).
 - Results report the body, the `CollisionShape*` hit, the position, the surface normal (zero when the query starts
   inside a shape) and the fraction along the motion. `RayCast(..., hitFromInside: false)` skips convex shapes that
   contain the ray's origin instead (Godot's default for `intersect_ray`; ADR 0131).
@@ -446,8 +444,8 @@ speed of a lift on a path; setting `LinearVelocity` takes over again.
 - `PhysicsServer3D/2D.DebugDrawEnabled` (or `EngineOptions.DebugCollisionShapes`) draws every enabled collision shape
   each frame (after interpolation, so lines match what is rendered) into the viewport's
   `SceneViewport.DebugLines`. Colours: static green, dynamic orange, sleeping grey, kinematic/character blue,
-  areas cyan. 2D shapes are drawn in the z = 0 plane in pixels (where `Camera2D` looks). Tile map layers' chunk shapes
-  draw too (unless `CollisionVisibilityMode.ForceHide`; `ForceShow` draws them with debug drawing off). The Demo's Physics panels have a toggle.
+  areas cyan. 2D shapes are drawn in the z = 0 plane in pixels (where the 2D camera looks), those of tile maps
+  too. The Demo's Physics panels have a toggle.
 - `DebugLines` is an immediate-mode batch of coloured segments (boxes, circles, spheres, capsules, cylinders,
   triangle lists, 2D polygons); the render server draws a viewport's batch after its visuals and clears it every
   frame (also when nothing could be drawn). At most 2¹⁸ lines per frame; more are dropped (`DroppedLines`).

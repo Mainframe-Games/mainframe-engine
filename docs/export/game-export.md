@@ -179,7 +179,7 @@ Every staged image (`.png`, `.jpg`, `.jpeg`, `.tga`, `.bmp`) whose `.mfmeta` ask
 - **Slots.** The staged `.mfscene` and `.mfres` files are read for references to it (`{ "res": id }` through their
   `resources` table). On a `…Material3D` or a `TerrainLayer` the property name gives the slot: a name with `Normal` is
   the normal slot; ORM, roughness, metallic, occlusion, height, mask and flow names the data slot; the rest (albedo,
-  emission, plain `Texture`) the albedo slot. Any other holder (a `Sprite2D`, a tile set, particles, a
+  emission, plain `Texture`) the albedo slot. Any other holder (a `Sprite`, a tile set, particles, a
   `ShaderMaterial`) keeps the source image in the export, so it draws exact pixels. A texture no file names (loaded by path in code, or through a model) gets the slot its mode is for
   (`bc5` normal, `bc4` data, otherwise albedo).
 - **Files.** Each slot's chain is written as `<image>.<slot>.ktx2` next to the image, then the image is removed; its

@@ -150,7 +150,7 @@ internal readonly record struct SetBuffers(ulong State, ulong Schedule, ulong Pa
 internal readonly record struct ParticleRun(int Steps, float Dt, double Start);
 
 /// <summary>
-/// A <see cref="Ecs.ParticleEmitter3D"/> or <see cref="GpuParticles2D"/> simulated on the GPU (ADR 0303): its buffers (state, schedule, instances, draw
+/// A <see cref="Ecs.ParticleEmitter3D"/> or <see cref="Ecs.ParticleEmitter2D"/> simulated on the GPU (ADR 0303): its buffers (state, schedule, instances, draw
 /// arguments, per-frame-slot constants), descriptor sets, the runs and flags its node queued for the next
 /// <see cref="ParticleSimulator.Dispatch"/>, and what came back (the live count, <see cref="IVulkanContext.MaxFramesInFlight"/>
 /// frames late). Created and resized by <see cref="ParticleSimulator.Ensure"/>.
@@ -189,7 +189,7 @@ internal sealed class ParticleGpuEmitter
     public ParticleDrawOrder DrawOrder;
     public bool Queued;
 
-    // A GpuParticles2D's (ADR 0303 phase 4): no world or camera, so always visible, never sorted (slot order); the canvas
+    // A ParticleEmitter2D's (ADR 0303 phase 4): no world or camera, so always visible, never sorted (slot order); the canvas
     // draws it (CanvasParticle.vk.vert reads CanvasFlags).
     public bool Canvas;
     public uint CanvasFlags;

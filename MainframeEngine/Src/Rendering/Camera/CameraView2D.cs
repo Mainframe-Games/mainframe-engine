@@ -3,8 +3,8 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// The 2D camera where an entity is: what <see cref="Camera2D"/> is for a node (docs/2d/sprites-of-entities.md#camera). With a <see cref="LocalTransform2D"/> it moves layer 0 of
-/// the tree's root viewport, unless that has a <see cref="Camera2D"/>. Of several, the one with the highest <see cref="Priority"/> is used.
+/// The 2D camera where an entity is (docs/2d/sprites-of-entities.md#camera). With a <see cref="LocalTransform2D"/> it moves layer 0 of
+/// the tree's root viewport. Of several, the one with the highest <see cref="Priority"/> is used.
 /// </summary>
 [Component]
 public struct CameraView2D()
@@ -53,34 +53,11 @@ public struct CameraView2D()
 
     /// <summary>The camera with the highest is used; among equals the one that was in use, else any.</summary>
     public int Priority;
-
-    /// <summary>The settings of a node.</summary>
-    /// <param name="node">The node.</param>
-    public static CameraView2D From(Camera2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new CameraView2D
-        {
-            Zoom = node.Zoom,
-            Offset = node.Offset,
-            LimitMin = node.LimitEnabled ? new Vector2(node.LimitLeft, node.LimitTop) : new CameraView2D().LimitMin,
-            LimitMax = node.LimitEnabled ? new Vector2(node.LimitRight, node.LimitBottom) : new CameraView2D().LimitMax,
-            LimitSmoothed = node.LimitSmoothed,
-            Smoothing = node.PositionSmoothingEnabled ? node.PositionSmoothingSpeed : 0f,
-            RotationSmoothing = node.RotationSmoothingEnabled ? node.RotationSmoothingSpeed : 0f,
-            Rotates = !node.IgnoreRotation,
-            AnchorMode = node.AnchorMode,
-            DragHorizontal = node.DragHorizontalEnabled,
-            DragVertical = node.DragVerticalEnabled,
-            DragMin = new Vector2(node.DragLeftMargin, node.DragTopMargin),
-            DragMax = new Vector2(node.DragRightMargin, node.DragBottomMargin),
-        };
-    }
 }
 
 /// <summary>
 /// What the canvas of a tree's root viewport shows, as a world resource: a system takes it as <c>Res&lt;CanvasView&gt;</c>, to aim with the mouse or to know what is on the
-/// screen. From the last frame, with a <see cref="CameraView2D"/>, a <see cref="Camera2D"/> or neither.
+/// screen. From the last frame, with a <see cref="CameraView2D"/> or without.
 /// </summary>
 public struct CanvasView
 {

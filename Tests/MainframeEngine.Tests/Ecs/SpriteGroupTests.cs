@@ -4,7 +4,12 @@ using MainframeEngine.Tests.Scene;
 
 namespace MainframeEngine.Tests.Ecs;
 
-/// <summary>Entities drawn as one picture, and cut to a shape (ADR 0398, docs/2d/sprites-of-entities.md#groups), beside the <see cref="CanvasGroup"/> they stand in for.</summary>
+using CanvasGroup = MainframeEngine.Upgrade.CanvasGroup;
+using ClipChildrenMode = MainframeEngine.Upgrade.ClipChildrenMode;
+using Node2D = MainframeEngine.Upgrade.Node2D;
+using Polygon2D = MainframeEngine.Upgrade.Polygon2D;
+
+/// <summary>Entities drawn as one picture, and cut to a shape (ADR 0398, docs/2d/sprites-of-entities.md#groups).</summary>
 public sealed class SpriteGroupTests : IDisposable
 {
     private readonly SceneTree _tree = new(new ServerRegistry());
@@ -58,7 +63,7 @@ public sealed class SpriteGroupTests : IDisposable
     }
 
     [Fact]
-    public void AGroupIsDrawnAsTheNodeIs()
+    public void AGroupIsDrawnAsOnePictureWithAMargin()
     {
         var group = Group(new SpriteGroup { Margin = 2f, Color = new Color(1f, 1f, 1f, 0.5f) }, new Vector2(20, 10));
         Box(1, default, group);
@@ -70,7 +75,7 @@ public sealed class SpriteGroupTests : IDisposable
         Assert.Equal(Vector4.Zero, frame.Passes[0].ClearColor);
         Assert.Equal([1, 2], Drawn(frame, 0));
         Assert.Equal([-1, 3], Drawn(frame, 1));
-        // The numbers of CanvasGroupTests.
+        // The parts are from (20, 10) to (35, 20), and the margin is 2 on every side.
         var picture = frame.Batches[frame.Passes[1].FirstBatch];
         Assert.Equal(CanvasBlendMode.PremultAlpha, picture.Blend);
         var first = (int)frame.Indices[picture.FirstIndex];
@@ -160,13 +165,12 @@ public sealed class SpriteGroupTests : IDisposable
         root.AddChild(group);
         root.AddChild(window);
         window.AddChild(inside);
-        var scene = NodeTwins.Convert(root, out var problems);
+        var scene = MainframeEngine.Upgrade.NodeSceneConverter.Convert(root, out var problems);
         Assert.Empty(problems);
         using var world = new World();
         var entities = scene!.Spawn(world);
         Assert.Equal((2f, 0.5f, false), (world.Read<SpriteGroup>(entities["Hand"]).Margin, world.Read<SpriteGroup>(entities["Hand"]).Color.A, world.Read<SpriteGroup>(entities["Hand"]).Clips));
         Assert.True(world.Read<SpriteGroup>(entities["Window"]).Clips);
-        root.Free();
     }
 
     [Fact]

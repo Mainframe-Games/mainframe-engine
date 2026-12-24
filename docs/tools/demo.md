@@ -192,7 +192,7 @@ Each clip has a poster beside it (`<id>.jpg`, its first frame), and the README's
   menu, change volumes/mute/VSync/max FPS/UI scale/language, Escape (saves); restart and check every value came back
   from `settings.json`; save twice, cut the newest file in half (a crash mid-write) and check the load recovers the
   previous save and keeps the `.corrupt-*` file. Each run quits with 0 or 1.
-- The engine's own render tests cover Spine under a `Camera2D` (a golden) independently of the Demo.
+- The engine's own render tests cover Spine on the canvas (a golden) independently of the Demo.
 
 ## Localization
 

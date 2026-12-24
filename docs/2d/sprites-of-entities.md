@@ -29,7 +29,7 @@ world.Spawn(
 | `CanvasLight` | a light |
 | `CameraView2D` | the camera |
 
-`Sprite.From(node)` and `CameraView2D.From(node)` take the settings of a node over, and `mfe scene upgrade` whole scenes.
+`mfe scene upgrade` turns a 1.x scene of nodes into one of these.
 
 ## What is in front
 
@@ -38,8 +38,6 @@ Compared one after the other: `Layer`, `Z`, `Order`, and then the height for tho
 - **Layer 0** is the world that the camera shows. The others stay on the screen: from 1 on in front, below 0 behind.
 - **`DepthSort.ByY`**: what is further down is in front, as in a game seen from above.
 - **`DepthSort.WithParent`**: a part, such as a hat or a shadow, goes in front or behind other things together with its `Parent`. Its `Order` is among the parts, and below 0 it is behind the parent.
-
-Nodes and entities on a layer share its z. Within one z the nodes come first.
 
 ## Animation
 
@@ -57,7 +55,7 @@ from the [`SpriteFrames`](animated-sprites.md), once a frame, before `PostUpdate
 
 ## Drawings
 
-A `CanvasDrawing` has the `Draw…` methods that a node has in `OnDraw`. Call them on a new one and give it to as many entities as show it:
+A `CanvasDrawing` has `Draw…` methods. Call them on a new one and give it to as many entities as show it:
 
 ```csharp
 var dot = new CanvasDrawing();
@@ -76,7 +74,7 @@ public sealed class Gauge : CanvasDrawing
 }
 ```
 
-This is also the way to bring over a node with an `OnDraw`: the method stays as it is. `PolygonDrawing` is the one of a `Polygon2D`. `Drawing.Color` tints and fades a drawing without drawing it again.
+This is also the way to bring over a 1.x node with an `OnDraw`: the method stays as it is. `PolygonDrawing` is [a filled polygon](canvas.md#polygons-and-bones-adr-0202). `Drawing.Color` tints and fades a drawing without drawing it again.
 
 ## Groups
 
@@ -104,9 +102,9 @@ var elbow = world.Spawn(new LocalTransform2D(at), default(GlobalTransform2D), ne
 world.Spawn(place, default(GlobalTransform2D), new Drawing(ResourceHandle.Of<CanvasDrawing>(arm)), new CanvasSkin(skeleton));
 ```
 
-- Any entity with a place can be a bone, so a soft body is a polygon whose bones are the `Body2D`s themselves. Nodes needed a `RemoteTransform2D` for that.
+- Any entity with a place can be a bone, so a soft body is a polygon whose bones are the `Body2D`s themselves.
 - Many entities can share a drawing, each with a skeleton of its own.
-- As on a `Polygon2D`, the four heaviest weights of a point count, and they are made to sum to one. `PolygonSkin` has that for both.
+- The four heaviest weights of a point count, and they are made to sum to one (`PolygonSkin`).
 - For characters drawn in Spine there is the [`SpineFigure`](spine.md#on-the-2d-canvas).
 
 ## Text
@@ -115,7 +113,7 @@ A [`TextLabel`](../ui/labels-of-entities.md) at an entity with a `LocalTransform
 
 ## Particles
 
-([ADR 0365](../../memory/decisions/0365-particles-on-the-canvas-of-entities.md)) A `ParticleEffect2D` has the settings of a [`GpuParticles2D`](canvas.md#particles), for any number of entities:
+([ADR 0365](../../memory/decisions/0365-particles-on-the-canvas-of-entities.md)) A `ParticleEffect2D` has the settings of [particles on the canvas](canvas.md#particles), for any number of entities:
 
 ```csharp
 var sparks = ResourceHandle.Of(new ParticleEffect2D { Texture = dot, ProcessMaterial = material, Amount = 40, OneShot = true, Explosiveness = 1f });
@@ -127,11 +125,11 @@ On the GPU, which is the default, the particles are drawn while the effect's `Vi
 
 ## Lights
 
-`CanvasLight` adds the picture of its texture to what is under it, takes it away or mixes it in. It lights one `Layer`, there what shares a bit with its `LightMask` and has a `Z` in its range, nodes too. 32 are drawn in a frame, with at most 8 different textures.
+`CanvasLight` adds the picture of its texture to what is under it, takes it away or mixes it in. It lights one `Layer`, there what shares a bit with its `LightMask` and has a `Z` in its range. 32 are drawn in a frame, with at most 8 different textures.
 
 ## The look of the canvas
 
-`SceneEnvironment.Canvas` is a `CanvasProfile`: `Modulate` tints layer 0 before the lights, for night, and the rest is the post-processing of a `CanvasEnvironment`, up to `MaxLayer`. A scene file has it with its environment.
+`SceneEnvironment.Canvas` is a `CanvasProfile`: `Modulate` tints layer 0 before the lights, for night, and the rest is [post-processing](canvas.md#post-processing-adr-0185), up to `MaxLayer`. A scene file has it with its environment.
 
 ```csharp
 world.SetResource(new SceneEnvironment { Canvas = new CanvasProfile { Modulate = new Color(0.4f, 0.45f, 0.7f), GlowIntensity = 0.5f } });
@@ -139,9 +137,9 @@ world.SetResource(new SceneEnvironment { Canvas = new CanvasProfile { Modulate =
 
 ## Camera
 
-`CameraView2D` has what `Camera2D` has: zoom, offset, limits, smoothing, margins to move in. Give it to the player, or to an entity of its own that a system moves. The one with the highest `Priority` that is `Enabled` is seen, and a
-change of camera is a cut. A `Camera2D` in the tree goes before all of them.
-Without a camera for 3D, the 3D world is seen through it too, as through a `Camera2D`: along +Z, one unit as large as a pixel, with Y down.
+`CameraView2D` has zoom, offset, limits, smoothing, margins to move in. Give it to the player, or to an entity of its own that a system moves. The one with the highest `Priority` that is `Enabled` is seen, and a
+change of camera is a cut.
+Without a camera for 3D, the 3D world is seen through it too: along +Z, one unit as large as a pixel, with Y down.
 
 `CanvasView` is the world resource that says what is seen. It is from the frame before:
 
@@ -155,23 +153,23 @@ private static void Aim(ref Turret turret, in GlobalTransform2D place, Res<Input
 
 ## How it is drawn
 
-`EntityCanvas` goes over the chunks on the workers once a frame, keeps what is on the screen, sorts it with a radix sort and has the workers write the vertices into the `CanvasFrame` that nodes use too. Sprites after each other with the
-same texture, look and lights are one draw, so a sheet for all of a crowd is worth it. A `CanvasModulate` and the `PointLight2D`s of the tree work on them. A `ShaderMaterial` works as on a node, but one with a vertex function costs a
-draw for each sprite. Drawings and labels keep their vertices and are copied; only a new text is laid out again. `CameraScroll2D` and `SpriteClock` have the maths of camera and animation, for nodes and entities.
+`EntityCanvas` goes over the chunks on the workers once a frame, keeps what is on the screen, sorts it with a radix sort and has the workers write the vertices into the `CanvasFrame`. Sprites after each other with the
+same texture, look and lights are one draw, so a sheet for all of a crowd is worth it. A `ShaderMaterial` with a vertex function costs a
+draw for each sprite. Drawings and labels keep their vertices and are copied; only a new text is laid out again. `CameraScroll2D` and `SpriteClock` have the maths of camera and animation.
 
-`SpriteBenchmarks`: a frame of 10,000 moving sprites sorted by height, as entities and as nodes, and of 100,000 with a tenth on the screen. All allocate nothing.
+`SpriteBenchmarks`: a frame of 10,000 moving sprites sorted by height, and of 100,000 with a tenth on the screen. All allocate nothing.
 
 ## Tests
 
-`SpriteTests.cs`: the vertices of the node, the order with parts and among nodes, layers, culling, batches, 20,000 on the workers, cameras and animations step by step beside the node's, `CanvasView`, a scene file, 0 B.
-`CanvasDrawingTests.cs`: drawings, polygons, labels and lights against the nodes, when `OnDraw` runs, the look, a scene file, 0 B.
-`ParticleEmitter2DTests.cs`: particles and quads of the node, order, one-shot effects, workers, a scene file, 0 B.
-`SpriteGroupTests.cs`: groups and clips against the node's, order, groups in groups, hidden and empty ones, 0 B. `CanvasBonesTests.cs`: bent polygons against the node's, shared drawings, 0 B.
-`NodeSceneConverterTests` has the converter, and `EntityLightingTests.AConvertedCanvasLooksTheSame` compares pictures with the nodes'.
+`SpriteTests.cs`: vertices, the order with parts, layers, culling, batches, 20,000 on the workers, cameras (zoom, limits, smoothing, margins, turning), animations, `CanvasView`, a scene file, 0 B.
+`CanvasDrawingTests.cs`: drawings, polygons, labels and lights, when `OnDraw` runs, the look, a scene file, 0 B.
+`ParticleEmitter2DTests.cs`: where particles are, order, one-shot effects, workers, a scene file, 0 B.
+`SpriteGroupTests.cs`: groups and clips, order, groups in groups, hidden and empty ones, 0 B. `CanvasBonesTests.cs`: bent polygons, shared drawings, 0 B.
+`NodeSceneConverterTests` has the converter, and `CanvasRenderTests` the pictures.
 
 ## Known limits
 
-- Colour, visibility, z and material are an entity's own. It does not take them from its `Parent`, as a node does; the converter works them out.
+- Colour, visibility, z and material are an entity's own. It does not take them from its `Parent`; the converter works them out for a 1.x scene.
 - Only the canvas of the tree's root viewport shows entities. A layer does not follow the camera at its own pace.
 - Several labels, drawings or lights need an entity each. An entity with a tile map, a sprite, a drawing, an emitter and a label shows them in that order.
 - `CanvasProfile.Modulate` is for layer 0 only.

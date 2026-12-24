@@ -13,8 +13,6 @@ namespace MainframeEngine;
 [EditorIcon("device-desktop")]
 public class SceneViewport : Node
 {
-    private readonly List<Camera2D> _cameras2D = [];
-
     public SceneViewport()
         : this(isTreeRoot: false)
     {
@@ -23,22 +21,13 @@ public class SceneViewport : Node
     internal SceneViewport(bool isTreeRoot)
     {
         IsTreeRoot = isTreeRoot;
-        RootCanvas = new Canvas(this, null);
     }
 
-    private readonly List<CanvasLayer> _canvasLayers = [];
-
-    /// <summary>The viewport's own canvas (layer 0): canvas items not under a <see cref="CanvasLayer"/>.</summary>
-    public Canvas RootCanvas { get; }
-
     /// <summary>
-    /// Canvas space → viewport pixels for <see cref="RootCanvas"/> (Godot's <c>Viewport.canvas_transform</c>; the current
-    /// <see cref="Camera2D"/> sets it).
+    /// Canvas space → viewport pixels for layer 0 of the canvas (Godot's <c>Viewport.canvas_transform</c>; the
+    /// <see cref="Ecs.CameraView2D"/> in use sets it).
     /// </summary>
     public Transform2D CanvasTransform { get; set; } = Transform2D.Identity;
-
-    /// <summary>The canvas layers in this viewport (any order; the canvas server sorts them).</summary>
-    public IReadOnlyList<CanvasLayer> CanvasLayers => _canvasLayers;
 
     // ── Size and content scale (Godot's Window content_scale_* for the root viewport) ──────────────────────────────
 
@@ -99,19 +88,6 @@ public class SceneViewport : Node
 
     private (ContentScaleMode, ContentScaleAspect, Vector2, float, ContentScaleStretch) _scaleKey;
 
-    internal void AddCanvasLayer(CanvasLayer layer) => _canvasLayers.Add(layer);
-
-    internal void RemoveCanvasLayer(CanvasLayer layer) => _canvasLayers.Remove(layer);
-
-    private readonly List<CanvasEnvironment> _canvasEnvironments = [];
-
-    /// <summary>The 2D post-processing of this viewport's canvas: the first <see cref="CanvasEnvironment"/> in it, or null.</summary>
-    public CanvasEnvironment? CanvasEnvironment => _canvasEnvironments.Count > 0 ? _canvasEnvironments[0] : null;
-
-    internal void AddCanvasEnvironment(CanvasEnvironment environment) => _canvasEnvironments.Add(environment);
-
-    internal void RemoveCanvasEnvironment(CanvasEnvironment environment) => _canvasEnvironments.Remove(environment);
-
     /// <summary>True for <see cref="SceneTree.Root"/>.</summary>
     public bool IsTreeRoot { get; }
 
@@ -166,9 +142,6 @@ public class SceneViewport : Node
     /// <summary>What the 3D world is seen through: the camera of an entity (<see cref="Ecs.CameraView"/>). Of the root viewport and of an <see cref="OffscreenView"/>.</summary>
     internal EntityCamera? ViewCamera { get; set; }
 
-    /// <summary>The active 2D camera (used when there is no 3D camera).</summary>
-    public Camera2D? ActiveCamera2D { get; private set; }
-
     /// <summary>The 2D camera of an entity (<see cref="Ecs.CameraView2D"/>) while it is the one in use; the root viewport's only.</summary>
     internal EntityCamera2D? EntityCamera2D { get; set; }
 
@@ -182,35 +155,4 @@ public class SceneViewport : Node
     public void SetInputAsHandled() => IsInputHandled = true;
 
     internal void BeginInput() => IsInputHandled = false;
-
-    // 2D cameras follow Godot: a camera is active only once made current (Camera2D makes itself current on entering a
-    // viewport without one when Enabled); when the current one leaves, the next enabled camera takes over.
-    internal void AddCamera(Camera2D camera)
-    {
-        _cameras2D.Add(camera);
-        if (camera.Current)
-            MakeCurrent(camera);
-    }
-
-    internal void RemoveCamera(Camera2D camera)
-    {
-        _cameras2D.Remove(camera);
-        if (!ReferenceEquals(ActiveCamera2D, camera))
-            return;
-        ActiveCamera2D = null;
-        foreach (var next in _cameras2D)
-            if (next.Enabled)
-            {
-                next.MakeCurrent();
-                break;
-            }
-    }
-
-    internal void MakeCurrent(Camera2D camera)
-    {
-        foreach (var other in _cameras2D)
-            if (!ReferenceEquals(other, camera))
-                other.ClearCurrentFlag();
-        ActiveCamera2D = camera;
-    }
 }

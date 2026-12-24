@@ -639,11 +639,6 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "TileMapBenchmarks.TileMapLayerFrameBuild",
-      "MeanNs": 913308.653,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "TransformBenchmarks.AllMovedFlat([Workers=-1])",
       "MeanNs": 196151.406,
       "AllocatedBytes": 0
