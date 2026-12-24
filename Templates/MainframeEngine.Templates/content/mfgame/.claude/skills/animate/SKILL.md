@@ -16,11 +16,8 @@ CLI, Contact sheets) in the engine repository.
 `mfe` reads and writes the project's files; the editor reloads what it changes. Find it once per session:
 
 - **In the engine repository:** `just mfe anim …` (from the game project's folder, or add `--project <game folder>`).
-- **In a game project built against an engine checkout:** the checkout is `MainframeEnginePath` in
-  `Directory.Build.props`; run `dotnet run --project <that path>/Tools/MainframeEngine.Cli -c Release -- anim …` from the
-  game's folder (the folder with `project.mfproj`).
-- **In a game project on the MainframeEngine package:** use any engine checkout of the same version or newer with
-  `--project <game folder>`. If there is none, say so and stop: the package does not carry `mfe` yet.
+- **In a game project:** `.mainframe/mfe anim …` from the game's folder (`.mainframe\mfe` on Windows). `dotnet build` writes it. On the MainframeEngine package it does everything but
+  `render`, which needs an engine checkout: `just mfe anim render … --project <game folder>` there. Without one, rely on `describe` and `check`, and say so.
 
 Every command takes `--json` for one JSON document. Exit codes: 0 ok, 1 the checks found errors (the clip is still
 written), 2 a bad script or input (each error names its JSON path; nothing written). `render` needs a GPU and a display;

@@ -63,19 +63,20 @@ internal static class EntityJson
         schema.Apply(world, entity, fields, schema.Version, new Reader(world), NameOf(world, entity));
     }
 
-    public static void Write(Utf8JsonWriter json, World world, Entity entity, string? component)
+    /// <summary>An entity with <paramref name="only"/> these components, or with its place and all of them.</summary>
+    public static void Write(Utf8JsonWriter json, World world, Entity entity, string[]? only)
     {
         var described = WorldInspector.Describe(world, entity);
-        if (component is not null)
+        if (only is not null)
         {
-            described = [.. described.Where(c => c.Name == component)];
-            if (described.Length == 0)
-                throw new DebugException(DebugException.Failed, $"The entity has no {component}. It has: {string.Join(", ", ComponentsOf(world, entity))}.");
+            if (Array.Find(only, name => !Array.Exists(described, c => c.Name == name)) is { } missing)
+                throw new DebugException(DebugException.Failed, $"The entity has no {missing}. It has: {string.Join(", ", described.Select(static c => c.Name))}.");
+            described = Array.FindAll(described, c => only.Contains(c.Name));
         }
 
         json.WriteStartObject();
         WriteHead(json, world, entity);
-        if (component is null)
+        if (only is null)
             WritePlace(json, world, entity);
         json.WriteStartObject("components");
         foreach (var each in described)
@@ -172,7 +173,7 @@ internal static class EntityJson
             json.WriteNullValue();
     }
 
-    private static string[] ComponentsOf(World world, Entity entity) => Array.ConvertAll(WorldInspector.Describe(world, entity), static c => c.Name);
+    public static string[] ComponentsOf(World world, Entity entity) => Array.ConvertAll(WorldInspector.Describe(world, entity), static c => c.Name);
 
     private static string NameOf(World world, Entity entity) =>
         WorldInspector.NameOf(world, entity) is { Length: > 0 } name ? name : entity.ToString();

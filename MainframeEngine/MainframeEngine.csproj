@@ -187,6 +187,9 @@
                                              mf-l10n); games find it through MainframeExportTool (MainframeGame.props)
         tools/mf-shaders/                    mf-shaders, the surface-shader builder (Tools/MainframeEngine.ShaderBuild, packed like
                                              mf-l10n); games run it through MainframeShadersTool / the MainframeShaders target
+        tools/mfe/                           mfe, the command-line tool (Tools/MainframeEngine.Cli, packed like mf-l10n); every build of
+                                             a game writes .mainframe/mfe, which starts it (MainframeGame.props)
+        mainframe/devtools/                  MainframeEngine.DevTools, the debug server of Debug builds (MainframeGame.props)
         mainframe/shaders/include/**         Assets/Shaders/include/**/*.slang: the mainframe.* modules surface shaders import and
                                              the engine includes their generated entries include (ADR 0237); MainframeGame.props
                                              copies them to the game's .mainframe/shaders/include/ for editors
@@ -239,6 +242,13 @@
       </MSBuild>
       <Error Condition="!Exists('$(_MainframeShadersAssembly)')" Code="MFPACK003"
              Text="mf-shaders is not built ($(_MainframeShadersAssembly)). Pack the engine with build/pack-nuget.sh (just pack), which builds it first." />
+      <!-- mfe (references this project): built first by build/pack-nuget.sh, like mf-l10n. -->
+      <MSBuild Projects="..\Tools\MainframeEngine.Cli\MainframeEngine.Cli.csproj" Targets="GetTargetPath"
+               RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+        <Output TaskParameter="TargetOutputs" PropertyName="_MainframeCliAssembly" />
+      </MSBuild>
+      <Error Condition="!Exists('$(_MainframeCliAssembly)')" Code="MFPACK005"
+             Text="mfe is not built ($(_MainframeCliAssembly)). Pack the engine with build/pack-nuget.sh (just pack), which builds it first." />
       <!-- The debug server of Debug builds of games (references this project): built first by build/pack-nuget.sh, like mf-l10n. -->
       <MSBuild Projects="..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" Targets="GetTargetPath"
                RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
@@ -249,6 +259,7 @@
       <PropertyGroup>
         <_MainframeL10nDir>$([System.IO.Path]::GetDirectoryName('$(_MainframeL10nAssembly)'))/</_MainframeL10nDir>
         <_MainframeExportDir>$([System.IO.Path]::GetDirectoryName('$(_MainframeExportAssembly)'))/</_MainframeExportDir>
+        <_MainframeCliDir>$([System.IO.Path]::GetDirectoryName('$(_MainframeCliAssembly)'))/</_MainframeCliDir>
         <_MainframeShadersDir>$([System.IO.Path]::GetDirectoryName('$(_MainframeShadersAssembly)'))/</_MainframeShadersDir>
       </PropertyGroup>
       <ItemGroup>
@@ -262,6 +273,9 @@
         <_MainframeShadersFile Include="$(_MainframeShadersDir)*.dll;$(_MainframeShadersDir)mf-shaders.runtimeconfig.json"
                                Exclude="$(_MainframeShadersDir)enet.dll;$(_MainframeShadersDir)mfrmlui.dll;$(_MainframeShadersDir)mfsvg.dll;$(_MainframeShadersDir)mfmeshopt.dll;$(_MainframeShadersDir)mfbcn.dll;$(_MainframeShadersDir)mfjolt.dll;$(_MainframeShadersDir)steam_api64.dll" />
         <TfmSpecificPackageFile Include="@(_MainframeShadersFile)" PackagePath="tools/mf-shaders/%(Filename)%(Extension)" />
+        <_MainframeCliFile Include="$(_MainframeCliDir)*.dll;$(_MainframeCliDir)mfe.runtimeconfig.json"
+                           Exclude="$(_MainframeCliDir)enet.dll;$(_MainframeCliDir)mfrmlui.dll;$(_MainframeCliDir)mfsvg.dll;$(_MainframeCliDir)mfmeshopt.dll;$(_MainframeCliDir)mfbcn.dll;$(_MainframeCliDir)mfjolt.dll;$(_MainframeCliDir)steam_api64.dll" />
+        <TfmSpecificPackageFile Include="@(_MainframeCliFile)" PackagePath="tools/mfe/%(Filename)%(Extension)" />
         <TfmSpecificPackageFile Include="$(_MainframeDevToolsAssembly)" PackagePath="mainframe/devtools/MainframeEngine.DevTools.dll" />
         <_MainframeShaderInclude Include="Assets/Shaders/include/**/*.slang" />
         <TfmSpecificPackageFile Include="@(_MainframeShaderInclude)" PackagePath="mainframe/shaders/include/%(RecursiveDir)%(Filename)%(Extension)" />

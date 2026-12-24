@@ -15,13 +15,13 @@ internal sealed class DebugMethods : IDisposable
 {
     private const int MaxSteps = 100_000;
 
+    // Temporal effects still show the past after something was moved in a held game.
+    private const int FramesToSettle = 16;
+
     private readonly DebugTarget _target;
     private readonly SceneTree _tree;
     private readonly DebugMethod[] _methods;
     private readonly LogTail _log = new();
-    // Temporal effects still show the past after something was moved in a held game.
-    private const int FramesToSettle = 16;
-
     private readonly List<InputReplay> _input = [];
     private StateHash? _hash;
 
@@ -41,6 +41,9 @@ internal sealed class DebugMethods : IDisposable
             new("inspect.find", ["name?", "component?", "limit?"], "Entities by a part of their name, or by a component (100 at most, unless limit says so).", Find),
             new("inspect.get", ["target", "component?"], "An entity's place and the fields of its components, or of one.", Get),
             new("inspect.set", ["target", "field", "value"], "Gives a field (Component.Field) a value, written as in a scene file.", Set),
+            new("ecs.archetypes", ["limit?"], "The kinds of entities: each set of components, with how many have it.", p => EcsMethods.Archetypes(World, p)),
+            new("ecs.query", ["with", "without?", "limit?"], "Entities that have all of some components, with the values of these (20 at most, unless limit says so).", p => EcsMethods.Query(World, p)),
+            new("ecs.systems", ["name?", "schedule?", "component?"], "Systems in the order they run in, with what they touch, how many entities they visit and their time per frame.", p => EcsMethods.Systems(World, _tree.Schedules, p)),
             new("input.send", ["events"], "Input events, as the lines of an .mfinput file. Their \"tick\" counts from the next step.", Send),
             new("capture.screenshot", ["path?"], "Saves the next frame as a PNG (of a held game a later one, so that what was changed has settled), and answers when it is there.", Screenshot),
             new("log.tail", ["since?", "level?", "limit?"], "The log after an entry's number, from a level on (the last 50).", p => _log.Read(p)),
@@ -116,7 +119,7 @@ internal sealed class DebugMethods : IDisposable
     {
         var (world, component) = (World, p.OptionalText("component"));
         var entity = EntityJson.Resolve(world, p.Text("target"));
-        return new(json => EntityJson.Write(json, world, entity, component));
+        return new(json => EntityJson.Write(json, world, entity, component is null ? null : [component]));
     }
 
     private DebugReply Set(DebugParams p)
@@ -125,7 +128,7 @@ internal sealed class DebugMethods : IDisposable
         var entity = EntityJson.Resolve(world, p.Text("target"));
         var (schema, field) = EntityJson.Field(world, entity, p.Text("field"));
         EntityJson.Set(world, entity, schema, field, p.Value("value"));
-        return new(json => EntityJson.Write(json, world, entity, schema.Name));
+        return new(json => EntityJson.Write(json, world, entity, [schema.Name]));
     }
 
     private DebugReply Send(DebugParams p)

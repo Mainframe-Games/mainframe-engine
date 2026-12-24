@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packs the NuGet packages (docs/export/distribution-nuget.md) at one version:
-#   MainframeEngine            the engine. mf-l10n, mf-export, mf-shaders and MainframeEngine.DevTools are built first: the package
+#   MainframeEngine            the engine. mf-l10n, mf-export, mf-shaders, mfe and MainframeEngine.DevTools are built first: the package
 #                              carries them (tools/, mainframe/devtools/), and they reference the engine, so its pack cannot build them.
 #                              Its pack validates the public API against the last release (EnablePackageValidation in
 #                              the csproj; intended breaks: MainframeEngine/CompatibilitySuppressions.xml).
@@ -22,6 +22,7 @@ dotnet build "$repo/Tools/MainframeEngine.Export.Cli/MainframeEngine.Export.Cli.
 # shellcheck disable=SC2086
 dotnet build "$repo/Tools/MainframeEngine.ShaderBuild/MainframeEngine.ShaderBuild.csproj" -c Release -p:Version="$version" ${PACK_ARGS:-}
 # shellcheck disable=SC2086
+dotnet build "$repo/Tools/MainframeEngine.Cli/MainframeEngine.Cli.csproj" -c Release -p:Version="$version" ${PACK_ARGS:-}
 dotnet build "$repo/MainframeEngine.DevTools/MainframeEngine.DevTools.csproj" -c Release -p:Version="$version" ${PACK_ARGS:-}
 dotnet pack "$repo/MainframeEngine/MainframeEngine.csproj" -c Release -p:Version="$version" -o "$out" ${PACK_ARGS:-}
 # shellcheck disable=SC2086

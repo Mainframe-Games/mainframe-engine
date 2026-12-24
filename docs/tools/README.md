@@ -23,11 +23,16 @@ render tests against golden images and allocation gates, and the Demo project ha
 | [Neon](neon.md) | The Neon showcase, now in the showcase repository |
 | [Docs site](docs-site.md) | How this website is built from the repository's Markdown |
 
+## `mfe`
+
+The command-line tool behind `run`, `test`, `perf`, `debug` and `replay`; `mfe help` lists its commands. In this repository it is `just mfe …`, in a game `.mainframe/mfe …`, which the game's build
+writes ([distribution](../export/distribution-nuget.md#the-command-line-tool)). A new game's `AGENTS.md` says when to use which.
+
 ## Planned
 
 Proposals for work that is not built yet, or that records how a shipped feature was designed.
 
 - [Demo project](../proposals/demo-project.md): the proposal the Demo was built from
 - [Remove ImGui](../proposals/remove-imgui.md): how the overlay and gizmos moved to RmlUi and Vulkan
-- [Agent-first tooling](../proposals/agent-tooling.md): the debug link for 2.0
+- [Agent-first tooling](../proposals/agent-tooling.md): how the run reports, scenarios, replays and debug link of 2.0 were designed
 - [In-game edit mode](../proposals/in-game-editor.md): the inspector, gizmos and keep/revert review still to come in [edit mode](edit-mode.md)
