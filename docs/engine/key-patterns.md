@@ -36,7 +36,7 @@ public sealed class Game(in EngineOptions options) : Engine(options)
 }
 ```
 
-The legacy hooks `OnUpdate`, `OnShadowPass`, `OnRenderMainPass` are optional virtuals. Call
+Call
 `base.OnLoad()` at the start of any `OnLoad` override. Call `base.OnClose()` at the end of any `OnClose`
 override (ends the scene tree, disposes servers, then renderer, input; keeps the exit code set by
 `Quit`). `Quit(code)` closes the window after the current frame — prefer it to `Window.Close()`.
@@ -74,24 +74,23 @@ inside its own step; engine code must not. See `docs/physics/physics.md`.
 
 ## Frame Order
 
-1. `OnUpdate` — game logic (legacy hook)
-2. `Tree.Tick` — `FixedUpdate` + physics step (60 Hz, ≤5 steps, 0.25 s clamp), physics interpolation, `Update`, deferred calls,
+1. `Tree.Tick` — `FixedUpdate` + physics step (60 Hz, ≤5 steps, 0.25 s clamp), physics interpolation, `Update`, deferred calls,
    `PostUpdate` with the transforms, `Extract`, frame servers (`UiServer`: RmlUi update + render
    into its command list); [Scene tree](scene-graph-and-nodes.md#the-frame-scenetreetick) has each step
-3. `RenderServer.PrepareFrame(Root)` — cull/sort meshes, create/update their GPU resources, decide the post state (the
+2. `RenderServer.PrepareFrame(Root)` — cull/sort meshes, create/update their GPU resources, decide the post state (the
    root world's `PostProcessSettings`, whether the depth prepass runs, the TAA projection jitter); then `Renderer.BeginFrame`
-4. `RenderServer.SkinMeshes()` (ADR 0207: compute pre-skinning of the skinned meshes `PrepareFrame` queued, into
+3. `RenderServer.SkinMeshes()` (ADR 0207: compute pre-skinning of the skinned meshes `PrepareFrame` queued, into
    per-instance frame-slot vertex buffers the later passes draw), `RenderServer.SimulateParticles()` (ADR 0303: the GPU
-   particle kernels, the sort and the indirect draw counts) and the `BeforeShadows` compute stage, then `OnShadowPass` (no render pass active), then
+   particle kernels, the sort and the indirect draw counts) and the `BeforeShadows` compute stage, then (no render pass active)
    `RenderServer.RenderShadows(Root)` — the world's casters — and
    `RenderServer.RenderOffscreen(Root)` (views into textures, object-ID picking)
-5. `RenderServer.RenderPrepass(Root)` (ADR 0163) — starts the post effects (`OnBeginFrame`); when an enabled effect needs
+4. `RenderServer.RenderPrepass(Root)` (ADR 0163) — starts the post effects (`OnBeginFrame`); when an enabled effect needs
    it (SSAO, TAA, the velocity view) or `ForceDepthPrepass`: the depth prepass (opaque + cutout into the scene depth and an
    RG16F velocity buffer, then the sky's velocity) and the `AfterPrepass` stage (SSAO → set 0 binding 5)
-6. `RenderServer.RenderMain(Root)` — writes the shared set 0 (`IVulkanContext.Frame.Begin(camera, lights)`),
-   then sky, then the meshes and the rest; then `OnRenderMainPass` for hand-drawn geometry. All of it renders into the HDR scene target (linear colour); after a prepass the scene
+5. `RenderServer.RenderMain(Root)` — writes the shared set 0 (`IVulkanContext.Frame.Begin(camera, lights)`),
+   then sky, then the meshes and the rest. All of it renders into the HDR scene target (linear colour); after a prepass the scene
    pass loads its depth and prepassed surfaces test it (LESS_OR_EQUAL, cutouts EQUAL without `discard`)
-7. `IVulkanContext.BeginOverlayPass` (or `EndFrame`) — UI layers render offscreen, the `BeforeTonemap` stage (TAA, auto
+6. `IVulkanContext.BeginOverlayPass` (or `EndFrame`) — UI layers render offscreen, the `BeforeTonemap` stage (TAA, auto
    exposure, glow, light shafts), the tonemap, the `AfterTonemap` stage (FXAA; the last effect draws into the swapchain),
    then the overlay pass draws in `OverlayOrder`: the 2D canvas, the screen gizmos (`RenderServer.ScreenGizmos`), the UI
    layers (sRGB, exact) and, on top, the dev overlay (an RmlUi layer, `DevOverlayVisible`, F12; panels via

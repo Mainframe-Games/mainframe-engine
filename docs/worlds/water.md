@@ -259,7 +259,7 @@ splits its scene pass in `RenderServer.DrawWorld` after the opaque half (sky, op
 visuals): `WaterSceneTextures.SplitScenePass` ends the pass on its target (`RenderTarget.End`: the explicit barrier),
 records the copy, and begins `ResumePass` (colour and depth `LOAD`, from and back to their sampled layouts; render-pass
 compatible with the scene pass: the same attachments and dependencies), so every scene pipeline and the target's
-framebuffer keep working; the blended draws, debug lines and `OnRenderMainPass` follow. The main view (`vk.SceneTarget`)
+framebuffer keep working; the blended draws and debug lines follow. The main view (`vk.SceneTarget`)
 and every `SubViewport` (`targets.Hdr`, so the editor shows it as the game) have their own copy, created the first frame
 they draw refracting water. Views without refracting water are untouched.
 

@@ -65,6 +65,9 @@ public sealed class AssetDatabase
     public const string IndexFileName = "assets.index.json";
     public const string MetaExtension = FileExtensions.Meta;
 
+    // The sidecar's name before ADR 0249; `mfe upgrade` renames it.
+    private const string OldMeta = ".meta";
+
     private static AssetDatabase? _current;
 
     private readonly Lock _gate = new();
@@ -146,7 +149,7 @@ public sealed class AssetDatabase
                     continue;
                 }
 
-                if (name.StartsWith('.')
+                if (name.StartsWith('.') || name.EndsWith(OldMeta, StringComparison.OrdinalIgnoreCase)
                                          || name.Equals(IndexFileName, StringComparison.OrdinalIgnoreCase) || IsBuildOutput(name)
                                          || IsTemporary(name) || IsInPartialFolder(file))
                     continue;
@@ -207,10 +210,8 @@ public sealed class AssetDatabase
         || IsShaderOutput(fileName, SurfaceShaderBuild.LockExtension)
         || IsShaderOutput(fileName, SurfaceShaderLayout.Extension);
 
-    // x.slang + the extension, or + its name before ADR 0249 (x.slang.spvlock, x.slang.layout.json).
     private static bool IsShaderOutput(string fileName, string extension) =>
-        fileName.EndsWith(Shader.Extension + extension, StringComparison.OrdinalIgnoreCase)
-        || fileName.EndsWith(Shader.Extension + FileExtensions.LegacyNameOf(extension), StringComparison.OrdinalIgnoreCase);
+        fileName.EndsWith(Shader.Extension + extension, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Loads an <see cref="AssetIndex"/> file.</summary>
     public void LoadIndex(string indexPath)
@@ -290,8 +291,8 @@ public sealed class AssetDatabase
         var to = ToAbsolutePath(toPath);
         Directory.CreateDirectory(Path.GetDirectoryName(to)!);
         File.Move(from, to);
-        if (FileExtensions.FindExisting(from, MetaExtension, File.Exists) is { } meta) // disk-io: moves an asset on disk (editor)
-            File.Move(meta, to + MetaExtension);
+        if (File.Exists(from + MetaExtension)) // disk-io: moves an asset on disk (editor)
+            File.Move(from + MetaExtension, to + MetaExtension);
 
         lock (_gate)
         {
@@ -305,11 +306,17 @@ public sealed class AssetDatabase
     public AssetMeta? ReadOrCreateMeta(string assetPath, bool create)
     {
         var assetFull = ToAbsolutePath(assetPath);
-        if (FileExtensions.FindExisting(assetFull, MetaExtension, ContentFiles.Exists) is { } existing)
-            return JsonSerializer.Deserialize(ContentFiles.ReadAllBytes(existing), AssetJsonContext.Default.AssetMeta);
         var metaPath = assetFull + MetaExtension;
+        if (ContentFiles.Exists(metaPath))
+            return JsonSerializer.Deserialize(ContentFiles.ReadAllBytes(metaPath), AssetJsonContext.Default.AssetMeta);
         if (!create)
             return null;
+        if (File.Exists(assetFull + OldMeta)) // disk-io: tools write sidecars on disk
+        {
+            // A new UID would break every reference to the asset, and `mfe upgrade` leaves a sidecar whose new name is taken.
+            Log.Error($"[Assets] '{ToProjectPath(assetFull)}' has a sidecar from an old project ({OldMeta}): run 'mfe upgrade' in the project folder.");
+            return null;
+        }
 
         var meta = new AssetMeta { Format = AssetMeta.CurrentFormat, Uid = AssetUid.Generate(AssetUid.PrefixForExtension(Path.GetExtension(assetPath))) };
         File.WriteAllBytes(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, AssetJsonContext.Default.AssetMeta));
@@ -328,11 +335,9 @@ public sealed class AssetDatabase
             meta.Uid = AssetUid.Generate(AssetUid.PrefixForExtension(Path.GetExtension(assetPath)));
         var metaPath = ToAbsolutePath(assetPath) + MetaExtension;
         // A sidecar that did not exist yet is new content (current format); a replaced one keeps the format it had.
-        if (meta.Format is null && FileExtensions.FindExisting(ToAbsolutePath(assetPath), MetaExtension, File.Exists) is null) // disk-io: tools write sidecars on disk
+        if (meta.Format is null && !File.Exists(metaPath)) // disk-io: tools write sidecars on disk
             meta.Format = AssetMeta.CurrentFormat;
         File.WriteAllBytes(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, AssetJsonContext.Default.AssetMeta));
-        if (FileExtensions.LegacyNameOf(MetaExtension) is { } legacy && File.Exists(ToAbsolutePath(assetPath) + legacy)) // disk-io: tools write sidecars on disk
-            File.Delete(ToAbsolutePath(assetPath) + legacy);
         Register(meta.Uid, ToProjectPath(assetPath));
     }
 
@@ -346,14 +351,7 @@ public sealed class AssetDatabase
     }
 
     /// <summary>Absolute path for a project-relative (or absolute) path.</summary>
-    /// <remarks>A path with an extension from before ADR 0249 (<c>x.mscene</c>) whose file is gone resolves to the file's
-    /// current name (<c>x.mfscene</c>) when that exists: code and settings written before the editor migrated the project.</remarks>
-    public string ToAbsolutePath(string path)
-    {
-        var full = Path.GetFullPath(ContentPaths.UpgradeLegacyPath(path), ProjectRoot);
-        var upgraded = FileExtensions.Upgrade(full);
-        return ReferenceEquals(upgraded, full) || ContentFiles.Exists(full) || !ContentFiles.Exists(upgraded) ? full : upgraded;
-    }
+    public string ToAbsolutePath(string path) => Path.GetFullPath(ContentPaths.UpgradeLegacyPath(path), ProjectRoot);
 
     internal static bool IsSelfDescribing(string path) =>
         FileExtensions.Matches(path, FileExtensions.Scene) || FileExtensions.Matches(path, FileExtensions.Resource) ||

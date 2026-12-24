@@ -67,10 +67,10 @@ public static class AssetUid
     /// <summary>The prefix for a new asset file of this extension (<c>.png</c> → <c>tex</c>).</summary>
     public static string PrefixForExtension(string extension) => extension.ToLowerInvariant() switch
     {
-        FileExtensions.Scene or ".mscene" => ScenePrefix,
-        FileExtensions.Resource or ".mres" => ResourcePrefix,
-        FileExtensions.Song or ".msong" => SongPrefix,
-        FileExtensions.Music or ".mmusic" => MusicPrefix,
+        FileExtensions.Scene => ScenePrefix,
+        FileExtensions.Resource => ResourcePrefix,
+        FileExtensions.Song => SongPrefix,
+        FileExtensions.Music => MusicPrefix,
         ".mftimeline" => TimelinePrefix,
         ".png" or ".jpg" or ".jpeg" or ".hdr" or ".ktx" or ".ktx2" or ".svg" => TexturePrefix,
         ".ogg" or ".wav" or ".mp3" or ".flac" => AudioPrefix,

@@ -145,8 +145,8 @@ numbers on every run ([seeded runs](../../input/input-replay.md#seeded-runs)).
 ### MF2008: The legacy Engine hooks become systems
 
 **Why:** `Engine.OnUpdate`, `OnShadowPass` and `OnRenderMainPass` date from before the scene tree. The tree and the
-render server do all three jobs since 1.0, and 2.0 has no `Engine` subclass to override them in. They are marked
-`[Obsolete]` in 1.3 and removed in 2.0. Overriding one reports `CS0672`; calling `base.OnUpdate(...)` reports `MF2008`.
+render server do all three jobs since 1.0. They are marked `[Obsolete]` in 1.3 and gone in 2.0. In 1.3, overriding one
+reports `CS0672` and calling `base.OnUpdate(...)` reports `MF2008`; in 2.0 both are the compile error `CS0115` or `CS0117`.
 
 **Before:**
 
@@ -184,7 +184,8 @@ the systems with `[Before]` and `[After]`.
 
 **Why:** the names from before the `.mf` prefix (`.mscene`, `.mres`, `.meta`, `.mmusic`, `.msong`, `.msave`, `.probes`,
 `.spvlock`, `.layout.json`) are read by 1.x only. 2.0 reads the `.mf` names. `FileExtensions.Legacy` and
-`FileExtensions.LegacyOf` are marked `[Obsolete]` in 1.3 and removed in 2.0.
+`FileExtensions.LegacyOf` are marked `[Obsolete]` in 1.3 and gone in 2.0, and `FileExtensions.Matches` compares the
+current name only.
 
 **Before:**
 
@@ -202,7 +203,9 @@ var isScene = path.EndsWith(FileExtensions.Scene);
 string literals in `.cs` files ([Files and formats](files.md#legacy-file-names)). Code that names
 `FileExtensions.Legacy` is changed by hand.
 
-**Sameness:** none once the files are renamed: 1.3 reads both names, and the content does not change.
+**Sameness:** none once the files are renamed: 1.3 reads both names, and the content does not change. Run `mfe upgrade`
+before the game runs on 2.0: an old scene is not found there, and 2.0 gives an asset with an old `x.png.meta` no UID (it
+logs an error) until the sidecar is renamed. Players' `.msave` files are still read.
 
 ## Readiness: replacements that arrive with 2.0
 

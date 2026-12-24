@@ -83,8 +83,8 @@ public static partial class SurfaceShaderBuild
     {
         var source = File.ReadAllText(shaderPath);
         var parsed = SurfaceShaderSource.Parse(source, Path.GetFileName(shaderPath));
-        var layoutPath = FileExtensions.FindExisting(shaderPath, SurfaceShaderLayout.Extension, File.Exists);
-        if (layoutPath is null)
+        var layoutPath = shaderPath + SurfaceShaderLayout.Extension;
+        if (!File.Exists(layoutPath))
             return false;
         var layout = SurfaceShaderLayout.Read(File.ReadAllText(layoutPath), parsed.Name);
         if (!IsUpToDate(shaderPath, source, parsed, layout))
@@ -103,19 +103,11 @@ public static partial class SurfaceShaderBuild
         return true;
     }
 
-    // A rebuild writes the current names; the layout and lock from before ADR 0249 would otherwise be left stale.
-    private static void DeleteLegacyOutputs(string shaderPath)
-    {
-        foreach (var extension in (ReadOnlySpan<string>)[SurfaceShaderLayout.Extension, LockExtension])
-            if (FileExtensions.LegacyNameOf(extension) is { } legacy && File.Exists(shaderPath + legacy))
-                File.Delete(shaderPath + legacy);
-    }
-
     internal static string[] ReadLock(string shaderPath)
     {
-        var lockPath = FileExtensions.FindExisting(shaderPath, LockExtension, ContentFiles.Exists);
+        var lockPath = shaderPath + LockExtension;
         // Shader.Load reads it at run time, so through the content file system (the build and the check read the disk).
-        return lockPath is not null ? ContentFiles.ReadAllText(lockPath).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) : [];
+        return ContentFiles.Exists(lockPath) ? ContentFiles.ReadAllText(lockPath).ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries) : [];
     }
 
     internal static string Resolve(string entry, string includeDirectory, string shaderDirectory) =>
@@ -183,7 +175,6 @@ public static partial class SurfaceShaderBuild
             foreach (var dependency in dependencies)
                 text.Append(LockEntry(dependency, realIncludes, directory)).Append(' ').Append(FileHash(dependency)).Append('\n');
             File.WriteAllText(shaderPath + LockExtension, text.ToString());
-            DeleteLegacyOutputs(shaderPath);
             return true;
         }
         finally

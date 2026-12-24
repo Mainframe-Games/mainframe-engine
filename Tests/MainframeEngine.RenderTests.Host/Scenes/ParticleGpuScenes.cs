@@ -385,7 +385,7 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
             Fail("nothing alive");
     }
 
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
         // The draw count is per frame: read it after this frame's scene pass.
         if (check == ParticleGpuCheck.Draw && _frame == 30 && Render.Particles!.IndirectDrawsThisFrame != 1)
