@@ -58,6 +58,9 @@ public static class FileExtensions
     /// <summary>A recorded input replay (<c>x.mfinput</c>, JSON Lines: a header, then one event per line by fixed tick).</summary>
     public const string InputReplay = ".mfinput";
 
+    /// <summary>A scenario test of a game (<c>x.mfscenario.json</c>, docs/tools/scenario-tests.md).</summary>
+    public const string Scenario = ".mfscenario.json";
+
     /// <summary>Whether <paramref name="path"/> ends with the extension <paramref name="current"/>, in upper or lower case.</summary>
     public static bool Matches(string path, string current)
     {

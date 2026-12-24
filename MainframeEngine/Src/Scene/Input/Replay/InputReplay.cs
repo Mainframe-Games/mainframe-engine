@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using MainframeEngine.Ecs;
 using Silk.NET.Input;
 
 namespace MainframeEngine;
@@ -9,8 +11,8 @@ namespace MainframeEngine;
 /// tick through the tree, as <see cref="Input.ParseInputEvent"/> does, from reused event objects (no allocation per
 /// frame). Besides what <see cref="InputRecorder"/> writes, a file may hold hand-written action lines:
 /// <c>{"tick":30,"action":"jump","pressed":true}</c>, <c>{"tick":30,"action":"move_right","strength":1}</c> (a
-/// strength of 0 releases) and <c>{"tick":30,"action":"jump","hold":4}</c> (pressed at 30, released at 34). Lines of a
-/// kind this engine does not know (<c>hash</c>) are skipped.
+/// strength of 0 releases) and <c>{"tick":30,"action":"jump","hold":4}</c> (pressed at 30, released at 34). <c>{"tick":30,"hash":"9f2c41a07be3d118"}</c>
+/// is the <see cref="StateHash"/> of the recorded run before step 30. Lines of a kind this engine does not know are skipped.
 /// </summary>
 internal sealed class InputReplay
 {
@@ -50,16 +52,20 @@ internal sealed class InputReplay
     private readonly InputEventAction _action = new();
     private int _next;
 
-    private InputReplay(InputReplayHeader header, Entry[] entries)
+    private InputReplay(InputReplayHeader header, Entry[] entries, Dictionary<long, ulong> hashes)
     {
         Header = header;
         _entries = entries;
+        Hashes = hashes;
     }
 
     public InputReplayHeader Header { get; }
 
     /// <summary>Events in the file (a <c>hold</c> counts as two).</summary>
     public int Count => _entries.Length;
+
+    /// <summary>The recorded state hashes, by the tick they were taken before.</summary>
+    public IReadOnlyDictionary<long, ulong> Hashes { get; }
 
     /// <summary>The tick of the last event, -1 without events.</summary>
     public long LastTick => _entries.Length > 0 ? _entries[^1].Tick : -1;
@@ -86,6 +92,7 @@ internal sealed class InputReplay
     {
         InputReplayHeader? header = null;
         var entries = new List<Entry>();
+        var hashes = new Dictionary<long, ulong>();
         var names = new Dictionary<string, string>(StringComparer.Ordinal); // one string per action name
         var number = 0;
         while (reader.ReadLine() is { } line)
@@ -100,7 +107,7 @@ internal sealed class InputReplay
                 if (header is null)
                     header = InputReplayHeader.Parse(root);
                 else
-                    ReadEvent(root, entries, names);
+                    ReadEvent(root, entries, hashes, names);
             }
             catch (Exception e) when (e is JsonException or InvalidDataException or InvalidOperationException or FormatException)
             {
@@ -111,10 +118,10 @@ internal sealed class InputReplay
         if (header is null)
             throw new InvalidDataException("The file is empty.");
         entries.Sort(static (a, b) => a.Tick != b.Tick ? a.Tick.CompareTo(b.Tick) : a.Order.CompareTo(b.Order));
-        return new InputReplay(header, [.. entries]);
+        return new InputReplay(header, [.. entries], hashes);
     }
 
-    private static void ReadEvent(JsonElement line, List<Entry> entries, Dictionary<string, string> names)
+    private static void ReadEvent(JsonElement line, List<Entry> entries, Dictionary<long, ulong> hashes, Dictionary<string, string> names)
     {
         if (line.ValueKind != JsonValueKind.Object || !line.TryGetProperty("tick", out var tickValue) || !tickValue.TryGetInt64(out var tick) || tick < 0)
             throw new InvalidDataException("An event needs a \"tick\" of 0 or more.");
@@ -184,9 +191,16 @@ internal sealed class InputReplay
             entry.Code = Code<GamepadAxis>(padAxis);
             entry.A = line.TryGetProperty("value", out var value) ? Pair(value) : default;
         }
+        else if (line.TryGetProperty("hash", out var hash))
+        {
+            hashes[tick] = ulong.TryParse(hash.GetString(), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var value)
+                ? value
+                : throw new InvalidDataException("\"hash\" must be up to 16 hexadecimal digits.");
+            return;
+        }
         else
         {
-            return; // a kind from a later engine (the state hash): not input
+            return; // a kind from a later engine: not input
         }
 
         entries.Add(entry);
@@ -212,13 +226,23 @@ internal sealed class InputReplay
     public void Rewind() => _next = 0;
 
     /// <summary>Pushes every event not yet pushed whose tick is at most <paramref name="tick"/>, in file order.</summary>
-    public void Advance(SceneTree tree, long tick)
+    /// <param name="tree">Where to.</param>
+    /// <param name="tick">The step about to run.</param>
+    /// <param name="recorder">Also writes them to a new recording.</param>
+    public void Advance(SceneTree tree, long tick, InputRecorder? recorder = null)
     {
         ArgumentNullException.ThrowIfNull(tree);
         while (_next < _entries.Length && _entries[_next].Tick <= tick)
         {
             ref readonly var e = ref _entries[_next++];
-            tree.PushInput(Fill(in e));
+            var inputEvent = Fill(in e);
+            if (recorder is not null)
+            {
+                recorder.Tick = tick;
+                recorder.Record(inputEvent);
+            }
+
+            tree.PushInput(inputEvent);
         }
     }
 

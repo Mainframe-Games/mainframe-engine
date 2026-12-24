@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/navigation_2d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Canvas draws": 2,
+    "UI draws": 47,
+    "Entities": 32
+  }
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Scenario tests of games (docs/tools/scenario-tests.md): the scenario file, the golden images and their comparison, and the
+    judgement of a run's report. `mfe test` runs it; the engine's render tests compare their goldens with it, and a game's own
+    tests may too.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>MainframeEngine.Testing</RootNamespace>
+    <!-- CA1515: public on purpose, tests of games use it. -->
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\MainframeEngine\MainframeEngine.csproj" />
+  </ItemGroup>
+
+</Project>

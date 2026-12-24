@@ -3,7 +3,8 @@
 **Status:** proposed (2026-12-21). The owner asked for the design and decided 2.0 ships after ECS phase 7; the other
 decisions in [Risks, decisions and open questions](#risks-decisions-and-open-questions) are still open.
 **Shipped:** step A0 ([Run reports](../tools/run-reports.md), [ADR 0430](../../memory/decisions/0430-a-run-says-whether-it-worked.md) says where it differs from
-this text).
+this text) and step A1 ([Seeded runs & input replay](../input/input-replay.md#state-hashes),
+[ADR 0431](../../memory/decisions/0431-a-replay-says-where-it-differs.md)).
 **Milestone:** [Agent tooling](https://github.com/Mainframe-Games/mainframe-engine/milestone/14), one issue per step A0 to A4.
 **Pulled by:** the owner builds with agents; every ECS phase gate is a claim an agent has to prove.
 **Related:** [ECS migration](ecs-migration.md),

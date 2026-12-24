@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/audio_3d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 3,
+    "Shadow draws": 10,
+    "UI draws": 38,
+    "Triangles": 4200,
+    "Entities": 7
+  }
+}

@@ -70,11 +70,15 @@ public sealed class InputReplayTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"demo-replay-{Guid.NewGuid():N}.mfinput");
         File.WriteAllText(path, Replay);
+        var recorded = Path.ChangeExtension(path, ".recorded.mfinput");
         try
         {
-            var first = Run(path);
-            var second = Run(path);
+            var first = Run(path, "--record-input", recorded);
+            var hashes = InputReplay.Load(recorded).Hashes;
+            var second = Run(recorded, "--record-input", path);
 
+            Assert.Equal(Frames, hashes.Count);
+            Assert.Equal(hashes, InputReplay.Load(path).Hashes); // every component of every entity
             Assert.Equal(first, second);
             Assert.StartsWith("15 ", first[0], StringComparison.Ordinal);
             Assert.StartsWith("36 ", first[^1], StringComparison.Ordinal); // the stack, two rains of ten and one drop
@@ -84,6 +88,7 @@ public sealed class InputReplayTests
         finally
         {
             File.Delete(path);
+            File.Delete(recorded);
         }
     }
 }

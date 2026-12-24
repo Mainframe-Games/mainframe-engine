@@ -178,12 +178,13 @@ Each clip has a poster beside it (`<id>.jpg`, its first frame), and the README's
   3D camera; every recording in `Assets/Audio` has a licence row in `SOURCES.md` (`DemoAudioSourcesTests`); Music: the committed bake loads
   with every stem, Intro continues to Explore, intensity brings the layers in and opens the filter, area moves to Combat
   on the bar and back, the stinger is heard, and the music stops at a bar and starts again). Tests that touch RmlUi are in the `SerialRmlUi` collection.
-- `build/demo-smoke.sh <work-dir> [frames]` (CI job `template`; `just` has no recipe, run it directly) builds
-  `Demo.Desktop` and `Demo.Tests` with warnings as errors (the projects: a solution build leaves the engine, which is
-  outside `Demo.slnx`, in Debug), runs `Demo.Tests`, then runs **every `Assets/Scenes/*.mfscene`** headless
-  (`--hidden --fixed-fps 60 --no-vsync`) for a few frames with its own user-data folder, and fails on a non-zero exit, a
-  missing screenshot or an `[ERROR]`/`[FATAL]` line in the scene's log. It only cleans the per-scene folders and PNGs it
-  creates under the work directory.
+- **Scenarios:** `Tests/Scenarios` has a [scenario](scenario-tests.md) for every scene and one for the settings menu: 60 frames, no errors, counters
+  within their limits, and the picture of frame 60 like its golden. `just mfe test --project Examples/Demo --configuration Release` runs them in about
+  four minutes; name one to run only that. A scene without a scenario fails `SceneFilesTests`.
+- `build/demo-smoke.sh <work-dir> [mfe test arguments]` (CI job `template (demo)`; `just` has no recipe, run it directly) builds
+  `Demo.Desktop`, `Demo.Tests` and `mfe` with warnings as errors (the projects: a solution build leaves the engine, which is
+  outside `Demo.slnx`, in Debug), then runs `Demo.Tests` and the scenarios. CI passes `--require-goldens`, and its artifact
+  `template-and-demo-smoke-demo` has every run's report, log and picture.
 - Saves and settings: `Physics3DSaveTests` (save, change the scene, load and compare every crate; a version-1 save
   migrates; an empty slot), `DemoNavTests` (F10 opens the menu, Escape closes it before it can quit, Page Down/Up
   step and wrap, the bar and the menu in Spanish and `qps`) and `ProjectFileTests` (actions, the locked `quit`, the saves section).

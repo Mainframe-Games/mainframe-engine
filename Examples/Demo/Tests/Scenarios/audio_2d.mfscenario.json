@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/audio_2d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Canvas draws": 1,
+    "UI draws": 44,
+    "Entities": 12
+  }
+}

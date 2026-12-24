@@ -24,6 +24,11 @@ public sealed record GpuInfo(
     string DriverVersion,
     string ApiVersion)
 {
+    /// <summary>
+    /// The driver as a short name that goes in paths, such as the folder of golden images: <c>moltenvk</c>, <c>lavapipe</c>, <c>nvidiaproprietary</c>.
+    /// </summary>
+    public string DriverTag { get; init; } = "unknown";
+
     public const uint VendorNvidia = 0x10de;
     public const uint VendorAmd = 0x1002;
     public const uint VendorIntel = 0x8086;

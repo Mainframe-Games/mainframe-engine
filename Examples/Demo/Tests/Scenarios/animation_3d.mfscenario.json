@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/animation_3d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 9,
+    "Shadow draws": 95,
+    "UI draws": 42,
+    "Triangles": 16000,
+    "Entities": 42
+  }
+}
