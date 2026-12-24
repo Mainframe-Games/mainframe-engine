@@ -1,167 +1,236 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_13f4dae3e6b3",
   "resources": {
-    "SpriteFrames_1b3bs": {
-      "ref": "res_6f03ebb0e621",
-      "path": "Assets/Sprites2D/hero.mfres"
-    }
-  },
-  "nodes": [
-    {
-      "name": "sprites_2d",
-      "type": "Node2D",
-      "props": {
-        "TextureFilter": "Nearest"
-      }
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera2D",
-      "props": {
-        "Current": true
-      }
-    },
-    {
-      "name": "Sky",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_2bu96": {
+      "type": "DemoShape",
       "props": {
         "Size": [4000, 2400],
         "Color": [0.16, 0.2, 0.34, 1]
       }
     },
-    {
-      "name": "Ground",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_glnuq": {
+      "type": "DemoShape",
       "props": {
-        "Position": [0, 760],
         "Size": [4000, 1200],
         "Color": [0.24, 0.42, 0.28, 1],
         "ColorBottom": [0.12, 0.22, 0.16, 1]
       }
     },
+    "SpriteFrames_1b3bs": {
+      "ref": "res_6f03ebb0e621",
+      "path": "Assets/Sprites2D/hero.mfres"
+    }
+  },
+  "entities": [
     {
-      "name": "Showcase",
-      "parent": ".",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Position": [-130, 160],
-        "Scale": [8, 8],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "idle",
-        "Autoplay": "idle",
-        "Offset": [0, -14]
+      "id": "camera",
+      "components": {
+        "CameraView2D": {},
+        "LocalTransform2D": {}
       }
     },
     {
-      "name": "Patrol",
-      "parent": ".",
-      "type": "Patrol2D",
-      "props": {
-        "Position": [240, 160],
-        "MinX": 120,
-        "MaxX": 540,
-        "Speed": 140
+      "id": "sky",
+      "components": {
+        "DrawOrder": {},
+        "Drawing": {
+          "Picture": { "res": "DemoShape_2bu96" }
+        },
+        "LocalTransform2D": {}
       }
     },
     {
-      "name": "Sprite",
-      "parent": "Patrol",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Scale": [4, 4],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "run",
-        "Autoplay": "run",
-        "Offset": [0, -14]
+      "id": "ground",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_glnuq" }
+        },
+        "LocalTransform2D": {
+          "Translation": [0, 760]
+        }
       }
     },
     {
-      "name": "Coins",
-      "parent": ".",
-      "type": "Node2D",
-      "props": {
-        "Position": [130, -150]
+      "id": "showcase",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {
+          "Translation": [-130, 160],
+          "Scale": [8, 8]
+        },
+        "ShownHero": {},
+        "Sprite": {
+          "Offset": [0, -14]
+        },
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "idle"
+        }
       }
     },
     {
-      "name": "Coin0",
-      "parent": "Coins",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Scale": [2.5, 2.5],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "coin",
-        "Autoplay": "coin",
-        "SpeedScale": 0.5
+      "id": "patrol",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {
+          "Translation": [240, 160],
+          "Scale": [4, 4]
+        },
+        "Patrol2D": {
+          "MinX": 120,
+          "MaxX": 540,
+          "Speed": 140
+        },
+        "Spinning": {
+          "Speed": 1
+        },
+        "Sprite": {
+          "Offset": [0, -14]
+        },
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "run"
+        }
       }
     },
     {
-      "name": "Coin1",
-      "parent": "Coins",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Position": [90, 0],
-        "Scale": [2.5, 2.5],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "coin",
-        "Autoplay": "coin"
+      "id": "coin0",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {
+          "Translation": [130, -150],
+          "Scale": [2.5, 2.5]
+        },
+        "Spinning": {
+          "Speed": 0.5
+        },
+        "Sprite": {},
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "coin"
+        }
       }
     },
     {
-      "name": "Coin2",
-      "parent": "Coins",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Position": [180, 0],
-        "Scale": [2.5, 2.5],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "coin",
-        "Autoplay": "coin",
-        "SpeedScale": 1.5
+      "id": "coin1",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {
+          "Translation": [220, -150],
+          "Scale": [2.5, 2.5]
+        },
+        "Spinning": {
+          "Speed": 1
+        },
+        "Sprite": {},
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "coin"
+        }
       }
     },
     {
-      "name": "Coin3",
-      "parent": "Coins",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Position": [270, 0],
-        "Scale": [2.5, 2.5],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "coin",
-        "Autoplay": "coin",
-        "SpeedScale": 2
+      "id": "coin2",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {
+          "Translation": [310, -150],
+          "Scale": [2.5, 2.5]
+        },
+        "Spinning": {
+          "Speed": 1.5
+        },
+        "Sprite": {},
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "coin"
+        }
       }
     },
     {
-      "name": "Coin4",
-      "parent": "Coins",
-      "type": "AnimatedSprite2D",
-      "props": {
-        "Position": [360, 0],
-        "Scale": [2.5, 2.5],
-        "SpriteFrames": { "res": "SpriteFrames_1b3bs" },
-        "Animation": "coin",
-        "Autoplay": "coin",
-        "SpeedScale": -1
+      "id": "coin3",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {
+          "Translation": [400, -150],
+          "Scale": [2.5, 2.5]
+        },
+        "Spinning": {
+          "Speed": 2
+        },
+        "Sprite": {},
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "coin"
+        }
       }
     },
     {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "coin4",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {
+          "Translation": [490, -150],
+          "Scale": [2.5, 2.5]
+        },
+        "Spinning": {
+          "Speed": -1
+        },
+        "Sprite": {},
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_1b3bs" },
+          "Animation": "coin"
+        }
       }
     },
     {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Sprites2DPanel"
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Sprites2D/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
+      }
     }
   ]
 }

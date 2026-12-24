@@ -501,7 +501,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Particles/panel.rml:9
-msgid "GpuParticles3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
+msgid "ParticleEmitter3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
 msgstr ""
 
 #. RML <span>
@@ -527,7 +527,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths2D/panel.rml:9
-msgid "Path2D curves with PathFollow2D followers: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
+msgid "Curves with PathFollower2D entities on them: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
 msgstr ""
 
 #. RML <span>
@@ -545,7 +545,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths3D/panel.rml:9
-msgid "Platforms on Path3D followers carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgid "Platforms on PathFollower3Ds carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
 msgstr ""
 
 #. RML <span>
@@ -555,9 +555,10 @@ msgstr ""
 
 #. RML <button>
 #. RML <option>
+#. project.mfproj input action "jump"
 #: Examples/Demo/Assets/Paths3D/panel.rml:13
 #: Examples/Demo/Assets/Spine/panel.rml:15
-#: Examples/Demo/Assets/Sprites2D/panel.rml:14
+#: Examples/Demo/Assets/Sprites2D/panel.rml:14 Examples/Demo/project.mfproj
 msgid "Jump"
 msgstr ""
 
@@ -857,7 +858,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:9
-msgid "AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals."
+msgid "SpriteAnimator: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing."
 msgstr ""
 
 #. RML <span>
@@ -888,7 +889,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:9
-msgid "TileMapLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
+msgid "TileLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
 msgstr ""
 
 #. RML <span>
@@ -933,7 +934,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:18
-msgid "A shadow chases the hero on a navigation grid read from the walls layer. Click the map to add or remove a wall. WASD or the arrow keys walk."
+msgid "A shadow chases the hero on a navigation grid read from the walls. Click the map to add or remove a wall. WASD or the arrow keys walk."
 msgstr ""
 
 #. RML <title>
@@ -1217,6 +1218,11 @@ msgstr ""
 #. project.mfproj input action "aim"
 #: Examples/Demo/project.mfproj
 msgid "Aim at the terminal"
+msgstr ""
+
+#. project.mfproj input action "click"
+#: Examples/Demo/project.mfproj
+msgid "Click in the scene"
 msgstr ""
 
 #. project.mfproj input action "drop"

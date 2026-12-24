@@ -76,6 +76,21 @@
       "label": "Rain crates",
       "group": "physics"
     },
+    "jump": {
+      "bindings": [
+        "key:Space",
+        "pad:A"
+      ],
+      "label": "Jump",
+      "group": "paths"
+    },
+    "click": {
+      "bindings": [
+        "mouse:Left"
+      ],
+      "label": "Click in the scene",
+      "group": "scenes"
+    },
     "move_left": {
       "bindings": [
         "key:A",

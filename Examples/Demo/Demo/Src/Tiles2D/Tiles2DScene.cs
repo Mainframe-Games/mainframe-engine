@@ -1,19 +1,16 @@
 using System.Numerics;
 using MainframeEngine;
-using static Demo.DemoBuild;
+using MainframeEngine.Ecs;
+using static Demo.EntityBuild;
 
 namespace Demo;
 
 /// <summary>
-/// Tiles 2D (G2b, G3.6): three <see cref="TileMapLayer"/>s painted from a small ASCII level with one generated atlas
-/// (<see cref="TilesArt"/>, <c>Assets/Tiles2D/tiles.png</c> + the <see cref="TileSet"/> <c>tiles.mfres</c>): "Ground"
-/// (grass, paths, flowers), "Walls" (what blocks: stone and water, with full-tile collision) and the y-sorted "Objects"
-/// (trees whose canopy sorts at the trunk's base, bushes with polygon collision). The Sprites 2D hero
-/// (<c>hero.mfres</c>) is a <see cref="TileHero2D"/> inside the objects layer, so it walks behind and in front of the
-/// trees; a camera follows it. A <see cref="TileShadow2D"/> chases it on a <see cref="NavigationGrid2D"/> that reads the
-/// walls layer (<see cref="NavigationGridSource.TileMapLayer"/>). The panel shows collision and navigation, toggles y-sort,
-/// the walk speed and the chase, and a click on the map adds or removes a wall cell at run time (the chunk's drawing and
-/// body rebuild, and the shadow repaths).
+/// Tiles 2D: three <see cref="TileLayer"/>s painted from a small ASCII level with one generated atlas (<see cref="TilesArt"/>, <c>Assets/Tiles2D/tiles.png</c> + the
+/// <see cref="TileSet"/> <c>tiles.mfres</c>): the ground (grass, paths, flowers), the walls (what blocks: stone and water, with full-tile collision) and the y-sorted objects
+/// (trees whose canopy sorts at the trunk's base, bushes with polygon collision). The Sprites 2D hero (<see cref="TileHero"/>) sorts among them, so it walks behind and in
+/// front of the trees; a camera follows it. A <see cref="TileShadow"/> chases it over the ground that the walls leave (<see cref="WalkableTiles2D"/>). <see cref="Tiles2D"/>
+/// has what moves, the controls, and the click that adds or removes a wall.
 /// </summary>
 public static class Tiles2DScene
 {
@@ -45,17 +42,17 @@ public static class Tiles2DScene
         "##########################################",
     ];
 
-    public static Node Build()
+    public static EntityScene Build()
     {
+        using var world = new World();
         var tiles = ResourceLoader.Load<TileSet>(TileSetPath);
-        var frames = ResourceLoader.Load<SpriteFrames>(Sprites2DScene.FramesPath);
-        var root = new Node2D { Name = "tiles_2d", TextureFilter = CanvasTextureFilter.Nearest };
-        var ground = Add(root, root, new TileMapLayer { Name = "Ground", TileSet = tiles });
-        var walls = Add(root, root, new TileMapLayer { Name = "Walls", TileSet = tiles });
-        var objects = Add(root, root, new TileMapLayer { Name = "Objects", TileSet = tiles, YSortEnabled = true });
+        var ground = new TileMap { TileSet = tiles };
+        var walls = new TileMap { TileSet = tiles };
+        var objects = new TileMap { TileSet = tiles, YSortEnabled = true };
         var start = Vector2.Zero;
         var shadowStart = Vector2.Zero;
         for (var y = 0; y < Level.Length; y++)
+        {
             for (var x = 0; x < Level[y].Length; x++)
             {
                 var cell = new Vector2I(x, y);
@@ -89,54 +86,48 @@ public static class Tiles2DScene
                         break;
                 }
             }
+        }
 
-        var hero = Add(root, objects, new TileHero2D { Name = "Hero", Position = start, MotionMode = CharacterMotionMode2D.Floating });
-        Add(root, hero, new CollisionShape2D { Name = "Shape", Shape = new CircleShape2D { Radius = 4 }, Position = new Vector2(0, -3) });
-        Add(root, hero, new AnimatedSprite2D
+        var ids = new Dictionary<string, Entity>();
+        Layer("ground", ground, 0);
+        world.Add(Layer("walls", walls, 1), new WalkableTiles2D());
+        world.Add(ids["walls"], new WallPaint());
+        Layer("objects", objects, 2);
+
+        var hero = ids["hero"] = world.Spawn(
+            new LocalTransform2D(start),
+            new Body2D(BodyMode.Kinematic),
+            new Collider2D(new CircleShape2D { Radius = 4 }, new Vector2(0, -3)),
+            new Character2D { MotionMode = CharacterMotionMode2D.Floating });
+        world.Add(hero, new BodyVelocity2D());
+        world.Add(hero, new TileHero { Ground = ResourceHandle.Of(ground) });
+        Figure("hero figure", hero, new(1f, 1f, 1f));
+        ids["camera"] = world.Spawn(new LocalTransform2D(), new Parent(hero), new CameraView2D
         {
-            Name = "Sprite",
-            SpriteFrames = frames,
-            Animation = "idle",
-            Autoplay = "idle",
-            Scale = new Vector2(0.75f),
-            Offset = new Vector2(0, -14), // feet on the origin (the y-sort position)
-        });
-        Add(root, hero, new Camera2D
-        {
-            Name = "Camera",
-            Current = true,
             Zoom = new Vector2(3),
-            PositionSmoothingEnabled = true,
-            PositionSmoothingSpeed = 6,
-            LimitLeft = 0,
-            LimitTop = 0,
-            LimitRight = Level[0].Length * TilesArt.Cell,
-            LimitBottom = Level.Length * TilesArt.Cell,
+            Smoothing = 6,
+            LimitMin = Vector2.Zero,
+            LimitMax = new Vector2(Level[0].Length, Level.Length) * TilesArt.Cell,
         });
 
-        // The shadow's navigation: the walls layer owns the grid's layout and solid cells, and is re-read when it changes.
-        Add(root, root, new NavigationGrid2D
-        {
-            Name = "Navigation",
-            Source = NavigationGridSource.TileMapLayer,
-            TileMapLayerPath = "../Walls",
-        });
-        var shadow = Add(root, objects, new TileShadow2D { Name = "Shadow", Position = shadowStart });
-        Add(root, shadow, new AnimatedSprite2D
-        {
-            Name = "Sprite",
-            SpriteFrames = frames,
-            Animation = "idle",
-            Autoplay = "idle",
-            Scale = new Vector2(0.75f),
-            Offset = new Vector2(0, -14),
-            Modulate = new Vector4(0.25f, 0.2f, 0.4f, 0.85f), // a dark copy of the hero
-        });
-        Add(root, shadow, new NavigationAgent2D { Name = "Agent", PathDesiredDistance = 4f }); // 16 px cells: never skip a corner
+        // 16 px cells: never skip a corner.
+        var shadow = ids["shadow"] = world.Spawn(new LocalTransform2D(shadowStart), new PathAgent2D(shadowStart) { PathDesiredDistance = 4f }, new TileShadow());
+        Figure("shadow figure", shadow, new(0.25f, 0.2f, 0.4f, 0.85f)); // a dark copy of the hero
+        ids["panel"] = world.Spawn(Panel("Assets/Tiles2D/panel.rml"));
+        return EntityScene.FromWorld(world, ids);
 
-        var ui = Add(root, root, new UiLayer { Name = "Ui", Layer = 10 });
-        Add(root, ui, new Tiles2DPanel { Name = "Panel" });
-        return root;
+        Entity Layer(string id, TileMap map, int z) => ids[id] = world.Spawn(new LocalTransform2D(), new TileLayer(ResourceHandle.Of(map)), new DrawOrder(z), Sprites2DScene.Sharp);
+
+        // Smaller than its sheet, which its walker is not. It sorts by where its walker is: the feet.
+        void Figure(string id, Entity walker, MainframeEngine.Color color)
+        {
+            var frames = ResourceHandle.Of(ResourceLoader.Load<SpriteFrames>(Sprites2DScene.FramesPath));
+            var figure = ids[id] = world.Spawn(
+                new LocalTransform2D(default, 0f, new Vector2(0.75f)), new Parent(walker), new Sprite { Offset = Sprites2DScene.Feet, Color = color }, new SpriteAnimator(frames, "idle"));
+            world.Add(figure, new DrawOrder(2) { Sort = DepthSort.ByY });
+            world.Add(figure, Sprites2DScene.Sharp);
+            world.Add(figure, new WalkingFigure());
+        }
     }
 
     /// <summary>The tile set: one physics layer (stone, water: full tiles; trunks and bushes: polygons) and "surface" data.</summary>

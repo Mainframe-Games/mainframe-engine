@@ -1,76 +1,42 @@
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
 [Collection(nameof(SerialRmlUi))]
-public sealed class ParticlesSceneTests : IDisposable
+public sealed class ParticlesSceneTests() : SceneTest("particles")
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private uint _frame;
-
-    public ParticlesSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(ParticlesScene.Build());
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private ParticlesPanel Panel => Scene.GetNode<ParticlesPanel>("Ui/Panel");
-
-    private GpuParticles3D Emitter(string path) => Scene.GetNode<GpuParticles3D>(path);
-
-    private void Tick() => TestTime.Tick(_tree, ref _frame);
+    private ParticleEffect3D Effect(string id) => Read<ParticleEmitter3D>(id).Effect.Value!;
 
     [Fact]
-    public void TheCampfireAndTheRainAreGpuParticlesWithTheirLooks()
+    public void TheCampfireAndTheRainHaveTheirLooks()
     {
-        Tick();
-        var flames = Emitter("Campfire/Flames");
-        var flameMaterial = Assert.IsType<StandardMaterial3D>(flames.MaterialOverride);
-        Assert.Equal(StandardMaterial3D.BlendModeEnum.Add, flameMaterial.BlendMode);
-        Assert.True(flameMaterial.VertexColorUseAsAlbedo);
-        Assert.NotNull(flameMaterial.AlbedoTexture);
-        Assert.True(flames.ProcessMaterial!.Color.X > 1f, "HDR flames, for the glow");
+        var flames = Assert.IsType<StandardMaterial3D>(Effect("flames").MaterialOverride);
+        Assert.Equal(StandardMaterial3D.BlendModeEnum.Add, flames.BlendMode);
+        Assert.True(flames.VertexColorUseAsAlbedo);
+        Assert.NotNull(flames.AlbedoTexture);
+        Assert.True(Effect("flames").ProcessMaterial!.Color.X > 1f, "HDR flames, for the glow");
 
-        var smoke = Assert.IsType<StandardMaterial3D>(Emitter("Campfire/Smoke").MaterialOverride);
-        Assert.Equal(AlphaMode.Blend, smoke.Transparency);
-        Assert.Equal(ShadingMode.BlinnPhong, smoke.ShadingMode); // lit by the fire
-        Assert.Equal(GpuParticles3D.DrawOrderEnum.ViewDepth, Emitter("Campfire/Smoke").DrawOrder);
-
-        var rain = Emitter("Rain");
-        Assert.True(rain.ProcessMaterial!.ParticleFlagAlignY);
-        Assert.Equal(BillboardMode.Particles, Assert.IsType<StandardMaterial3D>(rain.MaterialOverride).BillboardMode);
-
-        // Without a renderer (this test, a dedicated server) the emitters are inert.
-        Assert.Equal(0, flames.LiveCount);
+        var smoke = Assert.IsType<StandardMaterial3D>(Effect("smoke").MaterialOverride);
+        Assert.Equal((AlphaMode.Blend, ShadingMode.BlinnPhong), (smoke.Transparency, smoke.ShadingMode)); // lit by the fire
+        Assert.Equal(GpuParticles3D.DrawOrderEnum.ViewDepth, Effect("smoke").DrawOrder);
+        Assert.True(Effect("rain").ProcessMaterial!.ParticleFlagAlignY);
+        Assert.Equal(BillboardMode.Particles, Assert.IsType<StandardMaterial3D>(Effect("rain").MaterialOverride).BillboardMode);
     }
 
     [Fact]
     public void ThePanelTogglesTheRainAndTheGlowAndFiresTheSparks()
     {
+        var post = World.Resource<SceneEnvironment>().PostProcess!;
+        Assert.True(Read<ParticleEmitter3D>("rain").Emitting && post.GlowEnabled);
+        Panel.Set("rain", false);
+        Panel.Set("glow", false);
         Tick();
-        var environment = Scene.GetNode<WorldEnvironment>("Environment");
-        Assert.True(Panel.Rain);
-        Assert.True(Panel.Glow);
+        Assert.False(Read<ParticleEmitter3D>("rain").Emitting || post.GlowEnabled);
 
-        Panel.Rain = false;
-        Panel.Glow = false;
-        Assert.False(Emitter("Rain").Emitting);
-        Assert.False(environment.PostProcess!.GlowEnabled);
-
-        var sparks = Emitter("Campfire/Sparks");
-        Assert.False(sparks.Emitting);
-        Assert.True(sparks.OneShot);
-        Panel.Burst();
-        Assert.True(sparks.Emitting);
+        Assert.True(Effect("sparks").OneShot);
+        Assert.False(Read<ParticleEmitter3D>("sparks").Emitting);
+        Press("burst");
+        Assert.True(Read<ParticleEmitter3D>("sparks").Emitting);
     }
 }

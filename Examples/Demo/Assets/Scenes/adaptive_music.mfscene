@@ -1,62 +1,67 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_e908a4db9b84",
   "resources": {
-    "AdaptiveMusic_5t7ak": {
-      "ref": "mus_4a7b080e213f",
-      "path": "Assets/Music/adaptive_theme.mfmusic"
-    }
-  },
-  "nodes": [
-    {
-      "name": "adaptive_music",
-      "type": "Node2D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera2D",
-      "props": {
-        "Current": true
-      }
-    },
-    {
-      "name": "Backdrop",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_xgd63": {
+      "type": "DemoShape",
       "props": {
         "Size": [1600, 900],
         "Color": [0.04, 0.05, 0.1, 1],
         "ColorBottom": [0.1, 0.04, 0.12, 1]
       }
     },
+    "MusicPicture_ea6g4": {
+      "type": "MusicPicture"
+    },
+    "AdaptiveMusic_5t7ak": {
+      "ref": "mus_4a7b080e213f",
+      "path": "Assets/Music/adaptive_theme.mfmusic"
+    }
+  },
+  "entities": [
     {
-      "name": "Music",
-      "parent": ".",
-      "type": "AdaptiveMusicPlayer",
-      "props": {
-        "Music": { "res": "AdaptiveMusic_5t7ak" },
-        "VolumeDb": -4,
-        "Autoplay": true
+      "id": "camera",
+      "components": {
+        "CameraView2D": {},
+        "LocalTransform2D": {}
       }
     },
     {
-      "name": "Visualizer",
-      "parent": ".",
-      "type": "MusicVisualizer2D"
-    },
-    {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "backdrop",
+      "components": {
+        "DrawOrder": {},
+        "Drawing": {
+          "Picture": { "res": "DemoShape_xgd63" }
+        },
+        "LocalTransform2D": {}
       }
     },
     {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "AdaptiveMusicPanel"
+      "id": "music",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "MusicPicture_ea6g4" }
+        },
+        "LocalTransform2D": {},
+        "MusicPlayer": {
+          "Music": { "res": "AdaptiveMusic_5t7ak" },
+          "VolumeDb": -4
+        },
+        "Soundtrack": {}
+      }
+    },
+    {
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/AdaptiveMusic/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
+      }
     }
   ]
 }

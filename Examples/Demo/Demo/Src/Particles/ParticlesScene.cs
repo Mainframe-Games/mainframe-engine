@@ -1,29 +1,46 @@
 using Color = System.Drawing.Color;
 using System.Numerics;
 using MainframeEngine;
-using static Demo.DemoBuild;
+using MainframeEngine.Ecs;
+using static Demo.EntityBuild;
 
 namespace Demo;
 
 /// <summary>
-/// <see cref="GpuParticles3D"/> (ADR 0206) at night: a campfire's additive HDR flames and velocity-aligned embers that
+/// <see cref="ParticleEmitter3D"/>s (ADR 0339) at night: a campfire's additive HDR flames and velocity-aligned embers that
 /// glow, its lit smoke drifting in the breeze (blended, sorted back to front), and a rain box of streaks over the clearing,
-/// with distance fog. <see cref="ParticlesPanel"/> toggles the rain and the glow and fires a one-shot burst of sparks.
+/// with distance fog. <see cref="ParticlesSystems"/> toggles the rain and the glow and fires a one-shot burst of sparks.
 /// </summary>
 public static class ParticlesScene
 {
     /// <summary>The soft round sprite of the flames and the smoke.</summary>
     public const string SpritePath = "Assets/Particles/soft.png";
 
-    public static Node Build()
+    public static EntityScene Build()
     {
-        var root = new Node3D { Name = "particles" };
-        var camera = Add(root, root, new Camera3D { Name = "Camera3D", Current = true, Position = new Vector3(0, 1.4f, 4.2f) });
-        // Looking at (0, 0.9f, 0), as literal angles: LookAt's float result differs between x64 and arm64.
-        camera.RotationDegrees = new Vector3(-6.788975f, 0, 0);
-        Add(root, root, new WorldEnvironment
+        using var world = new World();
+        var bark = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(72, 46, 30), Specular = 0.05f };
+        var log = new BoxMesh { Size = new Vector3(0.9f, 0.14f, 0.16f) };
+        var sprite = ResourceLoader.Load<Texture2D>(SpritePath);
+        var fire = new LocalTransform(new(0, 0.2f, 0));
+        var ids = new Dictionary<string, Entity>
         {
-            Name = "Environment",
+            ["camera"] = world.Spawn(new LocalTransform(new(0, 1.4f, 4.2f), Turn(-6.788975f, 0)), new CameraView()), // looks at (0, 0.9, 0)
+            ["ground"] = world.Spawn(
+                new LocalTransform(),
+                Shown(new PlaneMesh { Size = new Vector2(40, 40) }, new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(70, 58, 48), Specular = 0.05f })),
+            ["logA"] = world.Spawn(new LocalTransform(new(0, 0.08f, 0), Turn(0, 35)), Shown(log, bark)),
+            ["logB"] = world.Spawn(new LocalTransform(new(0, 0.16f, 0), Turn(0, -40)), Shown(log, bark)),
+            ["firelight"] = world.Spawn(new LocalTransform(new(0, 0.6f, 0.1f)), new OmniLightSource { Color = new(1f, 0.55f, 0.25f), Energy = 3f, Range = 7f, Shadow = new() { Casts = true } }),
+            ["flames"] = world.Spawn(fire, Emitter(Flames(sprite))),
+            ["embers"] = world.Spawn(fire, Emitter(Embers())),
+            ["sparks"] = world.Spawn(fire, Emitter(Sparks()) with { Emitting = false }, new Bursting()),
+            ["smoke"] = world.Spawn(new LocalTransform(new(0, 0.85f, 0)), Emitter(Smoke(sprite))),
+            ["rain"] = world.Spawn(new LocalTransform(new(0, 6.5f, -3)), Emitter(Rain()), new Raining()),
+            ["panel"] = world.Spawn(Panel("Assets/Particles/panel.rml"), new ParticlesPanel()),
+        };
+        return EntityScene.FromWorld(world, ids, new SceneEnvironment
+        {
             Sky = new Sky
             {
                 Mode = SkyEnvironmentType.Procedural,
@@ -44,43 +61,9 @@ public static class ParticlesScene
                 GlowStrength = 0.9f,
             },
         });
-        Add(root, root, new MeshInstance3D
-        {
-            Name = "Ground",
-            Mesh = new PlaneMesh { Size = new Vector2(40, 40) },
-            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(70, 58, 48), Specular = 0.05f },
-        });
-        var bark = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(72, 46, 30), Specular = 0.05f };
-        Add(root, root, new MeshInstance3D
-        {
-            Name = "LogA",
-            Position = new Vector3(0, 0.08f, 0),
-            RotationDegrees = new Vector3(0, 35, 0),
-            Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.14f, 0.16f) },
-            MaterialOverride = bark,
-        });
-        Add(root, root, new MeshInstance3D
-        {
-            Name = "LogB",
-            Position = new Vector3(0, 0.16f, 0),
-            RotationDegrees = new Vector3(0, -40, 0),
-            Mesh = new BoxMesh { Size = new Vector3(0.9f, 0.14f, 0.16f) },
-            MaterialOverride = bark,
-        });
-        Add(root, root, new OmniLight3D { Name = "Firelight", Position = new Vector3(0, 0.6f, 0.1f), Color = new Vector3(1f, 0.55f, 0.25f), Energy = 3f, Range = 7f, CastsShadows = true });
-
-        var sprite = ResourceLoader.Load<Texture2D>(SpritePath);
-        var fire = Add(root, root, new Node3D { Name = "Campfire", Position = new Vector3(0, 0.2f, 0) });
-        Add(root, fire, Flames(sprite));
-        Add(root, fire, Embers());
-        Add(root, fire, Sparks());
-        Add(root, fire, Smoke(sprite));
-        Add(root, root, Rain());
-
-        var ui = Add(root, root, new UiLayer { Name = "Ui", Layer = 10 });
-        Add(root, ui, new ParticlesPanel { Name = "Panel" });
-        return root;
     }
+
+    private static ParticleEmitter3D Emitter(ParticleEffect3D effect) => new(ResourceHandle.Of(effect));
 
     private static Gradient Ramp(float[] offsets, params Vector4[] colors) => new() { Offsets = offsets, Colors = colors };
 
@@ -93,9 +76,8 @@ public static class ParticlesScene
         AlbedoTexture = sprite,
     };
 
-    private static GpuParticles3D Flames(Texture2D sprite) => new()
+    private static ParticleEffect3D Flames(Texture2D sprite) => new()
     {
-        Name = "Flames",
         Amount = 48,
         Lifetime = 0.9f,
         Preprocess = 2f,
@@ -144,9 +126,8 @@ public static class ParticlesScene
         ParticleFlagAlignY = true, // streaks along their velocity
     };
 
-    private static GpuParticles3D Embers() => new()
+    private static ParticleEffect3D Embers() => new()
     {
-        Name = "Embers",
         Amount = 24,
         Lifetime = 1.6f,
         Preprocess = 2f,
@@ -155,24 +136,20 @@ public static class ParticlesScene
         ProcessMaterial = Spark(1f, 25f),
     };
 
-    /// <summary>A one-shot burst (<see cref="ParticlesPanel.Burst"/>): every spark at once, flung wide.</summary>
-    private static GpuParticles3D Sparks() => new()
+    /// <summary>A one-shot burst (<see cref="Bursting"/>): every spark at once, flung wide.</summary>
+    private static ParticleEffect3D Sparks() => new()
     {
-        Name = "Sparks",
         Amount = 80,
         Lifetime = 1.4f,
         OneShot = true,
         Explosiveness = 1f,
-        Emitting = false,
         DrawPass1 = new QuadMesh { Size = new Vector2(0.03f, 0.12f) },
         MaterialOverride = Additive(null),
         ProcessMaterial = Spark(2.5f, 70f),
     };
 
-    private static GpuParticles3D Smoke(Texture2D sprite) => new()
+    private static ParticleEffect3D Smoke(Texture2D sprite) => new()
     {
-        Name = "Smoke",
-        Position = new Vector3(0, 0.65f, 0),
         Amount = 24,
         Lifetime = 3f,
         Preprocess = 4f,
@@ -207,10 +184,8 @@ public static class ParticlesScene
         },
     };
 
-    private static GpuParticles3D Rain() => new()
+    private static ParticleEffect3D Rain() => new()
     {
-        Name = "Rain",
-        Position = new Vector3(0, 6.5f, -3),
         Amount = 3000,
         Lifetime = 0.8f,
         Preprocess = 1f,

@@ -1,43 +1,17 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_afc36075c640",
   "resources": {
-    "AudioStream_llfrh": {
-      "type": "AudioStream",
-      "props": {
-        "File": "Assets/Audio/ambient_hum.ogg",
-        "LoadMode": "Stream",
-        "Loop": true
-      }
-    }
-  },
-  "nodes": [
-    {
-      "name": "audio_2d",
-      "type": "Node2D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera2D",
-      "props": {
-        "Current": true
-      }
-    },
-    {
-      "name": "Backdrop",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_xgd63": {
+      "type": "DemoShape",
       "props": {
         "Size": [1600, 900],
         "Color": [0.06, 0.08, 0.14, 1],
         "ColorBottom": [0.12, 0.06, 0.18, 1]
       }
     },
-    {
-      "name": "Ripple1",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_y6gw6": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 150,
@@ -46,10 +20,8 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Ripple2",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_14kwz": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 300,
@@ -58,10 +30,8 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Ripple3",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_0nd8s": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 450,
@@ -70,10 +40,8 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Ripple4",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_vwa9d": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 600,
@@ -82,10 +50,8 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Listener",
-      "parent": ".",
-      "type": "DemoShape2D",
+    "DemoShape_7jqux": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 26,
@@ -94,63 +60,179 @@
         "OutlineWidth": 3
       }
     },
-    {
-      "name": "Sweeper",
-      "parent": ".",
-      "type": "Sweeper2D",
+    "AudioStream_a7drb": {
+      "type": "AudioStream",
       "props": {
-        "Position": [0, -140]
+        "File": "Assets/Audio/ambient_hum.ogg",
+        "LoadMode": "Stream",
+        "Loop": true
       }
     },
-    {
-      "name": "Glow",
-      "parent": "Sweeper",
-      "type": "DemoShape2D",
+    "DemoShape_otdyt": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 38,
         "Color": [0.15, 0.39, 0.92, 0.28]
       }
     },
-    {
-      "name": "Marker",
-      "parent": "Sweeper",
-      "type": "DemoShape2D",
+    "DemoShape_wn90i": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 20,
         "Color": [0.15, 0.39, 0.92, 1]
       }
     },
-    {
-      "name": "Emitter",
-      "parent": "Sweeper",
-      "type": "AudioPlayer2D",
+    "AudioStream_dexs9": {
+      "type": "AudioStream",
       "props": {
-        "Stream": { "res": "AudioStream_llfrh" },
-        "Bus": "SFX",
-        "VolumeDb": -6,
-        "Autoplay": true,
-        "MaxDistance": 900
+        "ResourceName": "Blip",
+        "File": "Assets/Audio/click_blip.ogg",
+        "PitchRandomness": 0.1
+      }
+    },
+    "DemoShape_dexs9": {
+      "type": "DemoShape",
+      "props": {
+        "Kind": "Circle",
+        "Radius": 58,
+        "Color": [0, 0, 0, 0],
+        "Outline": [0.98, 0.8, 0.2, 1],
+        "OutlineWidth": 3
+      }
+    }
+  },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView2D": {},
+        "LocalTransform2D": {}
       }
     },
     {
-      "name": "Clicks",
-      "parent": ".",
-      "type": "ClickToPlay2D"
-    },
-    {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "backdrop",
+      "components": {
+        "DrawOrder": {},
+        "Drawing": {
+          "Picture": { "res": "DemoShape_xgd63" }
+        },
+        "LocalTransform2D": {}
       }
     },
     {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Audio2DPanel"
+      "id": "ripple1",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_y6gw6" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "ripple2",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_14kwz" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "ripple3",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_0nd8s" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "ripple4",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_vwa9d" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "listener",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_7jqux" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "emitter",
+      "components": {
+        "AudioEmitter2D": {
+          "Stream": { "res": "AudioStream_a7drb" },
+          "Bus": "SFX",
+          "VolumeDb": -6,
+          "MaxDistance": 900
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_otdyt" }
+        },
+        "LocalTransform2D": {
+          "Translation": [0, -140]
+        },
+        "Sweeping": {}
+      }
+    },
+    {
+      "id": "core",
+      "parent": "emitter",
+      "components": {
+        "DrawOrder": {
+          "Z": 4
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_wn90i" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "clicks",
+      "components": {
+        "ClickRings": {
+          "Sound": { "res": "AudioStream_dexs9" },
+          "Ring": { "res": "DemoShape_dexs9" }
+        }
+      }
+    },
+    {
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Audio/panel2d.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
+      }
     }
   ]
 }

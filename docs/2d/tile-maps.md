@@ -209,10 +209,11 @@ through public API: `GetUsedRect`, `GetUsedCells`, `GetCellTileData`, collision 
 (`TilesArt`, `Assets/Tiles2D/tiles.png`: grass, path, stone, water, a tree's canopy and trunk, flowers, a bush) and its
 `tiles.mfres` (one physics layer: full tiles on stone and water, polygons on trunks and bushes; custom data `surface`),
 written by `--write-scenes`. Three layers from an ASCII level — "Ground", "Walls" (stone and water: what blocks) and the
-y-sorted "Objects" — and the Sprites 2D hero (`hero.mfres`) as a `TileHero2D` inside the objects layer: it walks the paths
+y-sorted "Objects" — and the Sprites 2D hero (`hero.mfres`), a `TileHero` that sorts among the objects: it walks the paths
 (or the `move_*` actions: WASD, arrows, left stick), plays idle or run, and reports the `surface` under its feet; a
-limited `Camera2D` follows. A `TileShadow2D`, a dark copy of the hero, chases it on a `NavigationGrid2D` that reads the
-walls layer ([Navigation → Tile map source](../navigation/navigation.md#tile-map-source)). The panel shows collision and navigation,
+limited `CameraView2D` follows. A `TileShadow`, a dark copy of the hero, chases it with a `PathAgent2D` over the
+`WalkableTiles2D` of the walls ([Navigation → Ground of entities](../navigation/navigation.md#ground-of-entities)). The scene is one of
+entities: its layers are `TileLayer`s. The panel shows collision and navigation,
 toggles y-sort and the chase, sets the walk speed and autopilot, and a click on the map adds or removes a wall (live
 chunk and body rebuild, and the shadow repaths). It is in the nav bar's 2D category
 ([Demo → Navigation](../tools/demo.md#navigation)).

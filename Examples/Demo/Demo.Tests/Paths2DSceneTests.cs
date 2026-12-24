@@ -1,97 +1,69 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
 [Collection(nameof(SerialRmlUi))]
-public sealed class Paths2DSceneTests : IDisposable
+public sealed class Paths2DSceneTests() : SceneTest("paths_2d")
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private uint _frame;
-
-    public Paths2DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(Paths2DScene.Build());
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private void Tick(int frames = 1)
-    {
-        for (var i = 0; i < frames; i++)
-            TestTime.Tick(_tree, ref _frame);
-    }
-
-    [Fact]
-    public void TheSceneHoldsATrackALiftAndAPatrol()
-    {
-        Assert.True(Scene.GetNode<Path2D>("Track").Curve!.Closed);
-        Assert.Equal(Paths2DScene.CarSpeeds.Length, Scene.GetNode("Track").Children.OfType<PathFollow2D>().Count());
-        Assert.True(Scene.GetNode<PathFollow2D>("Arc/Lift").PingPong);
-        Assert.NotNull(Scene.GetNode<PathFollow2D>("Route/Carrot"));
-        Assert.NotNull(Scene.GetNode<Paths2DPanel>("Ui/Panel"));
-    }
+    private float LengthOf(string follower) => Read<PathFollower2D>(follower).Curve.Value!.GetBakedLength();
 
     [Fact]
     public void CarsLapTheTrackTurningWithIt()
     {
-        var car = Scene.GetNode<PathFollow2D>("Track/Car0");
-        var loops = 0;
-        car.Looped += () => loops++;
-        var length = Scene.GetNode<Path2D>("Track").Curve!.GetBakedLength();
-        var frames = (int)MathF.Ceiling(length / Paths2DScene.CarSpeeds[0] * 60f) + 5;
-        var start = car.Rotation;
+        var frames = (int)MathF.Ceiling(LengthOf("car0") / Paths2DScene.CarSpeeds[0] * 60f) + 5;
+        var start = Read<LocalTransform2D>("car0").Rotation;
         Tick(frames / 4);
-        Assert.NotEqual(start, car.Rotation);
-        Tick(frames);
-        Assert.True(loops >= 1);
+        Assert.NotEqual(start, Read<LocalTransform2D>("car0").Rotation);
+        Assert.True(Count("car0", PathStepEvent.Looped, frames) >= 1);
     }
 
     [Fact]
     public void TheLiftTurnsBackAtTheEnds()
     {
-        var lift = Scene.GetNode<PathFollow2D>("Arc/Lift");
-        var ends = 0;
-        lift.EndReached += () => ends++;
-        var length = Scene.GetNode<Path2D>("Arc").Curve!.GetBakedLength();
-        Tick((int)(length / Paths2DScene.LiftSpeed * 60f * 2.2f));
-        Assert.True(ends >= 2, $"{ends} turns");
-        Assert.InRange(lift.Progress, 0f, length);
+        var length = LengthOf("lift");
+        Assert.True(Count("lift", PathStepEvent.EndReached, (int)(length / Paths2DScene.LiftSpeed * 60f * 2.2f)) >= 2);
+        Assert.InRange(Read<PathFollower2D>("lift").Progress, 0f, length);
     }
 
     [Fact]
     public void TheGuardJoinsTheRouteAndCompletesALap()
     {
-        var guard = Scene.GetNode<PathGuard2D>("Guard");
-        var route = Scene.GetNode<Path2D>("Route");
-        var length = route.Curve!.GetBakedLength();
-        Tick((int)((length + 200f) / guard.Speed * 60f * 1.3f));
-        Assert.True(guard.Laps >= 1, $"walked {guard.Travelled} of {length}");
-        var local = route.ToLocal(guard.GlobalPosition);
-        Assert.True(Vector2.Distance(route.Curve.GetClosestPoint(local), local) < 6f);
+        var curve = Read<Guard2D>("guard").Route.Value!;
+        var length = curve.GetBakedLength();
+        Tick((int)((length + 200f) / Read<Guard2D>("guard").Speed * 60f * 1.3f));
+        Assert.True(Read<Guard2D>("guard").Travelled >= length, $"walked {Read<Guard2D>("guard").Travelled} of {length}");
+        var at = Read<LocalTransform2D>("guard").Translation;
+        Assert.True(Vector2.Distance(curve.GetClosestPoint(at), at) < 6f);
+        Assert.InRange(Vector2.Distance(Read<LocalTransform2D>("carrot").Translation, at), 20f, 50f);
     }
 
     [Fact]
-    public void ThePanelScalesAndPausesEveryFollower()
+    public void TheControlsScaleAndHoldEverything()
     {
-        var panel = Scene.GetNode<Paths2DPanel>("Ui/Panel");
-        var car = Scene.GetNode<PathFollow2D>("Track/Car1");
-        panel.SpeedScale = 2f;
-        Assert.Equal(Paths2DScene.CarSpeeds[1] * 2f, car.Speed);
-        panel.Paused = true;
-        var progress = car.Progress;
+        Panel.Set("speed", 2f);
+        Tick();
+        Assert.Equal(Paths2DScene.CarSpeeds[1] * 2f, Read<PathFollower2D>("car1").Speed);
+        Panel.Set("paused", true);
+        Tick();
+        var (progress, guard) = (Read<PathFollower2D>("car1").Progress, Read<LocalTransform2D>("guard").Translation);
         Tick(10);
-        Assert.Equal(progress, car.Progress);
-        panel.Paused = false;
-        Assert.Equal(Paths2DScene.CarSpeeds[1] * 2f, car.Speed);
+        Assert.Equal((progress, guard), (Read<PathFollower2D>("car1").Progress, Read<LocalTransform2D>("guard").Translation));
+        Panel.Set("paused", false);
+        Tick();
+        Assert.Equal(Paths2DScene.CarSpeeds[1] * 2f, Read<PathFollower2D>("car1").Speed);
+    }
+
+    private int Count(string follower, PathStepEvent what, int frames)
+    {
+        var count = 0;
+        for (var i = 0; i < frames; i++)
+        {
+            Tick();
+            count += Read<PathFollower2D>(follower).Event == what ? 1 : 0;
+        }
+
+        return count;
     }
 }

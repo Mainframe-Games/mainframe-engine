@@ -1,109 +1,74 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 using Silk.NET.Input;
 
 namespace Demo.Tests;
 
 [Collection(nameof(SerialRmlUi))]
-public sealed class Audio2DSceneTests : IDisposable
+public sealed class Audio2DSceneTests() : SceneTest("audio_2d", static servers => servers.Register(AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null }, null)))
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private readonly AudioServer _audio;
-    private uint _frame;
-
-    public Audio2DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false, HeadlessViewport = new Vector2(1280, 720) }));
-        _audio = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null }, null);
-        _servers.Register(_audio);
-        _tree = new SceneTree(_servers);
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private void Tick() => TestTime.Tick(_tree, ref _frame);
+    private AudioServer Audio => Servers.Get<AudioServer>()!;
 
     [Fact]
     public void TheEmitterLoopsAStreamedSoundOnTheSfxBus()
     {
-        _tree.ChangeScene(Audio2DScene.Build());
-        var emitter = Scene.GetNode<AudioPlayer2D>("Sweeper/Emitter");
-        Assert.Equal("SFX", emitter.Bus);
-        Assert.Equal(AudioLoadMode.Stream, emitter.Stream!.LoadMode);
-        Assert.True(emitter.Stream.Loop);
-        Assert.True(Scene.GetNode<Camera2D>("Camera").Current);
+        var emitter = Read<AudioEmitter2D>("emitter");
+        Assert.Equal("SFX", emitter.Bus.Value);
+        Assert.Equal(AudioLoadMode.Stream, emitter.Stream.Value!.LoadMode);
+        Assert.True(emitter.Stream.Value.Loop);
+        Assert.True(emitter.Playing);
     }
 
     [Fact]
-    public void TheSweeperCrossesTheListenerWithinItsHalfWidth()
+    public void TheEmitterCrossesTheListenerWithinItsHalfWidth()
     {
-        _tree.ChangeScene(Audio2DScene.Build());
-        var sweeper = Scene.GetNode<Sweeper2D>("Sweeper");
         float min = 0f, max = 0f;
         for (var i = 0; i < 60 * 3; i++)
         {
             Tick();
-            min = MathF.Min(min, sweeper.Position.X);
-            max = MathF.Max(max, sweeper.Position.X);
-            Assert.Equal(-140f, sweeper.Position.Y);
+            var at = Read<LocalTransform2D>("emitter").Translation;
+            min = MathF.Min(min, at.X);
+            max = MathF.Max(max, at.X);
+            Assert.Equal(-140f, at.Y);
         }
 
-        Assert.InRange(min, -sweeper.HalfWidth, -sweeper.HalfWidth * 0.9f);
-        Assert.InRange(max, sweeper.HalfWidth * 0.9f, sweeper.HalfWidth);
+        var width = Read<Sweeping>("emitter").HalfWidth;
+        Assert.InRange(min, -width, -width * 0.9f);
+        Assert.InRange(max, width * 0.9f, width);
     }
 
     [Fact]
-    public void ClickingDropsAMarkerThatFadesAway()
+    public void AClickPlaysABlipWhereItIsAndLeavesARingThatFades()
     {
-        _tree.ChangeScene(Audio2DScene.Build());
-        var clicks = Scene.GetNode<ClickToPlay2D>("Clicks");
-        _tree.PushInput(new InputEventMouseButton { Button = MouseButton.Left, Pressed = true, Position = new Vector2(100, 100) });
-        Assert.Equal(1, clicks.ChildCount);
-        for (var i = 0; i < 70; i++)
-            Tick();
-        Assert.Equal(0, clicks.ChildCount);
+        Click(new Vector2(740, 460));
+        var rings = World.Query<FadingRing, AudioEmitter2D, LocalTransform2D>();
+        Assert.Equal(1, rings.EntityCount);
+        foreach (var chunk in rings)
+        {
+            Assert.Equal(new Vector2(100, 100), chunk.ReadColumn<LocalTransform2D>()[0].Translation); // from the middle of the screen
+            var blip = chunk.ReadColumn<AudioEmitter2D>()[0];
+            Assert.Equal("Assets/Audio/click_blip.ogg", blip.Stream.Value!.File);
+            Assert.Equal(0.1f, blip.Stream.Value.PitchRandomness);
+            Assert.True(blip.Stream.Value.Preload(), blip.Stream.Value.LoadError); // the recording decodes
+        }
+
+        Tick(70);
+        Assert.Equal(0, rings.EntityCount);
     }
 
     [Fact]
-    public void ClickPlaysRecordedBlipWithPitchRandomness()
+    public void TheFadersMoveTheBusesUntilTheSceneIsLeft()
     {
-        _tree.ChangeScene(Audio2DScene.Build());
-        var clicks = Scene.GetNode<ClickToPlay2D>("Clicks");
-        _tree.PushInput(new InputEventMouseButton { Button = MouseButton.Left, Pressed = true, Position = new Vector2(100, 100) });
+        var before = (Audio.Master.VolumeDb, Audio.GetBus("SFX")!.VolumeDb, Audio.GetBus("Music")!.VolumeDb);
+        Panel.Set("master", -40f);
+        Panel.Set("sfx", -41f);
+        Panel.Set("music", -42f);
         Tick();
-        var blip = Assert.IsType<AudioPlayer2D>(clicks.GetChild(0).GetChild(0));
-        Assert.True(blip.Playing);
-        Assert.Equal("Assets/Audio/click_blip.ogg", blip.Stream!.File);
-        Assert.Equal(0.1f, blip.Stream.PitchRandomness);
-        Assert.True(blip.Stream.Preload(), blip.Stream.LoadError); // the recording decodes
-    }
+        Assert.Equal((-40f, -41f, -42f), (Audio.Master.VolumeDb, Audio.GetBus("SFX")!.VolumeDb, Audio.GetBus("Music")!.VolumeDb));
 
-    [Fact]
-    public void TheBusFadersReturnToTheirLevelsWhenTheSceneLeaves()
-    {
-        _audio.Master.VolumeDb = -3f;
-        _audio.GetBus("SFX")!.VolumeDb = -7f;
-        _audio.GetBus("Music")!.VolumeDb = -11f;
-        _tree.ChangeScene(Audio2DScene.Build());
-        Tick();
-
-        // The panel's sliders drive the server-global buses...
-        _audio.Master.VolumeDb = -40f;
-        _audio.GetBus("SFX")!.VolumeDb = -41f;
-        _audio.GetBus("Music")!.VolumeDb = -42f;
-
-        _tree.ChangeScene(new Node2D { Name = "other" });
-        Tick();
-
-        Assert.Equal(-3f, _audio.Master.VolumeDb);
-        Assert.Equal(-7f, _audio.GetBus("SFX")!.VolumeDb);
-        Assert.Equal(-11f, _audio.GetBus("Music")!.VolumeDb);
+        Tree.Show(DemoScenes.ById("audio_3d")!);
+        Tick(2);
+        Assert.Equal(before, (Audio.Master.VolumeDb, Audio.GetBus("SFX")!.VolumeDb, Audio.GetBus("Music")!.VolumeDb));
     }
 }

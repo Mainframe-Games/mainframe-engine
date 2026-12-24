@@ -1312,7 +1312,7 @@ built-in panels.
 **The Demo** has a Music tab (`adaptive_music`, [Demo](../tools/demo.md)): `Assets/Music/adaptive_theme.mfsong` (voiced with
 the editor's ZzFX instrument; the committed stems play without it, a re-bake needs it re-voiced; Intro → Explore and Combat, looping, a Hit stinger; Perc and Lead layers over `intensity`, the Lead's
 low-pass opening with it; `area` moves Explore to Combat at the next bar and back with the stinger), baked with
-`just bake-song` and committed with its stems. `MusicVisualizer2D` draws the sections, the beats and the layer gains;
+`just bake-song` and committed with its stems. `MusicPicture` draws the sections, the beats and the layer gains;
 the panel has the intensity slider, the area select, the stinger and a music toggle.
 
 **Tests.**

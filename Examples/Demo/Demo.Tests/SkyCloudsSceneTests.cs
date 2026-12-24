@@ -1,42 +1,35 @@
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
 [Collection(nameof(SerialRmlUi))]
-public sealed class SkyCloudsSceneTests : IDisposable
+public sealed class SkyCloudsSceneTests() : SceneTest("sky_clouds")
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-
-    public SkyCloudsSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(SkyCloudsScene.Build());
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private WorldEnvironment Environment => _tree.CurrentScene!.GetNode<WorldEnvironment>("Environment");
+    private Sky Sky => World.Resource<SceneEnvironment>().Sky!;
 
     [Fact]
-    public void ThePhysicalSkyHasClouds()
+    public void ThePhysicalSkyHasCloudsThatTheWindDrifts()
     {
-        Assert.Equal(SkyEnvironmentType.Physical, Environment.Sky!.Mode);
-        Assert.True(Environment.Sky.CloudsActive);
+        Assert.Equal(SkyEnvironmentType.Physical, Sky.Mode);
+        Assert.True(Sky.CloudsActive);
+        var before = Sky.CloudOffset;
+        Tick(30);
+        Assert.NotEqual(before, Sky.CloudOffset);
     }
 
     [Fact]
-    public void TheWindDriftsTheLayer()
+    public void TheControlsSetTheHourAndTheClouds()
     {
-        var before = Environment.Sky!.CloudOffset;
-        var frame = 0u;
-        for (var i = 0; i < 30; i++)
-            TestTime.Tick(_tree, ref frame);
-        Assert.NotEqual(before, Environment.Sky.CloudOffset);
+        var morning = Read<DayCycle>("day").SunElevation;
+        Assert.True(Read<DirectionalLightSource>("sun").Shadow.Casts);
+        Panel.Set("time", 23f);
+        Panel.Set("coverage", 0.8f);
+        Panel.Set("wind", 100f);
+        Panel.Set("shadows", 0.5f);
+        Tick();
+        Assert.True(morning > 30f && Read<DayCycle>("day").SunElevation < 0f);
+        Assert.True(Read<DirectionalLightSource>("moon").Shadow.Casts);
+        Assert.Equal((0.8f, 100f, 0.5f), (Sky.CloudCoverage, Sky.CloudWindSpeed, Sky.CloudShadowStrength));
     }
 }

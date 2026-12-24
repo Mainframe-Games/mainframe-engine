@@ -1,47 +1,40 @@
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
 [Collection(nameof(SerialRmlUi))]
-public sealed class Basic3DSceneTests : IDisposable
+public sealed class Basic3DSceneTests() : SceneTest("basic_3d")
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-
-    public Basic3DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(Basic3DScene.Build());
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node3D Scene => (Node3D)_tree.CurrentScene!;
-
     [Fact]
-    public void AllFourLightsAreInTheWorld() => Assert.Equal(4, Scene.GetWorld3D()!.Lights.Count);
-
-    [Fact]
-    public void HidingTheSunRemovesItFromTheWorldsLights()
+    public void TheSwitchesTurnTheSunAndTheLampsOffAndOn()
     {
-        var lights = Scene.GetWorld3D()!.Lights;
-        Scene.GetNode<Light3D>("Lights/Sun").Visible = false;
-        Assert.Equal(3, lights.Count);
-        Scene.GetNode<Light3D>("Lights/Sun").Visible = true;
-        Assert.Equal(4, lights.Count);
+        Assert.Equal((1.8f, 2.5f, 18f, 15f), Energies());
+        Panel.Set("sun", false);
+        Tick();
+        Assert.Equal((0f, 2.5f, 18f, 15f), Energies());
+        Panel.Set("sun", true);
+        Panel.Set("lamps", false);
+        Tick();
+        Assert.Equal((1.8f, 0f, 0f, 0f), Energies());
     }
 
     [Fact]
-    public void HidingTheLampsLeavesOnlyTheSun()
+    public void TheCameraCirclesUnlessItIsHeld()
     {
-        var lights = Scene.GetWorld3D()!.Lights;
-        foreach (var name in new[] { "Blue", "WarmSpot", "MintSpot" })
-            Scene.GetNode<Light3D>("Lights/" + name).Visible = false;
-        Assert.Equal(1, lights.Count);
+        var start = Read<LocalTransform>("camera").Translation;
+        Tick(10);
+        var there = Read<LocalTransform>("camera").Translation;
+        Assert.NotEqual(start, there);
+        Panel.Set("paused", true);
+        Tick(10);
+        Assert.InRange((Read<LocalTransform>("camera").Translation - there).Length(), 0f, 0.05f);
     }
+
+    [Fact]
+    public void TheModelStaysAReferenceInTheFile() =>
+        Assert.Contains("Assets/Models/TestModel/test_model.gltf", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, DemoScenes.ById("basic_3d")!.Path)));
+
+    private (float Sun, float Blue, float Warm, float Mint) Energies() =>
+        (Read<DirectionalLightSource>("sun").Energy, Read<OmniLightSource>("blue").Energy, Read<SpotLightSource>("warm spot").Energy, Read<SpotLightSource>("mint spot").Energy);
 }

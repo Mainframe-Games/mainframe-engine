@@ -74,6 +74,12 @@ public sealed class SystemGenerator : IIncrementalGenerator
                 Invalid("takes the same resource twice; one ResMut parameter reads and writes it");
         }
 
+        foreach (var other in parameters.Where(static p => p.Kind is SystemParameterKind.Lookup or SystemParameterKind.LookupMut))
+        {
+            if (parameters.Any(p => !ReferenceEquals(p, other) && p.Type == other.Type && UsesComponent(p.Kind) && !(IsReadOnly(p.Kind) && IsReadOnly(other.Kind))))
+                Invalid("writes a component that it also looks up; take it only as LookupMut, with Entity for the one the system runs on");
+        }
+
         foreach (var group in parameters.Where(static p => p.Kind is SystemParameterKind.EventReader or SystemParameterKind.EventWriter).GroupBy(static p => p.Type))
         {
             if (group.Count() > 1)
@@ -132,6 +138,14 @@ public sealed class SystemGenerator : IIncrementalGenerator
     private static bool IsComponent(SystemParameterKind kind) =>
         kind is SystemParameterKind.Ref or SystemParameterKind.In or SystemParameterKind.Span or SystemParameterKind.ReadOnlySpan;
 
+    private static bool UsesComponent(SystemParameterKind kind) => IsComponent(kind) || kind is SystemParameterKind.Lookup or SystemParameterKind.LookupMut;
+
+    private static bool IsReadOnly(SystemParameterKind kind) => kind is SystemParameterKind.In or SystemParameterKind.ReadOnlySpan or SystemParameterKind.Lookup;
+
+    // World.Res<T>(), World.Lookup<T>(), … give what the parameter gets.
+    private static bool IsBound(SystemParameterKind kind) =>
+        kind is SystemParameterKind.Res or SystemParameterKind.ResMut or SystemParameterKind.EventWriter or SystemParameterKind.Lookup or SystemParameterKind.LookupMut;
+
     private static void Types(AttributeData attribute, List<string> into)
     {
         if (attribute.ConstructorArguments.Length != 1 || attribute.ConstructorArguments[0].Kind != TypedConstantKind.Array)
@@ -184,6 +198,13 @@ public sealed class SystemGenerator : IIncrementalGenerator
                 return SystemParameterKind.EventReader;
             if (InEcs(generic.OriginalDefinition, "EventWriter"))
                 return SystemParameterKind.EventWriter;
+            if (InEcs(generic.OriginalDefinition, "Lookup") || InEcs(generic.OriginalDefinition, "LookupMut"))
+            {
+                if (!IsComponentType(subject, out reason))
+                    return null;
+                return generic.Name == "Lookup" ? SystemParameterKind.Lookup : SystemParameterKind.LookupMut;
+            }
+
             var name = generic.OriginalDefinition.ToDisplayString();
             if (name == "System.ReadOnlySpan<T>" && InEcs(subject, "Entity"))
                 return SystemParameterKind.Entities;
@@ -196,7 +217,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
         }
 
         reason = $"has type '{type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}', which a system cannot take: use 'ref T' or 'in T' for "
-            + "a component, Entity, Res<T> or ResMut<T> for a world resource, EventReader<T> or EventWriter<T> for events, Commands, or Span<T>/ReadOnlySpan<T> for whole columns";
+            + "a component, Entity, Res<T> or ResMut<T> for a world resource, EventReader<T> or EventWriter<T> for events, Lookup<T> or LookupMut<T> for a component of other entities, Commands, or Span<T>/ReadOnlySpan<T> for whole columns";
         return null;
     }
 
@@ -295,7 +316,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
         for (var i = 0; i < parameters.Length; i++)
         {
-            if (parameters[i].Kind is SystemParameterKind.Res or SystemParameterKind.ResMut or SystemParameterKind.EventWriter)
+            if (IsBound(parameters[i].Kind))
                 sb.Append("        private ").Append(G).Append(parameters[i].Kind).Append('<').Append(parameters[i].Type).Append("> _p").Append(i).AppendLine(";");
             else if (parameters[i].Kind == SystemParameterKind.EventReader)
                 sb.Append("        private ").Append(G).Append("EventCursor<").Append(parameters[i].Type).Append("> _p").Append(i).AppendLine(" = null!;");
@@ -319,6 +340,8 @@ public sealed class SystemGenerator : IIncrementalGenerator
                 SystemParameterKind.ResMut => "WriteResource<" + parameter.Type + ">",
                 SystemParameterKind.EventReader => "ReadsEvents<" + parameter.Type + ">",
                 SystemParameterKind.EventWriter => "SendsEvents<" + parameter.Type + ">",
+                SystemParameterKind.Lookup => "LooksUp<" + parameter.Type + ">",
+                SystemParameterKind.LookupMut => "LooksUpToWrite<" + parameter.Type + ">",
                 SystemParameterKind.Commands => "Commands",
                 _ => null,
             };
@@ -357,14 +380,14 @@ public sealed class SystemGenerator : IIncrementalGenerator
             sb.AppendLine("        }").AppendLine();
         }
 
-        if (parameters.Any(static p => p.Kind is SystemParameterKind.Res or SystemParameterKind.ResMut or SystemParameterKind.EventWriter))
+        if (parameters.Any(static p => IsBound(p.Kind)))
         {
             sb.AppendLine("        /// <inheritdoc />");
             sb.Append("        protected override void Bind(").Append(G).AppendLine("World world)");
             sb.AppendLine("        {");
             for (var i = 0; i < parameters.Length; i++)
             {
-                if (parameters[i].Kind is SystemParameterKind.Res or SystemParameterKind.ResMut or SystemParameterKind.EventWriter)
+                if (IsBound(parameters[i].Kind))
                     sb.Append("            _p").Append(i).Append(" = world.").Append(parameters[i].Kind).Append('<').Append(parameters[i].Type).AppendLine(">();");
             }
 

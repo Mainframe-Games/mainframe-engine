@@ -1,17 +1,21 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_fcc9bfec0205",
   "resources": {
-    "Sky_5kj71": {
-      "type": "Sky",
+    "SceneEnvironment_jlofm": {
+      "type": "SceneEnvironment",
       "props": {
-        "Mode": "Physical",
-        "CloudsEnabled": true,
-        "CloudScale": 700,
-        "CloudWindSpeed": 40
+        "Sky": { "res": "Sky_je212" },
+        "AmbientSource": "Sky"
       }
     },
-    "StandardMaterial3D_qcml9": {
+    "PlaneMesh_ct11q": {
+      "type": "PlaneMesh",
+      "props": {
+        "Size": [20000, 20000]
+      }
+    },
+    "StandardMaterial3D_ct11q": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -19,13 +23,13 @@
         "Roughness": 0.95
       }
     },
-    "PlaneMesh_lbh01": {
-      "type": "PlaneMesh",
+    "BoxMesh_e4d4p": {
+      "type": "BoxMesh",
       "props": {
-        "Size": [20000, 20000]
+        "Size": [8, 12, 8]
       }
     },
-    "StandardMaterial3D_iy9e2": {
+    "StandardMaterial3D_e4d4p": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -33,161 +37,222 @@
         "Roughness": 0.8
       }
     },
-    "BoxMesh_kezda": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [8, 12, 8]
-      }
-    },
-    "BoxMesh_y7xef": {
+    "BoxMesh_40vwk": {
       "type": "BoxMesh",
       "props": {
         "Size": [8, 21, 8]
       }
     },
-    "BoxMesh_nzieo": {
+    "StandardMaterial3D_40vwk": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.78431374, 0.76862746, 0.7294118, 1],
+        "Roughness": 0.8
+      }
+    },
+    "BoxMesh_4jdqj": {
       "type": "BoxMesh",
       "props": {
         "Size": [8, 30, 8]
       }
     },
-    "BoxMesh_b6myh": {
+    "StandardMaterial3D_4jdqj": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.78431374, 0.76862746, 0.7294118, 1],
+        "Roughness": 0.8
+      }
+    },
+    "BoxMesh_sb49y": {
       "type": "BoxMesh",
       "props": {
         "Size": [8, 12, 8]
       }
     },
-    "BoxMesh_lb7wy": {
+    "StandardMaterial3D_sb49y": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.78431374, 0.76862746, 0.7294118, 1],
+        "Roughness": 0.8
+      }
+    },
+    "BoxMesh_0ny25": {
       "type": "BoxMesh",
       "props": {
         "Size": [8, 21, 8]
       }
     },
-    "BoxMesh_x1eaz": {
+    "StandardMaterial3D_0ny25": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.78431374, 0.76862746, 0.7294118, 1],
+        "Roughness": 0.8
+      }
+    },
+    "BoxMesh_tyxa0": {
       "type": "BoxMesh",
       "props": {
         "Size": [8, 30, 8]
+      }
+    },
+    "StandardMaterial3D_tyxa0": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.78431374, 0.76862746, 0.7294118, 1],
+        "Roughness": 0.8
+      }
+    },
+    "Sky_je212": {
+      "type": "Sky",
+      "props": {
+        "Mode": "Physical",
+        "CloudsEnabled": true,
+        "CloudScale": 700,
+        "CloudWindSpeed": 40
       }
     }
   },
-  "nodes": [
+  "environment": { "res": "SceneEnvironment_jlofm" },
+  "entities": [
     {
-      "name": "sky_clouds",
-      "type": "Node3D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "OrbitCamera",
-      "props": {
-        "Current": true,
-        "Fov": 70,
-        "Far": 60000,
-        "Radius": 150,
-        "Height": 40,
-        "DegreesPerSecond": 2,
-        "Target": [0, 25, 0]
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {},
+        "LocalTransform": {}
       }
     },
     {
-      "name": "Environment",
-      "parent": ".",
-      "type": "WorldEnvironment",
-      "v": 2,
-      "props": {
-        "Sky": { "res": "Sky_5kj71" },
-        "AmbientSource": "Sky"
+      "id": "moon",
+      "components": {
+        "DirectionalLightSource": {},
+        "LocalTransform": {}
       }
     },
     {
-      "name": "Cycle",
-      "parent": ".",
-      "type": "DayNightCycle",
-      "props": {
-        "TimeOfDay": 9.5
+      "id": "camera",
+      "components": {
+        "CameraView": {
+          "Fov": 70,
+          "Far": 60000
+        },
+        "LocalTransform": {
+          "Translation": [0, 40, 150]
+        },
+        "OrbitView": {
+          "Radius": 150,
+          "Height": 40,
+          "DegreesPerSecond": 2,
+          "Target": [0, 25, 0]
+        }
       }
     },
     {
-      "name": "Ground",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "MaterialOverride": { "res": "StandardMaterial3D_qcml9" },
-        "Mesh": { "res": "PlaneMesh_lbh01" }
+      "id": "day",
+      "components": {
+        "DayCycle": {
+          "Sun": "sun",
+          "Moon": "moon",
+          "TimeOfDay": 9.5
+        }
       }
     },
     {
-      "name": "Pillar0",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [45, 6, 0],
-        "MaterialOverride": { "res": "StandardMaterial3D_iy9e2" },
-        "Mesh": { "res": "BoxMesh_kezda" }
+      "id": "ground",
+      "components": {
+        "LocalTransform": {},
+        "MeshInstance": {
+          "Mesh": { "res": "PlaneMesh_ct11q" },
+          "Material": { "res": "StandardMaterial3D_ct11q" }
+        }
       }
     },
     {
-      "name": "Pillar1",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [22.499998, 10.5, 38.971146],
-        "MaterialOverride": { "res": "StandardMaterial3D_iy9e2" },
-        "Mesh": { "res": "BoxMesh_y7xef" }
+      "id": "panel",
+      "components": {
+        "SkyPanel": {},
+        "UiPage": {
+          "Source": "Assets/SkyClouds/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
       }
     },
     {
-      "name": "Pillar2",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [-22.500002, 15, 38.97114],
-        "MaterialOverride": { "res": "StandardMaterial3D_iy9e2" },
-        "Mesh": { "res": "BoxMesh_nzieo" }
+      "id": "pillar0",
+      "components": {
+        "LocalTransform": {
+          "Translation": [45, 6, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_e4d4p" },
+          "Material": { "res": "StandardMaterial3D_e4d4p" }
+        }
       }
     },
     {
-      "name": "Pillar3",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [-45, 6, -3.934025E-06],
-        "MaterialOverride": { "res": "StandardMaterial3D_iy9e2" },
-        "Mesh": { "res": "BoxMesh_b6myh" }
+      "id": "pillar1",
+      "components": {
+        "LocalTransform": {
+          "Translation": [22.5, 10.5, 38.9711]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_40vwk" },
+          "Material": { "res": "StandardMaterial3D_40vwk" }
+        }
       }
     },
     {
-      "name": "Pillar4",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [-22.499996, 10.5, -38.971146],
-        "MaterialOverride": { "res": "StandardMaterial3D_iy9e2" },
-        "Mesh": { "res": "BoxMesh_lb7wy" }
+      "id": "pillar2",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-22.5, 15, 38.9711]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_4jdqj" },
+          "Material": { "res": "StandardMaterial3D_4jdqj" }
+        }
       }
     },
     {
-      "name": "Pillar5",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [22.500015, 15, -38.971134],
-        "MaterialOverride": { "res": "StandardMaterial3D_iy9e2" },
-        "Mesh": { "res": "BoxMesh_x1eaz" }
+      "id": "pillar3",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-45, 6, -0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_sb49y" },
+          "Material": { "res": "StandardMaterial3D_sb49y" }
+        }
       }
     },
     {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "pillar4",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-22.5, 10.5, -38.9711]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_0ny25" },
+          "Material": { "res": "StandardMaterial3D_0ny25" }
+        }
       }
     },
     {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "SkyCloudsPanel"
+      "id": "pillar5",
+      "components": {
+        "LocalTransform": {
+          "Translation": [22.5, 15, -38.9711]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_tyxa0" },
+          "Material": { "res": "StandardMaterial3D_tyxa0" }
+        }
+      }
     }
   ]
 }

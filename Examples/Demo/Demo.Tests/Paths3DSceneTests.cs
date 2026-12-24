@@ -1,62 +1,25 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
 [Collection(nameof(SerialRmlUi))]
-public sealed class Paths3DSceneTests : IDisposable
+public sealed class Paths3DSceneTests() : SceneTest("paths_3d", static servers => servers.Register(new PhysicsServer3D(new PhysicsSettings3D())))
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private uint _frame;
-
-    public Paths3DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(Paths3DScene.Build());
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private void Tick(int frames = 1)
-    {
-        for (var i = 0; i < frames; i++)
-            TestTime.Tick(_tree, ref _frame);
-    }
-
-    [Fact]
-    public void TheSceneHoldsPlatformsAGuardARailAndARider()
-    {
-        Assert.NotNull(Scene.GetNode<AnimatableBody3D>("LiftPath/Follow/Lift"));
-        Assert.NotNull(Scene.GetNode<AnimatableBody3D>("FerryPath/Follow/Ferry"));
-        Assert.NotNull(Scene.GetNode<Turntable3D>("Turntable"));
-        Assert.NotNull(Scene.GetNode<PathGuard3D>("Guard"));
-        Assert.True(Scene.GetNode<Path3D>("Rail").Curve!.Closed);
-        Assert.NotNull(Scene.GetNode<PathRider3D>("Rider"));
-        Assert.NotNull(Scene.GetNode<Paths3DPanel>("Ui/Panel"));
-    }
+    private Vector3 PlaceOf(string id) => Read<LocalTransform>(id).Translation;
 
     [Fact]
     public void TheRiderRidesTheLiftUpAndDown()
     {
-        var lift = Scene.GetNode<AnimatableBody3D>("LiftPath/Follow/Lift");
-        var rider = Scene.GetNode<PathRider3D>("Rider");
         Tick(30);
-        var offset = rider.GlobalPosition - lift.GlobalPosition;
+        var offset = PlaceOf("rider") - PlaceOf("lift");
         var highest = 0f;
         for (var i = 0; i < 360; i++) // 6 s: up to the landing (2.8 s) and back down
         {
             Tick();
-            highest = MathF.Max(highest, rider.GlobalPosition.Y);
-            Assert.True(Vector3.Distance(rider.GlobalPosition - lift.GlobalPosition, offset) < 0.01f, $"frame {i}");
+            highest = MathF.Max(highest, PlaceOf("rider").Y);
+            Assert.True(Vector3.Distance(PlaceOf("rider") - PlaceOf("lift"), offset) < 0.01f, $"frame {i}: {PlaceOf("rider") - PlaceOf("lift")}, not {offset}");
         }
 
         Assert.True(highest > Paths3DScene.LiftTop.Y, $"the rider only reached {highest}");
@@ -65,23 +28,45 @@ public sealed class Paths3DSceneTests : IDisposable
     [Fact]
     public void TheGuardJoinsItsRouteAndCompletesALap()
     {
-        var guard = Scene.GetNode<PathGuard3D>("Guard");
-        var length = Scene.GetNode<Path3D>("Route").Curve!.GetBakedLength();
+        var guard = Read<Guard3D>("guard");
+        var length = guard.Route.Value!.GetBakedLength();
         Tick((int)((length + 6f) / guard.Speed * 60f * 1.3f));
-        Assert.True(guard.Laps >= 1, $"walked {guard.Travelled} of {length}");
+        Assert.True(Read<Guard3D>("guard").Travelled >= length, $"walked {Read<Guard3D>("guard").Travelled} of {length}");
     }
 
     [Fact]
-    public void ThePanelRidesTheRailAndScalesThePlatforms()
+    public void TheControlsRideTheRailAndScaleThePlatforms()
     {
-        var panel = Scene.GetNode<Paths3DPanel>("Ui/Panel");
-        var rail = Scene.GetNode<Camera3D>("Rail/Follow/Camera");
-        panel.RideRail = true;
-        Assert.True(rail.Current);
-        Assert.False(Scene.GetNode<Camera3D>("Camera").Current);
-        panel.SpeedScale = 2f;
-        Assert.Equal(Paths3DScene.LiftSpeed * 2f, Scene.GetNode<PathFollow3D>("LiftPath/Follow").Speed);
-        panel.Paused = true;
-        Assert.Equal(0f, Scene.GetNode<Turntable3D>("Turntable").SpeedScale);
+        Assert.False(Read<CameraView>("rail camera").Enabled);
+        Panel.Set("rail", true);
+        Panel.Set("speed", 2f);
+        Tick();
+        Assert.True(Read<CameraView>("rail camera").Enabled);
+        Assert.Equal(PlaceOf("rail camera"), World.Resource<SceneView>().Position);
+        Assert.Equal(Paths3DScene.LiftSpeed * 2f, Read<PathFollower3D>("lift").Speed);
+        Panel.Set("paused", true);
+        Tick(2);
+        var turn = Read<LocalTransform>("turntable").Rotation;
+        Tick(5);
+        Assert.Equal(turn, Read<LocalTransform>("turntable").Rotation);
+    }
+
+    [Fact]
+    public void TheJumpButtonHasTheRiderLeaveTheLift()
+    {
+        Tick(30);
+        Press("jump");
+        Tick(5);
+        Assert.False(Read<Character3D>("rider").OnFloor);
+        Tick(90);
+        Assert.True(Read<Character3D>("rider").OnFloor);
+    }
+
+    [Fact]
+    public void DotsShowTheCurves()
+    {
+        var dots = Read<MultiMeshInstance>("lift path").Instances.Value!;
+        Assert.Equal(9, dots.InstanceCount); // 4.5 m, one every half metre
+        Assert.Equal(Paths3DScene.LiftBottom, dots.GetInstanceTransform(0).Origin);
     }
 }

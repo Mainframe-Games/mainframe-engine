@@ -499,8 +499,8 @@ msgstr "Partículas"
 
 #. RML <p>
 #: Examples/Demo/Assets/Particles/panel.rml:9
-msgid "GpuParticles3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
-msgstr "GpuParticles3D: llamas y chispas HDR aditivas que brillan, humo iluminado ordenado de atrás hacia delante y una caja de lluvia con estelas alineadas con la velocidad."
+msgid "ParticleEmitter3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
+msgstr "ParticleEmitter3D: llamas y chispas HDR aditivas que brillan, humo iluminado ordenado de atrás hacia delante y una caja de lluvia con estelas alineadas con la velocidad."
 
 #. RML <span>
 #: Examples/Demo/Assets/Particles/panel.rml:10
@@ -525,8 +525,8 @@ msgstr "Trayectorias 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths2D/panel.rml:9
-msgid "Path2D curves with PathFollow2D followers: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
-msgstr "Curvas Path2D con seguidores PathFollow2D: coches que dan vueltas a un circuito cerrado, un elevador que va y viene y un guardia que recorre su ronda."
+msgid "Curves with PathFollower2D entities on them: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
+msgstr "Curvas con entidades PathFollower2D: coches que dan vueltas a un circuito cerrado, un elevador que va y viene y un guardia que recorre su ronda."
 
 #. RML <span>
 #: Examples/Demo/Assets/Paths2D/panel.rml:11
@@ -543,8 +543,8 @@ msgstr "Trayectorias 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths3D/panel.rml:9
-msgid "Platforms on Path3D followers carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
-msgstr "Las plataformas sobre seguidores Path3D llevan la cápsula: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
+msgid "Platforms on PathFollower3Ds carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgstr "Las plataformas sobre PathFollower3D llevan la cápsula: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
 
 #. RML <span>
 #: Examples/Demo/Assets/Paths3D/panel.rml:12
@@ -553,9 +553,10 @@ msgstr "Recorrer el riel de cámara"
 
 #. RML <button>
 #. RML <option>
+#. project.mfproj input action "jump"
 #: Examples/Demo/Assets/Paths3D/panel.rml:13
 #: Examples/Demo/Assets/Spine/panel.rml:15
-#: Examples/Demo/Assets/Sprites2D/panel.rml:14
+#: Examples/Demo/Assets/Sprites2D/panel.rml:14 Examples/Demo/project.mfproj
 msgid "Jump"
 msgstr "Saltar"
 
@@ -858,8 +859,8 @@ msgstr "Sprites 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:9
-msgid "AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals."
-msgstr "AnimatedSprite2D: animaciones fotograma a fotograma recortadas de una hoja de sprites en SpriteFrames, con la temporización y las señales de Godot."
+msgid "SpriteAnimator: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing."
+msgstr "SpriteAnimator: animaciones fotograma a fotograma recortadas de una hoja de sprites en SpriteFrames, con los tiempos de Godot."
 
 #. RML <span>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:17
@@ -889,8 +890,8 @@ msgstr "Mosaicos 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:9
-msgid "TileMapLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
-msgstr "TileMapLayer: capas de mosaicos por bloques pintadas con un TileSet, con cuerpos de colisión por bloque, filas ordenadas por Y y datos personalizados."
+msgid "TileLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
+msgstr "TileLayer: capas de tiles por bloques pintadas con un TileSet, con cuerpos de colisión por bloque, filas ordenadas por Y y datos propios."
 
 #. RML <span>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:10
@@ -934,8 +935,8 @@ msgstr "Celdas de muro"
 
 #. RML <p>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:18
-msgid "A shadow chases the hero on a navigation grid read from the walls layer. Click the map to add or remove a wall. WASD or the arrow keys walk."
-msgstr "Una sombra persigue al héroe por una cuadrícula de navegación leída de la capa de muros. Haz clic en el mapa para añadir o quitar un muro. WASD o las flechas caminan."
+msgid "A shadow chases the hero on a navigation grid read from the walls. Click the map to add or remove a wall. WASD or the arrow keys walk."
+msgstr "Una sombra persigue al héroe por una cuadrícula de navegación leída de los muros. Haz clic en el mapa para añadir o quitar un muro. WASD o las flechas caminan."
 
 #. RML <title>
 #: Examples/Demo/Assets/UI/showcase.rml:3
@@ -1219,6 +1220,11 @@ msgstr "Ilegible"
 #: Examples/Demo/project.mfproj
 msgid "Aim at the terminal"
 msgstr "Apuntar a la terminal"
+
+#. project.mfproj input action "click"
+#: Examples/Demo/project.mfproj
+msgid "Click in the scene"
+msgstr "Hacer clic en la escena"
 
 #. project.mfproj input action "drop"
 #: Examples/Demo/project.mfproj
@@ -1978,6 +1984,30 @@ msgstr "Voz"
 msgctxt "settings"
 msgid "Ambience"
 msgstr "Ambiente"
+
+#. RML <p>
+#~ msgid "AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals."
+#~ msgstr "AnimatedSprite2D: animaciones fotograma a fotograma recortadas de una hoja de sprites en SpriteFrames, con la temporización y las señales de Godot."
+
+#. RML <p>
+#~ msgid "TileMapLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
+#~ msgstr "TileMapLayer: capas de mosaicos por bloques pintadas con un TileSet, con cuerpos de colisión por bloque, filas ordenadas por Y y datos personalizados."
+
+#. RML <p>
+#~ msgid "A shadow chases the hero on a navigation grid read from the walls layer. Click the map to add or remove a wall. WASD or the arrow keys walk."
+#~ msgstr "Una sombra persigue al héroe por una cuadrícula de navegación leída de la capa de muros. Haz clic en el mapa para añadir o quitar un muro. WASD o las flechas caminan."
+
+#. RML <p>
+#~ msgid "GpuParticles3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
+#~ msgstr "GpuParticles3D: llamas y chispas HDR aditivas que brillan, humo iluminado ordenado de atrás hacia delante y una caja de lluvia con estelas alineadas con la velocidad."
+
+#. RML <p>
+#~ msgid "Path2D curves with PathFollow2D followers: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
+#~ msgstr "Curvas Path2D con seguidores PathFollow2D: coches que dan vueltas a un circuito cerrado, un elevador que va y viene y un guardia que recorre su ronda."
+
+#. RML <p>
+#~ msgid "Platforms on Path3D followers carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+#~ msgstr "Las plataformas sobre seguidores Path3D llevan la cápsula: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
 
 #. RML <h1>
 #~ msgid "Sound FX"

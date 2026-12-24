@@ -3,7 +3,7 @@
     <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
     <link type="text/rcss" href="/Assets/UI/demo.rcss"/>
 </head>
-<body class="hud" data-model="basic3d">
+<body class="hud" data-model="page">
     <div class="demo-panel">
         <h1>Basic 3D</h1>
         <p class="hint">Primitives, materials, a glTF model, panoramic sky, cascaded and spot shadows.</p>

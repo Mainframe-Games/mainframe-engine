@@ -1,56 +1,53 @@
-using Color = System.Drawing.Color;
 using System.Numerics;
+using Color = System.Drawing.Color;
 using MainframeEngine;
-using static Demo.DemoBuild;
+using MainframeEngine.Ecs;
+using static Demo.EntityBuild;
 
 namespace Demo;
 
 /// <summary>The physical sky with a day-night cycle, drifting clouds and their shadows on the ground (ADR 0297).</summary>
 public static class SkyCloudsScene
 {
-    public static Node Build()
+    public static EntityScene Build()
     {
-        var root = new Node3D { Name = "sky_clouds" };
-        Add(root, root, new OrbitCamera
+        using var world = new World();
+        var sun = world.Spawn(new LocalTransform(), new DirectionalLightSource());
+        var moon = world.Spawn(new LocalTransform(), new DirectionalLightSource());
+        var ids = new Dictionary<string, Entity>
         {
-            Name = "Camera", Current = true, Radius = 150f, Height = 40f, Target = new Vector3(0, 25f, 0), Fov = 70f,
-            DegreesPerSecond = 2f, Far = 60000f,
-        });
-        Add(root, root, new WorldEnvironment
+            ["camera"] = world.Spawn(new LocalTransform(new(0, 40, 150)), new CameraView { Fov = 70f, Far = 60000f }, new OrbitView { Radius = 150f, Height = 40f, Target = new(0, 25, 0), DegreesPerSecond = 2f }),
+            ["sun"] = sun,
+            ["moon"] = moon,
+            ["day"] = world.Spawn(new DayCycle(sun, moon) { TimeOfDay = SkyClouds.StartHour }),
+            ["ground"] = world.Spawn(new LocalTransform(), Rough(new PlaneMesh { Size = new Vector2(20000, 20000) }, Color.FromArgb(96, 128, 82), 0.95f)),
+            ["panel"] = world.Spawn(Panel("Assets/SkyClouds/panel.rml"), new SkyPanel()),
+        };
+        for (var i = 0; i < 6; i++)
         {
-            Name = "Environment",
+            var angle = i * MathF.Tau / 6f;
+            var height = 4f + 3f * (i % 3);
+            ids[$"pillar{i}"] = world.Spawn(
+                new LocalTransform(Rounded(new Vector3(MathF.Cos(angle) * 45f, height * 1.5f, MathF.Sin(angle) * 45f))),
+                Rough(new BoxMesh { Size = new Vector3(8f, height * 3f, 8f) }, Color.FromArgb(200, 196, 186), 0.8f));
+        }
+
+        return EntityScene.FromWorld(world, ids, new SceneEnvironment
+        {
             Sky = new Sky
             {
                 Mode = SkyEnvironmentType.Physical,
                 CloudsEnabled = true,
-                CloudCoverage = 0.4f,
+                CloudCoverage = SkyClouds.StartCoverage,
                 CloudScale = 700f,
-                CloudWindSpeed = 40f,
+                CloudWindSpeed = SkyClouds.StartWind,
             },
             AmbientSource = AmbientSource.Sky,
             ReflectedLightSource = ReflectedLightSource.Background,
             WindDirection = new Vector3(1f, 0f, 0.3f),
         });
-        Add(root, root, new DayNightCycle { Name = "Cycle", Latitude = 40f, DayOfYear = 172, TimeOfDay = 9.5f, DayLengthSeconds = 0f });
-
-        var ground = new StandardMaterial3D { AlbedoColor = Color.FromArgb(96, 128, 82), Roughness = 0.95f };
-        Add(root, root, new MeshInstance3D { Name = "Ground", Mesh = new PlaneMesh { Size = new Vector2(20000, 20000) }, MaterialOverride = ground });
-        var stone = new StandardMaterial3D { AlbedoColor = Color.FromArgb(200, 196, 186), Roughness = 0.8f };
-        for (var i = 0; i < 6; i++)
-        {
-            var angle = i * MathF.Tau / 6f;
-            var height = 4f + 3f * (i % 3);
-            Add(root, root, new MeshInstance3D
-            {
-                Name = $"Pillar{i}",
-                Mesh = new BoxMesh { Size = new Vector3(8f, height * 3f, 8f) },
-                MaterialOverride = stone,
-                Position = new Vector3(MathF.Cos(angle) * 45f, height * 1.5f, MathF.Sin(angle) * 45f),
-            });
-        }
-
-        var ui = Add(root, root, new UiLayer { Name = "Ui", Layer = 10 });
-        Add(root, ui, new SkyCloudsPanel { Name = "Panel" });
-        return root;
     }
+
+    private static MeshInstance Rough(Mesh mesh, Color color, float roughness) =>
+        Shown(mesh, new StandardMaterial3D { AlbedoColor = color, Roughness = roughness });
 }

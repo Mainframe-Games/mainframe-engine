@@ -5,12 +5,10 @@ using MainframeEngine.Audio.Music;
 namespace Demo;
 
 /// <summary>
-/// Draws the adaptive music of its sibling <c>Music</c> player: the playable sections as blocks (the one playing lit, the
-/// one a transition is scheduled to outlined), the current bar's beats (the beat playing pulses on the player's
-/// <see cref="AdaptiveMusicPlayer.Beat"/> signal), and one bar per layer whose height is the layer's gain and whose
-/// brightness follows its low-pass cutoff. It reads the player every frame and allocates nothing.
+/// Draws adaptive music: the playable sections as blocks (the one playing lit, the one a transition is scheduled to outlined), the current bar's beats (the beat playing
+/// pulses), and one bar per layer whose height is the layer's gain and whose brightness follows its low-pass cutoff. <see cref="Soundtracks"/> shows it what plays every frame.
 /// </summary>
-public sealed class MusicVisualizer2D : Node2D
+public sealed class MusicPicture : CanvasDrawing
 {
     public static readonly Vector2 Center = new(170f, 10f);
 
@@ -24,52 +22,30 @@ public sealed class MusicVisualizer2D : Node2D
     private const float BlockWidth = 220f, BlockHeight = 46f, BlockGap = 24f, BlocksY = -200f;
     private const float BarWidth = 120f, BarGap = 40f, MaxHeight = 260f, BaseY = 300f;
 
-    private AdaptiveMusicPlayer? _player;
+    private AdaptiveMusicInstance? _music;
     private Font? _font;
     private float _pulse;
     private int _beat;
-    private bool _downbeat;
 
-    protected override void OnReady()
-    {
-        base.OnReady();
-        _player = Parent?.GetNodeOrNull<AdaptiveMusicPlayer>("Music");
-        // The engine's UI font for the captions (loaded here, not saved with the scene).
-        var font = ContentPaths.Resolve("Assets/UI/fonts/LatoLatin-Regular.ttf");
-        if (File.Exists(font))
-            _font = Font.FromFile(font);
-        if (_player is not null)
-            _player.Beat += OnBeat;
-    }
+    /// <summary>Lights a beat of the bar, from 1.</summary>
+    public void Beat(int beat) => (_beat, _pulse) = (beat, 1f);
 
-    protected override void OnExitTree()
+    /// <summary>Draws the music as it is now.</summary>
+    public void Show(AdaptiveMusicInstance music, float delta)
     {
-        if (_player is not null)
-            _player.Beat -= OnBeat;
-        _player = null;
-        base.OnExitTree();
-    }
-
-    private void OnBeat(int bar, int beat)
-    {
-        _beat = beat;
-        _downbeat = beat == 1;
-        _pulse = 1f;
-    }
-
-    protected override void OnProcess(in GameTime gameTime)
-    {
-        _pulse = MathF.Max(0f, _pulse - gameTime.DeltaTime * 3f);
+        _music = music;
+        _pulse = MathF.Max(0f, _pulse - delta * 3f);
         QueueRedraw();
     }
 
     protected override void OnDraw()
     {
-        if (_player?.Instance?.Director is not { } director)
+        if (_music is not { Director: { } director } music)
             return;
+        _font ??= CaptionFont();
         var plan = director.Plan;
-        var current = _player.CurrentSection;
-        var pending = _player.PendingTransition;
+        var current = music.CurrentSection;
+        var pending = music.PendingTransition;
 
         // The sections: Intro, Explore, Combat (stingers are not places).
         var playable = 0;
@@ -88,7 +64,7 @@ public sealed class MusicVisualizer2D : Node2D
             var color = SectionColor(section.Id);
             var center = SectionCenter(index++, playable);
             var rect = new Rect2(center - new Vector2(BlockWidth, BlockHeight) / 2, new Vector2(BlockWidth, BlockHeight));
-            DrawRect(rect, color with { W = playing ? 0.55f + 0.35f * _pulse * (_downbeat ? 1f : 0.4f) : 0.12f });
+            DrawRect(rect, color with { W = playing ? 0.55f + 0.35f * _pulse * (_beat == 1 ? 1f : 0.4f) : 0.12f });
             DrawRect(rect, color with { W = playing ? 1f : 0.35f }, filled: false, width: playing ? 3f : 1.5f);
             if (string.Equals(section.Id, pending, StringComparison.Ordinal))
                 DrawRect(new Rect2(rect.Position - new Vector2(6, 6), rect.Size + new Vector2(12, 12)), new Vector4(1f, 0.85f, 0.3f, 0.5f + 0.5f * _pulse), filled: false, width: 2f);
@@ -117,6 +93,13 @@ public sealed class MusicVisualizer2D : Node2D
             DrawRect(new Rect2(new Vector2(left, BaseY - height), new Vector2(BarWidth, height)), color * new Vector4(open, open, open, 0.9f));
             Caption(plan.Layers[l].Name, LayerCenter(l, layers) + new Vector2(0, 34), 20, 0.4f + 0.6f * level);
         }
+    }
+
+    // The engine's UI font, which is not saved with the scene.
+    private static Font? CaptionFont()
+    {
+        var path = ContentPaths.Resolve("Assets/UI/fonts/LatoLatin-Regular.ttf");
+        return File.Exists(path) ? Font.FromFile(path) : null;
     }
 
     // Text centred on a point (its baseline a little below), when the font loaded.

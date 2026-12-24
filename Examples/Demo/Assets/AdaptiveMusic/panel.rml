@@ -10,7 +10,7 @@
         .music-panel button.hit { box-sizing: border-box; width: 100%; margin-top: 8dp; border-color: #fbbf2499; color: #fde68a; }
     </style>
 </head>
-<body class="hud" data-model="adaptive">
+<body class="hud" data-model="page">
     <div class="demo-panel music-panel">
         <h1>Adaptive music</h1>
         <p class="hint">A song from the editor's music mode, baked to stems. The game sets two parameters; the music follows on the beat.</p>
@@ -22,7 +22,7 @@
         <div class="demo-row"><span>Area</span>
             <select data-value="area"><option value="0">Calm</option><option value="1">Combat</option></select></div>
         <p class="hint">Combat starts at the next bar; back to Calm plays the Hit stinger.</p>
-        <button class="hit" data-event-click="hit()">Hit stinger</button>
+        <button class="hit" action="hit">Hit stinger</button>
         <div class="demo-row"><span>Music</span><input type="checkbox" data-checked="music"/></div>
     </div>
 </body>
