@@ -11,6 +11,13 @@ public static class DemoSystems
     public static void AddTo(SceneTree tree)
     {
         WalkSystems.AddTo(tree);
+        OrbitViews.AddSystems(tree.Schedules);
+        ParticlesSystems.AddSystems(tree.Schedules);
+        ShaderShowSystems.AddTo(tree);
+        SkyClouds.AddSystems(tree.Schedules);
+        Basic2D.AddSystems(tree.Schedules);
+        Audio3D.AddSystems(tree.Schedules);
+        Soundtracks.AddSystems(tree.Schedules);
         UiShowcase.AddTo(tree);
         WorldUiSystems.AddTo(tree);
     }

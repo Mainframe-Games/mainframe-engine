@@ -90,6 +90,8 @@ public sealed partial class SceneTree
         _world.SetResource(default(SceneView));
         _world.SetResource(new CanvasView { ToWindow = Transform2D.Identity }); // until the first frame
         _world.SetResource(default(GamePause));
+        _world.SetResource(Root.DebugLines);
+        _world.SetResource<SceneEnvironment>(null!); // none, which systems can see, instead of an error
         LinkSubtree(Root);
         return _world;
 

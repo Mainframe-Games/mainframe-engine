@@ -376,6 +376,8 @@ The world has these resources from the start:
 | `PhysicsDirectSpaceState3D`, `PhysicsDirectSpaceState2D` | `ResMut`: [rays and other queries](../physics/physics.md#queries) against the bodies of the tree's root |
 | `SettingsScreen` | `ResMut`: `Open` shows the engine's settings menu, and tells whether it is open ([the settings menu](../ui/ui-of-entities.md#the-settings-menu)) |
 | `GamePause` | `ResMut`: `Paused` stops `FixedUpdate` and `Update`, not `PostUpdate` ([a pause menu](../ui/ui-of-entities.md#a-pause-menu)) |
+| `SceneEnvironment` | `ResMut`: the sky, the fog and the other settings of the [environment](../rendering/camera-and-environment-of-entities.md#environment); null while there is none |
+| `DebugLines` | `ResMut`: lines in the 3D world for this frame, as `Root.DebugLines` |
 | `UiPages` | `ResMut`: the values of the [UI pages](../ui/ui-of-entities.md) |
 | `LabelTexts` | `ResMut`: what [labels](../ui/labels-of-entities.md#text-from-systems) and markers say that is made up at run time |
 | `SpineFigures` | `Res`: the skeletons and animation states of [Spine characters](../2d/spine-of-entities.md#more-of-spine) |

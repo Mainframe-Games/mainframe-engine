@@ -65,12 +65,12 @@ public static class DemoScenes
     public static IReadOnlyList<DemoSceneInfo> All { get; } =
     [
         Scene("basic_3d", "Basic 3D", "3d", "cube", Basic3DScene.Build),
-        Scene("particles", "Particles", "3d", "flame", ParticlesScene.Build),
-        Scene("shaders", "Shaders", "3d", "palette", ShadersScene.Build),
-        Scene("sky_clouds", "Sky & Clouds", "3d", "sun", SkyCloudsScene.Build),
+        EntityScene("particles", "Particles", "3d", "flame", ParticlesScene.Build),
+        EntityScene("shaders", "Shaders", "3d", "palette", ShadersScene.Build),
+        EntityScene("sky_clouds", "Sky & Clouds", "3d", "sun", SkyCloudsScene.Build),
         Scene("navigation_3d", "Navigation 3D", "3d", "route", Navigation3DScene.Build),
         Scene("navmesh_3d", "Navigation Mesh 3D", "3d", "vector-triangle", NavigationMesh3DScene.Build),
-        Scene("basic_2d", "Basic 2D", "2d", "square", Basic2DScene.Build),
+        EntityScene("basic_2d", "Basic 2D", "2d", "square", Basic2DScene.Build),
         Scene("sprites_2d", "Sprites 2D", "2d", "slideshow", Sprites2DScene.Build),
         Scene("tiles_2d", "Tiles 2D", "2d", "grid-pattern", Tiles2DScene.Build),
         Scene("navigation_2d", "Navigation 2D", "2d", "route", Navigation2DScene.Build),
@@ -83,8 +83,8 @@ public static class DemoScenes
         Scene("animation_3d", "Animation 3D", "animation", "bone", Animation3DScene.Build),
         EntityScene("procedural_locomotion", "Procedural Walk", "animation", "run", ProceduralLocomotionScene.Build),
         Scene("audio_2d", "Audio 2D", "audio", "volume", Audio2DScene.Build),
-        Scene("audio_3d", "Audio 3D", "audio", "headphones", Audio3DScene.Build),
-        Scene("adaptive_music", "Music", "audio", "playlist", AdaptiveMusicScene.Build),
+        EntityScene("audio_3d", "Audio 3D", "audio", "headphones", Audio3DScene.Build),
+        EntityScene("adaptive_music", "Music", "audio", "playlist", AdaptiveMusicScene.Build),
         EntityScene("ui", "UI", "ui", "layout", UiScene.Build),
         EntityScene("world_ui", "World UI", "ui", "map-pin", WorldUiScene.Build),
     ];

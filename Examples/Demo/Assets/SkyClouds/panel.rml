@@ -3,7 +3,7 @@
     <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
     <link type="text/rcss" href="/Assets/UI/demo.rcss"/>
 </head>
-<body class="hud" data-model="skyclouds">
+<body class="hud" data-model="page">
     <div class="demo-panel">
         <h1>Sky &amp; Clouds</h1>
         <p class="hint">Physical sky, a day-night cycle, a drifting cloud layer and its shadows.</p>
