@@ -5,17 +5,22 @@
 
 #include "limits.slang"
 
-// GpuSceneBounds: what culling reads of an instance.
+// GpuSceneBounds: what culling reads of every instance.
 struct SceneBounds
 {
     float3 lower;
-    float begin; // the visibility range, 0: open
+    uint set; // the RenderSet's place
     float3 upper;
+    uint flags; // RenderInstanceFlags; from bit 16 on: ShadowCasterLod
+};
+
+// GpuSceneDetail: what it reads of those with a visibility range or in view.
+struct SceneDetail
+{
+    float begin; // the visibility range, 0: open
     float end;
     float lodBias;
     float maxScale;
-    uint set;   // the RenderSet's place
-    uint flags; // RenderInstanceFlags; from bit 16 on: ShadowCasterLod
 };
 
 // GpuSceneModel: what drawing needs of it. The model matrix (row vectors) without its last column.
@@ -27,7 +32,7 @@ struct SceneModel
     uint objectId;
     uint movedFrame; // the frame it last moved in
     uint previous;   // in that frame: the word in `moved` its last matrix starts at
-    uint pad;
+    uint set;        // SceneBounds.set
 };
 
 // GpuCullView: a view, or a shadow pass of one.
@@ -60,22 +65,29 @@ struct CullGroup
     uint pad;
 };
 
-// GpuCullSet: the draws of a set in a view. A set the CPU draws has none.
+// GpuCullSet: the lists of a set in a view: its draws that pick the same level of detail share one. A set the CPU draws has none.
 struct CullSet
 {
     uint firstBucket;
-    uint draws;
+    uint lists;
     uint levels;
 };
 
-// GpuCullBucket: one draw of a set at one level of detail, an indirect draw of its own.
+// GpuCullBucket: the instances of one list at one level of detail.
 struct CullBucket
+{
+    float error;    // of the level; more than anything allows for one that the surfaces do not have
+    uint decals;    // 1: its instances need their decal mask
+    uint firstDraw; // of the CullDraws that show them
+    uint draws;
+};
+
+// GpuCullDraw: an indirect draw.
+struct CullDraw
 {
     uint indexCount;
     uint firstIndex;
     int vertexOffset;
-    float error;  // of the level; more than anything allows for one that the surface does not have
-    uint decals;  // 1: its instances need their decal mask
 };
 
 // Rows per thread group: a group culls up to this many neighbours in the table.
@@ -83,7 +95,7 @@ static const uint kRows = 64;
 // A dispatch has at most 65,535 groups along one axis (GpuCull.GroupsPerRow).
 static const uint kGroupsPerRow = 32768;
 
-// The level of detail a draw is shown at: LodSelection.Select.
+// The level of detail a list's instance is shown at: LodSelection.Select.
 uint selectLevel(StructuredBuffer<CullBucket> buckets, uint first, uint levels, float allowedError)
 {
     uint level = 0;

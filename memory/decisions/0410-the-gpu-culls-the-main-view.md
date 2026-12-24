@@ -11,10 +11,11 @@ Hi-Z occlusion (S6) needs the instances on the GPU.
 
 ## Decision
 
-- **The render world stays the truth, and the GPU has a copy of its rows** in two tables, updated chunk by chunk through the ECS change ticks. A changed chunk is copied as a whole: rows have no ticks of their own.
+- **The render world stays the truth, and the GPU has a copy of its rows** in tables, updated chunk by chunk through the ECS change ticks. A changed chunk is copied as a whole: rows have no ticks of their own.
 - **The CPU still culls chunks.** It is one test for up to 600 instances, it keeps the compute passes to what may be in view, and it names the sets whose materials and pipelines must be ready.
-- **One indirect draw per bucket** (a draw of a set at a level of detail), each its own `vkCmdDrawIndexedIndirect` with a count of instances that may be 0. Vulkan's guaranteed minimum has neither
-  `multiDrawIndirect` nor `drawIndirectCount` (ADR 0285), and the number of buckets does not grow with that of instances.
+- **One indirect draw per draw and level of detail of a set**, each its own `vkCmdDrawIndexedIndirect` with a count of instances that may be 0. Vulkan's guaranteed minimum has neither
+  `multiDrawIndirect` nor `drawIndirectCount` (ADR 0285), and the number of draws does not grow with that of instances.
+- **Draws of a set that pick the same levels share their instances.** On the M5, writing 84 bytes per instance drawn took 1.9 of the 2.5 ms that 1M instances cost at first.
 - **Count, add up, write**, in three compute passes, so that the instance buffer holds what is in view and not every bucket's worst case.
 - **All shadow passes of a frame are culled in one go**, as further views with their own frustum, light and buckets: a dispatch per pass would need a barrier each. Their buffers exist only after the last
   pass is listed, so `ShadowSystem` has a step between culling and the first render pass.
