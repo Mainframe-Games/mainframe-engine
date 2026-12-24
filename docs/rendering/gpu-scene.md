@@ -17,7 +17,7 @@ It draws the same picture as the [CPU's culling](render-world.md#culling), and n
 
 ```mermaid
 flowchart LR
-    W["Render world:<br/>changed chunks"] -->|copies| T["Tables:<br/>bounds, models"]
+    W["Render world:<br/>changed rows"] -->|SceneRows| T["Tables:<br/>bounds, models"]
     W --> C["CPU: chunks in view,<br/>a bucket per set and level"]
     C --> K1["SceneCull:<br/>test, count"]
     T --> K1
@@ -27,8 +27,9 @@ flowchart LR
 ```
 
 - **`GpuScene` keeps every row of the [render world](render-world.md) in three tables on the GPU**: what culling reads of every instance (32 bytes), what it
-  reads of those with a visibility range or in view (16 bytes), and what drawing needs besides (64 bytes). A chunk of the world has a run of places for as long as it exists. A chunk with a change is written again as a whole;
-  a world that stands still uploads nothing.
+  reads of those with a visibility range or in view (16 bytes), and what drawing needs besides (64 bytes). A chunk of the world has a run of places for as long as it exists.
+- **Only rows that changed are written again.** Each row of the render world has a revision, and `GpuScene` remembers whose row, of which revision, every place holds. The changed ones go
+  into one buffer, and a compute pass (`SceneRows`) puts them in their places. One pedestrian among a thousand walls costs one row; a world that stands still uploads nothing.
 - **A bucket holds the instances of a set at one level of detail.** There is one for every level of every set in the chunks in view, because the CPU does not
   know which ones the GPU will pick. Empty ones draw no instances.
 - **Draws share buckets.** Writing the instances is most of the work, so an instance is written once for all draws of its set that pick the same level: a next
@@ -38,7 +39,7 @@ flowchart LR
   [render origin](render-origin.md), with their decals and, for the depth prepass, last frame's matrices.
 - **Shadow passes are views too**: every cascade, spot light and cube face of the frame has its own frustum, light range and buckets, and one more set of
   the three compute passes culls them all. They follow the rules for [caster levels](shadow-system.md) and pick the main view's levels of detail, as on the CPU.
-- **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`, and the copies of changed chunks before them as `Scene upload`.
+- **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`, and the changed rows before them as `Scene upload`.
 
 ## When to turn it on
 
@@ -100,7 +101,7 @@ The CPU keeps a list of these rows for each chunk, and goes through no others.
 - The shadows of instances whose range has a margin to fade in.
 - Sub-viewports and [offscreen views](camera-and-environment-of-entities.md#views-into-a-texture).
 - Everything, on a device without `drawIndirectFirstInstance` or with fewer than 12 storage buffers per shader stage, and in a view that may show
-  more instances than one buffer holds (1.5 million where buffers end at 128 MB, as on lavapipe).
+  more instances than one buffer holds (1.5 million where buffers end at 128 MB, as on lavapipe), or whose world has more than fit (a million there).
 
 ## Limits
 

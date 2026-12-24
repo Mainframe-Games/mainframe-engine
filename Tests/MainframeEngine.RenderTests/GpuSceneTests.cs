@@ -22,6 +22,7 @@ public class GpuSceneTests
         const int warmup = 60, measured = 240;
         var result = HostRunner.Run("gpu-scene", Output("gpu-scene-alloc"), "--count", "5000", "--alloc", $"{warmup}:{measured}", "--hidden");
 
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures.Take(5))); // only what moved is uploaded
         Assert.True(result.MeshGpuInstances > 0, "the GPU culled nothing");
         Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0, $"frames culled on the GPU allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
