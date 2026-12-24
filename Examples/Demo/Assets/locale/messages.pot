@@ -365,7 +365,7 @@ msgstr ""
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:11
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:11
 #: Examples/Demo/Assets/Navigation/navmesh_panel.rml:16
-#: Examples/Demo/Assets/Navigation/panel.rml:29
+#: Examples/Demo/Assets/Navigation/panel.rml:28
 msgid "Arrived"
 msgstr ""
 
@@ -485,11 +485,6 @@ msgstr ""
 
 #. RML <span>
 #: Examples/Demo/Assets/Navigation/panel.rml:27
-msgid "Async paths"
-msgstr ""
-
-#. RML <span>
-#: Examples/Demo/Assets/Navigation/panel.rml:28
 msgid "Click adds walls"
 msgstr ""
 
