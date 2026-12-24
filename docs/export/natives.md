@@ -59,7 +59,7 @@ Native/
   Jolt/
     CMakeLists.txt          shared library `mfjolt` (Jolt, static; the deterministic build; SSE4.2 on x64); MF_JOLT_ASSERTS=ON for Jolt's asserts
     include/mfjolt.h        public C header: shapes, worlds, bodies and changes to them, poses and rays in arrays, shape queries, joints, the step and its workers, state hash
-    shim/                   C++ implementation, `job_system` (Jolt's jobs on the caller's threads), `world` (layers, contacts), `queries`, `joints`, export lists
+    shim/                   C++ implementation, `job_system` (Jolt's jobs on the caller's threads), `island_batch` (the solver's islands in batches, put into a copy of Jolt's `PhysicsSystem.cpp` by CMakeLists.txt), `world` (layers, contacts), `queries`, `joints`, export lists
     tests/                  mfjolt_smoke
     external/JoltPhysics/   submodule (jrouwe/JoltPhysics @ v5.7.0)
 MainframeEngine/runtimes/
