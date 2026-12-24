@@ -138,6 +138,8 @@ public sealed class DebugLinkTests : IDisposable
         Assert.Contains("Translation", Assert.Throws<InputException>(() => Ask(client, "inspect.set", target, ("field", "LocalTransform.Position"), ("value", 1))).Message, StringComparison.Ordinal);
         Assert.Contains("LocalTransform", Assert.Throws<InputException>(() => Ask(client, "inspect.set", target, ("field", "Body3D.Mode"), ("value", 1))).Message, StringComparison.Ordinal);
         Assert.Contains("cannot be read", Assert.Throws<InputException>(() => Ask(client, "inspect.set", target, ("field", "LocalTransform.Translation"), ("value", "up"))).Message, StringComparison.Ordinal);
+        Assert.Contains("Counting", Assert.Throws<InputException>(() => Ask(client, "inspect.find", ("component", "Count"))).Message, StringComparison.Ordinal);
+        Assert.Contains("jump", Assert.Throws<InputException>(() => Ask(client, "input.send", ("events", """[{"action": "jmup"}]"""))).Message, StringComparison.Ordinal);
         Assert.Contains("headless", Assert.Throws<InputException>(() => Ask(client, "capture.screenshot")).Message, StringComparison.Ordinal);
     });
 

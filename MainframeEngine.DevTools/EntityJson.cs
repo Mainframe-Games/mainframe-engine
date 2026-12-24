@@ -38,10 +38,29 @@ internal static class EntityJson
             : throw DebugException.Params($"{schema.Name} has no saved field '{name[(dot + 1)..]}'. It has: {string.Join(", ", schema.FieldNames)}.");
     }
 
+    /// <summary>Finding none of a component is an answer; one that does not exist is a mistake.</summary>
+    public static void EnsureComponent(World world, string name)
+    {
+        if (ComponentSchemas.Find(name) is not null)
+            return;
+        for (var id = 0; id < ComponentRegistry.Count; id++)
+        {
+            if (ComponentRegistry.Info(id).Type.Name == name)
+                return;
+        }
+
+        var buffer = new Entity[1];
+        var used = WorldInspector.Archetypes(world)
+            .Where(archetype => WorldInspector.Entities(world, archetype.Id, 0, buffer) > 0)
+            .SelectMany(_ => ComponentsOf(world, buffer[0]))
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        throw DebugException.Params($"No component '{name}' was used so far. Entities have: {string.Join(", ", used)}.");
+    }
+
     public static void Set(World world, Entity entity, ComponentSchema schema, string field, JsonElement value)
     {
         var fields = JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement> { [field] = value });
-        schema.Apply(world, entity, fields, schema.Version, new Reader(world), "inspect.set");
+        schema.Apply(world, entity, fields, schema.Version, new Reader(world), NameOf(world, entity));
     }
 
     public static void Write(Utf8JsonWriter json, World world, Entity entity, string? component)

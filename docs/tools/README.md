@@ -12,6 +12,7 @@ render tests against golden images and allocation gates, and the Demo project ha
 | [Run reports](run-reports.md) | `mfe run`, exit codes, the JSON report and log: did a run work, without looking at it |
 | [Scenario tests](scenario-tests.md) | `mfe test`: a game's scenes run and held against checks, counters and golden pictures |
 | [Perf runs](perf-runs.md) | `mfe perf`: frame times against a recorded baseline, and the city of half a million pieces it times |
+| [Debug link](debug-link.md) | `mfe debug`: hold a running game, step it, look at and change its entities, press its inputs |
 | [Frame profiler](profiler.md) | CPU and GPU markers, counters, spikes and trace export |
 | [Gameplay recording](recording.md) | `--record`, recording through ffmpeg and the capture sidecar file |
 | [Crash reporting](crash-reporting.md) | Crash reports for games and how to symbolicate them |

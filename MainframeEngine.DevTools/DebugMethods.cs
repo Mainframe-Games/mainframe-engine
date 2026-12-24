@@ -19,6 +19,9 @@ internal sealed class DebugMethods : IDisposable
     private readonly SceneTree _tree;
     private readonly DebugMethod[] _methods;
     private readonly LogTail _log = new();
+    // Temporal effects still show the past after something was moved in a held game.
+    private const int FramesToSettle = 16;
+
     private readonly List<InputReplay> _input = [];
     private StateHash? _hash;
 
@@ -39,7 +42,7 @@ internal sealed class DebugMethods : IDisposable
             new("inspect.get", ["target", "component?"], "An entity's place and the fields of its components, or of one.", Get),
             new("inspect.set", ["target", "field", "value"], "Gives a field (Component.Field) a value, written as in a scene file.", Set),
             new("input.send", ["events"], "Input events, as the lines of an .mfinput file. Their \"tick\" counts from the next step.", Send),
-            new("capture.screenshot", ["path?"], "Saves the next frame as a PNG, and answers when it is there.", Screenshot),
+            new("capture.screenshot", ["path?"], "Saves the next frame as a PNG (of a held game a later one, so that what was changed has settled), and answers when it is there.", Screenshot),
             new("log.tail", ["since?", "level?", "limit?"], "The log after an entry's number, from a level on (the last 50).", p => _log.Read(p)),
             new("profiler.summary", ["frames?"], "Frame times and the slowest scopes of the last frames (300).", Summary),
             new("state.hash", [], "A hash of every component, as input recordings have for each tick.", Hash),
@@ -104,6 +107,8 @@ internal sealed class DebugMethods : IDisposable
         var name = p.OptionalText("name");
         var component = p.OptionalText("component");
         var limit = p.Integer("limit", 100, 1, 100_000);
+        if (component is not null)
+            EntityJson.EnsureComponent(world, component);
         return new(json => EntityJson.WriteFound(json, world, name, component, limit));
     }
 
@@ -128,6 +133,7 @@ internal sealed class DebugMethods : IDisposable
         var events = p.Value("events");
         if (events.ValueKind != JsonValueKind.Array)
             throw DebugException.Params("\"events\" is a list, as [{\"action\": \"jump\", \"hold\": 6}].");
+        EnsureActions(events);
         _tree.Input.StartInputClock();
         var tick = _tree.Input.InputTick;
         var input = InputReplay.OfEvents(events, tick);
@@ -142,6 +148,17 @@ internal sealed class DebugMethods : IDisposable
         });
     }
 
+    // A recording passes over an action that the game no longer has; someone who names one now has mistyped it.
+    private void EnsureActions(JsonElement events)
+    {
+        foreach (var e in events.EnumerateArray())
+        {
+            if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("action", out var action) && action.ValueKind == JsonValueKind.String
+                && !_tree.Input.Map.HasAction(action.GetString()!))
+                throw DebugException.Params($"The game has no input action '{action.GetString()}'. It has: {string.Join(", ", _tree.Input.Map.Actions.Select(static a => a.Name))}.");
+        }
+    }
+
     private DebugReply Screenshot(DebugParams p)
     {
         if (_target.Capture is not { } capture)
@@ -150,7 +167,9 @@ internal sealed class DebugMethods : IDisposable
         var path = Path.GetFullPath(p.OptionalText("path") ?? Path.Combine(
             _target.Options.ScreenshotDirectory, string.Create(CultureInfo.InvariantCulture, $"tick-{Math.Max(0, tick):000000}.png")));
         var (saved, width, height, problem) = (false, 0, 0, (string?)null);
-        capture(path, (w, h, error) => (saved, width, height, problem) = (true, w, h, error));
+        var wait = _tree.IsHeld ? FramesToSettle : 0;
+        if (wait == 0)
+            Capture();
         return new(
             json =>
             {
@@ -163,7 +182,14 @@ internal sealed class DebugMethods : IDisposable
                 json.WriteNumber("tick", tick);
                 json.WriteEndObject();
             },
-            () => saved);
+            () =>
+            {
+                if (wait > 0 && --wait == 0)
+                    Capture();
+                return saved;
+            });
+
+        void Capture() => capture(path, (w, h, error) => (saved, width, height, problem) = (true, w, h, error));
     }
 
     private static DebugReply Summary(DebugParams p)

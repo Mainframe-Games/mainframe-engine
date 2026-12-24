@@ -41,5 +41,5 @@ internal static class DebugLink
     }
 
     /// <summary>What a build without the server says.</summary>
-    public const string Missing = "--debug-port needs a Debug build of the game: this one has no MainframeEngine.DevTools (Release builds and exports never do).";
+    public const string Missing = "--debug-port needs a Debug build of the game: this one has no MainframeEngine.DevTools (exports never do; -p:MainframeDevTools=true puts it in a Release build).";
 }

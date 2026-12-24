@@ -12,7 +12,7 @@ internal static class DebugCommand
         mfe debug — ask a running game, or tell it what to do
 
           mfe run --scene Assets/Scenes/Level.mfscene --debug-port 0 --frames 0 &
-          mfe debug --wait 60 run.pause                 Waits until the game is up
+          mfe debug --wait 60 run.pause                 Waits until the game's scene is there
           mfe debug                                     Lists the methods
           mfe debug inspect.get Player
           mfe debug inspect.set Player BodyVelocity3D.Linear [0,5,0]
@@ -25,7 +25,7 @@ internal static class DebugCommand
         The values of a method are given in its order, or as name=value: inspect.find component=CameraView limit=5. One that is not JSON is a text.
 
         Options: --out <dir> of the run (default artifacts/run), --project <dir>, --port <n> and --token <text> (for a game that mfe run did not
-        start: its log has them), --wait <seconds> for the game to start, --seconds <n> that a watch prints changes for (default 10).
+        start: its log has them), --wait <seconds> for the game to start and load, --seconds <n> that a watch prints changes for (default 10).
 
         Exit codes: 0 done, 1 the game answered with an error, or there is no game, 2 usage.
         """;
@@ -40,13 +40,16 @@ internal static class DebugCommand
 
         var command = new CommandLine(args, MfeCli.Flags);
         var given = Address(command);
-        var folder = given is null ? Path.GetFullPath(command.Option("--out") ?? Path.Combine("artifacts", "run"), MfeProject.FindRoot(command.Option("--project"))) : "";
+        var folder = given is null ? Folder(command.Option("--out") ?? Path.Combine("artifacts", "run"), command.Option("--project")) : "";
         var wait = Seconds(command, "--wait", 0);
         var watched = Seconds(command, "--seconds", 10);
         command.EnsureAllUsed();
         try
         {
+            var started = Stopwatch.GetTimestamp();
             using var client = Connect(given, folder, wait);
+            while (client.Call("run.status", []).GetProperty("loading").GetBoolean() && Stopwatch.GetElapsedTime(started).TotalSeconds < wait)
+                Thread.Sleep(50);
             return Ask(client, command.Positionals, watched, output);
         }
         catch (Exception e) when (e is InputException or IOException or SocketException)
@@ -55,6 +58,10 @@ internal static class DebugCommand
             return 1;
         }
     }
+
+    // Relative to the project, as for mfe run; a full path needs none.
+    private static string Folder(string path, string? project) =>
+        Path.IsPathFullyQualified(path) ? path : Path.GetFullPath(path, MfeProject.FindRoot(project));
 
     private static (int Port, string Token)? Address(CommandLine command)
     {

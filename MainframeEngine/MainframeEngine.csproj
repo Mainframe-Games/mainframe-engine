@@ -239,6 +239,13 @@
       </MSBuild>
       <Error Condition="!Exists('$(_MainframeShadersAssembly)')" Code="MFPACK003"
              Text="mf-shaders is not built ($(_MainframeShadersAssembly)). Pack the engine with build/pack-nuget.sh (just pack), which builds it first." />
+      <!-- The debug server of Debug builds of games (references this project): built first by build/pack-nuget.sh, like mf-l10n. -->
+      <MSBuild Projects="..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" Targets="GetTargetPath"
+               RemoveProperties="TargetFramework;RuntimeIdentifier;SelfContained">
+        <Output TaskParameter="TargetOutputs" PropertyName="_MainframeDevToolsAssembly" />
+      </MSBuild>
+      <Error Condition="!Exists('$(_MainframeDevToolsAssembly)')" Code="MFPACK004"
+             Text="MainframeEngine.DevTools is not built ($(_MainframeDevToolsAssembly)). Pack the engine with build/pack-nuget.sh (just pack), which builds it first." />
       <PropertyGroup>
         <_MainframeL10nDir>$([System.IO.Path]::GetDirectoryName('$(_MainframeL10nAssembly)'))/</_MainframeL10nDir>
         <_MainframeExportDir>$([System.IO.Path]::GetDirectoryName('$(_MainframeExportAssembly)'))/</_MainframeExportDir>
@@ -255,6 +262,7 @@
         <_MainframeShadersFile Include="$(_MainframeShadersDir)*.dll;$(_MainframeShadersDir)mf-shaders.runtimeconfig.json"
                                Exclude="$(_MainframeShadersDir)enet.dll;$(_MainframeShadersDir)mfrmlui.dll;$(_MainframeShadersDir)mfsvg.dll;$(_MainframeShadersDir)mfmeshopt.dll;$(_MainframeShadersDir)mfbcn.dll;$(_MainframeShadersDir)mfjolt.dll;$(_MainframeShadersDir)steam_api64.dll" />
         <TfmSpecificPackageFile Include="@(_MainframeShadersFile)" PackagePath="tools/mf-shaders/%(Filename)%(Extension)" />
+        <TfmSpecificPackageFile Include="$(_MainframeDevToolsAssembly)" PackagePath="mainframe/devtools/MainframeEngine.DevTools.dll" />
         <_MainframeShaderInclude Include="Assets/Shaders/include/**/*.slang" />
         <TfmSpecificPackageFile Include="@(_MainframeShaderInclude)" PackagePath="mainframe/shaders/include/%(RecursiveDir)%(Filename)%(Extension)" />
         <_MainframeContentFile Include="@(AllItemsFullPathWithTargetPath)" PackagePath="mainframe/$([System.String]::Copy('%(AllItemsFullPathWithTargetPath.TargetPath)').Replace('\', '/'))" />
