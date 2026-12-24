@@ -20,7 +20,7 @@ The editor's tests (unit, UI, video, QA scripts, render smoke runs and their gol
 | [`Examples/Demo/Demo.Tests`](../../Examples/Demo/Demo.Tests/) | xUnit v3 tests of the Demo game (own solution, not in `MainframeEngine.slnx`): scene files vs their builders, nav, every scene's panels; run by `build/demo-smoke.sh` and CI's `template` job, see [Demo](demo.md#tests-and-ci) | CI (`template` job), locally (`dotnet test Examples/Demo/Demo.Tests`) |
 | [`Tests/Content`](../../Tests/Assets/) | Shared test assets (not a project): the showcase fixture scene, glTF test model, SpineBoy, sky, ambience, logo, a Spanish catalog; linked into the test projects' output | — |
 | [`Tests/MainframeEngine.Benchmarks`](../../Tests/MainframeEngine.Benchmarks/) | BenchmarkDotNet, `MemoryDiagnoser` | locally (`just bench`) |
-| [`Tests/MainframeEngine.CrashTests.Fixture`](../../Tests/MainframeEngine.CrashTests.Fixture/) | A `GameHost` game that crashes on purpose (`++ crash=managed\|ready\|thread\|task\|failfast\|stackoverflow\|native`, and `error\|check\|hang\|quit` for [run reports](run-reports.md)), headless | launched by `MainframeEngine.Tests` (`Crash/CrashProcessTests`, `Runs/RunReportProcessTests`): real crashes never take the test run down ([Crash reporting](crash-reporting.md#tests)) |
+| [`Tests/MainframeEngine.CrashTests.Fixture`](../../Tests/MainframeEngine.CrashTests.Fixture/) | A `GameHost` game that crashes on purpose (`++ crash=managed\|setup\|thread\|task\|failfast\|stackoverflow\|native`, and `error\|check\|hang\|quit` for [run reports](run-reports.md)), headless | launched by `MainframeEngine.Tests` (`Crash/CrashProcessTests`, `Runs/RunReportProcessTests`): real crashes never take the test run down ([Crash reporting](crash-reporting.md#tests)) |
 
 The test projects run through VSTest (`Microsoft.NET.Test.Sdk` + `xunit.runner.visualstudio`, with
 `UseMicrosoftTestingPlatformRunner=false`) so `coverlet.collector` works; `just coverage` writes
@@ -55,9 +55,8 @@ test node and resource types in `TestNodes.cs` (registered by the source generat
 | `SceneTreeTests` | enter/ready/exit order, ready-once, built-in signals, children added during callbacks, priority/tree order, `SetProcess`, the fixed-step accumulator (clamp, substep cap, backlog drop), pause modes, `QueueFree` during iteration, deferred call order, groups, `NodeId` registry, `ChangeScene`, timers, input routing, shutdown |
 | `SignalTests` | generated signal infos, connect/disconnect by name, `[SignalHandler]`, one-shot, deferred, auto-disconnect on free |
 | `TransformTests` | Euler ↔ quaternion vs the legacy `Rx·Ry·Rz` matrices, model matrix, dirty propagation, global setters, `Reparent` keep/drop global, `LookAt`, notification batching, `Transform3D`/`Transform2D` math |
-| `WorldTests` | visual registration order, light nodes ↔ `LightEnvironment`, active camera selection, camera sync vs the legacy camera, `WorldEnvironment` ambient, render-server resource tracking (non-Vulkan renderer), server ticking |
+| `WorldTests` | visual registration order, active camera selection, camera sync vs the legacy camera, render-server resource tracking (non-Vulkan renderer), server ticking |
 | `ResourceFileTests` | what scene and resource files share: every property type round-trips, non-default-only output, LF-only files on every OS, encodings, the layout, stable resource names in a file, shared external resources by UID, moved files, the cache's counts, the asset database, migrations, unknown types and properties |
-| `SerializationTests`, `SceneFormatTests` | scenes of nodes: owned-only saving, groups and unique names, persisted connections, nested instances with overrides, newer formats rejected (they go with the nodes) |
 | `GeneratorTests` | `CSharpGeneratorDriver` over game-like sources: emitted registration compiles, loads in a collectible context and works (properties, groups, hints, signals, migrations, abstract/tool/TypeName), every diagnostic, incremental caching; the engine's own registrations |
 | `SceneTreeAllocationTests` | **0 bytes** over 120 steady-state ticks of a 10 002-node tree (physics, process, transform propagation and notifications, input, groups) and over `GetNode` lookups |
 
@@ -103,7 +102,7 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 | `Physics3DTests` | free fall, rest and sleep, static moves, layer/mask OR semantics (incl. runtime changes on resting bodies), gravity scale, axis locks, contact monitor, areas (static/character bodies, mask, `Monitoring`), removal and `QueueFree` during signals, dispatch order, main-thread dispatch, lifecycle, shape rebuilds, kinematic pushing, server disposal, default server registration |
 | `Physics3DQueryTests` | raycasts (closest, exclude, mask, misses, moved bodies, areas ignored), shape casts, overlaps, concave/height-map shapes, every shape with scale, `MoveAndSlide` (floor, walls, 30° slope, steep slope, ceiling, snap down a step, recovery, pushing crates), interpolation (exact lerp, physics pose in `OnPhysicsProcess`, teleport, pause) |
 | `Physics2DTests` | the same behaviours on Box2D in pixels |
-| `PhysicsSerializationTests` | every 3D/2D body and shape round-trips through `.mfscene` (shared resources stay shared), a loaded 2D scene simulates, every type is registered |
+| `PhysicsSerializationTests` | every 3D/2D shape round-trips through `.mfscene` in a collider (shared resources stay shared), every type is registered |
 | `Navigation/` suites (G3a) | grid A* and JPS (optimality against Dijkstra on 200 seeded grids, golden maze), point graphs, maps and sync points, bakes, the RLE data, agents, avoidance; `NavigationAllocationTests`: **0 bytes** over 300 ticks of 64 agents that avoid each other on a grid with cell edits and the debug draw ([Navigation → Tests](../navigation/navigation.md#tests)) |
 | `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, monitors, areas, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
 | `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `EntityRagdollTests`, `BoneDriveTests`, `JointAllocationTests` | joints, breaking, ragdolls and their drives ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
@@ -111,9 +110,8 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 | `DebugDrawTests`, `FixedStepHookTests` | `DebugLines` primitives and cap, server debug draw; `BeforeFixedSteps`/`AfterFixedSteps` order and pause |
 
 Skeletal animation (ADR 0207/0208) has its suites under [`Animation/`](../../Tests/MainframeEngine.Tests/Animation/):
-`SkinnedImportTests` (the generated `character.glb`: skeleton, skin, clips, loop modes and events, CPU skinning, posed
-bounds), `AnimationPlayerTests` (playback, crossfades, queue, events, process modes, `BoneAttachment3D`, round trip) and
-`AnimationHeadlessTests` (events under `HeadlessHost`, **0 bytes** of steady playback with crossfades); see
+`CharacterEntityTests` (the generated `character.glb`: skeleton, skin, clips, loop modes and events, CPU skinning, posed
+bounds, root motion, a server), `AnimatorTests` and `AnimatorValueTests` (playback, crossfades, events, fields, **0 bytes**); see
 [Animation and skinning → Testing](../animation/animation.md#testing).
 
 Compute (docs/shaders/compute.md) has `Rendering/ComputeShaderBuildTests` (a kernel's layout from slangc's reflection,
@@ -241,7 +239,7 @@ sequenceDiagram
   `particles-gpu-*` scenes and `particles-million`, and the 2D emitter's `particles-2d-match`, `particles-2d-draw` (the 0
   B gate) and `particles-2d` (golden) (ADR 0303; [Particles → tests](../rendering/particles-3d.md#tests)), `polygon2d-skin` (ADR 0202:
   a textured strip at rest and skinned to three bent bones, a vertex-coloured fan), `skinned` (ADR 0207: two imported
-  skinned characters posed by their `AnimationPlayer`s with CSM and point shadows, an outline overlay and a hand-attached
+  skinned characters posed by their `Animator`s with CSM and point shadows, an outline overlay and a hand-attached
   hammer and torch; self-checks the skinning dispatches and a pick on the raised hand; golden) and `skinned-crowd`
   (`--count` characters, default 12, crossfading: the 0 B gate with the prepass and TAA, and the 120 fps budget),
   `compute-readback`, `compute-chain` and `compute-dispose` (the public compute API: readback values and latency, passes
@@ -251,11 +249,11 @@ sequenceDiagram
   squares in canvas groups faded by `Modulate` and `SelfModulate`; pixel checks against Godot's values, no golden), the forest-slice
   scenes (ADR 0151) `vertex-colors`, `multimesh` (`--count` instances, default 1 000; self-checked) and `foliage-wind`
   (`--count 1`: no wind) ([Materials & meshes → testing](../rendering/materials-and-meshes.md#testing)), and `terrain` (G8a: a
-  Realistic `Terrain3D` noise hill with LOD levels under a low sun; self-checked, plus a 0 B gate while the camera orbits;
+  Realistic `Terrain` noise hill with LOD levels under a low sun; self-checked, plus a 0 B gate while the camera orbits;
   [Terrain → testing](../worlds/terrain.md#testing)), `water` (ADR 0159: a carved stream and a pond with `WaterMaterial3D`
   under the procedural sky; self-checked, plus a 0 B gate while the camera orbits; [Water → tests](../worlds/water.md#tests)),
   `water-refraction`, `water-ssr` and `water-fall` (ADR 0173: a bent striped bed, a pillar reflected only with SSR, also
-  under TAA and in a post-processed sub-viewport, a River3D fall with spray; self-checked, goldens, 0 B gates with TAA),
+  under TAA and in a post-processed sub-viewport, a `River` fall with spray; self-checked, goldens, 0 B gates with TAA),
   `water-underwater` (#486: blended particles and glass under a clear pool show through it; pixel checks, golden),
   `terrain-faceted` (G8a.4: the Faceted `TerrainMaterial3D` default palette with a path, sand, rock, a banded and tinted
   lawn and a box's shadow on the facets; self-checked surfaces and tags, golden, a 0 B orbit gate that repaints a cell
@@ -264,12 +262,12 @@ sequenceDiagram
   tiles sharing the material, one packed copy of the layers self-checked, compared with the one-terrain golden), `terrain-blend` (ADR 0175: that ground with its macro texture
   and two rows of sunk boulders, `TerrainBlend` 1 and 0; self-checks the macro's heights and colours, golden, 0 B orbit
   gate) and the tree scenes (ADR 0158) `tree-realistic`,
-  `tree-lowpoly` (an oak and a pine `Tree3D`; `--count 1`: no wind) and `tree-forest` (a `TreeScatter`; `--count` trees,
+  `tree-lowpoly` (an oak and a pine `TreeInstance`; `--count 1`: no wind) and `tree-forest` (a `Forest`; `--count` trees,
   default 160; a CPU device flies through at most 120 without sun shadows; with `--perf` or `--alloc` a fly-through;
   self-checked) ([Procedural trees → testing](../worlds/procedural-trees.md#testing)), `forest-mini` (G8d.15: the Forest's frame
   in miniature from engine assets only, no `Examples/Forest` content: a 32 × 32 m splat terrain of three generated
   layers, six Ez Tree trees (pine, aspen) with G8e.5's clusters, per-instance levels and impostors, grass, a carved
-  `River3D`, a baked terrain-following probe volume, the physical sky, height and volumetric fog, histogram auto exposure,
+  `River`, a baked terrain-following probe volume, the physical sky, height and volumetric fog, histogram auto exposure,
   staggered PCSS cascades with contact shadows, under TAAU 0.75; self-checks the terrain under each tree, the stream as
   water, the splat tags, the grass, the bake and the sky's LUTs; golden at frame 90; a 0 B gate over 300 frames with the
   camera walking round the glade, on lavapipe without sun shadows; `ForestMiniTests`, [Forest → tests](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#tests)), and the post-processing scenes (ADR 0163)

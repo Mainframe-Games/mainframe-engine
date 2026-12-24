@@ -62,9 +62,7 @@ public class JointBenchmarks : IDisposable
         var tree = NewTree(substeps, workers);
         var world = tree.World;
         AddFloor(world);
-        var skeleton = Humanoid("Character", Vector3.Zero);
-        var rig = ResourceHandle.Of(Rig.From(skeleton));
-        skeleton.Free();
+        var rig = ResourceHandle.Of(Humanoid());
         var strength = active ? 1f : 0f;
         for (var i = 0; i < count; i++)
         {
@@ -86,27 +84,34 @@ public class JointBenchmarks : IDisposable
         world.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), default(GlobalTransform), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(200, 1, 200) }));
 
     // Pelvis → spine → chest → head, chest → upper → lower arms, pelvis → upper → lower legs (feet and hands as leaves).
-    private static Skeleton3D Humanoid(string name, Vector3 at)
+    private static Rig Humanoid()
     {
-        var skeleton = new Skeleton3D { Name = name, Position = at };
-        static Transform3D Offset(float x, float y) => Transform3D.FromTrs(new Vector3(x, y, 0), Quaternion.Identity, Vector3.One);
-        var pelvis = skeleton.AddBone("Hips", -1, Offset(0, 1f));
-        var spine = skeleton.AddBone("Spine", pelvis, Offset(0, 0.2f));
-        var chest = skeleton.AddBone("Chest", spine, Offset(0, 0.25f));
-        var head = skeleton.AddBone("Head", chest, Offset(0, 0.3f));
-        skeleton.AddBone("HeadTop", head, Offset(0, 0.25f));
-        for (var side = -1; side <= 1; side += 2)
+        var (names, parents, rests) = (new List<string>(), new List<int>(), new List<Transform3D>());
+        int Bone(string name, int parent, Transform3D rest)
         {
-            var upperArm = skeleton.AddBone("UpperArm" + side, chest, Offset(side * 0.2f, 0.2f));
-            var lowerArm = skeleton.AddBone("LowerArm" + side, upperArm, Offset(0, -0.3f));
-            skeleton.AddBone("Hand" + side, lowerArm, Offset(0, -0.28f));
-            var upperLeg = skeleton.AddBone("UpperLeg" + side, pelvis, Offset(side * 0.1f, -0.05f));
-            var lowerLeg = skeleton.AddBone("LowerLeg" + side, upperLeg, Offset(0, -0.45f));
-            skeleton.AddBone("Foot" + side, lowerLeg, Offset(0, -0.45f));
+            names.Add(name);
+            parents.Add(parent);
+            rests.Add(rest);
+            return names.Count - 1;
         }
 
-        skeleton.ResetBonePoses();
-        return skeleton;
+        static Transform3D Offset(float x, float y) => Transform3D.FromTrs(new Vector3(x, y, 0), Quaternion.Identity, Vector3.One);
+        var pelvis = Bone("Hips", -1, Offset(0, 1f));
+        var spine = Bone("Spine", pelvis, Offset(0, 0.2f));
+        var chest = Bone("Chest", spine, Offset(0, 0.25f));
+        var head = Bone("Head", chest, Offset(0, 0.3f));
+        Bone("HeadTop", head, Offset(0, 0.25f));
+        for (var side = -1; side <= 1; side += 2)
+        {
+            var upperArm = Bone("UpperArm" + side, chest, Offset(side * 0.2f, 0.2f));
+            var lowerArm = Bone("LowerArm" + side, upperArm, Offset(0, -0.3f));
+            Bone("Hand" + side, lowerArm, Offset(0, -0.28f));
+            var upperLeg = Bone("UpperLeg" + side, pelvis, Offset(side * 0.1f, -0.05f));
+            var lowerLeg = Bone("LowerLeg" + side, upperLeg, Offset(0, -0.45f));
+            Bone("Foot" + side, lowerLeg, Offset(0, -0.45f));
+        }
+
+        return new Rig { BoneNames = [.. names], BoneParents = [.. parents], BoneRests = [.. rests] };
     }
 
     // 100 links swinging from the world, joined by what newJoint makes. They pass through each other: a chain that hits itself after a

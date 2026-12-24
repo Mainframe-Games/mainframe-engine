@@ -48,7 +48,7 @@ internal sealed class DecalSelection
     // A decal of a node or an entity that the view sees.
     private struct Candidate
     {
-        public IDecalSettings Settings;
+        public DecalSettings Settings;
         public Matrix4x4 Box;
         public Aabb Bounds;
         public Vector4 Modulate; // sRGB
@@ -58,46 +58,26 @@ internal sealed class DecalSelection
     /// <summary>Decals selected for the view this frame.</summary>
     public int Count { get; private set; }
 
-    /// <summary>Selected decal <paramref name="k"/> (its node, or its entity's settings): nearest first when the view had more than the limit, else in world order.</summary>
-    public IDecalSettings Selected(int k) => _selected[k].Settings;
+    /// <summary>Selected decal <paramref name="k"/> (its settings): nearest first when the view had more than the limit, else in world order.</summary>
+    public DecalSettings Selected(int k) => _selected[k].Settings;
 
     /// <summary>The atlas the selection's tiles refer to (bound at set 0 binding 9 with this view).</summary>
     public DecalAtlas? Atlas { get; private set; }
 
     /// <summary>
-    /// Picks the view's decals among <paramref name="decals"/>: visible in the tree, inside the frustum, not faded out, with
+    /// Picks the view's decals among <paramref name="decals"/>: inside the frustum, not faded out, with
     /// a texture; the nearest <see cref="ShaderLimits.MaxDecals"/> (by distance from the camera to the box) when more.
     /// </summary>
-    /// <param name="decals">The world's nodes.</param>
+    /// <param name="decals">The world's, or null for none.</param>
     /// <param name="frustum">The view's.</param>
     /// <param name="cameraPosition">Where it looks from.</param>
     /// <param name="atlas">The atlas with their textures.</param>
-    /// <param name="entities">The decals of the world's entities, after the nodes.</param>
-    public void Select(List<Decal> decals, in Frustum frustum, Vector3 cameraPosition, DecalAtlas? atlas, List<EntityDecal>? entities = null)
+    public void Select(List<EntityDecal>? decals, in Frustum frustum, Vector3 cameraPosition, DecalAtlas? atlas)
     {
         Count = 0;
         Atlas = atlas;
         var candidates = 0;
-        foreach (var decal in decals)
-        {
-            if (!decal.IsVisibleInTree() || !HasTexture(decal))
-                continue;
-            var box = decal.BoxMatrix;
-            var bounds = Decal.BoundsOf(box);
-            if (!Sees(decal, bounds, frustum, cameraPosition, out var distance, out var fade))
-                continue;
-            var modulate = decal.Modulate;
-            Add(ref candidates, distance, new Candidate
-            {
-                Settings = decal,
-                Box = box,
-                Bounds = bounds,
-                Modulate = new Vector4(modulate.R / 255f, modulate.G / 255f, modulate.B / 255f, modulate.A / 255f),
-                Fade = fade,
-            });
-        }
-
-        foreach (ref readonly var decal in CollectionsMarshal.AsSpan(entities))
+        foreach (ref readonly var decal in CollectionsMarshal.AsSpan(decals))
         {
             if (Sees(decal.Settings, decal.Bounds, frustum, cameraPosition, out var distance, out var fade) && HasTexture(decal.Settings))
                 Add(ref candidates, distance, new Candidate { Settings = decal.Settings, Box = decal.Box, Bounds = decal.Bounds, Modulate = decal.Modulate, Fade = fade });
@@ -119,10 +99,17 @@ internal sealed class DecalSelection
         Array.Clear(_candidates, 0, candidates); // drop the references
     }
 
-    private static bool Sees(IDecalSettings settings, in Aabb bounds, in Frustum frustum, Vector3 cameraPosition, out float distance, out float fade)
+    /// <summary>The world matrix of a projection box: the unit box [−0.5, 0.5]³ scaled to <paramref name="size"/>, then placed by <paramref name="model"/>.</summary>
+    public static Matrix4x4 BoxOf(Vector3 size, in Matrix4x4 model) =>
+        Matrix4x4.CreateScale(Vector3.Max(Vector3.Abs(size), new Vector3(1e-4f))) * model; // a zero extent would make the box singular: keep a sliver
+
+    /// <summary>The world bounds of a projection box.</summary>
+    public static Aabb BoundsOf(in Matrix4x4 box) => new Aabb(new Vector3(-0.5f), new Vector3(0.5f)).Transform(box);
+
+    private static bool Sees(DecalSettings settings, in Aabb bounds, in Frustum frustum, Vector3 cameraPosition, out float distance, out float fade)
     {
         distance = LodSelection.Distance(cameraPosition, bounds);
-        fade = Decal.DistanceFadeOf(settings, distance);
+        fade = settings.DistanceFadeAt(distance);
         return fade > 0f && frustum.Intersects(bounds);
     }
 
@@ -136,7 +123,7 @@ internal sealed class DecalSelection
         candidates++;
     }
 
-    private static bool HasTexture(IDecalSettings decal) =>
+    private static bool HasTexture(DecalSettings decal) =>
         decal.TextureAlbedo is not null || decal.TextureNormal is not null || decal.TextureOrm is not null || decal.TextureEmission is not null;
 
     private void Grow()

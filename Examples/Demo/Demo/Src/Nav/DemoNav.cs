@@ -1,60 +1,44 @@
+using System.Globalization;
 using MainframeEngine;
 using MainframeEngine.Ecs;
 using MainframeEngine.Localization;
 using MainframeEngine.UI.Rml;
-using Silk.NET.Input;
 
 namespace Demo;
 
-/// <summary>The autoload: a top UI layer holding the nav bar (survives scene changes).</summary>
-public sealed class DemoNavLayer : UiLayer
+/// <summary>
+/// The bar on top, which stays while the scenes change. Two rows: the scene categories (with FPS, language picker and the settings menu: gear, F12 hint,
+/// F10 / Start), and under them the open category's scenes. The input actions <c>scene_next</c>/<c>scene_prev</c> (Page Down/Up, RB/LB) step through every
+/// scene, crossing categories; <c>category_…</c> (the number keys) open a category; <c>quit</c> (Escape) quits.
+/// </summary>
+public sealed partial class DemoNav
 {
-    public DemoNavLayer()
-    {
-        Name = "Nav";
-        Layer = 100;
-        ProcessMode = ProcessMode.Always; // FPS and the active tab keep updating while the settings menu pauses the game
-    }
-
-    protected override void OnReady()
-    {
-        base.OnReady();
-        AddChild(new DemoNav { Name = "NavBar" });
-        if (DemoQa.ModeFromArgs() is { } qa)
-            AddChild(new DemoQa(qa) { Name = "Qa" }); // `++ --qa …` (just qa-settings)
-        _clean = GameHost.UserArgs.Contains(CleanArg);
-        if (_clean)
-            Visible = false;
-    }
-
     /// <summary>
     /// The Demo's own argument <c>++ --clean</c>: no nav bar and no scene panel, only the scene (the website's clips).
     /// World-space UI and HUD markers stay, they are the scene.
     /// </summary>
     public const string CleanArg = "--clean";
 
-    private bool _clean;
-    private string? _cleaned;
+    private static readonly StringName s_categories = "categories", s_scenes = "scenes", s_locales = "locales", s_locale = "locale", s_fps = "fps";
+    private static readonly StringName s_category = "category", s_open = "open", s_settings = "settings", s_next = "scene_next", s_previous = "scene_prev", s_quit = "quit";
+    private static readonly StringName[] s_categoryActions = [.. DemoScenes.Categories.Select(static it => (StringName)("category_" + it.Id))];
 
-    protected override void OnProcess(in GameTime gameTime)
-    {
-        base.OnProcess(gameTime);
-        if (!_clean || Tree is not { } tree || DemoScenes.CurrentIn(tree) is not { } scene || scene.Id == _cleaned)
-            return;
-        _cleaned = scene.Id;
-        // Every scene's info panel (DemoScenes).
-        if (tree.World.Resource<SceneEntities>().Find("panel") is { IsNull: false } panel)
-            tree.World.Get<UiPage>(panel).Visible = false;
-    }
-}
+    private static readonly RmlStructType<Tab> s_tab = new RmlStructType<Tab>()
+        .Member("title", static t => t.Title)
+        .Member("index", static t => t.Index)
+        .Member("active", static t => t.Active);
 
-/// <summary>
-/// Two rows: the scene categories (with FPS, language picker and the settings menu: gear, F12 hint, F10 / Start), and
-/// under them the open category's scenes. The input actions <c>scene_next</c>/<c>scene_prev</c> (Page Down/Up, RB/LB)
-/// step through every scene, crossing categories; number keys 1–9 open a category; <c>quit</c> (Escape) quits.
-/// </summary>
-public sealed class DemoNav : UiDocument
-{
+    private readonly bool _clean;
+    private readonly Tab[] _categories = [.. DemoScenes.Categories.Select(static (_, i) => new Tab { Index = i })];
+    private readonly Tab[] _scenes = [.. DemoScenes.All.Select(static (_, i) => new Tab { Index = i })];
+    private readonly int[] _lastInCategory = [.. DemoScenes.Categories.Select(static it => DemoScenes.All.TakeWhile(scene => scene.Category != it.Id).Count())];
+    private bool _openSettings;
+    private SceneEntities? _entities;
+    private string? _locale;
+    private int _scene = -1;
+    private int _category;
+    private float _sinceFps = 1f; // the first frame shows a number already
+
     private sealed class Tab
     {
         public required int Index { get; init; }
@@ -62,135 +46,133 @@ public sealed class DemoNav : UiDocument
         public bool Active { get; set; }
     }
 
-    private static readonly RmlStructType<Tab> TabType = new RmlStructType<Tab>()
-        .Member("title", static t => t.Title)
-        .Member("index", static t => t.Index)
-        .Member("active", static t => t.Active);
+    private DemoNav(Entity page, bool clean, bool openSettings) => (Page, _clean, _openSettings) = (page, clean, openSettings);
 
-    private readonly List<Tab> _categories = [];
-    private readonly List<Tab> _sceneTabs = []; // one per scene, in DemoScenes.All order
-    private readonly List<Tab> _shownScenes = []; // the open category's
-    private readonly int[] _lastInCategory = new int[DemoScenes.Categories.Count];
-    private readonly List<string> _locales = [];
-    private RmlDataModel? _model;
-    private DemoSceneInfo? _lastScene;
-    private int _category = -1;
-    private float _fpsTimer;
-    private int _fps;
-    private bool _settingsArgHandled;
+    /// <summary>The entity with the bar's <see cref="UiPage"/>.</summary>
+    public Entity Page { get; }
 
-    public DemoNav()
-    {
-        Source = "Assets/Nav/nav.rml";
-        AutoFocus = false;
-    }
-
-    public string ActiveId { get; private set; } = "";
+    /// <summary>The scene that is open, of <see cref="DemoScenes.All"/>; empty for none of them.</summary>
+    public string ActiveId => _scene < 0 ? "" : DemoScenes.All[_scene].Id;
 
     /// <summary>The open category's id (<see cref="DemoScenes.Categories"/>).</summary>
-    public string ActiveCategory => DemoScenes.Categories[Math.Max(_category, 0)].Id;
+    public string ActiveCategory => DemoScenes.Categories[_category].Id;
 
-    /// <summary>The ids of the scenes the second row shows.</summary>
-    public IEnumerable<string> ShownSceneIds => _shownScenes.Select(t => DemoScenes.All[t.Index].Id);
-
-    protected override void OnReady()
+    /// <summary>Adds the bar to the game, with its systems.</summary>
+    /// <param name="args">The Demo's own arguments: <see cref="CleanArg"/>, and <c>--settings</c> for a start with the settings menu open (build/demo-screenshots.sh).</param>
+    public static DemoNav AddTo(SceneTree tree, IReadOnlyList<string> args)
     {
-        for (var i = 0; i < DemoScenes.Categories.Count; i++)
-        {
-            _categories.Add(new Tab { Index = i });
-            _lastInCategory[i] = FirstSceneOf(i);
-        }
-        for (var i = 0; i < DemoScenes.All.Count; i++)
-            _sceneTabs.Add(new Tab { Index = i });
-        _locales.AddRange(Tr.GetAvailableLocales());
-        Translate();
-        ShowCategory(0);
-        _model = CreateDataModel("nav")
-            .BindList("categories", _categories, TabType)
-            .BindList("scenes", _shownScenes, TabType)
-            .BindList("locales", _locales)
-            .Bind("locale", this, static d => Tr.CurrentLocale, static (d, v) => SetLanguage(v))
-            .Bind("fps", this, static d => d._fps)
-            .Event("category", e => OpenCategory((int)e.GetArgument(0).GetDouble()))
-            .Event("open", e => Open((int)e.GetArgument(0).GetDouble()))
-            .Event("settings", () => OpenSettings());
+        var clean = args.Contains(CleanArg);
+        var page = tree.World.Spawn(new UiPage("Assets/Nav/nav.rml") { Layer = 100, AutoFocus = false, Visible = !clean });
+        var nav = new DemoNav(page, clean, args.Contains("--settings"));
+        tree.World.SetResource(nav);
+        AddSystems(tree.Schedules);
+        return nav;
     }
 
-    protected override void OnLocaleChanged()
+    /// <summary>What the player asks for. Also while the settings menu pauses the game, and alone in the world, since another language concerns everything.</summary>
+    [System(Schedule.PostUpdate)]
+    private static void Obey(World world, EventReader<ActionInput> input, EventReader<UiAction> actions, ResMut<NextScene> next, ResMut<SettingsScreen> settings, ResMut<GameExit> exit)
     {
-        Translate();
-        _model?.Dirty("categories");
-        _model?.Dirty("scenes");
-    }
-
-    protected override void OnProcess(in GameTime gameTime)
-    {
-        // `++ --settings` (build/demo-screenshots.sh): open the settings menu on the first frame.
-        if (!_settingsArgHandled)
+        var nav = world.Resource<DemoNav>();
+        var wanted = -1;
+        var openSettings = nav._openSettings;
+        nav._openSettings = false;
+        foreach (ref readonly var it in actions)
         {
-            _settingsArgHandled = true;
-            if (GameHost.UserArgs.Contains("--settings"))
-                OpenSettings();
+            if (it.Page != nav.Page)
+                continue;
+            if (it.Action == s_category)
+                wanted = nav._lastInCategory[int.Parse(it.Value, CultureInfo.InvariantCulture)];
+            else if (it.Action == s_open)
+                wanted = int.Parse(it.Value, CultureInfo.InvariantCulture);
+            else if (it.Action == s_settings)
+                openSettings = true;
+            else if (it.Action == s_locale)
+                SetLanguage(it.Value);
         }
 
-        var scene = Tree is { } tree ? DemoScenes.CurrentIn(tree) : null;
-        if (!ReferenceEquals(scene, _lastScene))
+        foreach (ref readonly var it in input)
         {
-            _lastScene = scene;
-            ActiveId = scene?.Id ?? "";
-            foreach (var tab in _sceneTabs)
-                tab.Active = DemoScenes.All[tab.Index].Id == ActiveId;
-            if (scene is not null)
+            if (!it.Pressed)
+                continue;
+            if (it.Action == s_settings)
+                openSettings = true;
+            else if (it.Action == s_next)
+                wanted = nav._scene < 0 ? 0 : (nav._scene + 1) % DemoScenes.All.Count;
+            else if (it.Action == s_previous)
+                wanted = nav._scene < 0 ? 0 : (nav._scene + DemoScenes.All.Count - 1) % DemoScenes.All.Count;
+            else if (it.Action == s_quit)
+                exit.Value.Quit();
+            else if (Array.IndexOf(s_categoryActions, it.Action) is >= 0 and var category)
+                wanted = nav._lastInCategory[category];
+        }
+
+        if (wanted >= 0 && wanted != nav._scene)
+            next.Value.Path = DemoScenes.All[wanted].Path;
+        if (!openSettings)
+            return;
+        settings.Value.Open = true;
+        settings.Value.Options = new SettingsMenuOptions { PauseTree = true, BusLabels = { ["SFX"] = Tr._("Effects"), ["UI"] = Tr._("Interface") } };
+    }
+
+    /// <summary>The bar says what is open, and how fast it runs.</summary>
+    [System(Schedule.PostUpdate), After(typeof(DemoNav), nameof(Obey))]
+    private static void Show(ResMut<DemoNav> nav, ResMut<UiPages> pages, Res<SceneEntities> scene, Res<ScheduleTime> time, LookupMut<UiPage> all)
+    {
+        var self = nav.Value;
+        var values = pages.Value[self.Page];
+        if (self._locale != Tr.CurrentLocale)
+        {
+            if (self._locale is null)
             {
-                var category = DemoScenes.CategoryIndex(scene.Category);
-                _lastInCategory[category] = _sceneTabs.FindIndex(t => t.Active);
-                ShowCategory(category);
+                values.List<string>(s_locales).AddRange(Tr.GetAvailableLocales());
+                values.Changed(s_locales);
+                values.List(s_categories, s_tab).AddRange(self._categories);
             }
-            _model?.Dirty("scenes");
+
+            self._locale = Tr.CurrentLocale;
+            self.Translate();
+            values.Set(s_locale, self._locale);
+            self.ShowTabs(values);
         }
 
-        _fpsTimer += gameTime.DeltaTime;
-        if (_fpsTimer >= 0.5f)
+        if (!ReferenceEquals(self._entities, scene.Value))
         {
-            _fps = (int)MathF.Round(1f / MathF.Max(gameTime.DeltaTime, 1e-4f));
-            _fpsTimer = 0f;
-            _model?.Dirty("fps");
+            self._entities = scene.Value;
+            self._scene = SceneAt(scene.Value.Path);
+            if (self._scene >= 0)
+            {
+                self._category = DemoScenes.CategoryIndex(DemoScenes.All[self._scene].Category);
+                self._lastInCategory[self._category] = self._scene;
+            }
+
+            self.ShowTabs(values);
+            if (self._clean && scene.Value.Find("panel") is { IsNull: false } panel) // every scene's info panel
+                all[panel].Visible = false;
         }
+
+        self._sinceFps += time.Value.Delta;
+        if (self._sinceFps < 0.5f)
+            return;
+        self._sinceFps = 0f;
+        values.Set(s_fps, (int)MathF.Round(1f / MathF.Max(time.Value.Delta, 1e-4f)));
     }
 
-    protected override void OnInput(InputEvent inputEvent)
+    private void ShowTabs(UiValues values)
     {
-        var map = Tree?.Input.Map;
-        var actions = map?.HasAction("quit") == true;
-        if (inputEvent.IsActionPressed("settings", map))
-            OpenSettings();
-        else if (inputEvent.IsActionPressed("scene_next", map))
-            Step(1);
-        else if (inputEvent.IsActionPressed("scene_prev", map))
-            Step(-1);
-        else if (actions ? inputEvent.IsActionPressed("quit", map) : inputEvent is InputEventKey { Pressed: true, Key: Key.Escape })
-            Tree?.Quit(0);
-        else if (inputEvent is InputEventKey { Pressed: true, Key: >= Key.Number1 and <= Key.Number9 } key)
-            OpenCategory(key.Key - Key.Number1);
-    }
-
-    /// <summary>Opens the engine's settings menu (all tabs; the game pauses while it is open).</summary>
-    public SettingsMenu? OpenSettings()
-    {
-        if (Tree is not { } tree)
-            return null;
-        return SettingsMenu.Open(tree, new SettingsMenuOptions
+        foreach (var tab in _categories)
+            tab.Active = tab.Index == _category;
+        var shown = values.List(s_scenes, s_tab);
+        shown.Clear();
+        foreach (var tab in _scenes)
         {
-            PauseTree = true,
-            BusLabels = { ["SFX"] = Tr._("Effects"), ["UI"] = Tr._("Interface") },
-        });
-    }
+            tab.Active = tab.Index == _scene;
+            if (DemoScenes.All[tab.Index].Category == ActiveCategory)
+                shown.Add(tab);
+        }
 
-    private void Step(int step)
-    {
-        var count = DemoScenes.All.Count;
-        var at = DemoScenes.All.ToList().FindIndex(s => s.Id == ActiveId);
-        Open(((at < 0 ? 0 : at + step) % count + count) % count);
+        values.Changed(s_categories);
+        values.Changed(s_scenes);
     }
 
     private static void SetLanguage(string locale)
@@ -208,47 +190,15 @@ public sealed class DemoNav : UiDocument
         }
     }
 
-    /// <summary>Opens category <paramref name="index"/>: the scene last open in it, else its first.</summary>
-    public void OpenCategory(int index)
+    private static int SceneAt(string? path)
     {
-        if (index >= 0 && index < DemoScenes.Categories.Count)
-            Open(_lastInCategory[index]);
-    }
-
-    private static int FirstSceneOf(int category)
-    {
-        var id = DemoScenes.Categories[category].Id;
         for (var i = 0; i < DemoScenes.All.Count; i++)
         {
-            if (DemoScenes.All[i].Category == id)
+            if (DemoScenes.All[i].Path == path)
                 return i;
         }
+
         return -1;
-    }
-
-    private void ShowCategory(int category)
-    {
-        if (category == _category)
-            return;
-        _category = category;
-        for (var i = 0; i < _categories.Count; i++)
-            _categories[i].Active = i == category;
-        _shownScenes.Clear();
-        var id = DemoScenes.Categories[category].Id;
-        foreach (var tab in _sceneTabs)
-        {
-            if (DemoScenes.All[tab.Index].Category == id)
-                _shownScenes.Add(tab);
-        }
-        _model?.Dirty("categories");
-    }
-
-    /// <summary>Switches to scene <paramref name="index"/> of <see cref="DemoScenes.All"/> (no-op when it is already open).</summary>
-    public void Open(int index)
-    {
-        if (index < 0 || index >= DemoScenes.All.Count || DemoScenes.All[index].Id == ActiveId)
-            return;
-        Tree?.ChangeSceneToFile(DemoScenes.All[index].Path);
     }
 
     private void Translate()
@@ -265,7 +215,7 @@ public sealed class DemoNav : UiDocument
                 "ui" => Tr._("UI"),
                 _ => DemoScenes.Categories[tab.Index].Title,
             };
-        foreach (var tab in _sceneTabs)
+        foreach (var tab in _scenes)
             tab.Title = DemoScenes.All[tab.Index].Id switch
             {
                 "basic_3d" => Tr._("Basic 3D"),

@@ -10,7 +10,7 @@ natives, content; `docs/export/distribution-nuget.md`). `dotnet new mfgame -n My
 `--engine-source project --engine-path <checkout>`; template in `Templates/`, `just template-smoke[-package]`) creates
 `MyGame` (components, systems, `Game.Setup` + generator), `MyGame.Desktop`
 (`return GameHost.Run(args, Game.Setup, typeof(Game).Assembly);`; a game of nodes passes no setup and has a `mainScene`) and `project.mfproj` (`ProjectSettings`: main scene, window,
-physics, input map, audio, localization, rendering, Steam, autoloads; versioned JSON with migrations). Steam demo
+physics, input map, audio, localization, rendering, Steam; versioned JSON with migrations). Steam demo
 builds: `isDemo` in `project.mfproj` (or `-p:MainframeDemo=true`) defines `DEMO` for game code (`#if DEMO`) through
 `build/MainframeGame.props`, which the template's `Directory.Build.props` imports; `GameHost.IsDemo` at run time. `GameHost` flags:
 `--scene`, `--editor-port`, `--max-frames`, `--hidden`, `--fixed-fps`, `--time-scale` (`SceneTree.TimeScale`), `--headless` (`HeadlessHost`: dedicated servers, no window/Vulkan/audio device),
@@ -47,19 +47,19 @@ override (frees the scene tree, disposes servers, then renderer, input; keeps th
 ## Nodes, servers and scenes
 
 There is no `Node.Initialize`: nodes reach engine servers through `Tree.Servers` (`RenderServer` is
-registered in `base.OnLoad()`). Visual nodes (`VisualInstance3D`: `MeshInstance3D`, `Sprite3D`, `Grid3D`)
+registered in `base.OnLoad()`). Visual nodes (`VisualInstance3D`: `MeshInstance3D`, `Sprite3D`)
 create their GPU objects through the render server when they enter the tree and release them when freed;
-lights (`DirectionalLight3D`, `OmniLight3D`, `SpotLight3D`), cameras (`Camera3D`) and the sky
-(`WorldEnvironment` + `Sky`) are nodes too. Node constructors must stay cheap and side-effect free (the
-type registry instantiates every serialized type; scenes are instantiated outside the tree).
+cameras (`Camera3D`) are nodes too. [Lights](../rendering/lights-of-entities.md) are entities, and the sky is in the world's resource
+[`SceneEnvironment`](../rendering/camera-and-environment-of-entities.md#environment). Node constructors must stay cheap and side-effect free (the
+type registry instantiates every serialized type).
 `RenderServer.ShadowsEnabled = false` (before visuals initialize) runs without a `ShadowSystem`: lit
 pipelines then bind the "no shadows" fallback set.
 
 Serialized members are `[Export]` (public/internal, read-write) and signals are `[Signal]` C# events; any
 project declaring node/resource types references `MainframeEngine.Generators` as an analyzer
 (`OutputItemType="Analyzer" ReferenceOutputAssembly="false"`). Scenes are `.mfscene` JSON
-(`SceneSaver.Save`, `ResourceLoader.Load<PackedScene>`, `Instantiate()`); see
-`docs/assets/scene-serialization.md`. Regenerate the Demo scenes with
+(`EntityScene.FromWorld(…).Save`, `ResourceLoader.Load<EntityScene>`, `Spawn(world)`); see
+`docs/assets/entity-scenes.md`. Regenerate the Demo scenes with
 `dotnet run --project Examples/Demo/Demo.Desktop -- --write-scenes Examples/Demo/Assets/Scenes`.
 `MainframeEngine.Timer` (the Godot node) shadows `System.Threading.Timer` inside `MainframeEngine.*`
 namespaces — qualify the latter.

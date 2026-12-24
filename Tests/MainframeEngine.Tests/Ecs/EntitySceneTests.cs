@@ -290,11 +290,11 @@ public sealed partial class EntitySceneTests : IDisposable
     }
 
     [Fact]
-    public void NodeScenesAndEntityScenesAreToldApart()
+    public void ASceneOfNodesSaysHowToConvertIt()
     {
-        SceneSaver.Save(new Node3D { Name = "Root" }, "Assets/nodes.mfscene");
-        Assert.IsType<PackedScene>(ResourceLoader.Load("Assets/nodes.mfscene"));
-        Assert.Contains("load it as an EntityScene", Assert.Throws<InvalidDataException>(() => PackedScene.Parse("""{ "format": 3, "entities": [] }"""u8.ToArray())).Message);
+        Write("Assets/nodes.mfscene", """{ "format": 2, "nodes": [{ "name": "Root", "type": "Node3D" }] }""");
+        Assert.Contains("mfe scene upgrade Assets/nodes.mfscene", Assert.Throws<InvalidDataException>(() => ResourceLoader.Load("Assets/nodes.mfscene")).Message);
+        Assert.Contains("Update the engine", Assert.Throws<InvalidDataException>(() => EntityScene.Parse("""{ "format": 4, "entities": [] }"""u8.ToArray())).Message);
         var root = System.Text.Json.Nodes.JsonNode.Parse("""{ "format": 3, "entities": [] }""")!.AsObject();
         Assert.False(FileFormats.Upgrade(FileFormats.Scene, root, "a.mfscene"));
     }
@@ -347,7 +347,6 @@ public sealed partial class EntitySceneTests : IDisposable
         Assert.Null(tree.CurrentScenePath);
         Run(tree, load);
         Assert.True(load.IsDone);
-        Assert.Null(load.Scene);
         Assert.Equal(1f, load.Progress);
         Assert.Equal(3, points);
         Assert.Equal("Assets/level.mfscene", tree.CurrentScenePath);
@@ -384,18 +383,17 @@ public sealed partial class EntitySceneTests : IDisposable
     }
 
     [Fact]
-    public void TheTreeChangesBetweenScenesOfNodesAndOfEntities()
+    public void TheTreeChangesBetweenScenes()
     {
         var environment = """, "environment": { "type": "SceneEnvironment" } """;
         Write("Assets/one.mfscene", $$"""{ "format": 3 {{environment}}, "entities": [{ "id": "door", "components": { "SceneHealth": { "Points": 1 } } }] }""");
         Write("Assets/two.mfscene", """{ "format": 3, "entities": [{ "id": "gate", "components": { "SceneHealth": { "Points": 2 } } }] }""");
-        SceneSaver.Save(new Node3D { Name = "Root" }, "Assets/nodes.mfscene");
         var tree = new SceneTree();
         Assert.Null(tree.CurrentScenePath);
         Assert.True(tree.World.Resource<SceneEntities>().Find("door").IsNull);
 
-        tree.ChangeSceneToFile("Assets/nodes.mfscene");
-        var root = tree.CurrentScene!;
+        var root = new Node3D { Name = "Root" };
+        tree.ChangeScene(root);
         tree.ChangeSceneToFile("Assets/one.mfscene");
         Assert.True(root.IsFreed);
         Assert.Equal((null, "Assets/one.mfscene"), (tree.CurrentScene, tree.CurrentScenePath));
@@ -416,14 +414,13 @@ public sealed partial class EntitySceneTests : IDisposable
         // An environment that the game put there stays.
         var own = new SceneEnvironment();
         tree.World.SetResource(own);
-        tree.ChangeSceneToFile("Assets/nodes.mfscene");
-        Assert.Equal(("Root", "Assets/nodes.mfscene"), (tree.CurrentScene!.Name, tree.CurrentScenePath));
+        tree.ChangeSceneToFile("Assets/two.mfscene");
         Assert.False(tree.World.IsAlive(gate));
         Assert.Same(own, tree.World.Resource<SceneEnvironment>());
-        Assert.True(tree.World.Resource<SceneEntities>().All.IsEmpty);
 
-        tree.ChangeSceneToFile("Assets/two.mfscene");
         tree.UnloadCurrentScene();
+        Assert.Same(own, tree.World.Resource<SceneEnvironment>());
+        Assert.True(tree.World.Resource<SceneEntities>().All.IsEmpty);
         Assert.Null(tree.CurrentScenePath);
         Assert.True(tree.World.Resource<SceneEntities>().Find("gate").IsNull);
         tree.Shutdown();

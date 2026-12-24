@@ -29,15 +29,6 @@ public struct LightShadow()
     /// <inheritdoc cref="Light.ShadowOpacity"/>
     public float Opacity = 1f;
 
-    internal static LightShadow From(Light3D node) => new()
-    {
-        Casts = node.CastsShadows,
-        Resolution = node.ShadowResolution,
-        Bias = node.ShadowBias,
-        NormalBias = node.ShadowNormalBias,
-        Opacity = node.ShadowOpacity,
-    };
-
     internal readonly void Write(Light light, int resolution)
     {
         light.CastsShadows = Casts;
@@ -49,13 +40,13 @@ public struct LightShadow()
 }
 
 /// <summary>
-/// A light that shines in all directions from where an entity is: what <see cref="OmniLight3D"/> is for a node
+/// A light that shines in all directions from where an entity is
 /// (docs/rendering/lights-of-entities.md). With a <see cref="LocalTransform"/> it lights the world of the tree's root.
 /// </summary>
 [Component]
 public struct OmniLightSource() : ILightSource<PointLight>
 {
-    /// <inheritdoc cref="Light3D.Color"/>
+    /// <summary>Light colour, sRGB like a colour picker (the light converts it to linear when set).</summary>
     public Vector3 Color = Vector3.One;
 
     /// <summary>Intensity multiplier; 0 switches the light off.</summary>
@@ -68,14 +59,6 @@ public struct OmniLightSource() : ILightSource<PointLight>
     public LightShadow Shadow = new();
 
     private int _slot;
-
-    /// <summary>The settings of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static OmniLightSource From(OmniLight3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new OmniLightSource { Color = node.Color, Energy = node.Energy, Range = node.Range, Shadow = LightShadow.From(node) };
-    }
 
     int ILightSource<PointLight>.Slot
     {
@@ -92,13 +75,13 @@ public struct OmniLightSource() : ILightSource<PointLight>
 }
 
 /// <summary>
-/// A cone of light along the <c>-Z</c> axis of an entity: what <see cref="SpotLight3D"/> is for a node (docs/rendering/lights-of-entities.md).
+/// A cone of light along the <c>-Z</c> axis of an entity (docs/rendering/lights-of-entities.md).
 /// With a <see cref="LocalTransform"/> it lights the world of the tree's root.
 /// </summary>
 [Component]
 public struct SpotLightSource() : ILightSource<SpotLight>
 {
-    /// <inheritdoc cref="Light3D.Color"/>
+    /// <summary>Light colour, sRGB like a colour picker (the light converts it to linear when set).</summary>
     public Vector3 Color = Vector3.One;
 
     /// <summary>Intensity multiplier; 0 switches the light off.</summary>
@@ -107,32 +90,16 @@ public struct SpotLightSource() : ILightSource<SpotLight>
     /// <summary>How far it reaches, in metres.</summary>
     public float Range = 20f;
 
-    /// <inheritdoc cref="SpotLight3D.InnerConeAngle"/>
+    /// <summary>Half-angle of the fully lit inner cone, in degrees.</summary>
     public float InnerConeAngle = 15f;
 
-    /// <inheritdoc cref="SpotLight3D.OuterConeAngle"/>
+    /// <summary>Half-angle of the outer falloff cone, in degrees.</summary>
     public float OuterConeAngle = 30f;
 
     /// <summary>Its shadow; none unless <see cref="LightShadow.Casts"/> is set.</summary>
     public LightShadow Shadow = new();
 
     private int _slot;
-
-    /// <summary>The settings of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static SpotLightSource From(SpotLight3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new SpotLightSource
-        {
-            Color = node.Color,
-            Energy = node.Energy,
-            Range = node.Range,
-            InnerConeAngle = node.InnerConeAngle,
-            OuterConeAngle = node.OuterConeAngle,
-            Shadow = LightShadow.From(node),
-        };
-    }
 
     int ILightSource<SpotLight>.Slot
     {
@@ -152,83 +119,65 @@ public struct SpotLightSource() : ILightSource<SpotLight>
 }
 
 /// <summary>
-/// A sun along the <c>-Z</c> axis of an entity: what <see cref="DirectionalLight3D"/> is for a node (docs/rendering/lights-of-entities.md).
+/// A sun along the <c>-Z</c> axis of an entity (docs/rendering/lights-of-entities.md).
 /// With a <see cref="LocalTransform"/> it lights the world of the tree's root. Casts shadows unless told not to.
 /// </summary>
 [Component]
 public struct DirectionalLightSource() : ILightSource<DirectionalLight>
 {
-    /// <inheritdoc cref="Light3D.Color"/>
+    /// <summary>Light colour, sRGB like a colour picker (the light converts it to linear when set).</summary>
     public Vector3 Color = Vector3.One;
 
     /// <summary>Intensity multiplier.</summary>
     public float Energy = 1f;
 
-    /// <inheritdoc cref="DirectionalLight3D.SkyIlluminance"/>
+    /// <summary>
+    /// Replaces <see cref="Ecs.DirectionalLightSource.Color"/> and <see cref="Ecs.DirectionalLightSource.Energy"/> as the physical sky's sun illuminance
+    /// (xyz = sRGB colour, w = energy); null (default) uses them. Set it to the sun's unattenuated light when the node's
+    /// own colour already carries the atmosphere's transmittance. Not exported.
+    /// </summary>
     public Vector4? SkyIlluminance;
 
     /// <summary>Its shadow.</summary>
     public LightShadow Shadow = new() { Casts = true };
 
-    /// <inheritdoc cref="DirectionalLight3D.ShadowCascades"/>
+    /// <summary>Shadow cascades when this is the primary shadowed directional light, 1–4.</summary>
     public int ShadowCascades = DirectionalLight.DefaultCascadeCount;
 
-    /// <inheritdoc cref="DirectionalLight3D.ShadowSplitLambda"/>
+    /// <summary>Practical split blend: 0 uniform, 1 logarithmic (default 0.75).</summary>
     public float ShadowSplitLambda = DirectionalLight.DefaultCascadeSplitLambda;
 
-    /// <inheritdoc cref="DirectionalLight3D.ShadowMaxDistance"/>
+    /// <summary>View distance the shadows reach (Godot's <c>directional_shadow_max_distance</c>).</summary>
     public float ShadowMaxDistance = DirectionalLight.DefaultMaxShadowDistance;
 
-    /// <inheritdoc cref="DirectionalLight3D.ShadowCascadeBlend"/>
+    /// <summary>Fraction of each cascade blended into the next.</summary>
     public float ShadowCascadeBlend = DirectionalLight.DefaultCascadeBlend;
 
-    /// <inheritdoc cref="DirectionalLight3D.ShadowCacheMode"/>
+    /// <summary>Staggered cascade updates (see <see cref="DirectionalLight.CacheMode"/>; default off).</summary>
     public ShadowCacheMode ShadowCacheMode;
 
-    /// <inheritdoc cref="DirectionalLight3D.ShadowCoarseCascades"/>
+    /// <summary>The last cascades that draw coarse casters (see <see cref="DirectionalLight.CoarseCascades"/>; default 0).</summary>
     public int ShadowCoarseCascades;
 
-    /// <inheritdoc cref="DirectionalLight3D.LightAngularDistance"/>
+    /// <summary>
+    /// Angular diameter of the light in degrees (Godot's <c>light_angular_distance</c>; the sun is about 0.5): soft shadows
+    /// whose penumbra grows with the distance to the caster (see <see cref="DirectionalLight.AngularDistance"/>).
+    /// </summary>
     public float LightAngularDistance;
 
-    /// <inheritdoc cref="DirectionalLight3D.ContactShadows"/>
+    /// <summary>Screen-space contact shadows (see <see cref="DirectionalLight.ContactShadows"/>; default false).</summary>
     public bool ContactShadows;
 
-    /// <inheritdoc cref="DirectionalLight3D.ContactShadowLength"/>
+    /// <summary>How far contact shadows reach towards the light, in metres (default 0.5).</summary>
     public float ContactShadowLength = DirectionalLight.DefaultContactShadowLength;
 
-    /// <inheritdoc cref="DirectionalLight3D.FarShadowEnabled"/>
+    /// <summary>A static shadow map past the cascades (see <see cref="DirectionalLight.FarShadowEnabled"/>; default false).</summary>
     public bool FarShadowEnabled;
 
-    /// <inheritdoc cref="DirectionalLight3D.FarShadowDistance"/>
+    /// <summary>Half-size of the box the far shadow covers around the camera; 0 = every caster's bounds (the default).</summary>
     public float FarShadowDistance;
 
     private int _slot;
-
-    /// <summary>The settings of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static DirectionalLightSource From(DirectionalLight3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new DirectionalLightSource
-        {
-            Color = node.Color,
-            Energy = node.Energy,
-            SkyIlluminance = node.SkyIlluminance,
-            Shadow = LightShadow.From(node),
-            ShadowCascades = node.ShadowCascades,
-            ShadowSplitLambda = node.ShadowSplitLambda,
-            ShadowMaxDistance = node.ShadowMaxDistance,
-            ShadowCascadeBlend = node.ShadowCascadeBlend,
-            ShadowCacheMode = node.ShadowCacheMode,
-            ShadowCoarseCascades = node.ShadowCoarseCascades,
-            LightAngularDistance = node.LightAngularDistance,
-            ContactShadows = node.ContactShadows,
-            ContactShadowLength = node.ContactShadowLength,
-            FarShadowEnabled = node.FarShadowEnabled,
-            FarShadowDistance = node.FarShadowDistance,
-        };
-    }
 
     int ILightSource<DirectionalLight>.Slot
     {

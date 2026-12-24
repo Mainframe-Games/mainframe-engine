@@ -11,9 +11,9 @@ public class ContactSheetLayoutTests
 
     private static ClipDescription Keys(string json)
     {
-        var (root, skeleton, rig) = PoseBakerTests.Character();
-        var clip = PoseBaker.Bake(PoseScriptParser.Parse(json), rig, root.GetPathTo(skeleton)).Animation;
-        return ClipDescriber.Describe(clip, rig, root.GetPathTo(skeleton));
+        var (_, rig) = PoseBakerTests.Character();
+        var clip = PoseBaker.Bake(PoseScriptParser.Parse(json), rig, PoseBakerTests.Armature).Animation;
+        return ClipDescriber.Describe(clip, rig, PoseBakerTests.Armature);
     }
 
     [Fact]

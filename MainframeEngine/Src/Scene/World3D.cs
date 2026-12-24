@@ -13,15 +13,8 @@ public sealed class World3D
     private readonly List<VisualInstance3D> _visuals = [];
     private readonly List<GeometryInstance3D> _geometry = [];
     private RenderWorld? _renderWorld;
-    private readonly List<WorldEnvironment> _environments = [];
-    private SceneEnvironment? _resourceEnvironment;
-    private readonly List<LightProbeVolume> _probeVolumes = [];
-    private readonly List<ReflectionProbe3D> _reflectionProbes = [];
-    private readonly List<IReflectionProbe> _allReflectionProbes = [];
-    private readonly List<Decal> _decals = [];
-    private readonly List<Terrain3D> _terrains = [];
+    private readonly List<IReflectionProbe> _reflectionProbes = [];
     private readonly List<TerrainGround> _grounds = [];
-    private readonly List<Label3D> _labels = [];
 
     public World3D()
     {
@@ -63,7 +56,7 @@ public sealed class World3D
     /// <summary>How often an <see cref="OriginCell"/> of any world changed.</summary>
     internal static int OriginChanges { get; private set; }
 
-    /// <summary>Water queries over this world's water bodies (<see cref="River3D"/>, …): depth, surface height, flow.</summary>
+    /// <summary>Water queries over this world's water bodies (<see cref="Ecs.River"/>, …): depth, surface height, flow.</summary>
     public WaterQueries Water { get; } = new();
 
     /// <summary>Lights registered by light nodes, packed into the lights UBO by the renderer.</summary>
@@ -85,43 +78,40 @@ public sealed class World3D
     /// <summary>What the mesh renderer keeps of <see cref="Geometry"/>: one entity per node (created with the first).</summary>
     internal RenderWorld RenderWorld => _renderWorld ??= new RenderWorld();
 
-    /// <summary>The first <see cref="WorldEnvironment"/> in the world (sky and ambient light), or null.</summary>
-    public WorldEnvironment? Environment => _environments.Count > 0 ? _environments[0] : null;
-
     /// <summary>
-    /// The settings the world is rendered with: <see cref="Environment"/>'s, else, in the world of the tree's root, the
-    /// <see cref="SceneEnvironment"/> resource of <see cref="SceneTree.World"/>; null without either.
+    /// The settings the world is rendered with: in the world of the tree's root the <see cref="SceneEnvironment"/> resource of
+    /// <see cref="SceneTree.World"/>; null without.
     /// </summary>
-    public SceneEnvironment? ActiveEnvironment => Environment?.Settings ?? _resourceEnvironment;
+    public SceneEnvironment? ActiveEnvironment { get; private set; }
 
     /// <summary>Takes the environment a game of systems gave its world (null: none), and lets go of the last one.</summary>
     internal void ShowEnvironment(SceneEnvironment? environment)
     {
-        if (ReferenceEquals(environment, _resourceEnvironment))
+        if (ReferenceEquals(environment, ActiveEnvironment))
             return;
-        if (_resourceEnvironment is { } last)
+        if (ActiveEnvironment is { } last)
         {
             last.World = null;
             last.ReleaseSky();
         }
 
-        _resourceEnvironment = environment;
-        if (environment is not null)
-            environment.World = this;
-        if (ActiveEnvironment is { } current)
-            Lights.AmbientColor = current.AmbientColor;
+        ActiveEnvironment = environment;
+        if (environment is null)
+            return;
+        environment.World = this;
+        Lights.AmbientColor = environment.AmbientColor;
     }
 
     /// <summary>
     /// An editor preview (G8b.3, the tree inspector's wind toggle): while the world has no wind of its own
-    /// (<see cref="WorldEnvironment.WindStrength"/> 0 or no environment), foliage draws in a steady breeze (strength 1,
+    /// (<see cref="SceneEnvironment.WindStrength"/> 0 or no environment), foliage draws in a steady breeze (strength 1,
     /// the environment's default direction and frequency). Off by default; never saved.
     /// </summary>
     public bool PreviewWind { get; set; }
 
     /// <summary>
-    /// The wind and fog the frame's shaders get: <see cref="Environment"/>'s
-    /// (<see cref="WorldEnvironment.GetFrameEnvironment"/>), with the <see cref="PreviewWind"/> breeze when it is on.
+    /// The wind and fog the frame's shaders get: <see cref="ActiveEnvironment"/>'s
+    /// (<see cref="SceneEnvironment.GetFrameEnvironment"/>), with the <see cref="PreviewWind"/> breeze when it is on.
     /// </summary>
     public FrameEnvironment GetFrameEnvironment(bool volumetricFog = false, bool volumetricClouds = false)
     {
@@ -137,75 +127,25 @@ public sealed class World3D
         };
     }
 
-    /// <summary>
-    /// The baked light probes this world's lit surfaces sample (ADR 0170): the first visible <see cref="LightProbeVolume"/>
-    /// with data, or null.
-    /// </summary>
-    public LightProbeVolume? ProbeVolume
-    {
-        get
-        {
-            foreach (var volume in _probeVolumes)
-                if (volume.RenderData is not null && volume.IsVisibleInTree())
-                    return volume;
-            return null;
-        }
-    }
-
-    /// <summary>The light probes of the entities, while one has data; <see cref="ProbeVolume"/> goes first.</summary>
-    internal ILightProbes? EntityProbes { get; set; }
-
-    internal void AddProbeVolume(LightProbeVolume volume)
-    {
-        _probeVolumes.Add(volume);
-        if (_probeVolumes.Count == 2)
-            Log.Warning($"World has more than one LightProbeVolume; the first visible one with data ('{_probeVolumes[0].Name}') is used.");
-    }
-
-    internal void RemoveProbeVolume(LightProbeVolume volume) => _probeVolumes.Remove(volume);
+    /// <summary>The baked light probes this world's lit surfaces sample (ADR 0170), while an entity has some.</summary>
+    internal EntityLightProbes? EntityProbes { get; set; }
 
     /// <summary>The reflection probes in this world (ADR 0307), in the order they entered.</summary>
-    public IReadOnlyList<ReflectionProbe3D> ReflectionProbes => _reflectionProbes;
-
-    /// <summary><see cref="ReflectionProbes"/> and those of entities, in the order they entered.</summary>
-    internal List<IReflectionProbe> ReflectionProbeList => _allReflectionProbes;
+    internal List<IReflectionProbe> ReflectionProbeList => _reflectionProbes;
 
     /// <summary>The GPU atlas of the probes' captures (the render server's; null without probes or a renderer).</summary>
     internal ReflectionProbeAtlas? ReflectionAtlas { get; set; }
 
     internal void AddReflectionProbe(IReflectionProbe probe)
     {
-        _allReflectionProbes.Add(probe);
-        if (probe is ReflectionProbe3D node)
-            _reflectionProbes.Add(node);
-        if (_allReflectionProbes.Count == ShaderLimits.MaxReflectionProbes + 1)
+        _reflectionProbes.Add(probe);
+        if (_reflectionProbes.Count == ShaderLimits.MaxReflectionProbes + 1)
             Log.Warning($"World has more than {ShaderLimits.MaxReflectionProbes} reflection probes; the first {ShaderLimits.MaxReflectionProbes} are used.");
     }
 
-    internal void RemoveReflectionProbe(IReflectionProbe probe)
-    {
-        _allReflectionProbes.Remove(probe);
-        if (probe is ReflectionProbe3D node)
-            _reflectionProbes.Remove(node);
-    }
+    internal void RemoveReflectionProbe(IReflectionProbe probe) => _reflectionProbes.Remove(probe);
 
-    /// <summary>
-    /// The terrain whose macro texture this world's surfaces blend towards (ADR 0175,
-    /// <see cref="StandardMaterial3D.TerrainBlend"/>): the first visible <see cref="Terrain3D"/> with a
-    /// <see cref="Terrain3D.MacroTexture"/>, or null.
-    /// </summary>
-    public Terrain3D? MacroTerrain
-    {
-        get
-        {
-            foreach (var terrain in _terrains)
-                if (terrain.MacroTexture is not null && terrain.IsVisibleInTree())
-                    return terrain;
-            return null;
-        }
-    }
-
-    /// <summary>The ground of a node or an entity whose macro texture surfaces blend towards, or null.</summary>
+    /// <summary>The first shown ground with a macro texture, which this world's surfaces with a <see cref="StandardMaterial3D.TerrainBlend"/> blend towards (ADR 0175), or null.</summary>
     internal TerrainGround? MacroGround
     {
         get
@@ -217,13 +157,8 @@ public sealed class World3D
         }
     }
 
-    /// <summary>The ground in this world, of nodes and entities.</summary>
+    /// <summary>The ground in this world.</summary>
     internal IReadOnlyList<TerrainGround> Grounds => _grounds;
-
-    /// <summary>The <see cref="Decal"/>s in this world (G6.5), in entry order.</summary>
-    public IReadOnlyList<Decal> Decals => _decals;
-
-    internal List<Decal> DecalList => _decals;
 
     /// <summary>The decals of the entities that are drawn in this world.</summary>
     internal EntityDecals? EntityDecals { get; set; }
@@ -243,21 +178,14 @@ public sealed class World3D
     /// <summary>Whether there is something that may cast a shadow.</summary>
     internal bool HasVisuals => _visuals.Count > 0 || HasGeometry || SpineFigures is { HasCasters: true };
 
-    /// <summary>Every <see cref="Label3D"/> in the world (the batched text renderer draws the unshaded ones, ADR 0258).</summary>
-    internal List<Label3D> LabelList => _labels;
-
     /// <summary>The labels of the entities shown in this world, or null.</summary>
     internal EntityLabels? EntityLabels { get; set; }
 
     /// <summary>Whether <see cref="Text3DRenderer"/> has anything to look at.</summary>
-    internal bool HasLabels => _labels.Count > 0 || EntityLabels is { Rows.Length: > 0 };
+    internal bool HasLabels => EntityLabels is { Rows.Length: > 0 };
 
     /// <summary>The frame the batched text renderer last prepared this world's labels in.</summary>
     internal ulong TextPreparedFrame = ulong.MaxValue;
-
-    internal void AddDecal(Decal decal) => _decals.Add(decal);
-
-    internal void RemoveDecal(Decal decal) => _decals.Remove(decal);
 
     internal void AddGround(TerrainGround ground)
     {
@@ -266,10 +194,6 @@ public sealed class World3D
     }
 
     internal void RemoveGround(TerrainGround ground) => _grounds.Remove(ground);
-
-    internal void AddTerrain(Terrain3D terrain) => _terrains.Add(terrain);
-
-    internal void RemoveTerrain(Terrain3D terrain) => _terrains.Remove(terrain);
 
     internal void AddVisual(VisualInstance3D visual)
     {
@@ -283,9 +207,6 @@ public sealed class World3D
             _geometry.Add(geometry);
             RenderWorld.Add(geometry);
         }
-
-        if (visual is Label3D label)
-            _labels.Add(label);
     }
 
     internal void RemoveVisual(VisualInstance3D visual)
@@ -304,9 +225,6 @@ public sealed class World3D
                 RenderWorld.Remove(geometry);
             }
         }
-
-        if (visual is Label3D label)
-            _labels.Remove(label); // order kept: labels sort per view, but equal keys stay in tree order
     }
 
     internal void ResortVisual(VisualInstance3D visual)
@@ -319,23 +237,6 @@ public sealed class World3D
         while (index > 0 && _visuals[index - 1].RenderPriority > visual.RenderPriority)
             index--;
         _visuals.Insert(index, visual);
-    }
-
-    internal void AddEnvironment(WorldEnvironment environment)
-    {
-        _environments.Add(environment);
-        environment.Settings.World = this;
-        if (_environments.Count > 1)
-            Log.Warning($"World has more than one WorldEnvironment; '{_environments[0].Name}' is used.");
-        Lights.AmbientColor = Environment!.AmbientColor;
-    }
-
-    internal void RemoveEnvironment(WorldEnvironment environment)
-    {
-        _environments.Remove(environment);
-        environment.Settings.World = null;
-        if (ActiveEnvironment is { } current)
-            Lights.AmbientColor = current.AmbientColor;
     }
 }
 

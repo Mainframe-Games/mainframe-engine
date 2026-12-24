@@ -7,7 +7,7 @@ namespace MainframeEngine.Tests.Crash;
 
 /// <summary>
 /// End-to-end crash capture (G15): the fixture game (Tests/MainframeEngine.CrashTests.Fixture) runs headless in its own
-/// process and crashes for real — a throw in a node callback, a thread, an unobserved task, a fail fast, a stack
+/// process and crashes for real — a throw in a system, a thread, an unobserved task, a fail fast, a stack
 /// overflow, a native fault — so the test process never does. Each run gets its own user data folder.
 /// </summary>
 public sealed class CrashProcessTests
@@ -97,7 +97,7 @@ public sealed class CrashProcessTests
     }
 
     [Fact]
-    public void AThrowInANodeCallbackWritesAReportNamingTheNode()
+    public void AThrowInASystemWritesAReportNamingTheSystem()
     {
         using var game = new Game();
 
@@ -106,11 +106,9 @@ public sealed class CrashProcessTests
         Assert.True(run.ExitCode == (int)ExitCode.Crashed, run.Output);
         var report = Assert.Single(game.Reports());
         Assert.Equal(CrashKind.ManagedException, report.Kind);
-        Assert.Equal("/root/Crasher", report.Session.Node);
-        Assert.Equal("CrashFixture.Crasher", report.Session.NodeType);
-        Assert.Equal("OnPhysicsProcess", report.Session.Callback);
+        Assert.Equal("InvalidOperationException in Crasher.Step", report.Summary);
         Assert.Equal("System.InvalidOperationException", report.Exception[0].Type);
-        Assert.Contains(report.Exception[0].Frames, f => f.Method.StartsWith("CrashFixture.Crasher.OnPhysicsProcess", StringComparison.Ordinal));
+        Assert.Contains(report.Exception[0].Frames, f => f.Method.StartsWith("CrashFixture.Crasher.Step", StringComparison.Ordinal));
         Assert.True(report.Session.ProcessFrames > 0);
         Assert.True(report.App.Headless);
         Assert.Equal("CrashFixture", report.App.Name);
@@ -128,16 +126,14 @@ public sealed class CrashProcessTests
     }
 
     [Fact]
-    public void AThrowInAChildsReadyNamesTheChild()
+    public void AThrowInTheSetupIsReported()
     {
         using var game = new Game();
 
-        var run = game.Start("ready");
+        var run = game.Start("setup");
 
         Assert.True(run.ExitCode == (int)ExitCode.Crashed, run.Output);
         var report = Assert.Single(game.Reports());
-        Assert.Equal("/root/Crasher/Child", report.Session.Node);
-        Assert.Equal("OnReady", report.Session.Callback);
         Assert.Equal("System.ArgumentException", report.Exception[0].Type);
     }
 
@@ -230,7 +226,7 @@ public sealed class CrashProcessTests
         Assert.True(crashIndex >= 0, string.Join(", ", seen.Select(m => m.Type)));
         Assert.True(crashIndex < seen.FindIndex(m => m.Type == EditorLinkMessageType.Goodbye));
         var linkReport = CrashReport.FromJson(seen[crashIndex].CrashReport.Json);
-        Assert.Equal("/root/Crasher", linkReport.Session.Node);
+        Assert.Equal("InvalidOperationException in Crasher.Step", linkReport.Summary);
         Assert.Equal(Assert.Single(game.Reports()).Folder, seen[crashIndex].CrashReport.Folder);
         Assert.Equal(1, seen.First(m => m.Type == EditorLinkMessageType.Goodbye).ExitCode);
     }

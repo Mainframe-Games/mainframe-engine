@@ -3,7 +3,7 @@ using DrawingColor = System.Drawing.Color;
 namespace MainframeEngine;
 
 /// <summary>
-/// The look of <see cref="SprayCards3D"/> (G8e.6, ADR 0173): camera-facing soft cards of mist and spray. Each card rises,
+/// The look of <see cref="Ecs.SprayCards"/> (G8e.6, ADR 0173): camera-facing soft cards of mist and spray. Each card rises,
 /// grows and fades over its own cycle, its alpha is scrolling noise in a round falloff, it fades where it meets the
 /// scene behind it (the view's scene copy, when the view has one) and near the camera, and it is lit by the sky and the
 /// sun (brighter looking towards the sun: forward scattering). Blended, no depth writes, no shadows.

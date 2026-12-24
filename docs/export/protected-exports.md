@@ -96,7 +96,7 @@ Every runtime **content** read moved to it. That means `ResourceLoader`, `AssetD
 and the canvas `Shader`, `UiFileInterface` and `RmlContentFileInterface` (RmlUi already reads through a managed
 `Stream`, fonts included), `Tr`/`TranslationSet`/`FontFallbackTable`, `AudioStream`/`AudioDecoder` (streaming needs
 seekable streams), `MusicManifest`/`AdaptiveMusic`, `SpineFolder`/`SpineTextureLoader`, `SkyEnvironment`, `TerrainData`,
-`LightProbeData`, `TreeMaterials`, `Label3D` and `ProjectSettings` loading.
+`LightProbeData`, `TreeMaterials`, `TextLabel` and `ProjectSettings` loading.
 
 - **Assimp.** `ModelImporter` imports at run time with `ImportFileExWithProperties(fullPath, …, (FileIO*)null, …)`. It
   gets an `aiFileIO` bridge over `ContentFiles` streams (`AssimpContentIO`, used only when the model lies under a
@@ -196,7 +196,7 @@ and [Game export → NativeAOT](game-export.md#nativeaot).
 - Given the engine sources, when the audit scans `MainframeEngine/Src`, then no file outside the allowlist calls
   `File.*`, `FileStream` or `Directory.*`. Test: `RuntimeContentCodeDoesNotCallFileApis`.
 - Given an in-memory test source holding a glTF scene with an external `.bin` and a PNG, when
-  `ResourceLoader.Load<PackedScene>` loads it, then the meshes and texture match loading the same files from disk. Test:
+  `ResourceLoader.Load<EntityScene>` loads it, then the meshes and texture match loading the same files from disk. Test:
   `ModelImporterLoadsAGltfWithExternalBuffersThroughTheContentFileSystem`.
 
 ### Phase 2: packs

@@ -133,7 +133,7 @@ public sealed class EntityTerrainTests : IDisposable
     public void ObjectsAreEntitiesOfTheirPrefabAndFollowTheGround()
     {
         var data = TerrainData.Create(TerrainProfile.Realistic, 32, 1f, 16);
-        data.ObjectTypes = [new ScatterObjectType { Name = "rock", Prefabs = [Rock()], SinkMeters = 0.25f }];
+        data.ObjectTypes = [new ScatterObjectType { Name = "rock", Scenes = [Rock()], SinkMeters = 0.25f }];
         var first = data.AddObject(0, 5, 6, 90, 2);
         var entity = Spawn(data, new Vector3(100, 1, 0));
         _h.Run(1);
@@ -183,25 +183,12 @@ public sealed class EntityTerrainTests : IDisposable
     {
         var before = EntityScene.FromWorld(World).Prefab.Count;
         var data = Hills(32);
-        data.ObjectTypes = [new ScatterObjectType { Name = "rock", Prefabs = [Rock()] }];
+        data.ObjectTypes = [new ScatterObjectType { Name = "rock", Scenes = [Rock()] }];
         data.AddObject(0, 5, 6, 0, 1);
         Spawn(data, new Vector3(1, 2, 3));
         _h.Run(2);
         Assert.True(World.EntityCount > 5);
         Assert.Equal(before + 1, EntityScene.FromWorld(World).Prefab.Count);
-    }
-
-    [Fact]
-    public void AConvertedNodeIsTheSameTerrain()
-    {
-        var root = new Node3D { Name = "Level" };
-        root.AddChild(new Terrain3D { Name = "Ground", Data = Hills(32), Position = new Vector3(4, 0, 0), LodBias = 2f, MacroTextureResolution = 512 });
-        var scene = NodeTwins.Convert(root, out var problems);
-        Assert.Empty(problems);
-        scene!.Spawn(World);
-        _h.Run(1);
-        var ground = Terrains.At(10, 10)!;
-        Assert.Equal((new Vector3(4, 0, 0), 2f, 512), (ground.Position, ground.LodBias, ground.MacroTextureResolution));
     }
 
     [Fact]

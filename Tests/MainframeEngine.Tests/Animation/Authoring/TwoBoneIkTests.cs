@@ -58,17 +58,20 @@ public class TwoBoneIkTests
     [Fact]
     public void ApplyPosesASkeletonsLegOntoTheTarget()
     {
-        var skeleton = new Skeleton3D();
-        var hip = skeleton.AddBone("Hip", -1, Transform3D.FromTrs(Hip, Quaternion.Identity, Vector3.One));
-        var knee = skeleton.AddBone("Knee", hip, Transform3D.FromTrs(Knee - Hip, Quaternion.Identity, Vector3.One));
-        var ankle = skeleton.AddBone("Ankle", knee, Transform3D.FromTrs(Ankle - Knee, Quaternion.Identity, Vector3.One));
+        var skeleton = new Rig
+        {
+            BoneNames = ["Hip", "Knee", "Ankle"],
+            BoneParents = [-1, 0, 1],
+            BoneRests = [At(Hip), At(Knee - Hip), At(Ankle - Knee)],
+        }.CreatePose();
+        static Transform3D At(Vector3 place) => Transform3D.FromTrs(place, Quaternion.Identity, Vector3.One);
         var target = new Vector3(0.05f, 0.3f, 0.25f);
         var level = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.3f);
 
-        var miss = TwoBoneIk.Apply(skeleton, hip, knee, ankle, target, Vector3.UnitZ, level);
+        var miss = TwoBoneIk.Apply(skeleton, 0, 1, 2, target, Vector3.UnitZ, level);
 
         Assert.True(miss < 1e-3f, $"missed by {miss}");
-        Assert.True(Vector3.Distance(target, skeleton.GetBoneGlobalPose(ankle).Origin) < 1e-3f);
-        Assert.True(MathF.Abs(Quaternion.Dot(level, skeleton.GetBoneGlobalPose(ankle).Basis.GetRotation())) > 0.99999f);
+        Assert.True(Vector3.Distance(target, skeleton.GlobalOf(2).Origin) < 1e-3f);
+        Assert.True(MathF.Abs(Quaternion.Dot(level, skeleton.GlobalOf(2).Basis.GetRotation())) > 0.99999f);
     }
 }

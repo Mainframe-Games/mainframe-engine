@@ -4,7 +4,7 @@
 
 Draws the background as a fullscreen triangle before any geometry. There are four types: procedural
 gradient + sun, equirectangular panorama, cubemap, or a physical atmosphere ([below](#physical-sky-adr-0154)). In
-scenes the sky is a `WorldEnvironment` node holding a `Sky` resource (`Mode`, `Panorama`, `CubemapFaces` and the
+a game the sky is the `Sky` of the [`SceneEnvironment`](camera-and-environment-of-entities.md#environment) (`Mode`, `Panorama`, `CubemapFaces` and the
 procedural/sun/physical parameters below); the render server builds the matching `SkyEnvironment` on first use,
 rebuilds it when the mode or images change, records its offscreen work (`Prepare`: the physical sky's LUTs) at the start
 of `RenderOffscreen`, and draws it first in the main pass. See
@@ -25,7 +25,7 @@ Every sky type, the physical one included, is captured through its own fragment 
 | `SkyEnvironmentType` | [Sky/SkyEnvironmentType.cs](../../MainframeEngine/Src/Rendering/Sky/SkyEnvironmentType.cs) | `Procedural`, `Panoramic`, `Cubemap`, `Physical` |
 | `PhysicalSkySettings` | [Sky/PhysicalSkySettings.cs](../../MainframeEngine/Src/Rendering/Sky/PhysicalSkySettings.cs) | record struct; `SkyEnvironment.Physical`, `Sky.PhysicalSettings` |
 | `PhysicalSkyLuts`, `AtmosphereModel` | [Sky/](../../MainframeEngine/Src/Rendering/Sky/) | internal: the LUT passes; the CPU model (sun-disc colour, tests) |
-| `SkyRadiance` (internal) | [Sky/SkyRadiance.cs](../../MainframeEngine/Src/Rendering/Sky/SkyRadiance.cs) | `(IVulkanContext)`; owned by the `WorldEnvironment` |
+| `SkyRadiance` (internal) | [Sky/SkyRadiance.cs](../../MainframeEngine/Src/Rendering/Sky/SkyRadiance.cs) | `(IVulkanContext)`; owned by the `SceneEnvironment` |
 | `BrdfLut` (internal) | [Sky/BrdfLut.cs](../../MainframeEngine/Src/Rendering/Sky/BrdfLut.cs) | static: the split-sum table, computed on the CPU |
 
 ### Procedural parameters
@@ -127,19 +127,19 @@ are Earth's: each coefficient scales Hillaire's Earth value by its ratio to Godo
 | `EnergyMultiplier` | 1 | multiplies the sky and the disc |
 | `AltitudeMeters` | 300 | the camera's height above sea level (at least 1 m; the scene's Y is not added) |
 
-**The sun** is the world's first `DirectionalLight3D` (towards its +Z axis, Godot's rule for sky shaders), with the light's
+**The sun** is the world's first `DirectionalLightSource` (towards its +Z axis, Godot's rule for sky shaders), with the light's
 colour × `Energy` as the sun's illuminance; without one, `Sky.SunDirection` and `Sky.SunColor` at energy 1. The
 procedural sky still uses only `Sky.Sun*` (unchanged). A light's colour is authored ([Forest decision
 9](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#decisions)) unless something tints it: `PhysicalSkySettings.SunTransmittance(direction)` gives the linear
 fraction of sunlight that reaches the camera through the atmosphere (zero below the horizon), and
-`DirectionalLight3D.SkyIlluminance` (xyz sRGB colour, w energy; null by default) replaces the light's colour × energy as
+`DirectionalLightSource.SkyIlluminance` (xyz sRGB colour, w energy; null by default) replaces the light's colour × energy as
 the sky's sun. A light whose colour already carries the transmittance sets `SkyIlluminance` to the untinted sunlight, so
-the sky attenuates it once. `DayNightCycle` does exactly that ([Lighting → Day/night cycle](lighting.md#daynight-cycle),
+the sky attenuates it once. `DayCycle` does exactly that ([Lighting → Day/night cycle](lighting.md#daynight-cycle),
 [ADR 0292](../../memory/decisions/0292-day-night-cycle.md)).
 
 **Units.** The engine's lights carry no 1/π (a white Lambert surface facing a sun of energy E has radiance E), so the
 sky is the physical radiance per unit illuminance × π (`AtmosphereModel.RadianceScale`): it keeps the real ratio of
-sky to sunlit ground. With the default exposure (1.3), a midday sky next to a `DirectionalLight3D` of energy 2 shows a
+sky to sunlit ground. With the default exposure (1.3), a midday sky next to a `DirectionalLightSource` of energy 2 shows a
 blue zenith of about (62, 100, 152) and a paler, brighter horizon over a sunlit mid-grey floor. The sun disc is
 `illuminance × transmittance(camera → sun) × 2000` (`SunDiscRadiance`): far below the physical ≈ 46 000 so it never
 overflows the half-float targets, and still white after the tonemap.
@@ -155,7 +155,7 @@ atmosphere in `Sky.Physical.vk.frag` and all off by default (`Sky`, "Night" grou
 | `NightSkyEnergy` | 0 (off) | the glow's radiance. It is in the lighting capture, so ambient and reflections turn blue at night. Keep it low (0.05–0.2 at the default exposure): the sky should darken and keep its gradient, not read as a blue day |
 | `StarsEnergy` | 0 (off) | the star field's brightness; stars fade out where the atmosphere is bright (`kStarFade`), so they appear after dusk |
 | `MoonAngularRadius` | 1.2° | the moon disc (about 4.5 × the real moon) |
-| `MoonDirection`, `MoonColor`, `StarsRotation`, `NightFactor` | runtime | set by `DayNightCycle`: the moon's direction and disc colour (zero = no moon), the stars' turn about the celestial pole, and 1 − daylight, which scales the glow and the stars (1 by default, so a sky without a cycle shows its night terms in full) |
+| `MoonDirection`, `MoonColor`, `StarsRotation`, `NightFactor` | runtime | set by `DayCycle`: the moon's direction and disc colour (zero = no moon), the stars' turn about the celestial pole, and 1 − daylight, which scales the glow and the stars (1 by default, so a sky without a cycle shows its night terms in full) |
 
 Stars are a hashed field on an octahedral grid of 512² direction cells (a star in about 48 % of them), each a Gaussian
 in true angle at least 0.75 px wide (up to 1.7 mrad) with its total brightness kept as it widens, so stars do not
@@ -204,7 +204,7 @@ fog on, the horizon fades into the fog colour and the zenith keeps most of its c
 ## Image-based lighting
 
 `SkyRadiance` turns the world's sky into lighting (G6.2-lite, [ADR 0150](../../memory/decisions/0150-pbr-shading-and-sky-ibl.md)).
-The render server updates it in `RenderOffscreen`, before any view draws (`WorldEnvironment.UpdateSkyLighting`, root
+The render server updates it in `RenderOffscreen`, before any view draws (`SceneEnvironment.UpdateSkyLighting`, root
 world and every rendering sub-viewport world), when the world has a sky and `AmbientSource` is `Sky` or
 `ReflectedLightSource` is not `Disabled` (the default `Background` reflects the sky).
 
@@ -238,7 +238,7 @@ world's captured cubes (or null: a black 1×1 cube); the set is rewritten only w
 the shaders what to use (`ambientColor.w` = `AmbientEnergy`, `cameraPosition.w` = flags; [Lighting](lighting.md#lights-ubo)).
 Shader helpers (`include/environment.slang`): `iblDiffuse(N)`, `iblSpecular(R, roughness)`, `iblBrdf(N·V, roughness)`.
 
-| `WorldEnvironment` export | Default | Effect |
+| `SceneEnvironment` property | Default | Effect |
 |---|---|---|
 | `AmbientSource` | `Color` | `Color`: `AmbientColor`; `Sky`: the sky's irradiance (Blinn-Phong and PBR) |
 | `AmbientEnergy` | 1 | Scales the ambient light, colour or sky |
@@ -263,7 +263,7 @@ horizon-to-ground gradient and in the plain ground — on every driver ([Testing
 This would catch a wrong ray, NaN/Inf, a uniform/push-constant layout mismatch or an encoding difference.
 
 The physical sky (ADR 0154): `PhysicalSkyAtNoonAndSunsetMatchesGoldens` renders `sky-physical` (a floor, a box and a
-`DirectionalLight3D` of energy 2 as the sun) at noon and at sunset; besides the goldens it checks a blue zenith with a
+`DirectionalLightSource` of energy 2 as the sun) at noon and at sunset; besides the goldens it checks a blue zenith with a
 paler, brighter horizon at noon and an orange horizon under a darker sky at sunset, and the scene self-checks that the
 atmosphere LUTs rendered once and the sky view once for a still sun. `sky-physical --count 2` (a sun that moves every
 frame, with auto exposure, glow and FXAA) is an allocation gate (0 B). Unit tests (`SkyAndPostSettingsTests`) cover the
@@ -273,7 +273,7 @@ exports' round trip; `SunTransmittanceTests` and `SkyNightParamsTests` cover the
 and the night parameters' packing.
 
 The day/night cycle ([ADR 0292](../../memory/decisions/0292-day-night-cycle.md)): `DayNightTests` renders `day-night`
-(a `DayNightCycle` at latitude 40 on day 172 over boxes and a grey ground, a low night glow and stars, sky ambient and
+(a `DayCycle` at latitude 40 on day 172 over boxes and a grey ground, a low night glow and stars, sky ambient and
 aerial-perspective fog, a fixed exposure) at noon, at sunset (19.25 h, the sun 1.7° up) and at night (3 h, the moon 49°
 up in frame) against goldens; it checks that the lit ground's R/B at sunset is over 1.5 × noon's, and that the night is
 blue (mean B > mean R), readable (mean luminance > 0.03) and under a quarter of noon's luminance. `day-night --count 3`
@@ -281,7 +281,7 @@ blue (mean B > mean R), readable (mean luminance > 0.03) and under a quarter of 
 
 ## Known issues
 
-- One capture per `WorldEnvironment` (a `Sky` shared by two worlds is baked twice). The bake runs whole in one frame.
+- One capture per `SceneEnvironment` (a `Sky` shared by two worlds is baked twice). The bake runs whole in one frame.
 - The radiance cube defaults to 128²: mirror-like metals show a soft sky unless `RadianceSize` is raised. EXR panoramas
   need a new dependency (not supported); `.hdr` and LDR images are.
 

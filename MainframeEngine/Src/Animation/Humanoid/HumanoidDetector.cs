@@ -67,10 +67,6 @@ internal static class HumanoidDetector
         public int Count => Names.Length;
     }
 
-    public static HumanoidMap Detect(Skeleton3D skeleton3D, IReadOnlyDictionary<string, string>? overrides,
-        out HumanoidMapReport report) =>
-        Detect(skeleton3D.Pose, overrides, out report);
-
     public static HumanoidMap Detect(SkeletonPose pose, IReadOnlyDictionary<string, string>? overrides,
         out HumanoidMapReport report) =>
         Detect(Read(pose), overrides, out report);

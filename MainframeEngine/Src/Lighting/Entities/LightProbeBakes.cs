@@ -5,7 +5,7 @@ namespace MainframeEngine.Ecs;
 /// <summary>
 /// The bakes of a world's <see cref="LightProbeBake"/>s (docs/rendering/lights-of-entities.md#baking-probes). A system takes it as <c>ResMut&lt;LightProbeBakes&gt;</c> to
 /// start one, or to tell it that something was built or torn down; it is in every world of a scene tree. A bake sees the entities where they were at the end of the last
-/// frame, and the nodes beside them. A system that calls <see cref="Bake"/> or <see cref="BakeInBackground"/> should take the <see cref="World"/>, so that it runs alone.
+/// frame. A system that calls <see cref="Bake"/> or <see cref="BakeInBackground"/> should take the <see cref="World"/>, so that it runs alone.
 /// </summary>
 public sealed class LightProbeBakes
 {
@@ -19,7 +19,7 @@ public sealed class LightProbeBakes
         _query = world.Query<LightProbeBake, LocalTransform>();
     }
 
-    /// <summary>The tree whose nodes are baked too; null without one.</summary>
+    /// <summary>The tree whose environment lights the bake; null without one.</summary>
     internal SceneTree? Tree { get; set; }
 
     /// <summary>Bakes the probes of an entity now, on every core, and waits for it. They are in memory: save them with <see cref="LightProbeData.Save"/>.</summary>
@@ -215,12 +215,6 @@ public sealed class LightProbeBakes
             if (Settings.Layout == ProbeLayout.TerrainFollowing && world.TryGet<Terrain>(_given.Terrain, out var terrain) && terrain.Data.Value is { } ground
                 && EntityPlace.TryPlace(world, _given.Terrain, bakes.Origin, out var place))
                 scene.AddTerrain(ground, place.Origin, terrain.Material.Value); // before any other
-            if (bakes.Tree is { } tree)
-            {
-                foreach (var child in tree.Root.Children)
-                    scene.AddTree(child);
-            }
-
             scene.AddWorld(world, bakes.Origin);
         }
 

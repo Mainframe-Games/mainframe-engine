@@ -63,7 +63,6 @@ classDiagram
         +float FloorMaxAngle, FloorSnapLength, MaxStepHeight, SafeMargin
         +bool FloorStopOnSlope
         +MoveAndSlide() bool
-        +ApplyRootMotion(AnimationPlayer)
         +IsOnFloor() / IsOnWall() / IsOnCeiling()
         +GetSlideCollision(i)
     }
@@ -383,14 +382,10 @@ space.IntersectPoint(point, results);
   Box2D.NET 3.1 ray casts do hit sensors, so the callbacks skip area shapes.
 - Navigation asks no queries: it bakes from the colliders of static bodies as components ([Baking from entities](../navigation/navigation.md#baking-from-entities)).
 
-### `RayCast3D` node
+### Rays
 
-Godot's `RayCast3D` (ADR 0131): a `Node3D` casting from its origin to `TargetPosition` (local) once per physics step in
-its own `OnPhysicsProcess` (so in tree order, after the nodes before it moved; subclasses call the base), or now with
-`ForceRaycastUpdate()`. Godot's names and defaults: `Enabled`, `TargetPosition` (0, −1, 0), `CollisionMask`,
-`ExcludeParent` (true), `CollideWithBodies`, `CollideWithAreas` (stored only: areas are never reported),
-`HitFromInside` (false); results `IsColliding()`, `GetCollider()`, `GetColliderShape()`, `GetCollisionPoint()`,
-`GetCollisionNormal()`. Only the parent can be excluded (no exception list yet).
+There is no component for a ray: a system in `FixedUpdate` asks `ResMut<PhysicsDirectSpaceState3D>` with `RayCast(from, to, out hit, exclude, …)`
+from the `GlobalTransform` of an entity, and keeps what it needs in a component of the game.
 
 ## `CharacterBody` (`MoveAndSlide`)
 
@@ -438,15 +433,10 @@ bodies in its way are pushed (the body collides with what its layer meets, even 
 
 **Kinematic bodies moved by their node** (`AnimatableBody*`, kinematic `RigidBody*`): the move becomes a velocity for
 the step, and the body record keeps it (`StepVelocity`), so `LinearVelocity` / `GetStepVelocity()` report the real
-speed of a lift on a path; setting `LinearVelocity` takes over again. An `AnimationPlayer` moves one with a transform
-track and `CallbackModeProcess = Physics` (the editor warns otherwise; [Animation and skinning](../animation/animation.md#animationplayer)).
+speed of a lift on a path; setting `LinearVelocity` takes over again.
 
-**Root motion** ([ADR 0210](../../memory/decisions/0210-root-motion.md),
-[Animation → Root motion](../animation/animation.md#root-motion)): `CharacterBody3D.ApplyRootMotion(player)`, called before
-`MoveAndSlide()`, sets `Velocity` from the `AnimationPlayer`'s last root motion (turned into world space by the skeleton's
-global basis, divided by the physics step; only the horizontal part unless the player's `RootMotionVertical`, so gravity
-the game adds still applies) and turns the body by the motion's yaw about the skeleton's up axis. The player runs in
-the `Physics` callback mode so there is one motion per step; collisions still stop and slide the body as usual.
+**Root motion** ([Animation → Root motion](../animation/animation.md#root-motion)) comes from an `Animator`; a system gives it to a
+`BodyVelocity3D` of a `Character3D`.
 
 **Margins** ([ADR 0025](../../memory/decisions/0025-character-controller-margins.md)): `CharacterBody3D.SafeMargin` defaults to **1 cm**,
 `CharacterBody2D.SafeMargin` to 1 px (1 cm at 100 px/m).
@@ -471,15 +461,15 @@ the `Physics` callback mode so there is one motion per step; collisions still st
 
 ## Terrain collision
 
-A [`Terrain3D`](../worlds/terrain.md) collides through ordinary nodes, so no Jolt code leaves `Src/Physics`: one internal,
-unsaved `StaticBody3D` per chunk (at the chunk origin, `CollisionLayer`/`CollisionMask` from the `TerrainData`) with a
-`CollisionShape3D` holding a `ConcavePolygonShape3D` whose `Faces` are the chunk's LOD 0 render triangles, copied from
+A [terrain](../worlds/terrain.md) collides through ordinary components, so no Jolt code leaves `Src/Physics`: one static `Body3D`
+per chunk (at the chunk origin, `CollisionLayer`/`CollisionMask` from the `TerrainData`) with a `Collider3D` of a
+`ConcavePolygonShape3D` whose `Faces` are the chunk's LOD 0 render triangles, copied from
 its mesh (bit-for-bit the drawn surface; `HeightMapShape3D` is not used — its origin and diagonal differ). A height or
 water edit rewrites the faces in place and reassigns them; the body rebuilds at the next step (inside a `TerrainEdit`,
 at `End()`). `CollisionMode.All` builds every chunk; `NearBodies` is still a stub that does the same; `None` builds no
-bodies. Physics rays and `Terrain3D.Raycast` agree; a `CharacterBody3D` rests its safe margin (1 cm) above the
-surface. The job workers make the chunks' meshes from the moment they enter the tree: the forest's 256 m at 0.5 m
-(524k triangles) is ready 24 ms after it enters, first step included (Apple M5; Jitter2 took 637 ms).
+bodies. Physics rays and `TerrainGround.Raycast` agree; a character rests its safe margin (1 cm) above the
+surface. The job workers make the chunks' meshes from the moment they are spawned: the forest's 256 m at 0.5 m
+(524k triangles) is ready 24 ms later, first step included (Apple M5; Jitter2 took 637 ms).
 
 ## Performance
 
@@ -512,7 +502,7 @@ surface. The job workers make the chunks' meshes from the moment they enter the 
 - Large shapes are made on the job workers ([ADR 0346](../../memory/decisions/0346-large-shapes-built-on-the-workers.md)): when a static or kinematic
   body with a `ConcavePolygonShape3D` or `HeightMapShape3D` of 256 triangles or heights and more enters a space, or the shape changes, a background job
   starts on it, and the first step or query waits only for what is left. Code that rewrites a `Faces` array in place first calls `JoltBuild?.Finish()`,
-  as `Terrain3D` does. A terrain of 524k triangles, from entering to the end of the first step, takes 24 ms on the M5 (`TerrainCollisionBenchmarks`).
+  as `TerrainGround` does. A terrain of 524k triangles, from entering to the end of the first step, takes 24 ms on the M5 (`TerrainCollisionBenchmarks`).
 - A `HeightMapShape3D` is a Jolt height field, a quarter turn around because Jolt splits its cells along the other diagonal. Jolt keeps a height to
   1/255 of what the 2 × 2 samples around it span. Maps with a side under 4 samples or over four times the other, and mirrored ones, stay triangle meshes.
 - `JoltWorld` is the world below the nodes ([ADR 0341](../../memory/decisions/0341-mfjolt-native-shim.md)): bodies added and removed in batches, `Step`,

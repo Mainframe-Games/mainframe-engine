@@ -8,7 +8,7 @@ namespace MainframeEngine;
 /// </summary>
 /// <remarks>
 /// Units: the sky is linear HDR radiance in the scene lighting's units. A sun of illuminance <c>E</c> (a
-/// <see cref="DirectionalLight3D"/> of <c>Energy</c> E and white colour) lights a white Lambert surface facing it to
+/// <see cref="Ecs.DirectionalLightSource"/> of <c>Energy</c> E and white colour) lights a white Lambert surface facing it to
 /// radiance E (the engine's lights carry no 1/π), so physical radiance per unit illuminance is multiplied by π
 /// (<see cref="AtmosphereModel.RadianceScale"/>). A clear midday zenith comes out at about 0.1–0.2 × E in blue, and the
 /// horizon brighter, next to a white surface at E.

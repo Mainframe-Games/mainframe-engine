@@ -24,7 +24,7 @@ public class HumanoidRigTests
 
     private static HumanoidRig Rig(Variant variant)
     {
-        var skeleton = variant switch
+        var bones = variant switch
         {
             Variant.APose => SyntheticHumanoid.Build(RigFamily.Mixamo, aPose: true),
             Variant.BoneFrames => SyntheticHumanoid.Build(RigFamily.Blender, boneFrames: true, aPose: true),
@@ -34,9 +34,10 @@ public class HumanoidRigTests
             Variant.Unreal => SyntheticHumanoid.Build(RigFamily.Unreal, boneFrames: true),
             _ => SyntheticHumanoid.Build(RigFamily.Mixamo),
         };
+        var skeleton = bones.CreatePose();
         var map = HumanoidMap.Detect(skeleton, null, out var report);
         Assert.True(report.IsComplete);
-        return new HumanoidRig(skeleton, map);
+        return new HumanoidRig(skeleton, map, variant == Variant.Centimetres ? 0.01f : 1f);
     }
 
     // Angle sets inside every bone's limits and away from the abduct ±90° singularity.
@@ -93,8 +94,8 @@ public class HumanoidRigTests
         var rig = Rig(Variant.TPose);
         rig.ApplyPose(new HumanoidPose());
 
-        for (var i = 0; i < rig.Skeleton.GetBoneCount(); i++)
-            AssertNear(rig.Skeleton.GetBoneGlobalRest(i).Origin, rig.Skeleton.GetBoneGlobalPose(i).Origin, 1e-4f, rig.Skeleton.GetBoneName(i));
+        for (var i = 0; i < rig.Pose.BoneCount; i++)
+            AssertNear(rig.Pose.GlobalRestOf(i).Origin, rig.Pose.GlobalOf(i).Origin, 1e-4f, rig.Pose.NameOf(i));
     }
 
     [Theory]
@@ -240,7 +241,7 @@ public class HumanoidRigTests
     [Fact]
     public void TheMapMustHaveTheHipsLegsAndFeet()
     {
-        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
+        var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo).CreatePose();
         var map = new HumanoidMap(new Dictionary<HumanoidBone, string> { [HumanoidBone.Hips] = "mixamorig:Hips" });
 
         Assert.Throws<ArgumentException>(() => new HumanoidRig(skeleton, map));
@@ -275,13 +276,13 @@ public class HumanoidRigTests
     {
         rig.ApplyPose(pose);
         var inverse = Quaternion.Conjugate(rig.CharacterRotation);
-        var hipsRest = rig.Skeleton.GetBoneGlobalRest(rig.GetRigBone(HumanoidBone.Hips)).Origin;
+        var hipsRest = rig.Pose.GlobalRestOf(rig.GetRigBone(HumanoidBone.Hips)).Origin;
         var joints = new Dictionary<HumanoidBone, Vector3>();
         foreach (var bone in HumanoidBones.All)
         {
             var index = rig.GetRigBone(bone);
             if (index >= 0)
-                joints[bone] = Vector3.Transform(rig.Skeleton.GetBoneGlobalPose(index).Origin - hipsRest, inverse) * rig.MetresPerUnit;
+                joints[bone] = Vector3.Transform(rig.Pose.GlobalOf(index).Origin - hipsRest, inverse) * rig.MetresPerUnit;
         }
 
         return joints;

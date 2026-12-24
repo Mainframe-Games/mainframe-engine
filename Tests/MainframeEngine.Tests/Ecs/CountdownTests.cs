@@ -2,35 +2,30 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Ecs;
 
-/// <summary>#370: a <see cref="Countdown"/> times out in the frames a <see cref="Timer"/> node does.</summary>
+/// <summary>#370: when a <see cref="Countdown"/> times out.</summary>
 public sealed class CountdownTests
 {
+    /// <summary>The time left is a double and runs out below zero, as in Godot: a second at 60 frames a second ends on the 60th (ADR 0135).</summary>
     [Theory]
-    [InlineData(1f, false, 1f / 60f)]
-    [InlineData(0.25f, false, 0.03f)]
-    [InlineData(0.5f, true, 1f / 60f)]
-    [InlineData(0.01f, false, 0.025f)] // shorter than a frame: one timeout a frame
-    public void ItTimesOutWhenTheNodeDoes(float wait, bool oneShot, float delta)
+    [InlineData(1f, false, 1f / 60f, 59, 119, 179)]
+    [InlineData(0.25f, false, 0.03f, 8, 16, 25)]
+    [InlineData(0.5f, true, 1f / 60f, 29)]
+    [InlineData(0.01f, false, 0.025f, 0, 1, 2)] // shorter than a frame: one timeout a frame
+    public void ItTimesOutOnTheFrameThatPassesItsTime(float wait, bool oneShot, float delta, params int[] expected)
     {
         var tree = new SceneTree();
-        var timer = new Timer { WaitTime = wait, OneShot = oneShot, Autostart = true };
-        var node = new List<int>();
-        var entity = new List<int>();
-        var frame = 0;
-        timer.Timeout += () => node.Add(frame);
-        tree.Root.AddChild(timer);
         Countdowns.AddSystems(tree.Schedules);
-        var e = tree.World.Spawn(new Countdown(wait, oneShot));
-        for (; frame < 200; frame++)
+        var entity = tree.World.Spawn(new Countdown(wait, oneShot));
+        var frames = new List<int>();
+        for (var frame = 0; frame < 180; frame++)
         {
             tree.Tick(new GameTime { DeltaTime = delta });
-            if (tree.World.Read<Countdown>(e).TimedOut)
-                entity.Add(frame);
-            Assert.Equal(timer.TimeLeft, tree.World.Read<Countdown>(e).TimeLeft);
+            if (tree.World.Read<Countdown>(entity).TimedOut)
+                frames.Add(frame);
         }
 
-        Assert.NotEmpty(node);
-        Assert.Equal(node, entity);
+        Assert.Equal(expected, frames.Take(3));
+        Assert.Equal(!oneShot, tree.World.Read<Countdown>(entity).Running);
         tree.Shutdown();
     }
 

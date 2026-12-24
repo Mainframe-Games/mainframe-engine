@@ -171,7 +171,7 @@ public sealed class TerrainEditRecord
 
     public IReadOnlyList<TerrainEditTile> Tiles { get; }
 
-    /// <summary>Writes the before tiles back (meshes and collision rebuild; <see cref="Terrain3D.Changed"/> has <c>FromUndo</c>).</summary>
+    /// <summary>Writes the before tiles back (meshes and collision rebuild; <see cref="TerrainGround.Changed"/> has <c>FromUndo</c>).</summary>
     public void Undo()
     {
         foreach (var tile in Tiles)

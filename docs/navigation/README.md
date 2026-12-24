@@ -10,4 +10,4 @@ platforms.
 | Page | What it covers |
 |---|---|
 | [Navigation](navigation.md) | Grid A*, point graphs, 2D and 3D navigation meshes, ground and agents as entities, baking, avoidance and async queries |
-| [Paths](paths.md) | `Path3D`, `Path2D` and their followers, curves and moving platforms |
+| [Paths](paths.md) | Curves and their followers and moving platforms |

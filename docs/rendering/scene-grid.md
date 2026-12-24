@@ -2,12 +2,11 @@
 
 ## Purpose
 
-Editor-style reference grid with colored axis lines. In a scene tree it is the `Grid3D` node (no shadows;
-`RenderPriority` -100 so it draws before other visuals, as the grid always did); it is a debug visual, added at runtime
-rather than saved (the render-test scenes add one under `/root`). `Grid3D.Style` picks how it draws, when its GPU objects
+Editor-style reference grid with colored axis lines. In a world it is the `ReferenceGrid` component of an entity (no
+shadows; it draws before other visuals). It is a debug visual, spawned at run time rather than saved. `ReferenceGrid.Style` picks how it draws, when its GPU objects
 are created:
 
-- **`Lines`** (the default): a fixed line list that fades with distance, `GridSize` lines each way (below). The
+- **`Lines`** (the default): a fixed line list that fades with distance, `Size` lines each way (below). The
   render-test scenes use it.
 - **`Analytic`** (the editor's): drawn per pixel on an endless plane, anti-aliased lines with a width in pixels, levels
   that follow the zoom ([Analytic style](#analytic-style)).
@@ -40,12 +39,12 @@ away from the lines.
 
 `SceneGridAnalytic` (internal, [SceneGrid/SceneGridAnalytic.cs](../../MainframeEngine/Src/Rendering/SceneGrid/SceneGridAnalytic.cs);
 shaders `SceneGrid/GridAnalytic.vk.{vert,frag}`) draws one quad: the vertex shader makes 6 vertices (`SV_VulkanVertexID`,
-no vertex buffer) on the plane `y = Grid3D.GlobalPosition.Y`, centred under the camera and as wide as the far plane.
+no vertex buffer) on the plane at the entity's height, centred under the camera and as wide as the far plane.
 The fragment shader draws the lines from the interpolated world position:
 
 - **Width in pixels.** The distance to the nearest line in pixels is `|frac(p/cell + ½) − ½| / fwidth(p/cell)` per axis;
   coverage is `saturate(width/2 + ½ − distance)`: a line `width` pixels wide whose outer pixel fades, at any distance.
-  Widths are in points × `Grid3D.LineScale` (the editor sets its view scale): minor 1, major 1.75, axes 2.5.
+  Widths are in points × `ReferenceGrid.LineScale` (the editor sets its view scale): minor 1, major 1.75, axes 2.5.
 - **Levels.** Minor lines every cell (1 m), major every 10. When minor lines would come closer than 10 pixels
   (`log10` of the plane's pixel footprint), the level steps ×10 (10 m minor, 100 m major, …) with a cross-fade: the
   minor lines fade out over the level, the majors turn into minors and the next level's majors take over, so nothing

@@ -9,7 +9,7 @@ namespace MainframeEngine;
 /// of the previous sweep (so the bounce converges over sweeps to every bounce). A slice is published (blurred like the
 /// bake, written to <see cref="LightProbeData"/> and its texture's texels) once the next slice is done. The relight goes
 /// idle once <see cref="ProbeRelightData.Bounces"/> whole sweeps have run with no step. Owned by a
-/// <see cref="LightProbeVolume"/> with <see cref="LightProbeVolume.Relight"/> on; <see cref="Frame"/> on the main thread.
+/// <see cref="Ecs.LightProbeBake"/> with <see cref="LightProbeBakeSettings.Relight"/> on; <see cref="Frame"/> on the main thread.
 /// Allocation-free per frame.
 /// </summary>
 internal sealed class ProbeRelighter : IJobChunk

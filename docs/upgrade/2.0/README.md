@@ -22,7 +22,7 @@ pull request.
 5. **Record a baseline:** `mfe upgrade baseline` saves what each scene does on 1.3 (watched values per tick, events
    and screenshots) to `upgrade/baseline/`; commit it ([Keeping the game the same](sameness.md#recording-a-baseline)).
 6. **On 2.0 (not available yet):** run `mfe upgrade --to 2.0`, port each node type with
-   [Node patterns in 2.0](patterns.md), and run `mfe upgrade verify` until the game matches its baseline.
+   [Node patterns in 2.0](patterns.md), and run [`mfe upgrade verify`](sameness.md#comparing-on-20) until the game matches its baseline.
 
 ## Diagnostics
 

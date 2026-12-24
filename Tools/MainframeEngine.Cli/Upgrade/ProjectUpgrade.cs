@@ -251,7 +251,7 @@ internal static class ProjectUpgrade
                 if (format.HasTypeVersions)
                 {
                     var log = new List<TypeUpgrade>();
-                    upgraded |= FileFormats.UpgradeTypes(root, log);
+                    upgraded |= FileFormats.UpgradeTypes(root, static name => TypeRegistry.Get(name) ?? MainframeEngine.Upgrade.NodeTypes.Get(name), log);
                     foreach (var type in log)
                     {
                         if (type.Problem is null)

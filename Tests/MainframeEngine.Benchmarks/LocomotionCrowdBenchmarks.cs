@@ -24,9 +24,7 @@ public class LocomotionCrowdBenchmarks
     {
         var scene = Floor();
         _tree.ChangeScene(scene);
-        var skeleton = ProceduralLocomotionBenchmarks.Humanoid();
-        var rig = ResourceHandle.Of(Rig.From(skeleton));
-        skeleton.Free();
+        var rig = ResourceHandle.Of(ProceduralLocomotionBenchmarks.Humanoid());
         _entities = new Entity[Characters];
         for (var i = 0; i < Characters; i++)
         {

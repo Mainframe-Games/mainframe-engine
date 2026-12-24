@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The built-in water material (G8c, ADR 0159): flowing ripples, sky reflection, sun glints, depth colour and foam for
-/// <see cref="River3D"/> ribbons and terrain ponds. By default it is the low-tier look of docs/proposals/water.md: the
+/// <see cref="Ecs.River"/> ribbons and terrain ponds. By default it is the low-tier look of docs/proposals/water.md: the
 /// surface is alpha-blended over what lies behind it and drawn after the opaques. With <see cref="RefractionEnabled"/>
 /// (ADR 0173) it reads the view's scene copy instead: refraction, the true column, caustics and screen-space reflections.
 /// </summary>
@@ -78,7 +78,7 @@ public sealed class WaterMaterial3D : Material
     [Export(Range = "0,4,0.01")]
     public float FlowScale { get; set { if (field == value) return; field = value; Touch(); } } = 1f;
 
-    /// <summary>How much the world's wind (<see cref="WorldEnvironment.WindStrength"/>) pushes the ripples, m/s per unit of strength.</summary>
+    /// <summary>How much the world's wind (<see cref="SceneEnvironment.WindStrength"/>) pushes the ripples, m/s per unit of strength.</summary>
     [Export(Range = "0,1,0.01")]
     public float WindDrift { get; set { if (field == value) return; field = value; Touch(); } } = 0.05f;
 
@@ -195,7 +195,7 @@ public sealed class WaterMaterial3D : Material
     public float SurfBands { get; set { if (field == value) return; field = value; Touch(); } } = 3f;
 
     /// <summary>
-    /// The bank band where the mesh's UV.u nears 0 or 1 (a <see cref="River3D"/> ribbon's edges). Turn it off for a plain
+    /// The bank band where the mesh's UV.u nears 0 or 1 (a <see cref="Ecs.River"/> ribbon's edges). Turn it off for a plain
     /// mesh such as a sea <see cref="PlaneMesh"/>, whose u runs across its whole width.
     /// </summary>
     [Export]
@@ -208,7 +208,7 @@ public sealed class WaterMaterial3D : Material
 
     /// <summary>
     /// Significant wave height Hs in metres (4 × the standard deviation of the surface height) of the open-ocean waves:
-    /// 12 Gerstner waves following <see cref="WorldEnvironment.WindDirection"/> (<c>include/ocean_waves.slang</c>, the CPU
+    /// 12 Gerstner waves following <see cref="SceneEnvironment.WindDirection"/> (<c>include/ocean_waves.slang</c>, the CPU
     /// replica <see cref="OceanWaves"/>). They shape the normals at every distance, filtered to the pixel; with
     /// <see cref="WaveDisplacement"/> they also move the vertices. 0 (default) = no waves.
     /// </summary>
@@ -230,13 +230,13 @@ public sealed class WaterMaterial3D : Material
 
     /// <summary>
     /// How the wind's strength scales the waves: 0 (default) the wind only sets their direction, 1 the height is
-    /// <see cref="WaveHeight"/> × <see cref="WorldEnvironment.WindStrength"/> (calm wind, flat sea).
+    /// <see cref="WaveHeight"/> × <see cref="SceneEnvironment.WindStrength"/> (calm wind, flat sea).
     /// </summary>
     [Export(Range = "0,1,0.01")]
     public float WindResponse { get; set { if (field == value) return; field = value; Touch(); } }
 
     /// <summary>
-    /// Displaces the vertices by the waves (<c>Water.vk.vert</c>), not only the normals. Meant for <see cref="Ocean3D"/>'s
+    /// Displaces the vertices by the waves (<c>Water.vk.vert</c>), not only the normals. Meant for <see cref="Ecs.Ocean"/>'s
     /// grid: waves shorter than a few pixels or grid cells (the mesh's instance scale) stay in the normals only.
     /// </summary>
     [Export]

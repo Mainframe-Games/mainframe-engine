@@ -138,7 +138,7 @@ colour in the engine, colours are authored in sRGB and converted to linear when 
 | Transparency | `Transparency`: `Opaque`, `Cutout` (discard below `AlphaCutoff`), `Blend` (straight alpha, back to front, no depth write in the scene pass, casts no shadow; with TAA it writes its depth and motion vectors just before the resolve unless `OutputDepthAndVelocity` is off, ADR 0305); `NoDepthTest` (Godot's `no_depth_test`: drawn in the transparent pass with no depth test or writes; the object-ID pass still depth-tests it; ADR 0200) |
 | Rendering | `ShadingMode` (`BlinnPhong`, `Unshaded`, `Pbr`), `CullMode` (`Back`, `Front`, `Disabled`), `DoubleSided` (cull nothing, back faces lit with the flipped normal), `RenderPriority` (transparent order) |
 | UV | `UvScale`, `UvOffset` |
-| Particles (ADR 0206) | `BlendMode` (`Mix`, `Add`), `VertexColorUseAsAlbedo`, `BillboardMode` (`Disabled`, `Enabled`, `FixedY`, `Particles`): honoured by [`GpuParticles3D`](particles-3d.md) draw passes only; mesh surfaces always mix and are not billboarded |
+| Particles (ADR 0206) | `BlendMode` (`Mix`, `Add`), `VertexColorUseAsAlbedo`, `BillboardMode` (`Disabled`, `Enabled`, `FixedY`, `Particles`): honoured by [`ParticleEmitter3D`](particles-3d.md) draw passes only; mesh surfaces always mix and are not billboarded |
 
 Each property setter bumps `Material.Version`. On the next frame the renderer:
 
@@ -182,7 +182,7 @@ A built-in material for leaves, grass and bark, following the `OutlineMaterial3D
 | ADR 0172: bark | `MossCoverage` (0), `MossColor`, `MossPatchSize`; `DetailScale` (0 = off), `DetailStrength`: the normal map again at a finer tiling (UDN) |
 | ADR 0172: levels | `InstanceVisibility`, `InstanceVisibilityBegin`/`End`/`Margin`: a per-instance visibility range (instanced tree levels) |
 
-- **Wind** (`include/wind.slang`, `windOffset`): the world's wind from `WorldEnvironment` (`frame.wind`,
+- **Wind** (`include/wind.slang`, `windOffset`): the world's wind from `SceneEnvironment` (`frame.wind`,
   `frame.windParams`) and the time `frame.clip.z`. `Engine` sets `FrameContext.Time` to the summed tree deltas,
   wrapped every hour, so `--fixed-fps` runs are deterministic (frame N is N / 60 s in the render tests).
   - **Flutter**, a port of Ez Tree's leaf shader: `0.5 sin(ωt + o) + 0.3 sin(2ωt + 1.3o) + 0.2 sin(5ωt + 1.5o)`, with
@@ -192,7 +192,7 @@ A built-in material for leaves, grass and bark, following the `OutlineMaterial3D
   - **Branch bend** (not in Ez Tree): a lean downwind of up to `kBranchBend` = 0.35 m × `Custom0.x²`, oscillating
     slowly (0.37 ω) with the phase `Custom0.z`.
   - **Gusts** (G8e.5, [ADR 0278](../../memory/decisions/0278-gusts-on-the-simple-wind.md)): with
-    `WorldEnvironment.WindGusts` > 0 (`frame.windParams.w`; 0 by default) the strength is scaled by
+    `SceneEnvironment.WindGusts` > 0 (`frame.windParams.w`; 0 by default) the strength is scaled by
     `1 + WindGusts · windGust(worldPos)`, the slow simplex field (features of about 60 m) rolling downwind that the
     hierarchical trees gust with (± 40 % at their instance origin), so grass and the treetops gust together. The Forest
     uses 0.4.
@@ -242,7 +242,7 @@ double-sided. `TreeImpostor.CreateMaterial()` makes one per use.
 
 `StandardMaterial3D.TerrainBlend` (0–1, default 0) and `TerrainBlendHeight` (0.3 m) make a PBR surface take on the terrain
 below it near the ground, the way Unreal's runtime virtual texture blends boulders and logs into the landscape: within
-the height above the world's `Terrain3D.MacroTexture` ground (its macro texture, [Terrain](../worlds/terrain.md#macro-texture-adr-0175)),
+the height above the ground of the world's terrain with a `Terrain.MacroTexture` (its macro texture, [Terrain](../worlds/terrain.md#macro-texture-adr-0175)),
 `Mesh/Mesh.vk.frag` blends albedo, roughness and (85 %) the normal towards the macro texel below and fades metallic,
 with an edge broken by two octaves of 3D value noise (±60 % of the height) and raised a third on faces that look up
 (`include/terrain_macro.slang`: `terrainMacroSample`, `terrainBlendFactor`). Off (0), outside the terrain or without a
@@ -257,7 +257,7 @@ each instance's albedo is scaled by 1 ± value and shifted warmer (towards olive
 to hue, from a PCG hash of the instance transform's translation quantised to 1/16 m (`InstanceVariation` in C#,
 `include/instance_variation.slang`: `instanceTint`). Nothing is stored per instance: `Foliage.vk.vert` multiplies it into
 the vertex colour, `Impostor.vk.vert` passes it flat to the fragment, so a tree's mesh levels and its impostor agree.
-`TreeScatter.InstanceValueJitter` / `InstanceHueJitter` put it on the scatter's own copies of its materials. Packed in
+`Forest.ValueJitter` / `HueJitter` put it on the forest's own copies of its materials. Packed in
 `MaterialParams.Variation`; the block is 192 bytes (`variation`, `terrainBlend` after the foliage block).
 
 ### Binding budget (ADR 0172, 0175)
@@ -282,7 +282,7 @@ fragment stage, no colour writes), so blended things under the surface are not c
 the foam mask, the normal slot the ripple normals, both built in when null: `WaterTextures`). The open-ocean exports
 (ADR 0298: waves, hex-tiled ripples, macro variation, surf) fill the block's foliage slots, which water never used, and
 with `WaveDisplacement` the vertex stage moves the surface by the waves and passes the rest XZ to the fragment stage
-(a varying every water fragment shader reads). `Ocean3D` draws it on a camera-centred clipmap of `MultiMesh` patches.
+(a varying every water fragment shader reads). An `Ocean` draws it on a camera-centred clipmap of `MultiMesh` patches.
 The shading, exports and packing are in [water.md](../worlds/water.md#watermaterial3d) and [Open ocean](../worlds/water.md#open-ocean).
 
 ### TerrainSplatMaterial3D (ADR 0156)
@@ -410,7 +410,7 @@ camera to the centre of its world AABB is in [begin, end). `VisibilityRangeFadeM
 `GeometryInstance3D.CustomAabb` (Godot's `custom_aabb`, runtime only) replaces the node's local bounds — the mesh's, or a
 multimesh's over all its instances — for frustum culling, shadow-caster culling and the visibility range. Levels of
 detail of one object have different bounds, so their range distances would differ and, near a switch, two levels (or
-none) would draw; `Tree3D` and `TreeScatter` give every level the union of their bounds (ADR 0158).
+none) would draw; trees and forests give every level the union of their bounds (ADR 0158).
 
 ### MultiMesh (ADR 0151)
 
@@ -696,14 +696,11 @@ then gets the shadow maps for its own world and camera (the editor's view). Up t
 
 ## Compatibility
 
-`Box3d` and `Quad` were removed. `RemovedNodeTypes` upgrades their scene entries when a scene loads:
+`Box3d` and `Quad` were removed. `mfe scene upgrade` turns them into meshes of entities:
 
-- `Box3d` becomes a `MeshInstance3D` with a `BoxMesh` and a `StandardMaterial3D` with its `Color`.
-- `Quad` becomes a `MeshInstance3D` with a back-facing `QuadMesh` (`FlipFaces`, which matches the old −Z quad)
+- `Box3d` becomes a `MeshInstance` with a `BoxMesh` and a `StandardMaterial3D` with its `Color`.
+- `Quad` becomes a `MeshInstance` with a back-facing `QuadMesh` (`FlipFaces`, which matches the old −Z quad)
   and a material with `CullMode.Disabled`.
-
-The remaining properties (transform, `CastShadows`, …) apply as usual, and saving writes the new types. Games can
-register upgrades for their own retired types.
 
 ## Performance
 
@@ -764,7 +761,7 @@ Measured on an Apple M5 with MoltenVK:
 `MeshSurface.Lods` holds coarser levels (`MeshLod`: index-only or with their own geometry) appended after the surfaces in
 `MeshGpu`'s buffers; `MeshRenderer.Prepare` picks one per instance and view by projected error
 (`GeometryInstance3D.LodBias`, `rendering.meshLodThreshold`), shadows use the same level, and authored `<name>_LODn`
-nodes merge on import. `Decal` nodes project albedo, normal, ORM and emission onto opaque `StandardMaterial3D` and
+nodes merge on import. [Decals](rendering-features.md#decals) project albedo, normal, ORM and emission onto opaque `StandardMaterial3D` and
 terrain surfaces before lighting: each view keeps the 32 nearest decals in a UBO and atlas at set 0 bindings 8 and 9, and
 every instance carries a mask of the decals its bounds touch. Both are documented in
 [Rendering features](rendering-features.md#levels-of-detail-g64). Render tests: `lod`, `decals`.

@@ -47,7 +47,7 @@ Run the row that fits while you work. Before the push, run the [gates](#gates) o
 | `GameHost`, the template, packaging, reflection | `just template-smoke`; `just template-smoke-aot` for NativeAOT | the new game builds, exports and runs |
 | Public API | `just pack` | no API break that is not in `CompatibilitySuppressions.xml` (then fill in the PR's upgrade impact) |
 | A file format | `dotnet test Tests/MainframeEngine.Tests --filter FileFormat` | a new version has its upgrade step and a fixture in `Tests/Assets/Formats/<kind>/v<n>` |
-| What a 1.x game must change | `just upgrade-sample` | the recorded baseline is reproduced |
+| What a 1.x game must change | `just upgrade-sample` | `Examples/UpgradeSample/v2` does what the 1.x baseline of `v1` recorded |
 | Player-facing text | `just l10n-extract`, translate the `.po`, `just l10n-compile` | `just l10n-check` passes; commit the `.po` and `.mo` |
 | Saves or settings | `just qa-settings` | the Demo rebinds, restarts and recovers a damaged save |
 | Animation clips | the `animate` skill (`.claude/skills/animate/`) | its checks pass and the contact sheet looks right |
@@ -79,7 +79,6 @@ Breaking one of these fails a build, a test or a game.
 - **Trim and NativeAOT diagnostics are errors.** Reflection over a runtime type states its needs with
   `[DynamicallyAccessedMembers]`; a suppression says why the warning cannot happen. JSON is source-generated.
 - **File extensions start with `.mf`** and are added to `FileExtensions` (`FileExtensionRuleTests`).
-- **Inside `MainframeEngine.*`, `Timer` is the engine's node.** Write `System.Threading.Timer` in full.
 - **Projects that declare components, nodes or resources reference `MainframeEngine.Generators`** as an analyzer.
 - `AllowUnsafeBlocks` stays on: Vulkan code needs it.
 

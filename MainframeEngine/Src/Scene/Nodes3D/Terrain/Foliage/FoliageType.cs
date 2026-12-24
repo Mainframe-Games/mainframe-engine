@@ -3,7 +3,7 @@ namespace MainframeEngine;
 /// <summary>
 /// One kind of terrain foliage (G8a scatter, ADR 0157): grass, ferns, small plants or pebbles, drawn as one
 /// <see cref="MultiMesh"/> per terrain chunk (or per tile, see <see cref="Subdivisions"/>) by the terrain's
-/// <see cref="TerrainFoliage3D"/>. List it in <see cref="TerrainData.FoliageTypes"/>.
+/// <see cref="TerrainFoliage"/>. List it in <see cref="TerrainData.FoliageTypes"/>.
 /// </summary>
 /// <remarks>
 /// <para>Placement is deterministic: a jittered grid of <see cref="Density"/> points per square metre over the whole map,

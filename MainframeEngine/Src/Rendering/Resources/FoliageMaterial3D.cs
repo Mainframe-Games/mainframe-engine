@@ -29,7 +29,7 @@ public enum AlphaAntialiasing : byte
 
 /// <summary>
 /// The built-in foliage material (ADR 0151): leaves, grass and bark that sway in the world's wind
-/// (<see cref="WorldEnvironment.WindStrength"/> and friends). Its vertex shader moves each vertex by the mesh's
+/// (<see cref="SceneEnvironment.WindStrength"/> and friends). Its vertex shader moves each vertex by the mesh's
 /// <see cref="MeshSurface.Custom0"/> stream: Ez Tree's leaf flutter (three sines with a simplex-noise phase over the
 /// world position, on leaves: <c>Custom0.y</c> = 1, more towards the top of the leaf: UV v = 0) plus a slow branch bend
 /// weighted by <c>Custom0.x²</c> and phased by <c>Custom0.z</c>. Shadow casters sway the same way. The fragment shader
@@ -476,7 +476,7 @@ public sealed class FoliageMaterial3D : Material
     /// Where an instance casts into the fine shadow passes when that differs from where it is drawn (ADR 0179): camera
     /// distances in [<see cref="InstanceShadowBegin"/>, <see cref="InstanceShadowEnd"/>) (m; an end of 0 is unbounded).
     /// −1 (default) follows <see cref="InstanceVisibilityBegin"/> and <see cref="InstanceVisibilityEnd"/>. A
-    /// <see cref="TreeScatter"/> sets it on its coarse shadow level, which casts from where its finer casting levels end:
+    /// <see cref="Ecs.Forest"/> sets it on its coarse shadow level, which casts from where its finer casting levels end:
     /// every tree casts one level at every distance, in every cascade. The coarse passes (the far shadow) ignore it.
     /// </summary>
     [Export(Range = "-1,10000,0.1")]

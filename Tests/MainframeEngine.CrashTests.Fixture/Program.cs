@@ -1,33 +1,42 @@
 using System.Runtime.InteropServices;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
-return GameHost.Run(args, typeof(CrashFixture.Crasher).Assembly);
+return GameHost.Run(args, CrashFixture.Crasher.Setup, typeof(CrashFixture.Crasher).Assembly);
 
 namespace CrashFixture
 {
 
     /// <summary>
     /// Crashes the game the way <c>++ crash=&lt;kind&gt;</c> says, on the third physics step (the session is running):
-    /// <c>managed</c> (a throw in <see cref="Node.OnPhysicsProcess"/>), <c>ready</c> (a throw in a child's OnReady),
+    /// <c>managed</c> (a throw in the system), <c>setup</c> (a throw in the setup),
     /// <c>thread</c>, <c>task</c> (an unobserved task; the game then plays on), <c>failfast</c>, <c>stackoverflow</c>,
     /// <c>native</c> (a segmentation fault / access violation), or <c>none</c>. The ends without a report crash after 1.5 s.
     /// For the run reports: <c>error</c> (logs one), <c>check</c> (a value, a passed and a failed check), <c>hang</c> and <c>quit</c> (code 42).
     /// </summary>
-    public sealed class Crasher : Node
+    public sealed partial class Crasher
     {
         private int _steps;
         private string _kind = "none";
 
-        protected override void OnReady()
+        public static void Setup(GameSetup game)
         {
+            var crasher = new Crasher();
             foreach (var arg in GameHost.UserArgs)
                 if (arg.StartsWith("crash=", StringComparison.Ordinal))
-                    _kind = arg["crash=".Length..];
-            Log.Info($"[Fixture] Crasher ready: crash={_kind}");
-            CrashReporter.SetContext("fixture", () => "crash=" + _kind);
+                    crasher._kind = arg["crash=".Length..];
+            Log.Info($"[Fixture] Crasher ready: crash={crasher._kind}");
+            CrashReporter.SetContext("fixture", () => "crash=" + crasher._kind);
+            if (crasher._kind == "setup")
+                throw new ArgumentException("The fixture failed in its setup.");
+            game.World.SetResource(crasher);
+            AddSystems(game.Schedules);
         }
 
-        protected override void OnPhysicsProcess(float delta)
+        [System(Schedule.FixedUpdate)]
+        private static void Step(ResMut<Crasher> crasher, ResMut<GameExit> exit) => crasher.Value.Step(ref exit.Value);
+
+        private void Step(ref GameExit exit)
         {
             if (++_steps == 2 && _kind == "task")
             {
@@ -61,13 +70,10 @@ namespace CrashFixture
                     Thread.Sleep(Timeout.Infinite);
                     break;
                 case "quit":
-                    Tree!.Quit(42);
+                    exit.Quit(42);
                     break;
                 case "managed":
-                    throw new InvalidOperationException("The fixture failed in OnPhysicsProcess.");
-                case "ready":
-                    AddChild(new ThrowsInReady { Name = "Child" });
-                    break;
+                    throw new InvalidOperationException("The fixture failed in its system.");
                 case "thread":
                     var thread = new Thread(static () => throw new FormatException("The fixture's worker thread failed.")) { IsBackground = true };
                     thread.Start();
@@ -110,11 +116,5 @@ namespace CrashFixture
 
         [DllImport("kernel32.dll")]
         private static extern void RaiseException(uint code, uint flags, uint count, nint arguments);
-    }
-
-    /// <summary>A child whose <see cref="Node.OnReady"/> throws (the report must name it, not its parent).</summary>
-    public sealed class ThrowsInReady : Node
-    {
-        protected override void OnReady() => throw new ArgumentException("The fixture's child failed in OnReady.");
     }
 }

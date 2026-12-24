@@ -15,11 +15,11 @@ namespace MainframeEngine;
 /// can overwrite them while they are loaded.
 /// </summary>
 /// <remarks>
-/// <para>Reload cycle (docs/engine/project-and-gamehost.md): serialize open scenes → free every node of game types and
+/// <para>Reload cycle (docs/engine/project-and-gamehost.md): save open scenes → unload the current scene and
 /// drop every reference to game types/instances → <see cref="Unload"/> (unregisters the types, forgets cached
 /// resources of them, drops game handlers left on <see cref="Localization.Tr.LocaleChanged"/> and scene-tree events and
-/// UI data models still bound to game code, unloads the context and waits until the GC has collected it) → <see cref="Load"/> → re-instantiate.
-/// Scenes naming a type the new build no longer has load as <see cref="MissingNode"/>, keeping its data.</para>
+/// UI data models still bound to game code, unloads the context and waits until the GC has collected it) → <see cref="Load"/> → load the scenes again.
+/// A scene with a component that the new build no longer has does not load, and says which.</para>
 /// <para>Not thread-safe: use from one thread (the editor's main thread).</para>
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("Loads a game assembly at run time (the editor's code reload), which a trimmed or NativeAOT game never does.")]

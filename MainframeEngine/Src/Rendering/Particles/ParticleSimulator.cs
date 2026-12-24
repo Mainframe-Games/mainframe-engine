@@ -111,14 +111,14 @@ internal struct GpuParticlePush
         SortKeys = 128, Scatter = 256, CollectFree = 512, Manual = 1024, Planar = 2048;
 }
 
-/// <summary>One <see cref="GpuParticles3D.EmitParticle"/> request (<c>GpuEmitRequest</c>, 64 bytes).</summary>
+/// <summary>One <see cref="SceneTree.EmitParticle"/> request (<c>GpuEmitRequest</c>, 64 bytes).</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct GpuEmitRequest
 {
     public Vector4 PositionScale;  // xyz the transform's origin, w = its X axis' length
     public Vector4 Velocity;
     public Vector4 Color;          // straight sRGB
-    public uint Flags, Pad0, Pad1, Pad2; // GpuParticles3D.EmitFlags
+    public uint Flags, Pad0, Pad1, Pad2; // ParticleEmitFlags
 
     public const int Size = 64;
 }
@@ -128,7 +128,7 @@ internal struct GpuEmitRequest
 internal struct GpuParticleView
 {
     public Vector3 Position;
-    public uint DrawOrder;         // GpuParticles3D.DrawOrderEnum
+    public uint DrawOrder;         // ParticleDrawOrder
     public Vector3 Forward;
     public uint Pad;
 
@@ -150,7 +150,7 @@ internal readonly record struct SetBuffers(ulong State, ulong Schedule, ulong Pa
 internal readonly record struct ParticleRun(int Steps, float Dt, double Start);
 
 /// <summary>
-/// A <see cref="GpuParticles3D"/> or <see cref="GpuParticles2D"/> simulated on the GPU (ADR 0303): its buffers (state, schedule, instances, draw
+/// A <see cref="Ecs.ParticleEmitter3D"/> or <see cref="GpuParticles2D"/> simulated on the GPU (ADR 0303): its buffers (state, schedule, instances, draw
 /// arguments, per-frame-slot constants), descriptor sets, the runs and flags its node queued for the next
 /// <see cref="ParticleSimulator.Dispatch"/>, and what came back (the live count, <see cref="IVulkanContext.MaxFramesInFlight"/>
 /// frames late). Created and resized by <see cref="ParticleSimulator.Ensure"/>.
@@ -186,7 +186,7 @@ internal sealed class ParticleGpuEmitter
     public Aabb Bounds = Aabb.Empty;         // world space; empty: never culled
     public bool Sorted;                      // a surface mixes: instances are sorted (Ensure sizes the keys)
     public int Visible = -1;                 // this dispatch: the sort camera's view, or -1 when no view sees it
-    public GpuParticles3D.DrawOrderEnum DrawOrder;
+    public ParticleDrawOrder DrawOrder;
     public bool Queued;
 
     // A GpuParticles2D's (ADR 0303 phase 4): no world or camera, so always visible, never sorted (slot order); the canvas
@@ -228,7 +228,7 @@ internal sealed class ParticleGpuEmitter
     public GpuBuffer? InstanceCaptureBuffer;
     public readonly Action<ParticleInstance[]>?[] InstanceCaptureCallbacks = new Action<ParticleInstance[]>?[Slots];
 
-    /// <summary>Queues one <see cref="GpuParticles3D.EmitParticle"/> request (grows, allocating, only past its capacity).</summary>
+    /// <summary>Queues one <see cref="SceneTree.EmitParticle"/> request (grows, allocating, only past its capacity).</summary>
     public void AddEmit(in GpuEmitRequest request)
     {
         if (EmitCount == Emits.Length)
@@ -251,7 +251,7 @@ internal sealed class ParticleGpuEmitter
 /// the <see cref="ComputeStage.BeforeShadows"/> passes, <see cref="Dispatch"/> records every queued emitter phase by
 /// phase with one barrier per phase across all of them: zero the counters and write the draw arguments, simulate
 /// (<c>Particles/ParticleSimulate.vk.comp</c>, runs split into chunks of at most <see cref="MaxStepsPerDispatch"/> steps,
-/// a barrier between chunk rounds), emit the <see cref="GpuParticles3D.EmitParticle"/> requests into free slots (the
+/// a barrier between chunk rounds), emit the <see cref="SceneTree.EmitParticle"/> requests into free slots (the
 /// same kernel), write the visible emitters' instances (<c>Particles/ParticleInstances.vk.comp</c>): in slot order, or for an
 /// emitter with a mixed surface as sort keys that <c>Particles/ParticleSort.vk.comp</c> sorts (a bitonic sort, a barrier
 /// between rounds of passes) before a scatter writes them in order; then copy each draw count into its emitter's

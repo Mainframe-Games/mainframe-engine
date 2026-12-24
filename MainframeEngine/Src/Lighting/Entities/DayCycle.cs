@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// A sun and a moon over a day: what <see cref="DayNightCycle"/> is for nodes (docs/rendering/lights-of-entities.md#day-and-night). The two are entities with a
+/// A sun and a moon over a day (docs/rendering/lights-of-entities.md#day-and-night). The two are entities with a
 /// <see cref="DirectionalLightSource"/>, which it turns, colours and dims, and of which the higher one casts the shadows. It also follows the day with the ambient
 /// light and the night sky of the <see cref="SceneEnvironment"/>. A world has one. No system is needed.
 /// </summary>
@@ -73,14 +73,6 @@ public struct DayCycle(Entity sun, Entity moon) : IEntityReferences
 
     /// <summary>How often the lights changed.</summary>
     public long SunSteps { readonly get; private set; }
-
-    /// <summary>The settings of <paramref name="node"/>, without lights. Its <see cref="DayAmbient"/> is that of the environment.</summary>
-    /// <param name="node">The node.</param>
-    public static DayCycle From(DayNightCycle node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return node.Settings with { _applied = default, SunSteps = 0 };
-    }
 
     /// <inheritdoc />
     public void VisitEntities(EntityVisitor visitor)

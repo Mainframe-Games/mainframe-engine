@@ -163,10 +163,9 @@ public static class ProceduralLocomotionScene
 
     private static AnimationLibrary WaveClips(Rig bones)
     {
-        var skeleton = new Skeleton3D { BoneNames = bones.BoneNames, BoneParents = bones.BoneParents, BoneRests = bones.BoneRests }; // what the baker poses
+        var skeleton = bones.CreatePose(); // what the baker poses
         var library = new AnimationLibrary();
         library.Add("wave", PoseBaker.Bake(PoseScriptParser.Parse(Wave), new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _)), "Armature").Animation);
-        skeleton.Free();
         return library;
     }
 }

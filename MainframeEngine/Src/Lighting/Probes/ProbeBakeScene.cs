@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using MainframeEngine.Ecs;
 using MainframeEngine.Trees;
 
 namespace MainframeEngine;
@@ -70,7 +71,7 @@ internal sealed class ProbeBakeScene
         public Vector3[] Albedo = []; // per quad (row by row)
         public ProbeHeightfield? Field;
 
-        // World height: the heights are relative to the terrain node.
+        // World height: the heights are relative to the terrain.
         public float HeightAt(float x, float z) => Origin.Y + Grid.HeightAt(Heights, x - Origin.X, z - Origin.Z);
 
         public bool Contains(float x, float z) =>
@@ -558,10 +559,9 @@ internal sealed class ProbeBakeScene
 }
 
 /// <summary>
-/// Collects a <see cref="ProbeBakeScene"/>: from a node tree (<see cref="AddTree(Node)"/>: terrains, tree scatters,
-/// trees, static meshes, the first directional light and the world environment's sky), from the entities of a world
-/// (<see cref="AddWorld"/>), or by hand (tests). Proxies are
-/// shared per tree mesh and per mesh-and-material.
+/// Collects a <see cref="ProbeBakeScene"/>: from the entities of a world (<see cref="AddWorld"/>: the first terrain, forests,
+/// trees, static meshes, the sun and the environment's sky), or by hand (tests). Proxies are shared per tree mesh and per
+/// mesh-and-material.
 /// </summary>
 /// <remarks>
 /// The scene's <see cref="ProbeBakeScene.ContentHash"/> hashes the <b>inputs</b> (heights and splat weights, mesh
@@ -609,36 +609,21 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
     private bool _hasTerrain;
     private List<Action<ProbeBakeSceneBuilder>>? _recording; // Capture: what to add, replayed later on another thread
     private TerrainCache? _terrainCache;
-    private SceneCache? _cache;       // a re-bake: the nodes' inputs and the proxies kept between captures
-    private List<Captured>? _items;   // Capture with a cache: one input per node instead of a step per instance
+    private SceneCache? _cache;       // a re-bake: the entities' inputs and the proxies kept between captures
+    private List<Captured>? _items;   // Capture with a cache: one input per entity instead of a step per instance
     private SceneEnvironment? _environment;
     private bool _sunFound;
     private bool _hashing = true;     // off with a cache: a re-bake keeps the bake's hash
 
     /// <summary>
-    /// Main thread: reads the nodes a bake of <paramref name="root"/> traces (the terrain to follow first, when given)
-    /// into steps that a builder replays on any thread (<see cref="ProbeBakeInputs.Replay"/>). Only reading the nodes
-    /// happens here — transforms, visibility, the scatters' placements and variants, a terrain's heights and splat cells
-    /// (copied) — so it is cheap; the proxies, the triangles, the texture means and the hash are left to the replay.
+    /// Main thread: reads what <paramref name="read"/> adds into steps that a builder replays on any thread
+    /// (<see cref="ProbeBakeInputs.Replay"/>). Only reading happens here: transforms, the forests' placements and variants, a
+    /// terrain's heights and splat cells (copied). So it is cheap; the proxies, the triangles, the texture means and the
+    /// hash are left to the replay.
     /// With <paramref name="terrainCache"/> (the re-bake, #485) the terrain's copies and its proxy are kept between
-    /// captures and read again only after the terrain data changed. With <paramref name="cache"/> every node's input and
-    /// every proxy is kept too (<see cref="SceneCache"/>): only the nodes that changed are read again.
+    /// captures and read again only after the terrain data changed. With <paramref name="cache"/> every entity's input and
+    /// every proxy is kept too (<see cref="SceneCache"/>): only what changed is read again.
     /// </summary>
-    public static ProbeBakeInputs Capture(Node root, Terrain3D? follow = null, TerrainCache? terrainCache = null, SceneCache? cache = null)
-    {
-        ArgumentNullException.ThrowIfNull(root);
-        return Capture(
-            scene =>
-            {
-                if (follow is not null)
-                    scene.AddTerrain(follow);
-                scene.AddTree(root);
-            },
-            terrainCache,
-            cache);
-    }
-
-    /// <summary>As <see cref="Capture(Node, Terrain3D?, TerrainCache?, SceneCache?)"/>, of what <paramref name="read"/> adds.</summary>
     public static ProbeBakeInputs Capture(Action<ProbeBakeSceneBuilder> read, TerrainCache? terrainCache = null, SceneCache? cache = null)
     {
         var recorder = new ProbeBakeSceneBuilder { _recording = [], _terrainCache = terrainCache ?? cache?.Terrain, _cache = cache, _items = cache?.Begin() };
@@ -666,14 +651,6 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
     /// <summary>Only hashing: <see cref="Fingerprint"/>, no <see cref="Build"/>.</summary>
     public bool FingerprintOnly { get; } = fingerprintOnly;
 
-    /// <summary>Adds everything under <paramref name="root"/> the bake traces, plus the first directional light and environment of its world.</summary>
-    public void AddTree(Node root)
-    {
-        ArgumentNullException.ThrowIfNull(root);
-        Visit(root);
-        FindSky();
-    }
-
     // The light of the sky depends on where the sun is, so it comes last.
     private void FindSky()
     {
@@ -681,53 +658,7 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
             Sky = SkyFrom(_environment, SunDirection, SunRadiance);
     }
 
-    private void Visit(Node node)
-    {
-        switch (node)
-        {
-            case WorldEnvironment env:
-                _environment ??= env.Settings;
-                break;
-            case DirectionalLight3D sunNode when !_sunFound && sunNode.IsVisibleInTree():
-                // The direction from the node's transform (the light object follows it only after the next process).
-                var forward = sunNode.GlobalForward;
-                if (sunNode.Light is { } light && light.Intensity > 0f && forward.LengthSquared() > 1e-12f)
-                {
-                    _sunFound = true;
-                    SunDirection = -Vector3.Normalize(forward);
-                    SunRadiance = light.LinearColor * light.Intensity;
-                }
-
-                break;
-            case Terrain3D terrain:
-                if (!_hasTerrain && terrain.IsVisibleInTree() && terrain.Data is not null)
-                    AddTerrain(terrain);
-                return; // its chunks, water and foliage are not traced
-            case TreeScatter scatter:
-                if (!scatter.IsVisibleInTree())
-                    return;
-                AddTrees(scatter, scatter.Species, scatter.PlacementData, scatter.GlobalTransform);
-                return;
-            case Tree3D tree:
-                if (!tree.IsVisibleInTree() || tree.Mesh is not { } treeMesh)
-                    return;
-                AddTree(tree, treeMesh, tree.BarkMaterial, tree.LeafMaterial, tree.GlobalTransform);
-                return;
-            case River3D or TerrainFoliage3D or LightProbeVolume:
-                return;
-            case MeshInstance3D { GIMode: GIMode.Static, Mesh: { } mesh } instance when instance.IsVisibleInTree():
-                AddMeshes(instance, mesh, instance.MaterialOverride, instance.GlobalTransform, null);
-                break;
-            case MultiMeshInstance3D { GIMode: GIMode.Static, Multimesh: { Mesh: { } mm } multimesh } multi when multi.IsVisibleInTree():
-                AddMeshes(multi, mm, multi.MaterialOverride, multi.GlobalTransform, multimesh);
-                break;
-        }
-
-        foreach (var child in node.Children)
-            Visit(child);
-    }
-
-    private void AddMeshes(Source from, Mesh mesh, Material? material, in Transform3D place, MultiMesh? copies)
+    private void AddMeshes(Entity from, Mesh mesh, Material? material, in Transform3D place, MultiMesh? copies)
     {
         if (_cache is not null)
         {
@@ -741,7 +672,7 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
             AddMesh(mesh, material, place * copies!.GetInstanceTransform(i));
     }
 
-    private void AddTree(Source from, TreeMesh mesh, Material? bark, Material? leaves, in Transform3D place)
+    private void AddTree(Entity from, TreeMesh mesh, Material? bark, Material? leaves, in Transform3D place)
     {
         if (_cache is not null)
             _items!.Add(_cache.Tree(from, mesh, bark, leaves, place));
@@ -749,7 +680,7 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
             AddTreeInstance(mesh, bark, leaves, place);
     }
 
-    private void AddTrees(Source from, TreeSpecies[] species, float[] data, in Transform3D place)
+    private void AddTrees(Entity from, TreeSpecies[] species, float[] data, in Transform3D place)
     {
         if (_cache is not null)
             _items!.Add(_cache.Scatter(from, species, data, place, _generator));
@@ -758,9 +689,6 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
     }
 
     /// <summary>Adds a terrain's height field (its bed heights, the water layer darkening the cells under water).</summary>
-    public void AddTerrain(Terrain3D terrain) => AddTerrain(terrain.Data!, terrain.GlobalPosition, terrain.Material);
-
-    /// <summary>As <see cref="AddTerrain(Terrain3D)"/>, from its parts.</summary>
     /// <param name="data">The heights and layers.</param>
     /// <param name="origin">Where the corner of the map is.</param>
     /// <param name="material">What it is drawn with.</param>
@@ -774,7 +702,7 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
             AddTerrain(input);
     }
 
-    /// <summary>What <see cref="AddTerrain(TerrainInput)"/> reads from a terrain node and its data (copies: main thread).</summary>
+    /// <summary>What <see cref="AddTerrain(TerrainInput)"/> reads from a terrain (copies: main thread).</summary>
     internal sealed record TerrainInput(
         TerrainGrid Grid, Vector3 Origin, float[] Heights, bool Realistic, uint[] Splat0, uint[] Splat1, uint[] Splat2,
         uint[] Water, Material? Material, float MaxWaterDepth, float[] ChunkMin, float[] ChunkMax, int ChunkQuads,
@@ -938,18 +866,18 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
 
     /// <summary>Adds every placement of a tree scatter.</summary>
     /// <param name="kinds">The species, which placements name by their index.</param>
-    /// <param name="data"><see cref="TreeScatter.PlacementStride"/> numbers for each tree.</param>
+    /// <param name="data"><see cref="TreePlacements.Stride"/> numbers for each tree.</param>
     /// <param name="global">Where the scatter is.</param>
     public void AddScatter(TreeSpecies[] kinds, float[] data, Transform3D global)
     {
         var variants = new TreeMesh?[kinds.Length][];
-        for (var i = 0; i < data.Length / TreeScatter.PlacementStride; i++)
+        for (var i = 0; i < data.Length / TreePlacements.Stride; i++)
         {
-            var p = TreeScatter.PlacementAt(data, i);
+            var p = TreePlacements.PlacementAt(data, i);
             if ((uint)p.Species >= (uint)kinds.Length || kinds[p.Species] is not { } species)
                 continue;
             variants[p.Species] ??= new TreeMesh?[species.VariantCount];
-            var v = TreeScatter.VariantOf(p.Position, variants[p.Species].Length);
+            var v = TreePlacements.VariantOf(p.Position, variants[p.Species].Length);
             var mesh = variants[p.Species][v] ??= species.GetVariant(v, _generator);
             if (mesh is null)
                 continue;

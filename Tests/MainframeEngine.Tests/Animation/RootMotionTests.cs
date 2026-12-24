@@ -1,27 +1,59 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Animation;
 
 /// <summary>
-/// ADR 0210: <see cref="AnimationPlayer"/> root motion on a code-built rig (a hips bone at rest 1 m up with a spine): the
-/// pose keeps the hips at their rest horizontally (and vertically with <see cref="AnimationPlayer.RootMotionVertical"/>)
-/// and facing their rest yaw, while the movement and the turn come out per update; loop wraps add the clip's whole
-/// displacement, turns carry the movement into the character's facing, crossfades mix both clips' motion.
+/// ADR 0210: <see cref="Animator.RootBone"/> on bones built in code (hips at rest 1 m up with a spine): the pose keeps the hips at
+/// their rest horizontally (and vertically with <see cref="Animator.RootVertical"/>) and facing their rest yaw, while the movement
+/// and the turn come out per update; loop wraps add the clip's whole displacement, turns carry the movement into the character's
+/// facing, crossfades mix both clips' motion.
 /// </summary>
-public sealed class RootMotionTests
+public sealed class RootMotionTests : IDisposable
 {
     private const float Epsilon = 1e-4f;
 
     private static Quaternion Yaw(float degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(degrees));
 
-    private static (Node3D Root, Skeleton3D Skeleton, AnimationPlayer Player) BuildRig()
-    {
-        var root = new Node3D { Name = "Rig" };
-        var skeleton = new Skeleton3D { Name = "Skeleton" };
-        skeleton.AddBone("Hips", -1, Transform3D.FromTrs(new Vector3(0, 1, 0), Quaternion.Identity, Vector3.One));
-        skeleton.AddBone("Spine", 0, Transform3D.FromTrs(new Vector3(0, 0.2f, 0), Quaternion.Identity, Vector3.One));
-        root.AddChild(skeleton);
+    private readonly World _world = new();
+    private readonly JobScheduler _jobs = new(0, "Root motion test");
+    private readonly Animators _animators;
+    private readonly Entity _entity;
 
+    public RootMotionTests()
+    {
+        _animators = new Animators(_world);
+        var rig = new Rig
+        {
+            BoneNames = ["Hips", "Spine"],
+            BoneParents = [-1, 0],
+            BoneRests = [Transform3D.FromTrs(new Vector3(0, 1, 0), Quaternion.Identity, Vector3.One), Transform3D.FromTrs(new Vector3(0, 0.2f, 0), Quaternion.Identity, Vector3.One)],
+        };
+        _entity = _world.Spawn(new Skeleton(ResourceHandle.Of(rig)), new Animator(ResourceHandle.Of(Clips())) { RootBone = "Hips" });
+    }
+
+    private ref Animator Animator => ref _world.Get<Animator>(_entity);
+
+    private SkeletonPose Pose => _world.Skeletons.PoseOf(_entity)!;
+
+    public void Dispose()
+    {
+        _jobs.Dispose();
+        _world.Dispose();
+    }
+
+    private void Advance(double seconds) => _animators.Advance((float)seconds, fixedStep: false, _jobs);
+
+    // From its start, which the first step shows.
+    private void Start(string clip, float blend = 0f)
+    {
+        Animator.Play(clip, blend);
+        Animator.Restart();
+        Advance(0);
+    }
+
+    private static AnimationLibrary Clips()
+    {
         // walk: 2 m/s forward (+Z), the hips bobbing down 0.1 m mid-stride.
         var walk = new MainframeEngine.Animation { Length = 1f, LoopMode = AnimationLoopMode.Linear };
         walk.AddTrack(new Position3DTrack
@@ -64,29 +96,20 @@ public sealed class RootMotionTests
         library.Add("circle", circle);
         library.Add("spin", spin);
         library.Add("still", still);
-        var player = new AnimationPlayer
-        {
-            Name = "AnimationPlayer",
-            CallbackModeProcess = AnimationCallbackMode.Manual,
-            RootMotionTrack = "Skeleton",
-            RootMotionBone = "Hips",
-        };
-        player.AddAnimationLibrary("", library);
-        root.AddChild(player);
-        return (root, skeleton, player);
+        return library;
     }
 
     private static void AssertNear(Vector3 expected, Vector3 actual, float epsilon = Epsilon) =>
         Assert.True(Vector3.Distance(expected, actual) < epsilon, $"expected {expected}, got {actual}");
 
     // Follows the motion the way a body would: move by the delta in the current facing, then turn.
-    private static (Vector3 Position, float Yaw) Integrate(AnimationPlayer player, int steps, double step, Vector3 position = default, float yaw = 0)
+    private (Vector3 Position, float Yaw) Integrate(int steps, double step, Vector3 position = default, float yaw = 0)
     {
         for (var i = 0; i < steps; i++)
         {
-            player.Advance(step);
-            position += Vector3.Transform(player.GetRootMotionPosition(), Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
-            yaw += RootMotionTracks.Yaw(player.GetRootMotionRotation());
+            Advance(step);
+            position += Vector3.Transform(Animator.RootPosition, Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw));
+            yaw += Animator.RootYaw;
         }
 
         return (position, yaw);
@@ -95,136 +118,117 @@ public sealed class RootMotionTests
     [Fact]
     public void TheHorizontalMovementLeavesThePoseAndComesOutPerUpdate()
     {
-        var (root, skeleton, player) = BuildRig();
-        player.Play("walk");
-        AssertNear(new Vector3(0, 1, 0), skeleton.GetBonePosePosition(0));
-        Assert.Equal(Vector3.Zero, player.GetRootMotionPosition()); // Play applies the pose, it does not move
+        Start("walk");
+        AssertNear(new Vector3(0, 1, 0), Pose.GetPosition(0));
+        Assert.Equal(Vector3.Zero, Animator.RootPosition); // the start of a clip does not move
 
-        player.Advance(0.25);
-        AssertNear(new Vector3(0, 0, 0.5f), player.GetRootMotionPosition());
-        AssertNear(new Vector3(0, 0.95f, 0), skeleton.GetBonePosePosition(0)); // the bob stays, the stride goes
-        player.Advance(0.25);
-        AssertNear(new Vector3(0, 0, 0.5f), player.GetRootMotionPosition()); // each update replaces the last one's
-        Assert.Equal(Quaternion.Identity, player.GetRootMotionRotation());
+        Advance(0.25);
+        AssertNear(new Vector3(0, 0, 0.5f), Animator.RootPosition);
+        AssertNear(new Vector3(0, 0.95f, 0), Pose.GetPosition(0)); // the bob stays, the stride goes
+        Advance(0.25);
+        AssertNear(new Vector3(0, 0, 0.5f), Animator.RootPosition); // each update replaces the last one's
+        Assert.Equal(0f, Animator.RootYaw);
 
-        player.Pause();
-        player.Advance(0.25);
-        Assert.Equal(Vector3.Zero, player.GetRootMotionPosition()); // consumed: nothing moved in this update
-        root.Dispose();
+        Animator.Paused = true;
+        Advance(0.25);
+        Assert.Equal(Vector3.Zero, Animator.RootPosition); // consumed: nothing moved in this update
     }
 
     [Fact]
     public void VerticalRootMotionMovesTheCharacterInsteadOfTheHips()
     {
-        var (root, skeleton, player) = BuildRig();
-        player.RootMotionVertical = true;
-        player.Play("walk");
-        player.Advance(0.25);
-        AssertNear(new Vector3(0, -0.05f, 0.5f), player.GetRootMotionPosition());
-        AssertNear(new Vector3(0, 1, 0), skeleton.GetBonePosePosition(0));
-        root.Dispose();
+        Animator.RootVertical = true;
+        Start("walk");
+        Advance(0.25);
+        AssertNear(new Vector3(0, -0.05f, 0.5f), Animator.RootPosition);
+        AssertNear(new Vector3(0, 1, 0), Pose.GetPosition(0));
     }
 
     [Fact]
     public void LoopWrapsAddTheClipsWholeDisplacement()
     {
-        var (root, _, player) = BuildRig();
-        player.Play("walk");
-        player.Advance(0.75);
-        player.Advance(0.5); // 0.75 → 1 → 0 → 0.25
-        AssertNear(new Vector3(0, 0, 1), player.GetRootMotionPosition());
-        player.Advance(2.5); // two and a half loops in one update
-        AssertNear(new Vector3(0, 0, 5), player.GetRootMotionPosition());
+        Start("walk");
+        Advance(0.75);
+        Advance(0.5); // 0.75 → 1 → 0 → 0.25
+        AssertNear(new Vector3(0, 0, 1), Animator.RootPosition);
+        Advance(2.5); // two and a half loops in one update
+        AssertNear(new Vector3(0, 0, 5), Animator.RootPosition);
 
-        var (position, _) = Integrate(player, 180, 1.0 / 60);
+        var (position, _) = Integrate(180, 1.0 / 60);
         AssertNear(new Vector3(0, 0, 6), position, 1e-3f);
 
-        player.SpeedScale = -1f; // backwards walks back
-        player.Advance(0.5);
-        AssertNear(new Vector3(0, 0, -1), player.GetRootMotionPosition());
-        root.Dispose();
+        Animator.Speed = -1f; // backwards walks back
+        Advance(0.5);
+        AssertNear(new Vector3(0, 0, -1), Animator.RootPosition);
     }
 
     [Fact]
     public void TurnsComeOutOfThePoseAndCarryTheMovementRound()
     {
-        var (root, skeleton, player) = BuildRig();
-        player.Play("circle");
-        player.Advance(0.5);
-        Assert.Equal(float.DegreesToRadians(45), RootMotionTracks.Yaw(player.GetRootMotionRotation()), 3);
-        Assert.Equal(0f, RootMotionTracks.Yaw(skeleton.GetBonePoseRotation(0)), 4); // the hips keep facing forward
-        AssertNear(new Vector3(0, 1, 0), skeleton.GetBonePosePosition(0));
+        Start("circle");
+        Advance(0.5);
+        Assert.Equal(float.DegreesToRadians(45), Animator.RootYaw, 3);
+        Assert.Equal(0f, RootMotionTracks.Yaw(Pose.GetRotation(0)), 4); // the hips keep facing forward
+        AssertNear(new Vector3(0, 1, 0), Pose.GetPosition(0));
 
         // Four loops close the circle: back at the start, a whole turn later, in small steps or in big ones.
-        player.Stop();
-        player.Play("circle");
-        var (position, yaw) = Integrate(player, 240, 1.0 / 60);
+        Start("circle");
+        var (position, yaw) = Integrate(240, 1.0 / 60);
         AssertNear(Vector3.Zero, position, 2e-3f);
         Assert.Equal(MathF.Tau, yaw, 3);
         // After one loop the character is a quarter circle on, facing +X.
-        player.Stop();
-        player.Play("circle");
-        (position, yaw) = Integrate(player, 4, 0.25);
+        Start("circle");
+        (position, yaw) = Integrate(4, 0.25);
         AssertNear(new Vector3(1, 0, 1), position, 2e-3f);
         Assert.Equal(MathF.PI / 2, yaw, 3);
-        player.Stop();
-        player.Play("circle");
-        (position, yaw) = Integrate(player, 3, 0.7);
-        player.Stop();
-        player.Play("circle");
-        var (expected, expectedYaw) = Integrate(player, 126, 1.0 / 60);
+        Start("circle");
+        (position, yaw) = Integrate(3, 0.7);
+        Start("circle");
+        var (expected, expectedYaw) = Integrate(126, 1.0 / 60);
         AssertNear(expected, position, 3e-2f); // big steps chord the arc a little
         Assert.Equal(expectedYaw, yaw, 3);
-        root.Dispose();
     }
 
     [Fact]
     public void AClipTurningMoreThanHalfACircleLoopsByItsWholeTurn()
     {
-        var (root, _, player) = BuildRig();
-        player.Play("spin");
-        player.Advance(1.0); // exactly one loop in one update: 0 → 1
-        Assert.Equal(MathF.Tau, player.RootMotionYaw, 3);
-        var (_, yaw) = Integrate(player, 60, 1.0 / 60);
+        Start("spin");
+        Advance(1.0); // exactly one loop in one update: 0 → 1
+        Assert.Equal(MathF.Tau, Animator.RootYaw, 3);
+        var (_, yaw) = Integrate(60, 1.0 / 60);
         Assert.Equal(MathF.Tau, yaw, 3);
-        root.Dispose();
     }
 
     [Fact]
     public void CrossfadesMixBothClipsMotionByTheBlendWeight()
     {
-        var (root, _, player) = BuildRig();
-        player.Play("walk");
-        player.Advance(0.1);
-        player.Play("strafe", customBlend: 0.5);
-        player.Advance(0.25); // half way: walk 0.5 m forward, strafe 0.25 m left, mixed 50/50
-        AssertNear(new Vector3(0.125f, 0, 0.25f), player.GetRootMotionPosition());
-        player.Advance(0.5); // the blend ends: strafe only
-        AssertNear(new Vector3(0.5f, 0, 0), player.GetRootMotionPosition());
+        Start("walk");
+        Advance(0.1);
+        Start("strafe", 0.5f);
+        Advance(0.25); // half way: walk 0.5 m forward, strafe 0.25 m left, mixed 50/50
+        AssertNear(new Vector3(0.125f, 0, 0.25f), Animator.RootPosition);
+        Advance(0.5); // the blend ends: strafe only
+        AssertNear(new Vector3(0.5f, 0, 0), Animator.RootPosition);
 
-        player.Play("still", customBlend: 0.5); // a clip without root tracks blends the motion out
-        player.Advance(0.25);
-        AssertNear(new Vector3(0.125f, 0, 0), player.GetRootMotionPosition());
-        root.Dispose();
+        Start("still", 0.5f); // a clip without root tracks blends the motion out
+        Advance(0.25);
+        AssertNear(new Vector3(0.125f, 0, 0), Animator.RootPosition);
     }
 
     [Fact]
-    public void WithoutARootMotionTrackTheBoneMovesAsKeyed()
+    public void WithoutARootBoneTheBoneMovesAsKeyed()
     {
-        var (root, skeleton, player) = BuildRig();
-        player.RootMotionTrack = "";
-        player.Play("walk");
-        player.Advance(0.25);
-        Assert.Equal(Vector3.Zero, player.GetRootMotionPosition());
-        AssertNear(new Vector3(0, 0.95f, 0.5f), skeleton.GetBonePosePosition(0));
+        Animator.RootBone = default;
+        Start("walk");
+        Advance(0.25);
+        Assert.Equal(Vector3.Zero, Animator.RootPosition);
+        AssertNear(new Vector3(0, 0.95f, 0.5f), Pose.GetPosition(0));
 
-        // An empty RootMotionBone means the skeleton's first root bone; a setting change applies on the next update.
-        player.RootMotionTrack = "Skeleton";
-        player.RootMotionBone = "";
-        player.Advance(0.25);
-        AssertNear(new Vector3(0, 0, 0.5f), player.GetRootMotionPosition());
-        AssertNear(new Vector3(0, 0.9f, 0), skeleton.GetBonePosePosition(0));
-        root.Dispose();
+        // It applies from the next update on.
+        Animator.RootBone = "Hips";
+        Advance(0.25);
+        AssertNear(new Vector3(0, 0, 0.5f), Animator.RootPosition);
+        AssertNear(new Vector3(0, 0.9f, 0), Pose.GetPosition(0));
     }
 
     [Fact]

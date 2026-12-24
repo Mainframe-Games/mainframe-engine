@@ -8,7 +8,7 @@ public enum PoseRootMode : byte
     /// <summary>The clip never moves the character: arcs are ignored, the keys' hips offsets stay (a physics-driven jump).</summary>
     InPlace,
 
-    /// <summary>Horizontal hips motion and arcs stay, for <see cref="AnimationPlayer"/> root motion with the hips as its bone.</summary>
+    /// <summary>Horizontal hips motion and arcs stay, for an <see cref="Ecs.Animator"/>'s root motion with the hips as its bone.</summary>
     Motion,
 }
 

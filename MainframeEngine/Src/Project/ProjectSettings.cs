@@ -112,9 +112,6 @@ public sealed class ProjectSettings
     /// </summary>
     public uint SteamAppId => IsDemo ? Steam.DemoAppId : Steam.AppId;
 
-    /// <summary>Singleton nodes added under the root before the main scene, in order (Godot's autoloads).</summary>
-    public List<AutoloadSettings> Autoloads { get; } = [];
-
     /// <summary>
     /// The editor's Run › Play Instances (Godot's "Customize Run Instances"): processes launched together, each with its
     /// own game arguments and start delay, e.g. a host and two tiled joiners. Empty: the command plays the main scene once.
@@ -938,23 +935,4 @@ public sealed class PlayInstanceSettings
 
     /// <summary>Seconds after the first instance starts (a joiner waits for the host to listen).</summary>
     public double DelaySeconds { get; set; }
-}
-
-/// <summary>
-/// One autoload: a node created at startup and added under the root as <c>/root/{Name}</c>, before the main scene,
-/// living for the whole game. Either a scene (<see cref="Scene"/>) or a registered node type (<see cref="Type"/>).
-/// </summary>
-public sealed class AutoloadSettings
-{
-    /// <summary>The node's name under the root (must be unique among autoloads).</summary>
-    public required string Name { get; set; }
-
-    /// <summary>A scene (UID or <c>Assets/…</c> path) to instantiate.</summary>
-    public string? Scene { get; set; }
-
-    /// <summary>A registered node type name (<see cref="Serialization.TypeRegistry"/>) to create.</summary>
-    public string? Type { get; set; }
-
-    /// <summary>Disabled autoloads stay in the file but are not created.</summary>
-    public bool Enabled { get; set; } = true;
 }

@@ -157,6 +157,28 @@ public class PrefabTests
     }
 
     [Fact]
+    public void APrefabOnTheCanvasIsPlacedThere()
+    {
+        using var world = new World();
+        var coin = world.Spawn(LocalTransform2D.Identity, default(Marked));
+        world.Spawn(LocalTransform2D.Identity, new Parent(coin));
+        var prefab = Prefab.Capture(world, coin);
+        var commands = world.GetCommands();
+        commands.Spawn(prefab, new LocalTransform2D(new Vector2(1, 2)));
+        commands.Clear(); // steps over the place
+        var root = commands.Spawn(prefab, new LocalTransform2D(new Vector2(3, 4)));
+        var last = commands.Spawn(new LocalTransform2D(new Vector2(5, 6)));
+
+        world.ApplyCommands();
+        Assert.Equal(new Vector2(3, 4), world.Read<LocalTransform2D>(root).Translation);
+        Assert.Equal(new Vector2(5, 6), world.Read<LocalTransform2D>(last).Translation);
+        Assert.Equal(new Vector2(7, 8), world.Read<LocalTransform2D>(world.Spawn(prefab, new LocalTransform2D(new Vector2(7, 8)))).Translation);
+        world.Hierarchy.Update();
+        Assert.Equal(1, world.Hierarchy.ChildrenOf(root).Length);
+        Assert.Throws<ArgumentException>(() => world.Spawn(prefab, LocalTransform.Identity));
+    }
+
+    [Fact]
     public void ANodesEntityIsCapturedWithoutTheNode()
     {
         var tree = new SceneTree();

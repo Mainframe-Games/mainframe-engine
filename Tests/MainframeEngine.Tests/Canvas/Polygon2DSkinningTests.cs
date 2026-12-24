@@ -188,54 +188,6 @@ public sealed class Polygon2DSkinningTests : IDisposable
     }
 
     [Fact]
-    public void JointsAndShapesRoundTripThroughScenes()
-    {
-        var root = new Node2D { Name = "Root" };
-        var skeleton = new Skeleton2D { Name = "Skeleton" };
-        var bone = new Bone2D { Name = "Bone", Rest = Transform2D.FromTrs(new Vector2(3, 4), 0.5f, Vector2.One), Length = 30, AutocalculateLengthAndAngle = false, BoneAngle = 0.25f };
-        var polygon = new Polygon2D
-        {
-            Name = "Flesh",
-            Polygon = [new(0, 0), new(10, 0), new(10, 10), new(5, 5)],
-            UV = [new(0, 0), new(16, 0), new(16, 16), new(8, 8)],
-            VertexColors = [Colors.Red, Colors.Red, Colors.Red, Colors.Red],
-            Polygons = [[0, 1, 3], [1, 2, 3]],
-            InternalVertexCount = 1,
-            Skeleton = "../Skeleton",
-            TextureScale = new Vector2(2, 2),
-        };
-        polygon.AddBone("Bone", [1, 0.5f, 0, 0.25f]);
-        var remote = new RemoteTransform2D { Name = "Remote", RemotePath = "../Skeleton/Bone", UpdateScale = false };
-        root.AddChild(skeleton);
-        skeleton.AddChild(bone);
-        root.AddChild(polygon);
-        root.AddChild(remote);
-        foreach (var node in new Node[] { skeleton, bone, polygon, remote })
-            node.Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate();
-        var flesh = copy.GetNode<Polygon2D>("Flesh");
-        Assert.Equal(polygon.Polygon, flesh.Polygon);
-        Assert.Equal(polygon.UV, flesh.UV);
-        Assert.Equal(polygon.VertexColors, flesh.VertexColors);
-        Assert.Equal([[0, 1, 3], [1, 2, 3]], flesh.Polygons);
-        Assert.Equal(1, flesh.InternalVertexCount);
-        Assert.Equal("../Skeleton", flesh.Skeleton.ToString());
-        Assert.Equal(1, flesh.GetBoneCount());
-        Assert.Equal("Bone", flesh.GetBonePath(0).ToString());
-        Assert.Equal([1, 0.5f, 0, 0.25f], flesh.GetBoneWeights(0));
-        Assert.Equal(new Vector2(2, 2), flesh.TextureScale);
-        var boneCopy = copy.GetNode<Bone2D>("Skeleton/Bone");
-        Assert.Equal(bone.Rest, boneCopy.Rest);
-        Assert.Equal((false, 30f, 0.25f), (boneCopy.AutocalculateLengthAndAngle, boneCopy.Length, boneCopy.BoneAngle));
-        var remoteCopy = copy.GetNode<RemoteTransform2D>("Remote");
-        Assert.Equal("../Skeleton/Bone", remoteCopy.RemotePath.ToString());
-        Assert.False(remoteCopy.UpdateScale);
-        root.Free();
-        copy.Free();
-    }
-
-    [Fact]
     public void SteadySkinnedRedrawsAllocateNothingAndFourBenchPolygonsStayUnderBudget()
     {
         // Snake Oil's prep bench: four soft bodies, ~600 vertices and 25 bones each.

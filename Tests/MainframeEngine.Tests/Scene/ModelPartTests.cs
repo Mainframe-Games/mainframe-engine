@@ -2,10 +2,11 @@ using System.Globalization;
 using System.Numerics;
 using MainframeEngine.Ecs;
 using MainframeEngine.Tests.TestAssets;
+using MainframeEngine.Upgrade;
 
 namespace MainframeEngine.Tests.Scene;
 
-/// <summary>A model read once becomes entities and nodes (ADR 0402): the same ones that its nodes convert to.</summary>
+/// <summary>A model read once becomes entities (ADR 0402): the same ones that its nodes of 1.x convert to.</summary>
 /// <remarks>Needs the Assimp native library.</remarks>
 [Collection(nameof(SerialResources))]
 public sealed class ModelPartTests
@@ -16,7 +17,7 @@ public sealed class ModelPartTests
     public void AFileGivesTheEntitiesThatItsNodesConvertTo(string path)
     {
         var settings = new ModelImportSettings { Scale = 0.5f };
-        var converted = NodeTwins.Convert(ModelImporter.ImportNodes(path, settings), out var problems);
+        var converted = NodeSceneConverter.Convert(ModelNodes.Make(ModelImporter.ImportParts(path, settings), null), out var problems);
 
         Assert.Empty(problems);
         Assert.Equal(Describe(converted!), Describe(ModelImporter.ImportEntities(path, settings)));
@@ -26,8 +27,8 @@ public sealed class ModelPartTests
     public void PartsOfEveryKindGiveTheEntitiesThatTheirNodesConvertTo()
     {
         var scene = Cart().ToEntities(out var numbers);
-        var made = new Dictionary<Node, ModelPart>();
-        var converted = NodeTwins.Convert(Cart().ToNodes(made), out var problems);
+        var made = new Dictionary<MainframeEngine.Upgrade.Node, ModelPart>();
+        var converted = NodeSceneConverter.Convert(ModelNodes.Make(Cart(), made), out var problems);
 
         Assert.Empty(problems);
         Assert.Equal(Describe(converted!), Describe(scene));
@@ -48,7 +49,6 @@ public sealed class ModelPartTests
             root.Add(part);
 
         Assert.Equal("Box Box2 Box3 a_b_c _", string.Join(' ', root.Children.Select(static part => part.Name)));
-        Assert.Equal("Box Box2 Box3 a_b_c _", string.Join(' ', root.ToNodes().Children.Select(static node => node.Name)));
         parts[2].Rename("Box");
         Assert.Equal("Box3", parts[2].Name);
         parts[0].Add(new ModelPart(ModelPartKind.Place, "Deep"));

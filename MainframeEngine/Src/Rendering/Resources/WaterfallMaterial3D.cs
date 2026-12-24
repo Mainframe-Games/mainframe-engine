@@ -3,8 +3,8 @@ using DrawingColor = System.Drawing.Color;
 namespace MainframeEngine;
 
 /// <summary>
-/// The look of a fall's sheet (G8e.6, ADR 0173): the jet <see cref="River3D"/> generates where its profile drops
-/// (<see cref="River3D.FallSlope"/>). Streaks of the foam texture stretched along the ribbon run down the sheet at its
+/// The look of a fall's sheet (G8e.6, ADR 0173): the jet <see cref="Ecs.River"/> generates where its profile drops
+/// (<see cref="Ecs.River.FallSlope"/>). Streaks of the foam texture stretched along the ribbon run down the sheet at its
 /// fall speed, the sheet turns from clear water at the lip to aerated white at the base, and thins out at its edges.
 /// Blended (drawn back to front after the opaques), double-sided, no depth writes, no shadows.
 /// </summary>

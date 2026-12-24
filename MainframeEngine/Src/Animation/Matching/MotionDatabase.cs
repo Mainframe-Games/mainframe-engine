@@ -11,7 +11,7 @@ public readonly record struct MotionClip(string Name, string Tag, int Start, int
 /// normalised (<see cref="FeatureMean"/>, <see cref="FeatureScale"/>) so a search compares like with like. Built by
 /// <see cref="MotionDatabaseBuilder"/> (<c>mfe anim motiondb build</c>). As <see cref="LightProbeData"/>, the <c>.mfres</c>
 /// holds the settings and a binary <c>.mfmotiondb</c> file next to it (<see cref="DataFile"/>) the frames, read on first use.
-/// Poses are canonical, so one database drives any mapped humanoid, skeleton or rig of nodes.
+/// Poses are canonical, so one database drives any mapped humanoid, of bones or of joints.
 /// </summary>
 public sealed class MotionDatabase : Resource
 {

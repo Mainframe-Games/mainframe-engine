@@ -1,0 +1,44 @@
+{
+  "format": 3,
+  "uid": "scn_1f7a84e308d8",
+  "resources": {
+    "shape": {
+      "type": "CircleShape2D",
+      "props": {
+        "Radius": 14
+      }
+    },
+    "look": {
+      "type": "Box",
+      "props": {
+        "Size": [28, 28],
+        "Color": [0.91, 0.36, 0.25, 1]
+      }
+    }
+  },
+  "entities": [
+    {
+      "id": "enemy",
+      "components": {
+        "Body2D": {
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {
+          "MotionMode": "Floating"
+        },
+        "Collider2D": {
+          "Shape": { "res": "shape" }
+        },
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "look" }
+        },
+        "Enemy": {},
+        "LocalTransform2D": {}
+      }
+    }
+  ]
+}
