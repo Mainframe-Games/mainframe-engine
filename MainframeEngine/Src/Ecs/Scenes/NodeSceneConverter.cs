@@ -45,6 +45,13 @@ public static class NodeSceneConverter
                     to.Skinned(skeleton, Handle(node.Skin));
             },
             ["Skeleton", "Skin", "Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", .. s_range]);
+        Add<Terrain3D>(
+            static (to, node) =>
+            {
+                if (node.Data is not null)
+                    to.Entity(Terrain.From(node) with { Visible = to.Visible });
+            },
+            "Data", "Material", "WaterMaterial", "LodBias", "MacroTextureEnabled", "MacroTextureResolution");
         Add<MultiMeshInstance3D>(
             static (to, node) =>
             {

@@ -125,6 +125,9 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>Its <see cref="Ragdoll"/>s, once it has bodies.</summary>
     internal EntityRagdolls3D? Ragdolls { get; set; }
 
+    /// <summary>The ground of its <see cref="Terrain"/>s.</summary>
+    internal Terrains Terrains => field ??= new Terrains(this);
+
     /// <summary>Its pages of UI.</summary>
     internal UiPages UiPages => field ??= new UiPages(this);
 

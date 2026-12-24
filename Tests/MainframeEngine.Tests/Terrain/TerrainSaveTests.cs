@@ -1,6 +1,9 @@
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Scene;
 
 namespace MainframeEngine.Tests.Terrain;
+
+using Terrain = MainframeEngine.Ecs.Terrain;
 
 /// <summary>Saving a scene writes its terrain's layers next to it; loading the scene reads them back.</summary>
 [Collection(nameof(SerialResources))] // process-wide asset database and loader cache
@@ -83,6 +86,39 @@ public sealed class TerrainSaveTests : IDisposable
         Assert.Equal(4, loadedTerrain.Data.GetSurface(10, 10));
         loaded.Free();
         scene.Release();
+    }
+
+    [Fact]
+    public void ASceneOfEntitiesWritesItsLayersTooAndBuildsTheGroundWhileItLoads()
+    {
+        var data = TerrainData.Create(TerrainProfile.Realistic, 32, 1f, 16);
+        data.SetHeightsFrom(TerrainDataTests.Hills);
+        using var world = new World();
+        var ground = world.Spawn(new LocalTransform(new System.Numerics.Vector3(5, 0, 0)), new Terrain(ResourceHandle.Of(data)) { LodBias = 2f });
+        EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["ground"] = ground }).Save("Assets/Scenes/world.mfscene");
+        Assert.Equal("Assets/Scenes/world_terrain/terrain.mfres", data.ResourcePath);
+        ResourceLoader.ClearCache();
+
+        var tree = new SceneTree();
+        try
+        {
+            var scene = ResourceLoader.Load<EntityScene>("Assets/Scenes/world.mfscene");
+            Terrains.Prepare(scene.Prefab, TestContext.Current.CancellationToken);
+            var there = scene.Spawn(tree.World)["ground"];
+            var loaded = tree.World.Get<Terrain>(there).Data.Value!;
+            var built = loaded.Prepared;
+            Assert.True(built!.IsBuilt);
+            Assert.Equal(data.Heights.ToArray(), loaded.Heights.ToArray());
+
+            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
+            Assert.Same(built, tree.World.Resource<Terrains>().Of(there));
+            Assert.Equal((2f, new System.Numerics.Vector3(5, 0, 0)), (built.LodBias, built.Position));
+            Assert.Null(loaded.Prepared);
+        }
+        finally
+        {
+            tree.Shutdown();
+        }
     }
 
     [Fact]

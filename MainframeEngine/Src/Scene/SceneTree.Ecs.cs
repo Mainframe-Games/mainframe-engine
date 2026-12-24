@@ -83,6 +83,7 @@ public sealed partial class SceneTree
         _world.SetResource(SceneEntities.None);
         _world.SetResource(_world.Skeletons);
         _world.SetResource(_world.Walkers);
+        _world.SetResource(_world.Terrains);
         _world.SetResource(_world.UiPages);
         _world.SetResource(_world.LabelTexts);
         _world.SetResource(_world.SpineFigures);
@@ -198,6 +199,7 @@ public sealed partial class SceneTree
     {
         if (_world is null)
             return;
+        _world.Terrains.Sync(Root.World3D); // what systems spawned and edited
         Animate(delta, fixedStep: false);
         MoveSun(delta);
         if (!Paused && !EditMode)
@@ -230,13 +232,14 @@ public sealed partial class SceneTree
     internal ParticleEmitters2D? ParticleEmitters2D => _particles2D;
 
     // The entities' lights, decals, probes and camera, once the frame's transforms are done.
-    private void GatherLighting()
+    private void GatherLighting(float delta)
     {
         if (_world is null)
             return;
         _lighting ??= new EntityLighting(this, _world);
         _lighting.Gather(); // finds the camera too
         _world.SetResource(SceneView.Of(Root));
+        _world.Terrains.Show(Root.CameraOverride?.Position ?? Root.ViewCamera?.Eye, delta);
         _world.SpineFigures.Gather(Root.World3D, Servers.Render);
     }
 
@@ -289,6 +292,7 @@ public sealed partial class SceneTree
         _spriteAnimators = null;
         _camera2D = null;
         _days = null;
+        _world?.Terrains.Clear();
         _world?.UiPages.Close();
         _world?.MusicPlayers.Clear();
         _world?.SpineFigures.Clear();

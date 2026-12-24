@@ -26,6 +26,10 @@ public sealed class ScatterObjectType : Resource
     [Export]
     public PackedScene[] Scenes { get; set => Set(ref field, value ?? []); } = [];
 
+    /// <summary>The variants for a terrain that is an entity, in place of <see cref="Scenes"/>: each a scene with one entity that has no parent. Without any, the models in <see cref="Scenes"/> do.</summary>
+    [Export]
+    public EntityScene[] Prefabs { get; set => Set(ref field, value ?? []); } = [];
+
     /// <summary>Grid spacing of the Scatter brush (metres): at most one instance of the type per grid cell.</summary>
     [Export(Range = "0.25,64,0.05")]
     public float SpacingMeters { get; set => Set(ref field, Math.Max(0.25f, value)); } = 4f;
@@ -90,6 +94,20 @@ public interface ITerrainObject
 
     /// <summary>The terrain that spawned it.</summary>
     Terrain3D? Terrain { get; set; }
+}
+
+/// <summary>On the entity of an object scattered on a <see cref="Ecs.Terrain"/>, so that systems can remove it (<see cref="TerrainData.RemoveObject"/>) or keep its state by id in a save game.</summary>
+/// <param name="id">The object's id (<see cref="TerrainObject.Id"/>).</param>
+/// <param name="terrain">The entity of its terrain.</param>
+public struct ScatteredObject(int id, Ecs.Entity terrain) : Ecs.IEntityReferences
+{
+    /// <summary>The object's id (<see cref="TerrainObject.Id"/>).</summary>
+    public int Id = id;
+
+    /// <summary>The entity of its terrain.</summary>
+    public Ecs.Entity Terrain = terrain;
+
+    void Ecs.IEntityReferences.VisitEntities(Ecs.EntityVisitor visitor) => visitor.Visit(ref Terrain);
 }
 
 /// <summary>A change to a terrain's object list (<see cref="TerrainData.ObjectsChanged"/>): an added or removed instance.</summary>

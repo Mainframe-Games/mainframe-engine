@@ -933,7 +933,7 @@ internal sealed class MaterialGpu
     public Material Material { get; }
 
     /// <summary>The terrain whose weight maps a splat material binds (ADR 0296: one entry per terrain); null otherwise.</summary>
-    public Terrain3D? Terrain { get; init; }
+    public TerrainData? Terrain { get; init; }
 
     public int Id { get; }
     public int RefCount { get; set; }

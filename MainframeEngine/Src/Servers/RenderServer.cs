@@ -1305,7 +1305,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // or null. No allocation once uploaded. The terrain is translated, never rotated or scaled.
     private TerrainMacroBinding? MacroBinding(World3D world)
     {
-        if (world.MacroTerrain is not { MacroTexture: { } macro } terrain || Vulkan is not { } vk)
+        if (world.MacroGround is not { MacroTexture: { } macro } terrain || Vulkan is not { } vk)
             return null;
         if (terrain.MacroGpu is null || !ReferenceEquals(terrain.MacroGpu.Texture, macro.Texture))
         {
@@ -1316,7 +1316,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
         if (!terrain.MacroGpu.Update() || terrain.MacroGpu.Gpu is not { } gpu)
             return null;
-        var origin = terrain.GlobalPosition;
+        var origin = terrain.Position;
         var inverse = 1f / macro.SizeMeters;
         return new TerrainMacroBinding(gpu.Descriptor, terrain.MacroGpu.Generation + ((long)RuntimeHelpers.GetHashCode(terrain) << 32),
             new Vector4(origin.X, origin.Z, inverse, inverse),

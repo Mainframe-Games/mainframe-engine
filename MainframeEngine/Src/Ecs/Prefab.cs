@@ -38,7 +38,10 @@ public sealed unsafe class Prefab
         for (var i = 0; i < entities.Count; i++)
         {
             foreach (var child in world.Hierarchy.ChildrenOf(entities[i]))
-                entities.Add(child);
+            {
+                if (!world.Has<Generated>(child))
+                    entities.Add(child);
+            }
         }
 
         return Capture(world, entities, root, out _);
@@ -57,6 +60,8 @@ public sealed unsafe class Prefab
         var roots = 0;
         foreach (var archetype in world.Archetypes)
         {
+            if (archetype.Has(ComponentType<Generated>.Id))
+                continue;
             for (var i = 0; i < archetype.ChunkCount; i++)
             {
                 foreach (var entity in new ReadOnlySpan<Entity>(archetype.Chunks[i].Entities, archetype.Chunks[i].Count))
