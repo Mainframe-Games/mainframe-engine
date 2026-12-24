@@ -3,7 +3,7 @@ using Silk.NET.Input;
 
 namespace MainframeEngine.Tests.Scene;
 
-/// <summary><see cref="InputRebinding"/>, "press a key" for systems. What counts as a press is <see cref="InputCapture"/>'s, which <see cref="InputRebinderTests"/> has.</summary>
+/// <summary><see cref="InputRebinding"/>, "press a key" for systems. What counts as a press is <see cref="InputCapture"/>'s, which <see cref="InputCaptureTests"/> has.</summary>
 public sealed class InputRebindingResourceTests : IDisposable
 {
     private readonly InputEventKey _key = new();

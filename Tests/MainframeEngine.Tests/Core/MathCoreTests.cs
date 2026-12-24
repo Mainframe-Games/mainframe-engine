@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using Color = MainframeEngine.Color;
 
 namespace MainframeEngine.Tests.Core;
@@ -59,13 +60,14 @@ public sealed class MathCoreTests
     [Fact]
     public void TheNewValueTypesSerializeAsNumberArrays()
     {
-        var source = new MathTypesNode { Cell = new Vector2I(-3, 7), Area = new Rect2I(1, 2, 3, 4), Tint = new Color(0.25f, 0.5f, 0.75f, 1f) };
-        var copy = PackedScene.Pack(source).Instantiate<MathTypesNode>();
+        var source = new MathTypesResource { Cell = new Vector2I(-3, 7), Area = new Rect2I(1, 2, 3, 4), Tint = new Color(0.25f, 0.5f, 0.75f, 1f) };
+        using var world = new World();
+        world.Spawn(new HoldsMath { Data = ResourceHandle.Of(source) });
+        using var loaded = new World();
+        var copy = loaded.Read<HoldsMath>(EntityScene.Parse(EntityScene.FromWorld(world).ToJson()).Spawn(loaded).All[0]).Data.Value!;
         Assert.Equal(source.Cell, copy.Cell);
         Assert.Equal(source.Area, copy.Area);
         Assert.Equal(source.Tint, copy.Tint);
-        source.Free();
-        copy.Free();
     }
 
     [Fact]
@@ -109,7 +111,13 @@ public sealed class GameHostUserDataTests
     }
 }
 
-internal sealed class MathTypesNode : Node2D
+[Component]
+internal struct HoldsMath
+{
+    public ResourceHandle<MathTypesResource> Data;
+}
+
+internal sealed class MathTypesResource : Resource
 {
     [Export] public Vector2I Cell { get; set; }
     [Export] public Rect2I Area { get; set; }

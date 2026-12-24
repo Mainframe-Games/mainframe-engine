@@ -1,4 +1,6 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.TestAssets;
 using Silk.NET.Input;
 
 namespace MainframeEngine.Tests.Scene;
@@ -222,7 +224,7 @@ public sealed class InputMapTests
     {
         var tree = Tree(Map());
         var seen = new List<bool>();
-        tree.Root.AddChild(new PhysicsProbe(seen));
+        tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, _ => seen.Add(tree.Input.IsActionJustPressed("jump"))));
 
         Key(tree, Silk.NET.Input.Key.Space, true);
         Tick(tree, 3f / 60f); // three physics steps in one frame
@@ -577,12 +579,16 @@ public sealed class InputMapTests
     public void ActionPressedByCodeInAPhysicsStepIsJustPressedInTheNextStepOnly()
     {
         // ADR 0129, Godot's Input.action_press: "the earliest we can react to it is the next physics tick". A press made
-        // in OnPhysicsProcess by a node earlier in the tree must not read as just pressed in the same step.
+        // in FixedUpdate by an earlier system must not read as just pressed in the same step.
         var tree = Tree(Map());
         var seen = new List<bool>();
         var step = 0;
-        tree.Root.AddChild(new PhysicsPresser(() => step++ == 1, "jump"));
-        tree.Root.AddChild(new PhysicsProbe(seen));
+        tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, _ =>
+        {
+            if (step++ == 1)
+                tree.Input.ActionPress("jump");
+        }));
+        tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, _ => seen.Add(tree.Input.IsActionJustPressed("jump"))));
 
         Tick(tree, 4f / 60f); // four physics steps: the press happens in the second
 
@@ -597,30 +603,19 @@ public sealed class InputMapTests
         var tree = Tree(Map());
         var seen = new List<bool>();
         var step = 0;
-        tree.Root.AddChild(new PhysicsPresser(() => step++ == 0, "jump", releaseAtOnce: true));
-        tree.Root.AddChild(new PhysicsProbe(seen));
+        tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, _ =>
+        {
+            if (step++ != 0)
+                return;
+            tree.Input.ActionPress("jump");
+            tree.Input.ActionRelease("jump");
+        }));
+        tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, _ => seen.Add(tree.Input.IsActionJustPressed("jump"))));
 
         Tick(tree, 3f / 60f);
 
         Assert.Equal([false, true, false], seen);
         Assert.False(tree.Input.IsActionPressed("jump"));
-    }
-
-    private sealed class PhysicsPresser(Func<bool> now, string action, bool releaseAtOnce = false) : Node
-    {
-        protected override void OnPhysicsProcess(float delta)
-        {
-            if (!now())
-                return;
-            Tree!.Input.ActionPress(action);
-            if (releaseAtOnce)
-                Tree.Input.ActionRelease(action);
-        }
-    }
-
-    private sealed class PhysicsProbe(List<bool> seen) : Node
-    {
-        protected override void OnPhysicsProcess(float delta) => seen.Add(Tree!.Input.IsActionJustPressed("jump"));
     }
 
     private sealed class ConsumingInputServer : IInputServer
