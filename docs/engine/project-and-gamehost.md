@@ -447,6 +447,8 @@ var move = Input.GetVector("move_left", "move_right", "move_up", "move_down"); /
 protected override void OnUnhandledInput(InputEvent e) { if (e.IsActionPressed("pause")) ... }
 ```
 
+Systems get `ActionInput` events instead of `OnUnhandledInput` ([Input of systems](ecs.md#input)).
+
 - Strength: 1 for keys/buttons; axes past the deadzone rescale 0..1; an action takes the strongest of its inputs.
 - "Just pressed/released" follow Godot 4: true in the process frame after the change, and in `OnPhysicsProcess` only
   for the first physics step after it; a change made during a physics step (`ActionPress` from `OnPhysicsProcess`)
