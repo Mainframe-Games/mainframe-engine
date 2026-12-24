@@ -143,7 +143,7 @@ internal sealed class NavMesh2D
                     if (!valid && !_warnedInvalid)
                     {
                         _warnedInvalid = true;
-                        Log.Warning($"[Navigation] '{region.Name}' has a navigation polygon with a vertex index out of range: it is skipped.");
+                        Log.Warning($"[Navigation] {region.Entity} has a navigation polygon with a vertex index out of range: it is skipped.");
                     }
 
                     vertexCursor = start;

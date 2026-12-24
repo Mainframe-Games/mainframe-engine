@@ -50,7 +50,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | `Lighting/` | `LightEnvironment`, `Light` + Directional/Point/Spot | [Lighting](../rendering/lighting.md) |
 | `Networking/` | `MultiplayerApi` (replication, messages as events), messages, transports (ENet, loopback, simulated), `PeerId`, `NetBuffer*` | [Networking](../networking/networking.md) |
 | `Physics/` | `PhysicsServer3D` (Jolt), `PhysicsServer2D` (Box2D.NET), body/area/shape nodes, queries, `DebugLines` | [Physics](../physics/physics.md) |
-| `Navigation/` | `AStarGrid2D` (A*, JPS), `AStar2D`/`AStar3D`, `NavigationServer2D` and maps, `NavigationGrid2D` (physics bake), `NavigationAgent2D` | [Navigation](../navigation/navigation.md) |
+| `Navigation/` | `AStarGrid2D` (A*, JPS), `AStar2D`/`AStar3D`, `NavigationServer2D` and maps, `WalkableGrid2D` and the other ground, `GroundBaker`, `PathAgent2D` | [Navigation](../navigation/navigation.md) |
 | `Audio/` | `AudioServer` (SoundFlow), buses, audio nodes, streams, decoders | [Audio](../audio/audio.md) |
 | `Recording/` | `GameRecorder` (`SceneTree.Recorder`), ffmpeg child-process backend, `.mfcap.json` sidecar | [Recording](../tools/recording.md) |
 | `UI/` | `Rml/` binding over `mfrmlui`, `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument` | [Game UI](../ui/game-ui.md) |
@@ -155,23 +155,15 @@ updates its entry here.
 - `MainframeEngine/Src/Ecs/Scenes/` — scenes of entities (#375, ADR 0354, `docs/assets/entity-scenes.md`): `EntityScene` (`.mfscene` format 3, a `Prefab` with names; `SceneEntities`; the tag `WithScene`: spawned beside a scene and despawned with it), `EntitySceneReader`,
   `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults);
   models load as `EntityScene`s made from the importer's `ModelPart`s (`Resources/Import/ModelPart.cs`, ADR 0402; `PackedScene.Entities`, ADR 0357) and stay references in files (`SceneInstance`)
-- `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](../../memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
-  A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
-  `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
-  `Baking/` (`INavigationGridBaker` seam, the physics baker through queries only, `TileMapLayerBaker`: live grids from a
-  `TileMapLayer`, G3.6), `Avoidance/` (G3.7, ADR 0250: `Orca2D`, an RVO2 port under Apache-2.0 with
-  `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`, a job from 384 bodies on, ADR 0335, shared with entities that have an
-  `AvoidanceAgent2D`) with `Nodes2D/NavigationObstacle2D`; `Polygons/` (G3.9, ADR 0261:
-  `NavigationPolygon`, the Clipper2 bake and own convex `PolygonPartition`, the map's `NavMesh2D` + `NavMeshSearch`: polygon
-  A* and the funnel) with `Nodes2D/NavigationRegion2D`, `NavigationLink2D` and `Baking/NavigationPolygonBaker2D`;
-  `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` in lanes on the shared job workers, delivered at the next
-  sync);
-  `NavigationServer3D`/`NavigationMap3D` with `Nodes3D/` (`NavigationGrid3D`, `NavigationAgent3D`) and
-  `Baking/GridPhysicsBaker3D` (G3.11, ADR 0263: grids on the XZ plane, the 2D grid code shared); `Meshes3D/`
-  (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D` — the only DotRecast callers) with
-  `Nodes3D/NavigationRegion3D`; `Entities/` (#369, ADR 0337: `PathAgent2D`/`PathAgent3D`, moved on by the servers after the sync as a job,
-  paths in slots; `PathOf(agent)`; ADR 0366: ground of entities, `WalkableArea2D`/`3D`, `WalkableGrid2D`/`3D`, `WalkableTiles2D`, `PathLink2D`, compared with the map's parts
-  (`MapParts.cs`, which nodes fill too) before each sync by `WalkableEntities`; ADR 0367: `Baking/GroundBaker.cs` bakes it from components, without physics); see
+- `MainframeEngine/Src/Navigation/` — ground, paths and avoidance of entities ([ADRs 0227/0228](../../memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
+  A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`; `NavigationServer2D`/`NavigationServer3D` with one map per world, synced after each fixed
+  step; `Entities/` (ADRs 0337 and 0366: `WalkableArea2D`/`3D`, `WalkableGrid2D`/`3D` with a `NavigationGridData`, `WalkableTiles2D`, `PathLink2D`, compared with the map's
+  parts, `MapParts.cs`, before each sync by `WalkableEntities`; `PathAgent2D`/`PathAgent3D`, moved on by the servers after the sync as a job, paths in slots, `PathOf(agent)`);
+  `Baking/` (ADR 0367: `GroundBaker` bakes ground from components, without physics; `TileMapWalls` reads tiles); `Avoidance/` (G3.7, ADR 0250: `Orca2D`, an RVO2 port under
+  Apache-2.0 with `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`, a job from 384 bodies on, ADR 0335); `Polygons/` (G3.9, ADR 0261:
+  `NavigationPolygon`, the Clipper2 bake and own convex `PolygonPartition`, the map's `NavMesh2D` + `NavMeshSearch`: polygon A* and the funnel);
+  `Meshes3D/` (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D`, the only DotRecast callers);
+  `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` in lanes on the shared job workers, delivered at the next sync); see
   `docs/navigation/navigation.md`
 - `MainframeEngine/Src/Animation/` — `Animation` (transform, value, bezier, method, audio and event tracks; cubic, transitions),
   `AnimationLibrary`, `AnimationPlayer` (ADRs 0207, 0244), `SkeletonPoser` + `SkeletonPoseQueue` (#366, ADR 0332: a player asks for a

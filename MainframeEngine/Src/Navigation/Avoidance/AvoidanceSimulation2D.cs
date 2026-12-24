@@ -4,11 +4,11 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>
-/// The avoidance step of one <see cref="NavigationMap2D"/> (G3.7): gathers the avoiding agents and obstacles, nodes and
-/// entities (<see cref="AvoidanceAgent2D"/>) alike, finds each agent's neighbours through a uniform hash grid and its obstacle
+/// The avoidance step of one <see cref="NavigationMap2D"/> (G3.7): gathers the entities that avoid (<see cref="AvoidanceAgent2D"/>)
+/// and are avoided (<see cref="AvoidanceObstacle2D"/>), finds each agent's neighbours through a uniform hash grid and its obstacle
 /// edges through per-polygon bounds, and runs <see cref="Orca2D"/> on the job workers for every agent that wants to move. Every
 /// buffer is owned here and only grows, so a steady crowd allocates nothing. Deterministic on any number of workers: bodies are
-/// numbered in the order they are gathered (agent nodes, agent entities, then radius obstacles), neighbours sort by distance
+/// numbered in the order they are gathered (agents, then radius obstacles), neighbours sort by distance
 /// then number, the maths is scalar, and an agent reads only what was gathered.
 /// </summary>
 internal sealed class AvoidanceSimulation2D : IJobChunk
@@ -31,8 +31,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         public uint Layers;
         public uint Mask;
         public int MaxNeighbors;
-        public bool Avoids;     // an agent that submitted a velocity this tick
-        public bool IsAgent;
+        public bool Avoids;     // an agent; an obstacle does not
         public int Cell;        // hash bucket
     }
 
@@ -44,7 +43,6 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
     }
 
     private Body[] _bodies = new Body[16];
-    private NavigationAgent2D?[] _agentOf = new NavigationAgent2D?[16];
     private int _count;
     private OrcaObstacleVertex[] _vertices = new OrcaObstacleVertex[16];
     private int _vertexCount;
@@ -63,7 +61,6 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
     private Query? _agentEntities;
     private Query? _obstacleEntities;
     private World? _queriesOf;
-    private int _firstAgentEntity;
 
     /// <summary>What one thread needs to find an agent's neighbours and solve its half-planes.</summary>
     private sealed class Scratch
@@ -101,16 +98,10 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
     /// <summary>The workers (tests set their own); null for the shared ones.</summary>
     internal JobScheduler? Scheduler { get; set; }
 
-    /// <summary>One tick; <paramref name="world"/> is the ECS world whose entities belong to this map, or null.</summary>
-    public void Step(NavigationMap2D map, World? world, float delta)
+    /// <summary>One tick of the entities of <paramref name="world"/>.</summary>
+    public void Step(World world, float delta)
     {
-        Gather(map, world);
-        if (!AnyAvoiding())
-        {
-            ClearSubmissions(map);
-            return;
-        }
-
+        Gather(world);
         BuildGrid();
         _delta = delta;
         Grow(ref _safe, _count);
@@ -136,16 +127,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
             for (var chunk = 0; chunk < chunks; chunk++)
                 Execute(chunk, 0);
 
-        // Every result first, then the signals: a handler that moves its body cannot change another agent's input.
-        if (world is not null)
-            WriteEntities();
-        for (var i = 0; i < _firstAgentEntity; i++)
-            if (_bodies[i].Avoids)
-                _agentOf[i]!.SafeVelocity = _safe[i];
-        for (var i = 0; i < _firstAgentEntity; i++)
-            if (_bodies[i].Avoids)
-                _agentOf[i]!.DispatchSafeVelocity();
-        ClearSubmissions(map);
+        WriteEntities();
     }
 
     /// <summary>Works out the safe velocities of some bodies: reads what was gathered, writes only their own results.</summary>
@@ -180,76 +162,9 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         return false;
     }
 
-    private bool AnyAvoiding()
-    {
-        for (var i = 0; i < _count; i++)
-            if (_bodies[i].Avoids)
-                return true;
-        return false;
-    }
-
-    private static void ClearSubmissions(NavigationMap2D map)
-    {
-        var agents = map.AgentList;
-        for (var i = 0; i < agents.Count; i++)
-            agents[i].VelocitySubmitted = false;
-    }
-
-    private void Gather(NavigationMap2D map, World? world)
+    private void Gather(World world)
     {
         (_count, _vertexCount, _polygonCount) = (0, 0, 0);
-        var agents = map.AgentList;
-        for (var i = 0; i < agents.Count; i++)
-        {
-            var agent = agents[i];
-            if (!agent.AvoidanceEnabled || agent.Parent is not Node2D body)
-                continue;
-            var submitted = agent.VelocitySubmitted;
-            ref var e = ref Add(agent);
-            e.Position = body.GlobalPosition;
-            e.Velocity = submitted ? agent.SafeVelocity : Vector2.Zero;
-            e.Preferred = agent.SubmittedVelocity;
-            e.Radius = MathF.Max(0f, agent.Radius);
-            e.MaxSpeed = MathF.Max(0f, agent.MaxSpeed);
-            e.NeighborDistance = MathF.Max(0f, agent.NeighborDistance);
-            e.TimeHorizon = MathF.Max(MinTimeHorizon, agent.TimeHorizonAgents);
-            e.TimeHorizonObstacles = MathF.Max(MinTimeHorizon, agent.TimeHorizonObstacles);
-            e.Priority = agent.AvoidancePriority;
-            e.Layers = agent.AvoidanceLayers;
-            e.Mask = agent.AvoidanceMask;
-            e.MaxNeighbors = Math.Max(0, agent.MaxNeighbors);
-            e.Avoids = submitted;
-            e.IsAgent = true;
-            if (!submitted)
-                agent.SafeVelocity = Vector2.Zero; // stopped: neighbours see it standing
-        }
-
-        _firstAgentEntity = _count;
-        if (world is not null)
-            GatherEntities(world);
-
-        var obstacles = map.ObstacleList;
-        for (var i = 0; i < obstacles.Count; i++)
-        {
-            var obstacle = obstacles[i];
-            if (!obstacle.AvoidanceEnabled)
-                continue;
-            if (obstacle.Radius > 0f)
-            {
-                ref var e = ref Add(null);
-                e.Position = obstacle.GlobalPosition;
-                e.Velocity = obstacle.Velocity;
-                e.Radius = obstacle.Radius;
-                e.Layers = obstacle.AvoidanceLayers;
-                e.Priority = float.PositiveInfinity;
-            }
-
-            AddPolygon(obstacle.VerticesSpan, obstacle.GlobalTransform, obstacle.AvoidanceLayers);
-        }
-    }
-
-    private void GatherEntities(World world)
-    {
         if (!ReferenceEquals(_queriesOf, world))
         {
             _queriesOf = world;
@@ -264,7 +179,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
             for (var i = 0; i < agents.Length; i++)
             {
                 ref readonly var agent = ref agents[i];
-                ref var b = ref Add(null);
+                ref var b = ref Add();
                 b.Position = EntityPlace.In2D(chunk, i);
                 b.Velocity = velocities[i].Safe;
                 b.Preferred = velocities[i].Preferred;
@@ -278,7 +193,6 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
                 b.Mask = agent.Mask;
                 b.MaxNeighbors = Math.Max(0, agent.MaxNeighbors);
                 b.Avoids = true;
-                b.IsAgent = true;
             }
         }
 
@@ -297,7 +211,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
 
                 if (!(obstacle.Radius > 0f))
                     continue;
-                ref var b = ref Add(null);
+                ref var b = ref Add();
                 b.Position = EntityPlace.In2D(chunk, i);
                 b.Velocity = obstacle.Velocity;
                 b.Radius = obstacle.Radius;
@@ -310,7 +224,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
     // The rows are those that were gathered: nothing structural happens in between.
     private void WriteEntities()
     {
-        var next = _firstAgentEntity;
+        var next = 0;
         foreach (var chunk in _agentEntities!)
         {
             foreach (ref var velocity in chunk.Column<AvoidanceVelocity2D>())
@@ -318,15 +232,10 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         }
     }
 
-    private ref Body Add(NavigationAgent2D? agent)
+    private ref Body Add()
     {
         if (_count == _bodies.Length)
-        {
             Array.Resize(ref _bodies, _count * 2);
-            Array.Resize(ref _agentOf, _count * 2);
-        }
-
-        _agentOf[_count] = agent;
         ref var e = ref _bodies[_count++];
         e = default;
         return ref e;
@@ -464,7 +373,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         var (distances, indices) = (scratch.NeighborDistance, scratch.NeighborIndex);
         ref readonly var me = ref _bodies[self];
         ref readonly var e = ref _bodies[other];
-        if ((me.Mask & e.Layers) == 0 || e.IsAgent && e.Priority < me.Priority)
+        if ((me.Mask & e.Layers) == 0 || e.Avoids && e.Priority < me.Priority)
             return; // not on the mask, or a lower-priority agent this one does not make way for
         var distSq = Orca2D.AbsSq(e.Position - me.Position);
         int i;

@@ -3,32 +3,9 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Navigation;
 
-/// <summary>G3.3: the navigation server's maps — registration and sync points, queries, post-processing, debug draw.</summary>
+/// <summary>G3.3: the navigation server's maps — sync points, queries, post-processing, debug draw.</summary>
 public sealed class NavigationMapTests
 {
-    [Fact]
-    public void RegionsJoinTheirWorldsMapAtTheNextSync()
-    {
-        using var h = new NavigationHarness(physics: false);
-        var grid = h.AddGrid(8, 4);
-        Assert.Same(h.Map, grid.Map);
-        Assert.Empty(h.Map.Regions); // queued until the map syncs
-        var iteration = h.Map.IterationId;
-        h.Run(1);
-        Assert.Same(grid, Assert.Single(h.Map.Regions));
-        Assert.True(h.Map.IterationId > iteration);
-        Assert.Same(h.Map, h.Tree.Root.World2D.NavigationMap);
-
-        iteration = h.Map.IterationId;
-        h.Run(3);
-        Assert.Equal(iteration, h.Map.IterationId); // nothing changed: no new iteration
-
-        grid.QueueFree();
-        h.Run(2);
-        Assert.Empty(h.Map.Regions);
-        Assert.Null(grid.Map);
-    }
-
     [Fact]
     public void CellEditsApplyAtTheSyncAndBumpTheIteration()
     {
@@ -67,17 +44,6 @@ public sealed class NavigationMapTests
         cells.SetCellSolid(Vector2I.One, true);
         h.Run(1);
         Assert.NotEqual(there, h.Map.GetClosestPoint(there));
-    }
-
-    [Fact]
-    public void AGridOutsideTheTreeAppliesChangesAtOnce()
-    {
-        var grid = new NavigationGrid2D { Region = new Rect2I(0, 0, 4, 4), CellSize = new Vector2(10) };
-        grid.SetCellSolid(new Vector2I(1, 1), true);
-        Assert.True(grid.Grid.IsPointSolid(new Vector2I(1, 1)));
-        Assert.Equal(GridDiagonalMode.OnlyIfNoObstacles, grid.Grid.DiagonalMode);
-        Assert.Equal(GridHeuristic.Octile, grid.Grid.DefaultComputeHeuristic);
-        grid.Dispose();
     }
 
     [Fact]

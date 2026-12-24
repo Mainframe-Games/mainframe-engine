@@ -116,7 +116,7 @@ A patrol is a follower used as a "carrot": put its `Progress` a little past the 
 (`curve.GetClosestOffset(path.ToLocal(walker.GlobalPosition)) + lookAhead`, or the hinted query near last frame's
 offset) and steer the walker toward it. The walker joins the route from wherever it is and resumes after a detour. The
 Demo's `Guard2D` and `Guard3D` are this recipe; with G3's agents the carrot becomes
-`NavigationAgent2D.TargetPosition`.
+`PathAgent2D.Target`.
 
 ## Followers as entities
 

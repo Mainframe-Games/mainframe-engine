@@ -475,13 +475,10 @@ public static class ProjectSettingsFormat
 
     private static void WriteNavigation(Utf8JsonWriter w, NavigationProjectSettings s)
     {
-        if (s.Workers is null && !s.AsyncAgents)
+        if (s.Workers is not { } workers)
             return;
         w.WriteStartObject("navigation");
-        if (s.Workers is { } workers)
-            w.WriteNumber("workers", workers);
-        if (s.AsyncAgents)
-            w.WriteBoolean("asyncAgents", true);
+        w.WriteNumber("workers", workers);
         w.WriteEndObject();
     }
 
@@ -932,10 +929,9 @@ public static class ProjectSettingsFormat
 
         private void ReadNavigation(JsonObject o, NavigationProjectSettings s)
         {
-            Known(o, "navigation.", "workers", "asyncAgents");
+            Known(o, "navigation.", "workers", "asyncAgents"); // the latter is of 1.x, where agents could wait for their paths: it says nothing now
             if (o["workers"] is not null)
                 s.Workers = (int)Long(o, "workers", "navigation.workers", 0, 0, 64);
-            s.AsyncAgents = Bool(o, "asyncAgents", "navigation.asyncAgents", s.AsyncAgents);
         }
 
         private void ReadJobs(JsonObject o, JobsProjectSettings s)

@@ -155,7 +155,7 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
         return due;
     }
 
-    /// <summary>The rules of <see cref="NavigationAgent2D"/>. Returns the point to move towards.</summary>
+    /// <summary>Goes on along the path. Returns the point to move towards.</summary>
     protected Vector3 Follow<TSearch>(ref PathProgress progress, in Limits limits, Vector3 origin, Vector3 target, TPath path, TSearch search, ref PathAgentState state)
         where TSearch : struct, ISearch
     {

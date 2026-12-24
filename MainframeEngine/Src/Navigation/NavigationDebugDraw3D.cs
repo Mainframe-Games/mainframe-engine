@@ -14,34 +14,17 @@ internal static class NavigationDebugDraw3D
 {
     private const float Lift = 0.02f; // above the plane, so the lines are not hidden in the floor
 
-    public static bool HasDebugAgents(NavigationMap3D map)
+    public static void Draw(NavigationMap3D map, DebugLines lines)
     {
-        var agents = map.AgentList;
-        for (var i = 0; i < agents.Count; i++)
-            if (agents[i].DebugEnabled)
-                return true;
-        return false;
+        var grids = map.Grids;
+        for (var i = 0; i < grids.Count; i++)
+            DrawGrid(lines, grids[i]);
+        var meshes = map.Meshes;
+        for (var i = 0; i < meshes.Count; i++)
+            DrawMesh(lines, meshes[i]);
     }
 
-    public static void Draw(NavigationMap3D map, DebugLines lines, bool all)
-    {
-        if (all)
-        {
-            var regions = map.Grids;
-            for (var i = 0; i < regions.Count; i++)
-                DrawGrid(lines, regions[i]);
-            var meshes = map.Meshes;
-            for (var i = 0; i < meshes.Count; i++)
-                DrawMesh(lines, meshes[i]);
-        }
-
-        var agents = map.AgentList;
-        for (var i = 0; i < agents.Count; i++)
-            if (all || agents[i].DebugEnabled)
-                DrawAgent(lines, agents[i]);
-    }
-
-    /// <summary>The paths of entities, as those of nodes.</summary>
+    /// <summary>The paths of the agents.</summary>
     public static void DrawEntities(World world, NavigationServer3D server, DebugLines lines)
     {
         foreach (var chunk in world.Query<PathAgent3D, LocalTransform>())
@@ -91,14 +74,12 @@ internal static class NavigationDebugDraw3D
         }
     }
 
-    /// <summary>G3.12: a navmesh region's polygons (edges, faded while disabled), a few millimetres above them.</summary>
+    /// <summary>G3.12: a navmesh region's polygon edges, a few millimetres above them.</summary>
     private static void DrawMesh(DebugLines lines, MapMesh3D region)
     {
         if (region.Mesh is not { } mesh || !region.Runtime.IsLoaded)
             return;
         var color = NavigationDebugColors.Region;
-        if (!region.Enabled)
-            color.W *= 0.3f;
         var transform = region.Runtime.Placed;
         var vertices = mesh.Vertices;
         var lift = new Vector3(0f, Lift, 0f);
@@ -115,9 +96,6 @@ internal static class NavigationDebugDraw3D
             }
         }
     }
-
-    private static void DrawAgent(DebugLines lines, NavigationAgent3D agent) =>
-        DrawPath(lines, agent.GetCurrentNavigationPath(), agent.IsNavigationFinishedNoUpdate ? -1 : agent.GetCurrentNavigationPathIndex(), agent.TargetPosition, agent.TargetDesiredDistance);
 
     // The point it heads for and the target only while it is on its way: with an index from 0.
     private static void DrawPath(DebugLines lines, ReadOnlySpan<Vector3> path, int index, Vector3 goal, float arrives)

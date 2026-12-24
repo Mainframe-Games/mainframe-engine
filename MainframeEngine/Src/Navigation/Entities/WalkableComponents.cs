@@ -3,8 +3,8 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Ground in 2D that paths lead over, as a mesh of any shape: what <see cref="NavigationRegion2D"/> is for a node (docs/navigation/navigation.md#ground-of-entities). It is on
-/// the map of the tree's root, where a <see cref="LocalTransform2D"/> puts it, turned and scaled too. Areas that touch are connected, those of nodes as well. A change applies
+/// Ground in 2D that paths lead over, as a mesh of any shape (docs/navigation/navigation.md#ground-of-entities). It is on
+/// the map of the tree's root, where a <see cref="LocalTransform2D"/> puts it, turned and scaled too. Areas that touch are connected. A change applies
 /// at the next fixed step and has agents look for new paths.
 /// </summary>
 /// <param name="mesh">The mesh, which many entities can share.</param>
@@ -39,7 +39,7 @@ public struct WalkableArea2D(ResourceHandle<NavigationPolygon> mesh)
 }
 
 /// <summary>
-/// Ground in 3D that paths lead over, as a mesh: what <see cref="NavigationRegion3D"/> is for a node. As <see cref="WalkableArea2D"/>, with a <see cref="LocalTransform"/>. A
+/// Ground in 3D that paths lead over, as a mesh. As <see cref="WalkableArea2D"/>, with a <see cref="LocalTransform"/>. A
 /// path stays in one area.
 /// </summary>
 /// <param name="mesh">The mesh, which many entities can share.</param>
@@ -65,7 +65,7 @@ public struct WalkableArea3D(ResourceHandle<NavigationMesh> mesh)
 }
 
 /// <summary>
-/// Ground in 2D that paths lead over, as a grid: what <see cref="NavigationGrid2D"/> is for a node. Cell (0, 0) starts where a <see cref="LocalTransform2D"/> puts the entity;
+/// Ground in 2D that paths lead over, as a grid. Cell (0, 0) starts where a <see cref="LocalTransform2D"/> puts the entity;
 /// a grid does not turn or scale. The walls are in the <see cref="NavigationGridData"/>, where code changes them too.
 /// </summary>
 /// <param name="cells">The cells, which many entities can share.</param>
@@ -111,7 +111,7 @@ public struct WalkableGrid2D(ResourceHandle<NavigationGridData> cells, Vector2 c
 }
 
 /// <summary>
-/// Ground in 3D that paths lead over, as a flat grid along X and Z at the height of the entity: what <see cref="NavigationGrid3D"/> is for a node. As
+/// Ground in 3D that paths lead over, as a flat grid along X and Z at the height of the entity. As
 /// <see cref="WalkableGrid2D"/>, with a <see cref="LocalTransform"/>.
 /// </summary>
 /// <param name="cells">The cells, which many entities can share.</param>
@@ -161,7 +161,7 @@ public struct WalkableGrid3D(ResourceHandle<NavigationGridData> cells, Vector2 c
 }
 
 /// <summary>
-/// Makes the tiles of a <see cref="TileLayer"/> ground that paths lead over: what a <see cref="NavigationGrid2D"/> with a tile map as its source is for a node. It belongs on
+/// Makes the tiles of a <see cref="TileLayer"/> ground that paths lead over. It belongs on
 /// the entity with the layer. The grid is the used part of the map, cell for cell, and follows what is painted. For square tiles.
 /// </summary>
 [Component]
@@ -221,7 +221,7 @@ public struct GridBake
 }
 
 /// <summary>
-/// A way between two points of the ground that no mesh joins: a jump, a ladder, a ferry; what <see cref="NavigationLink2D"/> is for a node. Each end is on the nearest
+/// A way between two points of the ground that no mesh joins: a jump, a ladder, a ferry. Each end is on the nearest
 /// polygon within <see cref="NavigationMap2D.LinkConnectionRadius"/>. It moves nothing: an agent has it in <see cref="PathAgent2D.Link"/> while it is to cross. Links join
 /// meshes, not grids.
 /// </summary>

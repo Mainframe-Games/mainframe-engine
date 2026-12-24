@@ -6,7 +6,7 @@ namespace MainframeEngine.Tests.Navigation;
 
 /// <summary>
 /// G3.10: async path queries — delivery exactly at the next sync, the same points as <see cref="NavigationMap2D.QueryPath"/>
-/// whatever the worker count and thread timing, the map as it was at submission, cancelling, async agents, and the
+/// whatever the worker count and thread timing, the map as it was at submission, cancelling, and the
 /// allocation gate's async case (<b>0 bytes</b>).
 /// </summary>
 public sealed class NavigationAsyncQueryTests
@@ -138,67 +138,6 @@ public sealed class NavigationAsyncQueryTests
     }
 
     [Fact]
-    public void AsyncAgentsTakeTheirPathOneSyncLaterAndArrive()
-    {
-        using var h = new NavigationHarness(physics: false);
-        Level(h);
-        var immediate = h.AddWalker(new Vector2(8, 8), "Immediate");
-        var async = h.AddWalker(new Vector2(8, 8), "Async");
-        async.Agent.PathMode = NavigationPathMode.Async;
-        h.Run(1);
-        int immediateChanges = 0, asyncChanges = 0;
-        immediate.Agent.PathChanged += () => immediateChanges++;
-        async.Agent.PathChanged += () => asyncChanges++;
-        immediate.Agent.TargetPosition = async.Agent.TargetPosition = new Vector2(1000, 1000);
-
-        immediate.Agent.GetNextPathPosition();
-        async.Agent.GetNextPathPosition();
-        Assert.Equal(1, immediateChanges);
-        Assert.Equal(0, asyncChanges);
-        Assert.True(async.Agent.IsPathAsync);
-        Assert.True(async.Agent.IsPathPending);
-        Assert.Equal(async.GlobalPosition, async.Agent.GetNextPathPosition()); // stands still: no path for the new target yet
-        Assert.False(async.Agent.IsNavigationFinished());
-
-        h.Run(1);
-        async.Agent.GetNextPathPosition();
-        Assert.Equal(1, asyncChanges);
-        Assert.False(async.Agent.IsPathPending);
-        Assert.Equal(immediate.Agent.GetCurrentNavigationPath().ToArray(), async.Agent.GetCurrentNavigationPath().ToArray());
-
-        for (var i = 0; i < 1200 && !(immediate.Agent.IsTargetReached() && async.Agent.IsTargetReached()); i++)
-            h.Run(1);
-        Assert.True(immediate.Agent.IsTargetReached());
-        Assert.True(async.Agent.IsTargetReached());
-    }
-
-    [Fact]
-    public void AnAsyncAgentKeepsItsOldPathWhileTheMapChanges()
-    {
-        using var h = new NavigationHarness(physics: false);
-        var grid = Level(h);
-        var walker = h.AddWalker(new Vector2(8, 8));
-        h.Navigation.AsyncAgentsByDefault = true;
-        h.Run(1);
-        Assert.True(walker.Agent.IsPathAsync);
-        walker.Agent.TargetPosition = new Vector2(1000, 1000);
-        h.Run(3);
-        var path = walker.Agent.GetCurrentNavigationPath().ToArray();
-        Assert.NotEmpty(path);
-        grid.SetCellSolid(new Vector2I(30, 30), true); // a new map iteration: the agent repaths
-        h.Run(1);
-        walker.Agent.GetNextPathPosition();
-        Assert.True(walker.Agent.IsPathPending);
-        Assert.Equal(path, walker.Agent.GetCurrentNavigationPath().ToArray()); // still the old path meanwhile
-        h.Run(1);
-        walker.Agent.GetNextPathPosition();
-        Assert.False(walker.Agent.IsPathPending);
-
-        walker.Agent.PathMode = NavigationPathMode.Immediate;
-        Assert.False(walker.Agent.IsPathAsync);
-    }
-
-    [Fact]
     public void QueriesRunOnSharedJobWorkers()
     {
         using var jobs = new JobScheduler(2, "Navigation test job worker");
@@ -246,37 +185,29 @@ public sealed class NavigationAsyncQueryTests
     }
 
     [Fact]
-    public void SixtyFourAsyncAgentsAllocateNothing()
+    public void SixtyFourQueriesATickAllocateNothing()
     {
         using var jobs = new JobScheduler(3, "Navigation test job worker"); // its workers' bytes are this test's alone
         using var h = new NavigationHarness(physics: false);
         h.Navigation.QueryScheduler = jobs;
         h.Navigation.QueryWorkerCount = 4;
-        h.Navigation.DebugDrawEnabled = true;
         var grid = Level(h);
-        h.Navigation.AsyncAgentsByDefault = true;
-        var walkers = new Walker2D[64];
-        for (var i = 0; i < walkers.Length; i++)
-        {
-            walkers[i] = h.AddWalker(i % 3 == 0 ? new Vector2(1120 + i * 9, 40 + i * 11) : new Vector2(8 + i % 8 * 16, 8 + i / 8 * 120), $"Walker{i}");
-            walkers[i].Agent.TargetRepathDistance = 48f;
-        }
-
-        h.Run(1);
+        var results = new NavigationPath2D[64];
+        for (var i = 0; i < results.Length; i++)
+            results[i] = new NavigationPath2D();
         var tick = 0;
         void Tick()
         {
-            for (var i = 0; i < walkers.Length; i++)
+            for (var i = 0; i < results.Length; i++)
             {
                 var angle = (tick % 300) / 300f * MathF.Tau + i;
-                var centre = i % 3 == 0 ? new Vector2(1500, 400) : new Vector2(512, 512);
-                walkers[i].Agent.TargetPosition = centre + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (200f + i * 3f);
+                var (from, center) = i % 3 == 0 ? (new Vector2(1120 + i * 9, 40 + i * 11), new Vector2(1500, 400)) : (new Vector2(8 + i % 8 * 16, 8 + i / 8 * 120), new Vector2(512, 512));
+                h.Map.QueryPathAsync(new NavigationPathQuery2D(from, center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * (200f + i * 3f)), results[i]);
             }
 
             if (tick % 30 == 0)
                 grid.SetCellSolid(new Vector2I(40, 20), tick / 30 % 2 == 0);
             h.Run(1);
-            h.Tree.Root.DebugLines.Clear();
             tick++;
         }
 
@@ -296,6 +227,6 @@ public sealed class NavigationAsyncQueryTests
 
         Assert.True(allocated == 0 && workers == 0, $"main thread {allocated} B, job workers {workers} B");
         Assert.True(jobs.ScheduledCount > 0);
-        Assert.Contains(walkers, w => w.Agent.CurrentPath.Count > 2);
+        Assert.Contains(results, path => path.Count > 2);
     }
 }

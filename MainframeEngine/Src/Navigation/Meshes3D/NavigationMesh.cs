@@ -17,8 +17,8 @@ public enum NavigationMeshPartition : byte
 
 /// <summary>
 /// G3.12: a 3D navigation mesh (Godot's <c>NavigationMesh</c>, inline or a <c>.mfres</c>) baked by
-/// <see cref="NavigationRegion3D.Bake"/> with Recast (DotRecast, ADR 0264): <see cref="Vertices"/> and the convex
-/// <see cref="Polygons"/> over them (region-local metres; for the debug draw and tools) and <see cref="DetourData"/>, the
+/// <see cref="GroundBaker"/> with Recast (DotRecast, ADR 0264): <see cref="Vertices"/> and the convex
+/// <see cref="Polygons"/> over them (metres around the entity; for the debug draw and tools) and <see cref="DetourData"/>, the
 /// Detour tile queries run on. The bake settings are Godot's names and defaults (metres and degrees). Changing a setting
 /// does not re-bake: bake again.
 /// </summary>
@@ -29,7 +29,7 @@ public sealed class NavigationMesh : Resource
     private int[][] _polygons = [];
     private string _detourData = "";
 
-    /// <summary>The baked polygons' vertices (region-local metres).</summary>
+    /// <summary>The baked polygons' vertices (metres around the entity).</summary>
     [Export]
     public Vector3[] Vertices
     {
@@ -136,11 +136,11 @@ public sealed class NavigationMesh : Resource
     [Export(Flags = true)]
     public uint CollisionMask { get; set; } = 0xFFFF_FFFF;
 
-    /// <summary>Which nodes are parsed.</summary>
+    /// <summary>What is parsed.</summary>
     [Export]
     public NavigationSourceGeometryMode SourceGeometryMode { get; set; }
 
-    /// <summary>The group the group modes parse.</summary>
+    /// <summary>The group of nodes that a bake of 1.x read.</summary>
     [Export]
     public string SourceGroupName { get; set; } = "navigation_mesh_source_group";
 

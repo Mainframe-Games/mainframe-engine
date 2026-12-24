@@ -3,29 +3,19 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The navigation of one <see cref="World2D"/> (Godot's navigation map): its <see cref="NavigationGrid2D"/> regions, its
-/// navigation mesh (G3.9: <see cref="NavigationRegion2D"/>s and <see cref="NavigationLink2D"/>s) and its
-/// <see cref="NavigationAgent2D"/>s. Region changes (a node entering or leaving, a bake, a runtime cell edit, a move) are
-/// queued and applied at the map's next sync — after each fixed step, or in the frame's process when no step ran (edit
-/// mode, a paused tree) — so every query of a tick sees the same map whatever order the nodes ask in. A sync that changed
-/// anything bumps <see cref="IterationId"/>, which makes agents repath. Main thread only.
+/// The navigation of one <see cref="World2D"/>: the grids (<see cref="Ecs.WalkableGrid2D"/>, <see cref="Ecs.WalkableTiles2D"/>) and the mesh (<see cref="Ecs.WalkableArea2D"/>
+/// and <see cref="Ecs.PathLink2D"/>) of its entities. It compares them with their components at each sync, after each fixed step or in the frame's process when no step ran
+/// (edit mode, a paused tree), so every query of a tick sees the same map. A sync that changed anything bumps <see cref="IterationId"/>, which makes agents look for new
+/// paths. Main thread only.
 /// </summary>
 public sealed class NavigationMap2D
 {
-    private readonly List<NavigationGrid2D> _regions = [];
-    private readonly List<NavigationGrid2D> _pendingAdd = [];
-    private readonly List<NavigationGrid2D> _pendingRemove = [];
-    private readonly List<NavigationAgent2D> _agents = [];
-    private readonly List<NavigationObstacle2D> _obstacles = [];
-    private readonly List<NavigationRegion2D> _polygonRegions = [];
-    private readonly List<NavigationLink2D> _links = [];
-    private readonly List<MapGrid> _grids = []; // in use since the last sync: those of nodes, then of entities
+    private readonly List<MapGrid> _grids = []; // in use since the last sync
     private readonly List<MapMesh2D> _meshes = [];
     private readonly List<MapLink2D> _meshLinks = [];
     private WalkableEntities2D? _entities;
     private readonly NavMesh2D _mesh = new();
     private AvoidanceSimulation2D? _avoidance;
-    private bool _dirty;
     private bool _meshDirty;
     private float _cellSize = 1f;
     private float _edgeConnectionMargin = 1f;
@@ -42,26 +32,17 @@ public sealed class NavigationMap2D
     /// <summary>The server that made the map (null for a map made by hand).</summary>
     public NavigationServer2D? Server { get; internal set; }
 
-    /// <summary>The viewport whose <see cref="SceneViewport.DebugLines"/> the debug draw writes into (the first region's or agent's).</summary>
+    /// <summary>The viewport whose <see cref="SceneViewport.DebugLines"/> the debug draw writes into.</summary>
     public SceneViewport? Viewport { get; internal set; }
 
     /// <summary>Bumped by every sync that changed something.</summary>
     public uint IterationId { get; private set; }
 
-    /// <summary>The grid regions in use, in registration order (changes appear after the next sync).</summary>
-    public IReadOnlyList<NavigationGrid2D> Regions => _regions;
-
-    /// <summary>G3.9: the navigation mesh regions in the map's world, in registration order.</summary>
-    public IReadOnlyList<NavigationRegion2D> PolygonRegions => _polygonRegions;
-
-    /// <summary>G3.9: the navigation links in the map's world, in registration order.</summary>
-    public IReadOnlyList<NavigationLink2D> Links => _links;
-
     /// <summary>The number of polygons in the navigation mesh at the last sync.</summary>
     public int PolygonCount => _mesh.PolyCount;
 
     /// <summary>
-    /// The grid navigation mesh vertices are welded on (pixels; Godot's 1): vertices of different regions closer than
+    /// The grid navigation mesh vertices are welded on (pixels; Godot's 1): vertices of different areas closer than
     /// this become one, so their shared edges connect. Match <see cref="NavigationPolygon.CellSize"/>.
     /// </summary>
     public float CellSize
@@ -75,7 +56,7 @@ public sealed class NavigationMap2D
         }
     }
 
-    /// <summary>Free edges of different regions this close (and running against each other) are connected (Godot's 1 px).</summary>
+    /// <summary>Free edges of different areas this close (and running against each other) are connected (Godot's 1 px).</summary>
     public float EdgeConnectionMargin
     {
         get => _edgeConnectionMargin;
@@ -99,7 +80,7 @@ public sealed class NavigationMap2D
         }
     }
 
-    /// <summary>Whether regions connect through near edges at all (Godot's on; each region can opt out too).</summary>
+    /// <summary>Whether areas connect through near edges at all (each area can opt out too).</summary>
     public bool UseEdgeConnections
     {
         get => _useEdgeConnections;
@@ -108,17 +89,9 @@ public sealed class NavigationMap2D
 
     internal NavMesh2D Mesh => _mesh;
 
-    /// <summary>The agents in the map's world.</summary>
-    public IReadOnlyList<NavigationAgent2D> Agents => _agents;
-
-    /// <summary>The avoidance obstacles in the map's world, in registration order.</summary>
-    public IReadOnlyList<NavigationObstacle2D> Obstacles => _obstacles;
-
-    internal List<NavigationObstacle2D> ObstacleList => _obstacles;
-
     internal AvoidanceSimulation2D Avoidance => _avoidance ??= new AvoidanceSimulation2D();
 
-    /// <summary>The grids that paths are searched on, of nodes and of entities.</summary>
+    /// <summary>The grids that paths are searched on.</summary>
     internal List<MapGrid> Grids => _grids;
 
     /// <summary>The entities that are on this map; null for none.</summary>
@@ -130,61 +103,15 @@ public sealed class NavigationMap2D
             if (ReferenceEquals(value, _entities))
                 return;
             _entities = value;
-            if (_meshes.Exists(static part => part.Node is null) || _meshLinks.Exists(static part => part.Node is null) || _grids.Exists(static part => part.Node is null))
-                MarkMeshDirty(); // those of the last ones are to go
+            if (_meshes.Count + _meshLinks.Count + _grids.Count > 0)
+                _meshDirty = true; // those of the last ones are to go
         }
     }
 
-    internal List<NavigationAgent2D> AgentList => _agents;
+    internal bool IsEmpty => _entities is null && _meshes.Count + _meshLinks.Count + _grids.Count == 0;
 
-    internal bool IsEmpty => _regions.Count == 0 && _pendingAdd.Count == 0 && _agents.Count == 0 && _obstacles.Count == 0
-                             && _polygonRegions.Count == 0 && _links.Count == 0;
-
-    /// <summary>Applies pending region changes now (tools and tests; the server syncs every tick).</summary>
+    /// <summary>Applies what changed now (tools and tests; the server syncs every tick).</summary>
     public void ForceSync() => Sync();
-
-    internal void MarkDirty() => _dirty = true;
-
-    internal void MarkMeshDirty()
-    {
-        _meshDirty = true;
-        _dirty = true;
-    }
-
-    internal void AddPolygonRegion(NavigationRegion2D region)
-    {
-        if (!_polygonRegions.Contains(region))
-            _polygonRegions.Add(region);
-        MarkMeshDirty();
-    }
-
-    internal void RemovePolygonRegion(NavigationRegion2D region)
-    {
-        if (_polygonRegions.Remove(region))
-            MarkMeshDirty();
-    }
-
-    internal void AddLink(NavigationLink2D link)
-    {
-        if (!_links.Contains(link))
-            _links.Add(link);
-        MarkMeshDirty();
-    }
-
-    internal void RemoveLink(NavigationLink2D link)
-    {
-        if (_links.Remove(link))
-            MarkMeshDirty();
-    }
-
-    internal bool IsLinkConnected(NavigationLink2D link)
-    {
-        var links = _mesh.Links;
-        for (var i = 0; i < links.Count; i++)
-            if (ReferenceEquals(links[i].Node, link))
-                return _mesh.LinkConnected[i];
-        return false;
-    }
 
     /// <summary>Whether both ends of an entity's <see cref="Ecs.PathLink2D"/> found a polygon at the last sync.</summary>
     /// <param name="link">The entity.</param>
@@ -192,7 +119,7 @@ public sealed class NavigationMap2D
     {
         var links = _mesh.Links;
         for (var i = 0; i < links.Count; i++)
-            if (links[i].Entity == link && links[i].Node is null)
+            if (links[i].Entity == link)
                 return _mesh.LinkConnected[i];
         return false;
     }
@@ -202,61 +129,18 @@ public sealed class NavigationMap2D
         if (EqualityComparer<T>.Default.Equals(field, value))
             return;
         field = value;
-        MarkMeshDirty();
+        _meshDirty = true;
     }
-
-    internal void AddRegion(NavigationGrid2D region)
-    {
-        _pendingRemove.Remove(region);
-        if (!_regions.Contains(region) && !_pendingAdd.Contains(region))
-            _pendingAdd.Add(region);
-        _dirty = true;
-    }
-
-    internal void RemoveRegion(NavigationGrid2D region)
-    {
-        if (!_pendingAdd.Remove(region) && _regions.Contains(region) && !_pendingRemove.Contains(region))
-            _pendingRemove.Add(region);
-        _dirty = true;
-    }
-
-    internal void AddAgent(NavigationAgent2D agent)
-    {
-        if (!_agents.Contains(agent))
-            _agents.Add(agent);
-    }
-
-    internal void RemoveAgent(NavigationAgent2D agent) => _agents.Remove(agent);
-
-    internal void AddObstacle(NavigationObstacle2D obstacle)
-    {
-        if (!_obstacles.Contains(obstacle))
-            _obstacles.Add(obstacle);
-    }
-
-    internal void RemoveObstacle(NavigationObstacle2D obstacle) => _obstacles.Remove(obstacle);
 
     /// <summary>
-    /// G3.7: computes the safe velocity of every avoiding agent that submitted one this tick, then raises their
-    /// <see cref="NavigationAgent2D.VelocityComputed"/> in registration order. Called by the server after each fixed step.
-    /// <paramref name="world"/> is the ECS world whose avoiding entities are on this map, null for none.
+    /// The safe velocities of the entities that avoid each other in <paramref name="world"/>, which are on this map. Called by the server after each fixed step.
     /// </summary>
-    internal void StepAvoidance(float delta, Ecs.World? world = null)
+    internal void StepAvoidance(float delta, Ecs.World world)
     {
-        if (_agents.Count == 0 && world is null)
+        if (!AvoidanceSimulation2D.HasAgents(world))
             return;
-        var any = world is not null && AvoidanceSimulation2D.HasAgents(world);
-        for (var i = 0; i < _agents.Count && !any; i++)
-            any = _agents[i].VelocitySubmitted;
-        if (!any)
-        {
-            for (var i = 0; i < _agents.Count; i++)
-                _agents[i].SafeVelocity = Vector2.Zero; // nobody moving: all stand still for the next tick's neighbours
-            return;
-        }
-
         using var scope = NavigationMarkers.Avoidance.Auto();
-        Avoidance.Step(this, world, delta);
+        Avoidance.Step(world, delta);
     }
 
     internal void Sync()
@@ -264,62 +148,15 @@ public sealed class NavigationMap2D
         // G3.10: requests submitted before this sync finish and are delivered first; only then may the map change.
         Workers.Complete();
 
-        // G3.9: moved regions and links rebuild the mesh (polled: cheaper than per-node notifications, and same-tick).
-        for (var i = 0; i < _polygonRegions.Count; i++)
-        {
-            var region = _polygonRegions[i];
-            var t = region.GlobalTransform;
-            if (t != region.Placed)
-            {
-                region.Placed = t;
-                MarkMeshDirty();
-            }
-        }
-
-        for (var i = 0; i < _links.Count; i++)
-        {
-            var link = _links[i];
-            var t = link.GlobalTransform;
-            if (t != link.Placed)
-            {
-                link.Placed = t;
-                MarkMeshDirty();
-            }
-        }
-
         var changed = _entities?.Update(out _meshDirty, _meshDirty) ?? false;
-        if (!_dirty && !_meshDirty && !changed)
+        if (!_meshDirty && !changed)
             return;
         using var scope = NavigationMarkers.Sync.Auto();
-        _dirty = false;
-        for (var i = 0; i < _pendingRemove.Count; i++)
-        {
-            var region = _pendingRemove[i];
-            changed |= _regions.Remove(region);
-            region.LeftMap(this);
-        }
-
-        _pendingRemove.Clear();
-        for (var i = 0; i < _pendingAdd.Count; i++)
-        {
-            _regions.Add(_pendingAdd[i]);
-            changed = true;
-        }
-
-        _pendingAdd.Clear();
-        for (var i = 0; i < _regions.Count; i++)
-            changed |= _regions[i].ApplyPending();
         if (_meshDirty)
         {
             _meshDirty = false;
             _meshes.Clear();
             _meshLinks.Clear();
-            foreach (var region in _polygonRegions)
-                if (region.Describe() is { } mesh)
-                    _meshes.Add(mesh);
-            foreach (var link in _links)
-                if (link.Describe() is { } described)
-                    _meshLinks.Add(described);
             if (_entities is not null)
             {
                 _meshes.AddRange(_entities.Meshes);
@@ -327,23 +164,17 @@ public sealed class NavigationMap2D
             }
 
             _mesh.Build(this, _meshes, _meshLinks);
-            changed = true;
         }
 
-        if (!changed)
-            return;
         IterationId++;
         _grids.Clear();
-        foreach (var region in _regions)
-            _grids.Add(region.Part);
         if (_entities is not null)
             _grids.AddRange(_entities.Grids);
     }
 
     /// <summary>
     /// Finds a path for <paramref name="query"/> into <paramref name="result"/> (reused: allocation-free once its buffers
-    /// fit). A grid region whose layers intersect the query's and that contains the start wins (the first in registration
-    /// order); otherwise the navigation mesh answers (G3.9: a start or target off the mesh moves to its closest point on
+    /// fit). A grid on a layer of the query that contains the start wins (the first one found); otherwise the navigation mesh answers (G3.9: a start or target off the mesh moves to its closest point on
     /// the query's layers; a target off the mesh or unreachable gives <see cref="GridPathStatus.Partial"/>). On a grid, a
     /// start in a solid cell moves to the nearest walkable cell within two cells. A target outside the region or
     /// in a solid cell gives the path to the closest reachable cell when <see cref="NavigationPathQuery2D.AllowPartialPath"/>.
@@ -396,7 +227,6 @@ public sealed class NavigationMap2D
             return result.Status = status;
         result.PartBuffer[..result.Count].Fill(region);
         result.NameOwners();
-        result.Region = region.Node as NavigationGrid2D;
         return result.Status = status;
     }
 
@@ -404,7 +234,7 @@ public sealed class NavigationMap2D
     /// The grid part of a query, shared with <see cref="NavigationMap3D"/> (whose grids lie on the XZ plane): the search
     /// from the start's cell (moved to the nearest walkable cell within two when solid) to the target's (clamped into the
     /// region for a partial path), post-processing, and the points — the start, the kept cells' centres, the target —
-    /// with their cells, into <paramref name="result"/> (its count set; status, owners and region left to the caller).
+    /// with their cells, into <paramref name="result"/> (its count set; status and owners left to the caller).
     /// </summary>
     internal static GridPathStatus QueryGrid(AStarGrid2D grid, in NavigationPathQuery2D query, NavigationPath2D result, GridSearch search)
     {
@@ -471,7 +301,7 @@ public sealed class NavigationMap2D
     }
 
     /// <summary>
-    /// The closest point to <paramref name="point"/> an agent can stand on: the point itself in a walkable cell of a region
+    /// The closest point to <paramref name="point"/> an agent can stand on: the point itself in a walkable cell of a grid
     /// on <paramref name="navigationLayers"/>, else the centre of the nearest walkable cell (within 16 cells of the point
     /// clamped into a region) or the closest point of the navigation mesh, whichever is nearer, else <paramref name="point"/>.
     /// </summary>

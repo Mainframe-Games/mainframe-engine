@@ -1,10 +1,10 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// G3.11: the 3D navigation server (Godot's <c>NavigationServer3D</c>): one <see cref="NavigationMap3D"/> per
+/// G3.11: the 3D navigation server : one <see cref="NavigationMap3D"/> per
 /// <see cref="World3D"/>, with the 2D server's timing — maps sync after every fixed step (registered after
 /// <see cref="PhysicsServer3D"/>), or in <see cref="Process"/> on frames without one, which also debug-draws.
-/// Navigation never calls the physics library: bakes read collision through <see cref="PhysicsDirectSpaceState3D"/>.
+/// Navigation never calls the physics library.
 /// </summary>
 public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
 {
@@ -55,12 +55,11 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         return map;
     }
 
-    internal NavigationMap3D MapOf(Node node)
+    /// <summary>The map of the tree's root, which the entities are on. The debug draw of the map writes there.</summary>
+    private NavigationMap3D RootMap(SceneTree tree)
     {
-        var viewport = node.GetViewport() ?? throw new InvalidOperationException($"'{node.Name}' is not inside a viewport.");
-        var map = GetMap(viewport.World3D);
-        if (map.Viewport is null || !map.Viewport.IsInsideTree)
-            map.Viewport = viewport;
+        var map = GetMap(tree.Root.World3D);
+        map.Viewport = tree.Root;
         return map;
     }
 
@@ -68,9 +67,9 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
     {
         SyncMaps();
         _syncedThisFrame = true;
-        // Entities have no viewport: they are on the map of the tree's root, with its nodes.
+        // Entities have no viewport: they are on the map of the tree's root.
         if (Tree?.WorldOrNull is { } entities && _pathAgents.HasAgents(entities))
-            _pathAgents.Step(entities, MapOf(Tree.Root), Tree.Root.World3D.OriginCell);
+            _pathAgents.Step(entities, RootMap(Tree), Tree.Root.World3D.OriginCell);
     }
 
     private void SyncMaps()
@@ -78,8 +77,8 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         NavigationMap3D? entityMap = null;
         if (_walkable.IsIn(Tree?.WorldOrNull))
         {
-            entityMap = MapOf(Tree!.Root);
-            _walkable.Origin = Tree.Root.World3D.OriginCell;
+            entityMap = RootMap(Tree!);
+            _walkable.Origin = Tree!.Root.World3D.OriginCell;
         }
 
         for (var i = 0; i < _maps.Count; i++)
@@ -110,11 +109,11 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
             var map = _maps[i];
             if (map.Viewport is not { IsInsideTree: true } viewport)
                 continue;
-            if (DebugDrawEnabled || NavigationDebugDraw3D.HasDebugAgents(map))
+            if (DebugDrawEnabled)
             {
                 using var scope = NavigationMarkers.DebugDraw.Auto();
-                NavigationDebugDraw3D.Draw(map, viewport.DebugLines, DebugDrawEnabled);
-                if (DebugDrawEnabled && ReferenceEquals(viewport, Tree?.Root) && Tree.WorldOrNull is { } entities)
+                NavigationDebugDraw3D.Draw(map, viewport.DebugLines);
+                if (ReferenceEquals(viewport, Tree?.Root) && Tree.WorldOrNull is { } entities)
                     NavigationDebugDraw3D.DrawEntities(entities, this, viewport.DebugLines);
             }
         }

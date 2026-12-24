@@ -66,52 +66,23 @@ public enum NavigationPathPostprocessing : byte
     None,
 }
 
-/// <summary>G3.10: how a <see cref="NavigationAgent2D"/> computes its paths.</summary>
-public enum NavigationPathMode : byte
-{
-    /// <summary>The server's <see cref="NavigationServer2D.AsyncAgentsByDefault"/> (<c>project.mfproj</c> <c>navigation.asyncAgents</c>).</summary>
-    ProjectDefault,
-
-    /// <summary>On the main thread, inside the call that needs the path.</summary>
-    Immediate,
-
-    /// <summary>On a worker (<see cref="NavigationMap2D.QueryPathAsync"/>), delivered at the next map sync.</summary>
-    Async,
-}
-
-/// <summary>Where a <see cref="NavigationGrid2D"/>'s solid cells come from.</summary>
+/// <summary>Where the cells of a <see cref="NavigationGridData"/> came from.</summary>
 public enum NavigationGridSource : byte
 {
-    /// <summary>Set from code or by hand (<see cref="NavigationGrid2D.SetCellSolid"/>); <see cref="NavigationGrid2D.Bake"/> only clears.</summary>
+    /// <summary>Code or a person.</summary>
     Manual,
 
-    /// <summary>Baked from the static bodies overlapping each cell (<see cref="GridPhysicsBaker2D"/>).</summary>
+    /// <summary>The walls of the scene (<see cref="GroundBaker"/>).</summary>
     Physics,
 
-    /// <summary>Read live from a <see cref="MainframeEngine.TileMapLayer"/> (<see cref="TileMapLayerBaker"/>): tile collision and custom data.</summary>
+    /// <summary>The tiles of a map.</summary>
     TileMapLayer,
 }
-
-/// <summary>A waypoint a <see cref="NavigationAgent2D"/> reached (Godot's <c>waypoint_reached</c> details, as a struct).</summary>
-/// <param name="Position">The waypoint's position (pixels).</param>
-/// <param name="Index">Its index in the agent's current path.</param>
-/// <param name="Cell">The grid cell behind it.</param>
-public readonly record struct NavigationWaypoint2D(Vector2 Position, int Index, Vector2I Cell);
-
-/// <summary>
-/// G3.9: a <see cref="NavigationAgent2D"/> reached the entry of a <see cref="NavigationLink2D"/> on its path (Godot's
-/// <c>link_reached</c> details, as a struct). The game moves the body to <paramref name="ExitPosition"/> (a jump, a teleport).
-/// </summary>
-/// <param name="Link">The link.</param>
-/// <param name="Index">The entry's index in the agent's current path (the exit is the next point).</param>
-/// <param name="EntryPosition">Where the path enters the link (pixels).</param>
-/// <param name="ExitPosition">Where it leaves it.</param>
-public readonly record struct NavigationLinkReached2D(NavigationLink2D Link, int Index, Vector2 EntryPosition, Vector2 ExitPosition);
 
 /// <summary>A path query against a <see cref="NavigationMap2D"/>.</summary>
 /// <param name="Start">Where the path starts (pixels).</param>
 /// <param name="Target">Where it should end (pixels).</param>
-/// <param name="NavigationLayers">The region layers the query may use (a region is used when its layers intersect these).</param>
+/// <param name="NavigationLayers">The navigation layers the query may use: ground on one of them.</param>
 /// <param name="Postprocessing">How the cell path is simplified.</param>
 /// <param name="AllowPartialPath">Return the path to the closest reachable point when the target cannot be reached.</param>
 public readonly record struct NavigationPathQuery2D(Vector2 Start, Vector2 Target, uint NavigationLayers = 1,
@@ -124,10 +95,10 @@ public readonly record struct NavigationPathQuery2D(Vector2 Start, Vector2 Targe
 /// </summary>
 public static class NavigationDebugColors
 {
-    /// <summary>A grid region's outline; a navigation mesh's borders.</summary>
+    /// <summary>A grid's outline; a navigation mesh's borders.</summary>
     public static Vector4 Region { get; set; } = new(0.25f, 0.75f, 0.95f, 0.9f);
 
-    /// <summary>The cell lines inside a grid region; a navigation mesh's inner polygon edges.</summary>
+    /// <summary>The cell lines inside a grid; a navigation mesh's inner polygon edges.</summary>
     public static Vector4 CellLines { get; set; } = new(0.25f, 0.75f, 0.95f, 0.18f);
 
     /// <summary>Solid cells (outline and cross).</summary>
@@ -151,7 +122,7 @@ public static class NavigationDebugColors
     /// <summary>An avoidance obstacle's radius and polygon (G3.7).</summary>
     public static Vector4 Obstacle { get; set; } = new(1f, 0.6f, 0.25f, 0.95f);
 
-    /// <summary>An edge connection between two navigation mesh regions (G3.9).</summary>
+    /// <summary>An edge connection between two areas (G3.9).</summary>
     public static Vector4 EdgeConnection { get; set; } = new(0.7f, 0.5f, 1f, 0.95f);
 
     /// <summary>A navigation link (G3.9; faded while one of its ends finds no polygon).</summary>
