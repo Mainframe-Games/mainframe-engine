@@ -201,14 +201,14 @@ post-processing steps are:
 
 | Assimp | Engine |
 |---|---|
-| file | root `Node3D` named after the file, `Scale` = `scale`; Assimp's synthetic root is skipped when it is empty |
-| node | `Node3D`, or `MeshInstance3D` when it has meshes; transform decomposed into position / rotation / scale |
+| file | root entity named after the file, its scale `scale`; Assimp's synthetic root is skipped when it is empty |
+| node | an entity, with a `MeshInstance` when it has meshes; transform decomposed into position / rotation / scale |
 | the node's meshes | one `ArrayMesh`, one `MeshSurface` per Assimp mesh; nodes using the same meshes share it; points and lines are dropped |
 | material | `StandardMaterial3D`: name, base colour or diffuse (linear → sRGB), opacity, emissive + intensity, shininess, two-sided, glTF alpha mode (`MASK` → cutout, `BLEND` → blend) and cutoff |
 | textures | base colour or diffuse → albedo, normals → normal map, emissive → emission. Files next to the model load through `ResourceLoader`, so their own `.mfmeta` applies; embedded images (`*N`, e.g. GLB, or by file name, e.g. FBX) decode in memory |
-| bones (ADR 0208) | one `Skeleton3D` at the armature node (bones, rests); nodes under bones → `BoneAttachment3D`s |
-| skinned meshes | a `MeshInstance3D` under the skeleton with a `Skin` (inverse bind matrices) and `MeshSurface.Joints`/`Weights` |
-| animations | `Animation`s (named after the actions) in an `AnimationLibrary` on an `AnimationPlayer` child of the root; loop modes and events from a `-loop` suffix, glTF animation `extras` and the `.mfmeta` `clips` |
+| bones (ADR 0208) | an entity with a `Skeleton` of a `Rig` (bones, rests) at the armature node; nodes under bones go under entities with a `BoneAttachment` |
+| skinned meshes | a `MeshInstance` under the skeleton with `Skinned` and a `Skin` (inverse bind matrices) and `MeshSurface.Joints`/`Weights` |
+| animations | `Animation`s (named after the actions) in the `AnimationLibrary` of an `Animator` on the root; loop modes and events from a `-loop` suffix, glTF animation `extras` and the `.mfmeta` `clips` |
 
 Skeletons, skins and clips are described in [Animation and skinning → Import](../animation/animation.md#import).
 
@@ -228,7 +228,7 @@ and imports PBR. Surfaces the file gives no material get a material of the same 
 
 #### Authored levels of detail (G6.4)
 
-Sibling mesh nodes named `<name>_LOD0` … `<name>_LOD7` merge into one `MeshInstance3D` `<name>` whose surfaces carry the
+Sibling mesh nodes named `<name>_LOD0` … `<name>_LOD7` merge into one mesh entity `<name>` whose surfaces carry the
 other levels as `MeshLod`s with their own geometry; `"lodErrors"` gives their errors as fractions of the LOD0 bounds
 radius (default 1 %, doubling). `"generateLods": true` simplifies every other surface into index-only levels with
 meshoptimizer (skinned surfaces excepted; ADR 0256). Details:
@@ -238,7 +238,7 @@ meshoptimizer (skinned surfaces excepted; ADR 0256). Details:
 #### Linked animation libraries (G1c)
 
 `"libraries": [ "Assets/Characters/hero_anims.mfres" ]` puts those `AnimationLibrary` files on the model's
-`AnimationPlayer` **before** its imported clips (the importer creates a player for a model without clips of its own),
+`Animator` **before** its imported clips (a model without clips of its own gets an animator),
 so every instance plays them and a library clip wins over an imported clip of the same name. The pose baker adds the
 library it writes ([Animation and skinning → Pose scripts and baking](../animation/animation.md#pose-scripts-and-baking-g1c)). A
 library that fails to load is skipped with a warning. The editor follows changes to both: a rewritten library reloads in place and a model whose `.mfmeta`

@@ -155,13 +155,6 @@ public sealed class JointRigTests : IDisposable
     }
 
     [Fact]
-    public void ASkeletonOnlyMemberSaysItIsARigOfJoints()
-    {
-        var (_, _, rig) = Robot();
-        Assert.Throws<InvalidOperationException>(() => rig.Skeleton);
-    }
-
-    [Fact]
     public void DetectsTheRobotsLegsByStructure()
     {
         var map = HumanoidDetector.Detect(NodeRobot.Joints(), null, out var report);

@@ -22,9 +22,9 @@ var hand = world.Spawn(new LocalTransform(Vector3.Zero), default(GlobalTransform
 world.Spawn(new LocalTransform(grip), default(GlobalTransform), new Parent(hand), new MeshInstance(hammer));
 ```
 
-| | What it is | The node |
+| | What it is | The node of 1.x |
 |---|---|---|
-| `Rig` | A resource: the bones. `Rig.From(skeleton3D)` takes those of a node | `Skeleton3D`'s exports |
+| `Rig` | A resource: the bones | `Skeleton3D`'s exports |
 | `Skeleton` | Gives the entity bones, in the space of its transform | `Skeleton3D` |
 | `Skinned` | Has the entity's `MeshInstance` follow a skeleton. The joints map to bones by the names in a `Skin`, or by number without one | `MeshInstance3D.Skeleton`, `Skin` |
 | `BoneAttachment` | Keeps the entity on a bone of its `Parent`. Its `LocalTransform` is written every frame, so offset a child of it | `BoneAttachment3D` |
@@ -51,7 +51,7 @@ private static void Nod(Entity entity, in Nodding nodding, Res<Skeletons> skelet
 
 ## Clips
 
-An `Animator` plays the clips of an `AnimationLibrary`, those that an `AnimationPlayer` plays, on the skeleton of its entity
+An `Animator` plays the [clips](animation.md#clips-and-tracks) of an `AnimationLibrary` on the skeleton of its entity
 ([ADR 0356](../../memory/decisions/0356-animators-play-the-clip-a-component-names.md)):
 
 ```csharp
@@ -128,7 +128,7 @@ world.Spawn(new LocalTransform(over), default(GlobalTransform), new OmniLightSou
 | `MethodTrack` | Sends a `ClipEvent` with the method's name, the `Target` entity and the `Arguments` as JSON. A system does what the method did |
 | `AudioTrack` | Gives the target's `AudioEmitter3D`, `AudioEmitter2D` or `AudioEmitter` the sound and plays it from the key's offset. It plays to its end, also when the clip does not |
 
-- `Position`, `RotationDegrees` and, in 2D, `SkewDegrees` are the place under the names that nodes have. In 2D there are no transform tracks: a clip moves a sprite with `Position` and `RotationDegrees`.
+- `Position`, `RotationDegrees` and, in 2D, `SkewDegrees` are the place under the names that nodes had. In 2D there are no transform tracks: a clip moves a sprite with `Position` and `RotationDegrees`.
 - A crossfade mixes values like bones, and flips switches half way. A value that only the clip on its way out had goes back to what it was when the crossfade started.
 - A clip writes only what its tracks name; a system may write the rest. A value that stays the same is not written, so its chunk does not count as changed.
 - The entity needs the component when the clip starts. A track without one, or with a field that several have, is left out, and the log says why.
@@ -279,7 +279,7 @@ A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `An
 ## Tests
 
 `SkeletonEntityTests.cs` (poses, attachments, 0 B with workers), `EntityMeshesTests.ASkinnedMeshIsBoundedByItsPose`, and the render tests `EntityLightingTests` with `skinned-crowd`: the picture, the motion TAA follows and the
-allocations of twelve characters, compared with the nodes'. `BoneIkTests.cs` has legs that reach their goals, goals out of reach and part of the influence. `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
+allocations of twelve characters. `BoneIkTests.cs` has legs that reach their goals, goals out of reach and part of the influence. `AnimatorTests.cs` compares each bone with its clips over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` has 200 characters of 50 bones.
 `EntityRagdollTests.cs` has an arm that falls, limp and driven, partial falls, holds, a hinge at its limit, limbs that come off, and 0 B.
 `WalkerTests.cs` has the component: steering, events, new skeletons, 0 B. The `Procedural…Tests.cs` beside it have the walking itself, as a skeleton and as a robot: slopes, stairs, turns, shoves, limps.
 `WalkerFallTests.cs` has hits, falls to the front and the back and getting up, no visible pop, both feet planted at the end, 0 B.
@@ -287,4 +287,4 @@ allocations of twelve characters, compared with the nodes'. `BoneIkTests.cs` has
 ## Known limits
 
 - A goal on a `BoneAttachment` is where the bone was a frame ago.
-- An animator plays one clip, or two during a crossfade; there are no layers and no blend trees, as in an `AnimationPlayer`.
+- An animator plays one clip, or two during a crossfade; there are no layers and no blend trees.

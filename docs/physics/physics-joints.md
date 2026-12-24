@@ -28,7 +28,7 @@ Rebuild and Swap A/B](../images/editor-joints.png)
 | [`3D/Entities/EntityJoints3D.cs`](../../MainframeEngine/Src/Physics/3D/Entities/EntityJoints3D.cs), [`2D/Entities/EntityJoints2D.cs`](../../MainframeEngine/Src/Physics/2D/Entities/EntityJoints2D.cs) | Joining before a step, breaking and `JointState` after it |
 | [`2D/JointMaker2D.cs`](../../MainframeEngine/Src/Physics/2D/JointMaker2D.cs) | Makes and changes Box2D's joints, for nodes and entities |
 | [`3D/Entities/EntityRagdolls3D.cs`](../../MainframeEngine/Src/Physics/3D/Entities/EntityRagdolls3D.cs), [`Physics/Ragdoll/`](../../MainframeEngine/Src/Physics/Ragdoll/) | The bodies, joints and drives of ragdolls; the pose that they and the clips make |
-| [`Editor/Src/Inspector/JointInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/JointInspector.cs), [`Skeleton3DInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/Skeleton3DInspector.cs) | Rebuild, Swap A/B; Create physical skeleton |
+| [`Editor/Src/Inspector/JointInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/JointInspector.cs) | Rebuild, Swap A/B |
 | [`Editor/Src/Viewport/Handles/JointHandles.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Viewport/Handles/JointHandles.cs) | The limit handles (G9.7): `JointFrame`, the shared angle and drawing math, a provider per joint type |
 
 Every Jolt and Box2D call stays in `Src/Physics` (the pinned-version rule in [Physics → Libraries](physics.md#libraries)).

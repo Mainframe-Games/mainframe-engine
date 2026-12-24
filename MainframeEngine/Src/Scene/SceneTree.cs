@@ -262,9 +262,6 @@ public sealed partial class SceneTree
     /// <summary>Frames processed by <see cref="Tick"/>.</summary>
     public ulong ProcessFrames { get; private set; }
 
-    /// <summary>Skeleton poses the tree's animation players asked for, worked out together (#366).</summary>
-    internal SkeletonPoseQueue? SkeletonPoses { get; set; }
-
     /// <summary>Fixed physics steps run so far.</summary>
     public ulong PhysicsFrames { get; private set; }
 

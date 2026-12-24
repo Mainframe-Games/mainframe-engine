@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.Animation.Humanoid;
 using MainframeEngine.Tests.Scene;
 using MainframeEngine.Tests.TestAssets;
 
@@ -41,11 +43,10 @@ public sealed class PoseLibraryTests : IDisposable
 
     private MainframeEngine.Animation BakeJump(string name = "jump")
     {
-        var root = ModelImporter.ImportNodes(Absolute(ModelPath), ModelImportSettings.Default);
-        var skeleton = root.GetNode<Skeleton3D>("Armature");
+        var skeleton = HumanoidMapTests.BonesOf(Absolute(ModelPath));
         var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
         var script = PoseScriptParser.Parse(PoseScriptParserTests.Jump.Replace("\"jump\"", $"\"{name}\"", StringComparison.Ordinal));
-        return PoseBaker.Bake(script, rig, root.GetPathTo(skeleton)).Animation;
+        return PoseBaker.Bake(script, rig, PoseBakerTests.Armature).Animation;
     }
 
     [Fact]
@@ -101,14 +102,13 @@ public sealed class PoseLibraryTests : IDisposable
         ResourceSaver.Save(library, LibraryPath);
         ResourceLoader.ClearCache();
 
-        var root = ModelImporter.ImportNodes(Absolute(ModelPath), ModelImportSettings.Default);
-        var skeleton = root.GetNode<Skeleton3D>("Armature");
+        var skeleton = HumanoidMapTests.BonesOf(Absolute(ModelPath));
         var rig = new HumanoidRig(skeleton, HumanoidMap.Detect(skeleton, null, out _));
         var edit = PoseScriptParser.ParseEdit("""
             { "model": "Assets/Characters/hero.glb", "library": "Assets/Characters/hero_anims.mfres", "base": "jump",
               "edits": [ { "t": 0.12, "joints": { "LeftUpperArm": { "flex": "-=10" } } } ] }
             """);
-        var result = PoseEditor.Apply(edit, PoseLibrary.Read(LibraryPath, "jump"), rig, root.GetPathTo(skeleton));
+        var result = PoseEditor.Apply(edit, PoseLibrary.Read(LibraryPath, "jump"), rig, PoseBakerTests.Armature);
 
         Assert.True(PoseLibrary.WriteEdit(result.Animation, LibraryPath, "jump").ReplacedClip);
         ResourceLoader.ClearCache();
@@ -172,31 +172,29 @@ public sealed class PoseLibraryTests : IDisposable
     }
 
     [Fact]
-    public void TheModelsPlayerPlaysTheLinkedClipAsTheSamplerPosesIt()
+    public void TheModelsAnimatorPlaysTheLinkedClipAsTheSamplerPosesIt()
     {
         var baked = BakeJump();
         PoseLibrary.Write(baked, LibraryPath, ModelPath);
         ResourceLoader.ClearCache();
         var settings = ModelImportSettings.FromMeta(AssetDatabase.Current.ReadOrCreateMeta(ModelPath, create: false));
-        var character = ModelImporter.ImportNodes(Absolute(ModelPath), settings);
-        var player = character.GetNode<AnimationPlayer>("AnimationPlayer");
-        var skeleton = character.GetNode<Skeleton3D>("Armature");
+        using var world = new World();
+        var root = ModelImporter.ImportEntities(Absolute(ModelPath), settings).Spawn(world).All[0];
+        ref var animator = ref world.Get<Animator>(root);
+        var clips = animator.Library.Value!;
 
-        Assert.Equal(2, player.Libraries.Count);
-        Assert.Equal(baked.BakedHash, player.GetAnimation("jump")!.BakedHash); // the baked jump, not the imported one
-        Assert.NotNull(player.GetAnimation("swing"));
+        Assert.Equal(baked.BakedHash, clips.Get("jump")!.BakedHash); // the baked jump, not the imported one
+        Assert.NotNull(clips.Get("swing"));
 
-        var tree = new SceneTree();
-        tree.Root.AddChild(character);
-        player.Play("jump");
-        player.Seek(0.4, update: true);
-        var played = Enumerable.Range(0, skeleton.GetBoneCount()).Select(skeleton.GetBonePoseRotation).ToArray();
-
-        skeleton.ResetBonePoses();
-        ClipSampler.Apply(baked, skeleton, new NodePath("Armature"), 0.4);
-        for (var i = 0; i < played.Length; i++)
-            Assert.True(MathF.Abs(Quaternion.Dot(played[i], skeleton.GetBonePoseRotation(i))) > 0.99999f, skeleton.GetBoneName(i));
-        tree.Shutdown();
+        animator.Play("jump");
+        animator.Seek(0.4);
+        using var jobs = new JobScheduler(0, "Pose library test");
+        new Animators(world).Advance(0f, fixedStep: false, jobs);
+        var played = world.Skeletons.PoseOf(animator.Skeleton)!;
+        var sampled = world.Read<Skeleton>(animator.Skeleton).Rig.Value!.CreatePose();
+        ClipSampler.Apply(baked, sampled, PoseBakerTests.Armature, 0.4);
+        for (var i = 0; i < played.BoneCount; i++)
+            Assert.True(MathF.Abs(Quaternion.Dot(played.GetRotation(i), sampled.GetRotation(i))) > 0.99999f, played.NameOf(i));
     }
 
     [Fact]

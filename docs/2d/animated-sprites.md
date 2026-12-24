@@ -97,10 +97,9 @@ Exports (Godot's names and defaults): `SpriteFrames`, `Animation` ("default"), `
 
 ## With keyframe animation
 
-`AnimatedSprite2D` is a self-timed flipbook (walk cycles, idle loops, effects); an `AnimationPlayer`
-([Animation](../animation/animation.md)) choreographs properties over time. They combine as in Godot: a player can key
-`Animation`, `Frame` and `FlipH` or call `Play`/`Stop` from a method track once G1a has property and method tracks;
-`Sprite2D` + `Hframes`/`Vframes` + a keyed `Frame` is the other Godot pattern. A frame strip is not a timeline track.
+`AnimatedSprite2D` is a self-timed flipbook (walk cycles, idle loops, effects); an `Animator`
+([values](../animation/entities.md#values)) choreographs fields of components over time. A clip can key the `SpriteAnimator`'s `Frame`, or a `Sprite`'s `Region`, `Color` and `FlipH`.
+A frame strip is not a timeline track.
 
 ## Editor
 

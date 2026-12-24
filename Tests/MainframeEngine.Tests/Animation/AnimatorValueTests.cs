@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Animation;
 
-/// <summary>Value, bezier, method and audio tracks on entities (docs/animation/entities.md#values): the same values as an <see cref="AnimationPlayer"/> sets.</summary>
+/// <summary>Value, bezier, method and audio tracks on entities (docs/animation/entities.md#values): the values of the keys, crossfades, what keys only switch.</summary>
 public sealed class AnimatorValueTests : IDisposable
 {
     private const float Delta = 1f / 60f;
@@ -39,45 +39,52 @@ public sealed class AnimatorValueTests : IDisposable
     private Entity Lamp(Entity animator, string path = "Lamp") =>
         World.Spawn(new LocalTransform(new Vector3(1f, 2f, 3f)), new OmniLightSource { Energy = 7f, Range = 9f }, new AnimationTarget(animator, path));
 
-    /// <summary>Loops, a crossfade, one that interrupts it, and a switch: the light and the place of a lamp, value for value what the node's are.</summary>
+    /// <summary>Between the keys, over the end of a loop with and without a wrap, along a bezier, and where only the value at a key counts.</summary>
     [Fact]
-    public void ItSetsTheFieldsAsAnAnimationPlayerSetsProperties()
+    public void ItSetsTheFieldsAsTheirTracksHaveThem()
     {
-        Clip("glow", 1f, AnimationLoopMode.Linear, Value("Lamp", "Energy", 1, [0f, 0.5f, 1f], 1f, 5f, 1f), Value("Lamp", "Color:y", 1, [0f, 1f], 0f, 1f),
+        var held = Value("Lamp", "Range", 1, [0f, 0.5f], 2f, 4f);
+        held.LoopWrap = false;
+        var steps = Value("Lamp", "Color:x", 1, [0f, 0.5f], 0f, 1f);
+        steps.Update = AnimationUpdateMode.Discrete;
+        var curve = new BezierTrack { Path = "Lamp", Property = "Color:z", Times = [0f, 1f], Values = [0f, 3f], OutHandles = [new Vector2(0.3f, 0f)], InHandles = [default, new Vector2(-0.3f, 0f)] };
+        Clip("glow", 1f, AnimationLoopMode.Linear, Value("Lamp", "Energy", 1, [0f, 0.5f], 1f, 5f), held, steps, curve, Value("Lamp", "Color:y", 1, [0f, 1f], 0f, 1f),
             Value("Lamp", "Position", 3, [0f, 1f], 0f, 0f, 0f, 1f, 2f, 3f), Value("Lamp", "RotationDegrees:y", 1, [0f, 1f], 0f, 360f), Value("Lamp", "RotationDegrees:x", 1, [0f, 1f], 10f, 20f));
-        Clip("dim", 1f, AnimationLoopMode.PingPong, new BezierTrack { Path = "Lamp", Property = "Energy", Times = [0f, 1f], Values = [0f, 3f], OutHandles = [new Vector2(0.3f, 0f)], InHandles = [default, new Vector2(-0.3f, 0f)] },
-            Value("Lamp", "Range", 1, [0f, 1f], 2f, 4f));
-        var light = new LampNode { Name = "Lamp", Energy = 7f, Range = 9f, Position = new Vector3(1f, 2f, 3f) };
-        var root = new Node3D();
-        root.AddChild(light);
-        var player = new AnimationPlayer { CallbackModeProcess = AnimationCallbackMode.Manual };
-        player.AddAnimationLibrary("", _library);
-        root.AddChild(player);
-        _tree.Root.AddChild(root);
-
-        var animator = Play("");
-        var lamp = Lamp(animator);
-        (int Frame, string Clip, float Blend)[] plan = [(0, "glow", 0f), (40, "dim", 0.3f), (50, "glow", 0.4f), (120, "dim", 0f)];
-        var next = 0;
-        for (var frame = 0; frame < 200; frame++)
+        var lamp = Lamp(Play("glow"));
+        for (var frame = 0; frame < 150; frame++)
         {
-            var starts = next < plan.Length && plan[next].Frame == frame;
-            if (starts)
-            {
-                World.Get<Animator>(animator).Play(plan[next].Clip, plan[next].Blend);
-                player.Play(plan[next].Clip, plan[next].Blend);
-                next++;
-            }
-
-            player.Advance(starts ? 0f : Delta);
             Tick();
+            var at = frame % 60 / 60f;
             var (source, place) = (World.Read<OmniLightSource>(lamp), World.Read<LocalTransform>(lamp));
-            Assert.Equal(light.Energy, source.Energy, 1e-4f);
-            Assert.Equal(light.Range, source.Range, 1e-4f);
-            Assert.True(Vector3.Distance(light.Color, source.Color) < 1e-4f, $"frame {frame}: {light.Color} {source.Color}");
-            Assert.True(Vector3.Distance(light.Position, place.Translation) < 1e-4f, $"frame {frame}: {light.Position} {place.Translation}");
-            Assert.True(Math.Abs(Quaternion.Dot(light.Rotation, place.Rotation)) > 0.9999f, $"frame {frame}: {light.RotationDegrees}");
+            Assert.Equal(at < 0.5f ? 1f + (8f * at) : 5f - (8f * (at - 0.5f)), source.Energy, 1e-3f); // back to its first key
+            Assert.Equal(Math.Min(2f + (4f * at), 4f), source.Range, 1e-3f);
+            Assert.True(Vector3.Distance(new Vector3(at < 0.5f ? 0f : 1f, at, curve.Sample(at)), source.Color) < 1e-3f, $"frame {frame}: {source.Color}");
+            Assert.True(Vector3.Distance(new Vector3(1f, 2f, 3f) * at, place.Translation) < 1e-3f, $"frame {frame}: {place.Translation}");
+            var turned = Quaternion.CreateFromYawPitchRoll(MathF.Tau * at, float.DegreesToRadians(10f + (10f * at)), 0f);
+            Assert.True(Math.Abs(Quaternion.Dot(turned, place.Rotation)) > 0.9999f, $"frame {frame}: {place.Rotation}");
         }
+    }
+
+    /// <summary>A crossfade, and one that interrupts it: from the values as they were; a field that only the clip before has stays as the crossfade found it.</summary>
+    [Fact]
+    public void CrossfadesMixTheFields()
+    {
+        Clip("low", 1f, AnimationLoopMode.Linear, Value("Lamp", "Energy", 1, [0f], 0f), Value("Lamp", "Range", 1, [0f], 1f));
+        Clip("high", 1f, AnimationLoopMode.Linear, Value("Lamp", "Energy", 1, [0f], 10f));
+        var animator = Play("low");
+        var lamp = Lamp(animator);
+        Tick(6);
+        World.Get<Animator>(animator).Play("high", 1f);
+        Tick(31);
+        Assert.Equal((5f, 1f), (World.Read<OmniLightSource>(lamp).Energy, World.Read<OmniLightSource>(lamp).Range));
+        World.Get<Animator>(animator).Play("low", 0.5f);
+        Tick(16);
+        Assert.Equal((2.5f, 1f), (World.Read<OmniLightSource>(lamp).Energy, World.Read<OmniLightSource>(lamp).Range));
+        Tick(20);
+        Assert.Equal((0f, 1f), (World.Read<OmniLightSource>(lamp).Energy, World.Read<OmniLightSource>(lamp).Range));
+        World.Get<Animator>(animator).Play("high");
+        Tick();
+        Assert.Equal(10f, World.Read<OmniLightSource>(lamp).Energy);
     }
 
     [Fact]
@@ -206,12 +213,4 @@ public sealed class AnimatorValueTests : IDisposable
         foreach (var chunk in world.Query<OmniLightSource>())
             Assert.False(chunk.HasChanged<OmniLightSource>(since));
     }
-}
-
-/// <summary>A node with the values of a lamp, for an <see cref="AnimationPlayer"/> to set.</summary>
-public sealed partial class LampNode : Node3D
-{
-    [Export] public float Energy { get; set; } = 1f;
-    [Export] public float Range { get; set; } = 5f;
-    [Export] public Vector3 Color { get; set; } = Vector3.One;
 }

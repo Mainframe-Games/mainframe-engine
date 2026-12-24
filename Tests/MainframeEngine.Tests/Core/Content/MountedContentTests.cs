@@ -172,35 +172,27 @@ public sealed class MountedResourceTests : IDisposable
         const string folder = "Assets/Models/TestModel/";
         _project.Copy(folder + "test_model.gltf").Copy(folder + "test_model.bin").Copy(folder + "checker.png")
             .Copy(folder + "test_model.gltf.mfmeta").Copy(folder + "checker.png.mfmeta");
-        var fromDisk = Meshes(ModelImporter.ImportNodes(Path.Combine(ContentPaths.BaseDirectory, folder + "test_model.gltf")));
+        var fromDisk = Meshes(ModelImporter.ImportParts(Path.Combine(ContentPaths.BaseDirectory, folder + "test_model.gltf")));
         UseProject();
 
-        var mounted = ModelImporter.ImportNodes(_project.PathOf(folder + "test_model.gltf"));
+        var mounted = ModelImporter.ImportParts(_project.PathOf(folder + "test_model.gltf"));
 
         Assert.NotEmpty(fromDisk);
         Assert.Equal(fromDisk, Meshes(mounted));
-        mounted.Free();
     }
 
-    // Each mesh instance's name, vertex count and whether its material has a texture.
-    private static List<(string, int, bool)> Meshes(Node root)
+    // Each mesh's name, vertex count and whether its material has a texture.
+    private static List<(string, int, bool)> Meshes(ModelPart model)
     {
         var meshes = new List<(string, int, bool)>();
-        Walk(root);
+        Walk(model);
         return meshes;
 
-        void Walk(Node node)
+        void Walk(ModelPart part)
         {
-            if (node is MeshInstance3D { Mesh: { } mesh } instance)
-            {
-                for (var i = 0; i < mesh.SurfaceCount; i++)
-                {
-                    var material = mesh.GetSurfaceMaterial(i) as StandardMaterial3D;
-                    meshes.Add((instance.Name, mesh.GetSurface(i).Positions.Length, material?.AlbedoTexture is not null));
-                }
-            }
-
-            foreach (var child in node.Children)
+            for (var i = 0; part.Mesh is { } mesh && i < mesh.SurfaceCount; i++)
+                meshes.Add((part.Name, mesh.GetSurface(i).Positions.Length, mesh.GetSurfaceMaterial(i) is StandardMaterial3D { AlbedoTexture: not null }));
+            foreach (var child in part.Children)
                 Walk(child);
         }
     }

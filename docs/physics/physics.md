@@ -63,7 +63,6 @@ classDiagram
         +float FloorMaxAngle, FloorSnapLength, MaxStepHeight, SafeMargin
         +bool FloorStopOnSlope
         +MoveAndSlide() bool
-        +ApplyRootMotion(AnimationPlayer)
         +IsOnFloor() / IsOnWall() / IsOnCeiling()
         +GetSlideCollision(i)
     }
@@ -434,15 +433,10 @@ bodies in its way are pushed (the body collides with what its layer meets, even 
 
 **Kinematic bodies moved by their node** (`AnimatableBody*`, kinematic `RigidBody*`): the move becomes a velocity for
 the step, and the body record keeps it (`StepVelocity`), so `LinearVelocity` / `GetStepVelocity()` report the real
-speed of a lift on a path; setting `LinearVelocity` takes over again. An `AnimationPlayer` moves one with a transform
-track and `CallbackModeProcess = Physics` (the editor warns otherwise; [Animation and skinning](../animation/animation.md#animationplayer)).
+speed of a lift on a path; setting `LinearVelocity` takes over again.
 
-**Root motion** ([ADR 0210](../../memory/decisions/0210-root-motion.md),
-[Animation → Root motion](../animation/animation.md#root-motion)): `CharacterBody3D.ApplyRootMotion(player)`, called before
-`MoveAndSlide()`, sets `Velocity` from the `AnimationPlayer`'s last root motion (turned into world space by the skeleton's
-global basis, divided by the physics step; only the horizontal part unless the player's `RootMotionVertical`, so gravity
-the game adds still applies) and turns the body by the motion's yaw about the skeleton's up axis. The player runs in
-the `Physics` callback mode so there is one motion per step; collisions still stop and slide the body as usual.
+**Root motion** ([Animation → Root motion](../animation/animation.md#root-motion)) comes from an `Animator`; a system gives it to a
+`BodyVelocity3D` of a `Character3D`.
 
 **Margins** ([ADR 0025](../../memory/decisions/0025-character-controller-margins.md)): `CharacterBody3D.SafeMargin` defaults to **1 cm**,
 `CharacterBody2D.SafeMargin` to 1 px (1 cm at 100 px/m).

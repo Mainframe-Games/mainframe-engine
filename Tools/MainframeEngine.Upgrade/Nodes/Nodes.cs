@@ -24,6 +24,43 @@ public sealed partial class AdaptiveMusicPlayer : Node
     [Export] public float ScheduleAhead { get; set; } = 0.1f;
 }
 
+/// <summary>When an <see cref="AnimationPlayer"/> advances (Godot's <c>callback_mode_process</c>).</summary>
+public enum AnimationCallbackMode : byte
+{
+    /// <summary>In <c>OnPhysicsProcess</c>, on the fixed step (animated physics bodies).</summary>
+    Physics,
+
+    /// <summary>In <c>OnProcess</c>, every frame.</summary>
+    Idle,
+
+    /// <summary>Only through <c>Advance</c>.</summary>
+    Manual,
+}
+
+/// <summary>When an <see cref="AnimationPlayer"/> calls <see cref="MethodTrack"/> keys (Godot's <c>callback_mode_method</c>).</summary>
+public enum AnimationMethodCallMode : byte
+{
+    /// <summary>After all of the player's tracks are applied this update (in key order).</summary>
+    Deferred,
+
+    /// <summary>As playback passes the key, before this update's values are applied.</summary>
+    Immediate,
+}
+
+/// <summary>A crossfade time for one pair of animations (<see cref="AnimationPlayer.BlendTimes"/>).</summary>
+public sealed partial class AnimationBlendTime : Resource
+{
+    [Export]
+    public string From { get; set; } = "";
+
+    [Export]
+    public string To { get; set; } = "";
+
+    /// <summary>Seconds.</summary>
+    [Export(Range = "0,10,0.01")]
+    public float Seconds { get; set; }
+}
+
 /// <summary>An <c>AnimationPlayer</c> of a 1.x scene.</summary>
 public sealed partial class AnimationPlayer : Node
 {
