@@ -148,9 +148,35 @@ private static void Patrol(ref Walker walker, in Route route)
 
 - It steers after `Schedule.FixedUpdate`: the horizontal part of `BodyVelocity3D` and the turn are its, gravity stays the game's. The body must not have a `Parent`.
 - The feet step before `Schedule.PostUpdate`, all walkers together on the job workers.
-- `FootPlanted`, `GaitChanged`, `WalkerStopped`, `WalkerArrived` and `WalkerBlocked` are events of the world, in the order of the entities.
+- `FootPlanted`, `GaitChanged`, `WalkerStopped`, `WalkerArrived`, `WalkerBlocked`, `WalkerFell` and `WalkerGotUp` are events of the world, in the order of the entities.
 - The world resource `Walkers` has the rest: `ApplyImpulse` shoves one, `Injure` hurts a leg, `TryGetFoot` tells where a foot is, `RigOf` gives the skeleton as a humanoid. They answer once the entity has walked a frame.
 - A skeleton it cannot use is said once in the log, and the entity stands still. `WalkerSettings.Map` names the bones when their names do not tell.
+
+### Hits and falls
+
+`Walkers.ApplyImpulse` is a hit at a place. The feet step after it, and one on a leg hurts it. With a [`Ragdoll`](#ragdolls) on the skeleton there is more ([ADR 0372](../../memory/decisions/0372-a-walker-falls-with-the-ragdoll-of-its-skeleton.md)):
+
+```csharp
+world.Add(bones, new Ragdoll { DriveStrength = 1f, HoldStrength = 1f });
+foreach (var body in Ragdoll.Build(world, bones))
+{
+    ref var set = ref world.Get<Body3D>(body);
+    (set.Layer, set.Mask) = (CollisionLayers.Layer(2), CollisionLayers.Layer(1)); // not what the capsule of the character touches
+}
+
+[System]
+private static void Hit(EventReader<Punch> punches, ResMut<Walkers> walkers)
+{
+    foreach (ref readonly var punch in punches)
+        walkers.Value.ApplyImpulse(punch.Who, punch.Impulse, punch.At);
+}
+```
+
+- A hit above the hips moves those bodies for `ReactionTime` seconds while the legs walk on. Without drives the upper body only hangs.
+- A shove that no step can catch knocks it down (`WalkerFell`, `IsDown`). It lies, turns the entity to where it lies, and gets up from its back or its face (`WalkerGotUp`). Until then it does not steer.
+- The bodies must be on a layer that the character neither collides with nor stands on.
+- `UsesRagdoll` off, it only staggers, and the ragdoll is a system's. Take the `Walker` away from a character that should stay down.
+- Those that are hit, fall or get up are worked out on the main thread, all others on the workers.
 
 ### Robots
 
@@ -200,7 +226,7 @@ A skinned mesh is bent on the GPU before the frame's passes, like that of a node
 ## In scene files
 
 All of it can be in a [scene of entities](../assets/entity-scenes.md). The `Rig` is a resource like others; bone names are text. `mfe scene upgrade` turns `Skeleton3D`, skinned `MeshInstance3D`s and `BoneAttachment3D` into these components.
-A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. A `ProceduralLocomotion3D` becomes a `Walker` on its body, with `WalkerJoint`s when it has joints instead of a skeleton; a `Simulator` is reported. A `PhysicalBoneSimulator3D` becomes a `Ragdoll` on the skeleton, and each `PhysicalBone3D` a body with a `RagdollBone`. Tracks that an animator does not play, and `BlendTimes`, are reported.
+A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `Animator` on the entity of its parent node, and the nodes its clips move become targets. Its `Autoplay` is the `Clip`, and several libraries go into one. A `ProceduralLocomotion3D` becomes a `Walker` on its body, with `WalkerJoint`s when it has joints instead of a skeleton, and falls when it has a `Simulator`. A `PhysicalBoneSimulator3D` becomes a `Ragdoll` on the skeleton, and each `PhysicalBone3D` a body with a `RagdollBone`. Tracks that an animator does not play, and `BlendTimes`, are reported.
 
 ## Tests
 
@@ -208,9 +234,9 @@ A `TwoBoneIk3D` on bones becomes a `BoneIk`. An `AnimationPlayer` becomes an `An
 allocations of twelve characters, compared with the nodes'. `BoneIkTests.cs` does the same for a leg and `TwoBoneIk3D`, and `AnimatorTests.cs` compares each bone with an `AnimationPlayer`'s over seven seconds of starts, crossfades and ends; the benchmark `EntityPoses10k` is `SkeletonPoses10k` with entities.
 `EntityRagdollTests.cs` has an arm of nodes and the same converted fall side by side, limp and driven: no bone is more than 2 mm apart in 90 frames. It also has partial falls, holds, limbs that come off, and 0 B.
 `WalkerTests.cs` has a node and an entity walk, run and turn over a kerb side by side for 700 frames, as a skeleton and as a robot: no joint is more than 1 mm apart. `LocomotionCrowdBenchmarks.EntityFrame1k` is `Frame1k` with entities.
+`WalkerFallTests.cs` has hits, falls to the front and the back and getting up, with the checks of the node's `ProceduralReactionTests`: no visible pop, both feet planted at the end, 0 B.
 
 ## Known limits
 
-- A `Walker` that is shoved too hard keeps its feet: it does not use the `Ragdoll` of its skeleton yet to fall, get up and give way with its upper body.
 - A goal on a `BoneAttachment` is where the bone was a frame ago.
 - An animator plays one clip, or two during a crossfade; there are no layers and no blend trees, as in an `AnimationPlayer`.

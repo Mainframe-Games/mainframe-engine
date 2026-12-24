@@ -180,7 +180,7 @@ public class ProceduralReactionTests
     [InlineData(false, true)]
     public void GetsUpFromFaceUpAndFaceDown(bool fromBehind, bool walking)
     {
-        using var scene = WithRagdoll(out _);
+        using var scene = WithRagdoll(out var simulator);
         if (walking)
             scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(walking ? 2f : 0.5f);
@@ -211,6 +211,7 @@ public class ProceduralReactionTests
         });
         Assert.True(got, "it never got up");
         Assert.Equal(lyingFaceDown, scene.Legs.GotUpFromFaceDown);
+        Assert.Equal((1f, 1f), (simulator.DriveStrength, simulator.HoldStrength)); // ready for the next hit
         if (!walking)
             Assert.Equal(fromBehind, lyingFaceDown);
 
