@@ -71,6 +71,8 @@ public sealed class CanvasServer : IFrameServer
         Renderer?.PrepareTextures(Frame);
     }
 
+    private static Vector4 Rgba(System.Drawing.Color color) => new Vector4(color.R, color.G, color.B, color.A) / 255f;
+
     // The 2D sub-viewports (Disable3D) that draw this frame, each into its own target. Views register on entering the
     // tree (parents before children), so walking them backwards draws a nested view before the view that samples it.
     private void AppendSubViewports(CanvasFrame frame)
@@ -81,11 +83,12 @@ public sealed class CanvasServer : IFrameServer
         for (var i = subs.Count - 1; i >= 0; i--)
         {
             var sub = subs[i];
-            if (!sub.Disable3D || !sub.IsInsideTree || sub.UpdateMode == SubViewportUpdateMode.Disabled || sub.Width <= 0 || sub.Height <= 0)
+            if (!sub.Disable3D || !sub.IsLive || sub.HasNoCamera || sub.UpdateMode == SubViewportUpdateMode.Disabled || sub.Width <= 0 || sub.Height <= 0)
                 continue;
             var size = new Vector2(sub.Width, sub.Height);
             sub.SetSize(size);
-            AppendViewport(frame, sub, size, sub, sub.TransparentBg ? Vector4.Zero : ClearColor ?? GodotDefaultClearColor);
+            _view = i + 1;
+            AppendViewport(frame, sub, size, sub, sub.TransparentBg ? Vector4.Zero : sub.DrawnFor is not null ? Rgba(sub.ClearColor) : ClearColor ?? GodotDefaultClearColor);
             if (sub.UpdateMode == SubViewportUpdateMode.Once)
                 sub.UpdateMode = SubViewportUpdateMode.Disabled; // Godot's UPDATE_ONCE: draw on the next frame, then keep it
         }
@@ -109,7 +112,8 @@ public sealed class CanvasServer : IFrameServer
         }
 
         _canvasCount = 0;
-        (_entities, _entitiesOf, _lights) = (null, null, null);
+        _lights = null;
+        _tree.ForgetCanvas();
         Renderer?.ReleaseSceneTargets();
     }
 
@@ -122,6 +126,7 @@ public sealed class CanvasServer : IFrameServer
         frame.TargetSize = targetSize;
         frame.ClearColor = ClearColor;
         AppendSubViewports(frame);
+        _view = 0;
         frame.Post = viewport.CanvasEnvironment is { Enabled: true } environment ? environment.Settings
             : viewport.CanvasEnvironment is null && ProfileOf(viewport) is { Enabled: true } profile ? profile.Settings : CanvasPostSettings.Disabled;
         AppendViewport(frame, viewport, targetSize, null, ClearColor);
@@ -131,7 +136,7 @@ public sealed class CanvasServer : IFrameServer
     // target, which the viewport's pass samples), then the viewport's pass with everything else.
     private void AppendViewport(CanvasFrame frame, SceneViewport viewport, Vector2 targetSize, SubViewport? sub, Vector4? clear)
     {
-        var entities = sub is null && ReferenceEquals(viewport, _tree.Root) ? EntitiesOf(viewport, targetSize) : null;
+        var entities = EntitiesOf(viewport, targetSize);
         CullViewport(frame, viewport, targetSize, entities);
         for (var c = 0; c < _canvasCount; c++)
             foreach (var item in _canvasEntries[c].Items)
@@ -238,24 +243,22 @@ public sealed class CanvasServer : IFrameServer
 
     // What a game of systems says of its canvas.
     private CanvasProfile? ProfileOf(SceneViewport viewport) =>
-        ReferenceEquals(viewport, _tree.Root) && _tree.WorldOrNull is { } world && world.HasResource<SceneEnvironment>() ? world.Resource<SceneEnvironment>()?.Canvas : null;
+        (viewport.CanvasEntities?.World ?? (ReferenceEquals(viewport, _tree.Root) ? _tree.WorldOrNull : null)) is { } world && world.HasResource<SceneEnvironment>() ? world.Resource<SceneEnvironment>()?.Canvas : null;
 
-    private EntityCanvas? _entities;
-    private World? _entitiesOf;
-    private Query? _lights;
+    private Query? _lights; // of the entities whose canvas is being put together
+    private int _view; // which picture that is: 0 is the window
 
     // What the entities show, culled and in order; null for nothing.
     private EntityCanvas? EntitiesOf(SceneViewport viewport, Vector2 targetSize)
     {
-        var world = _tree.WorldOrNull;
-        if (!ReferenceEquals(world, _entitiesOf))
-            (_entitiesOf, _entities, _lights) = (world, world is null ? null : new EntityCanvas(world), world?.Query<CanvasLight, LocalTransform2D>());
-        if (_entities is null)
+        var shown = viewport.CanvasEntities ?? (ReferenceEquals(viewport, _tree.Root) ? _tree.CanvasEntities : null);
+        _lights = shown?.Lights;
+        if (shown is null)
             return null;
         var stretch = viewport.StretchTransform;
-        _entities.Particles = _tree.ParticleEmitters2D;
-        _entities.Gather(stretch * viewport.RootCanvas.Transform, stretch, DrawnArea(viewport, targetSize));
-        return _entities;
+        shown.Canvas.Gather(stretch * viewport.RootCanvas.Transform, stretch, DrawnArea(viewport, targetSize), view: _view,
+            worldOnly: _view > 0 && ReferenceEquals(shown, _tree.CanvasEntities), target: (viewport as SubViewport)?.TextureOrNull);
+        return shown.Canvas;
     }
 
     // The whole target, or the letterboxed rect of the content scale (canvas units × stretch).

@@ -394,9 +394,19 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     public void RegisterTexture(string name, SubViewport viewport)
     {
         ArgumentNullException.ThrowIfNull(viewport);
-        if (Renderer is not { } ui || viewport.Tree?.Servers.Get<CanvasServer>()?.Renderer is not { } canvas)
+        if (Renderer is not { } ui || viewport.CanvasRenderer is not { } canvas)
             return;
         ui.RegisterTexture(name, () => canvas.ViewOf(viewport), UiTextureConversion.None);   // canvas targets hold premultiplied gamma values
+    }
+
+    /// <summary>
+    /// Publishes an <see cref="OffscreenView"/> as <c>engine://name</c>: a minimap or the picture of an item inside a document. It shows what was drawn this frame and follows
+    /// resizes; nothing is there before the view is drawn for the first time. No-op without the Vulkan renderer.
+    /// </summary>
+    public void RegisterTexture(string name, OffscreenView view)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        Renderer?.RegisterTexture(name, view);
     }
 
     /// <summary>Publishes a render target's colour attachment as <c>engine://name</c> (no-op without the Vulkan renderer).</summary>
