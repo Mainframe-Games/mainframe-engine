@@ -3,7 +3,7 @@ using Box2D.NET;
 
 namespace MainframeEngine;
 
-/// <summary>How a character moves: the settings of a <see cref="CharacterBody2D"/> or <see cref="Ecs.Character2D"/>.</summary>
+/// <summary>How a character moves: the settings of a <see cref="Ecs.Character2D"/>.</summary>
 internal record struct CharacterSettings2D
 {
     public Vector2 Up; // of length 1
@@ -32,8 +32,8 @@ internal struct CharacterContactState2D
 }
 
 /// <summary>
-/// Moves a character for one step with collision response: sweeps, slides, snaps to the floor and rides platforms, as
-/// <see cref="CharacterBody2D"/> describes. It only reads the simulation, so many may run at the same time.
+/// Moves a character for one step with collision response: recovers to <see cref="CharacterSettings2D.SafeMargin"/>, sweeps and slides, tells
+/// floor, wall and ceiling apart by <see cref="CharacterSettings2D.Up"/>, snaps to the floor and rides platforms. It only reads the simulation, so many may run at the same time.
 /// </summary>
 internal ref struct CharacterMover2D
 {
@@ -50,13 +50,6 @@ internal ref struct CharacterMover2D
     public required float Rotation;
     public required float Delta;
 
-    /// <summary>On the job workers, inside a step: nodes are not asked for anything.</summary>
-    public bool InStep;
-
-    /// <summary>Where the hits go, up to its length; may be empty.</summary>
-    public Span<KinematicCollision2D> Collisions;
-    public int CollisionCount;
-
     /// <summary>Before and after.</summary>
     public Vector2 Position;
     public Vector2 Velocity;
@@ -65,7 +58,6 @@ internal ref struct CharacterMover2D
     /// <summary>One step.</summary>
     public void Move()
     {
-        CollisionCount = 0;
         if (Settings.MotionMode == CharacterMotionMode2D.Floating)
         {
             MoveFloating();
@@ -86,7 +78,7 @@ internal ref struct CharacterMover2D
         {
             var found = Space.Recover(Shape, ref Position, Rotation, margin, contacts, out var pushed);
             for (var i = 0; i < found; i++)
-                Classify(contacts[i].Normal, contacts[i].Point, contacts[i].Body, report: pass == 0);
+                Classify(contacts[i].Normal, contacts[i].Body);
             if (!pushed)
                 break;
         }
@@ -94,7 +86,7 @@ internal ref struct CharacterMover2D
         // Left a moving platform (jumped or walked off it): keep its velocity as PlatformOnLeave says (G13.5).
         if (platform != default && !State.OnFloor)
         {
-            var carried = Space.Displacement(platform, Position, Delta, InStep) / Delta;
+            var carried = Space.Displacement(platform, Position, Delta) / Delta;
             Velocity += Settings.PlatformOnLeave switch
             {
                 PlatformOnLeave.AddVelocity => carried,
@@ -126,7 +118,7 @@ internal ref struct CharacterMover2D
             if (hit.Normal == Vector2.Zero)
                 break;
 
-            var kind = Classify(hit.Normal, hit.Point, hit.Body, report: true);
+            var kind = Classify(hit.Normal, hit.Body);
             var remaining = direction * (length - travel);
             if (kind == SurfaceKind.Floor && Settings.FloorStopOnSlope && standingStill)
                 break;
@@ -141,7 +133,7 @@ internal ref struct CharacterMover2D
             if (Space.Cast(Shape, Position, Rotation, -up * snapLength, out var hit) && hit.Normal != Vector2.Zero && IsFloor(hit.Normal))
             {
                 Position += -up * Math.Clamp(hit.Fraction * snapLength - margin, 0f, Settings.FloorSnapLength);
-                Classify(hit.Normal, hit.Point, hit.Body, report: false);
+                Classify(hit.Normal, hit.Body);
             }
         }
 
@@ -151,7 +143,7 @@ internal ref struct CharacterMover2D
         // Ride a moving floor: move by where the platform takes this point in its coming step (exact for turntables).
         if (State.OnFloor && Space.Carries(State.Floor, Settings.PlatformFloorLayers))
         {
-            var carry = Space.Displacement(State.Floor, Position, Delta, InStep);
+            var carry = Space.Displacement(State.Floor, Position, Delta);
             Position += carry;
             State.PlatformVelocity = carry / Delta;
             State.Platform = State.Floor;
@@ -179,12 +171,10 @@ internal ref struct CharacterMover2D
         {
             var collided = false;
             var normal = Vector2.Zero;
-            var point = Position;
-            var body = default(B2BodyId);
             if (Space.Recover(Shape, ref Position, Rotation, margin, contacts, out _) > 0)
             {
                 collided = true;
-                (normal, point, body) = (contacts[0].Normal, contacts[0].Point, contacts[0].Body);
+                normal = contacts[0].Normal;
             }
 
             var length = motion.Length();
@@ -196,7 +186,7 @@ internal ref struct CharacterMover2D
                 {
                     travel = direction * Math.Clamp(hit.Fraction * (length + margin) - margin, 0f, length);
                     collided = true;
-                    (normal, point, body) = (hit.Normal, hit.Point, hit.Body);
+                    normal = hit.Normal;
                 }
                 else
                 {
@@ -209,7 +199,6 @@ internal ref struct CharacterMover2D
             {
                 State.OnWall = true;
                 State.WallNormal = normal;
-                Report(normal, point, body);
                 var remainder = motion - travel;
                 if (remainder.LengthSquared() < 1e-10f)
                     break;
@@ -241,7 +230,7 @@ internal ref struct CharacterMover2D
 
     private readonly bool IsWithinFloorAngle(float cosine) => MathF.Acos(Math.Clamp(cosine, -1f, 1f)) <= Settings.FloorMaxAngle + 0.001f;
 
-    private SurfaceKind Classify(Vector2 normal, Vector2 point, B2BodyId body, bool report)
+    private SurfaceKind Classify(Vector2 normal, B2BodyId body)
     {
         SurfaceKind kind;
         if (IsFloor(normal))
@@ -268,15 +257,7 @@ internal ref struct CharacterMover2D
         if (into < 0)
             Velocity -= normal * into;
 
-        if (report)
-            Report(normal, point, body);
         return kind;
-    }
-
-    private void Report(Vector2 normal, Vector2 point, B2BodyId body)
-    {
-        if (CollisionCount < Collisions.Length)
-            Collisions[CollisionCount++] = new KinematicCollision2D(point, normal, PhysicsSpace2D.NodeOf(body)) { Entity = Space.EntityOf(body) };
     }
 }
 
@@ -292,7 +273,6 @@ internal readonly ref struct MovingShape2D(ReadOnlySpan<ShapeGeometry2D> shapes,
 internal struct CharacterContact2D
 {
     public Vector2 Normal;
-    public Vector2 Point;
     public B2BodyId Body;
 }
 
@@ -300,7 +280,16 @@ internal struct CharacterContact2D
 internal struct BodyCastHit2D
 {
     public float Fraction;
-    public Vector2 Point;
     public Vector2 Normal;
     public B2BodyId Body;
+}
+
+/// <summary>How a character treats what it touches (Godot's <c>motion_mode</c>).</summary>
+public enum CharacterMotionMode2D : byte
+{
+    /// <summary>Floors, walls and ceilings, by the way that is up (side-on games).</summary>
+    Grounded,
+
+    /// <summary>Every surface is a wall and velocity is kept (top-down games): Godot's <c>_move_and_slide_floating</c>.</summary>
+    Floating,
 }

@@ -208,7 +208,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
             _subEvict.Clear();
 
             foreach (var (owner, target) in _groupTargets)
-                if (owner is Node { IsInsideTree: false } || now - target.LastUsed > EvictAfterFrames)
+                if (now - target.LastUsed > EvictAfterFrames)
                     _groupEvict.Add(owner);
             foreach (var owner in _groupEvict)
             {
@@ -552,7 +552,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
     private ulong _subGeneration;
 
     /// <summary>
-    /// The 2D sub-viewport's colour target as the game UI samples it (<see cref="UiServer.RegisterTexture(string, SubViewport)"/>):
+    /// The 2D sub-viewport's colour target as the game UI samples it (<see cref="UiServer.RegisterTexture(string, OffscreenView)"/>):
     /// premultiplied gamma values in <c>SHADER_READ_ONLY_OPTIMAL</c>, drawn before the UI each frame; empty before its first pass.
     /// </summary>
     internal UiTextureView ViewOf(SubViewport viewport) =>

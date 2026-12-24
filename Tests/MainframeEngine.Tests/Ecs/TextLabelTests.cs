@@ -222,7 +222,6 @@ public sealed class TextLabelTests : IDisposable
         var label = World.Spawn(At(0f), new TextLabel("Door"));
         Assert.Equal(["Door"], Rows[0].Label.Run.Lines);
         Tr.SetLocale("de");
-        _tree.Root.PropagateLocaleChanged(); // the engine does it
         Assert.Equal(["Tür"], Rows[0].Label.Run.Lines);
         World.Resource<LabelTexts>()[label] = "Door";
         Assert.Equal(["Door"], Rows[0].Label.Run.Lines); // as it is

@@ -71,7 +71,7 @@ Godot does not have.
 
 ## Rivers
 
-A `River` component holds a `Curve3D` whose anchor Y is the water surface. `RiverWater` (`MainframeEngine/Src/Scene/Nodes3D/Water/RiverWater.cs`, generation in
+A `River` component holds a `Curve3D` whose anchor Y is the water surface. `RiverWater` (`MainframeEngine/Src/Scene/Water/RiverWater.cs`, generation in
 `RiverBuilder.cs`) makes a ribbon from it and answers the queries as an `IWaterBody3D`.
 
 | Group | Fields (defaults) |
@@ -415,7 +415,7 @@ They rebuild with their chunk on every height or water edit and are freed when t
 
 ## Water queries
 
-`MainframeEngine/Src/Scene/Nodes3D/Water/WaterQueries.cs`. The world resource `WaterQueries` knows the rivers, seas
+`MainframeEngine/Src/Scene/Water/WaterQueries.cs`. The world resource `WaterQueries` knows the rivers, seas
 and wet terrains of its world; a body of water of a game's own calls `Register` and `Unregister`.
 
 ```csharp
@@ -500,7 +500,7 @@ surf depth, surf period, surf bands, 1 without ribbon-edge foam. The UBO did not
 
 ### Waves
 
-`include/ocean_waves.slang` (`oceanWaves`) and its CPU replica `OceanWaves` (`Src/Scene/Nodes3D/Water/OceanWaves.cs`,
+`include/ocean_waves.slang` (`oceanWaves`) and its CPU replica `OceanWaves` (`Src/Scene/Water/OceanWaves.cs`,
 the same tables; `OceanWavesTests` parses the shader to check them). Wave i has wavelength λᵢ = `WaveLength` × 0.72ⁱ,
 direction the wind's XZ turned by `WaveSpread` / 2 × a fixed table value in −1…1, a fixed phase, and the deep-water
 speed ω = √(g k) rounded to a whole number of turns per 3600 s, the wrap of the shader clock (`SceneTree.ShaderTime`),
@@ -548,7 +548,7 @@ Hs = `WaveHeight` × lerp(1, `WindStrength`, `WindResponse`) × the macro variat
 
 ### The grid of an `Ocean`
 
-An `Ocean` component, whose grid and queries are `OceanSurface` (`Src/Scene/Nodes3D/Water/OceanSurface.cs`):
+An `Ocean` component, whose grid and queries are `OceanSurface` (`Src/Scene/Water/OceanSurface.cs`):
 
 | Field (default) | Meaning |
 |---|---|

@@ -5,7 +5,7 @@ namespace MainframeEngine.Ecs
 {
     /// <summary>
     /// A nameplate, a health bar, a prompt or a waypoint on the screen where an entity with a <see cref="LocalTransform"/> is
-    /// (docs/ui/ui-of-entities.md#markers): what <see cref="UiMarker3D"/> is for a node. The page with a <see cref="MarkerBoard"/> shows it.
+    /// (docs/ui/ui-of-entities.md#markers). The page with a <see cref="MarkerBoard"/> shows it.
     /// </summary>
     /// <param name="text">The main text.</param>
     /// <param name="style">The style, from <see cref="ResourceHandle.Of{T}"/>; <c>default</c> is a new <see cref="MarkerStyle"/>'s.</param>
@@ -46,21 +46,27 @@ namespace MainframeEngine.Ecs
 
     /// <summary>
     /// On an entity with a <see cref="UiPage"/>: its document shows the <see cref="UiMarker"/>s of the world, as the rows of a data model called <c>markers</c>.
-    /// <see cref="UiMarkerHost.DefaultSource"/> is a document for it. A world has one.
+    /// <see cref="DefaultSource"/> is a document for it; a game copies it, or has its own with that model. A world has one.
     /// </summary>
     [Component]
     public struct MarkerBoard()
     {
-        /// <inheritdoc cref="UiMarkerHost.SortByDistance"/>
+        /// <summary>The engine's marker document: nameplates, health bars, prompts and waypoints.</summary>
+        public const string DefaultSource = "Assets/UI/markers/markers.rml";
+
+        /// <summary>Nearer markers draw on top of farther ones.</summary>
         public bool SortByDistance = true;
 
-        /// <inheritdoc cref="UiMarkerHost.OcclusionRaysPerFrame"/>
+        /// <summary>At most this many occlusion rays per frame, shared round robin by the markers with <see cref="MarkerOcclusion.Physics"/>.</summary>
         public int OcclusionRaysPerFrame = 16;
 
-        /// <inheritdoc cref="UiMarkerHost.OcclusionFadeSeconds"/>
+        /// <summary>Seconds an occluded marker takes to fade out (and back in), so a ray flickering through foliage does not blink it.</summary>
         public float OcclusionFadeSeconds = 0.15f;
 
-        /// <inheritdoc cref="UiMarkerHost.ContentRefreshSeconds"/>
+        /// <summary>
+        /// How often the rows are rebuilt and re-sorted although no content changed, so distances shown in text and the
+        /// draw order follow a moving camera (0 = every frame).
+        /// </summary>
         public float ContentRefreshSeconds = 0.1f;
     }
 
@@ -105,67 +111,45 @@ namespace MainframeEngine.Ecs
 namespace MainframeEngine
 {
     /// <summary>
-    /// What the <see cref="Ecs.UiMarker"/>s of a kind share: how the document shows them, and when they are seen. The settings are those of <see cref="UiMarker3D"/>, with its
-    /// defaults.
+    /// What the <see cref="Ecs.UiMarker"/>s of a kind share: how the document shows them, and when they are seen.
     /// </summary>
     [EditorIcon("map-pin", Family = EditorIconFamily.Ui)]
     public sealed class MarkerStyle : Resource
     {
-        /// <inheritdoc cref="UiMarker3D.Kind"/>
+        /// <summary>The row template (<c>data-if="m.kind == 'nameplate'"</c>): the default document has <c>nameplate</c>, <c>health</c>, <c>prompt</c> and <c>waypoint</c>.</summary>
         [Export] public string Kind { get; set; } = "nameplate";
 
-        /// <inheritdoc cref="UiMarker3D.ScreenOffset"/>
+        /// <summary>A screen offset in dp (+Y down).</summary>
         [Export] public Vector2 ScreenOffset { get; set; }
 
-        /// <inheritdoc cref="UiMarker3D.MaxDistance"/>
+        /// <summary>Hidden beyond this distance from the camera (0 = never).</summary>
         [ExportGroup("Distance")]
         [Export] public float MaxDistance { get; set; } = 50f;
 
-        /// <inheritdoc cref="UiMarker3D.FadeDistance"/>
+        /// <summary>Fades out over this many metres before <see cref="MaxDistance"/>.</summary>
         [Export] public float FadeDistance { get; set; } = 5f;
 
-        /// <inheritdoc cref="UiMarker3D.ScaleWithDistance"/>
+        /// <summary>Shrinks with distance: full size at <see cref="ReferenceDistance"/> and nearer, never below <see cref="MinScale"/>.</summary>
         [Export] public bool ScaleWithDistance { get; set; }
 
-        /// <inheritdoc cref="UiMarker3D.ReferenceDistance"/>
+        /// <summary>The distance up to which it has its full size, with <see cref="ScaleWithDistance"/>.</summary>
         [Export] public float ReferenceDistance { get; set; } = 10f;
 
-        /// <inheritdoc cref="UiMarker3D.MinScale"/>
+        /// <summary>The smallest it gets, with <see cref="ScaleWithDistance"/>.</summary>
         [Export(Range = "0.05,1,0.01")] public float MinScale { get; set; } = 0.5f;
 
-        /// <inheritdoc cref="UiMarker3D.Offscreen"/>
+        /// <summary>What it does when its point is off the screen or behind the camera.</summary>
         [ExportGroup("Out of sight")]
         [Export] public MarkerOffscreen Offscreen { get; set; }
 
-        /// <inheritdoc cref="UiMarker3D.EdgeMargin"/>
+        /// <summary>The margin in dp that <see cref="MarkerOffscreen.ClampToEdge"/> keeps from the layer's edges.</summary>
         [Export] public float EdgeMargin { get; set; } = 32f;
 
-        /// <inheritdoc cref="UiMarker3D.Occlusion"/>
+        /// <summary>How the world hides it.</summary>
         [Export] public MarkerOcclusion Occlusion { get; set; }
 
-        /// <inheritdoc cref="UiMarker3D.OcclusionMask"/>
+        /// <summary>The layers occlusion rays hit.</summary>
         [Export(Flags = true)] public uint OcclusionMask { get; set; } = CollisionLayers.All;
-
-        /// <summary>The style of <paramref name="node"/>. Its texts, its value and its place belong to the entity.</summary>
-        /// <param name="node">The node.</param>
-        public static MarkerStyle From(UiMarker3D node)
-        {
-            ArgumentNullException.ThrowIfNull(node);
-            return new MarkerStyle
-            {
-                Kind = node.Kind,
-                ScreenOffset = node.ScreenOffset,
-                MaxDistance = node.MaxDistance,
-                FadeDistance = node.FadeDistance,
-                ScaleWithDistance = node.ScaleWithDistance,
-                ReferenceDistance = node.ReferenceDistance,
-                MinScale = node.MinScale,
-                Offscreen = node.Offscreen,
-                EdgeMargin = node.EdgeMargin,
-                Occlusion = node.Occlusion,
-                OcclusionMask = node.OcclusionMask,
-            };
-        }
     }
 
     /// <summary>A name in a component as the player reads it, looked up again only when the name or the locale is another.</summary>

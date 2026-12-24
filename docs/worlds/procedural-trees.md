@@ -235,7 +235,7 @@ world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees
 | **Wind** (`wind`) | `World3D.PreviewWind` for this scene's view: a steady breeze while the world has no wind of its own. Off by default; view state, not saved |
 | **LOD table** | Per level: triangles, vertices and its distance range; the impostor row (2 triangles, drawn by forests only). A row's eye forces that level in the view (`ForceLod`; view state, not saved) |
 | **Bake** (`package`) and status | `GenerateBake()` saved to `Assets/Trees/<preset>_<seed>_<style>.mfres` (a re-bake overwrites the tree's bake file), then `BakedMesh` set as one undo step (the file stays). The status: "Baked, up to date", "Stale … Bake again" or "Not baked: generated in 4.2 ms" |
-| **Variants** count, **Create Collider** (`box`), **Bake Variants** (`packages`) | G8b.7: N seeds (1–16, default 4) baked into tree scenes and a scatter type; the toggle (on by default) wraps each in a `StaticBody3D` with its trunk capsule. Files only, no undo step; the result shows under the row. See [Variants and scatter scenes](#variants-and-scatter-scenes) |
+| **Variants** count, **Create Collider** (`box`), **Bake Variants** (`packages`) | G8b.7: N seeds (1–16, default 4) baked into tree scenes and a scatter type; the toggle (on by default) wraps each in a static body with its trunk capsule. Files only, no undo step; the result shows under the row. See [Variants and scatter scenes](#variants-and-scatter-scenes) |
 
 The header replaces the `Preset`, `Seed` and `Style` rows. The options keep the generated rows: `Options` folds open
 into its groups (Branches, Bark, Leaves, Low poly, …), and the `Level` array's elements are named by
@@ -254,7 +254,7 @@ writes them to `Assets/Trees/<stem>_<style>/`, the stem being the bake file's (`
 | File | What |
 |---|---|
 | `oak_medium_realistic_v0.mfres` … | the variant's `TreeMesh` (levels, trunk capsule, options, bake hash) |
-| `oak_medium_realistic_v0.mfscene` … | the tree scene: with **Create Collider** a `StaticBody3D` named after the variant holding the baked `Tree3D` (its own trunk body off) and a `CollisionShape3D` "Trunk" with the trunk capsule; without, the baked `Tree3D` alone with `Collision` off |
+| `oak_medium_realistic_v0.mfscene` … | the tree scene: with **Create Collider** a static body named after the variant holding the baked tree (its own trunk body off) and the trunk capsule; without, the baked tree alone with `Collision` off |
 | `oak_medium_realistic.mfres` | a `ScatterObjectType` (`Name` = the folder's name) whose `Scenes` are the variants |
 
 - The scenes keep the inspected tree's level distances, `CastShadows` and material overrides, and load without the

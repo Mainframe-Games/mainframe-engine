@@ -1,6 +1,8 @@
 using System.Text.Json;
 using MainframeEngine.Cli;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Profiling;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Runs;
 
@@ -115,14 +117,14 @@ public sealed class RunReportTests : IDisposable
         var run = RunSession.Begin(options, [])!;
         using (var host = new HeadlessHost(settings, options))
         {
-            host.Tree.Root.AddChild(new Allocator());
+            host.Tree.Schedules.Add(new CallSystem(Schedule.Update, static _ => s_garbage = new byte[(s_garbage?.Length ?? 0) % 64 + 32]));
             Assert.Equal(ExitCode.ConditionFailed, host.Run());
             Assert.InRange((int)host.Frames, RunSession.AllocationWarmupFrames, 150);
             run.Collect();
         }
 
         Assert.Equal((int)ExitCode.ConditionFailed, run.End(0));
-        Assert.Equal("Process", run.Report.Allocations.Scopes[0].Name); // where the nodes run
+        Assert.StartsWith("Call", run.Report.Allocations.Scopes[0].Name); // the system
 
         options = options with { MaxFrames = 10 };
         run = RunSession.Begin(options, [])!;
@@ -157,12 +159,7 @@ public sealed class RunReportTests : IDisposable
         Assert.Equal(0, MfeCli.Run(["run", "help"], TextWriter.Null, TextWriter.Null));
     }
 
-    private sealed class Allocator : Node
-    {
-        private byte[]? _garbage;
-
-        protected override void OnProcess(in GameTime gameTime) => _garbage = new byte[(_garbage?.Length ?? 0) % 64 + 32];
-    }
+    private static byte[]? s_garbage;
 
     private sealed class TreeScope : IDisposable
     {

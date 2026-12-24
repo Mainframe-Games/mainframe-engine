@@ -74,21 +74,6 @@ public sealed class EntityContacts3DTests : IDisposable
     }
 
     [Fact]
-    public void AMonitorOfANodeTurnedOnFindsWhatRestsAsleep()
-    {
-        _h.AddFloor();
-        var box = _h.AddBox(new Vector3(0, 0.5f, 0));
-        _h.RunSeconds(2);
-        var entered = 0;
-        box.BodyEntered += _ => entered++;
-
-        box.ContactMonitor = true;
-        _h.Run(2);
-
-        Assert.Equal(1, entered);
-    }
-
-    [Fact]
     public void ADespawnedBodyEndsItsContacts()
     {
         var ground = SpawnGround(reports: true);
@@ -104,22 +89,10 @@ public sealed class EntityContacts3DTests : IDisposable
     }
 
     [Fact]
-    public void TheBodyOfANodeIsItsEntity()
-    {
-        var floor = _h.AddFloor();
-        var box = Spawn(0.5f, reports: true);
-
-        _h.RunSeconds(0.5f);
-
-        Assert.Equal([new ContactBegan(box, floor.Entity)], _began.Read().ToArray());
-    }
-
-    [Fact]
     public void ATriggerNoticesWhatPassesThrough()
     {
         var trigger = SpawnTrigger(2);
         var box = Spawn(4);
-        AddAreaOfNodes();
 
         _h.RunSeconds(3); // nothing stops it
 
@@ -210,7 +183,4 @@ public sealed class EntityContacts3DTests : IDisposable
 
     private Entity SpawnTrigger(float y, uint mask = CollisionLayers.Default) =>
         World.Spawn(At(0, y), new Trigger3D(mask), new Collider3D(new BoxShape3D()));
-
-    // An area of nodes, which a trigger does not notice.
-    private void AddAreaOfNodes() => _h.AddArea(new Vector3(0, 2, 0), Vector3.One);
 }

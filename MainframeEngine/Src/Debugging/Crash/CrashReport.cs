@@ -75,7 +75,7 @@ public sealed class CrashReport
     public string? Folder { get; set; }
 
     /// <summary>
-    /// One line for people: "NullReferenceException in PlayerController.OnPhysicsProcess", "The graphics driver stopped
+    /// One line for people: "NullReferenceException in PlayerSystems.Move", "The graphics driver stopped
     /// responding", "The game stopped unexpectedly (SIGSEGV, a native crash)".
     /// </summary>
     [JsonIgnore]
@@ -99,8 +99,8 @@ public sealed class CrashReport
                 return Note ?? Kind.ToString();
             var first = Exception[0];
             var type = ShortTypeName(first.Type);
-            if (Session.NodeType is { Length: > 0 } nodeType && Session.Callback is { Length: > 0 } callback)
-                return $"{type} in {ShortTypeName(nodeType)}.{callback}";
+            if (Session.System is { Length: > 0 } system)
+                return $"{type} in {ShortMethodName(system)}";
             foreach (var frame in first.Frames)
             {
                 if (frame.Method is { Length: > 0 } method)
@@ -132,14 +132,14 @@ public sealed class CrashReport
         return JsonSerializer.Deserialize(json, CrashJsonContext.Default.CrashReport) ?? throw new JsonException("The report is empty.");
     }
 
-    /// <summary><c>Game.PlayerController</c> → <c>PlayerController</c> (generic arity and nesting kept).</summary>
+    /// <summary><c>Game.PlayerSystems</c> → <c>PlayerSystems</c> (generic arity and nesting kept).</summary>
     internal static string ShortTypeName(string type)
     {
         var dot = type.LastIndexOf('.');
         return dot >= 0 && dot < type.Length - 1 ? type[(dot + 1)..] : type;
     }
 
-    /// <summary><c>Game.PlayerController.OnPhysicsProcess(Single)</c> → <c>PlayerController.OnPhysicsProcess</c>.</summary>
+    /// <summary><c>Game.PlayerSystems.Move(Single)</c> → <c>PlayerSystems.Move</c>.</summary>
     internal static string ShortMethodName(string method)
     {
         var paren = method.IndexOf('(', StringComparison.Ordinal);
@@ -212,13 +212,11 @@ public sealed class CrashSessionInfo
     public long ProcessFrames { get; set; }
     public string? Scene { get; set; }
 
-    /// <summary>The node whose callback threw (<c>/root/Forest/Player</c>), when the exception left a node callback.</summary>
-    public string? Node { get; set; }
+    /// <summary>The system that threw (<c>Game.PlayerSystems.Move</c>), when the exception left one.</summary>
+    public string? System { get; set; }
 
-    public string? NodeType { get; set; }
-
-    /// <summary><c>OnPhysicsProcess</c>, <c>OnReady</c>, … (<see cref="NodeCallback"/>).</summary>
-    public string? Callback { get; set; }
+    /// <summary>The <see cref="Ecs.Schedule"/> it is in.</summary>
+    public string? Schedule { get; set; }
 
     public List<string> Args { get; set; } = [];
 

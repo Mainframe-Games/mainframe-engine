@@ -12,7 +12,6 @@ public sealed class DevOverlay : IServer, IFrameServer
     private readonly SceneTree _tree;
     private readonly float _refreshInterval;
     private readonly List<DevOverlayPanel> _panels = [];
-    private UiLayer? _layer;
     private DevOverlayDocument? _document;
     private float _sinceRefresh;
     private bool _visible;
@@ -44,9 +43,8 @@ public sealed class DevOverlay : IServer, IFrameServer
             var changed = _visible != value;
             _visible = value;
             if (value)
-                EnsureLayer();
-            if (_layer is not null)
-                _layer.Visible = value;
+                _document ??= new DevOverlayDocument(this);
+            _document?.Screen.Visible = value;
             _sinceRefresh = _refreshInterval; // refresh on the next frame after showing
             if (changed)
                 VisibleChanged?.Invoke();
@@ -68,7 +66,7 @@ public sealed class DevOverlay : IServer, IFrameServer
             throw new ArgumentException($"A dev overlay panel '{id}' already exists.", nameof(id));
         var panel = new DevOverlayPanel(id, title, rml, bind);
         _panels.Add(panel);
-        if (_document is { IsReady: true } document)
+        if (_document is { } document)
         {
             document.BindPanel(panel);
             document.Recompose();
@@ -83,7 +81,7 @@ public sealed class DevOverlay : IServer, IFrameServer
         if (panel is null)
             return false;
         _panels.Remove(panel);
-        if (_document is { IsReady: true } document)
+        if (_document is { } document)
             document.Recompose();
         panel.Model?.Dispose();
         panel.Model = null;
@@ -102,16 +100,6 @@ public sealed class DevOverlay : IServer, IFrameServer
         Refreshed?.Invoke();
     }
 
-    private void EnsureLayer()
-    {
-        if (_layer is not null)
-            return;
-        _layer = new UiLayer { Name = "DevOverlay", Layer = LayerOrder, Visible = _visible, IgnoreUserScale = true }; // a developer tool: the player's UI scale is not for it
-        _document = new DevOverlayDocument(this);
-        _layer.AddChild(_document);
-        _tree.Root.AddChild(_layer);
-    }
-
     public void Dispose()
     {
         if (_visible)
@@ -120,9 +108,7 @@ public sealed class DevOverlay : IServer, IFrameServer
             VisibleChanged?.Invoke(); // consumers holding resources while shown (the Profiler section) let go
         }
 
-        if (_layer is { IsInsideTree: true })
-            _layer.Free();
-        _layer = null;
+        _document?.Close();
         _document = null;
     }
 }

@@ -56,47 +56,6 @@ public sealed class SpriteTests : IDisposable
     }
 
     [Fact]
-    public void ASpriteHasTheVerticesOfTheNode()
-    {
-        var node = new Sprite2D
-        {
-            Texture = _texture,
-            Position = new Vector2(100, 80),
-            RotationDegrees = 30f,
-            Scale = new Vector2(2f, -3f),
-            Offset = new Vector2(4, 5),
-            Hframes = 4,
-            Vframes = 2,
-            Frame = 6,
-            FlipH = true,
-            Modulate = new Vector4(0.5f, 1f, 1f, 1f),
-            SelfModulate = new Vector4(1f, 0.25f, 1f, 0.5f),
-        };
-        _tree.ChangeScene(node);
-        Step();
-        var expected = _server.Frame.Vertices.ToArray();
-        var indices = _server.Frame.Indices.ToArray();
-        Assert.Equal(4, expected.Length);
-        node.Visible = false;
-
-        var entity = _tree.World.Spawn(new LocalTransform2D(node.Position, node.Rotation, node.Scale), Sprite.From(node) with { Visible = true });
-        Step();
-        Assert.Equal(indices, _server.Frame.Indices.ToArray());
-        var actual = _server.Frame.Vertices;
-        Assert.Equal(4, actual.Length);
-        for (var i = 0; i < 4; i++)
-        {
-            Assert.True(Vector2.Distance(expected[i].Position, actual[i].Position) < 1e-3f, $"{expected[i].Position} {actual[i].Position}");
-            Assert.True(Vector2.Distance(expected[i].Uv, actual[i].Uv) < 1e-6f, $"{expected[i].Uv} {actual[i].Uv}");
-            Assert.True(Vector4.Distance(expected[i].Color, actual[i].Color) < 1e-6f);
-        }
-
-        _tree.World.Get<Sprite>(entity).Visible = false;
-        Step();
-        Assert.Equal(0, _server.Frame.VertexCount);
-    }
-
-    [Fact]
     public void ASpriteIsInTheMiddleOfItsEntityAndFlippingItKeepsItsPlace()
     {
         var entity = _tree.World.Spawn(new LocalTransform2D(new Vector2(100, 80)), new Sprite(ResourceHandle.Of(_texture)) { Region = new Rect2(4, 0, 8, 4) });
@@ -147,24 +106,6 @@ public sealed class SpriteTests : IDisposable
 
         _tree.World.Get<LocalTransform2D>(middle).Translation.Y = 101;
         Assert.Equal([2, 1, 4, 6, 7, 5, 3], Drawn());
-    }
-
-    [Fact]
-    public void NodesAndSpritesShareLayersAndZ()
-    {
-        var root = new Node2D();
-        foreach (var (red, z) in new[] { (10, -1), (11, 0), (12, 1) })
-            root.AddChild(new Sprite2D { Texture = _texture, Position = new Vector2(20, 20), ZIndex = z, Modulate = new Vector4(red / 255f, 0f, 0f, 1f) });
-        var hud = new CanvasLayer { Layer = 1 };
-        hud.AddChild(new Sprite2D { Texture = _texture, Position = new Vector2(20, 20), Modulate = new Vector4(13 / 255f, 0f, 0f, 1f) });
-        root.AddChild(hud);
-        _tree.ChangeScene(root);
-        Add(1, new Vector2(20, 20), new DrawOrder(-1));
-        Add(2, new Vector2(20, 20));
-        Add(3, new Vector2(20, 20), new DrawOrder(2));
-        Add(4, new Vector2(20, 20), new DrawOrder { Layer = 1 });
-        Add(5, new Vector2(20, 20), new DrawOrder { Layer = 2 });
-        Assert.Equal([10, 1, 11, 2, 12, 3, 13, 4, 5], Drawn());
     }
 
     [Fact]
@@ -219,44 +160,6 @@ public sealed class SpriteTests : IDisposable
     }
 
     // The camera
-
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void TheViewIsTheOneOfACamera2D(int settings)
-    {
-        var node = settings switch
-        {
-            0 => new Camera2D { Zoom = new Vector2(2f), Offset = new Vector2(3, 4) },
-            1 => new Camera2D { PositionSmoothingEnabled = true, PositionSmoothingSpeed = 6f, LimitLeft = -50, LimitBottom = 220, LimitSmoothed = true },
-            2 => new Camera2D { DragHorizontalEnabled = true, DragVerticalEnabled = true, DragLeftMargin = 0.4f, DragBottomMargin = 0.1f, LimitRight = 900 },
-            // A node without position smoothing also turns on whenever it is moved, so more than once a frame.
-            _ => new Camera2D { PositionSmoothingEnabled = true, IgnoreRotation = false, RotationSmoothingEnabled = true, RotationSmoothingSpeed = 3f, AnchorMode = Camera2DAnchorMode.FixedTopLeft },
-        };
-        using var other = new SceneTreeWithCanvas(_size);
-        _tree.ChangeScene(node);
-        var camera = other.Tree.World.Spawn(new LocalTransform2D(Vector2.Zero), CameraView2D.From(node));
-        other.Step(); // the node started when it entered the tree
-        for (var frame = 0; frame < 30; frame++)
-        {
-            var at = new Vector2(frame * 40f, MathF.Sin(frame) * 200f);
-            (node.Position, node.Rotation) = (at, frame * 0.1f);
-            other.Tree.World.Set(camera, new LocalTransform2D(at, frame * 0.1f, Vector2.One));
-            Step();
-            other.Step();
-            var (expected, actual) = (_tree.Root.CanvasTransform, other.Tree.Root.CanvasTransform);
-            Assert.True(Vector2.Distance(expected.X, actual.X) + Vector2.Distance(expected.Y, actual.Y) < 1e-4f && Vector2.Distance(expected.Origin, actual.Origin) < 0.05f,
-                $"frame {frame}: {expected} {actual}");
-
-            // A 3D world without a 3D camera is seen from there too.
-            var extent = new Extent2D((uint)_size.X, (uint)_size.Y);
-            var (seen, seenByEntity) = (RenderServer.GetRenderCamera(_tree.Root, extent)!, RenderServer.GetRenderCamera(other.Tree.Root, extent)!);
-            Assert.Equal(seen.ProjectionMatrix, seenByEntity.ProjectionMatrix);
-            Assert.True(Vector3.Distance(seen.Position, seenByEntity.Position) < 0.05f, $"frame {frame}: {seen.Position} {seenByEntity.Position}");
-        }
-    }
 
     // Where a place on the canvas is in the window.
     private Vector2 Seen(Vector2 at)
@@ -350,6 +253,43 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(_size / 2f, view.ToWindow.TransformPoint(new Vector2(500, 100)));
     }
 
+    [Fact]
+    public void ATurnedAndScaledSpriteShowsItsRegionInItsColour()
+    {
+        _tree.World.Spawn(new LocalTransform2D(new Vector2(100, 80), MathF.PI / 2f, new Vector2(2f, -3f)),
+            new Sprite(ResourceHandle.Of(_texture)) { Region = new Rect2(8, 4, 4, 4), Offset = new Vector2(4, 5), FlipH = true, Color = new Color(0.5f, 0.25f, 1f, 0.5f) });
+        Step();
+        var quad = _server.Frame.Vertices.ToArray();
+        Assert.All(quad, vertex => Assert.Equal(new Vector4(0.5f, 0.25f, 1f, 0.5f), vertex.Color));
+        // Around (4, 5) from (2, 3) to (6, 7); (x, y) goes to (100 + 3y, 80 + 2x). Flipped, the left has the right of the region.
+        foreach (var (at, uv) in new[] { ((109f, 84f), (0.75f, 0.5f)), ((109f, 92f), (0.5f, 0.5f)), ((121f, 92f), (0.5f, 1f)), ((121f, 84f), (0.75f, 1f)) })
+            Assert.Contains(quad, vertex => Vector2.Distance(vertex.Position, new Vector2(at.Item1, at.Item2)) < 1e-3f && Vector2.Distance(vertex.Uv, new Vector2(uv.Item1, uv.Item2)) < 1e-6f);
+    }
+
+    [Fact]
+    public void AViewTurnsWithItsEntityAndSmoothedLimitsAreReachedSlowly()
+    {
+        var world = _tree.World;
+        var camera = world.Spawn(new LocalTransform2D(new Vector2(100, 50)), new CameraView2D { Rotates = true });
+        Step();
+        world.Get<LocalTransform2D>(camera).Rotation = MathF.PI / 2f;
+        Step();
+        Assert.Equal((_size / 2f, _size / 2f + new Vector2(0, -10)), (Seen(new Vector2(100, 50)), Seen(new Vector2(110, 50))));
+        world.Get<CameraView2D>(camera).RotationSmoothing = 10f;
+        world.Get<LocalTransform2D>(camera).Rotation = 0f;
+        Step(0.05f); // half of the way
+        Assert.True(Vector2.Distance(_size / 2f + 10f * new Vector2(MathF.Cos(MathF.PI / 4f), -MathF.Sin(MathF.PI / 4f)), Seen(new Vector2(110, 50))) < 0.02f);
+
+        world.Set(camera, new CameraView2D { Smoothing = 10f, LimitSmoothed = true, LimitMax = new Vector2(1000, 10_000) });
+        world.Set(camera, new LocalTransform2D(new Vector2(600, 50)));
+        for (var i = 0; i < 200; i++)
+            Step(0.05f);
+        Assert.Equal(_size / 2f, Seen(new Vector2(600, 50)));
+        world.Set(camera, new LocalTransform2D(new Vector2(5000, 50)));
+        Step(0.05f); // half of the way to 800, where its right side is at the limit
+        Assert.Equal(_size / 2f, Seen(new Vector2(700, 50)));
+    }
+
     // Animations
 
     private SpriteFrames Frames()
@@ -365,48 +305,6 @@ public sealed class SpriteTests : IDisposable
         jump.Loop = false;
         jump.AddFrames(_texture, grid, [new(0, 1), new(1, 1), new(2, 1)]);
         return frames;
-    }
-
-    [Theory]
-    [InlineData("run", 1f)]
-    [InlineData("run", -2f)]
-    [InlineData("jump", 1f)]
-    [InlineData("jump", -0.5f)]
-    public void AnAnimationKeepsTimeWithTheNode(string animation, float speed)
-    {
-        var frames = Frames();
-        var node = new AnimatedSprite2D { SpriteFrames = frames };
-        _tree.Root.AddChild(node);
-        node.Play(animation, speed, fromEnd: speed < 0f);
-        var (looped, finished) = (0, 0);
-        node.AnimationLooped += () => looped++;
-        node.AnimationFinished += () => finished++;
-        var world = _tree.World;
-        var entity = world.Spawn(new LocalTransform2D(), new Sprite(), new SpriteAnimator(ResourceHandle.Of(frames), animation) { Speed = speed });
-        var loops = world.ReadEvents<SpriteAnimationLooped>();
-        var ends = world.ReadEvents<SpriteAnimationFinished>();
-        var random = new Random(5);
-        for (var i = 0; i < 60; i++)
-        {
-            Step(i == 30 ? 0.24f : random.NextSingle() * 0.08f);
-            var animator = world.Read<SpriteAnimator>(entity);
-            Assert.Equal(node.Frame, animator.Frame);
-            Assert.Equal(node.FrameProgress, animator.Progress, 4);
-            Assert.Equal(node.IsPlaying(), !animator.Finished);
-            var sprite = world.Read<Sprite>(entity);
-            frames.GetAnimation(animation)!.TryGetFrame(node.Frame, out _, out var region);
-            Assert.Equal((_texture, region), (sprite.Texture.Value, sprite.Region));
-            foreach (var one in loops.Read())
-            {
-                Assert.Equal((entity, (StringName)animation), (one.Entity, one.Animation));
-                looped--;
-            }
-
-            foreach (var one in ends.Read())
-                finished--;
-        }
-
-        Assert.Equal((0, 0), (looped, finished));
     }
 
     private (int Frame, float Progress) Playing(Entity entity)
@@ -542,31 +440,5 @@ public sealed class SpriteTests : IDisposable
         Assert.Equal(world.Read<DrawOrder>(entity), other.Read<DrawOrder>(read));
         Assert.Equal(world.Read<CanvasLook>(entity), other.Read<CanvasLook>(read));
         Assert.Equal(world.Read<CameraView2D>(entity), other.Read<CameraView2D>(read));
-    }
-
-    private sealed class SceneTreeWithCanvas : IDisposable
-    {
-        private readonly CanvasServer _server;
-
-        public SceneTreeWithCanvas(Vector2 size)
-        {
-            _server = new CanvasServer(Tree, () => size);
-            Tree.Root.SetSize(size);
-        }
-
-        public SceneTree Tree { get; } = new(new ServerRegistry());
-
-        public void Step()
-        {
-            var time = new GameTime { DeltaTime = 1f / 60f };
-            Tree.Tick(time);
-            _server.Process(time);
-        }
-
-        public void Dispose()
-        {
-            _server.Dispose();
-            Tree.Shutdown();
-        }
     }
 }

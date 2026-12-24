@@ -512,7 +512,7 @@ public class GameHost : Engine
         _startPending = true;
         try
         {
-            _inputRun = InputRun.For(HostOptions, Settings, Tree); // seeds GameRandom before any node is ready
+            _inputRun = InputRun.For(HostOptions, Settings, Tree); // seeds GameRandom before the first scene
             _watchRun = WatchRun.For(HostOptions, Settings, Tree, CrashContext.Gpu?.Name ?? "");
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)

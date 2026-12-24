@@ -60,15 +60,15 @@ public sealed class TreeMeshTests : IDisposable
             var shown = Enumerable.Range(0, 3).Count(l =>
             {
                 var (begin, end) = TreeMesh.LodRange(l, 3, 30f, 75f, 300f);
-                return GeometryInstance3D.IsInVisibilityRange(distance, begin, end);
+                return VisibilityRange.Holds(distance, begin, end);
             });
             Assert.Equal(1, shown);
         }
 
         // A level with an empty range (LOD 1 at distance 0) never draws instead of reading as unbounded.
         var (b0, e0) = TreeMesh.LodRange(0, 3, 0f, 75f, 0f);
-        Assert.False(GeometryInstance3D.IsInVisibilityRange(5f, b0, e0));
-        Assert.True(GeometryInstance3D.IsInVisibilityRange(5f, TreeMesh.LodRange(1, 3, 0f, 75f, 0f).Begin, 75f));
+        Assert.False(VisibilityRange.Holds(5f, b0, e0));
+        Assert.True(VisibilityRange.Holds(5f, TreeMesh.LodRange(1, 3, 0f, 75f, 0f).Begin, 75f));
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public sealed class TreeMeshTests : IDisposable
             Assert.Equal([lod], Enumerable.Range(0, 3).Where(it =>
             {
                 var range = World.Read<VisibilityRange>(levels[it]);
-                return GeometryInstance3D.IsInVisibilityRange(distance, range.Begin, range.End);
+                return VisibilityRange.Holds(distance, range.Begin, range.End);
             }));
         }
 

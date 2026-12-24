@@ -19,7 +19,7 @@ public enum ShadowCacheMode
 }
 
 /// <summary>
-/// Which shadow passes an instance casts into (<see cref="GeometryInstance3D.ShadowCasterLod"/>, ADR 0167): the coarse
+/// Which shadow passes an instance casts into (<see cref="Ecs.MeshInstance.ShadowCasterLod"/>, ADR 0167): the coarse
 /// passes are the primary light's last <see cref="DirectionalLight.CoarseCascades"/> cascades and its far shadow.
 /// </summary>
 public enum ShadowCasterLod : byte

@@ -695,7 +695,7 @@ internal sealed partial class WalkerCore(WalkerHost host)
             }
         }
 
-        // The body climbs what the gait climbs (CharacterBody3D.MaxStepHeight); a step too high ahead: stop before it, and
+        // The body climbs what the gait climbs (Character3D.MaxStepHeight); a step too high ahead: stop before it, and
         // say so once stopped.
         host.MaxStepHeight = style.StepHeight * (_legLength / GaitStyle.ReferenceLegLength);
         var ahead = direction != Vector3.Zero && wanted > 0f ? StepTooHigh(direction, style) : float.PositiveInfinity;

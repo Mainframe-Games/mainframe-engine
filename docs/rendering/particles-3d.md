@@ -4,8 +4,8 @@ The current state of particles: `ParticleEmitter3D` on the shared `ParticleProce
 `ParticleRenderer` (G6.3, [ADR 0206](../../memory/decisions/0206-gpuparticles3d.md), issue #120), and simulated in
 compute shaders by default, with a CPU target kept for readback ([ADR 0303](../../memory/decisions/0303-gpu-particle-simulation.md)).
 Both targets follow [one specification](#simulation); the [GPU path](#gpu-simulation) has compute kernels, indirect
-draws, a GPU sort for mixed surfaces and `EmitParticle` into free slots. The 2D emitter, `GpuParticles2D`, runs on the
-same simulation and kernels in the XY plane ([2D](#2d-on-the-same-kernels); its node in
+draws, a GPU sort for mixed surfaces and `EmitParticle` into free slots. The 2D emitter, `ParticleEmitter2D`, runs on the
+same simulation and kernels in the XY plane ([2D](#2d-on-the-same-kernels); see also
 [2D canvas → Particles](../2d/canvas.md#particles)). The GPU simulation shipped from the GPU particles proposal in four phases;
 what differs from it is under [Changes from the proposal](#changes-from-the-proposal). The G6 plan before it was part
 of the [rendering features](rendering-features.md) proposal (now closed); what differs from that is under
@@ -91,8 +91,7 @@ too, so a server sees the particles gameplay reads. Unit tests set the internal 
 
 ## `ParticleProcessMaterial`
 
-`MainframeEngine/Src/Scene/Particles/ParticleProcessMaterial.cs`, shared with the 2D emitter (it moved out of
-`GpuParticles2D.cs`; existing `.mfres` and `.mfscene` files load unchanged, and new members keep their defaults). Members
+`MainframeEngine/Src/Scene/Particles/ParticleProcessMaterial.cs`, shared with the 2D emitter (existing `.mfres` and `.mfscene` files load unchanged, and new members keep their defaults). Members
 the 2D emitter ignores are marked "3D only"; since ADR 0303 phase 4 that is only `Flatness` (and 2D reads the rest in
 the plane: see [Planar mode](#simulation)).
 
@@ -115,8 +114,8 @@ emitter's space each step.
 
 ## Simulation
 
-`ParticleSimulation3D` (`Src/Scene/Particles/ParticleSimulation3D.cs`, internal) is the CPU target of both nodes and the
-specification the kernels follow. `ParticleEmitterDriver` (same folder) holds what the two nodes share around it: the
+`ParticleSimulation3D` (`Src/Scene/Particles/ParticleSimulation3D.cs`, internal) is the CPU target in 2D and 3D and the
+specification the kernels follow. `ParticleEmitterDriver` (same folder) holds what the two share around it: the
 clock and step accumulator, `Preprocess`, `Restart`, the one-shot end, the switch between the targets, the CPU steps,
 the GPU runs and the `EmitParticle` queue.
 
@@ -164,7 +163,7 @@ mesh batcher.
   own set 2: one sampler and the albedo and emission images (`TextureGpu`, white 1 × 1 when empty), from a
   `MaterialDescriptorAllocator`. Both are reference-counted by the emitters. The material's parameters ride in the
   128-byte push constants (`ParticlePush`: emitter matrix, linear albedo, emission × energy and alpha cutoff, UV
-  transform, flags). Emitters prepare them in `OnProcess`, before the frame records, so uploads join the frame.
+  transform, flags). Emitters prepare them after the systems, before the frame records, so uploads join the frame.
 - **Instances.** Per view, `ParticleInstances.Write` orders the live particles, interpolates them, samples `ScaleCurve`
   and `ColorRamp` at age / life and writes 48-byte `ParticleInstance`s (position + scale, velocity + angle, linear
   colour) into a per-frame-slot ring (`ParticleInstanceRing`, doubling when full). `ViewDepth` sorts with
@@ -190,8 +189,7 @@ mesh batcher.
   particles; `BillboardMode` (new on the material, Godot's; `BillboardMode.Particles` is new); `UvScale`/`UvOffset`.
 - **Fog and glow.** Fragments are fogged like other geometry (`applyFog`); additive ones fade to nothing in the fog
   instead of toward its colour. Colours and emission above 1 are HDR, so the glow post blooms them.
-- **Order in the frame.** Blended emitters (`VisualInstance3D.DrawsTransparent`) draw after the blended meshes, in tree
-  order; opaque and cutout emitters draw with the other self-drawn visuals, after the opaque meshes. Pipelines: depth
+- **Order in the frame.** Blended emitters draw after the blended meshes; opaque and cutout emitters draw after the opaque meshes. Pipelines: depth
   test on (off with `NoDepthTest`), depth writes only for opaque and cutout, less-or-equal.
 - **Depth prepass and TAA (ADR 0163).** Particles are not in the prepass and have no motion vectors. In the main view
   their pipelines mark TAA's reactive mask in the scene alpha, as water does (`BlendMode.AlphaReactive` for mixed and
@@ -202,7 +200,7 @@ mesh batcher.
 ## GPU simulation
 
 ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a render server; otherwise (`Cpu`, headless,
-`SimulateWithoutRenderer`) the CPU target runs. The node's `OnProcess` picks the path each frame through
+`SimulateWithoutRenderer`) the CPU target runs. The path is picked each frame by
 `ParticleEmitterDriver`; switching restarts the emitter.
 
 - **`ParticleSimulator`** (`Src/Rendering/Particles/ParticleSimulator.cs`, `ParticleRenderer.Simulator`), built like
@@ -216,7 +214,7 @@ ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a rende
   constants. A free list (one `uint` per slot), per-frame-slot `EmitParticle` request buffers (64 B each, doubling past
   16) and, while a surface mixes, the sort keys (8 B per entry, the slots padded to a power of two of at least 1,024)
   complete it. Buffers are created on first use and resized when `Amount` changes (clear and reconfigure).
-- **The frame.** `OnProcess` turns the frame's fixed steps into runs (`steps`, `dt`, start time; a `Preprocess` is split
+- **The frame.** The driver turns the frame's fixed steps into runs (`steps`, `dt`, start time; a `Preprocess` is split
   into runs of at most 256 steps) and queues the emitter. `RenderServer.SimulateParticles`, after skinning and before
   the `BeforeShadows` compute stage, records every queued emitter: fill the counters; round by round, one dispatch per
   emitter per run (the kernel loops its steps), with one compute → compute barrier per round across all emitters; then
@@ -242,7 +240,7 @@ ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a rende
   round. A scatter then writes the instance of sorted entry *i* into `instances[i]`. Keys use the camera of the first
   view of the emitter's world that renders this frame: the root viewport's when it sees that world, otherwise (the
   editor) its scene sub-viewport's. Other views draw in that order.
-- **`EmitParticle`** (phase 3). The node queues requests; `OnProcess` hands them to the emitter, and the dispatch writes
+- **`EmitParticle`** (phase 3). `EmitParticle` queues requests; the driver hands them to the emitter, and the dispatch writes
   them into this frame slot's request buffer. The simulate pass's last chunk appends the slots it left dead to the free
   list; then the simulate kernel in manual mode gives request *r* the slot `free[r]`, or drops it when fewer are free.
   The particle is `ParticleSimulation3D.EmitManual`'s: random from `(seed, slot, 0x80000000 | key)` with a per-emitter
@@ -269,23 +267,23 @@ ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a rende
 
 ## 2D on the same kernels
 
-ADR 0303 phase 4. `GpuParticles2D` ([2D canvas → Particles](../2d/canvas.md#particles)) has `SimulationTarget` too, with
+ADR 0303 phase 4. A `ParticleEffect2D` ([2D canvas → Particles](../2d/canvas.md#particles)) has `SimulationTarget` too, with
 `Gpu` the default: it simulates in `ParticleSimulation3D`'s planar mode on the CPU target, and in the same compute
 kernels with the `Planar` flag on the GPU.
 
 - **Clock.** Steps of at most 1/30 s per frame with no interpolation, as the 2D emitter always stepped (`FixedFps` 0,
-  `Interpolate` off). The seed is fixed per amount (`Amount × 7919 + 1`). The emitter matrix is the node's global
+  `Interpolate` off). The seed is fixed per amount (`Amount × 7919 + 1`). The emitter matrix is the entity's global
   `Transform2D` as a 4 × 4.
 - **Order.** Particles draw in slot order, the order the 2D emitter always had, with no sort for any blend: since #325
   an unsorted emitter writes slot i into instance i (dead slots as zero-scale instances) and draws them in place.
-- **Drawing.** The emitter's `OnDraw` records one particle command (`CanvasDrawList.AddParticles`: no vertices, bounds
+- **Drawing.** `ParticleEmitters2D` records one particle command (`CanvasDrawList.AddParticles`: no vertices, bounds
   from `VisibilityRect`). The canvas renderer draws it with `Canvas/CanvasParticle.vk.vert.slang`: the instance buffer
   at binding 1 (instance rate, `ParticleInstance`'s three `float4`s), six vertices from `SV_VulkanVertexID`, the
   texture centred on each particle at its scale and angle (turned about Z with `ParticleFlagDisableZ`, Y along the
-  velocity with `ParticleFlagAlignY`, otherwise about Y as before), then the item's transform (`LocalCoords`) and the
+  velocity with `ParticleFlagAlignY`, otherwise about Y as before), then the entity's transform (`LocalCoords`) and the
   canvas's. One `vkCmdDrawIndirect` per emitter. The fragment stage is the canvas's (`Canvas.vk.frag`, or the
-  fragment function of a `ShaderMaterial` with no `vertex()`), with the item's modulate, blend, lights and light mask. The canvas push block
-  grew from 112 to 128 bytes for the item's modulate, and `lights.y` carries the particle flags.
+  fragment function of a `ShaderMaterial` with no `vertex()`), with the emitter's colour, blend, lights and light mask. The canvas push block
+  grew from 112 to 128 bytes for the colour, and `lights.y` carries the particle flags.
 - **Frame.** `RenderServer.SimulateParticles` records before the canvas, so the simulator's closing barrier covers the
   canvas's vertex and indirect reads. An emitter that wrote nothing this frame (idle, or released) is skipped.
 - **CPU target.** A `Cpu` 2D emitter draws CPU-built quads as before, from `ParticleSimulation3D`'s particles: colour
@@ -341,13 +339,13 @@ Release, a machine shared with other builds:
   `particles-million` (1,000,000 additive particles: 0 B per frame, and it logs the GPU zone times). Unit tests
   (`ParticleSimulatorTests`) check the C# twins' layouts, the padding and pass counts, and run the sort's passes through
   a CPU copy of the kernel's three modes.
-- **2D** (phase 4): `GpuParticles2DTests` (CPU target: planar emission in the disc and spread, gravity in pixels, the
+- **2D** (phase 4): `ParticleEmitter2DTests` (CPU target: planar emission in the disc and spread, gravity in pixels, the
   GPU target inert without a renderer and `GetParticles` refused on it, a GPU emitter's draw list one particle command
   with no vertices); render scenes in `RenderTests.Host/Scenes/Particle2DScenes.cs`: `particles-2d-match` compares a
   GPU 2D emitter's slots with a CPU one's after 90 steps and checks they stay in the plane, `particles-2d-draw` checks
   one indirect draw per emitter, no CPU quads or instances, a sort only for the non-additive emitter, and 0 B per
-  frame, `particles-2d` (golden: a lit, sorted fountain in world space and additive sparks in a turned parent's space,
-  under a `CanvasModulate`).
+  frame, `particles-2d` (golden: a lit, sorted fountain in world space and additive sparks in a turned emitter's space,
+  under a tinted canvas).
 - **Benchmarks:** `ParticleBenchmarks` (not in `baseline.json` yet: re-record it on a quiet machine).
 
 ## Differences from the plan
@@ -358,8 +356,8 @@ Release, a machine shared with other builds:
 - **A sibling simulation** (the plan's fallback) at first; ADR 0303 phase 4 made `ParticleSimulation3D` the 2D
   emitter's simulation too.
 - `DrawOrder` defaults to `ViewDepth`, not Godot's `Index`, so blended particles sort without setup.
-- The material's billboard modes apply to particle draw passes only; `MeshInstance3D` surfaces ignore `BillboardMode` and
-  `BlendMode` (they always mix), and `Sprite3D` treats `Particles` as `Enabled`.
+- The material's billboard modes apply to particle draw passes only; meshes ignore `BillboardMode` and
+  `BlendMode` (they always mix), and `FacesCamera` treats `Particles` as `Enabled`.
 
 ## Changes from the proposal
 
@@ -384,11 +382,9 @@ built:
   spread is Godot's 2D one, so 2D emission keeps its old shape. The 2D emitter gains the members it ignored before (ring
   emission, initial ramp, hue variation, turbulence) because the simulation is now shared; `Flatness` still does not
   apply. No other new 2D exports: `FixedFps`, `Interpolate`, `SpeedScale`, `Randomness`, a seed, `DrawOrder` and
-  `EmitParticle` stay 3D only. The 2D simulation is never culled (`VisibilityRect` bounds the item). A canvas
+  `EmitParticle` stay 3D only. The 2D simulation is never culled (`VisibilityRect` bounds what is drawn). A canvas
   `ShaderMaterial` with a `vertex()` function draws GPU particles with the default shader (its vertex stage does not
   run on them).
-  `GpuParticles2DTests` moved from exact `System.Random` values to the shared specification; there were no 2D particle
-  goldens to re-record, and `particles-2d` is new.
 
 ## Not yet
 

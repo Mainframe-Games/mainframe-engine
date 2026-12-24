@@ -1,7 +1,7 @@
 # Rendering
 
 The renderer is Vulkan 1.2 (through MoltenVK on macOS). Scenes are lit with physically based materials in a forward
-pass into an HDR target, then post-processed and tonemapped. Lights and the sky are nodes, shadows come from cascades,
+pass into an HDR target, then post-processed and tonemapped. Lights are components and the sky is a resource of the world, shadows come from cascades,
 an atlas and cube maps, and many small lights are binned into clusters. Around that sit the features a 3D game
 expects: particles, reflections, clouds, level of detail, decals and texture streaming.
 
@@ -12,7 +12,7 @@ expects: particles, reflections, clouds, level of detail, decals and texture str
 | [Vulkan renderer](vulkan-renderer.md) | The device, swapchain, frame, passes and shared GPU services |
 | [GPU resources](gpu-resources.md) | Memory allocation, buffers, images, uploads and deferred deletion |
 | [Materials and meshes](materials-and-meshes.md) | Meshes, `StandardMaterial3D`, textures, batching and model import |
-| [Render world](render-world.md) | What the renderer keeps of every mesh instance, and how nodes report changes |
+| [Render world](render-world.md) | What the renderer keeps of every mesh instance, and how changes of entities get there |
 | [GPU scene](gpu-scene.md) | The GPU culls the main view and its shadow passes (`RenderServer.GpuCulling`, off by default) |
 | [Render origin](render-origin.md) | What GPU positions are relative to, so that worlds can be any size |
 | [Lighting](lighting.md) | Directional, point and spot lights, light clusters, light probes, fog and the day and night cycle |

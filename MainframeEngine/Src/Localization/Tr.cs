@@ -19,7 +19,7 @@ public sealed class LocaleChangedEventArgs(string previousLocale, string locale)
 /// Translations (gettext): <c>Tr._("Settings")</c>, <c>Tr.P("menu", "Open")</c>, <c>Tr.N("{0} enemy left", "{0} enemies
 /// left", n)</c>. Catalogs are <c>.mo</c> files under <see cref="LocalizationOptions.LocaleDirectory"/>; the current
 /// locale switches at run time with <see cref="SetLocale"/>, which raises <see cref="LocaleChanged"/> and notifies every
-/// scene tree (<see cref="Node.OnLocaleChanged"/>). See docs/localization/localization.md.
+/// scene tree (<see cref="SceneTree.LocaleChanged"/>). See docs/localization/localization.md.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,7 +58,7 @@ public static class Tr
 
     /// <summary>
     /// Raised after the current locale changed (or was reloaded), after the new catalogs are in place. Scene trees
-    /// re-translate their nodes on the same call (<see cref="Node.OnLocaleChanged"/>, <see cref="SceneTree.LocaleChanged"/>).
+    /// follow on the same call (<see cref="SceneTree.LocaleChanged"/>).
     /// </summary>
     public static event EventHandler<LocaleChangedEventArgs>? LocaleChanged;
 
@@ -383,7 +383,7 @@ public static class Tr
         }
     }
 
-    /// <summary>Scene trees re-translate their nodes on a locale change; held weakly so dropped trees are collected.</summary>
+    /// <summary>Scene trees follow a locale change; held weakly so dropped trees are collected.</summary>
     internal static void Track(SceneTree tree)
     {
         lock (Trees)
@@ -427,7 +427,7 @@ public static class Tr
             tree.ReleaseCodeOf(assembly);
     }
 
-    // A failing listener or node must not leave the others in the old language: each is isolated and logged.
+    // A failing listener must not leave the others in the old language: each is isolated and logged.
     [SuppressMessage("Design", "CA1031:Do not catch general exception types",
         Justification = "Listener failures are logged; the remaining listeners and trees must still be notified.")]
     private static void RaiseLocaleChanged(string previous, string locale)

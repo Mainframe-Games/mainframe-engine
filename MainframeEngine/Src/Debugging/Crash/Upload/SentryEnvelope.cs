@@ -152,8 +152,8 @@ public static class SentryEnvelope
             w.WriteString("rid", report.App.Rid);
             if (report.Session.Scene is { Length: > 0 } scene)
                 w.WriteString("scene", scene);
-            if (report.Session.Callback is { Length: > 0 } callback)
-                w.WriteString("callback", callback);
+            if (report.Session.System is { Length: > 0 } systemTag)
+                w.WriteString("system", systemTag);
             if (report.Gpu is { } gpuTag)
                 w.WriteString("gpu.vendor", gpuTag.VendorId);
             w.WriteEndObject();
@@ -193,10 +193,10 @@ public static class SentryEnvelope
             w.WriteNumber("uptime_seconds", report.Session.UptimeSeconds);
             w.WriteNumber("rendered_frames", report.Session.RenderedFrames);
             w.WriteNumber("process_frames", report.Session.ProcessFrames);
-            if (report.Session.Node is { } node)
-                w.WriteString("node", node);
-            if (report.Session.NodeType is { } nodeType)
-                w.WriteString("node_type", nodeType);
+            if (report.Session.System is { } system)
+                w.WriteString("system", system);
+            if (report.Session.Schedule is { } schedule)
+                w.WriteString("schedule", schedule);
             w.WriteEndObject();
             if (report.GpuLoss is { } loss)
             {

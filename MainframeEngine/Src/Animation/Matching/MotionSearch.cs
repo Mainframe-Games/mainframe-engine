@@ -7,7 +7,7 @@ namespace MainframeEngine;
 /// <summary>
 /// The motion matching search (G1g.4b): the frame whose normalised features are nearest a query (squared distance), by
 /// brute force over the frames: 128-bit SIMD where the CPU has it (SSE on x64, NEON on arm64), scalar otherwise. A frame is
-/// dropped as soon as its trajectory part alone costs more than the best so far. Pure arrays, no nodes, 0 B: safe on the
+/// dropped as soon as its trajectory part alone costs more than the best so far. Pure arrays, 0 B: safe on the
 /// job workers.
 /// </summary>
 public static class MotionSearch

@@ -60,20 +60,4 @@ public sealed class CompoundShape3DTests : IDisposable
         Assert.False(Table().IsConcave);
         Assert.Throws<ArgumentException>(() => shape.Shapes = [shape]);
     }
-
-    [Fact]
-    public void ANodesShapesBecomeOne()
-    {
-        var body = new StaticBody3D { Name = "Body" };
-        body.AddChild(new CollisionShape3D { Name = "A", Shape = new BoxShape3D() });
-        body.AddChild(new CollisionShape3D { Name = "B", Shape = new BoxShape3D(), Position = new Vector3(5, 0, 0), Scale = new Vector3(2f) });
-        var scene = NodeTwins.Convert(body, out var problems)!;
-        Assert.Empty(problems);
-        EntityScene.Parse(scene.ToJson(), "Body").Spawn(World);
-        _h.Run(1);
-        Assert.True(_h.Query.RayCast(new Vector3(5, 5, 0), new Vector3(5, -5, 0), out var hit));
-        Assert.Equal(1f, hit.Position.Y, 3);
-        Assert.True(_h.Query.RayCast(new Vector3(0, 5, 0), new Vector3(0, -5, 0), out hit));
-        Assert.Equal(0.5f, hit.Position.Y, 3);
-    }
 }

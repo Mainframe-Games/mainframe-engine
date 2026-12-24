@@ -29,7 +29,7 @@ namespace MainframeEngine.Trees;
 
 /// <summary>
 /// Grows and meshes trees: a literal port of Ez Tree's generator (<c>tree.js</c>), so a seed and a preset give the same
-/// tree as in Ez Tree (the same vertex and index counts, positions within 1e-4). Pure C#: it uses no engine nodes or
+/// tree as in Ez Tree (the same vertex and index counts, positions within 1e-4). Pure C#: it uses no engine objects or
 /// GPU objects, so it can run on any thread (one generator per thread).
 /// </summary>
 /// <remarks>

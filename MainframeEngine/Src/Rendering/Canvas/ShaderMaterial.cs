@@ -7,8 +7,7 @@ namespace MainframeEngine;
 /// <summary>
 /// A material running a <see cref="MainframeEngine.Shader"/> (a Slang surface shader, ADR 0237) with per-material parameter
 /// values (Godot's <c>ShaderMaterial</c>): a canvas shader on canvas items (ADR 0113), a spatial shader on
-/// <see cref="GeometryInstance3D"/>s — <see cref="MeshInstance3D"/>, <see cref="MultiMeshInstance3D"/>, overrides, overlays and
-/// next passes (ADR 0205). Values are set by name; unset uniforms use the shader's defaults. Samplers take a
+/// <see cref="Ecs.MeshInstance"/>s and <see cref="Ecs.MultiMeshInstance"/>s, as material, overlay and next pass (ADR 0205). Values are set by name; unset uniforms use the shader's defaults. Samplers take a
 /// <see cref="Texture2D"/>. Saved with the material as <see cref="ShaderParameters"/> (<c>.mfres</c>, <c>.mfscene</c>).
 /// </summary>
 [EditorIcon("palette")]

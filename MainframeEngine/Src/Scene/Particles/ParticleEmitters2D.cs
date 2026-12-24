@@ -104,7 +104,7 @@ internal sealed class ParticleEmitters2D : IJobChunk, IRenderResourceOwner, IDis
         var onGpu = effect.SimulationTarget == ParticleSimulationTarget.Gpu;
         var renderer = onGpu ? Renderer() : null;
         if (onGpu && renderer is null)
-            return null; // as a node: nothing on the GPU without one
+            return null; // nothing on the GPU without one
         var slot = has ? emitter.Slot : _slots.Give(entity, static () => new Running());
         var running = _slots[slot];
         var driver = running.Driver;
@@ -201,7 +201,7 @@ internal sealed class ParticleEmitters2D : IJobChunk, IRenderResourceOwner, IDis
     internal (ParticleEmitterDriver Driver, ParticleGpuEmitter? Gpu)? StateOf(Entity entity) =>
         _world.TryGet<ParticleEmitter2D>(entity, out var emitter) && _slots.IsOf(emitter.Slot, entity) ? (_slots[emitter.Slot].Driver, _slots[emitter.Slot].Gpu) : null;
 
-    // Steps of at most 1/30 s with no interpolation, as the node's.
+    // Steps of at most 1/30 s with no interpolation.
     private static ParticleClock ClockOf(ParticleEffect2D effect) => new(FixedFps: 0, Interpolate: false, effect.Preprocess, effect.OneShot);
 
     private ParticleRenderer? Renderer()

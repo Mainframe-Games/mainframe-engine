@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Simulates and draws the particles of a tree's entities (#370). Each <see cref="ParticleEmitter3D"/> that has started has a
-/// <see cref="ParticleEmitterDriver"/> here, the same one the nodes have, so both give the same particles. Emitters on the CPU do not touch each other
+/// <see cref="ParticleEmitterDriver"/> here. Emitters on the CPU do not touch each other
 /// and are stepped on the job workers; those on the GPU are queued for the frame.
 /// </summary>
 internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDisposable
@@ -113,7 +113,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         var onGpu = effect.SimulationTarget == ParticleSimulationTarget.Gpu;
         var renderer = Renderer();
         if (onGpu && renderer is null)
-            return null; // as a node: nothing on the GPU without one
+            return null; // nothing on the GPU without one
         var slot = has ? emitter.Slot : _slots.Give(entity, static () => new Running());
         var running = _slots[slot];
         var driver = running.Driver;

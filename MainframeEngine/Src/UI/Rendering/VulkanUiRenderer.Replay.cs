@@ -327,7 +327,7 @@ public sealed unsafe partial class VulkanUiRenderer
         _boundScissor = r;
     }
 
-    /// <summary>The command's scissor in target pixels: offset into its region and clipped to it (UiLayer.Region).</summary>
+    /// <summary>The command's scissor in target pixels: offset into its region and clipped to it (<see cref="UiScreen.Region"/>).</summary>
     private PixelRect ScissorOf(in UiCommand c)
     {
         if (c.Region < 0)

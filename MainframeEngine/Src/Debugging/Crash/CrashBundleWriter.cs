@@ -96,7 +96,7 @@ internal sealed class CrashBundleWriter
         return args;
     }
 
-    /// <summary>A report of this run: the facts, the exception chain and the node it left (no providers, no handlers).</summary>
+    /// <summary>A report of this run: the facts, the exception chain and the system it left (no providers, no handlers).</summary>
     public CrashReport Build(Exception? exception, CrashKind kind, string? note)
     {
         var report = new CrashReport
@@ -116,12 +116,8 @@ internal sealed class CrashBundleWriter
             return report;
 
         Flatten(exception, report.Exception);
-        if (CrashContext.NodeOf(exception) is { } node)
-        {
-            report.Session.Node = node.Path;
-            report.Session.NodeType = node.Type;
-            report.Session.Callback = CrashContext.CallbackName(node.Callback);
-        }
+        if (CrashContext.SystemOf(exception) is { } system)
+            (report.Session.System, report.Session.Schedule) = (system.System, system.Schedule);
 
         if (FindDeviceLost(exception) is { } lost)
         {

@@ -71,8 +71,8 @@ public sealed class SceneEnvironment : Resource, IRenderResourceOwner
     public PostProcessProfile? PostProcess { get; set; }
 
     /// <summary>
-    /// The world's lens (Godot's <c>camera_attributes</c>, ADR 0168): depth of field and film effects. A
-    /// <see cref="Camera3D.Attributes"/> on the current camera replaces it.
+    /// The world's lens (Godot's <c>camera_attributes</c>, ADR 0168): depth of field and film effects. The
+    /// <see cref="Ecs.CameraView.Attributes"/> of the current camera replace it.
     /// </summary>
     [Export]
     public CameraAttributesPractical? CameraAttributes { get; set; }

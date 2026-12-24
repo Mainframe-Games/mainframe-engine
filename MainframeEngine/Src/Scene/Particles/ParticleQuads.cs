@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>What 2D emitters are drawn with, <see cref="GpuParticles2D"/> and those of entities: one textured quad for each particle.</summary>
+/// <summary>What 2D emitters are drawn with: one textured quad for each particle.</summary>
 internal static class ParticleQuads
 {
     // VkDrawIndirectCommand: one quad per instance (the count is the GPU's). A static array: the span literal allocated.

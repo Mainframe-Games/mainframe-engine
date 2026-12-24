@@ -81,7 +81,7 @@ public struct MeshInstanceData
     /// <summary>World transform (row-vector convention: translation in <c>M41..M43</c>; words 0–15).</summary>
     public Matrix4x4 Model;
 
-    /// <summary>The id the object-id pass writes (word 16): the drawing node's <see cref="GeometryInstance3D.ObjectId"/>, for picking.</summary>
+    /// <summary>The id the object-id pass writes (word 16): which entity is drawn, for picking (<see cref="PickResult"/>).</summary>
     public uint ObjectId;
 
     /// <summary>INSTANCE_CUSTOM as RGBA16F (<c>R16G16B16A16_SFLOAT</c> at offset 68).</summary>

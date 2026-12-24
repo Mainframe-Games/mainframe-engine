@@ -15,17 +15,16 @@ internal interface IRenderResourceOwner
 }
 
 /// <summary>
-/// Draws <see cref="World3D"/>s. Visual nodes create their GPU objects through it when they enter a tree; every
-/// frame it prepares the draw lists (<see cref="PrepareFrame"/>, before the frame starts), records the shadow maps
+/// Draws <see cref="World3D"/>s. Every frame it prepares the draw lists (<see cref="PrepareFrame"/>, before the frame starts), records the shadow maps
 /// (<see cref="RenderShadows"/>), offscreen views and object-ID passes (<see cref="RenderOffscreen"/>), and the
-/// main view (<see cref="RenderMain"/>: sky, visuals by <see cref="VisualInstance3D.RenderPriority"/>, batched
-/// meshes, then the viewport's <see cref="DebugLines"/>). <see cref="GeometryInstance3D"/>s are culled, sorted and
+/// main view (<see cref="RenderMain"/>: sky, batched
+/// meshes, particles, labels, then the viewport's <see cref="DebugLines"/>). <see cref="Ecs.MeshInstance"/>s are culled, sorted and
 /// drawn in instanced batches by the <see cref="MeshRenderer"/>.
 /// </summary>
 /// <remarks>
-/// <para>Order inside a colour pass: the environment's sky, visuals with a negative render priority (the debug
-/// grid), opaque and cutout meshes (sorted pipeline → material → mesh), the remaining visuals (Spine), then
-/// blended meshes back to front, then blended visuals that draw themselves (<see cref="Ecs.ParticleEmitter3D"/>, ADR 0206).</para>
+/// <para>Order inside a colour pass: the environment's sky, the reference grids, opaque and cutout meshes
+/// (sorted pipeline → material → mesh), Spine figures, opaque particles, then blended meshes back to front, then blended particles
+/// (<see cref="Ecs.ParticleEmitter3D"/>, ADR 0206) and labels.</para>
 /// <para>The per-frame paths are allocation-free (picking requests allocate when made).</para>
 /// </remarks>
 public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
@@ -176,7 +175,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>
     /// A camera cut (ADR 0166): forgets every view's motion history, so the next frame has no camera motion vectors and
     /// TAA starts a new history instead of blending in what the camera saw before. Call it after teleporting the camera,
-    /// before the frame renders (e.g. from <c>OnProcess</c>). Switching the tree's current camera does this by itself.
+    /// before the frame renders (e.g. from a system). Switching to another camera does this by itself.
     /// </summary>
     public void ResetTemporalHistory() => Vulkan?.Frame.ResetHistory();
 
@@ -217,8 +216,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     } = true;
 
     /// <summary>
-    /// Whether <see cref="ShadowsEnabled"/> (and a <see cref="ShadowQuality"/> switch to or from Off) can still change: no
-    /// visual has created GPU resources yet.
+    /// Whether <see cref="ShadowsEnabled"/> (and a <see cref="ShadowQuality"/> switch to or from Off) can still change: nothing
+    /// has created GPU resources yet.
     /// </summary>
     internal bool CanToggleShadows => _owners.Count == 0 && _meshes is null;
 
@@ -266,15 +265,15 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         }
     } = ShadowQuality.High;
 
-    // The level last applied to the shadow system: the project's, or lower for a view (Camera3D.ShadowQualityLimit).
+    // The level last applied to the shadow system: the project's, or lower for a view (CameraView.ShadowQualityLimit).
     private ShadowQuality _appliedShadowQuality = ShadowQuality.High;
 
     /// <summary>
     /// The shadow quality a view renders with (issue #303): <paramref name="project"/> (<see cref="ShadowQuality"/>), or
-    /// <paramref name="camera"/>'s <see cref="Camera3D.ShadowQualityLimit"/> when lower. A view only lowers the project's
+    /// <paramref name="camera"/>'s <see cref="Ecs.CameraView.ShadowQualityLimit"/> when lower. A view only lowers the project's
     /// level: a player's choice stays the ceiling.
     /// </summary>
-    internal static ShadowQuality ViewShadowQuality(ShadowQuality project, IViewCamera? camera) =>
+    internal static ShadowQuality ViewShadowQuality(ShadowQuality project, EntityCamera? camera) =>
         camera is not null && camera.ShadowQualityLimit < project ? camera.ShadowQualityLimit : project;
 
     /// <summary>
@@ -396,7 +395,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>The shadow system if it already exists (never creates one).</summary>
     public ShadowSystem? ExistingShadows => _shadows;
 
-    /// <summary>Number of live GPU resource owners (nodes, environments) created through this server.</summary>
+    /// <summary>Number of live GPU resource owners created through this server.</summary>
     public int ResourceOwnerCount => _owners.Count;
 
     /// <summary>Mesh draw counters of the current frame (instances, culled, draw calls, binds).</summary>
@@ -409,8 +408,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     public (int Meshes, int Materials, int Textures) ResidentResources =>
         _meshes is null ? default : (_meshes.MeshCount, _meshes.MaterialCount, _meshes.TextureCount);
 
-    /// <summary>Offscreen views registered (inside a tree).</summary>
-    public IReadOnlyList<SubViewport> SubViewports => _subViewports;
+    /// <summary>The offscreen views that are drawn.</summary>
+    internal IReadOnlyList<SubViewport> SubViewports => _subViewports;
 
     /// <summary>The main view's draws of the frame (tests).</summary>
     internal MeshViewDraws MainDraws => _mainDraws;
@@ -462,8 +461,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
     internal void Untrack(IRenderResourceOwner owner) => _owners.Remove(owner);
 
-    internal void ReleaseGeometry(GeometryInstance3D node) => _meshes?.ReleaseGeometry(node);
-
     internal void AddSubViewport(SubViewport viewport)
     {
         if (!_subViewports.Contains(viewport))
@@ -497,7 +494,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         _compute?.Prepare(); // changed compute bindings: new buffers' uploads join this frame
         UpdatePostState(root, vk);
         var world = root.World3D;
-        EnsureResources(world);
         _lightSelection++;
         var camera = GetRenderCamera(root, vk.SwapchainExtent);
         MoveOrigin(world, camera);
@@ -519,7 +515,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             if (!ShouldRender(sub) && !NeedsObjectIds(sub))
                 continue;
             UpdateSubPostState(sub, vk);
-            EnsureResources(sub.World3D);
             var subCamera = GetRenderCamera(sub, Extent(sub));
             if (!ReferenceEquals(sub.World3D, world)) // another look at the main world is relative to the origin that has
                 MoveOrigin(sub.World3D, subCamera);
@@ -556,7 +551,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>
     /// Texture streaming phase 1 (ADR 0302): every frame, work out the finest mip level each drawn material texture and
     /// terrain layer needs (<see cref="TextureMipRequest"/>), for the dev overlay's Textures panel. Off by default (it costs
-    /// a little CPU per drawn node); the panel turns it on while it is shown.
+    /// a little CPU per drawn mesh); the panel turns it on while it is shown.
     /// </summary>
     internal bool TextureRequests { get; set; }
 
@@ -597,7 +592,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     /// <summary>
-    /// Writes the instances of every view the frame prepared (#363), then records the compute pre-skinning of every skinned <see cref="MeshInstance3D"/> the frame prepared (ADR 0207): each
+    /// Writes the instances of every view the frame prepared (#363), then records the compute pre-skinning of every skinned mesh the frame prepared (ADR 0207): each
     /// instance's joint palette goes into this frame slot's ring and a compute pass writes its posed vertices, which the
     /// shadow, prepass, picking and scene passes then draw. Call after <c>BeginFrame</c> with no render pass active, before
     /// <see cref="RenderShadows(SceneViewport)"/> (<see cref="Engine"/> does).
@@ -727,7 +722,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             _appliedShadowQuality = quality;
         }
 
-        EnsureResources(world);
         MeshRenderer? meshes = null;
         if (world.HasGeometry && camera is not null)
         {
@@ -735,45 +729,25 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             meshes.Prepare(draws, world, camera, collectCasters: true); // no-op when PrepareFrame ran
         }
 
-        // Visuals drawn one by one have no bounds: they cast into every pass. Spine figures are posed for the view that collected
-        // the casters (a billboarded one casts from the quad that view sees, ADR 0204).
-        var unbounded = false;
-        foreach (var visual in world.VisualList)
-        {
-            if (!visual.IsBatched && visual.CastShadows && visual.IsVisibleInTree())
-                unbounded = true;
-        }
-
+        // Spine figures have no bounds here: they cast into every pass. They are posed for the view that collected the casters (a billboarded
+        // one casts from the quad that view sees, ADR 0204).
         var figures = world.SpineFigures is { HasCasters: true } any ? any : null;
         figures?.PrepareShadowCasting(camera);
-        unbounded |= figures is not null;
         var casterBounds = meshes is null ? Aabb.Empty : draws.CasterBounds;
         vk.Frame.Origin = world.RenderOrigin; // the casters drawn one by one read it too
-        shadows.RenderShadows(world.Lights, camera, casterBounds, new ShadowState(world.VisualList, meshes, draws, figures, unbounded),
+        shadows.RenderShadows(world.Lights, camera, casterBounds, new ShadowState(meshes, draws, figures),
             static (ShadowState s, in ShadowPass pass) =>
-                (s.Meshes?.CullShadowCasters(s.Draws, pass) ?? false) | s.Unbounded, // always cull: it writes the instances
+                (s.Meshes?.CullShadowCasters(s.Draws, pass) ?? false) | s.Figures is not null, // always cull: it writes the instances
             static (ShadowState s, CommandBuffer cb) => s.Meshes?.RecordShadowCulls(s.Draws, cb),
             static (ShadowState s, CommandBuffer cb, in ShadowPass pass) =>
             {
                 s.Meshes?.DrawShadowCasters(s.Draws, cb, pass);
-                if (!s.Unbounded)
-                    return;
-                foreach (var visual in s.Visuals)
-                {
-                    if (visual.IsBatched || !visual.CastShadows || !visual.IsVisibleInTree())
-                        continue;
-                    if (pass.IsPoint)
-                        visual.DrawShadowPoint(cb, pass.LightPosition, pass.LightRange);
-                    else
-                        visual.DrawShadow2D(cb);
-                }
-
                 s.Figures?.DrawShadow(cb, pass);
             });
         return true;
     }
 
-    private readonly record struct ShadowState(List<VisualInstance3D> Visuals, MeshRenderer? Meshes, MeshViewDraws Draws, SpineFigures? Figures, bool Unbounded);
+    private readonly record struct ShadowState(MeshRenderer? Meshes, MeshViewDraws Draws, SpineFigures? Figures);
 
     /// <summary>
     /// Records the skies' offscreen work (<see cref="SkyEnvironment.Prepare"/>: the physical sky's LUTs), the
@@ -882,7 +856,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         MeshRenderer? meshes = null;
         if (camera is not null)
         {
-            EnsureResources(world);
             // The shadow maps belong to the main world, unless this view owns them this frame (SubViewport.Shadows).
             // ADR 0171: while the view runs the volumetric fog, the analytic fog starts where it ends.
             // ADR 0297: while it runs the Volumetric cloud tier, the sky skips its Layer tier.
@@ -1015,20 +988,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     private int DrawAfterPost(IVulkanContext vk, CommandBuffer cb, SubViewport sub, SubViewportPost post, ICamera camera, int overlayView)
     {
         var world = sub.World3D;
-        var any = sub.HasDebugVisuals || world.ReferenceGrids is { Any: true };
-        if (!any)
-        {
-            foreach (var visual in world.VisualList)
-            {
-                if (visual.DrawsAfterPost && visual.IsVisibleInTree())
-                {
-                    any = true;
-                    break;
-                }
-            }
-        }
-
-        if (!any)
+        if (!sub.HasDebugVisuals && world.ReferenceGrids is not { Any: true })
             return 0;
         var frame = vk.Frame;
         var used = 0;
@@ -1046,9 +1006,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
         var pass = post.OverlayRenderPass;
         post.BeginOverlay(cb);
-        foreach (var visual in world.VisualList)
-            if (visual.DrawsAfterPost && visual.IsVisibleInTree())
-                visual.DrawAfterPost(camera, pass);
         world.ReferenceGrids?.DrawAfterPost(camera, pass);
         if (sub.DebugLines.LineCount > 0)
             (_debugLines ??= new DebugLinesRenderer(vk)).DrawAfterPost(sub.DebugLines, camera, pass, overlay: false);
@@ -1127,7 +1084,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     }
 
     // The root world's post settings (ADR 0124): its environment's, with the current camera's lens (ADR 0168:
-    // Camera3D.Attributes replaces the environment's CameraAttributes). Struct copies, no allocation.
+    // CameraView.Attributes replaces the environment's CameraAttributes). Struct copies, no allocation.
     private static PostProcessSettings RootPostProcess(SceneViewport root)
     {
         var post = root.World3D.ActiveEnvironment?.PostProcessSettings ?? PostProcessSettings.Default;
@@ -1174,7 +1131,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             return;
 
         var world = root.World3D;
-        EnsureResources(world);
         var frame = vk.Frame;
         frame.SetView(0, default);
         frame.Environment = MainEnvironment(world, vk);
@@ -1244,7 +1200,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             // ADR 0160: light shafts stream from the world's first directional light, the same sun as the physical sky's.
             if (viewport.IsTreeRoot && vk.PostProcess.LightShaftsEnabled && world.Lights.DirectionalLights is [var sun, ..])
                 vk.LightShaftsSun = LightShaftsSun.Compute(camera.ViewMatrix, camera.ProjectionMatrix, -sun.Direction);
-            EnsureResources(world);
             vk.Frame.SetView(0, default);
             vk.Frame.Environment = viewport.IsTreeRoot ? MainEnvironment(world, vk) : world.ActiveEnvironment?.FrameEnvironment ?? default;
             BindSkyLighting(vk.Frame, world, _mainDraws);
@@ -1359,11 +1314,11 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             (_gizmos ??= new GizmoRenderer(vk)).Draw(viewport.OverlayGizmos, camera, overlay: true, exposure);
     }
 
-    // afterPost: a post-processed sub-viewport, whose debug visuals (DrawsAfterPost) draw after its effects instead.
+    // afterPost: a post-processed sub-viewport, whose grids and lines draw after its effects instead.
     // target / scene: the view's HDR target, inside its scene pass, and its scene copy for refracting water (ADR 0173).
     /// <summary>
     /// The exposure the main view's tonemap applies this frame (manual × the world's × auto exposure, as last read back):
-    /// what <see cref="LabelStyle.IgnoreExposure"/> and <see cref="UiPanel3D.IgnoreExposure"/> divide by (ADR 0257). 1 without Vulkan.
+    /// what <see cref="LabelStyle.IgnoreExposure"/> and <see cref="Ecs.UiPanel.IgnoreExposure"/> divide by (ADR 0257). 1 without Vulkan.
     /// </summary>
     public float MainViewExposure => Vulkan is { } vk ? MainExposure(vk) : 1f;
 
@@ -1389,26 +1344,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         if (!afterPost)
             world.ReferenceGrids?.Draw(camera);
         var opaqueDrawn = meshes is null;
-        var transparentVisuals = false;
-        foreach (var visual in world.VisualList)
-        {
-            if (visual.IsBatched || !visual.IsVisibleInTree() || (afterPost && visual.DrawsAfterPost))
-                continue;
-            if (visual.DrawsTransparent)
-            {
-                transparentVisuals = true; // ADR 0206: blended particles go after the blended meshes
-                continue;
-            }
-
-            if (!opaqueDrawn && visual.RenderPriority >= 0)
-            {
-                meshes!.DrawOpaque(draws, cb);
-                opaqueDrawn = true;
-            }
-
-            visual.Draw(camera, world.Lights);
-        }
-
         if (world.SpineFigures is { Any: true } figures)
         {
             if (!opaqueDrawn)
@@ -1434,13 +1369,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             meshes.WaterSsr = WaterSsr;
             meshes.WaterSsrMaxDistance = WaterSsrMaxDistance;
             meshes.DrawTransparent(draws, cb);
-        }
-
-        if (transparentVisuals)
-        {
-            foreach (var visual in world.VisualList)
-                if (!visual.IsBatched && visual.DrawsTransparent && visual.IsVisibleInTree() && !(afterPost && visual.DrawsAfterPost))
-                    visual.Draw(camera, world.Lights);
         }
 
         world.EntityParticles?.Draw(camera, blended: true);
@@ -1508,8 +1436,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             ? (EnsureTargets(viewport).Picker ??= new ObjectIdPicker(vk, viewport.Name)).RequestRegion(x, y, width, height)
             : default;
 
-    internal static bool TryGetPickRegionResult(SubViewport viewport, PickHandle handle, List<Node> nodes) =>
-        viewport.Targets?.Picker is { } picker && picker.TryTakeRegion(handle, nodes);
+    internal static bool TryGetPickRegionResult(SubViewport viewport, PickHandle handle, List<Entity> entities) =>
+        viewport.Targets?.Picker is { } picker && picker.TryTakeRegion(handle, entities);
 
     internal static bool TryGetPickResult(SubViewport viewport, PickHandle handle, out PickResult result)
     {
@@ -1524,10 +1452,10 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // context) and may pick again or change the tree.
     private void CollectPicks()
     {
-        _rootPicker?.Collect(_root?.Tree, _root?.Tree?.WorldOrNull, _pickCompletions, _regionCompletions);
+        _rootPicker?.Collect(_root?.Tree?.WorldOrNull, _pickCompletions, _regionCompletions);
         foreach (var sub in _subViewportsWithTargets)
         {
-            sub.Targets?.Picker?.Collect(sub.Tree, sub.CanvasEntities?.World ?? sub.Tree?.WorldOrNull, _pickCompletions, _regionCompletions);
+            sub.Targets?.Picker?.Collect(sub.CanvasEntities?.World ?? sub.Tree?.WorldOrNull, _pickCompletions, _regionCompletions);
             sub.Targets?.Capture?.Collect(_captureCompletions);
         }
 
@@ -1607,21 +1535,11 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
         if (viewport.ViewCamera is { } camera3D)
             return camera3D.SyncRenderCamera(aspect);
-        if (viewport.ActiveCamera2D is { } camera2D)
-            return camera2D.SyncRenderCamera(new Vector2(extent.Width, extent.Height));
         return viewport.EntityCamera2D?.SyncRenderCamera();
     }
 
-    // Visuals that entered the tree before the server existed (or while it was absent) get resources lazily.
-    private void EnsureResources(World3D world)
-    {
-        foreach (var visual in world.VisualList)
-            if (!visual.HasRenderResources)
-                visual.EnsureRenderResources(this);
-    }
-
     /// <summary>
-    /// Releases what nodes still hold (nodes not freed before shutdown), the offscreen views' targets, the mesh
+    /// Releases the offscreen views' targets, the mesh
     /// renderer, then the shadow system.
     /// </summary>
     public void Dispose()

@@ -59,7 +59,7 @@ public sealed class RunReportProcessTests : IDisposable
         Assert.InRange(report.Timings.Cpu.P95, report.Timings.Cpu.P50, report.Timings.Cpu.Max);
         Assert.Contains(report.Timings.Markers, m => m.Name == "Tree.Tick");
         Assert.True(Assert.Single(report.Budgets).Passed);
-        Assert.Contains("Nodes", report.Counters.Keys);
+        Assert.Contains("Entities", report.Counters.Keys);
     }
 
     [Fact]

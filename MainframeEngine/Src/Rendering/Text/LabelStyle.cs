@@ -42,11 +42,11 @@ public sealed class LabelStyle : Resource
     /// <summary>The outline of the shadow, in pixels.</summary>
     [Export(Range = "0,64,1")] public int ShadowOutlineSize { get; set => field = Math.Max(0, value); }
 
-    /// <summary>Where the line sits across the node: its left edge, centre or right edge on it (Fill = Left).</summary>
+    /// <summary>Where the line sits across the label: its left edge, centre or right edge on it (Fill = Left).</summary>
     [ExportGroup("Block")]
     [Export] public HorizontalAlignment HorizontalAlignment { get; set; } = HorizontalAlignment.Center;
 
-    /// <summary>Where the line (the font's height) sits against the node.</summary>
+    /// <summary>Where the line (the font's height) sits against the label.</summary>
     [Export] public VerticalAlignment VerticalAlignment { get; set; } = VerticalAlignment.Center;
 
     /// <summary>The width in pixels that <see cref="Autowrap"/> wraps in and the lines align across (Godot's default 500).</summary>
@@ -61,7 +61,7 @@ public sealed class LabelStyle : Resource
     /// <summary>Moves the text in its plane, in pixels: +Y is up in the world and down on the 2D canvas.</summary>
     [Export] public Vector2 Offset { get; set; }
 
-    /// <summary>Faces the camera (Godot's <c>billboard</c>; see <see cref="Sprite3D.Billboard"/>).</summary>
+    /// <summary>Faces the camera (as <see cref="Ecs.FacesCamera"/> does a mesh).</summary>
     [ExportGroup("Drawing")]
     [Export] public BillboardMode Billboard { get; set; }
 
@@ -85,7 +85,7 @@ public sealed class LabelStyle : Resource
 
     /// <summary>
     /// The outline's draw order among transparent surfaces (Godot's default −1). The text draws at 0, so it lands on its
-    /// outline. (<see cref="VisualInstance3D.RenderPriority"/> is node order, not Godot's material <c>render_priority</c>.)
+    /// outline. 
     /// </summary>
     [Export(Range = "-128,127,1")] public int OutlineRenderPriority { get; set; } = -1;
 
@@ -95,34 +95,6 @@ public sealed class LabelStyle : Resource
     /// labels).
     /// </summary>
     [Export] public bool IgnoreExposure { get; set; }
-
-    /// <summary>
-    /// The style of <paramref name="node"/> for an entity where the node is. The box that the node aligns its text in becomes part of the <see cref="Offset"/>, for the text it has now.
-    /// </summary>
-    /// <param name="node">The node.</param>
-    public static LabelStyle From(Label2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        var size = node.Size;
-        return new LabelStyle
-        {
-            Font = node.Font,
-            FontSize = node.FontSize,
-            OutlineSize = node.OutlineSize,
-            OutlineColor = node.OutlineColor,
-            ShadowColor = node.ShadowColor,
-            ShadowOffset = node.ShadowOffset,
-            ShadowOutlineSize = node.ShadowOutlineSize,
-            HorizontalAlignment = node.HorizontalAlignment,
-            VerticalAlignment = node.VerticalAlignment,
-            Width = node.Width,
-            Autowrap = node.Autowrap,
-            LineSpacing = node.LineSpacing,
-            Offset = new Vector2(
-                node.HorizontalAlignment switch { HorizontalAlignment.Center => MathF.Floor(size.X / 2f), HorizontalAlignment.Right => size.X, _ => 0f },
-                node.VerticalAlignment switch { VerticalAlignment.Center => MathF.Floor(size.Y / 2f), VerticalAlignment.Bottom => size.Y, _ => 0f }),
-        };
-    }
 
     internal LabelLayout Layout => new()
     {
@@ -138,4 +110,14 @@ public sealed class LabelStyle : Resource
         Uppercase = Uppercase,
         Offset = Offset,
     };
+}
+
+/// <summary>How text in 3D (<see cref="LabelStyle"/>) treats the alpha of its glyphs.</summary>
+public enum SpriteAlphaCut : byte
+{
+    /// <summary>Alpha blended, sorted back to front.</summary>
+    Disabled,
+
+    /// <summary>Alpha tested at 0.5: opaque pass, casts cutout-free shadows.</summary>
+    Discard,
 }

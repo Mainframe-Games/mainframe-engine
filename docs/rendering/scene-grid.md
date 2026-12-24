@@ -63,13 +63,13 @@ frame's 128-byte range): `params` = pixel scale, plane height, base cell size.
 
 ## Grids of entities
 
-A `ReferenceGrid` beside a `LocalTransform` is the same grid without a node, in both styles, at the height of its entity:
+A `ReferenceGrid` beside a `LocalTransform` is the same grid in a scene, in both styles, at the height of its entity:
 
 ```csharp
 world.Spawn(LocalTransform.Identity, new ReferenceGrid(GridStyle.Analytic) { LineScale = 2f });
 ```
 
-`GridDrawing` draws it for nodes and entities; `ReferenceGrids` finds the entities once a frame.
+`GridDrawing` draws it; `ReferenceGrids` finds the entities once a frame.
 
 ## GPU resources
 

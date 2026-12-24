@@ -325,7 +325,7 @@ public static partial class ResourceLoader
         var table = new ResourceTable(SceneFormat.ParseResourceTable(root, pathKey), pathKey, keepKeys: format >= 2);
         Resource resource;
         var info = TypeRegistry.Get(typeName);
-        if (info is { IsResource: true, IsAbstract: false })
+        if (info is { IsAbstract: false })
         {
             resource = (Resource)info.CreateInstance();
             PropertyApplier.Apply(resource, info, props, version, table, pathKey);

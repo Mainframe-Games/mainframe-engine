@@ -17,8 +17,7 @@ public enum BodyMode : byte
 
 /// <summary>
 /// Makes an entity a body in the 3D physics (docs/physics/physics.md#bodies-of-entities), together with a <see cref="Collider3D"/> and a
-/// <see cref="LocalTransform"/>. One that moves should have a <see cref="BodyVelocity3D"/> too. It shares the space of the tree's root with the
-/// bodies of nodes. <c>default</c> is a static body on no layer: start from a constructor.
+/// <see cref="LocalTransform"/>. One that moves should have a <see cref="BodyVelocity3D"/> too. <c>default</c> is a static body on no layer: start from a constructor.
 /// </summary>
 /// <param name="mode">What moves it.</param>
 [Component]

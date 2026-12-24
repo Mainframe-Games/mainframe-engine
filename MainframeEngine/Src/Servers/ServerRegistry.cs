@@ -1,10 +1,9 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// An engine server: the owner of the GPU, physics, audio or UI objects behind a family of nodes (Godot's
-/// servers). Nodes hold editable state and reach their server through <see cref="SceneTree.Servers"/>; the
-/// server holds the expensive objects. Servers are created by <see cref="Engine"/> after the renderer and
-/// disposed, in reverse registration order, after the scene tree has been freed.
+/// An engine server: the owner of the GPU, physics, audio or UI objects behind a family of components (Godot's
+/// servers). Components hold what can be edited and saved, the server the expensive objects; <see cref="SceneTree.Servers"/> has them. Servers are created by <see cref="Engine"/> after the renderer and
+/// disposed, in reverse registration order, after the scene tree has shut down.
 /// </summary>
 public interface IServer : IDisposable;
 
@@ -14,32 +13,15 @@ public interface IFrameServer : IServer
     void Process(in GameTime gameTime);
 }
 
-/// <summary>A server that steps with the fixed physics tick, after <see cref="Node.OnPhysicsProcess"/> (physics).</summary>
-/// <remarks>
-/// Per frame, while the tree is not paused: <see cref="BeforeFixedSteps"/> (only on frames that run at least one
-/// step), then <see cref="FixedStep"/> once per step (after that step's <see cref="Node.OnPhysicsProcess"/>), then
-/// <see cref="AfterFixedSteps"/> with <see cref="SceneTree.PhysicsInterpolationFraction"/> before process — the
-/// hook physics servers use to interpolate what they render between the last two steps.
-/// </remarks>
+/// <summary>A server that steps with the fixed physics tick, after <see cref="Ecs.Schedule.FixedUpdate"/> (physics).</summary>
 public interface IFixedStepServer : IServer
 {
     void FixedStep(float delta);
-
-    /// <summary>Called before the first fixed step of a frame (restore simulation state the frame changed).</summary>
-    void BeforeFixedSteps()
-    {
-    }
-
-    /// <summary>Called once per frame after the fixed steps (possibly none), with the interpolation fraction (0..1).</summary>
-    void AfterFixedSteps(float interpolationFraction)
-    {
-    }
 }
 
 /// <summary>
-/// A server that sees input before the scene tree's nodes (the game UI, <see cref="UiServer"/>): when
-/// <see cref="HandleInput"/> returns true the event is consumed and <see cref="Node.OnInput"/> /
-/// <see cref="Node.OnUnhandledInput"/> never see it.
+/// A server that sees input before the game's systems (the game UI, <see cref="UiServer"/>): when
+/// <see cref="HandleInput"/> returns true the event is consumed and no <see cref="ActionInput"/> comes of it.
 /// </summary>
 public interface IInputServer : IServer
 {
@@ -52,7 +34,7 @@ public interface IInputServer : IServer
 /// <see cref="RenderServer"/>; the physics (M6), audio (M7) and UI (M8) servers register the same way:
 /// <code>
 /// Servers.Register(new PhysicsServer3D(...));            // engine startup
-/// var physics = node.Tree!.Servers.Get&lt;PhysicsServer3D&gt;(); // from a node, in OnEnterTree
+/// var physics = tree.Servers.Get&lt;PhysicsServer3D&gt;();
 /// </code>
 /// Implement <see cref="IFixedStepServer"/> or <see cref="IFrameServer"/> to be ticked by the tree.
 /// </summary>

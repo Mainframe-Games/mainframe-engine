@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
@@ -9,12 +10,8 @@ public sealed class JoltBackendTests : IDisposable
 
     public void Dispose() => _h.Dispose();
 
-    private StaticBody3D AddStatic(Shape3D shape, Vector3 scale, Vector3 rotationDegrees = default)
-    {
-        var body = new StaticBody3D();
-        body.AddChild(new CollisionShape3D { Shape = shape, Scale = scale, RotationDegrees = rotationDegrees });
-        return _h.Add(body);
-    }
+    private void AddStatic(Shape3D shape, Vector3 scale, Quaternion? turn = null) =>
+        _h.World.Spawn(new LocalTransform(Vector3.Zero, Quaternion.Identity, scale), new Body3D(BodyMode.Static), new Collider3D(shape, Vector3.Zero, turn ?? Quaternion.Identity));
 
     private float Down(float x, float z)
     {
@@ -44,14 +41,9 @@ public sealed class JoltBackendTests : IDisposable
     }
 
     [Fact]
-    public void AShearedBoxIsStillTheBoxTheNodesShow()
+    public void ABoxThatIsTurnedAndThenStretchedIsSheared()
     {
-        // A box turned 45° about Z in a body stretched twice along X.
-        var body = new StaticBody3D();
-        var stretched = new Node3D { Scale = new Vector3(2, 1, 1) };
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D(), RotationDegrees = new Vector3(0, 0, 45) });
-        stretched.AddChild(body);
-        _h.Add(stretched);
+        AddStatic(new BoxShape3D(), new Vector3(2, 1, 1), Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 4f));
         _h.Run(1);
         Assert.Equal(MathF.Sqrt(0.5f), Down(0, 0), 2);
         Assert.Equal(MathF.Sqrt(0.5f) - 0.5f, Down(1, 0), 2);
@@ -60,12 +52,12 @@ public sealed class JoltBackendTests : IDisposable
     [Fact]
     public void ALopsidedHullTurnsAboutItsBody()
     {
-        var body = new RigidBody3D { GravityScale = 0f, LinearDamp = 0f, AngularDamp = 0f, AngularVelocity = new Vector3(0, 3, 0) };
-        body.AddChild(new CollisionShape3D { Shape = new ConvexPolygonShape3D { Points = [new(0, 0, 0), new(3, 0, 0), new(0, 1, 0), new(0, 0, 1)] } });
-        _h.Add(body);
+        var body = _h.AddBody(Vector3.Zero, new ConvexPolygonShape3D { Points = [new(0, 0, 0), new(3, 0, 0), new(0, 1, 0), new(0, 0, 1)] });
+        _h.BodyOf(body) = new Body3D(1f) { GravityScale = 0f, LinearDamping = 0f, AngularDamping = 0f };
+        _h.World.Get<BodyVelocity3D>(body).Angular = new Vector3(0, 3, 0);
         _h.RunSeconds(1f);
-        Assert.True(body.Position.Length() < 1e-3f, $"{body.Position}");
-        Assert.True(MathF.Abs(body.RotationDegrees.Y) > 1f);
+        Assert.True(_h.PositionOf(body).Length() < 1e-3f, $"{_h.PositionOf(body)}");
+        Assert.True(MathF.Abs(_h.World.Read<LocalTransform>(body).Rotation.Y) > 0.01f);
     }
 
     [Fact]
@@ -75,11 +67,11 @@ public sealed class JoltBackendTests : IDisposable
         {
             using var h = new PhysicsHarness3D(new PhysicsSettings3D { MaxWorkers = workers });
             h.AddFloor(size: 100);
-            var boxes = new List<RigidBody3D>();
+            var boxes = new List<Entity>();
             for (var i = 0; i < 900; i++)
-                boxes.Add(h.AddBox(new Vector3(i % 10 * 1.05f, 1 + i / 100 * 1.1f, i / 10 % 10 * 1.05f + i / 100 * 0.2f), name: $"Box{i}"));
+                boxes.Add(h.AddBox(new Vector3(i % 10 * 1.05f, 1 + i / 100 * 1.1f, i / 10 % 10 * 1.05f + i / 100 * 0.2f)));
             h.Run(90);
-            return boxes.ConvertAll(static box => box.Position);
+            return boxes.ConvertAll(h.PositionOf);
         }
 
         Assert.Equal(Heap(workers: 0), Heap(workers: 3));

@@ -17,11 +17,6 @@ internal static class Diagnostics
         "Quaternion, Color, Transform3D/2D, NodePath, Resource subclasses and arrays/List<T> of these)",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
-    public static readonly DiagnosticDescriptor SignalNotAccessible = new(
-        "MFG003", "[Signal] event is not accessible",
-        "[Signal] event '{0}' must be a non-static public or internal event{1}",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
     public static readonly DiagnosticDescriptor DuplicateTypeName = new(
         "MFG004", "Duplicate scene type name",
         "Scene type name '{0}' is used by more than one type in this assembly ({1}); rename one or add [TypeName(\"...\")]",
@@ -33,18 +28,13 @@ internal static class Diagnostics
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor TypeNotAccessible = new(
-        "MFG006", "Node or resource type is not accessible",
-        "'{0}' declares [Export], [Signal] or [AnimationMethod] members but cannot be registered: it must be public or internal and not nested in a private type{1}",
+        "MFG006", "Resource type is not accessible",
+        "'{0}' declares [Export] members but cannot be registered: it must be public or internal and not nested in a private type{1}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor TranslatableNotString = new(
         "MFG010", "Translatable [Export] is not text",
         "[Export(Translatable = true)] member '{0}' has type '{1}'; only string, string[] and List<string> can be translated",
-        Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
-
-    public static readonly DiagnosticDescriptor InvalidAnimationMethod = new(
-        "MFG011", "Invalid [AnimationMethod] method",
-        "[AnimationMethod] method '{0}' {1}",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor InvalidPackKey = new(
@@ -100,11 +90,9 @@ internal static class Diagnostics
         "MFG009" => TooManyReplicated,
         "MFG001" => ExportNotAccessible,
         "MFG002" => UnsupportedExportType,
-        "MFG003" => SignalNotAccessible,
         "MFG004" => DuplicateTypeName,
         "MFG005" => InvalidMigration,
         "MFG010" => TranslatableNotString,
-        "MFG011" => InvalidAnimationMethod,
         "MFG012" => InvalidPackKey,
         _ => TypeNotAccessible,
     };

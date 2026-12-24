@@ -5,11 +5,11 @@ namespace MainframeEngine;
 /// <summary>
 /// Many copies of one <see cref="MainframeEngine.Mesh"/>, each with its own transform and, with <see cref="UseCustomData"/>,
 /// a custom <see cref="System.Numerics.Vector4"/> that spatial shaders read as <c>INSTANCE_CUSTOM</c> (Godot's <c>MultiMesh</c>;
-/// no per-instance colour yet), drawn by a <see cref="MultiMeshInstance3D"/> as one render item: one instanced draw per surface
+/// no per-instance colour yet), drawn by a <see cref="Ecs.MultiMeshInstance"/> as one render item: one instanced draw per surface
 /// from a persistent GPU instance buffer that is rewritten only when the transforms change (foliage, scatter).
 /// </summary>
 /// <remarks>
-/// Transforms are in the instance node's space. <see cref="InstanceCount"/> sizes the buffer (resizing resets every
+/// Transforms are in the entity's space. <see cref="InstanceCount"/> sizes the buffer (resizing resets every
 /// transform to identity); <see cref="VisibleInstanceCount"/> draws only the first instances. Set many transforms with
 /// <see cref="SetTransforms"/>: each setter bumps <see cref="Version"/>, which the renderer checks once per frame.
 /// Changing only <see cref="VisibleInstanceCount"/> (or <see cref="CustomAabb"/>) re-uploads nothing: the instance
@@ -88,7 +88,7 @@ public sealed class MultiMesh : Resource
     public GpuInstanceSource? GpuInstances { get; set; }
 
     /// <summary>
-    /// Bounds to use instead of computing them from the instances (<see cref="GetAabb"/>), in the instance node's space;
+    /// Bounds to use instead of computing them from the instances (<see cref="GetAabb"/>), in the space of the entity;
     /// <see cref="Aabb.Empty"/> (the default) computes them. Set it when <see cref="VisibleInstanceCount"/> changes often
     /// (each change otherwise walks the drawn instances once). Runtime only: not saved.
     /// </summary>
@@ -220,7 +220,7 @@ public sealed class MultiMesh : Resource
     public void NotifyChanged() => Touch();
 
     /// <summary>
-    /// The bounds of the drawn instances in the instance node's space: the mesh's bounds under each transform
+    /// The bounds of the drawn instances in the space of the entity: the mesh's bounds under each transform
     /// (<see cref="Aabb.Empty"/> without a mesh or instances), or <see cref="CustomAabb"/> when set. Cached until the
     /// transforms or the mesh change.
     /// </summary>

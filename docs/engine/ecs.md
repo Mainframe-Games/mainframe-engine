@@ -8,7 +8,7 @@ describes what is built. So far that is the storage core, command buffers, chang
 schedules (phase 0, issues [#356](https://github.com/Mainframe-Games/mainframe-engine/issues/356),
 [#357](https://github.com/Mainframe-Games/mainframe-engine/issues/357) and
 [#358](https://github.com/Mainframe-Games/mainframe-engine/issues/358)); the renderer keeps its mesh
-instances in it ([Render world](../rendering/render-world.md)); the node tree is unchanged.
+instances in it ([Render world](../rendering/render-world.md)), and since phase 7 everything in a game is an entity in it.
 
 | Piece | Status |
 |---|---|
@@ -176,8 +176,7 @@ world.Despawn(world.Query<Enemy>());                      // the other way: all 
   implements `IEntityReferences`; one that does not keeps the handle it had. A handle to something outside the prefab becomes null.
 - **A prefab never changes** and does not keep the world it came from.
 - **From a file**: a [scene of entities](../assets/entity-scenes.md) loads as a prefab with names for its entities.
-- What a captured root is attached to is left out; attach a copy with `Add(copy, new Parent(…))`. A node's entity is captured as an
-  entity without a node.
+- What a captured root is attached to is left out; attach a copy with `Add(copy, new Parent(…))`.
 
 ## Change ticks
 
@@ -393,25 +392,25 @@ sync point are dropped, and the exception is rethrown from `Run`.
 ### In a scene tree
 
 `tree.Schedules` holds the systems of `tree.World` and `SceneTree.Tick` runs them, so a game adds its systems once: in its
-[setup](project-and-gamehost.md#a-game-of-systems), or in a node's `OnReady`:
+[setup](project-and-gamehost.md#a-game-of-systems):
 
 ```csharp
-MovementSystems.AddSystems(Tree!.Schedules);
+MovementSystems.AddSystems(game.Schedules);
 ```
 
 | Schedule | When in the tick |
 |---|---|
-| `FixedUpdate` | in every physics step, after the nodes' `OnPhysicsProcess`, before the physics servers |
-| `Update` | after the nodes' `OnProcess`, before deferred calls and frees |
+| `FixedUpdate` | in every physics step, before the physics servers |
+| `Update` | once a frame, after timers and tweens, before deferred calls |
 | `PostUpdate` | after those; ends with the global transforms ([Transforms](transforms.md#propagation)) |
-| `Extract` | after `OnTransformChanged` |
+| `Extract` | last, before the renderer reads the world |
 
 The world has these resources from the start:
 
 | Resource | What a system does with it |
 |---|---|
 | `ScheduleTime` | `Res`: the seconds the running schedule advances by |
-| `InputState` | `Res`: the [input actions](project-and-gamehost.md#input-actions), as nodes read them. "Just pressed" is true for one frame in `Update` and for one step in `FixedUpdate`. `ResMut` to set the `MouseMode` |
+| `InputState` | `Res`: the [input actions](project-and-gamehost.md#input-actions). "Just pressed" is true for one frame in `Update` and for one step in `FixedUpdate`. `ResMut` to set the `MouseMode` |
 | `SceneView`, `CanvasView` | `Res`: the ray, or the place on the canvas, [under the mouse](#input), and where the camera is |
 | `PhysicsDirectSpaceState3D`, `PhysicsDirectSpaceState2D` | `ResMut`: [rays and other queries](../physics/physics.md#queries) against the bodies of the tree's root |
 | `SettingsScreen` | `ResMut`: `Open` shows the engine's settings menu, and tells whether it is open ([the settings menu](../ui/ui-of-entities.md#the-settings-menu)) |
@@ -422,7 +421,7 @@ The world has these resources from the start:
 | `UiPages` | `ResMut`: the values of the [UI pages](../ui/ui-of-entities.md) |
 | `LabelTexts` | `ResMut`: what [labels](../ui/labels-of-entities.md#text-from-systems) and markers say that is made up at run time |
 | `SpineFigures` | `Res`: the skeletons and animation states of [Spine characters](../2d/spine.md#more-of-spine) |
-| `SceneEntities` | `Res`: the entities of the current [scene](../assets/entity-scenes.md) by name, none while it is one of nodes |
+| `SceneEntities` | `Res`: the entities of the current [scene](../assets/entity-scenes.md) by name |
 | `NextScene` | `ResMut`: `Path` goes to [another scene](../assets/entity-scenes.md#changing-scenes), `WithLoadingScreen` behind the loading screen |
 | `GameExit` | `ResMut`: `Quit()` ends the game after the frame |
 
@@ -438,7 +437,7 @@ static void Jump(ref BodyVelocity3D velocity, Res<InputState> input)
 
 #### Input
 
-`InputState` tells what is held, also when a UI took the click. What the player pressed for the game comes as an event, `ActionInput`, once neither a UI nor a node has taken it
+`InputState` tells what is held, also when a UI took the click. What the player pressed for the game comes as an event, `ActionInput`, once no UI has taken it
 ([ADR 0373](../../memory/decisions/0373-systems-see-actions-and-cast-rays.md)):
 
 ```csharp
@@ -459,7 +458,7 @@ static void Shoot(EventReader<ActionInput> input, Res<SceneView> view, ResMut<Ph
 - An event has the name of the action, whether it was pressed or released, where the mouse was, and with `ByMouse` whether a mouse button did it: only then the player means that place. Name every button in the [input map](project-and-gamehost.md#input-actions); then players can rebind it.
 - `view.Value.TryPointAt(position, out var point)` goes the other way: where something in the world is in the window, for a selection box or aim assistance.
 - In 2D, `Res<CanvasView>` has `ToCanvas(it.Position)`.
-- None come while the tree is paused, as for nodes. A pause menu's system reads `InputState`.
+- None come while the tree is paused. A pause menu's system reads `InputState`.
 - `SceneView` shows the last frame, as the player saw it.
 - Take the physics as `ResMut`, also to ask it only: then no two systems ask it at once.
 
@@ -477,7 +476,7 @@ rebinding.Value.Begin(InputDeviceClass.KeyboardMouse); // when the player clicks
 ```
 
 `SceneEnvironment` is one the game sets itself ([Camera and environment of entities](../rendering/camera-and-environment-of-entities.md)). `FixedUpdate` and `Update` stand still while the tree is
-paused and in edit mode. Nodes and entities share transforms: [Transforms in the ECS](transforms.md#nodes).
+paused. Where entities are: [Transforms in the ECS](transforms.md).
 
 ### Countdowns
 
@@ -525,7 +524,7 @@ with no query), the plan and its sync points, four writers of one component neve
 resource, determinism across worker counts, and the 0-byte gate. `SystemGeneratorTests.cs`: the emitted source
 compiles without warnings, and twelve kinds of method that cannot be a system each report MFG013 or MFG014.
 
-`Tests/MainframeEngine.Tests/Ecs/PrefabTests.cs`: copies whole and referring to themselves over many chunks, cells, commands, nodes,
+`Tests/MainframeEngine.Tests/Ecs/PrefabTests.cs`: copies whole and referring to themselves over many chunks, cells, commands,
 despawning by query, and the 0-byte gate.
 
 `EcsAnalyzerTests.cs`: MFG015 and MFG016. CI's `bench-allocations` holds `EcsBenchmarks` (100,000 entities, 1,000 spawns

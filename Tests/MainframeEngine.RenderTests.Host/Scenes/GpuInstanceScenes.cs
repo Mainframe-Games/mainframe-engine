@@ -90,7 +90,7 @@ public sealed class GpuInstanceScene(HostOptions host) : MeshSceneBase(host)
         // Every slot, world space, with the entity's object id: the kernel copies the kept ones.
         Span<MeshInstanceData> all = stackalloc MeshInstanceData[Slots];
         for (var i = 0; i < Slots; i++)
-            all[i] = new MeshInstanceData(Matrix4x4.CreateTranslation(SlotPosition(i)), EntityMeshes.ObjectIdBit | (uint)Shown[_node].Index);
+            all[i] = new MeshInstanceData(Matrix4x4.CreateTranslation(SlotPosition(i)), PickResult.IdOf(Shown[_node]));
         _all.SetData(all);
     }
 

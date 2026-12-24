@@ -6,11 +6,11 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// The persistent instance buffer of one <see cref="MultiMeshInstance3D"/>: a device-local buffer of
-/// <see cref="MeshInstanceData"/> in world space (instance transform × node transform, the node's object id), drawn
+/// The persistent instance buffer of one <see cref="Ecs.MultiMeshInstance"/>: a device-local buffer of
+/// <see cref="MeshInstanceData"/> in world space (instance transform × the entity's, its object id), drawn
 /// with the regular instanced pipelines. It holds every instance; the draw takes the first
 /// <see cref="MultiMesh.DrawnInstanceCount"/>. Rebuilt only when the multimesh's content (mesh, count, transforms), the
-/// node's transform or the mesh bounds change; a <see cref="MultiMesh.VisibleInstanceCount"/> change only updates
+/// entity's transform or the mesh bounds change; a <see cref="MultiMesh.VisibleInstanceCount"/> change only updates
 /// <see cref="Count"/> and the bounds (0 B), and a steady frame costs one comparison. A rebuild with the instance count
 /// unchanged rewrites the buffer through the upload queue (0 B: the copy is recorded after earlier frames' reads);
 /// otherwise it creates a new buffer and retires the old one through the deletion queue.

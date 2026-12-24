@@ -90,22 +90,10 @@ public sealed class EntityContacts2DTests : IDisposable
     }
 
     [Fact]
-    public void TheBodyOfANodeIsItsEntity()
-    {
-        var floor = _h.AddGround();
-        var box = Spawn(0.5f, reports: true);
-
-        _h.RunSeconds(0.5f);
-
-        Assert.Equal([new ContactBegan(box, floor.Entity)], _began.Read().ToArray());
-    }
-
-    [Fact]
     public void ATriggerNoticesWhatPassesThrough()
     {
         var trigger = SpawnTrigger(2);
         var box = Spawn(4);
-        AddAreaOfNodes();
 
         _h.RunSeconds(3); // nothing stops it
 
@@ -206,7 +194,4 @@ public sealed class EntityContacts2DTests : IDisposable
 
     private Entity SpawnTrigger(float y, uint mask = CollisionLayers.Default) =>
         World.Spawn(At(0, y), new Trigger2D(mask), new Collider2D(Box(1, 1)));
-
-    // An area of nodes, which a trigger does not notice.
-    private void AddAreaOfNodes() => _h.AddArea(new Vector2(0, -200), new Vector2(100));
 }

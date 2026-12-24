@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -58,7 +59,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         return set;
     }
 
-    // As Sync for a node; false when there is nothing to draw.
+    // Brings the look's mesh and materials up to date; false when there is nothing to draw.
     private bool Resolve(EntityLook look)
     {
         var mesh = look.Source;
@@ -70,7 +71,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         if (look.Gpu is null)
         {
             var started = SceneLoadPacing.IsActive ? Stopwatch.GetTimestamp() : 0;
-            if (started != 0 && Stopwatch.GetElapsedTime(0, _creationTicks) >= LoadCreationBudget)
+            if (started != 0 && (Stopwatch.GetElapsedTime(0, _creationTicks) >= LoadCreationBudget || LayersDecoding(look, mesh)))
             {
                 _deferredCreations++;
                 return false;
@@ -100,18 +101,21 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         look.ResolvedChainGeneration = Material.ChainGeneration;
         _surfaceMaterials.Clear();
         for (var s = 0; s < gpu.Surfaces.Length; s++)
-            _surfaceMaterials.Add(material is SurfaceMaterials each ? each.Of(mesh, s) : material ?? mesh.GetSurfaceMaterial(s) ?? StandardMaterial3D.Default);
+            _surfaceMaterials.Add(MaterialOf(material, mesh, s));
         var (materials, extras) = AcquireMaterials(overlay, mesh.Ground); // before the old ones go, so that shared ones stay
         ReleaseSets(look);
         ReleaseMaterials(look.Materials, look.Extras);
         (look.Materials, look.Extras) = (materials, extras);
         (look.ResolvedMaterial, look.ResolvedOverlay) = (material, overlay);
-        look.ResolvedGeneration = look.MeshGeneration = gpu.Generation;
+        look.ResolvedGeneration = gpu.Generation;
         look.MeshSlot = gpu.Slot;
         look.Bounds = gpu.Bounds;
         look.Changed = true;
         return true;
     }
+
+    private static Material MaterialOf(Material? given, Mesh mesh, int surface) =>
+        given is SurfaceMaterials each ? each.Of(mesh, surface) : given ?? mesh.GetSurfaceMaterial(surface) ?? StandardMaterial3D.Default;
 
     private void ReleaseSets(EntityLook look)
     {
@@ -152,13 +156,12 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
                 continue;
             var bounds = multi.WorldBounds;
             var range = look.Multi!.Range;
-            var inRange = GeometryInstance3D.IsInVisibilityRange(System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center), item.Range.Begin, item.Range.End)
+            var inRange = VisibilityRange.Holds(System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center), item.Range.Begin, item.Range.End)
                 && range?.IsDrawn(pass.Lens.CameraPosition, item.Model, bounds) != false;
             var hasShadowRange = range?.HasShadowRange == true;
             PrepareMaterials(look.Materials, look.Extras, CurrentFrame);
             var drawn = new InstanceLook
             {
-                Place = -1,
                 ObjectId = item.ObjectId,
                 Materials = look.Materials,
                 Extras = look.Extras,
@@ -180,19 +183,18 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         var faces = (instance.Flags & RenderInstanceFlags.FacesCamera) != 0;
         if (faces)
         {
-            model = Billboard.Face(model, pass.Entities!.FacesAt(~instance.Node), pass.ViewMatrix);
+            model = Billboard.Face(model, pass.Entities!.FacesAt(instance.Slot), pass.ViewMatrix);
             bounds = set.Mesh.Bounds.Transform(model);
         }
 
         ref readonly var range = ref Culling.Rows.Range(row);
         var distance = System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center);
-        var inRange = colourOnly || GeometryInstance3D.IsInVisibilityRange(distance, range.Begin, range.End);
+        var inRange = colourOnly || VisibilityRange.Holds(distance, range.Begin, range.End);
         var fades = inRange && !colourOnly && (instance.Flags & RenderInstanceFlags.Fades) != 0;
-        var fade = fades ? pass.Entities!.RangeAt(~instance.Node).FadeAt(distance) : new System.Numerics.Vector2(1f, 0f);
+        var fade = fades ? pass.Entities!.RangeAt(instance.Slot).FadeAt(distance) : new System.Numerics.Vector2(1f, 0f);
         PrepareMaterials(set.Materials, set.Extras, CurrentFrame);
         var look = new InstanceLook
         {
-            Place = instance.Node,
             ObjectId = instance.ObjectId,
             Materials = set.Materials,
             Extras = set.Extras,

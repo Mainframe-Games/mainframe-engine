@@ -102,7 +102,7 @@ internal static class EngineCounters
     public static readonly ProfilerCounter BodiesAwake = new("Bodies awake");
     public static readonly ProfilerCounter Bodies = new("Bodies");
     public static readonly ProfilerCounter PhysicsAllocated = new("Physics allocated", ProfilerCounterUnit.Bytes);
-    public static readonly ProfilerCounter Nodes = new("Nodes");
+    public static readonly ProfilerCounter Entities = new("Entities");
     public static readonly ProfilerCounter AudioVoices = new("Audio voices");
     public static readonly ProfilerCounter DroppedEvents = new("Profiler dropped");
 
@@ -119,7 +119,7 @@ internal static class EngineCounters
     }
 
     /// <summary>
-    /// Reads the O(1) statistics that already exist (mesh draws, canvas and UI draws, GPU memory, uploads, physics, nodes,
+    /// Reads the O(1) statistics that already exist (mesh draws, canvas and UI draws, GPU memory, uploads, physics, entities,
     /// audio voices) into the counters. The GC counters are the profiler's own (<see cref="Profiler.EndFrame"/>).
     /// </summary>
     public static void Sample(SceneTree tree, IVulkanContext? vk, ref State state)
@@ -145,16 +145,15 @@ internal static class EngineCounters
             state.Uploaded = uploaded;
         }
 
-        var root = tree.Root;
         int bodies = 0, awake = 0;
         long physicsAllocated = 0;
-        if (servers.Get<PhysicsServer3D>()?.FindSpace(root.World3D) is { } space3D)
+        if (servers.Get<PhysicsServer3D>()?.Space is { } space3D)
         {
             bodies += space3D.ObjectCount;
             awake += space3D.ActiveBodyCount;
         }
 
-        if (servers.Get<PhysicsServer2D>()?.FindSpace(root.World2D) is { } space2D)
+        if (servers.Get<PhysicsServer2D>()?.Space is { } space2D)
         {
             bodies += space2D.ObjectCount;
             awake += space2D.ActiveBodyCount;
@@ -165,7 +164,7 @@ internal static class EngineCounters
         BodiesAwake.Set(awake);
         PhysicsAllocated.Set(Math.Max(0, physicsAllocated - state.PhysicsAllocated));
         state.PhysicsAllocated = physicsAllocated;
-        Nodes.Set(tree.NodeCount);
+        Entities.Set(tree.WorldOrNull?.EntityCount ?? 0);
         AudioVoices.Set(servers.Get<AudioServer>()?.Stats.ActiveVoices ?? 0);
         DroppedEvents.Set(Profiler.DroppedEvents);
     }

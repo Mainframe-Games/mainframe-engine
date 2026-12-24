@@ -11,7 +11,7 @@ using static Box2D.NET.B2WheelJoints;
 
 namespace MainframeEngine;
 
-/// <summary>Makes and changes Box2D's joints for <see cref="Joint2D"/>s and <see cref="BodyJoint2D"/>s. Box2D is in metres, the settings in pixels.</summary>
+/// <summary>Makes and changes Box2D's joints for <see cref="BodyJoint2D"/>s. Box2D is in metres, the settings in pixels.</summary>
 internal readonly struct JointMaker2D(float pixelsPerMeter)
 {
     /// <summary>What the frames are turned by: Box2D's wheel moves along X, and a groove is along Y.</summary>

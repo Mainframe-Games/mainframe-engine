@@ -183,7 +183,7 @@ public sealed class GpuSceneScene(HostOptions host, bool all = false) : RenderTe
                 commands!.Add((list.KeyAt(i), item.IndirectBase + item.Surface));
             else
                 for (var k = item.First; k < item.First + item.Count; k++)
-                    instances.Add((list.KeyAt(i), view.InstanceAt(k).ObjectId));
+                    instances.Add((list.KeyAt(i), view.ObjectIdAt(k)));
         }
     }
 

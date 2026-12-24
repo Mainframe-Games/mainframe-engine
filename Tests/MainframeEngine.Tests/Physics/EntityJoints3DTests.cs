@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary><see cref="BodyJoint3D"/>s (ADR 0369): each holds as the node it replaces, and what a game does to them while they hold.</summary>
+/// <summary><see cref="BodyJoint3D"/>s (ADR 0369): what a game does to them while they hold. How well each holds is in <see cref="Joints3DTests"/>.</summary>
 public sealed class EntityJoints3DTests : IDisposable
 {
     private readonly PhysicsHarness3D _h = new();
@@ -23,87 +23,6 @@ public sealed class EntityJoints3DTests : IDisposable
     private Vector3 PositionOf(Entity entity) => World.Read<LocalTransform>(entity).Translation;
 
     private JointState StateOf(Entity joint) => World.Read<JointState>(joint);
-
-    public static TheoryData<string> Kinds =>
-        ["Pin", "Hinge", "HingeMotor", "HingeSpring", "Slider", "SliderMotor", "Cone", "Rope", "Spring", "Weld", "Axes"];
-
-    private static Joint3D Node(string kind) => kind switch
-    {
-        "Pin" => new PinJoint3D(),
-        "Hinge" => new HingeJoint3D { UseLimit = true, LowerAngleDegrees = -20f, UpperAngleDegrees = 35f },
-        "HingeMotor" => new HingeJoint3D { MotorEnabled = true, MotorTargetVelocity = 3f, MotorMaxTorque = 400f },
-        "HingeSpring" => new HingeJoint3D { SpringEnabled = true, SpringFrequency = 3f, SpringDampingRatio = 0.4f, SpringTargetAngleDegrees = 30f },
-        "Slider" => new SliderJoint3D { UseLimit = true, LowerDistance = -0.2f, UpperDistance = 0.3f },
-        "SliderMotor" => new SliderJoint3D { MotorEnabled = true, MotorTargetVelocity = 0.5f, MotorMaxForce = 500f, AllowTwist = true },
-        "Cone" => new ConeTwistJoint3D { SwingSpanDegrees = 25f, TwistSpanDegrees = 10f },
-        "Rope" => new DistanceJoint3D { AnchorB = new Vector3(0.5f, 0, 0), MaxLength = 0.8f },
-        "Spring" => new DistanceJoint3D { AnchorB = new Vector3(0.5f, 0, 0), SpringFrequency = 2f, SpringDampingRatio = 0.2f, RestLength = 0.3f },
-        "Weld" => new WeldJoint3D(),
-        _ => new Generic6DofJoint3D
-        {
-            LinearXMode = JointAxisMode.Limited,
-            LinearXLower = -0.1f,
-            LinearXUpper = 0.2f,
-            AngularZMode = JointAxisMode.Free,
-            AngularZMotorEnabled = true,
-            AngularZMotorTargetVelocity = 2f,
-            AngularZMotorMaxTorque = 5f,
-        },
-    };
-
-    // An arm held by a fixed post, turned so that no axis is one of the world, with a hit.
-    [Theory]
-    [MemberData(nameof(Kinds))]
-    public void AJointHoldsAsTheNodeDoes(string kind)
-    {
-        using var other = new PhysicsHarness3D();
-        var turn = Quaternion.CreateFromYawPitchRoll(0.4f, 0.3f, 0.2f);
-        other.AddStaticBox(Vector3.Zero, new Vector3(0.4f), name: "Post");
-        var arm = other.AddBox(new Vector3(0.8f, 0.1f, 0f), 0.4f, "Arm");
-        arm.CanSleep = false;
-        var node = Node(kind);
-        node.Position = new Vector3(0.3f, 0f, 0f);
-        node.Rotation = turn;
-        node.NodeA = "../Post";
-        node.NodeB = "../Arm";
-        other.Add(node);
-
-        var a = Spawn(Vector3.Zero, BodyMode.Static);
-        var b = Spawn(new Vector3(0.8f, 0.1f, 0f));
-        var joint = World.Spawn(new LocalTransform(new Vector3(0.3f, 0f, 0f), turn), BodyJoint3D.From(node) with { A = a, B = b }, default(JointState));
-        if (node is Generic6DofJoint3D axes)
-            World.Add(joint, JointAxes3D.From(axes));
-
-        for (var i = 0; i < 90; i++)
-        {
-            if (i == 30)
-            {
-                arm.LinearVelocity += new Vector3(0.5f, 1f, 2f);
-                World.Get<BodyVelocity3D>(b).Linear += new Vector3(0.5f, 1f, 2f);
-            }
-
-            other.Run(1);
-            _h.Run(1);
-            var expected = arm.GlobalTransform.Origin;
-            var actual = World.Read<GlobalTransform>(b).Translation;
-            Assert.True(Vector3.Distance(expected, actual) < 0.002f, $"step {i}: {expected}, {actual}");
-        }
-
-        Assert.True(Vector3.Distance(PositionOf(b), new Vector3(0.8f, 0.1f, 0f)) > 0.02f || kind == "Weld", "it did not move");
-        Assert.True(StateOf(joint).Holds);
-        Assert.Equal(node.GetSeparation(), StateOf(joint).Separation, 2e-3f);
-        Assert.Equal(1, _h.Space.JointCount);
-        Assert.Equal(1, _h.Space.ActiveJointCount);
-        var value = node switch
-        {
-            HingeJoint3D hinge => hinge.GetAngle(),
-            SliderJoint3D slider => slider.GetPosition(),
-            DistanceJoint3D distance => distance.GetSeparation(),
-            _ => float.NaN,
-        };
-        if (!float.IsNaN(value))
-            Assert.Equal(value, StateOf(joint).Value, 5e-3f);
-    }
 
     [Fact]
     public void TheDebugDrawShowsLimitsAndGreysAJointThatBroke()
@@ -338,5 +257,23 @@ public sealed class EntityJoints3DTests : IDisposable
         _h.Run(60);
         Assert.Equal(0, AllocationGate.SmallestWindow(() => _h.Run(10)));
         Assert.Equal((100, 100), (_h.Space.JointCount, _h.Space.ActiveJointCount));
+    }
+
+    [Fact]
+    public void JointsThatBreakInOneStepAreToldInTheOrderTheyWereMade()
+    {
+        var events = World.ReadEvents<JointBroke>();
+        var joints = new Entity[4];
+        for (var i = 0; i < joints.Length; i++)
+        {
+            var box = Spawn(new Vector3(i * 2, 4, 0));
+            World.Get<Body3D>(box).Mass = 10f;
+            joints[i] = Join(new Vector3(i * 2, 5, 0), new BodyJoint3D(default, box) { BreakForce = 1f });
+        }
+
+        _h.Run(3);
+        Assert.Equal(joints, events.Read().ToArray().Select(static broke => broke.Joint));
+        Assert.Equal((4, 0), (_h.Space.JointCount, _h.Space.ActiveJointCount));
+        Assert.Equal(4, _h.Space.BrokenJointTotal);
     }
 }

@@ -48,7 +48,7 @@
     <text x="538" y="252" class="sub">SkyEnvironment (3 types)</text>
     <text x="538" y="268" class="sub">SceneGrid2d / 3d</text>
     <text x="538" y="284" class="sub">SpineRenderer</text>
-    <text x="538" y="300" class="sub">Camera2D · Camera3D</text>
+    <text x="538" y="300" class="sub">CameraView · CameraView2D</text>
 
     <rect x="734" y="210" width="206" height="100" rx="8" fill="#dcfce7" stroke="#16a34a"/>
     <text x="746" y="232" class="hdr">Debug</text>

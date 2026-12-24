@@ -361,7 +361,7 @@ public sealed class Position3DTrack : InterpolatedTrack
         Values.Length > 0 && Locate(time, ref cursor, length, loop, out var span) ? Interpolate(Values, span, Interpolation) : Vector3.Zero;
 }
 
-/// <summary>The rotation of a <see cref="Node3D"/> or a bone (Godot's <c>TYPE_ROTATION_3D</c>); slerped (shortest arc).</summary>
+/// <summary>The rotation of an entity or a bone (Godot's <c>TYPE_ROTATION_3D</c>); slerped (shortest arc).</summary>
 public sealed class Rotation3DTrack : InterpolatedTrack
 {
     [Export]
@@ -397,7 +397,7 @@ public sealed class Rotation3DTrack : InterpolatedTrack
     }
 }
 
-/// <summary>The scale of a <see cref="Node3D"/> or a bone (Godot's <c>TYPE_SCALE_3D</c>).</summary>
+/// <summary>The scale of an entity or a bone (Godot's <c>TYPE_SCALE_3D</c>).</summary>
 public sealed class Scale3DTrack : InterpolatedTrack
 {
     [Export]
@@ -420,9 +420,9 @@ public sealed class Scale3DTrack : InterpolatedTrack
 }
 
 /// <summary>
-/// Any animatable exported property of a node (G1.2): <see cref="Property"/> is its C# name, optionally with a component
+/// Any animatable field of an entity's components (G1.2): <see cref="Property"/> is its C# name, optionally with a component
 /// (<c>Energy</c>, <c>Position</c>, <c>Position:y</c>, <c>Modulate:a</c>). Each key is <see cref="Components"/> floats in
-/// <see cref="Values"/> (the property's value as its codec stores it; see <see cref="IAnimationValueOps{T}"/>).
+/// <see cref="Values"/> (the field's value as the clip stores it; see <see cref="IAnimationValueOps{T}"/>).
 /// Bools, integers and enums change only at keys.
 /// </summary>
 public sealed class ValueTrack : InterpolatedTrack

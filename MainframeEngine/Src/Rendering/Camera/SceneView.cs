@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// What the tree's root viewport shows of the 3D world, as a world resource: a system takes it as <c>Res&lt;SceneView&gt;</c>, to pick with the mouse or to turn something to
-/// the player. From the last frame, with a <see cref="Ecs.CameraView"/> or a <see cref="Camera3D"/>. Places are in the coordinates of the nodes, as in physics queries.
+/// the player. From the last frame, with a <see cref="Ecs.CameraView"/>. Places are relative to <see cref="World3D.OriginCell"/>, as in physics queries.
 /// </summary>
 public struct SceneView
 {
@@ -42,7 +42,7 @@ public struct SceneView
         point = default;
         if (!HasCamera || !(Vector4.Transform(new Vector4(position, 1f), _fromWorld).W > 1e-6f))
             return false;
-        point = Camera3D.Project(_fromWorld, position, _size);
+        point = CameraProjection.Project(_fromWorld, position, _size);
         return true;
     }
 
@@ -51,7 +51,7 @@ public struct SceneView
     {
         if (viewport.ViewCamera is not { } seenBy)
             return default;
-        var camera = seenBy.SyncRenderCamera(Camera3D.AspectOf(viewport.Size));
+        var camera = seenBy.SyncRenderCamera(CameraProjection.AspectOf(viewport.Size));
         var view = new SceneView { HasCamera = true, Position = camera.Position, Forward = camera.Forward };
         view._fromWorld = camera.ViewMatrix * camera.ProjectionMatrix;
         if (Matrix4x4.Invert(view._fromWorld, out view._toWorld))

@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The light components of one kind (#371): each entity has a <see cref="Light"/> among the world's <see cref="World3D.Lights"/>, written once a frame,
-/// so selection, shadows and clusters see no difference to a node's.
+/// where selection, shadows and clusters find it.
 /// </summary>
 internal sealed class EntityLights<TSource, TLight>
     where TSource : unmanaged, ILightSource<TLight>

@@ -161,7 +161,7 @@ shaders' SPIR-V when the engine moved to Slang):
 
 Game shaders are **Slang surface shaders** ([ADR 0237](../../memory/decisions/0237-slang-surface-shaders.md)): `.slang` files
 under a project's `Assets/` whose first statement is `import mainframe.spatial;` (3D meshes, as a `ShaderMaterial`: on a
-`MeshInstance3D` or `MultiMeshInstance3D`, as a surface material, `MaterialOverride`, `MaterialOverlay` or `NextPass`; ADR
+`MeshInstance` or `MultiMeshInstance`, as a surface material, `Material`, `Overlay` or `NextPass`; ADR
 0205) or `import mainframe.canvas;` (canvas items, [Canvas shaders](../2d/canvas.md#canvas-shaders); ADR 0113). The game writes
 a material, the values its stages share and up to two functions against built-in structs; the engine generates every pass
 around them and owns their descriptor sets, vertex inputs and stage interfaces. Any other `.slang` file under `Assets/` is

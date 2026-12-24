@@ -58,31 +58,25 @@ public sealed class TileLayerTests : IDisposable
 
     private Entity At(Vector2 point) => _h.Query.RayCast(point - new Vector2(0, 40), point + new Vector2(0, 40), out var hit) ? hit.Entity : Entity.Null;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ALayerHasTheVerticesOfTheNodes(bool sorted)
+    [Fact]
+    public void ALayerIsPlacedScaledAndColouredAndDrawsOnlyWhatIsSeen()
     {
-        var node = new TileMapLayer { TileSet = _set, Position = new Vector2(-30, 7), Scale = new Vector2(1.5f), Modulate = new Vector4(1f, 0.5f, 1f, 0.5f), YSortEnabled = sorted, YSortOrigin = 3 };
-        for (var y = -3; y < 40; y++)
+        var map = new TileMap { TileSet = _set };
+        for (var y = -3; y < 200; y++)
         {
             for (var x = 0; x < 70; x++)
-                node.SetCell(new Vector2I(x, y), 0, new Vector2I((x * 3 + y * y) & 3, 0), ((x ^ y) & 7) << 12);
+                map.SetCell(new Vector2I(x, y), 0, new Vector2I(x == 0 ? 0 : 1, 0));
         }
 
-        _h.Add(node);
+        World.Spawn(new LocalTransform2D(new Vector2(30, 7), 0f, new Vector2(1.5f)), new TileLayer(ResourceHandle.Of(map)) { Color = new Color(1f, 0.5f, 1f, 0.5f) });
         Step();
-        var (vertices, indices, batches) = (_server.Frame.Vertices.ToArray(), _server.Frame.Indices.ToArray(), _server.Frame.Batches.ToArray());
-        Assert.InRange(vertices.Length, 1000, 70 * 43 * 4 - 1); // what is not seen is left out
-        node.Visible = false;
-        World.Spawn(new LocalTransform2D(node.Position, 0f, node.Scale), new TileLayer(ResourceHandle.Of(TileMap.From(node))) { Color = new Color(1f, 0.5f, 1f, 0.5f) });
-        Step();
-        Assert.Equal(indices, _server.Frame.Indices.ToArray());
-        var actual = _server.Frame.Vertices.ToArray();
-        Assert.Equal(vertices.Select(v => v.Uv), actual.Select(v => v.Uv));
-        Assert.Equal(vertices.Select(v => v.Color), actual.Select(v => v.Color));
-        Assert.All(vertices.Zip(actual), pair => Assert.True(Vector2.Distance(pair.First.Position, pair.Second.Position) < 1e-3f));
-        Assert.Equal(batches.Select(b => (b.FirstIndex, b.IndexCount, b.Texture, b.Sampler)), _server.Frame.Batches.Select(b => (b.FirstIndex, b.IndexCount, b.Texture, b.Sampler)));
+        var vertices = _server.Frame.Vertices.ToArray();
+        Assert.InRange(vertices.Length, 19 * 12 * 4, 70 * 40 * 4); // at least the screen, in whole chunks
+        Assert.All(vertices, vertex => Assert.Equal(new Vector4(1f, 0.5f, 1f, 0.5f), vertex.Color));
+        Assert.True(_set.Sources[0].TryGetRuntimeRegion(Vector2I.Zero, out var texture, out var region));
+        var size = new Vector2(texture.Width, texture.Height);
+        foreach (var (at, pixel) in new[] { (new Vector2(30, 7), region.Position), (new Vector2(54, 31), region.Position + region.Size) }) // 24 pixels large
+            Assert.Contains(vertices, vertex => Vector2.Distance(vertex.Position, at) < 1e-3f && Vector2.Distance(vertex.Uv * size, pixel) < 1e-3f);
     }
 
     [Fact]

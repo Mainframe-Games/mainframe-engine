@@ -106,7 +106,7 @@ public class DirectionalLight : Light
 
     /// <summary>
     /// How many of the last cascades draw coarse casters (0–3, default 0): in those passes, instances whose
-    /// <see cref="GeometryInstance3D.ShadowCasterLod"/> is <see cref="ShadowCasterLod.Fine"/> do not cast, and
+    /// <see cref="Ecs.MeshInstance.ShadowCasterLod"/> is <see cref="ShadowCasterLod.Fine"/> do not cast, and
     /// <see cref="ShadowCasterLod.Coarse"/> ones cast from any distance (a <see cref="Ecs.Forest"/>'s
     /// <see cref="Ecs.Forest.ShadowCoarseLod"/>; later the tree impostors).
     /// </summary>
