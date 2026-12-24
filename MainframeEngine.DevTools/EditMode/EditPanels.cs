@@ -1,0 +1,160 @@
+using System.Globalization;
+using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.UI.Rml;
+
+namespace MainframeEngine.DevTools;
+
+/// <summary>The document of edit mode: the bar at the top and the list of entities. It is in the assembly, so a Release build has no file of it.</summary>
+internal sealed class EditPanels : UiOverlay
+{
+    // As in edit.rcss.
+    private const float RowHeight = 22f;
+
+    private const int RowsPerNotch = 3;
+
+    private static readonly RmlStructType<EntityRow> s_row = new RmlStructType<EntityRow>()
+        .Member("name", static r => r.Name)
+        .Member("kind", static r => r.Kind)
+        .Member("indent", static r => r.Depth * 14)
+        .Member("arrow", static r => !r.HasChildren ? 0 : r.IsExpanded ? 2 : 1)
+        .Member("selected", static r => r.IsSelected);
+
+    private readonly EditMode _mode;
+    private readonly SceneTree _tree;
+    private RmlDataModel? _model;
+    private State _shown;
+    private int _rows = -1;
+
+    // Compared each frame, so that text is only made when something else is to be read.
+    private readonly record struct State(bool Playing, float TimeScale, float Speed, Entity Selected, Vector3 Position, int Count, int Left, int First, int Capacity);
+
+    public EditPanels(EditMode mode, SceneTree tree)
+        : base("EditMode", "", EditMode.LayerOrder)
+    {
+        (_mode, _tree) = (mode, tree);
+        Screen.IgnoreUserScale = true; // a developer tool: the player's UI scale is not for it
+        View.AutoFocus = false;
+        View.Rml = Read("edit.rml").Replace("/*edit.rcss*/", Read("edit.rcss"), StringComparison.Ordinal);
+        Present(tree);
+    }
+
+    private static string Read(string file)
+    {
+        using var stream = typeof(EditPanels).Assembly.GetManifestResourceStream(file) ?? throw new InvalidOperationException($"{file} is not in the assembly.");
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private protected override void OnOpened(SceneTree tree)
+    {
+        var list = _mode.Entities;
+        _model = CreateModel("edit")?
+            .Bind("playing", this, static p => p._shown.Playing)
+            .Bind("scale", this, static p => p._shown.TimeScale)
+            .Bind("speed", this, static p => p._shown.Speed)
+            .Bind("selection", this, static p => p.DescribeSelection())
+            .Bind("count", this, static p => p._shown.Count)
+            .Bind("left", this, static p => p._shown.Left)
+            .Bind("scrolls", this, static p => p._shown.Count > p._shown.Capacity)
+            .Bind("thumbTop", this, static p => Percent(p._shown.First, p._shown.Count))
+            .Bind("thumbHeight", this, static p => Percent(p._shown.Capacity, p._shown.Count))
+            .Bind("filter", list, static l => l.Filter, static (l, value) => l.Filter = value)
+            .BindList("rows", list.Shown, s_row)
+            .Event("play", _mode.TogglePlay)
+            .Event("step", _mode.Step)
+            .Event("slower", () => ChangeTimeScale(0.5f))
+            .Event("faster", () => ChangeTimeScale(2f))
+            .Event("frame", _mode.FrameSelection)
+            .Event("leave", _mode.RequestClose)
+            .Event("select", e => list.SelectRow(Row(e)))
+            .Event("toggle", e => list.ToggleRow(Row(e)))
+            .Event("wheel", e => list.First += (int)(e.Event.GetParameter("wheel_delta_y", 0.0) * RowsPerNotch))
+            .Event("scrub", e => Scrub((float)e.Event.GetParameter("mouse_y", 0.0)));
+    }
+
+    private static int Row(RmlDataEvent e) => e.ArgumentCount > 0 ? (int)e.GetArgument(0).GetDouble() : -1;
+
+    private static float Percent(int part, int whole) => whole <= 0 ? 0f : Math.Clamp(100f * part / whole, 0f, 100f);
+
+    private void ChangeTimeScale(float factor) => _mode.SetTimeScale(Math.Clamp(_tree.TimeScale * factor, 1f / 16f, 4f));
+
+    // The row that the mouse is at on the bar goes to the middle.
+    private void Scrub(float y)
+    {
+        var bar = View.FindLive("bar");
+        if (!bar.IsNull && bar.Bounds is { Height: > 0f } bounds)
+            _mode.Entities.First = (int)((y - bounds.Y) / bounds.Height * _mode.Entities.Count) - (_mode.Entities.Capacity / 2);
+    }
+
+    /// <summary>The mouse is over the bar or the list.</summary>
+    public bool IsUnderMouse => Screen.Context is { IsDisposed: false, IsMouseInteracting: true };
+
+    /// <summary>Takes the focus from a text field.</summary>
+    public void Blur()
+    {
+        if (Screen.Context is { IsDisposed: false } context && UiServer.HasElementFocus(context.FocusElement))
+            context.FocusElement.Blur();
+    }
+
+    /// <summary>Takes it from a button or a row that was clicked, so that Space plays the game and does not press the button again. A text field keeps it.</summary>
+    public void BlurButton()
+    {
+        if (Screen.Context is { IsDisposed: false } context && context.FocusElement is { IsNull: false } focus && focus.TagName != "input")
+            Blur();
+    }
+
+    /// <summary>Before the frame that is drawn: says what is new.</summary>
+    public void Update()
+    {
+        var list = _mode.Entities;
+        var rows = View.FindLive("rows");
+        if (!rows.IsNull && Screen.Context is { } context && rows.Bounds is { Height: > 0f } bounds)
+            list.Capacity = (int)(bounds.Height / (RowHeight * context.DensityIndependentPixelRatio));
+        if (_model is null)
+            return;
+        if (_rows != list.Version)
+        {
+            _rows = list.Version;
+            _model.Dirty("rows");
+        }
+
+        var state = new State(_mode.IsPlaying, _tree.TimeScale, _mode.Camera.Speed, list.Selected, PositionOf(list.Selected), list.Count, list.Left, list.First, list.Capacity);
+        if (state == _shown)
+            return;
+        _shown = state;
+        _model.Dirty("playing");
+        _model.Dirty("scale");
+        _model.Dirty("speed");
+        _model.Dirty("selection");
+        _model.Dirty("count");
+        _model.Dirty("left");
+        _model.Dirty("scrolls");
+        _model.Dirty("thumbTop");
+        _model.Dirty("thumbHeight");
+    }
+
+    // In whole centimetres, which is what is shown.
+    private Vector3 PositionOf(Entity entity) =>
+        !entity.IsNull && _tree.WorldOrNull is { } world && EntityPlace.TryModel(world, entity, _tree.Root.World3D.OriginCell, out var place)
+            ? Vector3.Round(place.Translation * 100f) / 100f
+            : new Vector3(float.NegativeInfinity);
+
+    private string DescribeSelection()
+    {
+        if (_shown.Selected.IsNull || _tree.WorldOrNull is not { } world || !world.IsAlive(_shown.Selected))
+            return "";
+        var name = EntityList.NameOf(world, _shown.Selected);
+        if (_mode.Entities.KindOf(world, _shown.Selected) is { Length: > 0 } kind)
+            name += $" · {kind}";
+        var at = _shown.Position;
+        return float.IsFinite(at.X) ? string.Create(CultureInfo.InvariantCulture, $"{name} · {at.X:0.##}, {at.Y:0.##}, {at.Z:0.##}") : name;
+    }
+
+    /// <summary>Ends it at once; nothing of its own closes it.</summary>
+    public void Remove()
+    {
+        Tree?.RemoveOverlay(this);
+        Abandon();
+    }
+}
