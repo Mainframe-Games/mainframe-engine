@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Physics;
 using MainframeEngine.Trees;
 
@@ -121,7 +122,7 @@ public sealed class EntityTreeTests : IDisposable
         scatter.SetPlacements([new TreePlacement(new Vector3(1, 0, 1), 0.5f, 1.5f, 0)]);
         root.AddChild(scatter);
         root.AddChild(new Tree3D { Name = "Lone", Preset = "Bush 1", Seed = 4, Style = TreeStyle.LowPoly, CastShadows = false });
-        var converted = NodeSceneConverter.Convert(root, out var problems)!;
+        var converted = NodeTwins.Convert(root, out var problems)!;
         Assert.Empty(problems);
 
         var scene = EntityScene.Parse(converted.ToJson(), "Level");

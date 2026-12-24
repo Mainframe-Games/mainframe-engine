@@ -1,4 +1,5 @@
 using MainframeEngine.Serialization;
+using MainframeEngine.Upgrade;
 
 namespace MainframeEngine.Cli;
 
@@ -44,15 +45,13 @@ internal static class SceneCommands
         }
 
         // All are converted before one is written: they may be parts of each other.
-        var converted = new List<(string Path, PackedScene Nodes, EntityScene Entities)>();
+        var converted = new List<(string Path, string? Uid, EntityScene Entities)>();
         var failed = 0;
         foreach (var file in files)
         {
             var path = assets.ToProjectPath(file);
-            var nodes = ResourceLoader.Load<PackedScene>(path);
-            using var root = nodes.Instantiate();
-            var scene = NodeSceneConverter.Convert(root, out var problems);
-            problems = [.. problems, .. UsesOf(path, nodes.Uid, all.Except(files), project)];
+            var scene = NodeSceneConverter.Convert(NodeScene.Load(path, out var uid), out var problems);
+            problems = [.. problems, .. UsesOf(path, uid, all.Except(files), project)];
             if (scene is null || problems.Count > 0)
             {
                 failed++;
@@ -62,7 +61,7 @@ internal static class SceneCommands
                 continue;
             }
 
-            converted.Add((path, nodes, scene));
+            converted.Add((path, uid, scene));
         }
 
         if (failed > 0)
@@ -71,11 +70,11 @@ internal static class SceneCommands
             return 1;
         }
 
-        foreach (var (path, nodes, scene) in converted)
+        foreach (var (path, uid, scene) in converted)
         {
             if (!check)
             {
-                scene.Uid = nodes.Uid;
+                scene.Uid = uid;
                 scene.Save(path);
             }
 

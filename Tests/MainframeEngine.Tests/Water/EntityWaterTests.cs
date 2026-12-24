@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Water;
@@ -154,7 +155,7 @@ public sealed class EntityWaterTests : IDisposable
         root.AddChild(new River3D { Name = "Stream", Curve = Straight(), MaxSpeed = 3f, CarveId = "abc" });
         root.AddChild(new Ocean3D { Name = "Sea", Extent = 500f });
         root.AddChild(new SprayCards3D { Name = "Mist", Count = 3 });
-        var scene = NodeSceneConverter.Convert(root, out var problems)!;
+        var scene = NodeTwins.Convert(root, out var problems)!;
         Assert.Empty(problems);
         var there = scene.Spawn(World);
         Assert.Equal((3f, "abc"), (World.Get<River>(there["Stream"]).MaxSpeed, World.Get<River>(there["Stream"]).CarveId.ToString()));
