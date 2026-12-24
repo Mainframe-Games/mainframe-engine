@@ -41,8 +41,8 @@ public readonly record struct CanvasDrawCommand(Texture2D? Texture, CanvasPrimit
 }
 
 /// <summary>
-/// The commands a <see cref="CanvasItem"/> recorded in its last draw (Godot's per-item command list): vertices in the
-/// item's local space (the draw transform of <see cref="CanvasItem.DrawSetTransform(Vector2, float, Vector2?)"/> already
+/// The commands that a <see cref="CanvasDrawing"/> recorded in its last draw (Godot's per-item command list): vertices in the
+/// item's local space (the draw transform of <see cref="CanvasDrawing.DrawSetTransform"/> already
 /// applied), indices, and commands that group them by texture. Rebuilt only when the item is redrawn.
 /// </summary>
 public sealed class CanvasDrawList
@@ -158,7 +158,7 @@ public sealed class CanvasDrawList
     }
 
     /// <summary>
-    /// Adds a GPU particle emitter's draw (<see cref="GpuParticles2D"/>): its instances, each <paramref name="texture"/>
+    /// Adds a GPU particle emitter's draw (<see cref="Ecs.ParticleEmitter2D"/>): its instances, each <paramref name="texture"/>
     /// centred on the particle, drawn by the canvas renderer with one indirect draw. <paramref name="bounds"/> (local, through
     /// <see cref="DrawTransform"/>) stand for the particles in the item's bounds.
     /// </summary>

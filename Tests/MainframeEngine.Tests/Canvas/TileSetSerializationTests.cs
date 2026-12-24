@@ -5,18 +5,14 @@ using MainframeEngine.Serialization;
 
 namespace MainframeEngine.Tests.Canvas;
 
-/// <summary>
-/// G2b: a <see cref="TileMapLayer"/>'s cells in a scene — one base64 line per chunk (Godot 4.3's records), sorted and
-/// deterministic, the long-string layout rule, the <see cref="ExportAttribute.Storage"/> hint — and a
-/// <see cref="TileSet"/> as a <c>.mfres</c> with its sources, overrides, polygons and custom data.
-/// </summary>
+/// <summary>A <see cref="TileSet"/> as a <c>.mfres</c> with its sources, overrides, polygons and custom data, and the layout rule for long strings (G2b).</summary>
 [Collection(nameof(Scene.SerialResources))]
-public sealed class TileMapSerializationTests : IDisposable
+public sealed class TileSetSerializationTests : IDisposable
 {
     private readonly string _project = Path.Combine(Path.GetTempPath(), "mf-tiles-" + Guid.NewGuid().ToString("N"));
     private readonly AssetDatabase _previous = AssetDatabase.Current;
 
-    public TileMapSerializationTests()
+    public TileSetSerializationTests()
     {
         Directory.CreateDirectory(Path.Combine(_project, AssetDatabase.ContentFolder, "Tiles"));
         Png.WriteRgba8(Path.Combine(_project, AssetDatabase.ContentFolder, "Tiles", "tiles.png"), 64, 32, new byte[64 * 32 * 4]);
@@ -31,47 +27,6 @@ public sealed class TileMapSerializationTests : IDisposable
         Directory.Delete(_project, recursive: true);
     }
 
-    private static TileMapLayer Layer()
-    {
-        var layer = new TileMapLayer { Name = "Ground" };
-        layer.SetCell(new Vector2I(0, 0), 0, new Vector2I(1, 0));
-        layer.SetCell(new Vector2I(1, 0), 0, new Vector2I(2, 1), TileSetAtlasSource.TransformFlipH | 3);
-        layer.SetCell(new Vector2I(-1, -1), 2, new Vector2I(0, 0));
-        layer.SetCell(new Vector2I(16, 0), 0, new Vector2I(3, 0));
-        for (var x = 2; x < 7; x++) // a chunk line past 64 characters: the array gets a line per chunk
-            layer.SetCell(new Vector2I(x, 3), 0, new Vector2I(0, 1));
-        return layer;
-    }
-
-    [Fact]
-    public void AGodotTileMapDataArrayDecodes()
-    {
-        // Godot 4.3's tile_map_data: u16 format 0, then (x, y, source, atlas x, atlas y, alternative) per cell, any chunk.
-        var bytes = new byte[2 + 3 * 12];
-        TileMapDataCodec.WriteRecord(bytes.AsSpan(2), 0, 0, new TileCell(1, new Vector2I(4, 2)));
-        TileMapDataCodec.WriteRecord(bytes.AsSpan(14), -5, 30, new TileCell(0, new Vector2I(0, 7), TileSetAtlasSource.TransformTranspose));
-        TileMapDataCodec.WriteRecord(bytes.AsSpan(26), 40, -2, new TileCell(3, new Vector2I(1, 1), 2));
-        Assert.Equal([0, 0, 0, 0, 0, 0, 1, 0, 4, 0, 2, 0, 0, 0], bytes.AsSpan(0, 14).ToArray());
-
-        var layer = new TileMapLayer();
-        TileMapDataCodec.DecodeRecords(layer.Map, bytes);
-        Assert.Equal(3, layer.UsedCellCount);
-        Assert.Equal(new TileCell(1, new Vector2I(4, 2)), layer.GetCell(Vector2I.Zero));
-        Assert.True(layer.IsCellTransposed(new Vector2I(-5, 30)));
-        Assert.Equal(2, layer.GetCellAlternativeTile(new Vector2I(40, -2)));
-        Assert.Equal(3, layer.ChunkCount);
-        layer.Free();
-    }
-
-    [Fact]
-    public void BadOrNewerDataIsSkipped()
-    {
-        var layer = new TileMapLayer();
-        layer.TileMapData = ["not base64!", Convert.ToBase64String([9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])];
-        Assert.Equal(0, layer.UsedCellCount);
-        layer.Free();
-    }
-
     [Fact]
     public void LongStringsInArraysGetALineEachAndShortOnesStayInline()
     {
@@ -79,15 +34,6 @@ public sealed class TileMapSerializationTests : IDisposable
         var text = Encoding.UTF8.GetString(SceneJsonLayout.Format(json)).Replace("\r\n", "\n", StringComparison.Ordinal);
         Assert.Contains("\"a\": [\"x\", \"y\"]", text, StringComparison.Ordinal);
         Assert.Contains("\"b\": [\n", text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TheCellDataIsStorageOnly()
-    {
-        var info = TypeRegistry.Get(typeof(TileMapLayer))!;
-        var data = info.FindProperty("TileMapData")!;
-        Assert.True(data.Hints.Storage);
-        Assert.False(info.FindProperty("TileSet")!.Hints.Storage);
     }
 
     [Fact]

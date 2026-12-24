@@ -6,7 +6,7 @@ using static Box2D.NET.B2MathFunction;
 namespace MainframeEngine;
 
 /// <summary>A ray hit from <see cref="PhysicsDirectSpaceState2D.RayCast"/> (pixels).</summary>
-/// <param name="Collider">The body hit: a collision object or a <see cref="TileMapLayer"/>; null for the body of an entity.</param>
+/// <param name="Collider">The body hit: a collision object; null for the body of an entity.</param>
 /// <param name="Shape">The <see cref="CollisionShape2D"/> hit, when there is one.</param>
 /// <param name="Position">Where it was hit.</param>
 /// <param name="Normal">Of the surface there.</param>
@@ -18,7 +18,7 @@ public readonly record struct RayHit2D(Node2D? Collider, CollisionShape2D? Shape
 }
 
 /// <summary>The first contact of a swept shape from <see cref="PhysicsDirectSpaceState2D.ShapeCast"/> (pixels).</summary>
-/// <param name="Collider">The body hit: a collision object or a <see cref="TileMapLayer"/>; null for the body of an entity.</param>
+/// <param name="Collider">The body hit: a collision object; null for the body of an entity.</param>
 /// <param name="Shape">The <see cref="CollisionShape2D"/> hit, when there is one.</param>
 /// <param name="Position">Where it was hit.</param>
 /// <param name="Normal">Of the surface there (zero when the shape starts overlapping).</param>
@@ -178,9 +178,6 @@ public sealed class PhysicsServer2D : IFixedStepServer, IFrameServer
 
     internal JointRecord2D AddJoint(Joint2D node) => SpaceOf(node).AddJoint(node);
 
-    /// <summary>The static chunk bodies of a tile map layer in its viewport's space (removed with <see cref="TileBodies2D.Dispose"/>).</summary>
-    internal TileBodies2D AddTileLayer(TileMapLayer layer) => SpaceOf(layer).AddTileLayer(layer);
-
     private PhysicsSpace2D SpaceOf(Node2D node) =>
         SpaceOf(node.GetViewport() ?? throw new InvalidOperationException($"'{node.Name}' is not inside a viewport."));
 
@@ -249,13 +246,7 @@ public sealed class PhysicsServer2D : IFixedStepServer, IFrameServer
         }
 
         if (!DebugDrawEnabled && !DebugDrawJoints)
-        {
-            // Layers with CollisionVisibilityMode.ForceShow draw their shapes anyway.
-            for (var i = 0; i < _spaceList.Count; i++)
-                if (_spaceList[i].HasForcedTileDebug)
-                    _spaceList[i].DrawDebug(_spaceList[i].Viewport.DebugLines, shapes: false);
             return;
-        }
         for (var i = 0; i < _spaceList.Count; i++)
             _spaceList[i].DrawDebug(_spaceList[i].Viewport.DebugLines, shapes: DebugDrawEnabled);
     }

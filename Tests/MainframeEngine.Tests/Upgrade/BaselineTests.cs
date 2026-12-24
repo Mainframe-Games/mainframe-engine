@@ -173,7 +173,7 @@ public sealed class BaselineTests : IDisposable
         var scene = new Node2D { Name = "Main" };
         var mover = new Node2D { Name = "Mover", Position = new Vector2(3, 4) };
         scene.AddChild(mover);
-        scene.AddChild(new GpuParticles2D { Name = "Clock", OneShot = true, Lifetime = 2.5f });
+        scene.AddChild(new WatchedNode { Name = "Clock", OneShot = true, Lifetime = 2.5f });
         tree.Root.AddChild(scene);
         tree.CurrentScene = scene;
         var options = GameHostOptions.Parse(["--watch-out", output, "--watch", list, "--fixed-fps", "60"]);
@@ -272,4 +272,12 @@ public sealed class BaselineTests : IDisposable
 
         Assert.Contains("--watch-out", e.Message);
     }
+}
+
+/// <summary>A node of a game with values to watch.</summary>
+public sealed class WatchedNode : Node
+{
+    [Export] public bool OneShot { get; set; }
+
+    [Export] public float Lifetime { get; set; }
 }

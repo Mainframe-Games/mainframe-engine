@@ -20,7 +20,7 @@ internal sealed class EntityCamera2D(SceneViewport viewport, World world)
         var before = _entity;
         Find();
         var root = viewport;
-        if (!_entity.IsNull && root.ActiveCamera2D is null)
+        if (!_entity.IsNull)
         {
             if (_entity != before)
                 _scroll.Start(); // a cut
@@ -28,16 +28,14 @@ internal sealed class EntityCamera2D(SceneViewport viewport, World world)
         }
         else if (!before.IsNull)
         {
-            _entity = default;
-            if (root.ActiveCamera2D is null)
-                root.CanvasTransform = Transform2D.Identity;
+            root.CanvasTransform = Transform2D.Identity;
         }
 
         root.EntityCamera2D = _entity.IsNull ? null : this;
         Show(root);
     }
 
-    /// <summary>The camera that the 3D world is drawn through when there is none for 3D, as <see cref="Camera2D.SyncRenderCamera"/>.</summary>
+    /// <summary>The camera that the 3D world is drawn through when there is none for 3D.</summary>
     public ICamera SyncRenderCamera()
     {
         _scroll.Aim(_camera, viewport.GetVisibleRect().Size, 1f / _view.Zoom.X, CameraScroll2D.DefaultDistance);

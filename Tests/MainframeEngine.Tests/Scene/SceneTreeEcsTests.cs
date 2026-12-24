@@ -175,12 +175,6 @@ public sealed class SceneTreeEcsTests
         Assert.Equal(new Vector2(20, 1), parent.Position);
         Assert.Equal(child.GlobalTransform, tree.World.Read<GlobalTransform2D>(child.Entity).Value);
 
-        child.TopLevel = true;
-        tree.Tick(Frame);
-        Assert.False(tree.World.Has<Parent>(child.Entity));
-        Assert.Equal(new Vector2(0, 5), tree.World.Read<GlobalTransform2D>(child.Entity).Value.Origin);
-
-        child.TopLevel = false;
         child.Position = new Vector2(1, 1);
         tree.Tick(Frame);
         Assert.Equal(child.GlobalTransform, tree.World.Read<GlobalTransform2D>(child.Entity).Value);

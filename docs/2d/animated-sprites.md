@@ -1,11 +1,11 @@
-# Animated sprites (`SpriteFrames`, `AnimatedSprite2D`)
+# Animated sprites (`SpriteFrames`, `SpriteAnimator`)
 
 **Status:** shipped (Gameplay toolkit G2a; [ADR 0223](../../memory/decisions/0223-sprite-frames-and-animated-sprite2d.md),
 editor [ADR 0224](../../memory/decisions/0224-sprite-frames-editor.md)). Tile maps (G2b), which reuse
 `SpriteSheetGrid` for atlas sources, are in [Tile maps](tile-maps.md).
 
-Flipbook animation for the [2D canvas](canvas.md), Godot 4's API: a `SpriteFrames` resource holds named animations
-cut from sprite sheets, and an `AnimatedSprite2D` plays one with Godot's timing and signals.
+Flipbook animation for the [2D canvas](canvas.md): a `SpriteFrames` resource, as Godot 4's, holds named animations
+cut from sprite sheets, and a `SpriteAnimator` plays one on the `Sprite` of its entity with Godot's timing.
 
 ![The SpriteFrames editor in the inspector of the Demo's showcase hero](../images/editor-sprite-frames.png)
 
@@ -17,7 +17,8 @@ cut from sprite sheets, and an `AnimatedSprite2D` plays one with Godot's timing 
 | `SpriteFrame` | `Sprites/SpriteFrames.cs` | `[SerializableValue]` record struct: texture index, region (texture pixels), relative duration |
 | `SpriteAnimation` | same | Inline resource: `Name`, `Speed` (fps, default 5), `Loop` (default on), `Textures`, `Frames` |
 | `SpriteFrames` | same | Resource (`.mfres`): `Animations` with cached, allocation-free name lookups |
-| `AnimatedSprite2D` | `Sprites/AnimatedSprite2D.cs` | The node: plays and draws the current frame |
+| `SpriteAnimator` | `MainframeEngine/Src/Rendering/Canvas/Entities/SpriteAnimators.cs` | The component: sets the texture and the region of the `Sprite` beside it |
+| `SpriteClock` | `Sprites/SpriteClock.cs` | Internal: which frame is next, and when |
 
 ```csharp
 var sheet = ResourceLoader.Load<Texture2D>("Assets/Sprites/hero.png");
@@ -27,8 +28,7 @@ run.Speed = 10;
 run.AddFrames(sheet, new SpriteSheetGrid(new Vector2I(32, 32)), [new(0, 1), new(1, 1), new(2, 1), new(3, 1)]);
 ResourceSaver.Save(frames, "Assets/Sprites/hero.mfres");
 
-var hero = new AnimatedSprite2D { SpriteFrames = frames, Autoplay = "run" };
-hero.AnimationFinished += OnLanded;
+world.Spawn(new LocalTransform2D(at), new Sprite(), new SpriteAnimator(ResourceHandle.Of(frames), "run"));
 ```
 
 ## Sprite sheets: `SpriteSheetGrid`
@@ -42,8 +42,8 @@ from the top-left corner and are `Separation` apart.
   the cell under a point, (−1, −1) in a margin or a separation gap.
 
 Slicing is data in the resource that uses it, not an import setting: a sheet stays one `Texture2D` with one `.mfmeta`,
-and several animations (or a tile set) can cut it differently. Pixel-art sheets are drawn with the canvas item's
-`TextureFilter`, so set `Nearest` on the scene's root `Node2D` (children inherit it).
+and several animations (or a tile set) can cut it differently. For pixel art, give the entity a `CanvasLook` with
+`Filter = CanvasTextureFilter.Nearest`.
 
 ## `SpriteFrames`
 
@@ -72,32 +72,22 @@ API: `GetAnimation(name)`, `HasAnimation`, `GetFrameCount`, `AddAnimation`, `Rem
 `GetOrAddTexture`. Name lookups go through a cached dictionary that is checked against the list on every hit, so
 renames and in-place edits are seen at once and no lookup allocates.
 
-## `AnimatedSprite2D`
+## `SpriteAnimator`
 
-Exports (Godot's names and defaults): `SpriteFrames`, `Animation` ("default"), `Autoplay`, `Frame`, `FrameProgress`,
-`SpeedScale`, `Centered`, `Offset`, `FlipH`, `FlipV`. Methods: `Play(name, customSpeed, fromEnd)`,
-`PlayBackwards(name)`, `Pause()`, `Stop()`, `IsPlaying()`, `SetFrameAndProgress(frame, progress)`,
-`GetPlayingSpeed()`, `GetRect()`, `CurrentAnimation`. Signals: `AnimationChanged`, `AnimationFinished`,
-`AnimationLooped`, `FrameChanged`, `SpriteFramesChanged`.
+`Frames`, `Animation`, `Speed`, `Paused`, `Frame`, `Progress` and `Finished`; `Play(name)` starts an animation that has ended again.
+[Animation](sprites-of-entities.md#animation) shows its use in a system.
 
-- **Timing** is Godot's `_notification(INTERNAL_PROCESS)`: a frame lasts `Duration / (Speed × |playing speed|)`
-  seconds; the remainder carries over, so a long delta steps several frames and raises `FrameChanged` once per step.
-  At the end a looping animation raises `AnimationLooped` then `FrameChanged`; a non-looping one pauses on its last
-  frame (the first when backwards) and raises `AnimationFinished`. As in Godot, a step's speed is taken before it
+- **Timing** is that of Godot's `AnimatedSprite2D`: a frame lasts `Duration / (SpriteAnimation.Speed × |Speed|)`
+  seconds; the remainder carries over, so a long delta goes over several frames.
+  At the end a looping animation sends `SpriteAnimationLooped`; another one stays on its last
+  frame (the first when backwards), is `Finished` and sends `SpriteAnimationFinished`. As in Godot, a step's speed is taken before it
   moves to the next frame (uneven durations with long deltas show it).
-- **Playing the current animation again** resumes it, restarting only after it finished. A negative `SpeedScale` or
-  custom speed plays backwards; setting `Frame` then starts at the end of that frame.
-- **Drawing** is `Sprite2D`'s (shared `SpriteRects.Destination`): one `TextureRectRegion` quad of the frame's region,
-  centred or at `Offset`, flips as negative sizes. The node redraws only when the frame changes or the resource (or
-  the current animation) raises `Changed`.
-- **No allocation per frame**: name lookups, float maths, parameterless `Action` signals and one quad per redraw. The
-  unit gate plays 1 000 sprites for 300 ticks, the render-host gate 1 000 sprites for 240 frames, both at 0 bytes.
-- **Edit mode**: not a tool node, so it does not process in the editor and `Autoplay` runs only in a game. The
-  SpriteFrames editor previews by setting `Frame` (below).
+- **Another name** in `Animation` starts that one. A negative `Speed` plays backwards; a `Frame` that a system sets then starts at its end.
+- **Nothing is allocated**, and a frame that stays the same changes nothing of the sprite.
 
 ## With keyframe animation
 
-`AnimatedSprite2D` is a self-timed flipbook (walk cycles, idle loops, effects); an `Animator`
+A `SpriteAnimator` is a self-timed flipbook (walk cycles, idle loops, effects); an `Animator`
 ([values](../animation/entities.md#values)) choreographs fields of components over time. A clip can key the `SpriteAnimator`'s `Frame`, or a `Sprite`'s `Region`, `Color` and `FlipH`.
 A frame strip is not a timeline track.
 
@@ -123,11 +113,8 @@ A frame strip is not a timeline track.
 
 ## Tests
 
-- Unit (`Tests/MainframeEngine.Tests/Canvas/`): `SpriteSheetGridTests`, `AnimatedSprite2DTests` (timing, durations,
-  speed scale, loop and finish signal order, backwards, from the end, resume, `SetFrameAndProgress`, resource
-  switching, autoplay in edit mode, drawing, redraws only on frame change, the 1 000-sprite allocation gate),
-  `SpriteFramesSerializationTests` (`.mfres` round trip with one line per frame and identical bytes on re-save, the
-  scene round trip, the codec, cached lookups).
+- Unit (`Tests/MainframeEngine.Tests/Canvas/`): `SpriteSheetGridTests`,   `SpriteFramesSerializationTests` (`.mfres` round trip with one line per frame and identical bytes on re-save, the
+  scene round trip, the codec, cached lookups); `Ecs/SpriteTests` (timing, durations, long ticks, loops and ends, backwards, a paused one, another name, 0 B).
 - Render (`CanvasRenderTests`): `animated-sprite` at frames 1 and 15 (frames, both flips, offset, speed ×3,
   backwards, uneven durations, a stopped frame) with `moltenvk` goldens, and the 1 000-sprite allocation run.
 - Editor (`SpriteFramesEditorTests`): the slicer model and grid memory, snapshot undo of every edit, the inspector
@@ -138,8 +125,7 @@ A frame strip is not a timeline track.
 
 - The SpriteFrames editor is an inspector header, not a tab of a new bottom panel (ADR 0224); the bottom-panel tabs
   come with G2b's TileMap palette.
-- `SpriteAnimation` keeps its own `Name` export (not `ResourceName`), as proposed; setting `Animation` without
-  `SpriteFrames`, or assigning an empty `SpriteFrames`, keeps the names instead of clearing them (scene load order).
+- `SpriteAnimation` keeps its own `Name` export (not `ResourceName`), as proposed.
 - Not built: drag-reordering frames and frame zoom in the strip, auto-slice by opaque bounds, a project-wide default
   canvas texture filter.
 - The Demo's animated sprite has its own scene, `sprites_2d` (Sprites 2D), with the generated `Assets/Sprites2D/hero.png`

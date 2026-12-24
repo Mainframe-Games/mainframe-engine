@@ -44,11 +44,5 @@ internal sealed class TileChunk
     /// <summary>Sub-items kept for the next rebuild (no allocation while painting).</summary>
     public readonly List<CanvasSubItem> SparePool = [];
 
-    /// <summary>The chunk's static bodies of a node's map (Src/Physics/2D, <c>TileBodies2D</c>); null without collision.</summary>
-    public List<BodyRecord2D?>? Bodies;
-
-    /// <summary>Queued for a body rebuild.</summary>
-    public bool PhysicsDirty;
-
     public int IndexOf(Vector2I cell) => (cell.Y - Coords.Y * Size) * Size + (cell.X - Coords.X * Size);
 }

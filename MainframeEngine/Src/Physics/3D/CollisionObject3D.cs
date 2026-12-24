@@ -239,7 +239,7 @@ public class StaticBody3D : PhysicsBody3D
 /// A body moved by its node, such as a lift on a <see cref="Ecs.PathFollower3D"/> or a door
 /// that swings (Godot's <c>AnimatableBody3D</c>; G13.5): each move reaches the physics body in one step as a velocity, so it
 /// pushes rigid bodies and carries the <see cref="CharacterBody3D"/>s standing on it. Move it from
-/// <see cref="Node.OnPhysicsProcess"/> (a follower's <see cref="PathProcessCallback.Physics"/>); the engine interpolates
+/// <see cref="Node.OnPhysicsProcess"/>; the engine interpolates
 /// its render pose.
 /// </summary>
 [EditorIcon("elevator")]

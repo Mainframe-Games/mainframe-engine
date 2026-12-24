@@ -21,13 +21,3 @@ public enum PathRotationMode : byte
     /// </summary>
     Oriented,
 }
-
-/// <summary>Which callback advances a <see cref="PathFollow2D"/> with a <see cref="PathFollow2D.Speed"/>.</summary>
-public enum PathProcessCallback : byte
-{
-    /// <summary><see cref="Node.OnProcess"/>, once per frame (visuals).</summary>
-    Idle,
-
-    /// <summary><see cref="Node.OnPhysicsProcess"/>, on the fixed tick (bodies under the follower).</summary>
-    Physics,
-}

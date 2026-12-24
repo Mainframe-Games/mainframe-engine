@@ -327,9 +327,6 @@ public sealed partial class PhysicsSpace2D
     {
         foreach (var joint in _joints)
         {
-            var node = joint.Node;
-            if (!node.IsVisibleInTree())
-                continue;
             DrawJoint(joint, lines);
         }
 

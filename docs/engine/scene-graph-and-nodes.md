@@ -9,7 +9,7 @@ fixed-step physics process, process, deferred calls and frees, transform sync, i
 signals. Nodes are thin front-ends to engine **servers** (rendering now; physics and UI later):
 the node holds editable state, the server holds GPU/physics objects.
 
-Names follow Godot (`Node3D`, `Camera2D`, `QueueFree`, `NodePath`,
+Names follow Godot (`Node3D`, `QueueFree`, `NodePath`,
 …) with two exceptions recorded in the [Godot-names ADR](../../memory/decisions/0010-godot-node-names.md):
 the root is `SceneViewport` (not `Viewport`, which the renderer uses unqualified for
 `Silk.NET.Vulkan.Viewport`) and lifecycle methods use the engine's `On*` prefix.
@@ -50,7 +50,6 @@ classDiagram
         +Vector2 Position
         +float Rotation
         +Vector2 Scale
-        +int ZIndex
         +Transform2D GlobalTransform
     }
     class SceneViewport { +World3D World3D +World2D World2D }
@@ -58,7 +57,6 @@ classDiagram
     Node <|-- Node2D
     Node <|-- SceneViewport
     SceneViewport <|-- SubViewport
-    Node2D <|-- Camera2D
 ```
 
 ## Key types
@@ -71,7 +69,6 @@ classDiagram
 | `Node3D`, `Node2D`, `Transform3D`, `Basis`, `Transform2D`, `EulerAngles` | [Scene/](../../MainframeEngine/Src/Scene/) | cached, dirty-flagged transforms |
 | `NodePath`, `NodeId`, `ProcessMode` | [Scene/](../../MainframeEngine/Src/Scene/) | |
 | `InputEvent*`, `InputRouter` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) | SDL/Silk input → tree |
-| `Camera2D` | [Scene/Nodes2D/](../../MainframeEngine/Src/Scene/Nodes2D/) | |
 | `IServer`, `ServerRegistry`, `RenderServer` | [Servers/](../../MainframeEngine/Src/Servers/) | |
 | `SubViewport` | [Scene/SubViewport.cs](../../MainframeEngine/Src/Scene/SubViewport.cs) | offscreen view with its own world |
 | `Joint3D` (+6), `Joint2D` (+6) | [Physics/3D/](../../MainframeEngine/Src/Physics/3D/), [Physics/2D/](../../MainframeEngine/Src/Physics/2D/) | joints — see [Physics joints and ragdolls](../physics/physics-joints.md) |
@@ -319,13 +316,11 @@ them in reverse order after the tree is freed.
 - It tracks every GPU resource owner it created, so what a game never freed is still released at
   shutdown.
 
-**Render node front-ends** ([lights](../rendering/lights-of-entities.md), the [camera and environment](../rendering/camera-and-environment-of-entities.md), [meshes](../rendering/render-world.md#entities), labels, particles and paths are entities only):
+**Render node front-ends** ([lights](../rendering/lights-of-entities.md), the [camera and environment](../rendering/camera-and-environment-of-entities.md), [meshes](../rendering/render-world.md#entities), labels, particles, paths and [everything in 2D](../2d/README.md) are entities only):
 
 | Node | Wraps | Notes |
 |---|---|---|
 | `SubViewport` | its own `World3D`, offscreen targets | rendered before the main pass; picking; shown in the UI as an `engine://` image |
-| `Path2D`, `PathFollow2D` | `Curve2D` | a curve in the scene, in pixels; followers place themselves (and their children) at `Progress` and turn `+X` along the curve when `Rotates` ([Paths](../navigation/paths.md), ADR 0242) |
-| `Camera2D` | `OrthographicCamera` | `Current`, `Zoom`, `Distance` |
 
 The pre-M2 math cameras are now `PerspectiveCamera` / `OrthographicCamera` (`ICamera`), still usable
 without a tree.
@@ -342,8 +337,6 @@ without a tree.
 ## Known issues
 
 - `SubViewport`s render 3D only, without shadows unless `Shadows` is set and the main world draws nothing (the editor).
-  2D canvas items draw through the canvas renderer ([2D canvas](../2d/canvas.md)); `Camera2D` still renders 3D visuals
-  orthographically and does not yet move the canvas (E9).
 - Euler angles use X→Y→Z order (engine legacy), not Godot's Y→X→Z.
 - Re-sorting a process list after a structural change is O(n log n); spawning every frame in a very large
   tree pays it each frame.

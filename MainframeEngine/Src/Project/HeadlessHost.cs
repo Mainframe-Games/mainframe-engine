@@ -201,7 +201,6 @@ public sealed class HeadlessHost : IDisposable
         Tree.Root.SetSize(_size); // recomputes the content scale once the session has applied the project's stretch
         Tree.AdvanceShaderTime(time.DeltaTime); // as Engine: servers and clients query the same waves
         Tree.Tick(time);
-        Tree.FlushCanvasRedraws();
         Frames++;
     }
 

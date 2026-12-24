@@ -61,8 +61,6 @@ public struct CanvasLightData
 /// <summary>What a 2D light lights: the items that share a bit with the mask and have a z in the range.</summary>
 internal readonly record struct CanvasLightRange(uint Mask, int ZMin, int ZMax)
 {
-    public static CanvasLightRange Of(PointLight2D light) => new(light.RangeItemCullMask, light.RangeZMin, light.RangeZMax);
-
     public bool Affects(uint lightMask, int z) => (lightMask & Mask) != 0 && z >= ZMin && z <= ZMax;
 }
 
@@ -74,10 +72,7 @@ public struct CanvasPass
 {
     public SubViewport? Viewport;
 
-    /// <summary>A clip-children group's pass (its own target the canvas's size), drawn before the main canvas.</summary>
-    public CanvasItem? ClipOwner;
-
-    /// <summary>Whose group this is: the <see cref="ClipOwner"/>, or what an <see cref="Ecs.SpriteGroup"/> has. Null for another pass.</summary>
+    /// <summary>What an <see cref="Ecs.SpriteGroup"/> has, whose picture this is: a target of its own the canvas's size, drawn before the main canvas. Null for another pass.</summary>
     internal object? Group;
     public int FirstBatch;
     public int BatchCount;
@@ -134,10 +129,10 @@ public sealed class CanvasFrame
     public List<CanvasPass> Passes => _passes;
 
     /// <summary>Starts a pass: batches appended until <see cref="EndPass"/> draw into it (and never merge across passes).</summary>
-    public void BeginPass(SubViewport? viewport, Vector2 size, Vector4? clearColor, CanvasItem? clipOwner = null)
+    public void BeginPass(SubViewport? viewport, Vector2 size, Vector4? clearColor)
     {
         _passStart = _batches.Count;
-        _passes.Add(new CanvasPass { Viewport = viewport, ClipOwner = clipOwner, Group = clipOwner, FirstBatch = _passStart, Size = size, ClearColor = clearColor, PostSplit = -1 });
+        _passes.Add(new CanvasPass { Viewport = viewport, FirstBatch = _passStart, Size = size, ClearColor = clearColor, PostSplit = -1 });
     }
 
     /// <summary>Starts the pass of a group of entities, on a target of its own.</summary>
@@ -161,7 +156,7 @@ public sealed class CanvasFrame
         _passStart = _batches.Count;
     }
 
-    /// <summary>The root viewport's 2D post-processing this frame (<see cref="CanvasEnvironment"/>).</summary>
+    /// <summary>The root viewport's 2D post-processing this frame (<see cref="CanvasProfile"/>).</summary>
     public CanvasPostSettings Post { get; set; }
 
     /// <summary>Closes the pass started by <see cref="BeginPass"/>.</summary>
@@ -179,7 +174,7 @@ public sealed class CanvasFrame
     /// <summary>Opaque background the canvas layer is cleared to, or null for transparent (draw over the 3D scene).</summary>
     public Vector4? ClearColor { get; set; }
 
-    /// <summary>Canvas items culled into this frame (statistics).</summary>
+    /// <summary>What is drawn in this frame: sprites, drawings, chunks of tiles and the rest (statistics).</summary>
     public int ItemCount { get; private set; }
 
     public void Clear()
@@ -193,131 +188,6 @@ public sealed class CanvasFrame
         _lights.Clear();
         _lightTextures.Clear();
         Post = default;
-    }
-
-    /// <summary>Appends the commands of every culled item (in order) under one canvas's modulate and transform.</summary>
-    public void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse) =>
-        Append(items, canvasModulate, canvasTransform, canvasInverse, (List<CanvasLightRange>?)null, 0);
-
-    /// <summary>
-    /// As above, with the canvas's <paramref name="lights"/> (frame light indices <paramref name="lightBase"/> onwards): each
-    /// item gets the bits of the lights that affect its light mask and z.
-    /// </summary>
-    public void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse,
-        IReadOnlyList<PointLight2D>? lights, int lightBase) =>
-        Append(items, canvasModulate, canvasTransform, canvasInverse, lights?.Select(CanvasLightRange.Of).ToList(), lightBase);
-
-    internal void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse,
-        List<CanvasLightRange>? lights, int lightBase)
-    {
-        for (var i = 0; i < items.Count; i++)
-        {
-            var culled = items[i];
-            var list = culled.DrawList;
-            var commands = list.Commands;
-            if (culled.ClipComposite && culled.Item is CanvasGroup group)
-            {
-                ItemCount++;
-                AppendGroupComposite(culled, group, canvasModulate);
-                continue;
-            }
-
-            if (commands.IsEmpty)
-                continue;
-            ItemCount++;
-            if (culled.ClipComposite)
-            {
-                AppendClipComposite(culled, list, canvasModulate);
-                continue;
-            }
-            var local = culled.Material is ShaderMaterial { Shader.HasVertexFunction: true };
-            var model = local ? canvasInverse * culled.Transform : Transform2D.Identity;
-            var baseVertex = VertexCount;
-
-            // Vertices: transformed to target pixels (or kept local) and modulated, once per item.
-            var src = list.Vertices;
-            EnsureVertices(VertexCount + src.Length);
-            var transform = culled.Transform;
-            var modulate = culled.Modulate;
-            for (var v = 0; v < src.Length; v++)
-            {
-                var vertex = src[v];
-                if (!local)
-                    vertex.Position = transform.TransformPoint(vertex.Position);
-                vertex.Color *= modulate;
-                _vertices[VertexCount + v] = vertex;
-            }
-
-            VertexCount += src.Length;
-
-            var blend = BlendOf(culled.Material);
-            if (culled.ClipGroup is { } owner && owner is not CanvasGroup && !ReferenceEquals(owner, culled.Item))
-                blend = CanvasBlendMode.Atop;   // inside a clip-children group: only where the owner drew
-            var lightMask = lights is null ? 0u : LightsOf(lights, lightBase, culled.Item.LightMask, culled.Z);
-            var indices = list.Indices;
-            for (var c = 0; c < commands.Length; c++)
-            {
-                var command = commands[c];
-                var sampler = SamplerFor(culled.Filter, command.Tile ? CanvasTextureRepeat.Enabled : culled.Repeat);
-                if (command.Particles is { } particles)
-                {
-                    // Its own batch, never merged: local particles go through the item's canvas transform, world ones not.
-                    var localParticles = (particles.CanvasFlags & ParticleGpuEmitter.CanvasLocal) != 0;
-                    _batches.Add(new CanvasBatch
-                    {
-                        FirstIndex = IndexCount,
-                        Texture = command.Texture,
-                        Sampler = sampler,
-                        Primitive = CanvasPrimitive.Triangles,
-                        Material = culled.Material,
-                        Blend = blend,
-                        CanvasModulate = canvasModulate,
-                        Model = localParticles ? canvasInverse * culled.Transform : Transform2D.Identity,
-                        CanvasTransform = canvasTransform,
-                        LocalVertices = true,
-                        LightMask = lightMask,
-                        Particles = particles,
-                        Modulate = modulate,
-                    });
-                    continue;
-                }
-
-                var firstIndex = IndexCount;
-                EnsureIndices(IndexCount + command.IndexCount);
-                for (var k = 0; k < command.IndexCount; k++)
-                    _indices[IndexCount + k] = (uint)baseVertex + indices[command.FirstIndex + k];
-                IndexCount += command.IndexCount;
-
-                if (!local && _batches.Count > _passStart)
-                {
-                    var last = _batches[^1];
-                    if (!last.LocalVertices && ReferenceEquals(last.Texture, command.Texture) && last.Sampler == sampler &&
-                        last.Primitive == command.Primitive && ReferenceEquals(last.Material, culled.Material) && last.Blend == blend &&
-                        last.CanvasModulate == canvasModulate && last.LightMask == lightMask && last.FirstIndex + last.IndexCount == firstIndex)
-                    {
-                        last.IndexCount += command.IndexCount;
-                        _batches[^1] = last;
-                        continue;
-                    }
-                }
-
-                _batches.Add(new CanvasBatch
-                {
-                    FirstIndex = firstIndex,
-                    IndexCount = command.IndexCount,
-                    Texture = command.Texture,
-                    Sampler = sampler,
-                    Primitive = command.Primitive,
-                    Material = culled.Material,
-                    Blend = blend,
-                    CanvasModulate = canvasModulate,
-                    Model = model,
-                    CanvasTransform = local ? canvasTransform : Transform2D.Identity,
-                    LocalVertices = local,
-                    LightMask = lightMask,
-                });
-            }
-        }
     }
 
     internal static CanvasBlendMode BlendOf(Material? material) => material switch
@@ -353,61 +223,9 @@ public sealed class CanvasFrame
 
     internal Span<uint> IndicesFrom(int first) => _indices.AsSpan(first, IndexCount - first);
 
-    // The group target is already modulated and lit; the composite only places it (Godot's clip_children material keeps the
-    // group's colours under the owner's alpha; the target holds premultiplied owner + clipped children).
+    // The group target is already modulated and lit; the composite only places it (the target holds
+    // premultiplied colours).
     internal static readonly CanvasItemMaterial ClipCompositeMaterial = new() { BlendMode = CanvasBlendMode.PremultAlpha, LightMode = CanvasLightMode.Unshaded };
-
-    /// <summary>A clip-children owner's composite: its drawn bounds (target pixels) textured with its group target.</summary>
-    private void AppendClipComposite(in CulledCanvasItem culled, CanvasDrawList list, Vector4 canvasModulate) =>
-        AppendGroupQuad(culled.Item, list.Bounds.Transformed(culled.Transform), Vector4.One, canvasModulate);
-
-    /// <summary>
-    /// A <see cref="CanvasGroup"/>'s composite (Godot's default canvas group shader: the group image, un-premultiplied, times
-    /// the item's colour, mix-blended): its children's bounds grown by the fit margin, with the group's modulate and self
-    /// modulate (premultiplied for the premultiplied blend).
-    /// </summary>
-    private void AppendGroupComposite(in CulledCanvasItem culled, CanvasGroup group, Vector4 canvasModulate)
-    {
-        if (group.GroupRect.Size is not { X: > 0, Y: > 0 })
-            return; // no child drew
-        var m = culled.Modulate;
-        AppendGroupQuad(group, group.GroupRect.Grow(group.FitMargin), new Vector4(m.X * m.W, m.Y * m.W, m.Z * m.W, m.W), canvasModulate);
-    }
-
-    private void AppendGroupQuad(CanvasItem owner, Rect2 rect, Vector4 color, Vector4 canvasModulate)
-    {
-        var size = _passes[^1].Size;
-        if (size.X <= 0 || size.Y <= 0 || rect.Size.X <= 0 || rect.Size.Y <= 0)
-            return;
-        var texture = Texture2D.ForClipGroup(owner, size);
-        EnsureVertices(VertexCount + 4);
-        EnsureIndices(IndexCount + 6);
-        var baseVertex = (uint)VertexCount;
-        var p0 = rect.Position;
-        var p1 = rect.Position + rect.Size;
-        ReadOnlySpan<Vector2> corners = [p0, new Vector2(p1.X, p0.Y), p1, new Vector2(p0.X, p1.Y)];
-        for (var v = 0; v < 4; v++)
-            _vertices[VertexCount + v] = new CanvasVertex { Position = corners[v], Uv = corners[v] / size, Color = color };
-        VertexCount += 4;
-        ReadOnlySpan<uint> quad = [0, 1, 2, 2, 3, 0];
-        var firstIndex = IndexCount;
-        for (var k = 0; k < 6; k++)
-            _indices[IndexCount + k] = baseVertex + quad[k];
-        IndexCount += 6;
-        _batches.Add(new CanvasBatch
-        {
-            FirstIndex = firstIndex,
-            IndexCount = 6,
-            Texture = texture,
-            Sampler = CanvasSampler.LinearClamp,
-            Primitive = CanvasPrimitive.Triangles,
-            Material = ClipCompositeMaterial,
-            Blend = CanvasBlendMode.PremultAlpha,
-            CanvasModulate = canvasModulate,
-            Model = Transform2D.Identity,
-            CanvasTransform = Transform2D.Identity,
-        });
-    }
 
     /// <summary>
     /// Debug line segments (world positions; z ignored) as one unshaded line-list batch in target pixels, through
@@ -530,7 +348,7 @@ public sealed class CanvasFrame
 
     private static readonly CanvasItemMaterial LinesMaterial = new() { LightMode = CanvasLightMode.Unshaded };
 
-    /// <summary>The sampler for a resolved filter and repeat (ParentNode resolves to linear / disabled).</summary>
+    /// <summary>The sampler for a filter and repeat (ParentNode is linear / disabled).</summary>
     public static CanvasSampler SamplerFor(CanvasTextureFilter filter, CanvasTextureRepeat repeat)
     {
         var nearest = filter == CanvasTextureFilter.Nearest;

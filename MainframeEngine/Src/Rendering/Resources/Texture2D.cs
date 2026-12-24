@@ -449,14 +449,6 @@ public class Texture2D : Resource
         _height = Math.Max(1, height);
     }
 
-    /// <summary>The texture of <paramref name="owner"/>'s clip-children group target, sized like the canvas target.</summary>
-    internal static Texture2D ForClipGroup(CanvasItem owner, System.Numerics.Vector2 size)
-    {
-        var texture = owner.ClipGroupTexture ??= ForGroup(owner, owner.Name);
-        texture._clipSize = size;
-        return texture;
-    }
-
     /// <summary>The texture of the target of a <see cref="CanvasPass.Group"/>.</summary>
     internal static Texture2D ForGroup(object group, string name) => new() { _clipGroup = group, ResourceName = name };
 

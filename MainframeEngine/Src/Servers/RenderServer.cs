@@ -1535,8 +1535,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
         if (viewport.ViewCamera is { } camera3D)
             return camera3D.SyncRenderCamera(aspect);
-        if (viewport.ActiveCamera2D is { } camera2D)
-            return camera2D.SyncRenderCamera(new Vector2(extent.Width, extent.Height));
         return viewport.EntityCamera2D?.SyncRenderCamera();
     }
 

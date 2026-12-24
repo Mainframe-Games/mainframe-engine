@@ -2,7 +2,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// A physics layer of a <see cref="TileSet"/> (Godot's tile set physics layers): the collision layer and mask and the
-/// physics material of every tile polygon on it. A <see cref="TileMapLayer"/> builds one static body per chunk per
+/// physics material of every tile polygon on it. A <see cref="Ecs.TileLayer"/> has one static body per chunk per
 /// physics layer that has shapes.
 /// </summary>
 [EditorIcon("atom-2")]
@@ -99,14 +99,14 @@ public sealed class TileSetCustomDataLayer : Resource
 }
 
 /// <summary>
-/// The tiles a <see cref="TileMapLayer"/> paints with (Godot 4's <c>TileSet</c>, square tiles only): the cell size,
+/// The tiles a <see cref="TileMap"/> is painted with (Godot 4's <c>TileSet</c>, square tiles only): the cell size,
 /// physics layers, custom data layers and atlas sources (a texture cut into a <see cref="SpriteSheetGrid"/>). Any
 /// change to the set or to a source, tile or polygon raises <see cref="Resource.Changed"/>, and layers using it
 /// redraw and rebuild their bodies. Lookups by id and name are cached and allocate nothing.
 /// </summary>
 /// <remarks>
-/// Navigation (G3): a grid path finder reads a layer through <see cref="TileMapLayer.GetUsedCells"/>,
-/// <see cref="TileMapLayer.GetCellTileData"/> and either collision on a physics layer or a custom data bool layer.
+/// Navigation (G3): a grid path finder reads a layer through <see cref="TileMap.GetUsedCells"/>,
+/// <see cref="TileMap.GetCellTileData"/> and either collision on a physics layer or a custom data bool layer.
 /// Godot's per-tile navigation polygons (<c>TileSetNavigationLayer</c>) are reserved for the navigation milestone.
 /// </remarks>
 [EditorIcon("layout-grid")]

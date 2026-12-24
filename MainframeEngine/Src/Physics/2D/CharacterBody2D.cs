@@ -8,7 +8,7 @@ namespace MainframeEngine;
 /// <param name="Position">Contact point (world pixels).</param>
 /// <param name="Normal">Surface normal at the contact, pointing towards the character.</param>
 /// <param name="Collider">
-/// The body hit: a collision object, or a <see cref="TileMapLayer"/> (Godot's <c>get_collider</c>); null for the body of an entity.
+/// The body hit: a collision object (Godot's <c>get_collider</c>); null for the body of an entity.
 /// </param>
 public readonly record struct KinematicCollision2D(Vector2 Position, Vector2 Normal, Node2D? Collider)
 {

@@ -4,6 +4,48 @@ using System.Numerics;
 
 namespace MainframeEngine.Upgrade;
 
+/// <summary>How an item's children are clipped to its own pixels (Godot's <c>CanvasItem.ClipChildrenMode</c>).</summary>
+public enum ClipChildrenMode : byte
+{
+    Disabled,
+
+    /// <summary>Children are drawn only where this item has alpha; the item itself is not drawn.</summary>
+    Only,
+
+    /// <summary>The item is drawn and its children are clipped to it.</summary>
+    AndDraw,
+}
+
+/// <summary>When a <see cref="Camera2D"/> updates its scroll (Godot's <c>Camera2D.Camera2DProcessCallback</c>).</summary>
+public enum Camera2DProcessCallback : byte
+{
+    Physics,
+    Idle,
+}
+
+/// <summary>When a tile map layer draws its collision shapes (Godot's <c>TileMapLayer.DebugVisibilityMode</c>).</summary>
+public enum DebugVisibilityMode : byte
+{
+    /// <summary>When physics debug drawing is on (and in the editor).</summary>
+    Default,
+
+    /// <summary>Never.</summary>
+    ForceHide,
+
+    /// <summary>Always, at run time too.</summary>
+    ForceShow,
+}
+
+/// <summary>Which callback advances a <see cref="PathFollow2D"/> with a <see cref="PathFollow2D.Speed"/>.</summary>
+public enum PathProcessCallback : byte
+{
+    /// <summary><see cref="Node.OnProcess"/>, once per frame (visuals).</summary>
+    Idle,
+
+    /// <summary><see cref="Node.OnPhysicsProcess"/>, on the fixed tick (bodies under the follower).</summary>
+    Physics,
+}
+
 /// <summary>A <c>CanvasItem</c> of a 1.x scene.</summary>
 public abstract partial class CanvasItem : Node
 {

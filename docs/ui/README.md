@@ -23,4 +23,4 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 ## Related
 
 - [Localization](../localization/localization.md): translated UI text and font fallback
-- [2D canvas](../2d/canvas.md): canvas text and `Label2D`
+- [2D canvas](../2d/canvas.md): canvas text

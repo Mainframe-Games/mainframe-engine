@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Cameras provide view and projection matrices to every drawable. In a 3D scene the camera is an entity with
+Cameras provide view and projection matrices to every drawable. In a scene the camera is an entity with
 a [`CameraView`](../rendering/camera-and-environment-of-entities.md); the matrix math lives in
 `PerspectiveCamera` / `OrthographicCamera`, which tree-less code can still use directly. Input from the
 window is routed through the scene tree as `InputEvent`s (`Node.OnInput` / `OnUnhandledInput`); games
@@ -15,8 +15,7 @@ can also read Silk's `InputContext` directly.
 | `ICamera` | [Camera/ICamera.cs](../../MainframeEngine/Src/Rendering/Camera/ICamera.cs) — `Position`, `Forward`, `Up`, `ViewMatrix`, `ProjectionMatrix` |
 | `PerspectiveCamera` | [Camera/PerspectiveCamera.cs](../../MainframeEngine/Src/Rendering/Camera/PerspectiveCamera.cs) |
 | `OrthographicCamera` | [Camera/OrthographicCamera.cs](../../MainframeEngine/Src/Rendering/Camera/OrthographicCamera.cs) |
-| `CameraView`, `CameraProjection` | [Rendering/Camera/](../../MainframeEngine/Src/Rendering/Camera/) |
-| `Camera2D` (node) | [Scene/Nodes2D/Camera2D.cs](../../MainframeEngine/Src/Scene/Nodes2D/Camera2D.cs) |
+| `CameraView`, `CameraView2D`, `CameraProjection` | [Rendering/Camera/](../../MainframeEngine/Src/Rendering/Camera/) |
 | `InputEvent*`, `InputRouter` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) |
 | `InputMap`, `InputAction`, `InputBinding` | [Scene/Input/InputMap.cs](../../MainframeEngine/Src/Scene/Input/InputMap.cs), rebinding in [InputMap.Rebinding.cs](../../MainframeEngine/Src/Scene/Input/InputMap.Rebinding.cs), names in [InputBindingNames.cs](../../MainframeEngine/Src/Scene/Input/InputBindingNames.cs) |
 | `InputRebinding` | [Scene/Input/InputRebinding.cs](../../MainframeEngine/Src/Scene/Input/InputRebinding.cs) |
@@ -47,18 +46,15 @@ classDiagram
         +float Zoom
         +ModifyZoom(float)
     }
-    class Camera2D { <<node>> +bool Current +float Zoom +float Distance }
     ICamera <|.. PerspectiveCamera
     ICamera <|.. OrthographicCamera
-    Camera2D o-- OrthographicCamera
 ```
 
 ## Cameras in a scene
 
 - **3D**: [`CameraView`](../rendering/camera-and-environment-of-entities.md#camera). The ray under the mouse is in the resource `SceneView`; `CameraProjection.ProjectRay(camera, pixel,
   viewSize)` gives the ray of any `ICamera` through a framebuffer pixel (top-left origin). Feed it to the direct space state for picking.
-- **`Camera2D : Node2D`**: `Current`, `Zoom`, `Distance` (how far in front of the z = 0 plane it sits,
-  default 500). Used when the viewport has no 3D camera; the framebuffer size becomes its `Size`.
+- **2D**: [`CameraView2D`](../2d/sprites-of-entities.md#camera). Without a 3D camera the 3D world is seen through it too, along +Z from 500 in front of the z = 0 plane, one unit as large as a pixel.
 
 ## `PerspectiveCamera`
 

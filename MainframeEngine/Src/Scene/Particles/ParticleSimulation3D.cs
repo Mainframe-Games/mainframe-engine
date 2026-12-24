@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>One particle of a <see cref="Ecs.ParticleEmitter3D"/> or <see cref="GpuParticles2D"/> (ADRs 0206, 0303).</summary>
+/// <summary>One particle of a <see cref="Ecs.ParticleEmitter3D"/> or <see cref="Ecs.ParticleEmitter2D"/> (ADRs 0206, 0303).</summary>
 internal struct Particle3D
 {
     public bool Alive;
@@ -53,7 +53,7 @@ internal struct ParticleEmitterSettings
     public ParticleProcessMaterial? Material;
 
     /// <summary>
-    /// A 2D emitter (<see cref="GpuParticles2D"/>): particles stay in the XY plane (z = 0), sphere shapes are a disc and a
+    /// A 2D emitter (<see cref="Ecs.ParticleEmitter2D"/>): particles stay in the XY plane (z = 0), sphere shapes are a disc and a
     /// circle, the spread is one angle in the plane, and gravity is read as authored (pixels, Y down).
     /// </summary>
     public bool Planar;
@@ -61,7 +61,7 @@ internal struct ParticleEmitterSettings
 
 /// <summary>
 /// The particle specification on the CPU (ADRs 0206, 0303): the <see cref="ParticleSimulationTarget.Cpu"/> target of
-/// <see cref="Ecs.ParticleEmitter3D"/> and <see cref="GpuParticles2D"/> (<see cref="ParticleEmitterSettings.Planar"/>), and the
+/// <see cref="Ecs.ParticleEmitter3D"/> and <see cref="Ecs.ParticleEmitter2D"/> (<see cref="ParticleEmitterSettings.Planar"/>), and the
 /// reference the GPU kernels follow. <c>Amount</c> slots, slot <c>i</c> restarting every lifetime at phase <c>lifetime × (i +
 /// randomness × hash(i, cycle)) / amount × (1 − explosiveness)</c> (Godot's schedule), emitting only while
 /// <see cref="Emitting"/>. Arrays are reallocated only when the amount changes; steps allocate nothing.

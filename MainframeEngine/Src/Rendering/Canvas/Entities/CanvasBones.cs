@@ -1,7 +1,7 @@
 namespace MainframeEngine.Ecs
 {
     /// <summary>
-    /// Makes an entity with a <see cref="LocalTransform2D"/> a bone that drawings bend with: what <see cref="Bone2D"/> is for a node (docs/2d/sprites-of-entities.md#bones).
+    /// Makes an entity with a <see cref="LocalTransform2D"/> a bone that drawings bend with (docs/2d/sprites-of-entities.md#bones).
     /// Any entity can be one: a limb below another, or a <see cref="Body2D"/> that the physics moves.
     /// </summary>
     /// <param name="skeleton">See <see cref="Skeleton"/>.</param>

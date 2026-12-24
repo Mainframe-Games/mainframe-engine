@@ -1,7 +1,7 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// Line breaking shared by the text nodes (G11.2: <see cref="Label2D"/>, <see cref="Ecs.TextLabel"/>): paragraphs at
+/// Line breaking of text (G11.2: <see cref="Ecs.TextLabel"/>): paragraphs at
 /// <c>\n</c> (and <c>\r\n</c>), then Godot's greedy autowrap inside a width. Widths are measured with the font's
 /// fallbacks, so wrapped CJK text breaks where it is drawn.
 /// </summary>

@@ -16,7 +16,7 @@ public enum PathStepEvent : byte
 }
 
 /// <summary>
-/// The progress rules <see cref="Ecs.PathFollower3D"/> and <see cref="PathFollow2D"/> share (G13): wrap or clamp a progress,
+/// The progress rules <see cref="Ecs.PathFollower3D"/> and <see cref="Ecs.PathFollower2D"/> share (G13): wrap or clamp a progress,
 /// and advance it by a speed with loop, stop and ping-pong.
 /// </summary>
 internal static class PathMotion
