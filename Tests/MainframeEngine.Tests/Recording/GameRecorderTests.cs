@@ -5,6 +5,9 @@ namespace MainframeEngine.Tests.Recording;
 /// <summary>Start/Stop lifecycle, sidecar contents and failure handling, with a fake backend and frame source.</summary>
 public sealed class GameRecorderTests
 {
+    // Finishing runs on the thread pool, which the tests beside these can keep busy for seconds on a slow machine. Only a failure waits this long.
+    private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(60);
+
     [Fact]
     public void OfflineRecordingWritesOneFramePerUpdateAndExactAudio()
     {
@@ -16,7 +19,7 @@ public sealed class GameRecorderTests
             frames.Render();
         }
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5))!;
+        var result = r.StopAndWait(s_patience)!;
 
         Assert.Null(result.Error);
         Assert.Equal(60, backend.VideoFrames);
@@ -37,7 +40,7 @@ public sealed class GameRecorderTests
             frames.Render();
         }
 
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
 
         Assert.Equal(audio.SampleRate, backend.AudioWritten); // one second, every sample from the mix, none padded
         Assert.Empty(backend.Silences);
@@ -67,7 +70,7 @@ public sealed class GameRecorderTests
             frames.Render();
         }
 
-        Assert.Equal(1.0, r.StopAndWait(TimeSpan.FromSeconds(5))!.DurationSeconds);
+        Assert.Equal(1.0, r.StopAndWait(s_patience)!.DurationSeconds);
     }
 
     [Fact]
@@ -82,7 +85,7 @@ public sealed class GameRecorderTests
             frames.Render();
         }
 
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
         Assert.Equal(5, backend.VideoFrames); // 1 + 2 + 2
     }
 
@@ -126,7 +129,7 @@ public sealed class GameRecorderTests
             frames.Render();
         }
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5))!;
+        var result = r.StopAndWait(s_patience)!;
 
         Assert.Equal(600, frames.Delivered);      // nothing skipped
         Assert.Equal(600, backend.VideoFrames);   // nothing repeated: one output frame per rendered frame
@@ -143,7 +146,7 @@ public sealed class GameRecorderTests
         setClock(4.5 / 60); frames.Render();  // a hitch: slots 1-4, three of them repeats
         setClock(5.5 / 60); frames.Render();  // slot 5
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5))!;
+        var result = r.StopAndWait(s_patience)!;
 
         Assert.Equal(3, result.DuplicatedFrames);
     }
@@ -160,7 +163,7 @@ public sealed class GameRecorderTests
         r.Mark("one second in");
         frames.Render();
 
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
 
         Assert.Equal([new CaptureMarker(0, "before the first frame"), new CaptureMarker(1.0, "one second in")],
             backend.Spans!.Markers.Select(m => m with { Time = Math.Round(m.Time, 9) }));
@@ -180,7 +183,7 @@ public sealed class GameRecorderTests
         setClock(0.5);
         frames.Render();
         r.OnUpdate(loading: false, paused: false);
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
 
         // The origin is 0.5 s - half a slot after Start: the audio mixed before it is not in the video.
         var origin = start + RecorderFakes.Ticks(0.5 - 1 / 120.0);
@@ -203,7 +206,7 @@ public sealed class GameRecorderTests
         audio.RenderNullDevice(4_800);
         var after = System.Diagnostics.Stopwatch.GetTimestamp();
         r.OnUpdate(loading: false, paused: false);
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
 
         var origin = start + RecorderFakes.Ticks(-0.5 - 1 / 120.0);
         static long Frames(long ticks) => (long)Math.Round((double)ticks / System.Diagnostics.Stopwatch.Frequency * 48_000);
@@ -222,7 +225,7 @@ public sealed class GameRecorderTests
         backend.Full = false;
         setClock(2 / 30.0); frames.Render();
 
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
 
         Assert.Equal(5, backend.VideoFrames); // 1 + 0 + 4: length and sync hold, only smoothness suffered
         Assert.Equal(1, backend.Info!.DroppedFrames);
@@ -244,7 +247,7 @@ public sealed class GameRecorderTests
         }
 
         setClock(3.0); r.OnUpdate(loading: false, paused: true); frames.Render();
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
 
         var s = backend.Spans!;
         Assert.Equal([new CaptureSpan(0.0, 1.0)], s.Loading);
@@ -270,7 +273,7 @@ public sealed class GameRecorderTests
         r.ReleaseHeldInput();
         setClock(2.0); r.OnUpdate(loading: false, paused: false); frames.Render();
         setClock(3.0); r.OnUpdate(loading: false, paused: false); frames.Render();
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
 
         Assert.Equal([new CaptureSpan(1.0, 1.25)], backend.Spans!.Input);
     }
@@ -284,7 +287,7 @@ public sealed class GameRecorderTests
 
         // Until PollCompletion (or StopAndWait) has raised Stopped, the previous recording still owns its files.
         Assert.Throws<InvalidOperationException>(() => r.Start(new RecordingOptions { Path = "/r/b.mp4" }));
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
         r.Start(new RecordingOptions { Path = "/r/b.mp4" }); // and afterwards a new one may start
     }
 
@@ -326,7 +329,7 @@ public sealed class GameRecorderTests
         frames.Render();
 
         frames.Sink!.OnStreamEnded("window size changed");
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
         r.PollCompletion();
 
         Assert.False(r.IsRecording);
@@ -348,7 +351,7 @@ public sealed class GameRecorderTests
         r.OnUpdate(loading: false, paused: false);
         Assert.False(r.IsRecording);
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5))!; // nothing left to stop: waits for the finalising one
+        var result = r.StopAndWait(s_patience)!; // nothing left to stop: waits for the finalising one
         Assert.Contains("Broken pipe", result.Error);
         Assert.Same(result, stopped);
         Assert.Equal(1, backend.VideoFrames);
@@ -380,7 +383,7 @@ public sealed class GameRecorderTests
         r.Start(new RecordingOptions { Path = "/r/a.mp4" });
         frames.Render();
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5))!;
+        var result = r.StopAndWait(s_patience)!;
 
         Assert.Contains("The mux was cancelled.", result.Error);
         Assert.True(backend.Disposed);
@@ -395,7 +398,7 @@ public sealed class GameRecorderTests
         r.Start(new RecordingOptions { Path = "/r/a.mp4" });
         frames.Render();
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5))!;
+        var result = r.StopAndWait(s_patience)!;
 
         Assert.Contains("Something nobody planned for.", result.Error);
         r.PollCompletion();
@@ -411,7 +414,7 @@ public sealed class GameRecorderTests
         r.Start(new RecordingOptions { Path = "/r/a.mp4" });
         frames.Render();
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5));
+        var result = r.StopAndWait(s_patience);
 
         Assert.NotNull(result);
         Assert.Null(result.Error); // the recording itself was finalised; failing to tidy up is only a warning
@@ -433,7 +436,7 @@ public sealed class GameRecorderTests
         r.Start(new RecordingOptions { Path = "/r/a.mp4" });
         frames.Render();
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5));
+        var result = r.StopAndWait(s_patience);
 
         Assert.NotNull(result);
         Assert.Contains("Simulated.", result.Error);
@@ -469,7 +472,7 @@ public sealed class GameRecorderTests
         var (r, backend, _, _, _) = RecorderFakes.Create();
         r.Start(new RecordingOptions { Path = "/r/a.mp4" });
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5))!;
+        var result = r.StopAndWait(s_patience)!;
 
         Assert.Equal("Recording stopped before any frame was captured.", result.Error);
         Assert.Null(backend.Info); // FinishAsync never ran: no mux of nothing, no sidecar with durationSeconds 0
@@ -490,7 +493,7 @@ public sealed class GameRecorderTests
             File.WriteAllBytes(Path.Combine(output + ".partial", "video.ts"), []);
             File.WriteAllBytes(Path.Combine(output + ".partial", "audio.wav"), new byte[44]);
 
-            var result = r.StopAndWait(TimeSpan.FromSeconds(5))!;
+            var result = r.StopAndWait(s_patience)!;
 
             Assert.False(Directory.Exists(output + ".partial")); // nothing in it is worth keeping
             Assert.Equal("Recording stopped before any frame was captured.", result.Error);
@@ -552,7 +555,7 @@ public sealed class GameRecorderTests
         audio.RenderNullDevice(200_000); // more than the tap's ring holds: whole blocks overflow
         r.OnUpdate(loading: false, paused: false);
         audio.RenderNullDevice(1_000);
-        r.StopAndWait(TimeSpan.FromSeconds(5));
+        r.StopAndWait(s_patience);
 
         // The first silence aligns the first block to the start (wall-clock dependent); the rest stand in for dropped blocks.
         Assert.True(backend.Silences.Count >= 2);
@@ -566,7 +569,7 @@ public sealed class GameRecorderTests
         r.Start(new RecordingOptions { Path = "/r/a.mp4" });
         frames.Render();
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5));
+        var result = r.StopAndWait(s_patience);
 
         Assert.NotNull(result);
         Assert.NotNull(backend.Spans);
@@ -582,7 +585,7 @@ public sealed class GameRecorderTests
         r.Start(new RecordingOptions { Path = "/r/a.mp4" });
         frames.Render();
 
-        var result = r.StopAndWait(TimeSpan.FromSeconds(5))!;
+        var result = r.StopAndWait(s_patience)!;
 
         Assert.Contains(".partial", result.Error);
     }
@@ -600,7 +603,7 @@ public sealed class GameRecorderTests
     // OnUpdate already stopped the recording, so StopAndWait has nothing to stop: poll until Stopped is raised.
     private static RecordingResult WaitForStopped(GameRecorder r, Func<RecordingResult?> stopped)
     {
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        var deadline = DateTime.UtcNow + s_patience;
         while (stopped() is null && DateTime.UtcNow < deadline)
         {
             r.PollCompletion();
