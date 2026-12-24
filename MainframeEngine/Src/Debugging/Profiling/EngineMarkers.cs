@@ -6,7 +6,7 @@ internal static class EngineMarkers
     // ── CPU: the frame ───────────────────────────────────────────────────────────────────────────────────────
     public static readonly ProfilerMarker Frame = Cpu("Frame");
     public static readonly ProfilerMarker Update = Cpu("Update");
-    public static readonly ProfilerMarker OnUpdate = Cpu("OnUpdate", ProfilerCategory.Script);
+    public static readonly ProfilerMarker HostUpdate = Cpu("HostUpdate", ProfilerCategory.Script);
     public static readonly ProfilerMarker TreeTick = Cpu("Tree.Tick");
     public static readonly ProfilerMarker SceneLoad = Cpu("Scene load", ProfilerCategory.Loading);
     public static readonly ProfilerMarker PhysicsStep = Cpu("Physics step", ProfilerCategory.Physics);

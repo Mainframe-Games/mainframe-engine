@@ -130,7 +130,7 @@ sequenceDiagram
   the posed bounds (per-joint bind-space boxes transformed by the pose, merged: O(joints)); `MeshSkinner` writes three
   float4 rows per joint into a host-visible ring per `FrameSlot` (grown by doubling), the shader indexes it with a
   push-constant base.
-- **Frame order:** `RenderServer.SkinMeshes()` runs right after `BeginFrame`, before `OnShadowPass`; the upload queue's
+- **Frame order:** `RenderServer.SkinMeshes()` runs right after `BeginFrame`, before the shadow pass; the upload queue's
   buffer barrier includes the compute stage, so a mesh uploaded this frame is ready.
 - **Motion vectors** (ADR 0163): the prepass draws skinned surfaces with `Mesh/MeshDepthSkinned.vk.vert`, which reads last
   frame's skinned vertices at binding 5 (the previous slot's buffer; this frame's when the instance was not skinned

@@ -87,47 +87,13 @@ public sealed partial class FileExtensionRuleTests
     }
 
     [Fact]
-    public void NoCurrentNameEndsWithALegacyOne()
-    {
-        // So Matches, FindExisting and the editor's migration never mistake a migrated file for an old one.
-        foreach (var (legacy, _) in FileExtensions.LegacyNames)
-            foreach (var (_, current) in FileExtensions.LegacyNames)
-                Assert.False(("x" + current).EndsWith(legacy, StringComparison.OrdinalIgnoreCase), $"{current} ends with {legacy}");
-    }
-
-    [Fact]
-    public void MatchesTakesTheCurrentAndTheLegacyName()
+    public void MatchesTakesTheCurrentNameInAnyCase()
     {
         Assert.True(FileExtensions.Matches("a/Main.mfscene", FileExtensions.Scene));
-        Assert.True(FileExtensions.Matches("a/Main.MSCENE", FileExtensions.Scene));
+        Assert.True(FileExtensions.Matches("a/Main.MFSCENE", FileExtensions.Scene));
+        Assert.False(FileExtensions.Matches("a/Main.mscene", FileExtensions.Scene)); // before ADR 0249: `mfe upgrade` renames it
         Assert.False(FileExtensions.Matches("a/Main.mfres", FileExtensions.Scene));
-        Assert.True(FileExtensions.Matches("x.png.meta", FileExtensions.Meta));
         Assert.True(FileExtensions.Matches("x.png.mfmeta", FileExtensions.Meta));
-        Assert.True(FileExtensions.Matches("Assets.mfpak", FileExtensions.Pack)); // never had another name
-    }
-
-    [Fact]
-    public void UpgradeMovesReferencedFormatsOnly()
-    {
-        Assert.Equal("Assets/Scenes/Main.mfscene", FileExtensions.Upgrade("Assets/Scenes/Main.mscene"));
-        Assert.Equal("a.mfres", FileExtensions.Upgrade("a.mres"));
-        Assert.Equal("a.mfmusic", FileExtensions.Upgrade("a.mmusic"));
-        Assert.Equal("a.mfsong", FileExtensions.Upgrade("a.msong"));
-        Assert.Equal("a.png.meta", FileExtensions.Upgrade("a.png.meta")); // sidecars are never named in content
-        Assert.Equal("a.mresults", FileExtensions.Upgrade("a.mresults"));
-        var unchanged = "Assets/Scenes/Main.mfscene";
-        Assert.Same(unchanged, FileExtensions.Upgrade(unchanged));
-    }
-
-    [Fact]
-    public void FindExistingPrefersTheCurrentName()
-    {
-        var files = new HashSet<string>(StringComparer.Ordinal) { "a.png.meta" };
-        Assert.Equal("a.png.meta", FileExtensions.FindExisting("a.png", FileExtensions.Meta, files.Contains));
-        files.Add("a.png.mfmeta");
-        Assert.Equal("a.png.mfmeta", FileExtensions.FindExisting("a.png", FileExtensions.Meta, files.Contains));
-        Assert.Null(FileExtensions.FindExisting("b.png", FileExtensions.Meta, files.Contains));
-        Assert.Equal(".meta", FileExtensions.LegacyNameOf(FileExtensions.Meta));
-        Assert.Null(FileExtensions.LegacyNameOf(FileExtensions.Pack));
+        Assert.False(FileExtensions.Matches("x.png.meta", FileExtensions.Meta));
     }
 }

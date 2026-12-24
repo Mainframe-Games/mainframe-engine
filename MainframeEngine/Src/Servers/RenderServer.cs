@@ -687,7 +687,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 
     /// <summary>
     /// Records the shadow maps for <paramref name="viewport"/>'s world. Call with the frame's command buffer open
-    /// and no render pass active (<see cref="Engine"/> does, after <c>OnShadowPass</c>).
+    /// and no render pass active (<see cref="Engine"/> does).
     /// </summary>
     /// <remarks>
     /// When the main world has nothing to shadow, the shadow maps go to the sub-viewport that asked for them

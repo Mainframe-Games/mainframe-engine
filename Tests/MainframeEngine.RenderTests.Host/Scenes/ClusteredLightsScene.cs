@@ -122,9 +122,9 @@ public sealed class ClusteredLightsScene(HostOptions host) : ShadowSceneBase(hos
             _lamps[n].Position = LampPosition(n, gameTime.FrameCount);
     }
 
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
-        base.OnRenderMainPass(gameTime);
+        base.OnHostMainPass(gameTime);
         if (gameTime.FrameCount != Captured)
             return;
         _checks++;

@@ -51,11 +51,11 @@ public sealed class ColorPipelineScene(HostOptions host) : RenderTestGame(host)
         gizmos.FilledRect(BlendRect.Min * scale, BlendRect.Max * scale, new Vector4(1, 1, 1, 0.5f));
     }
 
-    protected override void OnShadowPass(in GameTime gameTime)
+    private protected override void OnHostShadowPass(in GameTime gameTime)
     {
     }
 
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
         _camera.AspectRatio = AspectRatio;
         _sky.Draw(_camera);

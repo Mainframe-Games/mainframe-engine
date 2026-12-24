@@ -4,8 +4,7 @@
 
 `Engine` owns the window, input, renderer, the engine servers and a `SceneTree`, and drives the
 game loop through Silk.NET's window events. `GameHost` or a subclass puts entities in the tree's world (usually a scene
-loaded from a file) and lets the tree run the frame; three optional legacy hooks remain for code that draws
-or updates by hand.
+loaded from a file) and lets the tree run the frame.
 
 ## Key types
 
@@ -33,8 +32,6 @@ public sealed class Game() : Engine(new EngineOptions { GameName = "My Game" })
         base.OnLoad();                                          // input, renderer, servers
         Tree.ChangeSceneToFile("Assets/Scenes/Main.mfscene");   // the tree processes and renders it
     }
-
-    // Optional legacy hooks (virtual since M2): OnUpdate, OnShadowPass, OnRenderMainPass.
 }
 ```
 
@@ -43,15 +40,14 @@ public sealed class Game() : Engine(new EngineOptions { GameName = "My Game" })
 - Call `base.OnClose()` **last** (it frees the scene tree, disposes the servers, clears the resource
   cache, then disposes input and the renderer).
 - Behaviour lives in [systems](ecs.md#systems), which the tree runs ([Scene tree](scene-graph-and-nodes.md)).
-  A game can still keep everything in the legacy hooks:
-  an empty tree costs nothing.
+  The per-frame hooks of 1.x are gone ([MF2008](../upgrade/2.0/patterns.md#MF2008)).
 - `Run()` blocks until the window closes and returns an `ExitCode`. `Quit(code)` records the code and
   requests shutdown; the window closes at the end of that iteration's render (SDL raises `Closing`
   synchronously inside `Close()`, and `OnClose` disposes the renderer, so closing mid-update would
   dispose it under a running frame). `Run()` then returns the code — covered by the
   `QuitWithErrorReturnsErrorExitCode` render test. `MaxFrames` closes the same way.
-- `Engine.FramebufferSize` is the drawable size in **pixels**; `Window.Size` is in points. For a
-  camera's aspect ratio inside `OnRenderMainPass`, use `IVulkanContext.SwapchainExtent` — the image
+- `Engine.FramebufferSize` is the drawable size in **pixels**; `Window.Size` is in points. For the
+  aspect ratio of what is drawn, use `IVulkanContext.SwapchainExtent` — the image
   actually being rendered (it can lag the window by a frame during a resize).
 
 ## Startup
@@ -76,14 +72,13 @@ public sealed class Game() : Engine(new EngineOptions { GameName = "My Game" })
 
 Tests and QA tools set `FixedDeltaTime` (every update gets that delta instead of wall-clock time) and
 `MaxFrames` (the window closes after that many rendered frames; `RenderedFrameCount` excludes skipped
-frames). `CaptureFrame()` — legal from `OnUpdate`, a system that takes the `World` or a render hook, and only with
+frames). `CaptureFrame()` — legal from a system that takes the `World`, and only with
 `EnableFrameCapture` — copies the frame being built back to the CPU; after `EndFrame` the engine calls
 `protected virtual OnFrameCaptured(FrameCapture)`. See [Testing](../tools/testing.md).
 
 ## The frame
 
-Update and Render are separate Silk.NET window events. The scene tree ticks **after** the legacy
-`OnUpdate` hook, and the shadow pass runs with the command buffer
+Update and Render are separate Silk.NET window events. The shadow pass runs with the command buffer
 open but no render pass active.
 
 ```mermaid
@@ -91,12 +86,10 @@ sequenceDiagram
     autonumber
     participant W as Silk Window
     participant E as Engine
-    participant G as Game (subclass)
     participant R as VulkanRenderer
 
     W->>E: Update(delta)
     E->>E: FPSCounter.Update(), fill GameTime
-    E->>G: OnUpdate(gameTime)
     E->>E: Tree.Tick(gameTime) — physics steps, systems, deferred calls, transforms, frame servers (UiServer: UI update + render into its command list)
 
     W->>E: Render(delta)
@@ -107,11 +100,9 @@ sequenceDiagram
         E->>R: BeginFrame() (slot fence wait, acquire, begin cmd buffer)
         alt FrameStarted
             E->>R: RenderServer.SkinMeshes() — compute pre-skinning of the prepared skinned meshes (ADR 0207)
-            E->>G: OnShadowPass(gameTime) — no render pass active
-            E->>R: RenderServer.RenderShadows(Root) — the tree's shadow casters
+            E->>R: RenderServer.RenderShadows(Root) — the tree's shadow casters, no render pass active
             E->>R: BeginRenderPass() — HDR scene target: clear color (linear) + depth
             E->>R: RenderServer.RenderMain(Root) — set 0 (camera + lights), sky, then the tree's visuals
-            E->>G: OnRenderMainPass(gameTime) — anything drawn by hand
         else swapchain out of date / being rebuilt
             E->>E: ScreenGizmos.Clear()
         end
@@ -208,7 +199,7 @@ only while it records (`Profiler.IsRecording`). No `project.mfproj` setting or `
 `Ms = 1000 / Fps` (integer). It is ticked from the **Update** event, so it measures update rate,
 not presented frames.
 
-`Engine.LastFrameCpuMilliseconds` is the CPU cost of the last rendered frame: its updates (`OnUpdate`, the
+`Engine.LastFrameCpuMilliseconds` is the CPU cost of the last rendered frame: its updates (the
 tree tick) plus `RenderFrame` (draw-list build, command recording, submit), minus the time the renderer was blocked
 on the GPU or the swapchain (`IVulkanContext.LastFrameWaitMilliseconds`: the frame slot's fence, acquire, present and
 a capture's read-back). It does not depend on GPU speed, so the render tests' frame-rate gate uses it on CPU Vulkan
@@ -228,7 +219,7 @@ dispose input → dispose renderer.
 - `Renderer` is `null!` until `base.OnLoad()` runs.
 - `Servers.Render` is null until `base.OnLoad()` runs; systems reach servers through `Res<ServerRegistry>`,
   other code through `Tree.Servers`. See [Scene tree](scene-graph-and-nodes.md).
-- Anything drawn by hand must be recorded inside `OnShadowPass` or `OnRenderMainPass`; the command
+- The command
   buffer is only valid while `IVulkanContext.FrameStarted` is true.
 
 ## Known issues

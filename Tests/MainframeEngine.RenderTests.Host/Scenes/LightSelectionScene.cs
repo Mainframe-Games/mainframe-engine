@@ -64,9 +64,9 @@ public sealed class LightSelectionScene(HostOptions host) : ShadowSceneBase(host
             LookAtGroup(2);
     }
 
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
-        base.OnRenderMainPass(gameTime);
+        base.OnHostMainPass(gameTime);
         if (gameTime.FrameCount == RedFrame || gameTime.FrameCount == BlueFrame)
             Check();
     }

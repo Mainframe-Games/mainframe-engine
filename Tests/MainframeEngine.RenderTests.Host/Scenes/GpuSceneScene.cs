@@ -187,9 +187,7 @@ public sealed class GpuSceneScene(HostOptions host, bool all = false) : RenderTe
         }
     }
 
-#pragma warning disable MF2008 // the hook runs after the culling passes were recorded, with no render pass active
-    protected override void OnShadowPass(in GameTime gameTime)
-#pragma warning restore MF2008
+    private protected override void OnHostShadowPass(in GameTime gameTime)
     {
         var frame = (uint)gameTime.FrameCount;
         var shadows = IsShadowRound(frame);

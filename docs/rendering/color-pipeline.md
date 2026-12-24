@@ -37,7 +37,7 @@ flowchart LR
 | Step | Who | Detail |
 |---|---|---|
 | `BeginRenderPass()` | Engine, after the shadow pass (and the depth prepass, when one ran) | Begins the scene target pass; clears colour to `SetClearColor` **converted to linear**, depth to 1 (the depth is stored for light shafts, ADR 0160), or, after a prepass (ADR 0163), loads the prepass depth |
-| scene draws | `RenderServer.RenderMain` (the scene tree), then game `OnRenderMainPass` | Pipelines built against `IVulkanContext.RenderPass` (the scene pass) write linear HDR colour |
+| scene draws | `RenderServer.RenderMain` (the scene tree) | Pipelines built against `IVulkanContext.RenderPass` (the scene pass) write linear HDR colour |
 | `BeginOverlayPass()` | `EndFrame` | Ends the scene pass; records the `BeforeTonemap` effects; begins the swapchain pass (or the `AfterTonemap` stage's LDR image); draws the fullscreen tonemap triangle; records the `AfterTonemap` effects, the last of which draws into the swapchain pass; leaves the pass open for the overlay |
 | overlay draws | canvas, `ScreenGizmos`, UI layers, dev overlay (`OverlayOrder`) | Pipelines built against `IVulkanContext.OverlayRenderPass` |
 | `EndFrame()` | Engine | Runs whatever step is missing (a frame always ends tonemapped and presentable), ends the pass, optional frame capture |
