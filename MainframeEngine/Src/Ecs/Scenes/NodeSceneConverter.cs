@@ -1309,18 +1309,17 @@ public static class NodeSceneConverter
             {
                 foreach (var track in clip?.Tracks ?? [])
                 {
-                    if (track is null or EventTrack || !track.Enabled || !said.Add((track.Path.Path, track.GetType())))
+                    if (track is null or EventTrack || !track.Enabled)
+                        continue;
+                    var property = track switch { ValueTrack v => v.Property, BezierTrack b => b.Property, _ => "" };
+                    if (!said.Add(($"{track.Path.Path}:{property}", track.GetType())))
                         continue;
                     var bone = track switch { Position3DTrack p => p.Bone, Rotation3DTrack r => r.Bone, Scale3DTrack s => s.Bone, _ => null };
-                    if (bone is null)
-                    {
-                        Problem(player, $"the clip '{clip!.ResourceName}' has a {track.GetType().Name} on '{track.Path}'; have a system read the clip's events or Position instead");
-                    }
-                    else if (root?.GetNodeOrNull(track.Path.Path) is not { } moved)
+                    if (root?.GetNodeOrNull(track.Path.Path) is not { } moved)
                     {
                         continue; // the player leaves these out too
                     }
-                    else if (bone.Length > 0)
+                    else if (bone is { Length: > 0 })
                     {
                         if (moved is not Skeleton3D bones)
                             continue;
@@ -1328,9 +1327,18 @@ public static class NodeSceneConverter
                             Problem(player, $"its clips move the skeletons '{skeleton.Name}' and '{bones.Name}'; an animator moves one");
                         skeleton = bones;
                     }
-                    else if (!_entities.TryGetValue(moved, out var target) || !world.Has<LocalTransform>(target))
+                    else if (!_entities.TryGetValue(moved, out var target) || (bone is not null && !world.Has<LocalTransform>(target)))
                     {
-                        Problem(player, $"its clips move '{track.Path}', which is no entity with a place");
+                        if (track is not MethodTrack) // which are events, with or without a target
+                            Problem(player, $"its clips move '{track.Path}', which is no entity with a place");
+                    }
+                    else if (track is ValueTrack or BezierTrack && EntityValue.Find(world, target, property, [], out var why) is null)
+                    {
+                        Problem(player, $"its clips set '{property}' of '{track.Path}': {why}");
+                    }
+                    else if (track is AudioTrack && !world.Has<AudioEmitter3D>(target) && !world.Has<AudioEmitter2D>(target) && !world.Has<AudioEmitter>(target))
+                    {
+                        Problem(player, $"its clips play sounds on '{track.Path}', which has no AudioEmitter");
                     }
                     else if (!world.Has<AnimationTarget>(target))
                     {

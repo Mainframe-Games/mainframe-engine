@@ -28,7 +28,7 @@ then.
 | `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
 | `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
 | `Collider` of `RayHit3D`, `ShapeCastHit3D`, `KinematicCollision3D` and their 2D twins | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
-| `AnimationPlayer` | [`Animator`](../../animation/entities.md#clips) | A system writes the clip's name; property, method and audio tracks become systems that read `ClipEvent` | `mfe scene upgrade` |
+| `AnimationPlayer` | [`Animator`](../../animation/entities.md#clips) | A system writes the clip's name. Property tracks set [fields of components](../../animation/entities.md#values), audio tracks play the target's emitter, method tracks are `ClipEvent`s for a system to read | `mfe scene upgrade` |
 | `TwoBoneIk3D` | [`BoneIk`](../../animation/entities.md#ik), an entity per limb | Solved after `PostUpdate`; chains of nodes are gone | `mfe scene upgrade` |
 | `ProceduralLocomotion3D` | [`Walker`](../../animation/entities.md#walking) on the body, `WalkerSettings` | The same steps; signals are events; it falls with the `Ragdoll` of its skeleton, which nothing has to link | `mfe scene upgrade` |
 | `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events; the nodes work until the last ECS phase | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
