@@ -13,6 +13,24 @@ public partial class Node
     [Export] public int ProcessPriority { get; set; }
 }
 
+/// <summary>Whether the text of a node goes through the translations.</summary>
+public enum AutoTranslateMode
+{
+    Inherit,
+    Always,
+    Disabled,
+}
+
+/// <summary>When a node runs relative to a pause.</summary>
+public enum ProcessMode
+{
+    Inherit,
+    Pausable,
+    WhenPaused,
+    Always,
+    Disabled,
+}
+
 /// <summary>An <c>AdaptiveMusicPlayer</c> of a 1.x scene.</summary>
 public sealed partial class AdaptiveMusicPlayer : Node
 {

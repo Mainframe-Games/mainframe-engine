@@ -5,7 +5,7 @@ namespace MainframeEngine.Ecs;
 /// <see cref="Body3D.ReportsContacts"/> or <see cref="Body2D.ReportsContacts"/>. When both report, each has an event.
 /// </summary>
 /// <param name="Body">The entity that reports.</param>
-/// <param name="Other">What it touches; for the body of a node, the node's entity (<see cref="SceneTree.NodeOf"/>).</param>
+/// <param name="Other">What it touches.</param>
 public readonly record struct ContactBegan(Entity Body, Entity Other);
 
 /// <summary>An event: <paramref name="Other"/> no longer touches <paramref name="Body"/>. Either may be gone (<see cref="World.IsAlive"/>).</summary>
@@ -15,7 +15,7 @@ public readonly record struct ContactEnded(Entity Body, Entity Other);
 
 /// <summary>An event: the body of <paramref name="Other"/> is now in a <see cref="Trigger3D"/> or <see cref="Trigger2D"/>.</summary>
 /// <param name="Trigger">The entity with the trigger.</param>
-/// <param name="Other">What came in; for the body of a node, the node's entity (<see cref="SceneTree.NodeOf"/>).</param>
+/// <param name="Other">What came in.</param>
 public readonly record struct TriggerEntered(Entity Trigger, Entity Other);
 
 /// <summary>An event: <paramref name="Other"/> left the trigger, or one of the two is gone (<see cref="World.IsAlive"/>).</summary>
@@ -24,8 +24,7 @@ public readonly record struct TriggerEntered(Entity Trigger, Entity Other);
 public readonly record struct TriggerExited(Entity Trigger, Entity Other);
 
 /// <summary>
-/// Makes an entity with a <see cref="Collider3D"/> and a <see cref="LocalTransform"/> a place that notices bodies, as <see cref="Area3D"/> is for a
-/// node: what is inside after a fixed step is told with <see cref="TriggerEntered"/> and <see cref="TriggerExited"/>. Nothing collides with it.
+/// Makes an entity with a <see cref="Collider3D"/> and a <see cref="LocalTransform"/> a place that notices bodies: what is inside after a fixed step is told with <see cref="TriggerEntered"/> and <see cref="TriggerExited"/>. Nothing collides with it.
 /// </summary>
 /// <param name="mask">The layers it notices.</param>
 [Component]

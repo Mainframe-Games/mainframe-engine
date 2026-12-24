@@ -62,10 +62,10 @@ public sealed class CompoundShape2DTests : IDisposable
     [Fact]
     public void ANodesShapesBecomeOne()
     {
-        var body = new StaticBody2D { Name = "Body" };
-        body.AddChild(new CollisionShape2D { Name = "A", Shape = new RectangleShape2D { Size = new Vector2(20) } });
-        body.AddChild(new CollisionShape2D { Name = "B", Shape = new RectangleShape2D { Size = new Vector2(20) }, Position = new Vector2(500, 0), Scale = new Vector2(2f) });
-        var scene = NodeTwins.Convert(body, out var problems)!;
+        var body = new MainframeEngine.Upgrade.StaticBody2D { Name = "Body" };
+        body.AddChild(new MainframeEngine.Upgrade.CollisionShape2D { Name = "A", Shape = new RectangleShape2D { Size = new Vector2(20) } });
+        body.AddChild(new MainframeEngine.Upgrade.CollisionShape2D { Name = "B", Shape = new RectangleShape2D { Size = new Vector2(20) }, Position = new Vector2(500, 0), Scale = new Vector2(2f) });
+        var scene = MainframeEngine.Upgrade.NodeSceneConverter.Convert(body, out var problems)!;
         Assert.Empty(problems);
         EntityScene.Parse(scene.ToJson(), "Body").Spawn(World);
         _h.Run(1);

@@ -2,7 +2,7 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// Counts down in an entity. <see cref="Countdowns"/> moves it on, and
-/// <see cref="TimedOut"/> takes the place of the node's signal. See docs/engine/ecs.md#countdowns. <c>default</c> stands still.
+/// <see cref="TimedOut"/> is there for one tick when it ends. See docs/engine/ecs.md#countdowns. <c>default</c> stands still.
 /// </summary>
 /// <param name="waitTime">Seconds from the start to the timeout.</param>
 /// <param name="oneShot">Stops after the first timeout instead of starting again.</param>
@@ -56,7 +56,7 @@ public struct Countdown(float waitTime, bool oneShot = false)
         if (double.IsNaN(_timeLeft)) // its first step
             _timeLeft = WaitTime;
         _timeLeft -= delta;
-        if (_timeLeft >= 0) // not at zero, as the node (ADR 0135)
+        if (_timeLeft >= 0) // not at zero (ADR 0135)
             return false;
         if (OneShot)
             Running = false;

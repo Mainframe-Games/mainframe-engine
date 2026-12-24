@@ -1,11 +1,11 @@
 # Proposal: Move the engine to a data-oriented ECS
 
-**Status:** proposed (2026-12-21). The owner asked for the direction; the decisions in
+**Status:** built on the `2.0` branch: phases 0 to 7 are done, and the engine has no nodes. Proposed 2026-12-21. The owner asked for the direction; the decisions in
 [Risks, open questions and decisions](#risks-open-questions-and-decisions) are still open.
 **Milestone:** none yet; the owner places it once the direction is approved.
 **Pulled by:** the owner's next, larger games, and the Crowd game's 1M citizens
 ([#242](https://github.com/Mainframe-Games/mainframe-engine/issues/242)).
-**Related:** [Scene graph and nodes](../engine/scene-graph-and-nodes.md), [Jobs](../engine/jobs.md),
+**Related:** [Scene tree](../engine/scene-graph-and-nodes.md), [Jobs](../engine/jobs.md),
 [Scene serialization](../assets/scene-serialization.md), [GPU-driven rendering](gpu-driven-rendering.md),
 [Procedural animation](procedural-animation.md), [Editor phase-out](editor-phase-out.md).
 
@@ -181,8 +181,8 @@ Phase 0 is the one decision gate; every later phase ships on `main` with the gol
 
    8. `MainframeEngine.Upgrade`, a library beside `mfe` that no game references: the 1.x node types with their properties and defaults and no behaviour, the reader of scenes in formats 1 and 2, and `NodeSceneConverter`: built ([ADR 0403](../../memory/decisions/0403-nodes-of-1x-are-data.md)).
    9. The render tests convert the scenes that they build; those with behaviour in a node get a system. Done, but for `render-extraction`, which holds the culling of the render world against asking every node, and goes with the nodes. The unit tests of a node go with it where its component has the same test, and are ported where not.
-   10. The tree runs worlds, schedules and servers without a node: viewports, input, UI, the editor link, replication and the recorder take entities alone.
-   11. `Node` and all that derives from it, signals, groups, `Tween` on nodes, `PackedScene` and the node side of the generator are deleted.
+   10. The tree runs worlds, schedules and servers without a node: viewports, input, UI, the editor link, replication and the recorder take entities alone: done.
+   11. `Node` and all that derives from it, signals, groups, `Tween` on nodes, `PackedScene` and the node side of the generator are deleted: done. `SceneTree` keeps its name: it is what ticks the world.
 
 Phases 1, 2 and 3 can overlap once phase 0 lands, since extraction only needs `GlobalTransform` to exist as a component, which the facade can provide before propagation moves.
 
@@ -282,7 +282,7 @@ The biggest risk is a long half-migrated period with two ways to do everything; 
 - [Friflo.Engine.ECS release notes](https://friflo.gitbook.io/friflo.engine.ecs/package/release-notes) (fetched 2026-12-21)
 - [Arch on NuGet](https://www.nuget.org/packages/arch) (fetched 2026-12-21)
 - [Friflo's run of Doraku's ECS benchmark](https://raw.githubusercontent.com/friflo/Friflo.Engine.ECS/main/docs/doraku-benchmark.md) (2024-05-29)
-- Engine sources: [Scene graph and nodes](../engine/scene-graph-and-nodes.md), [Jobs](../engine/jobs.md), ADRs
+- Engine sources: [Scene tree](../engine/scene-graph-and-nodes.md), [Jobs](../engine/jobs.md), ADRs
   [0289](../../memory/decisions/0289-editor-and-showcase-repos.md),
   [0291](../../memory/decisions/0291-editor-game-mode-frozen.md),
   [0293](../../memory/decisions/0293-job-system.md),

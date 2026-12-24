@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
-/// <content>Scenes of entities as the current scene (docs/assets/entity-scenes.md#changing-scenes).</content>
+/// <content>The current scene (docs/assets/entity-scenes.md#changing-scenes).</content>
 public sealed partial class SceneTree
 {
     private EntityScene? _entityScene;
@@ -11,14 +11,15 @@ public sealed partial class SceneTree
     private Query? _withScene;
 
     /// <summary>The file of the current scene; null for none, and for one that was built in code.</summary>
-    public string? CurrentScenePath => CurrentScene is { } scene ? scene.SceneFilePath : _entityScene?.ResourcePath;
+    public string? CurrentScenePath => _entityScene?.ResourcePath;
 
-    /// <summary>The current scene, whatever it is of; another object after every change.</summary>
-    internal object? CurrentSceneObject => CurrentScene ?? (object?)(_entityScene is null ? null : World.Resource<SceneEntities>());
+    /// <summary>The entities of the current scene, another object after every change; null for none.</summary>
+    internal SceneEntities? CurrentSceneEntities => _entityScene is null ? null : World.Resource<SceneEntities>();
 
     /// <summary>
-    /// Replaces the current scene with the entities of <paramref name="scene"/>, at the moment that <see cref="ChangeScene(Node)"/> would.
-    /// They are in the world resource <see cref="SceneEntities"/>, and <see cref="CurrentScene"/> is null. When the scene is replaced in turn, they are despawned with
+    /// Replaces the current scene with the entities of <paramref name="scene"/>, which are in the world resource <see cref="SceneEntities"/> then. During a <see cref="Tick"/> or an
+    /// input dispatch (<see cref="PushInput"/>, which runs outside the tick) the change waits: for the next time that timers would run, before them. So a click never despawns the
+    /// scene, or spawns the next one, while the UI is still dispatching that click. Only the last change of a frame counts. When the scene is replaced in turn, they are despawned with
     /// everything attached to them, and its <see cref="EntityScene.Environment"/> goes. What systems spawned beside them stays, but for what has a <see cref="WithScene"/>.
     /// </summary>
     /// <param name="scene">The scene. The tree has its loader reference from here on.</param>
@@ -33,18 +34,14 @@ public sealed partial class SceneTree
             return;
         }
 
-        _pendingScene?.Free();
-        _pendingScene = null;
         DropPendingEntityScene();
         _pendingEntityScene = scene;
     }
 
     private void ChangeSceneNow(EntityScene scene)
     {
-        _pendingScene?.Free();
-        _pendingScene = null;
         DropPendingEntityScene();
-        FreeCurrentScene();
+        DespawnEntityScene();
         _entityScene = scene;
         World.SetResource(scene.Spawn(World));
     }

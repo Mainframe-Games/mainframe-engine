@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Canvas;
 
-/// <summary>The draw primitives tessellate exactly like Godot 4.7 (counts, layouts, triangulation, sprite rects).</summary>
+/// <summary>The draw primitives tessellate exactly like Godot 4.7 (counts, layouts, triangulation).</summary>
 public sealed class CanvasPrimitivesTests
 {
     private static readonly Vector4 White = Vector4.One;
@@ -89,16 +89,9 @@ public sealed class CanvasPrimitivesTests
     }
 
     [Fact]
-    public void SpriteRectsFollowGodotGetRects()
+    public void AFlippedRegionIsTheSameRectMirrored()
     {
         var texture = Texture2D.FromPixels(8, 4, new byte[8 * 4 * 4]);
-        var sprite = new Sprite2D { Texture = texture };
-        Assert.Equal(new Rect2(-4, -2, 8, 4), sprite.GetRect());
-        sprite.Centered = false;
-        sprite.Offset = new Vector2(1, 1);
-        sprite.Hframes = 2;
-        Assert.Equal(new Rect2(1, 1, 4, 4), sprite.GetRect());
-
         // A flipped region: same rect on screen, mirrored UVs.
         var list = new CanvasDrawList();
         list.Clear();

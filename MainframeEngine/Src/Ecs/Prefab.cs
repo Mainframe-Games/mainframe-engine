@@ -112,7 +112,6 @@ public sealed unsafe class Prefab
     private static PrefabPart CapturePart(World world, Archetype archetype, bool detached, List<Entity> entities, Dictionary<Entity, int> numbers)
     {
         var ids = new List<int>(archetype.Ids);
-        ids.Remove(ComponentType<NodeLink>.Id); // a copy of a node's entity is not a node's
         if (detached)
             ids.Remove(ComponentType<Parent>.Id);
 

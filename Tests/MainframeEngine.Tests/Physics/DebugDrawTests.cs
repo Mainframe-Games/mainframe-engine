@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
@@ -52,32 +53,29 @@ public sealed class DebugDrawTests
     {
         using var h3 = new PhysicsHarness3D();
         h3.AddFloor();
-        h3.AddBox(new Vector3(0, 3, 0));
-        h3.AddArea(new Vector3(5, 0, 0), Vector3.One);
+        var crate = h3.AddBox(new Vector3(0, 3, 0));
         var lines = h3.Tree.Root.DebugLines;
         h3.Run(1);
         Assert.Equal(0, lines.LineCount); // off by default
 
         h3.Server.DebugDrawEnabled = true;
         h3.Run(1);
-        Assert.Equal(36, lines.LineCount); // three boxes × 12 edges
+        Assert.Equal(24, lines.LineCount); // two boxes × 12 edges
         // The box's lines follow its (rendered) pose.
         var maxY = float.MinValue;
         foreach (var v in lines.Vertices)
             maxY = MathF.Max(maxY, v.Position.Y);
-        Assert.Equal(h3.Scene.GetNode<RigidBody3D>("Box").Position.Y + 0.5f, maxY, 3);
+        Assert.Equal(h3.World.Read<GlobalTransform>(crate).Translation.Y + 0.5f, maxY, 3);
 
         using var h2 = new PhysicsHarness2D();
         h2.Server.DebugDrawEnabled = true;
         h2.AddGround();
-        h2.AddBox(new Vector2(0, -100));
+        var box = h2.AddBox(new Vector2(0, -100));
         h2.Run(1);
         Assert.Equal(8, h2.Tree.Root.DebugLines.LineCount); // two rectangles
 
         // A joint adds its anchors (two circles), the line between them and its current-angle marker.
-        var pin = new PinJoint2D { Name = "Pin", Position = new Vector2(0, -150) };
-        h2.Add(pin);
-        pin.NodeB = "../Box";
+        h2.Tree.World.Spawn(new LocalTransform2D(new Vector2(0, -150)), new BodyJoint2D(default, box));
         h2.Tree.Root.DebugLines.Clear(); // the renderer clears it each frame; headless, the test does
         h2.Run(1);
         Assert.Equal(8 + 1 + 2 * 25 + 1, h2.Tree.Root.DebugLines.LineCount); // circles: 24 segments and a radius line
@@ -88,10 +86,8 @@ public sealed class DebugDrawTests
     {
         using var h = new PhysicsHarness2D();
         var box = h.AddBox(Vector2.Zero, 20);
-        box.GravityScale = 0;
-        var motor = new MotorJoint2D { Name = "Motor", LinearOffset = new Vector2(100, 0), LinearHertz = 0.5f };
-        h.Add(motor);
-        motor.NodeB = "../Box";
+        h.Tree.World.Get<Body2D>(box).GravityScale = 0;
+        h.Tree.World.Spawn(new LocalTransform2D(Vector2.Zero), new BodyJoint2D(default, box, JointKind2D.Pull), new JointPull2D { Offset = new Vector2(100, 0), Frequency = 0.5f });
         h.Server.DebugDrawJoints = true;
         var lines = h.Tree.Root.DebugLines;
         h.Run(1);
@@ -113,18 +109,10 @@ public sealed class DebugDrawTests
     {
         using var h = new PhysicsHarness3D();
         var box = h.AddBox(Vector3.Zero, size: 0.3f);
-        box.GravityScale = 0;
+        h.BodyOf(box).GravityScale = 0;
         // Authored 0.5 m short of its limited range: stretched until the joint pulls it in.
-        var joint = new Generic6DofJoint3D
-        {
-            Name = "SixDof",
-            LinearXMode = JointAxisMode.Limited,
-            LinearXLower = 0.5f,
-            LinearXUpper = 0.7f,
-            AngularZMode = JointAxisMode.Limited,
-        };
-        h.Add(joint);
-        joint.NodeB = "../Box";
+        h.World.Spawn(LocalTransform.Identity, new BodyJoint3D(default, box, JointKind3D.Axes),
+            new JointAxes3D { X = JointAxis.Between(0.5f, 0.7f), TurnZ = JointAxis.Between(-MathF.PI / 4f, MathF.PI / 4f) });
         h.Server.DebugDrawJoints = true;
         var lines = h.Tree.Root.DebugLines;
         h.Run(1);
@@ -136,7 +124,7 @@ public sealed class DebugDrawTests
         h.RunSeconds(3f);
         lines.Clear();
         h.Run(1);
-        Assert.InRange(joint.GetLinearOffset().X, 0.48f, 0.72f); // pushed in (nothing damps it, so it may drift to the far limit)
+        Assert.InRange(h.PositionOf(box).X, 0.48f, 0.72f); // pushed in (nothing damps it, so it may drift to the far limit)
         Assert.DoesNotContain(lines.Vertices.ToArray(), v => v.Color.Y < 0.5f); // amber once it is inside its range
     }
 
@@ -146,9 +134,7 @@ public sealed class DebugDrawTests
         using var h = new PhysicsHarness3D();
         h.AddFloor();
         var box = h.AddBox(new Vector3(0, 3, 0));
-        var pin = new PinJoint3D { Name = "Pin", Position = new Vector3(0, 4, 0) };
-        h.Add(pin);
-        pin.NodeB = "../" + box.Name;
+        h.World.Spawn(new LocalTransform(new Vector3(0, 4, 0)), new BodyJoint3D(default, box));
         var lines = h.Tree.Root.DebugLines;
         h.Server.DebugDrawJoints = true;
         h.Run(1);

@@ -1,5 +1,7 @@
 using System.Numerics;
 using System.Text;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.TestAssets;
 using Silk.NET.Input;
 
 namespace MainframeEngine.Tests.Replay;
@@ -9,17 +11,17 @@ namespace MainframeEngine.Tests.Replay;
 public sealed class SerialGameRandom;
 
 /// <summary>What a replay must repeat: every input event and, each fixed tick, the action state and a random draw.</summary>
-internal sealed class ReplayWatchNode : Node
+internal sealed class ReplayWatch : IInputServer
 {
     public List<string> Log { get; } = [];
     public bool Quiet { get; set; }
     public int Events { get; private set; }
 
-    protected override void OnInput(InputEvent inputEvent)
+    public bool HandleInput(InputEvent inputEvent)
     {
         Events++;
         if (Quiet)
-            return;
+            return false;
         Log.Add(inputEvent switch
         {
             InputEventKey e => $"key {e.Key} {e.Scancode} {e.Pressed}",
@@ -32,12 +34,17 @@ internal sealed class ReplayWatchNode : Node
             InputEventAction e => $"action {e.Action} {e.Pressed} {e.Strength}",
             _ => inputEvent.ToString() ?? "",
         });
+        return false;
     }
 
-    protected override void OnPhysicsProcess(float delta)
+    public void Step(SceneTree tree)
     {
         if (!Quiet)
-            Log.Add($"tick {Tree!.Input.InputTick} jump={Tree.Input.IsActionPressed("jump")} move={Tree.Input.GetActionStrength("move")} random={GameRandom.Next()}");
+            Log.Add($"tick {tree.Input.InputTick} jump={tree.Input.IsActionPressed("jump")} move={tree.Input.GetActionStrength("move")} random={GameRandom.Next()}");
+    }
+
+    public void Dispose()
+    {
     }
 
     // Exact floats: a replay that rounds a position is not the same run.
@@ -59,13 +66,14 @@ public sealed class InputReplayTests
         return settings;
     }
 
-    private static HeadlessHost Host(GameHostOptions options, out ReplayWatchNode watch)
+    private static HeadlessHost Host(GameHostOptions options, out ReplayWatch watch)
     {
         var settings = Settings();
         var host = new HeadlessHost(settings, options);
         host.Tree.Input.Map = settings.Input; // the session applies it at its first update; the tests push before that
-        watch = new ReplayWatchNode { Name = "Watch" };
-        host.Tree.Root.AddChild(watch);
+        var watching = watch = new ReplayWatch();
+        host.Tree.Servers.Register(watching);
+        host.Tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, _ => watching.Step(host.Tree)));
         return host;
     }
 
@@ -275,7 +283,7 @@ public sealed class InputReplayTests
         }
     }
 
-    // One run: 40 fixed updates of the watch node under the replay (or the recording) the options name.
+    // One run: 40 fixed updates of the watch under the replay (or the recording) the options name.
     private static List<string> Run(GameHostOptions options, Action<HeadlessHost>? eachFrame = null)
     {
         using var host = Host(options with { MaxFrames = 40, FixedFps = 60 }, out var watch);

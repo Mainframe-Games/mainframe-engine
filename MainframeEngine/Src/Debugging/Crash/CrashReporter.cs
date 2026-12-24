@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Crash reporting (G15, docs/tools/crash-reporting.md): every fatal managed error writes a report bundle to the crash
-/// folder first — the exception chain with its frames, the node and callback it left, versions, OS, GPU and driver, the
+/// folder first — the exception chain with its frames, the system it left, versions, OS, GPU and driver, the
 /// scene, frame counts and the last log entries — and an unclean end (a native fault, a kill, power loss) is noticed on
 /// the next start through a session sentinel. The next start lists the bundles (<see cref="PendingReports"/>) for the
 /// player's prompt (<see cref="CrashPrompt"/>); nothing is sent anywhere without a project endpoint and the player's

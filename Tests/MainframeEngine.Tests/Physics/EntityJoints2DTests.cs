@@ -23,84 +23,240 @@ public sealed class EntityJoints2DTests : IDisposable
 
     private JointState StateOf(Entity joint) => World.Read<JointState>(joint);
 
-    public static TheoryData<string> Kinds =>
-        ["Pin", "PinLimit", "PinMotor", "PinSpring", "Spring", "Slider", "SliderMotor", "Groove", "Weld", "SoftWeld", "Wheel", "Motor"];
-
-    private static Joint2D Node(string kind) => kind switch
+    private Entity SpawnFloating(Vector2 position)
     {
-        "Pin" => new PinJoint2D { ConstraintHertz = 20f, ConstraintDampingRatio = 1f },
-        "PinLimit" => new PinJoint2D { AngularLimitEnabled = true, AngularLimitLower = -0.3f, AngularLimitUpper = 0.4f },
-        "PinMotor" => new PinJoint2D { MotorEnabled = true, MotorTargetVelocity = 3f, MotorMaxTorque = 5e6f },
-        "PinSpring" => new PinJoint2D { SpringEnabled = true, SpringHertz = 2f, SpringDampingRatio = 0.3f, SpringTargetAngle = 0.5f },
-        "Spring" => new DampedSpringJoint2D { Length = 100f, RestLength = 60f, SpringHertz = 2f, SpringDampingRatio = 0.2f },
-        "Slider" => new SliderJoint2D { UseLimit = true, LowerTranslation = -20f, UpperTranslation = 50f },
-        "SliderMotor" => new SliderJoint2D { MotorEnabled = true, MotorTargetVelocity = 40f, MotorMaxForce = 1e5f },
-        "Groove" => new GrooveJoint2D { Length = 80f, InitialOffset = 30f },
-        "Weld" => new WeldJoint2D(),
-        "SoftWeld" => new WeldJoint2D { LinearHertz = 4f, AngularHertz = 3f, LinearDampingRatio = 0.4f, AngularDampingRatio = 0.5f },
-        "Wheel" => new WheelJoint2D
-        {
-            MotorEnabled = true,
-            MotorTargetVelocity = 5f,
-            MotorMaxTorque = 1e6f,
-            SpringEnabled = true,
-            SpringHertz = 3f,
-            SpringDampingRatio = 0.6f,
-            UseLimit = true,
-            LowerTranslation = -10f,
-            UpperTranslation = 15f
-        },
-        _ => new MotorJoint2D { LinearOffset = new Vector2(20f, -10f), AngularOffset = 0.3f },
-    };
+        var box = Spawn(position);
+        World.Get<Body2D>(box) = new Body2D(BodyMode.Dynamic) { CanSleep = false, GravityScale = 0f, LinearDamping = 0f, AngularDamping = 0f };
+        return box;
+    }
 
-    [Theory]
-    [MemberData(nameof(Kinds))]
-    public void AJointHoldsAsTheNodeDoes(string kind)
+    private float TurnOf(Entity entity) => World.Read<LocalTransform2D>(entity).Rotation;
+
+    [Fact]
+    public void APinTurnsWithinItsLimitsAndWithItsMotor()
     {
-        using var other = new PhysicsHarness2D();
-        other.AddStaticBox(Vector2.Zero, new Vector2(40), name: "Post");
-        var arm = other.AddBox(new Vector2(80, 10), 40, "Arm");
-        arm.CanSleep = false;
-        var node = Node(kind);
-        node.Position = new Vector2(30, 5);
-        node.Rotation = 0.3f;
-        node.NodeA = "../Post";
-        node.NodeB = "../Arm";
-        other.Add(node);
+        var wheel = SpawnFloating(Vector2.Zero);
+        var joint = Join(Vector2.Zero, new BodyJoint2D(default, wheel) { Axis = JointAxis.Between(-0.2f, 0.2f).WithMotor(4f, 1e5f) });
+        _h.RunSeconds(1);
+        Assert.InRange(TurnOf(wheel), 0.15f, 0.3f); // limits are soft: a little past
+        Assert.Equal(TurnOf(wheel), StateOf(joint).Value, 0.05f);
 
-        var a = Spawn(Vector2.Zero, BodyMode.Static);
-        var b = Spawn(new Vector2(80, 10));
-        var joint = World.Spawn(new LocalTransform2D(new Vector2(30, 5)) { Rotation = 0.3f }, BodyJoint2D.From(node) with { A = a, B = b }, default(JointState));
-        if (node is MotorJoint2D motor)
-            World.Add(joint, JointPull2D.From(motor));
-        else if (node is WeldJoint2D { LinearHertz: > 0f } weld)
-            World.Add(joint, JointPull2D.From(weld));
+        World.Get<BodyJoint2D>(joint).Axis = new JointAxis().WithMotor(4f, 1e8f);
+        _h.RunSeconds(1);
+        Assert.Equal(4f, World.Read<BodyVelocity2D>(wheel).Angular, 0.05f);
+    }
 
-        for (var i = 0; i < 90; i++)
+    [Fact]
+    public void ASoftPinHoldsAHeavyBodyLower()
+    {
+        var heavy = Spawn(Vector2.Zero);
+        World.Get<Body2D>(heavy).Mass = 50f;
+        var hook = Join(Vector2.Zero, new BodyJoint2D(default, heavy));
+        _h.RunSeconds(1);
+        var stiff = PositionOf(heavy).Y;
+        ref var joint = ref World.Get<BodyJoint2D>(hook);
+        (joint.Stiffness, joint.Damping) = (1f, 1f);
+        _h.RunSeconds(2);
+        Assert.True(PositionOf(heavy).Y > MathF.Max(stiff * 4f, 1f), $"{stiff}, {PositionOf(heavy).Y}");
+    }
+
+    [Fact]
+    public void APinsSpringTurnsItsBodyToTheTarget()
+    {
+        var flap = SpawnFloating(new Vector2(40, 0));
+        var joint = Join(Vector2.Zero, new BodyJoint2D(default, flap) { Axis = new JointAxis().WithSpring(4f, 1f, 0.5f) });
+        _h.RunSeconds(5); // off its centre, it rings longer than the numbers say
+        Assert.Equal(0.5f, TurnOf(flap), 0.02f);
+        Assert.Equal(0.5f, StateOf(joint).Value, 0.02f);
+    }
+
+    [Fact]
+    public void ASpringPullsToItsLengthAndIsNeverLongerThanItMayBe()
+    {
+        var weight = Spawn(new Vector2(0, 100));
+        Join(Vector2.Zero, new BodyJoint2D(default, weight, JointKind2D.Spring) { AnchorB = new Vector2(0, 100), Axis = JointAxis.Between(0f, 100f).WithSpring(2f, 0.7f, 40f) });
+        var longest = 0f;
+        for (var i = 0; i < 180; i++)
         {
-            if (i == 30)
-            {
-                arm.LinearVelocity += new Vector2(100, -200);
-                World.Get<BodyVelocity2D>(b).Linear += new Vector2(100, -200);
-            }
-
-            other.Run(1);
             _h.Run(1);
-            var its = World.Read<GlobalTransform2D>(b).Value;
-            Assert.True(Vector2.Distance(arm.Position, its.Origin) < 0.1f, $"step {i}: {arm.Position}, {its.Origin}");
-            Assert.Equal(0f, MathF.Sin(arm.Rotation - its.Rotation), 5e-3f);
+            longest = MathF.Max(longest, PositionOf(weight).Length());
         }
 
-        Assert.True(StateOf(joint).Holds);
-        Assert.Equal((1, 1), (_h.Space.JointCount, _h.Space.ActiveJointCount));
-        var value = node switch
+        Assert.True(longest <= 102f, $"{longest}");
+        Assert.Equal(40f + 980f / MathF.Pow(MathF.Tau * 2f, 2), PositionOf(weight).Y, 4f); // it hangs below by its weight: k = m (2π f)²
+    }
+
+    [Fact]
+    public void ASliderMovesAlongItsAxisWithinItsLimits()
+    {
+        var carriage = SpawnFloating(Vector2.Zero);
+        var joint = Join(Vector2.Zero, new BodyJoint2D(default, carriage, JointKind2D.Slider) { Axis = JointAxis.Between(-20f, 40f).WithMotor(100f, 1e4f) });
+        World.Get<BodyVelocity2D>(carriage) = new BodyVelocity2D(new Vector2(0, 50)) { Angular = 3f };
+        _h.RunSeconds(1);
+        Assert.Equal(40f, StateOf(joint).Value, 2f);
+        Assert.Equal(40f, PositionOf(carriage).X, 2f);
+        Assert.Equal(0f, PositionOf(carriage).Y, 1f);
+        Assert.Equal(0f, TurnOf(carriage), 0.01f);
+
+        World.Get<BodyJoint2D>(joint).Axis = JointAxis.Between(-20f, 40f).WithSpring(4f, 1f, -10f);
+        _h.RunSeconds(2);
+        Assert.Equal(-10f, StateOf(joint).Value, 2f);
+    }
+
+    [Fact]
+    public void AGrooveHoldsItsBodyBetweenItsEnds()
+    {
+        var bead = Spawn(new Vector2(0, 50));
+        Join(Vector2.Zero, new BodyJoint2D(default, bead, JointKind2D.Groove) { AnchorB = new Vector2(0, 50), Axis = JointAxis.Between(0f, 100f) });
+        World.Get<BodyVelocity2D>(bead).Linear = new Vector2(30, 0);
+        var lowest = 0f;
+        for (var i = 0; i < 90; i++)
         {
-            PinJoint2D pin => pin.GetAngle(),
-            SliderJoint2D slider => slider.GetTranslation(),
-            _ => float.NaN,
-        };
-        if (!float.IsNaN(value))
-            Assert.Equal(value, StateOf(joint).Value, 0.05f);
+            _h.Run(1);
+            lowest = MathF.Max(lowest, PositionOf(bead).Y);
+            Assert.InRange(PositionOf(bead).X, -1.5f, 1.5f);
+        }
+
+        Assert.InRange(lowest, 95f, 103f);
+        Assert.InRange(PositionOf(bead).Y, 97f, 103f);
+    }
+
+    [Fact]
+    public void AWeldHoldsAndGivesWhenItIsSoft()
+    {
+        var post = Spawn(Vector2.Zero, BodyMode.Static);
+        var sign = Spawn(new Vector2(60, 0));
+        var joint = Join(new Vector2(10, 0), new BodyJoint2D(post, sign, JointKind2D.Weld));
+        _h.RunSeconds(1);
+        Assert.InRange(PositionOf(sign).Y, -1f, 1.5f);
+        Assert.Equal(0f, TurnOf(sign), 0.02f);
+
+        World.Add(joint, new JointPull2D { Frequency = 0f, TurnFrequency = 1f, TurnDamping = 1f });
+        _h.RunSeconds(2);
+        Assert.True(PositionOf(sign).Y > 5f, $"{PositionOf(sign)}");
+        Assert.True(StateOf(joint).Holds);
+    }
+
+    [Fact]
+    public void AWheelTurnsAndRidesItsSuspension()
+    {
+        var chassis = Spawn(new Vector2(0, -500), BodyMode.Static);
+        var wheel = Spawn(new Vector2(0, 40));
+        // The axis points up, so the wheel hangs on its spring.
+        var axle = World.Spawn(new LocalTransform2D(new Vector2(0, 40), -MathF.PI / 2f),
+            new BodyJoint2D(chassis, wheel, JointKind2D.Wheel) { Axis = new JointAxis().WithMotor(5f, 1e8f).WithSpring(3f, 0.7f) });
+        _h.RunSeconds(2);
+        Assert.Equal(5f, World.Read<BodyVelocity2D>(wheel).Angular, 0.1f);
+        Assert.Equal(0f, PositionOf(wheel).X, 1f);
+        Assert.True(PositionOf(wheel).Y > 40.5f, $"{PositionOf(wheel)}");
+
+        World.Get<BodyJoint2D>(axle).Axis = JointAxis.Between(-5f, 5f).WithMotor(5f, 1e8f).WithSpring(0.5f, 0.7f);
+        _h.RunSeconds(2);
+        Assert.InRange(PositionOf(wheel).Y, 40f, 46f);
+    }
+
+    private Entity Pull(Entity box, JointPull2D pull, float turned = 0f, Entity from = default) =>
+        World.Spawn(new LocalTransform2D(Vector2.Zero, turned), new BodyJoint2D(from, box, JointKind2D.Pull), pull, default(JointState));
+
+    [Fact]
+    public void APullBringsItsBodyToAPlaceAndATurn()
+    {
+        var box = SpawnFloating(Vector2.Zero);
+        var joint = Pull(box, new JointPull2D { Offset = new Vector2(200, 0), Angle = MathF.PI / 2f });
+        _h.RunSeconds(2);
+        Assert.Equal(0f, Vector2.Distance(PositionOf(box), new Vector2(200, 0)), 1f);
+        Assert.Equal(MathF.PI / 2f, TurnOf(box), 0.02f);
+
+        World.Get<JointPull2D>(joint) = new JointPull2D { Offset = new Vector2(-50, 80) };
+        _h.RunSeconds(2);
+        Assert.Equal(0f, Vector2.Distance(PositionOf(box), new Vector2(-50, 80)), 1f);
+        Assert.Equal(0f, TurnOf(box), 0.02f);
+    }
+
+    [Fact]
+    public void WhereAPullGoesTurnsWithTheJoint()
+    {
+        var box = SpawnFloating(Vector2.Zero);
+        Pull(box, new JointPull2D { Offset = new Vector2(100, 0) }, turned: MathF.PI / 2f);
+        _h.RunSeconds(2);
+        Assert.Equal(0f, Vector2.Distance(PositionOf(box), new Vector2(0, 100)), 1f);
+    }
+
+    [Fact]
+    public void APullWithoutASpringIsFriction()
+    {
+        var box = SpawnFloating(Vector2.Zero);
+        World.Get<BodyVelocity2D>(box).Linear = new Vector2(500, 0);
+        Pull(box, new JointPull2D { Offset = new Vector2(0, 200), Frequency = 0f, TurnFrequency = 0f, VelocityMaxForce = 200f });
+        _h.RunSeconds(1);
+        Assert.Equal(300f, World.Read<BodyVelocity2D>(box).Linear.X, 6f); // 200 px/s² slower for a second, with 1 kg
+        Assert.Equal(0f, PositionOf(box).Y, 0.5f); // and it goes nowhere else
+    }
+
+    [Fact]
+    public void ThePullsVelocityIsAlongTheAxesOfTheWorld()
+    {
+        var turned = World.Spawn(new LocalTransform2D(new Vector2(0, -100), MathF.PI / 2f), new Body2D(BodyMode.Static), new Collider2D(_box));
+        var box = SpawnFloating(Vector2.Zero);
+        Pull(box, new JointPull2D { Frequency = 0f, TurnFrequency = 0f, Velocity = new Vector2(100, 0), VelocityMaxForce = 100_000f }, turned: MathF.PI / 2f, from: turned);
+        _h.RunSeconds(0.5f);
+        Assert.Equal(0f, Vector2.Distance(World.Read<BodyVelocity2D>(box).Linear, new Vector2(100, 0)), 1f);
+    }
+
+    [Fact]
+    public void ALatticeOfManyPinsStaysWhole()
+    {
+        // Soft things in Buy My Snake Oil: small bodies pinned to their neighbours, at 120 steps per second.
+        _h.Tree.PhysicsTicksPerSecond = 120;
+        const int Side = 11;
+        const float Spacing = 20f;
+        var circle = new CircleShape2D { Radius = 6f };
+        var bodies = new Entity[Side, Side];
+        for (var y = 0; y < Side; y++)
+            for (var x = 0; x < Side; x++)
+                bodies[x, y] = World.Spawn(new LocalTransform2D(new Vector2(x, y) * Spacing), default(GlobalTransform2D), new Body2D(0.2f), new Collider2D(circle), default(BodyVelocity2D));
+        var joints = 0;
+        for (var y = 0; y < Side; y++)
+            for (var x = 0; x < Side; x++)
+            {
+                if (y == 0)
+                    Pin(default, x, y, 0, 0); // the top row hangs from the world
+                Pin(bodies[x, y], x, y, 1, 0);
+                Pin(bodies[x, y], x, y, 0, 1);
+                Pin(bodies[x, y], x, y, 1, 1);
+                Pin(bodies[x, y], x, y, -1, 1);
+            }
+
+        _h.Run(480, 1f / 120);
+        Assert.Equal((joints, joints), (_h.Space.JointCount, _h.Space.ActiveJointCount));
+        Assert.True(joints >= 430);
+
+        for (var i = 0; i < 12; i++)
+        {
+            World.Get<BodyVelocity2D>(bodies[Side - 1, Side - 1]).Linear = new Vector2(1500, -1500);
+            _h.Run(1, 1f / 120);
+        }
+
+        _h.Run(480, 1f / 120);
+        var (min, max, fastest) = (new Vector2(float.MaxValue), new Vector2(float.MinValue), 0f);
+        foreach (var body in bodies)
+        {
+            var at = PositionOf(body);
+            (min, max) = (Vector2.Min(min, at), Vector2.Max(max, at));
+            fastest = MathF.Max(fastest, World.Read<BodyVelocity2D>(body).Linear.Length());
+        }
+
+        Assert.True(fastest < 30f, $"{fastest} px/s 4 s after the pull");
+        Assert.InRange(max.X - min.X, 180f, 220f);
+        Assert.InRange(max.Y - min.Y, 180f, 250f); // it hangs, a little longer by its weight
+
+        void Pin(Entity a, int x, int y, int right, int down)
+        {
+            if (x + right is < 0 or >= Side || y + down >= Side)
+                return;
+            Join(new Vector2(x + right / 2f, y + down / 2f) * Spacing, new BodyJoint2D(a, bodies[x + right, y + down]));
+            joints++;
+        }
     }
 
     [Fact]

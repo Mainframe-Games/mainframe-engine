@@ -5,8 +5,8 @@ using MainframeEngine.Tests.TestAssets;
 namespace MainframeEngine.Tests.Animation;
 
 /// <summary>
-/// ADR 0207/0208: the generated Blender-style character imports to a <see cref="Skeleton3D"/>, a skinned
-/// <see cref="MeshInstance3D"/> with a <see cref="Skin"/>, and an <see cref="AnimationPlayer"/> with its ten clips (loop
+/// ADR 0207/0208: the generated Blender-style character imports to a <see cref="Rig"/>, a skinned mesh
+/// with a <see cref="Skin"/>, and an <see cref="Animator"/> with its ten clips (loop
 /// modes and events from the glTF extras and the <c>.mfmeta</c>); the clips evaluate and the CPU skinning reference follows.
 /// </summary>
 /// <remarks>Needs the Assimp native library.</remarks>

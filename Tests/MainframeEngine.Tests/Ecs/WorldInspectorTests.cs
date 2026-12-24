@@ -99,7 +99,7 @@ public sealed class WorldInspectorTests
         ui.Tick(5);
         var panel = overlay.Panels.Single(static p => p.Id == "entities");
         Assert.False(panel.Expanded);
-        var document = (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+        var document = ui.Tree.Overlay<DevOverlayDocument>()!.View;
         var body = document.Document.AsElement().QuerySelector("[data-model=dev_entities]")!;
         Assert.DoesNotContain("Guard", body.InnerRml, StringComparison.Ordinal);
 

@@ -10,8 +10,11 @@ was asked for by the Crowd game's 1M-citizen sim ([#242](https://github.com/Main
 
 ## From a game
 
+Most code needs no jobs of its own: a [system](ecs.md#systems) already runs over its entities on every core. Jobs are for work that is not
+over entities, such as a simulation in arrays:
+
 ```csharp
-public sealed class CrowdSim : Node
+public sealed class CrowdSim // a resource of the world
 {
     private static readonly ProfilerMarker Assign = new("Crowd: assign tiers");
     private static readonly ProfilerMarker Steer = new("Crowd: steer");
@@ -25,14 +28,14 @@ public sealed class CrowdSim : Node
         _steer = SteerChunk;
     }
 
-    protected override void OnPhysicsProcess(float delta)
+    public void Step()
     {
         _sim.Complete(); // last tick's sim, normally finished long ago
         var tiers = Jobs.Schedule(Chunks, _assign, marker: Assign);
         _sim = Jobs.Schedule(Chunks, _steer, dependsOn: tiers, marker: Steer);
     }
 
-    protected override void OnProcess(in GameTime gameTime)
+    public void Pack()
     {
         _sim.Complete(); // the render reads positions after this
         PackForRender();
@@ -41,11 +44,23 @@ public sealed class CrowdSim : Node
     private void AssignChunk(int chunk) { /* agents [chunk * 16384, (chunk + 1) * 16384) */ }
     private void SteerChunk(int chunk) { /* … */ }
 }
+
+public static partial class CrowdSystems
+{
+    // A system that takes the World runs on the main thread, where jobs can be scheduled.
+    [System(Schedule.FixedUpdate)]
+    static void Step(World world) => world.Resource<CrowdSim>().Step();
+
+    [System]
+    static void Pack(World world) => world.Resource<CrowdSim>().Pack();
+}
 ```
 
-The sim overlaps the rest of the physics tick and every `OnProcess` that runs before this node's. To hide all of it,
-complete it in the next tick's `OnPhysicsProcess` and accept one frame of latency. `Jobs.Run(chunks, body)` is
+The sim overlaps the rest of the physics tick and every system that runs before `Pack`. To hide all of it,
+complete it in the next tick's `FixedUpdate` and accept one frame of latency. `Jobs.Run(chunks, body)` is
 schedule-and-complete in one call: the old `JobPool.Run`.
+
+A system that does not take the `World` is a job itself, and a job cannot schedule or complete another.
 
 ## Key types
 
@@ -112,7 +127,7 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
 
 | Safe inside a job | Not safe inside a job |
 |---|---|
-| Its own arrays, spans and objects; `System.Numerics`, `Mathf` and other value-type math | Any `Node` member, `SceneTree`, signals, `CallDeferred` |
+| Its own arrays, spans and objects; `System.Numerics`, `Mathf` and other value-type math | `World` (spawning, `Get`), `SceneTree`, `CallDeferred` |
 | `Log.*` (sinks are thread-safe) | Servers: render, physics (queries included), audio, UI, navigation (use `QueryPathAsync`) |
 | `ProfilerMarker.Auto()` scopes | RmlUi, `Tr`, `Input` |
 | `Tree.Frames.Request*` (`FrameRequests` is thread-safe) | Vulkan and GPU objects (`GpuBuffer`, `Texture2D`, `Mesh` uploads) |
@@ -140,8 +155,8 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
   `Array.IndexOf`, whose first call creates `EqualityComparer<T>.Default`.
 - A job is finished once every chunk was claimed and no thread is still inside it, so `Complete` never returns while a
   worker is still writing.
-- `Engine.OnClose` and `HeadlessHost.Dispose` call `CompleteAll` before freeing the tree, and `GameAssemblyLoader`
-  before unloading game code, so no job outlives the nodes or code it uses.
+- `Engine.OnClose` and `HeadlessHost.Dispose` call `CompleteAll` before ending the tree, and `GameAssemblyLoader`
+  before unloading game code, so no job outlives the data or code it uses.
 
 - **Fixed graphs** (`JobGraph`, internal): a set of jobs and what each waits for, built once and scheduled every frame
   under one lock, with only the chunk counts changing. A node with 0 chunks still keeps its neighbours in order. ECS
@@ -198,7 +213,7 @@ Each worker's lane is "Job worker *k*". A thread that runs chunks of a job recor
   `ReplayingAGraphAllocatesNothing` (500 replays of 40 nodes).
 - `AllocationGate` measures one thread, so the scheduler keeps each worker's `GC.GetAllocatedBytesForCurrentThread`
   total (`JobScheduler.WorkerAllocatedBytes`, read after each run). The render host's allocation gate adds it for every
-  scene; the `jobs` scene (`JobsTests`) schedules a chain in `OnPhysicsProcess` and completes it in `OnProcess`.
+  scene; the `jobs` scene (`JobsTests`) schedules a chain in `FixedUpdate` and completes it in `Update`.
 - `HeadlessHostTests.HeadlessRunsJobs`: the same pattern for 120 frames with no window.
 - `ProjectSettingsTests.TheJobsSectionRoundTripsAndSetsTheWorkerCount`.
 - `JobBenchmarks`, at 0, 1 and the default worker count: a 1M-float parallel-for (limited by memory), one that only

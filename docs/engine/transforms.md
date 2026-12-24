@@ -5,8 +5,7 @@
 Where entities are, relative to each other and in the world: the components game code writes, the index of which entity hangs
 from which, and the pass that works out world positions on all cores. Part of phase 2 of the
 [ECS migration](../proposals/ecs-migration.md) (issue [#364](https://github.com/Mainframe-Games/mainframe-engine/issues/364),
-[ADR 0328](../../memory/decisions/0328-transform-propagation.md)). A `Node3D` or `Node2D`
-has an entity with the same transform ([below](#nodes)).
+[ADR 0328](../../memory/decisions/0328-transform-propagation.md)).
 
 ## From code
 
@@ -38,8 +37,6 @@ world.Hierarchy.Despawn(tank);                           // with everything atta
 | `Hierarchy` | `Src/Ecs/Transforms/Hierarchy.cs` | `world.Hierarchy`: `ChildrenOf`, `Despawn`, `Update`, `Count`, `Depth` |
 | `World.PropagateTransforms` | `Src/Ecs/World.cs` | The pass itself, for a world without `Schedules` |
 | `WorldCell`, `WorldPosition` | `Src/Ecs/Transforms/WorldPosition.cs` | Places in a world of any size, in [cells](#cells) |
-| `Node3D.Entity`, `Node2D.Entity`, `SceneTree.NodeOf` | `Src/Scene/Node3D.cs`, `Node2D.cs`, `SceneTree.Ecs.cs` | From a node to its entity and back |
-| `NodeEntities` | `Src/Scene/NodeEntities.cs` | Internal: keeps nodes and their entities the same |
 | `TransformPropagation` | `Src/Ecs/Transforms/TransformPropagation.cs` | Internal: the pass and its jobs |
 
 ## Hierarchy
@@ -92,7 +89,7 @@ nothing moved: 2 µs. With one entity attached elsewhere, which builds the index
 
 `LocalTransform2D` (translation in pixels, rotation and skew in radians, scale) and `GlobalTransform2D` (a `Transform2D`) work as the
 3D ones do, in the same index and the same pass, with the same `Parent`. An entity under one of the other kind is placed as a root
-is, as a `Node2D` under a `Node3D` is. An entity has the transforms of one kind; if it has both, only the 3D ones count once it
+is. An entity has the transforms of one kind; if it has both, only the 3D ones count once it
 has a parent or children.
 
 ## Cells
@@ -117,40 +114,15 @@ Vector3 toShip = position - cameraPosition;                     // exact to micr
 - **An entity without the component is in cell (0, 0, 0)** and stays there, however far it goes. 2D has no cells.
 - **`WorldPosition`** is a cell and an offset for code to pass around. `a - b` and `a.RelativeTo(cell)` give a `Vector3`; there is no
   conversion that does not name an origin.
-- **Nodes** are relative to `World3D.OriginCell`, which is (0, 0, 0) unless a game sets it before it places nodes far out. They do not
-  change cells by themselves. `Node3D.GlobalWorldPosition` has the cell too.
 
-The renderer draws nodes far from the origin without jitter ([render origin](../rendering/render-origin.md)). It draws nodes only, and
-so does not read the cells of entities yet.
+The renderer draws what is far from the origin without jitter ([render origin](../rendering/render-origin.md)).
 
-## Nodes
-
-`tree.World` is the ECS world beside a scene tree. The first use makes it, and from then on every `Node3D` in the tree has an
-entity with a `LocalTransform`, a `GlobalTransform` and, under another `Node3D`, a `Parent` (ADR 0329). A `Node2D` has the 2D ones,
-and no `Parent` while it is `TopLevel`. A game that never uses it
-pays nothing.
-
-```csharp
-tree.World.Add(crate.Entity, new Velocity { Value = Vector3.UnitX });   // a system now moves the node
-var flame = tree.World.Spawn(new LocalTransform(Vector3.UnitY), default(GlobalTransform), new Parent(torch.Entity));
-```
-
-- **Before and after every schedule** the two are made the same: a transform set on the node goes to its entity, one a system wrote
-  goes to the node, with everything that follows from setting it there (children, `OnTransformChanged`, the renderer, a physics
-  body counts it as moved). When both were written, the node's counts. Outside schedules, write to the node.
-- **Only what was written is visited:** nodes that were set, and the rows of chunks a system wrote.
-- **A node's global transform is right at any time**, as before. The entity's is as of the last `PostUpdate`, and then has the same
-  bits. The exception is a matrix assigned to `Node2D.Transform`: the node keeps it as it is, the entity gets its parts, and the two
-  differ by rounding.
-- **The entity goes when the node leaves the tree.** Entities attached to it stay, as ones without a parent.
+<a id="nodes"></a>
 
 ## Limitations and future work
 
-- Systems must not add, free or move nodes: they run on several threads, and the world refuses new entities meanwhile.
-
 - Attaching or detaching one entity builds the whole index again.
 - `Commands` cannot despawn a tree yet; call `Hierarchy.Despawn` between schedules.
-- Entities without a node are not drawn yet.
 
 ## See also
 

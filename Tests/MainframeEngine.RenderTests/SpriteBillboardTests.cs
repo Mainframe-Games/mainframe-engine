@@ -3,7 +3,7 @@ using MainframeEngine.RenderTests.Host.Scenes;
 
 namespace MainframeEngine.RenderTests;
 
-/// <summary><see cref="Sprite3D"/> billboards and flips (ADR 0199): drawn and shadowed facing the camera.</summary>
+/// <summary>Billboards and flips of sprites (ADR 0199): drawn and shadowed facing the camera.</summary>
 public class SpriteBillboardTests
 {
     private static string Output(string name) => Path.Combine(RenderTestEnvironment.ArtifactsDirectory, name);

@@ -236,9 +236,6 @@ internal sealed unsafe class TransformPropagation
     /// <summary>Entities whose transforms are far from the middle of their cell go to the one they are in.</summary>
     private void TakeIntoCells(Chunk chunk, LocalTransform* locals)
     {
-        // A node's position is relative to its World3D's origin cell, and stays what was set.
-        if (chunk.Archetype.Has(ComponentType<NodeLink>.Id))
-            return;
         var cells = (WorldCell*)(chunk.Data + chunk.Offsets[chunk.Archetype.ColumnOf(ComponentType<WorldCell>.Id)]);
         var moved = false;
         for (var i = 0; i < chunk.Count; i++)

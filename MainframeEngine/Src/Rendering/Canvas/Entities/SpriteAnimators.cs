@@ -1,7 +1,7 @@
 namespace MainframeEngine.Ecs
 {
     /// <summary>
-    /// Plays an animation of a <see cref="SpriteFrames"/> on the entity's <see cref="Sprite"/>, whose texture and region it sets: what <see cref="AnimatedSprite2D"/> is for a node
+    /// Plays an animation of a <see cref="SpriteFrames"/> on the entity's <see cref="Sprite"/>, whose texture and region it sets
     /// (docs/2d/sprites-of-entities.md#animation). A system that writes another name to <see cref="Animation"/> has that one start.
     /// </summary>
     /// <param name="frames">The animations, from <see cref="ResourceHandle.Of{T}"/>.</param>

@@ -18,9 +18,7 @@ public class PhysicsBenchmarks : IDisposable
 
     private SceneTree _tree3D = null!;
     private SceneTree _tree2D = null!;
-    private SceneTree _entities = null!;
     private SceneTree _still = null!;
-    private SceneTree _entities2D = null!;
     private PhysicsDirectSpaceState3D _query = null!;
     private readonly GameTime _step = new() { DeltaTime = 1f / 60f, FrameCount = 1 };
 
@@ -29,25 +27,11 @@ public class PhysicsBenchmarks : IDisposable
     {
         // 3D: a 40 × 25 grid of 1 m boxes on a static floor.
         _tree3D = NewTree(new PhysicsServer3D());
-        var scene3D = new Node3D { Name = "Scene3D" };
-        var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };
-        floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 1, 200) } });
-        scene3D.AddChild(floor);
         var cube = new BoxShape3D();
+        Spawn(new Vector3(0, -0.5f, 0), new Body3D(BodyMode.Static), new BoxShape3D { Size = new Vector3(200, 1, 200) }, _tree3D);
         for (var i = 0; i < Bodies; i++)
-        {
-            var body = new RigidBody3D { Position = new Vector3(i % 40 * 1.5f - 30, 0.5f, i / 40 * 1.5f - 18), CanSleep = false };
-            body.AddChild(new CollisionShape3D { Shape = cube });
-            scene3D.AddChild(body);
-        }
-
-        _tree3D.ChangeScene(scene3D);
+            Spawn(new Vector3(i % 40 * 1.5f - 30, 0.5f, i / 40 * 1.5f - 18), new Body3D(1f) { CanSleep = false }, cube, _tree3D);
         _query = _tree3D.Root.World3D.DirectSpaceState;
-
-        _entities = NewTree(new PhysicsServer3D());
-        Spawn(new Vector3(0, -0.5f, 0), new Body3D(BodyMode.Static), new BoxShape3D { Size = new Vector3(200, 1, 200) }, _entities);
-        for (var i = 0; i < Bodies; i++)
-            Spawn(new Vector3(i % 40 * 1.5f - 30, 0.5f, i / 40 * 1.5f - 18), new Body3D(1f) { CanSleep = false }, cube, _entities);
 
         _still = NewTree(new PhysicsServer3D());
         for (var i = 0; i < StillBodies; i++)
@@ -55,34 +39,18 @@ public class PhysicsBenchmarks : IDisposable
         Spawn(new Vector3(0, 10, 0), new Body3D(BodyMode.Kinematic), cube, _still);
 
         // 2D: 1 000 boxes of 50 px in five rows on a static ground.
-        _tree2D = NewTree(new PhysicsServer2D());
-        var scene2D = new Node2D { Name = "Scene2D" };
-        var ground = new StaticBody2D { Name = "Ground", Position = new Vector2(0, 50) };
-        ground.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(30000, 100) } });
-        scene2D.AddChild(ground);
         var square = new RectangleShape2D { Size = new Vector2(50, 50) };
+        _tree2D = NewTree(new PhysicsServer2D());
+        _tree2D.World.Spawn(new LocalTransform2D(new Vector2(0, 50)), new Body2D(BodyMode.Static), new Collider2D(new RectangleShape2D { Size = new Vector2(30000, 100) }));
         for (var i = 0; i < Bodies; i++)
-        {
-            var body = new RigidBody2D { Position = PlaceOf2D(i), CanSleep = false };
-            body.AddChild(new CollisionShape2D { Shape = square });
-            scene2D.AddChild(body);
-        }
-
-        _tree2D.ChangeScene(scene2D);
-
-        _entities2D = NewTree(new PhysicsServer2D());
-        _entities2D.World.Spawn(new LocalTransform2D(new Vector2(0, 50)), new Body2D(BodyMode.Static), new Collider2D(new RectangleShape2D { Size = new Vector2(30000, 100) }));
-        for (var i = 0; i < Bodies; i++)
-            _entities2D.World.Spawn(new LocalTransform2D(PlaceOf2D(i)), default(GlobalTransform2D), new Body2D(1f) { CanSleep = false }, new Collider2D(square), default(BodyVelocity2D));
+            _tree2D.World.Spawn(new LocalTransform2D(PlaceOf2D(i)), default(GlobalTransform2D), new Body2D(1f) { CanSleep = false }, new Collider2D(square), default(BodyVelocity2D));
 
         // Let both settle into resting contact.
         for (var i = 0; i < 120; i++)
         {
             _tree3D.Tick(_step);
-            _entities.Tick(_step);
             _still.Tick(_step);
             _tree2D.Tick(_step);
-            _entities2D.Tick(_step);
         }
     }
 
@@ -102,21 +70,13 @@ public class PhysicsBenchmarks : IDisposable
     [Benchmark]
     public void Step1kRigidBodies3D() => _tree3D.Tick(_step);
 
-    /// <summary>The same boxes as entities (#372).</summary>
-    [Benchmark]
-    public void Step1kEntityBodies3D() => _entities.Tick(_step);
-
-    /// <summary>50 000 static bodies of entities that nothing touches: what the sync costs when there is nothing to do.</summary>
+    /// <summary>50 000 static bodies that nothing touches: what the sync costs when there is nothing to do.</summary>
     [Benchmark]
     public void Step50kStillEntityBodies3D() => _still.Tick(_step);
 
     /// <summary>One frame with one physics step: 1 000 awake boxes in contact with the ground (2D).</summary>
     [Benchmark]
     public void Step1kRigidBodies2D() => _tree2D.Tick(_step);
-
-    /// <summary>The same boxes as entities (#373).</summary>
-    [Benchmark]
-    public void Step1kEntityBodies2D() => _entities2D.Tick(_step);
 
     /// <summary>10 000 vertical raycasts over the 3D grid (about half hit a box).</summary>
     [Benchmark]
@@ -137,7 +97,7 @@ public class PhysicsBenchmarks : IDisposable
     [GlobalCleanup]
     public void Dispose()
     {
-        foreach (var tree in new[] { _tree3D, _tree2D, _entities, _still, _entities2D })
+        foreach (var tree in new[] { _tree3D, _tree2D, _still })
         {
             if (tree is null)
                 continue;

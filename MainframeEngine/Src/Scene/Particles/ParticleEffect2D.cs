@@ -3,8 +3,8 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The settings of a 2D particle emitter as a resource: what a <see cref="GpuParticles2D"/> has in its own properties, for the entities that share it through a
-/// <see cref="Ecs.ParticleEmitter2D"/> (docs/2d/sprites-of-entities.md#particles). <see cref="From"/> takes them from a node.
+/// The settings of a 2D particle emitter as a resource: for the entities that share it through a
+/// <see cref="Ecs.ParticleEmitter2D"/> (docs/2d/sprites-of-entities.md#particles).
 /// </summary>
 [EditorIcon("sparkles")]
 public sealed class ParticleEffect2D : Resource
@@ -15,7 +15,11 @@ public sealed class ParticleEffect2D : Resource
     /// <summary>How particles start and move, in pixels with Y down.</summary>
     [Export] public ParticleProcessMaterial? ProcessMaterial { get; set; }
 
-    /// <inheritdoc cref="GpuParticles2D.SimulationTarget"/>
+    /// <summary>
+    /// Where the particles simulate (ADR 0303): <see cref="ParticleSimulationTarget.Gpu"/> (the default), or
+    /// <see cref="ParticleSimulationTarget.Cpu"/> for an emitter gameplay reads with <see cref="SceneTree.GetParticles"/>. Changing
+    /// it on a running, emitting emitter restarts it.
+    /// </summary>
     [Export] public ParticleSimulationTarget SimulationTarget { get; set; }
 
     /// <summary>Particles at most.</summary>
@@ -29,10 +33,10 @@ public sealed class ParticleEffect2D : Resource
     /// <summary>Emit each particle once, then stop; <see cref="Ecs.ParticleEmitter2D.Restart"/> fires again.</summary>
     [Export] public bool OneShot { get; set; }
 
-    /// <inheritdoc cref="GpuParticles2D.Preprocess"/>
+    /// <summary>Seconds simulated at once when emission starts.</summary>
     [Export(Range = "0,600,0.01")] public float Preprocess { get; set; }
 
-    /// <inheritdoc cref="GpuParticles2D.Explosiveness"/>
+    /// <summary>0 spreads emission over the lifetime, 1 emits every particle at once (Godot's <c>explosiveness</c>).</summary>
     [Export(Range = "0,1,0.01")] public float Explosiveness { get; set; }
 
     /// <summary>Particles move with the entity. Otherwise they stay where they were emitted.</summary>
@@ -42,28 +46,6 @@ public sealed class ParticleEffect2D : Resource
     /// <summary>Particles on the GPU are drawn while this, around the entity, is on the screen.</summary>
     [Export] public Rect2 VisibilityRect { get; set; } = new(new Vector2(-100, -100), new Vector2(200, 200));
 
-    /// <summary>
-    /// The settings of <paramref name="node"/>, with the same texture and material. Its amount ratio belongs to the entity (<see cref="Ecs.ParticleEmitter2D"/>).
-    /// </summary>
-    /// <param name="node">The node.</param>
-    public static ParticleEffect2D From(GpuParticles2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new ParticleEffect2D
-        {
-            Texture = node.Texture,
-            ProcessMaterial = node.ProcessMaterial,
-            SimulationTarget = node.SimulationTarget,
-            Amount = node.Amount,
-            Lifetime = node.Lifetime,
-            OneShot = node.OneShot,
-            Preprocess = node.Preprocess,
-            Explosiveness = node.Explosiveness,
-            LocalCoords = node.LocalCoords,
-            VisibilityRect = node.VisibilityRect,
-        };
-    }
-
-    /// <summary>The seed that a node with <paramref name="amount"/> particles always has.</summary>
+    /// <summary>The seed of an emitter with <paramref name="amount"/> particles.</summary>
     internal static uint SeedOf(int amount) => (uint)(Math.Max(amount, 0) * 7919 + 1);
 }

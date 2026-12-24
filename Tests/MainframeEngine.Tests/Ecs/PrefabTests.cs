@@ -179,22 +179,6 @@ public class PrefabTests
     }
 
     [Fact]
-    public void ANodesEntityIsCapturedWithoutTheNode()
-    {
-        var tree = new SceneTree();
-        var node = new Node3D { Position = new Vector3(1, 0, 0) };
-        node.AddChild(new Node3D());
-        tree.Root.AddChild(node);
-        var prefab = Prefab.Capture(tree.World, node.Entity);
-        var copy = tree.World.Spawn(prefab, new LocalTransform(new Vector3(5, 0, 0)));
-        tree.Tick(new GameTime() { DeltaTime = 1f / 60f, FrameCount = 1 });
-        Assert.Null(tree.NodeOf(copy));
-        Assert.Same(node, tree.NodeOf(node.Entity));
-        Assert.Equal(new Vector3(1, 0, 0), node.Position);
-        tree.Shutdown();
-    }
-
-    [Fact]
     public void DespawningAQueryTakesWhatItMatches()
     {
         using var world = new World();

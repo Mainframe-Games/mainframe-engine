@@ -1,6 +1,6 @@
 # Paths (curves, followers, moving platforms)
 
-**Status:** G13 is complete. The 3D nodes shipped first
+**Status:** G13 is complete. The 3D paths shipped first
 ([ADR 0215](../../memory/decisions/0215-path3d-and-pathfollow3d-first-slice.md)), then 2D paths and the 2D curve tool
 ([ADR 0242](../../memory/decisions/0242-path2d-and-the-curve-tool.md)), then moving platforms, the 3D curve tool, the
 closest-point grid and the Forest's rails ([ADR 0243](../../memory/decisions/0243-moving-platforms-and-the-3d-curve-tool.md)).
@@ -18,12 +18,10 @@ navigation along paths (`AStar3D` covers waypoint graphs) and network prediction
 |---|---|---|
 | `Curve3D` | `MainframeEngine/Src/Resources/Curve3D.cs` | Bézier resource baked to equal arc length; `Closed`, tangents, up vectors |
 | `Curve2D` | `MainframeEngine/Src/Resources/Curve2D.cs` | 2D Bézier resource in pixels (Godot's API), same bake |
-| `Path2D`, `PathFollow2D` | `MainframeEngine/Src/Scene/Nodes2D/Paths/` | The nodes in 2D: a path, and a follower that places itself and its children |
 | `PathFollower3D`, `PathFollower2D`, `PathFollowers` | `MainframeEngine/Src/Ecs/Paths/PathFollowers.cs` | Followers of a curve, in 3D and 2D, and their systems |
 | `CurveBaker` (internal) | `MainframeEngine/Src/Resources/CurveBaker.cs` | The bake both curves share: adaptive subdivision, equal-arc resampling, tangents |
-| `PathMotion` (internal) | `MainframeEngine/Src/Scene/Nodes3D/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
-| `AnimatableBody3D`, `AnimatableBody2D` | `MainframeEngine/Src/Physics/3D/CollisionObject3D.cs`, `…/2D/CollisionObject2D.cs` | Kinematic bodies moved by their node; carry characters |
-| `CurveTerrainFit` | `MainframeEngine/Src/Scene/Nodes3D/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `Rivers.FitToTerrain`) |
+| `PathMotion` (internal) | `MainframeEngine/Src/Scene/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
+| `CurveTerrainFit` | `MainframeEngine/Src/Scene/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `Rivers.FitToTerrain`) |
 | `CurveEditor`, `CurveEditing`, `ICurveTarget` (`Curve2DTarget`, `Curve3DTarget`) | [`MainframeEngine.Editor/Src/Viewport/Curves/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport/Curves) (editor repo) | The editor's curve tool, 2D and 3D |
 
 A follower is an entity with the curve. Its children ride along:
@@ -108,18 +106,10 @@ static void Arrive(in PathFollower3D follower, ref Train train) =>
 - `PathFollower2D` is the same along a `Curve2D`, in pixels, with `Rotates` instead of the rotation modes.
 - No allocation per frame.
 
-## `Path2D` and `PathFollow2D`
-
-`Path2D : Node2D` holds a `Curve2D` (local space) `Curve`, `DebugColor`,
-`CurveChanged`, and it re-places its `PathFollow2D` children when the curve changes. `PathFollow2D` has Godot's
-`Progress` (pixels), `ProgressRatio`, `HOffset`, `VOffset`, `Rotates` (default on: `+X` along the curve),
-`CubicInterp` and `Loop`, and the extensions `Speed` (pixels per second), `PingPong`,
-`ProcessCallback`, `Looped` and `EndReached`. As in Godot, with `Rotates` the offsets are along and across the curve;
-without it they are along the path's own X and Y. A follower that is not a child of a `Path2D` warns once and stays
-put. No allocation per frame (`PathFollowerTests.FollowingAllocatesNothing`).
+## Patrols
 
 A patrol is a follower used as a "carrot": put its `Progress` a little past the walker's closest offset
-(`curve.GetClosestOffset(path.ToLocal(walker.GlobalPosition)) + lookAhead`, or the hinted query near last frame's
+(`curve.GetClosestOffset(walker) + lookAhead`, or the hinted query near last frame's
 offset) and steer the walker toward it. The walker joins the route from wherever it is and resumes after a detour. The
 Demo's `Guard2D` and `Guard3D` are this recipe; with G3's agents the carrot becomes
 `PathAgent2D.Target`.
@@ -136,28 +126,22 @@ Demo's `Guard2D` and `Guard3D` are this recipe; with G3's agents the carrot beco
 
 ## Moving platforms (G13.5)
 
-`AnimatableBody3D` and `AnimatableBody2D` (Godot's names, icon `elevator`) are static bodies that their node moves: as
-for a kinematic `RigidBody*`, each move reaches the physics body in one step as a velocity, so it pushes rigid bodies.
-Move them from `OnPhysicsProcess`: a follower in `PathProcessCallback.Physics`, or code. `GetStepVelocity()` and
-`GetStepAngularVelocity()` report the last step's motion. The body records now keep that motion (`StepVelocity`,
-`MovedByTarget`), so a kinematic `RigidBody*` moved by its node reports its real `LinearVelocity` too (setting one
-takes over again).
+A platform is an entity with a kinematic `Body3D` or `Body2D`. The game moves its place in `FixedUpdate`, or a follower with `FixedStep` does; each move reaches the simulation within
+the step as a velocity, so it pushes rigid bodies. (1.x: `AnimatableBody3D`, `AnimatableBody2D`.)
 
-`CharacterBody3D` and `CharacterBody2D` ride what they stand on:
+A [`Character3D`](../physics/physics.md#characters-of-entities) and a `Character2D` ride what they stand on:
 
-- **Carrying.** After its own slide, `MoveAndSlide` moves the body by where its floor's rigid motion takes it in the
-  coming step (`BodyRecord*.PlatformDisplacement`): exact for a kinematic body whose node already moved this step
+- **Carrying.** After its own slide, a character moves by where its floor's rigid motion takes it in the
+  coming step: exact for a kinematic body that was moved already in this step
   (rotation included, so a turntable carries a rider in a circle with no outward drift), else from the body's last
   step (dynamic bodies: their current velocities). Moving after the slide keeps a descending lift from fighting the
-  recovery pass. Put platforms before riders in the tree so they move first in each step.
+  recovery pass.
 - **`PlatformFloorLayers`** (all by default): only floors on these layers carry. Walls never do.
-- **`PlatformOnLeave`** (`AddVelocity`, `AddUpwardVelocity`, `DoNothing`): what `Velocity` keeps of the platform's
-  velocity when the body leaves it, by jumping or walking off.
-- **`GetPlatformVelocity()`**: the floor's velocity in the last `MoveAndSlide`.
+- **`PlatformOnLeave`** (`AddVelocity`, `AddUpwardVelocity`, `DoNothing`): what the velocity keeps of the platform's
+  when the character leaves it, by jumping or walking off.
+- **`PlatformVelocity`**: how fast the floor moved in the last step. `Floor` is its entity.
 
-`MovingPlatformTests` (3D and 2D): a rider stays within 1 cm of its spot on a ping-pong lift for 10 s and on a
-sideways ferry, a turntable rider keeps its radius within 1 cm over 10 s, each `PlatformOnLeave` mode on a jump,
-`PlatformFloorLayers`, a pushed box, and a kinematic `RigidBody*`'s reported velocity.
+`EntityCharacters3DTests` and `EntityCharacters2DTests` have a lift, a turntable and each `PlatformOnLeave`.
 
 ## Editor
 
@@ -185,7 +169,7 @@ map's bar slot) and `CurveEditor` takes the view's clicks:
 Moves snap to the toolbar's translate step when Snap is on. Every gesture is one undo step (`SetCurvePointsAction`:
 the whole point array before and after, applied as copies so later in-place edits never reach the history); Esc or a
 right click during a drag puts the curve back. The tool works on an `ICurveTarget` (points and handles in local 3D
-coordinates, 2D with z = 0, plus the node's transform), so the 3D curve tool (G13.6) adds a target for `Curve3D` rather
+coordinates, 2D with z = 0, plus the path's transform), so the 3D curve tool (G13.6) adds a target for `Curve3D` rather
 than a second tool.
 
 ![A new Path2D in the Demo's Paths 2D scene: a closed, smoothed curve with points and tangent handles under the curve bar](../images/editor-path2d.png)
@@ -229,7 +213,7 @@ up vectors on a loop and at a closed seam, `Reverse`, serialization, 0 B), `Path
 clamp, offsets, every rotation mode, tilt, `Speed` with loop, stop and ping-pong, the physics callback, curve changes,
 serialization, 0 B with 16 followers), `Curve2DTests` (Godot's API, closed curves, tangents and rotation, smooth points,
 `Reverse`, closest points, serialization, a committed bake hash, 0 B), `PathFollowerTests` too (the same follower cases
-in 2D), `PathFollowerTests` (#369: entities against nodes in every rotation mode, a curve changed under 5,000 followers, released
+in 2D), `PathFollowerTests` (#369: a curve changed under 5,000 followers, released
 handles, 0 B), `ClosestPointTests` (grid against scan, hinted, 0 B) and `MovingPlatformTests`. The editor's
 `Curves/CurveEditorTests` and `CurveEditor3DTests` cover each gesture and command with its undo and redo, insert
 keeping the shape, snapping, cancel, the history never sharing the curve's storage, camera-plane and vertical drags,
@@ -244,8 +228,6 @@ and the guards' laps; the editor repo's `Tests/QA/editor-walkthrough.qa` draws, 
   `ICurveTarget`; `River3DTool` (G8c.4) is not built, but the river's fit to the terrain is the tool's
   (`CurveTerrainFit`). Reverse, Smooth, Height Above and Fit to Ground sit on the bar rather than in the inspector; a
   right click on a point removes it (Godot). Ground snap targets only `Terrain3D` (the proposal's open question 4).
-- **`PathFollow2D` offsets.** Without `Rotates`, `HOffset`/`VOffset` are along the path's X and Y, as in Godot; with it,
-  along and across the curve.
 - **Platforms carry by displacement, not velocity.** The rider moves by the platform's exact rigid motion for the
   step after its slide (the proposal moved it by `v + ω × r` before the slide), so turntables do not fling riders
   outward and lifts do not fight recovery.

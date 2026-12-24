@@ -1,7 +1,7 @@
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Draws a mesh where an entity is: what <see cref="MeshInstance3D"/> is for a node (docs/rendering/render-world.md#entities). With a
+/// Draws a mesh where an entity is (docs/rendering/render-world.md#entities). With a
 /// <see cref="LocalTransform"/> it is drawn in the world of the tree's root, batched with everything else that has the same mesh and materials.
 /// </summary>
 /// <param name="mesh">The mesh, from <see cref="ResourceHandle.Of{T}"/>.</param>
@@ -12,13 +12,19 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
     /// <summary>The mesh.</summary>
     public ResourceHandle<Mesh> Mesh = mesh;
 
-    /// <inheritdoc cref="GeometryInstance3D.MaterialOverride"/>
+    /// <summary>Replaces the material of every surface; <c>default</c>: each surface's own material.</summary>
     public ResourceHandle<Material> Material = material;
 
-    /// <inheritdoc cref="GeometryInstance3D.MaterialOverlay"/>
+    /// <summary>
+    /// Drawn over every surface after its own material, with its <see cref="MainframeEngine.Material.NextPass"/> chain: highlights, outlines. Overlay
+    /// draws test depth less-or-equal, so they land exactly on the surface; they cast no shadows and are not picked.
+    /// </summary>
     public ResourceHandle<Material> Overlay;
 
-    /// <inheritdoc cref="GeometryInstance3D.LodBias"/>
+    /// <summary>
+    /// Above 1 keeps finer levels of detail of the mesh's surfaces (<see cref="MeshSurface.Lods"/>) further away, below 1 drops to coarser ones
+    /// sooner (G6.4).
+    /// </summary>
     public float LodBias = 1f;
 
     /// <summary>False hides it, its shadow too.</summary>
@@ -27,7 +33,11 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
     /// <summary>Whether it casts shadows.</summary>
     public bool CastsShadows = true;
 
-    /// <inheritdoc cref="GeometryInstance3D.ShadowCasterLod"/>
+    /// <summary>
+    /// Which shadow passes it casts into (ADR 0167): <see cref="MainframeEngine.ShadowCasterLod.Fine"/> skips the primary light's coarse passes (its last
+    /// <see cref="DirectionalLight.CoarseCascades"/> cascades and its far shadow), <see cref="MainframeEngine.ShadowCasterLod.Coarse"/> casts into them from
+    /// any distance (and into the fine ones while in range). Levels of detail use it so that far cascades and the far shadow draw cheap casters.
+    /// </summary>
     public ShadowCasterLod ShadowCasterLod;
 
     /// <summary>Whether light probes are baked with it (docs/rendering/lights-of-entities.md#baking-probes). Give what moves <see cref="GIMode.Dynamic"/>.</summary>
@@ -40,42 +50,6 @@ public struct MeshInstance(ResourceHandle<Mesh> mesh, ResourceHandle<Material> m
     public MeshInstance()
         : this(default(ResourceHandle<Mesh>))
     {
-    }
-
-    /// <summary>What <paramref name="node"/> draws, without a skeleton.</summary>
-    /// <param name="node">The node.</param>
-    /// <exception cref="ArgumentException">It has no mesh.</exception>
-    public static MeshInstance From(MeshInstance3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new MeshInstance(ResourceHandle.Of(node.Mesh ?? throw new ArgumentException("The node has no mesh.", nameof(node))),
-            node.MaterialOverride is { } material ? ResourceHandle.Of(material) : default)
-        {
-            Overlay = node.MaterialOverlay is { } overlay ? ResourceHandle.Of(overlay) : default,
-            LodBias = node.LodBias,
-            Visible = node.Visible,
-            CastsShadows = node.CastShadows,
-            ShadowCasterLod = node.ShadowCasterLod,
-            GIMode = node.GIMode,
-        };
-    }
-
-    /// <summary>What <paramref name="node"/> draws: a <see cref="QuadMesh"/> with a material of its own. For many of the same, keep one and use it again.</summary>
-    /// <param name="node">The node. One that faces the camera needs a <see cref="FacesCamera"/> besides.</param>
-    /// <exception cref="ArgumentException">It has no texture.</exception>
-    public static MeshInstance From(Sprite3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        var quad = node.GetRenderMesh() ?? throw new ArgumentException("The node has no texture.", nameof(node));
-        return new MeshInstance(ResourceHandle.Of(quad), ResourceHandle.Of(node.GetRenderMaterial(quad, 0)))
-        {
-            Overlay = node.MaterialOverlay is { } overlay ? ResourceHandle.Of(overlay) : default,
-            LodBias = node.LodBias,
-            Visible = node.Visible,
-            CastsShadows = node.CastShadows,
-            ShadowCasterLod = node.ShadowCasterLod,
-            GIMode = node.GIMode,
-        };
     }
 }
 
@@ -98,8 +72,7 @@ public struct FacesCamera(BillboardMode mode)
 }
 
 /// <summary>
-/// Draws a <see cref="MultiMesh"/> where an entity is: many copies of one mesh in one draw, as grass or rubble, which nothing moves or asks one by one. What
-/// <see cref="MultiMeshInstance3D"/> is for a node (docs/rendering/render-world.md#multimeshes). It is culled as a whole. For things that live their own lives, give each an
+/// Draws a <see cref="MultiMesh"/> where an entity is: many copies of one mesh in one draw, as grass or rubble, which nothing moves or asks one by one (docs/rendering/render-world.md#multimeshes). It is culled as a whole. For things that live their own lives, give each an
 /// entity with a <see cref="MeshInstance"/>, which are drawn together too.
 /// </summary>
 /// <param name="instances">The mesh and where its copies are, from the entity.</param>
@@ -110,13 +83,13 @@ public struct MultiMeshInstance(ResourceHandle<MultiMesh> instances, ResourceHan
     /// <summary>The mesh and where its copies are, from the entity. A change to the resource shows in the next frame.</summary>
     public ResourceHandle<MultiMesh> Instances = instances;
 
-    /// <inheritdoc cref="GeometryInstance3D.MaterialOverride"/>
+    /// <inheritdoc cref="MeshInstance.Material"/>
     public ResourceHandle<Material> Material = material;
 
-    /// <inheritdoc cref="GeometryInstance3D.MaterialOverlay"/>
+    /// <inheritdoc cref="MeshInstance.Overlay"/>
     public ResourceHandle<Material> Overlay;
 
-    /// <inheritdoc cref="GeometryInstance3D.LodBias"/>
+    /// <inheritdoc cref="MeshInstance.LodBias"/>
     public float LodBias = 1f;
 
     /// <summary>False hides it, its shadow too.</summary>
@@ -125,7 +98,7 @@ public struct MultiMeshInstance(ResourceHandle<MultiMesh> instances, ResourceHan
     /// <summary>Whether it casts shadows.</summary>
     public bool CastsShadows = true;
 
-    /// <inheritdoc cref="GeometryInstance3D.ShadowCasterLod"/>
+    /// <inheritdoc cref="MeshInstance.ShadowCasterLod"/>
     public ShadowCasterLod ShadowCasterLod;
 
     /// <inheritdoc cref="MeshInstance.GIMode"/>
@@ -138,64 +111,55 @@ public struct MultiMeshInstance(ResourceHandle<MultiMesh> instances, ResourceHan
         : this(default(ResourceHandle<MultiMesh>))
     {
     }
-
-    /// <summary>What <paramref name="node"/> draws.</summary>
-    /// <param name="node">The node.</param>
-    /// <exception cref="ArgumentException">It has no multimesh.</exception>
-    public static MultiMeshInstance From(MultiMeshInstance3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new MultiMeshInstance(ResourceHandle.Of(node.Multimesh ?? throw new ArgumentException("The node has no multimesh.", nameof(node))),
-            node.MaterialOverride is { } material ? ResourceHandle.Of(material) : default)
-        {
-            Overlay = node.MaterialOverlay is { } overlay ? ResourceHandle.Of(overlay) : default,
-            LodBias = node.LodBias,
-            Visible = node.Visible,
-            CastsShadows = node.CastShadows,
-            ShadowCasterLod = node.ShadowCasterLod,
-            GIMode = node.GIMode,
-        };
-    }
 }
 
 /// <summary>
-/// The distances from the camera between which an entity's <see cref="MeshInstance"/> or <see cref="MultiMeshInstance"/> is drawn. Without one it is drawn at any. A multimesh does not dither.
+/// The distances from the camera between which an entity's <see cref="MeshInstance"/> or <see cref="MultiMeshInstance"/> is drawn. Without one it is drawn at any.
+/// With a margin it dithers in and out over ±the margin around that end, in the scene, the depth prepass and the shadow maps (TAA turns the dither into a fade).
+/// Only <see cref="StandardMaterial3D"/> surfaces do: multimeshes, foliage, terrain, water, impostors and spatial shaders switch at the outer edges of the bands.
 /// </summary>
 /// <param name="begin">Where it starts; 0 for no lower bound.</param>
 /// <param name="end">Where it ends; 0 for no upper bound.</param>
 [Component]
 public struct VisibilityRange(float begin, float end)
 {
-    /// <inheritdoc cref="GeometryInstance3D.VisibilityRangeBegin"/>
+    /// <summary>Distance from the camera to the centre of the world bounds below which it is not drawn, nor its shadow; 0: no lower bound.</summary>
     public float Begin = begin;
 
-    /// <inheritdoc cref="GeometryInstance3D.VisibilityRangeEnd"/>
+    /// <summary>Distance from which it is no longer drawn; 0: no upper bound.</summary>
     public float End = end;
 
     /// <summary>Half the width of the band around <see cref="Begin"/> in which it dithers in; 0 switches in one frame.</summary>
     public float BeginMargin;
 
-    /// <summary>Half the width of the band around <see cref="End"/> in which it dithers out; 0 switches in one frame.</summary>
+    /// <summary>
+    /// Half the width of the band around <see cref="End"/> in which it dithers out; 0 switches in one frame. A stand-in whose <see cref="Begin"/> and
+    /// margin match fills exactly the pixels this one leaves, when the centres of their bounds are at the same distance.
+    /// </summary>
     public float EndMargin;
-
-    /// <summary>The range of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static VisibilityRange From(GeometryInstance3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        var fades = node.VisibilityRangeFadeMode == VisibilityRangeFadeMode.Self;
-        return new VisibilityRange(node.VisibilityRangeBegin, node.VisibilityRangeEnd)
-        {
-            BeginMargin = fades ? node.VisibilityRangeBeginMargin : 0f,
-            EndMargin = fades ? node.VisibilityRangeEndMargin : 0f,
-        };
-    }
 
     internal readonly bool Fades => (Begin > 0f && BeginMargin > 0f) || (End > 0f && EndMargin > 0f);
 
-    internal readonly System.Numerics.Vector2 FadeAt(float distance) => GeometryInstance3D.VisibilityFade(distance, Begin, End, BeginMargin, EndMargin);
+    internal readonly System.Numerics.Vector2 FadeAt(float distance) => Fade(distance, Begin, End, BeginMargin, EndMargin);
 
-    /// <summary>As <see cref="GeometryInstance3D.GetRenderRange"/>, without what comes from the instance.</summary>
+    /// <summary>Whether <paramref name="distance"/> lies in [<paramref name="begin"/>, <paramref name="end"/>), a bound of 0 (or less) being open.</summary>
+    internal static bool Holds(float distance, float begin, float end) => (begin <= 0f || distance >= begin) && (end <= 0f || distance < end);
+
+    /// <summary>
+    /// The fade of an instance at <paramref name="distance"/> with fade bands of ±<paramref name="beginMargin"/> around
+    /// <paramref name="begin"/> and ±<paramref name="endMargin"/> around <paramref name="end"/> (a bound or margin of 0
+    /// has no band): a fragment whose dither threshold <c>t</c> (0..1) satisfies <c>t &lt; X &amp;&amp; t ≥ Y</c> is
+    /// drawn, so (1, 0) draws it whole. The incoming and outgoing instances at one distance keep complementary pixels
+    /// (<c>include/visibility_fade.slang</c>, as the foliage cross-fade, ADR 0172).
+    /// </summary>
+    internal static System.Numerics.Vector2 Fade(float distance, float begin, float end, float beginMargin, float endMargin)
+    {
+        var fadeIn = begin > 0f && beginMargin > 0f ? Math.Clamp((distance - (begin - beginMargin)) / (2f * beginMargin), 0f, 1f) : 1f;
+        var fadeOut = end > 0f && endMargin > 0f ? Math.Clamp((distance - (end - endMargin)) / (2f * endMargin), 0f, 1f) : 0f;
+        return new System.Numerics.Vector2(fadeIn, fadeOut);
+    }
+
+    /// <summary>For the render world, without what comes from the instance: the begin and end pushed out by their margins.</summary>
     internal readonly RenderRange ToRenderRange() => new()
     {
         Begin = MathF.Max(Begin - MathF.Max(BeginMargin, 0f), 0f),

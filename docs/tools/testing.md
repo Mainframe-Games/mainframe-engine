@@ -31,10 +31,10 @@ Unit tests cover pure logic: `GameTime`/`FPSCounter`, `EngineOptions` defaults (
 Debug, off in Release, `ContentScale` 0), the fixed-content-scale size math (`WindowPixelsTests`: layout points ×
 scale → pixels, pixels ÷ display scale → OS window points; `UiServerTests`: a fixed `ContentScale` is the dp ratio of
 `Dpi` layers while input keeps the display's pixels per point), the macOS Vulkan loader probe order, the shadow light-VP ring offsets and pass
-indices, `ChooseUp`, the shadow-fallback matrix, `SpineNode` (scale setter, `SetAnimation` replace vs
+indices, `ChooseUp`, the shadow-fallback matrix, `SpineRenderer` (scale, `SetAnimation` replace vs
 `QueueAnimation`, Spine's update order, vertex growth past the initial capacity, atlas pixel release —
 SpineBoy is linked into the test output and a non-Vulkan `IRenderer` skips GPU work), `NetBuffer` round trips
-and the pool, `PeerId`/`NodeId`, `Log` filtering, camera matrices against
+and the pool, `PeerId`, `Log` filtering, camera matrices against
 [Coordinate conventions](../math/coordinate-conventions.md), the 1200-byte std140 lights UBO (linear colours), the
 PNG codec, `VulkanValidationLog`, the M3 meshes/materials suites
 ([Materials & meshes](../rendering/materials-and-meshes.md#testing): generators, bounds/culling, pipeline keys and cache, draw
@@ -46,19 +46,18 @@ limits against `limits.json`, the pipeline-cache header/file name/directory rule
 size, near/far recovery), sRGB curves, the ACES tonemap, the swapchain-format choice and `SilkNativeResolver` (portable `runtimes/<rid>/native` probing). Tests that touch process-wide state (`NetBufferPool`, `Console`, `Log.LogLevel`)
 share a non-parallel collection.
 
-The scene system (M2) has its own suites under [`Scene/`](../../Tests/MainframeEngine.Tests/Scene/), with
-test node and resource types in `TestNodes.cs` (registered by the source generator like a game's):
+The scene tree has its own suites under [`Scene/`](../../Tests/MainframeEngine.Tests/Scene/), with
+test components and resource types in `TestTypes.cs` (registered by the source generator like a game's):
 
 | Suite | Covers |
 |---|---|
-| `NodeTreeTests` | children/order, unique and sanitized names, the name index, owners, reparenting, `NodePath` (relative, absolute, `%unique`), `GetPathTo`, wildcards, freeing |
-| `SceneTreeTests` | enter/ready/exit order, ready-once, built-in signals, children added during callbacks, priority/tree order, `SetProcess`, the fixed-step accumulator (clamp, substep cap, backlog drop), pause modes, `QueueFree` during iteration, deferred call order, groups, `NodeId` registry, `ChangeScene`, timers, input routing, shutdown |
-| `SignalTests` | generated signal infos, connect/disconnect by name, `[SignalHandler]`, one-shot, deferred, auto-disconnect on free |
-| `TransformTests` | Euler ↔ quaternion vs the legacy `Rx·Ry·Rz` matrices, model matrix, dirty propagation, global setters, `Reparent` keep/drop global, `LookAt`, notification batching, `Transform3D`/`Transform2D` math |
-| `WorldTests` | visual registration order, active camera selection, camera sync vs the legacy camera, render-server resource tracking (non-Vulkan renderer), server ticking |
+| `SceneTreeTests` | the fixed-step accumulator (clamp, substep cap, backlog drop), what the pause stops, deferred call order, timers, `ChangeScene`, input routing, shutdown |
+| `SceneTreeEcsTests` | the schedules in a tick, the world's resources, transforms after `PostUpdate`, **0 bytes** in steady state |
+| `NodePathTests` | the path in an animation track: parts, property, relative and absolute |
+| `TransformTests` | Euler ↔ quaternion vs the legacy `Rx·Ry·Rz` matrices, `Transform3D`/`Transform2D` math |
+| `ViewportCameraTests`, `WorldTests` | which camera a viewport takes, `CameraOverride`, render-server resource tracking (non-Vulkan renderer), server ticking |
 | `ResourceFileTests` | what scene and resource files share: every property type round-trips, non-default-only output, LF-only files on every OS, encodings, the layout, stable resource names in a file, shared external resources by UID, moved files, the cache's counts, the asset database, migrations, unknown types and properties |
-| `GeneratorTests` | `CSharpGeneratorDriver` over game-like sources: emitted registration compiles, loads in a collectible context and works (properties, groups, hints, signals, migrations, abstract/tool/TypeName), every diagnostic, incremental caching; the engine's own registrations |
-| `SceneTreeAllocationTests` | **0 bytes** over 120 steady-state ticks of a 10 002-node tree (physics, process, transform propagation and notifications, input, groups) and over `GetNode` lookups |
+| `GeneratorTests` | `CSharpGeneratorDriver` over game-like sources: emitted registration compiles, loads in a collectible context and works (properties, groups, hints, migrations, abstract/TypeName), every diagnostic, incremental caching; the engine's own registrations |
 
 The networking suites live under [`Networking/`](../../Tests/MainframeEngine.Tests/Networking/), with `NetHarness` (a server and clients, each with its own `SceneTree` and
 `MultiplayerApi`, over `LoopbackTransport`, optionally degraded by a seeded `SimulatedTransport`, stepped at a fixed
@@ -88,7 +87,7 @@ and FLAC; WAV layouts are written by the tests themselves.
 | `SpscRingTests` | the lock-free ring: FIFO across wrap-around, batch publishing, slot references released, a two-thread 2-million-item ordering stress |
 | `AudioDecoderTests` | WAV 8/16/24/32-bit PCM, float 32/64, `EXTENSIBLE`, extra chunks; 5.1 downmix; OGG (NVorbis), MP3 and FLAC (miniaudio) content checks; sample-accurate decoder seeks; memory/stream/auto load modes, shared clips, error reporting; `.mfmeta` import settings |
 | `AudioServerTests` | default layout, real-time null device, broken layout fallback, unity gain through the bus chain, voice × bus × master volumes, mute and solo (incl. nested solo), one-shot finish, click-free stop, play + stop in one batch, stealing (priority → quietest → oldest, rejection), one-shots against pause, seek/position, streamed vs memory sample equality, bus layout save/load/apply with effects, runtime layout swap, unknown bus / broken stream |
-| `AudioEmitterTests`, `AudioListenerEntityTests` | the sounds of entities: place, sides, distance, low-pass, doppler, pitch, pause and `PlaysWhilePaused`, edit mode, the end of a sound, a stolen voice, streamed loops, other buses, **0 bytes** with 500 emitters; which listener is heard from |
+| `AudioEmitterTests`, `AudioListenerEntityTests` | the sounds of entities: place, sides, distance, low-pass, doppler, pitch, pause and `PlaysWhilePaused`, the end of a sound, a stolen voice, streamed loops, other buses, **0 bytes** with 500 emitters; which listener is heard from |
 | `AudioRegressionTests` | review regressions: the engine reverb (tail, decay, 0 B), a bus with every effect mixing at 0 B, a seek racing a stream's natural end, stream seek position, a stream whose file vanishes (an error), stream generations never read into the next one, NaN pitch/velocity sanitizing, listener switches not causing doppler, whole-or-nothing command batches, unsent graph swaps disposed |
 | `GranularSoundTests` | granular sounds: the same grains for a seed and for every block size, a parameter sweep against recorded loudness, each curve target, density at constant power, regions, durations, the grain limit, `GranularParams`, changes waiting on a full command ring, what is left out, `.mfres` round-trip; **0 bytes** with sweeps and short sounds taking over voices |
 | `AudioAllocationTests` | **0 bytes** over 300 frames of tree tick + `AudioServer.Process` + rendering on the same thread, with 8 moving 3D voices (every attenuation model, low-pass, doppler), a streamed music loop, a 2D voice, UI one-shots finishing and restarting, `PlayOneShot`, pause toggles and bus fader changes |
@@ -99,15 +98,16 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 
 | Suite | Covers |
 |---|---|
-| `Physics3DTests` | free fall, rest and sleep, static moves, layer/mask OR semantics (incl. runtime changes on resting bodies), gravity scale, axis locks, contact monitor, areas (static/character bodies, mask, `Monitoring`), removal and `QueueFree` during signals, dispatch order, main-thread dispatch, lifecycle, shape rebuilds, kinematic pushing, server disposal, default server registration |
-| `Physics3DQueryTests` | raycasts (closest, exclude, mask, misses, moved bodies, areas ignored), shape casts, overlaps, concave/height-map shapes, every shape with scale, `MoveAndSlide` (floor, walls, 30° slope, steep slope, ceiling, snap down a step, recovery, pushing crates), interpolation (exact lerp, physics pose in `OnPhysicsProcess`, teleport, pause) |
-| `Physics2DTests` | the same behaviours on Box2D in pixels |
+| `EntityBodies3DTests`, `EntityBodies2DTests` | free fall, rest and sleep, writing and reading, parents, pushing, interpolation, despawning, shape changes, the default server |
+| `EntityCharacters3DTests`, `EntityCharacters2DTests` | floor, walls, slopes, ceiling, snap down a step, stairs, recovery, platforms, pushing crates, crowds |
+| `EntityQueries3DTests`, `EntityQueries2DTests` | rays (closest, exclude, mask, misses, from inside), shape casts, overlaps, concave/height-map shapes, every shape with scale, layer/mask OR semantics, locked axes |
+| `EntityContacts3DTests`, `EntityContacts2DTests` | contact and trigger events, their order, despawned bodies |
 | `PhysicsSerializationTests` | every 3D/2D shape round-trips through `.mfscene` in a collider (shared resources stay shared), every type is registered |
 | `Navigation/` suites (G3a) | grid A* and JPS (optimality against Dijkstra on 200 seeded grids, golden maze), point graphs, maps and sync points, bakes, the RLE data, agents, avoidance; `NavigationAllocationTests`: **0 bytes** over 300 ticks of 64 agents that avoid each other on a grid with cell edits and the debug draw ([Navigation → Tests](../navigation/navigation.md#tests)) |
-| `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, monitors, areas, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
-| `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `EntityRagdollTests`, `BoneDriveTests`, `JointAllocationTests` | joints, breaking, ragdolls and their drives ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
+| `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, contacts, triggers, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
+| `Joints3DTests`, `EntityJoints3DTests`, `EntityJoints2DTests`, `EntityRagdollTests`, `BoneDriveTests`, `JointAllocationTests` | joints, breaking, ragdolls and their drives ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
 | `JobSystem/` (#242) | the [job system](../engine/jobs.md): every chunk once, dependencies, completion on the caller, failures, stale handles, the thread index, worker-count changes, profiler zones per thread; `ScheduleAndCompleteAllocateNothing`: **0 bytes** on the caller and the workers (`JobScheduler.WorkerAllocatedBytes`: `GC.GetAllocatedBytesForCurrentThread` sees one thread) over 100 rounds of a three-job chain |
-| `DebugDrawTests`, `FixedStepHookTests` | `DebugLines` primitives and cap, server debug draw; `BeforeFixedSteps`/`AfterFixedSteps` order and pause |
+| `DebugDrawTests` | `DebugLines` primitives and cap, server debug draw |
 
 Skeletal animation (ADR 0207/0208) has its suites under [`Animation/`](../../Tests/MainframeEngine.Tests/Animation/):
 `CharacterEntityTests` (the generated `character.glb`: skeleton, skin, clips, loop modes and events, CPU skinning, posed
@@ -182,7 +182,7 @@ sequenceDiagram
   entities that `mfe scene upgrade` makes of them (`RenderTestGame.Show`, `ShownScene`): the scene class moves the data nodes and `ShownScene`
   writes their places to the entities, and `Shown.Get<T>(node)` is a component of a node's entity. A scene whose nodes have no counterpart
   fails (`LeftBehind`). What a node drew in `OnDraw` is a `Drawn` with a `CanvasDrawing`, a sub-viewport an `OffscreenView` (`Show(root, view)`), and a
-  document without a file `ShowDocument(rml)`. Only `render-extraction` is still a tree of engine nodes:
+  document without a file `ShowDocument(rml)`. Some of them:
   `lit-shapes` (procedural sky, grid, floor quad,
   two boxes, one shadow-casting directional light), `multi-light` (same geometry, directional + spot +
   point shadow casters; self-checks that every shadow sub-pass's ring slot holds its own matrix),
@@ -204,7 +204,7 @@ sequenceDiagram
   M3 `materials` (textured, cutout, normal-mapped, emissive, mirrored and blended primitives), `gltf` (the generated
   glTF test model imported through Assimp, plus a mirrored instance), `instances` (`--count` boxes, default 1 000,
   one mesh and material; self-checks the batch statistics) and `mouse-look` (the lit-shapes scene with a mouse-look camera; self-checks the `--input` drag turned it) and `picking` (object-ID picks in the main view and a
-  `SubViewport` shown through a `UiDocument` `<img src="engine://picking-preview"/>`; self-checked), and the game-UI scenes (M8) `ui-hud` (HUD over lit-shapes),
+  `SubViewport` shown through a document's `<img src="engine://picking-preview"/>`; self-checked), and the game-UI scenes (M8) `ui-hud` (HUD over lit-shapes),
   `ui-effects`, `ui-text`, `ui-widgets` (documents in the host's `Assets/UI/` and the engine's widget demo;
   `--size` gives them larger windows), and the shadow scenes (M4) `csm`, `shadow-pcf`, `shadow-lights`,
   `shadow-cutout` and `shadow-shimmer` ([Shadow system → testing](../rendering/shadow-system.md#testing)), the G6 scenes `lod` (ADR 0245:
@@ -226,7 +226,7 @@ sequenceDiagram
   `--count 1`: labels sway and the camera orbits, 0 B), `label3d-exposure` (ADR 0257: at exposure 4, `--count 1` at 1:
   `IgnoreExposure` labels and panels keep their exposure-1 colour),
   `ui-markers` (ADR 0254: nameplates, a prompt, health, an edge-clamped waypoint, an occluded marker; `#3366cc` exact),
-  `ui-panel3d` (ADR 0252: an angled `UiPanel3D` terminal with a gradient, clip mask and blur, a swatch panel, a
+  `ui-panel3d` (ADR 0252: an angled `UiPanel` terminal with a gradient, clip mask and blur, a swatch panel, a
   sub-viewport monitor; the swatch turns green in the frame its document changes, the same-frame check; `--count 1`: the
   terminal's text changes every frame, 0 B), `gizmos` /
   `gizmos-taa` (the editor's gizmo list: 3 and 8 px lines, a shaded cone and box, debug lines lying on a crate and on a
@@ -278,8 +278,7 @@ sequenceDiagram
   the baseline, an identity or a channel-rotation LUT, adjustments, or a tonemapper), `post-dof` (a box before a striped
   wall; far, near or no depth of field, `--count 3` everything at once with the camera turning) and `post-film` (flat grey
   and black bars: vignette, grain, aberration) ([Color pipeline → testing](../rendering/color-pipeline.md#testing)). Scenes that read `frame.clip.z` see t = frame / 60 s: `Engine` sums the
-  fixed deltas into `FrameContext.Time`. The lit and physics scenes use `MeshInstance3D`s with primitive meshes since
-  M3 (the physics crates share one `BoxMesh` and one material per colour). Every host scene runs audio on the silent
+  fixed deltas into `FrameContext.Time`. The lit and physics scenes use primitive meshes (the physics crates share one `BoxMesh` and one material per colour). Every host scene runs audio on the silent
   null device.
 - **Host hooks** (command line): `--size WxH` (layout points), `--scale S` (fixed content scale, see *Window* below),
   `--resize WxH@frame` (layout points, through `Engine.ResizeWindow`), `--toggle-vsync frame` (swapchain recreation
@@ -486,10 +485,10 @@ release racing another thread's `Load` lost a reference (fixed in `ResourceLoade
 `ResourceFileTests.LoadsAndReleasesOnManyThreadsKeepTheCountExact`). Unit-test classes that clear the process-wide
 loader cache (`ResourceLoader.ClearCache`, also `HeadlessHost.Dispose`) belong to the `SerialResources` collection: run
 in parallel, a clear between another test's `Load` and `Release` drops the reference it holds. Wall-clock
-budgets in unit tests take the fastest of several windows (`Polygon2DSkinningTests`): other test threads preempt a
+budgets in unit tests take the fastest of several windows: other test threads preempt a
 window now and then, while a real slowdown is in every one. On a 3-core macOS runner with coverage on, the fastest of
-three still measured 5.6 ms against a 5 ms guard (about 0.3 ms alone), so such a class also runs in the `SerialTiming`
-collection, alone.
+three still measured 5.6 ms against a 5 ms guard (about 0.3 ms alone), so such a class also needs a collection that does
+not run beside others.
 
 Per-frame code must not allocate: use static lambdas with state (`ShadowSystem.RenderShadows<TState>`),
 cached arrays, and bound numbers formatted by the RML (dev overlay panels bind `int`/`float`, not strings). Unit-test
@@ -574,10 +573,10 @@ matters: the `lavapipe` goldens are CI's x86_64 llvmpipe output, and physics aft
 
 ## Benchmarks
 
-`just bench` runs every benchmark (`NetBuffer` write/read, replication capture/encode/decode at 100 and 1000
-nodes, camera and model matrices, lights UBO packing, the mesh draw list for 10k instances
-(`MeshDrawListBenchmarks`: build + sort opaque/transparent, instance writes), the scene tree: `ProcessTick10k`,
-`TransformPropagationDirtySubtree10k`, `GetNodePathLookup`, `SceneSaveLoadRoundTrip1k`; GPU allocator
+`just bench` runs every benchmark (`NetBuffer` write/read, replication capture/encode/decode at 1000 and 10000
+entities, camera and model matrices, lights UBO packing, the mesh draw list for 10k instances
+(`MeshDrawListBenchmarks`: build + sort opaque/transparent, instance writes), the scene tree: `Tick10kEntities`,
+`SceneSaveLoadRoundTrip1k`; GPU allocator
 alloc/free and churn; audio: `CommandBatchEnqueueAndDrain64`, `AttenuationCurvesAllModels`,
 `SpatialProjection32Emitters`, `ServerFrame32PositionalVoices`, `MixBlock480Frames32Voices`,
 `MixBlock480FramesGranular`; physics:
@@ -614,15 +613,8 @@ BenchmarkDotNet 0.15.8 has no version entry for .NET 11 and throws `GetRuntimeVe
 NotRecognized` while deciding on parallel builds; the host sets `ConfigOptions.DisableParallelBuild`, which skips that
 check (the benchmarks build as one partition anyway).
 
-The baseline was re-recorded on 2026-10-05 (M0–M10 complete, quiet machine). Against the previous entries, which
-dated from the milestone that added each benchmark, four had moved, each investigated before re-recording:
-`SceneSaveLoadRoundTrip1k` allocated 16 B more per node (`Node` grew 224 → 240 B with replication, localization and
-`[Tool]` state; the modes are now bytes, 232 B); `SwitchLocale` allocates ~300 B more (listener isolation iterates
-`GetInvocationList()`); `Node3DModelMatrix` (+1.5 ns) and `TransformPropagationDirtySubtree10k` (+10 %) bisect to the
-M9 commit that added a field to `Node`, with no change to the transform code: padding the M2 `Node` to 240 B
-reproduces it and removing the M6 transform hooks does not help, so it is object layout (where `Node3D`'s transform
-fields land), not slower code. Shrinking today's `Node` to 232 B did not bring it back (the exact field offsets differ
-from M2's), so the new numbers are the baseline.
+The entries of what 2.0 changed are re-recorded on a quiet machine before the release; until then an entry with a mean of 0 is not
+compared. The numbers of 1.x are in the history of `baseline.json`.
 
 ## Related docs
 

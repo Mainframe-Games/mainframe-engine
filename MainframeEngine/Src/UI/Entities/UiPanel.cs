@@ -5,7 +5,7 @@ namespace MainframeEngine.Ecs;
 
 /// <summary>
 /// On an entity with a <see cref="UiPage"/> and a <see cref="LocalTransform"/>: the document is on a screen in the 3D world instead of over the game
-/// (docs/ui/ui-of-entities.md#panels), as with a <see cref="UiPanel3D"/>. The entity gets a <see cref="MeshInstance"/> that shows it: a quad facing +Z, or the mesh of the
+/// (docs/ui/ui-of-entities.md#panels). The entity gets a <see cref="MeshInstance"/> that shows it: a quad facing +Z, or the mesh of the
 /// <see cref="MeshInstance"/> it has, whose texture coordinates from 0 to 1 are the panel. <see cref="UiPage.Layer"/>, <see cref="UiPage.Modal"/> and the scale of the page mean
 /// nothing here.
 /// </summary>
@@ -16,25 +16,29 @@ public struct UiPanel(Vector2I resolution)
     /// <summary>The size of the page in pixels.</summary>
     public Vector2I Resolution = resolution;
 
-    /// <inheritdoc cref="UiPanel3D.DpScale"/>
+    /// <summary>Panel pixels per RCSS <c>dp</c> (the panel's own UI scale; the player's UI scale does not apply).</summary>
     public float DpScale = 1f;
 
-    /// <inheritdoc cref="UiPanel3D.PixelSize"/>
+    /// <summary>Metres per panel pixel: the default quad of a 1024×640 panel is 1.024 × 0.64 m.</summary>
     public float PixelSize = 0.001f;
 
     /// <summary>What the document is drawn over (sRGB), unless the panel is <see cref="Transparent"/>.</summary>
     public Color Background = new(20 / 255f, 23 / 255f, 28 / 255f);
 
-    /// <inheritdoc cref="UiPanel3D.Transparent"/>
+    /// <summary>The documents' own alpha: an alpha-blended panel with no background (holograms, labels).</summary>
     public bool Transparent;
 
-    /// <inheritdoc cref="UiPanel3D.Shaded"/>
+    /// <summary>Lit by the scene's lights like a sign; unshaded (default) like a screen.</summary>
     public bool Shaded;
 
-    /// <inheritdoc cref="UiPanel3D.Brightness"/>
+    /// <summary>An unshaded panel's emission multiplier (HDR: above 1 the glow catches it). Shaded panels ignore it.</summary>
     public float Brightness = 1f;
 
-    /// <inheritdoc cref="UiPanel3D.IgnoreExposure"/>
+    /// <summary>
+    /// Divides an unshaded panel's colour by the view's exposure (manual × the world's × auto exposure; ADR 0257), so a
+    /// screen keeps its brightness while the camera adapts; the tonemap (ACES) still applies. Off by default (panels are
+    /// scene geometry); shaded panels ignore it.
+    /// </summary>
     public bool IgnoreExposure;
 
     /// <summary>
@@ -43,19 +47,19 @@ public struct UiPanel(Vector2I resolution)
     /// </summary>
     public SubViewportUpdateMode UpdateMode;
 
-    /// <inheritdoc cref="UiPanel3D.MaxUpdateDistance"/>
+    /// <summary>Beyond this distance from the camera an <see cref="SubViewportUpdateMode.Always"/> panel keeps its last image; 0 = no limit.</summary>
     public float MaxUpdateDistance = 30f;
 
     /// <summary>What points at it: the mouse, or the middle of the screen in a first-person game.</summary>
     public PanelInputMode InputMode = PanelInputMode.Mouse;
 
-    /// <inheritdoc cref="UiPanel3D.MaxInteractDistance"/>
+    /// <summary>The farthest a mouse or crosshair ray reaches the panel from the camera (metres).</summary>
     public float MaxInteractDistance = 4f;
 
     /// <summary>Whether a body in between, other than the one the panel is on, keeps the pointer off.</summary>
     public bool RequireLineOfSight = true;
 
-    /// <inheritdoc cref="UiPanel3D.ClickAction"/>
+    /// <summary>In <see cref="PanelInputMode.Crosshair"/> mode, the input action that presses and releases the left button.</summary>
     public StringName ClickAction = "ui_accept";
 
     /// <summary>1024 by 640 pixels.</summary>
@@ -63,33 +67,10 @@ public struct UiPanel(Vector2I resolution)
         : this(new Vector2I(1024, 640))
     {
     }
-
-    /// <summary>The settings of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static UiPanel From(UiPanel3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new UiPanel(node.Resolution)
-        {
-            DpScale = node.DpScale,
-            PixelSize = node.PixelSize,
-            Background = new Color(node.Background.R / 255f, node.Background.G / 255f, node.Background.B / 255f),
-            Transparent = node.Transparent,
-            Shaded = node.Shaded,
-            Brightness = node.Brightness,
-            IgnoreExposure = node.IgnoreExposure,
-            UpdateMode = node.UpdateMode,
-            MaxUpdateDistance = node.MaxUpdateDistance,
-            InputMode = node.InputMode,
-            MaxInteractDistance = node.MaxInteractDistance,
-            RequireLineOfSight = node.RequireLineOfSight,
-            ClickAction = node.ClickAction,
-        };
-    }
 }
 
 /// <summary>The panel of an entity.</summary>
-internal sealed class EntityPanel : IPanelOwner
+internal sealed class EntityPanel
 {
     private readonly SceneTree _tree;
     private readonly World _world;
@@ -112,23 +93,19 @@ internal sealed class EntityPanel : IPanelOwner
 
     public string Name { get; }
 
+    /// <summary>Where it is; the panel faces +Z.</summary>
     public Transform3D Place => EntityPlace.TryPlace(_world, Entity, _tree.Root.World3D.OriginCell, out var place) ? place : Transform3D.Identity;
 
     public bool IsVisible => _world.TryGet<MeshInstance>(Entity, out var mesh) && mesh.Visible;
 
+    /// <summary>The viewport whose camera and pointer it is seen and used with.</summary>
     public SceneViewport Viewport => _tree.Root;
 
+    /// <summary>What it is shown on instead of a quad.</summary>
     public Mesh? Mesh => _world.TryGet<MeshInstance>(Entity, out var mesh) && mesh.Mesh != _quad ? mesh.Mesh.Value : null;
 
+    /// <summary>Whether a body stands between two points, other than the panel's own.</summary>
     public bool IsBlocked(PhysicsDirectSpaceState3D space, Vector3 from, Vector3 to) => EntityPlace.IsBlocked(_world, Entity, space, from, to, CollisionLayers.All);
-
-    public void PointerChanged()
-    {
-    }
-
-    public void FocusChanged()
-    {
-    }
 
     /// <summary>Takes over what the component says.</summary>
     public void Set(ref UiPanel panel)

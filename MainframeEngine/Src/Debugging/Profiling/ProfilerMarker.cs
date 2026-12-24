@@ -10,7 +10,7 @@ namespace MainframeEngine;
 /// </summary>
 /// <example><code>
 /// private static readonly ProfilerMarker Think = new("Enemy.Think", ProfilerCategory.Script);
-/// protected override void OnPhysicsProcess(float delta) { using var _ = Think.Auto(); /* ... */ }
+/// private static void Decide() { using var _ = Think.Auto(); /* ... */ }
 /// </code></example>
 public readonly struct ProfilerMarker : IEquatable<ProfilerMarker>
 {

@@ -201,7 +201,6 @@ public sealed class HeadlessHost : IDisposable
         Tree.Root.SetSize(_size); // recomputes the content scale once the session has applied the project's stretch
         Tree.AdvanceShaderTime(time.DeltaTime); // as Engine: servers and clients query the same waves
         Tree.Tick(time);
-        Tree.FlushCanvasRedraws();
         Frames++;
     }
 
@@ -249,7 +248,7 @@ public sealed class HeadlessHost : IDisposable
         _inputRun?.Dispose();
         Profiler.Release(_profilerToken);
         Session.Shutdown(_exitCode);
-        Jobs.CompleteAll(); // no job outlives the nodes it reads
+        Jobs.CompleteAll(); // no job outlives what it reads
         Tree.Shutdown();
         Tree.Servers.Dispose();
         ResourceLoader.ClearCache();

@@ -196,6 +196,8 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         var colliders = chunk.ReadColumn<Collider3D>();
         var moves = chunk.Has<BodyVelocity3D>();
         var character = moves && !attached && chunk.Has<Character3D>();
+        if ((changes & Changes.Settings) != 0)
+            BuildAhead(chunk, attached);
         for (var row = 0; row < bodies.Length; row++)
         {
             ref readonly var body = ref bodies[row];
@@ -252,7 +254,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
                 continue;
             _backend.Read(slot, out var position, out var rotation, out _, out _);
             var moved = (changes & Changes.Place) != 0 &&
-                !(Near(position, place.Position, 1e-5f + 1e-6f * place.Position.Length()) && BodyRecord3D.RotationsEqual(rotation, place.Rotation));
+                !(Near(position, place.Position, 1e-5f + 1e-6f * place.Position.Length()) && RotationsEqual(rotation, place.Rotation));
             switch (MotionOf(body.Mode, attached || character))
             {
                 case JoltMotion.Kinematic when character: // moves by its velocity; a new place is a jump there
@@ -282,6 +284,16 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
                     break;
             }
         }
+    }
+
+    // The large meshes and height fields of new bodies are made side by side on the job workers (ADR 0346); Create waits for each in turn.
+    private void BuildAhead(in ChunkView chunk, bool attached)
+    {
+        var bodies = chunk.ReadColumn<Body3D>();
+        var colliders = chunk.ReadColumn<Collider3D>();
+        for (var row = 0; row < bodies.Length; row++)
+            if (bodies[row].Slot == 0 && colliders[row].Shape.Value is { } shape && JoltShapes.IsLarge(shape))
+                JoltShapes.BuildAhead(shape, LinearOf(colliders[row], PlaceOf(chunk, row, attached).Scale));
     }
 
     private void TakeVelocity(in ChunkView chunk, int row, int slot)
@@ -402,8 +414,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         {
             try
             {
-                var stretch = new Basis(Vector3.UnitX * scale.X, Vector3.UnitY * scale.Y, Vector3.UnitZ * scale.Z);
-                var made = JoltShapes.Get(shape, stretch * Basis.FromQuaternion(collider.Rotation), out var rotation);
+                var made = JoltShapes.Get(shape, LinearOf(collider, scale), out var rotation);
                 return Placed(made, collider.Offset * scale, rotation);
             }
             catch (Exception e) when (e is ArgumentException or InvalidOperationException)
@@ -417,6 +428,9 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         _loggedShape = true;
         return null;
     }
+
+    private static Basis LinearOf(in Collider3D collider, Vector3 scale) =>
+        new Basis(Vector3.UnitX * scale.X, Vector3.UnitY * scale.Y, Vector3.UnitZ * scale.Z) * Basis.FromQuaternion(collider.Rotation);
 
     private JoltShape Placed(JoltShape shape, Vector3 offset, Quaternion rotation)
     {
@@ -452,6 +466,8 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     }
 
     private WorldCell Origin => _space.World3D.OriginCell;
+
+    private static bool RotationsEqual(Quaternion a, Quaternion b) => MathF.Abs(Quaternion.Dot(a, b)) > 1f - 1e-9f;
 
     private static bool Near(Vector3 a, Vector3 b, float distance) => Vector3.DistanceSquared(a, b) <= distance * distance;
 

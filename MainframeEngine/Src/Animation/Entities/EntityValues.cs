@@ -27,7 +27,7 @@ namespace MainframeEngine.Ecs
 
         /// <summary>
         /// Finds <paramref name="property"/> on an entity: <c>OmniLightSource.Energy</c>, or <c>Energy</c> when one of its components has such a field, with
-        /// <c>:x</c> or <c>:a</c> for one float of it. <c>Position</c>, <c>RotationDegrees</c> and <c>SkewDegrees</c> are the place, as nodes call it.
+        /// <c>:x</c> or <c>:a</c> for one float of it. <c>Position</c>, <c>RotationDegrees</c> and <c>SkewDegrees</c> are the place.
         /// </summary>
         /// <param name="world">The world.</param>
         /// <param name="entity">A living entity.</param>
@@ -120,7 +120,7 @@ namespace MainframeEngine.Ecs
         }
     }
 
-    /// <summary>The rotation of a <see cref="LocalTransform"/> in degrees about each axis. The angles are kept, as a node keeps them: those worked out from a rotation may be others.</summary>
+    /// <summary>The rotation of a <see cref="LocalTransform"/> in degrees about each axis. The angles are kept: those worked out from a rotation may be others.</summary>
     internal sealed class TurnedValue : EntityValue
     {
         private readonly World _world;

@@ -221,7 +221,7 @@ internal sealed class EntityJoints2D(World world, PhysicsSpace2D space, EntityBo
         for (var i = 0; i < events.count; i++)
         {
             if (events.jointEvents[i].userData.oValue is not Held { Holds: true } held)
-                continue; // of a node
+                continue;
             (held.BrokeForce, held.BrokeTorque) = LoadOf(held);
             Unjoin(held);
             held.Set.Broken = true;

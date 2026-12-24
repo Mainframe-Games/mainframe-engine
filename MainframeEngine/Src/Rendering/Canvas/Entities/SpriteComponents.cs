@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// A picture on the 2D canvas at an entity with a <see cref="LocalTransform2D"/>: what <see cref="Sprite2D"/> is for a node (docs/2d/sprites-of-entities.md). A
+/// A picture on the 2D canvas at an entity with a <see cref="LocalTransform2D"/>: as Godot's <c>Sprite2D</c> (docs/2d/sprites-of-entities.md). A
 /// <see cref="DrawOrder"/> says what is in front, a <see cref="CanvasLook"/> how it is drawn.
 /// </summary>
 /// <param name="texture">The picture, from <see cref="ResourceHandle.Of{T}"/>.</param>
@@ -38,24 +38,6 @@ public struct Sprite(ResourceHandle<Texture2D> texture)
     public Sprite()
         : this(default)
     {
-    }
-
-    /// <summary>What <paramref name="node"/> shows, without what it has from the nodes above it.</summary>
-    /// <param name="node">The node.</param>
-    public static Sprite From(Sprite2D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        var whole = node is { RegionEnabled: false, Hframes: 1, Vframes: 1 };
-        return new Sprite(node.Texture is { } texture ? ResourceHandle.Of(texture) : default)
-        {
-            Region = whole || node.Texture is null ? default : node.SourceRect,
-            Offset = node.Offset,
-            Color = Mix(node.Modulate * node.SelfModulate),
-            Centered = node.Centered,
-            FlipH = node.FlipH,
-            FlipV = node.FlipV,
-            Visible = node.Visible,
-        };
     }
 
     internal static Color Mix(Vector4 modulate) => new(modulate.X, modulate.Y, modulate.Z, modulate.W);
@@ -101,7 +83,7 @@ public struct CanvasLook()
     /// <summary>A <see cref="CanvasItemMaterial"/> or a <see cref="ShaderMaterial"/>; <c>default</c> for neither.</summary>
     public ResourceHandle<Material> Material;
 
-    /// <summary>The <see cref="PointLight2D"/>s whose item mask shares a bit with it light it.</summary>
+    /// <summary>The <see cref="CanvasLight"/>s whose mask shares a bit with it light it.</summary>
     public uint LightMask = 1;
 
     /// <summary><see cref="CanvasTextureFilter.Nearest"/> for pixel art; <c>default</c> is linear.</summary>

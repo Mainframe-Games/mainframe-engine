@@ -492,6 +492,29 @@ public sealed partial class DistanceJoint3D : Joint3D
     [Export] public float RestLength { get; set; }
 }
 
+/// <summary>How a rigid body of a 1.x scene moves.</summary>
+public enum RigidBodyMode
+{
+    /// <summary>Simulated: gravity, forces, contacts.</summary>
+    Dynamic,
+
+    /// <summary>
+    /// Moved by code (its node transform or <c>LinearVelocity</c>); pushes dynamic bodies but is not pushed back.
+    /// Moving the node turns into a velocity for the step, so contacts respond properly.
+    /// </summary>
+    Kinematic,
+}
+
+/// <summary>What a frozen rigid body of a 1.x scene becomes (Godot's <c>FreezeMode</c>).</summary>
+public enum FreezeMode
+{
+    /// <summary>Immovable, like a static body: dynamic bodies rest on it; moving it by code teleports it.</summary>
+    Static,
+
+    /// <summary>Moved by code (its node transform or <c>LinearVelocity</c>), pushing dynamic bodies without being pushed.</summary>
+    Kinematic,
+}
+
 /// <summary>A <c>Generic6DofJoint3D</c> of a 1.x scene.</summary>
 public sealed partial class Generic6DofJoint3D : Joint3D
 {
@@ -784,6 +807,22 @@ public partial class StaticBody3D : PhysicsBody3D
     [Export] public PhysicsMaterial? PhysicsMaterial { get; set; }
 }
 
+/// <summary>Where the pointer of a <see cref="UiPanel3D"/> came from.</summary>
+public enum PanelInputMode
+{
+    /// <summary>Nowhere.</summary>
+    None,
+
+    /// <summary>The mouse.</summary>
+    Mouse,
+
+    /// <summary>The middle of the screen.</summary>
+    Crosshair,
+
+    /// <summary>Code.</summary>
+    Manual,
+}
+
 /// <summary>A <c>UiPanel3D</c> of a 1.x scene.</summary>
 public sealed partial class UiPanel3D : GeometryInstance3D
 {
@@ -824,4 +863,21 @@ public sealed partial class PhysicalBone3D : RigidBody3D
     [Export] public float UpperDistance { get; set; } = 0.1f;
     [Export] public float DriveStrength { get; set; } = 1f;
     [Export] public float HoldStrength { get; set; }
+}
+
+/// <summary>
+/// How a <see cref="GeometryInstance3D"/> crosses the ends of its visibility range (Godot's <c>VisibilityRangeFadeMode</c>).
+/// </summary>
+public enum VisibilityRangeFadeMode : byte
+{
+    /// <summary>Appears and disappears in one frame; the margins are ignored.</summary>
+    Disabled,
+
+    /// <summary>
+    /// Dithers in and out over ±the margins around each end, in the scene, the depth prepass and the shadow maps (TAA
+    /// turns the dither into a fade). <see cref="StandardMaterial3D"/> surfaces of single instances only: multimeshes,
+    /// foliage (its own <see cref="FoliageMaterial3D.InstanceVisibility"/>), terrain, water, impostors and spatial shaders
+    /// switch at the outer edges of the bands.
+    /// </summary>
+    Self,
 }

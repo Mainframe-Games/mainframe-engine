@@ -4,7 +4,7 @@ namespace MainframeEngine;
 /// The 2D navigation server: one <see cref="NavigationMap2D"/> per
 /// <see cref="World2D"/>. Registered by the engine right after <see cref="PhysicsServer2D"/> (so its fixed step runs after
 /// the physics step) and by <see cref="HeadlessHost"/>; unit tests get one from <see cref="For"/>. Maps sync after every
-/// fixed step, or in <see cref="Process"/> on frames without one (edit mode, a paused tree); <see cref="Process"/> also
+/// fixed step, or in <see cref="Process"/> on frames without one (a paused tree); <see cref="Process"/> also
 /// debug-draws. After each fixed step's sync it runs avoidance (G3.7) per map. Navigation never calls Box2D.
 /// </summary>
 public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
@@ -126,7 +126,7 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
         for (var i = _mapList.Count - 1; i >= 0; i--)
         {
             var map = _mapList[i];
-            if (!map.IsEmpty || map.Viewport is { IsInsideTree: true })
+            if (!map.IsEmpty || map.Viewport is { Tree: not null })
                 continue;
             _maps.Remove(map.World);
             _mapList.RemoveAt(i);
@@ -137,7 +137,7 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
         for (var i = 0; i < _mapList.Count; i++)
         {
             var map = _mapList[i];
-            if (map.Viewport is not { IsInsideTree: true } viewport)
+            if (map.Viewport is not { Tree: not null } viewport)
                 continue;
             if (DebugDrawEnabled)
             {

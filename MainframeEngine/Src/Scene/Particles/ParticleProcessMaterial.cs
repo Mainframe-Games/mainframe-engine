@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// How particles start and move (Godot's <c>ParticleProcessMaterial</c>), shared by <see cref="GpuParticles2D"/> and
+/// How particles start and move (Godot's <c>ParticleProcessMaterial</c>), shared by <see cref="Ecs.ParticleEmitter2D"/> and
 /// <see cref="Ecs.ParticleEmitter3D"/>: an emission shape (point, sphere, sphere surface, box, ring), a direction with a
 /// spread (and <see cref="Flatness"/> in 3D), an initial speed range, gravity, a linear acceleration range along the
 /// velocity, damping, a start angle, spin and scale range, a scale curve, a colour with an initial ramp, hue variation and

@@ -91,7 +91,7 @@ foreach (var point in path.Points) { /* ... */ }
 - The engine registers the servers right after the physics servers (their fixed step runs after the physics step), and so
   does `HeadlessHost` (dedicated servers run agents). `EngineOptions.DebugNavigation` starts the debug draw on.
 - One `NavigationMap2D` per `World2D`, one `NavigationMap3D` per `World3D`. Entities are on the map of the tree's root viewport.
-- **Sync points.** Changes to the ground are gathered after each fixed step, or in `Process` on frames without one (edit mode, a
+- **Sync points.** Changes to the ground are gathered after each fixed step, or in `Process` on frames without one (a
   paused tree). A sync that changed anything bumps `IterationId`. Every query of a tick sees the same map. `ForceSync()` applies changes now.
 - **Query.** A grid that contains the start answers first: the first one on the query's layers. A start in a solid cell moves to the nearest
   walkable cell within 2 cells. A target outside the grid or in a solid cell gives the path to the closest reachable cell (`Partial`) when `AllowPartialPath`.
@@ -249,7 +249,7 @@ static void Walk(ref LocalTransform2D transform, ref AvoidanceVelocity2D velocit
 ### Rules of avoidance
 
 - **Timing.** The server's fixed step, after the physics step and the map sync, works out every agent's `Safe` from the positions then. Systems read it in the next
-  `FixedUpdate`. Frames without a fixed step (a paused tree, edit mode) compute nothing.
+  `FixedUpdate`. Frames without a fixed step (a paused tree) compute nothing.
 - **Neighbours.** Other avoiding agents and round obstacles within `NeighborDistance` (centre to centre) whose layers
   meet the agent's mask, the `MaxNeighbors` nearest. An agent ignores agents of lower `Priority`, which then
   take the whole avoidance on themselves; equal priorities share it half and half (ORCA's reciprocity). A neighbour that

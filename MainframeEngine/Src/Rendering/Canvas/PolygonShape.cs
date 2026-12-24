@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>The triangles and texture coordinates of a <see cref="Polygon2D"/> and a <see cref="PolygonDrawing"/>, as in Godot's <c>polygon_2d.cpp</c>.</summary>
+/// <summary>The triangles and texture coordinates of a <see cref="PolygonDrawing"/>, as in Godot's <c>polygon_2d.cpp</c>.</summary>
 internal static class PolygonShape
 {
     /// <summary>Without polygons those of the outline, which internal points are not in; else of each polygon on its own.</summary>

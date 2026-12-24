@@ -95,7 +95,7 @@ internal sealed class SceneTextures
     /// <summary>
     /// Screen-space motion (<see cref="VelocityFormat"/>, <c>SHADER_READ_ONLY_OPTIMAL</c>) written by the prepass: this
     /// pixel's UV minus its UV last frame, both unjittered (0 where nothing moved). Camera motion everywhere, object motion
-    /// for moving nodes, the wind for foliage; the sky gets the camera rotation. <c>default</c> without a prepass this frame.
+    /// for what moves, the wind for foliage; the sky gets the camera rotation. <c>default</c> without a prepass this frame.
     /// </summary>
     public ImageView Velocity { get; internal set; }
 

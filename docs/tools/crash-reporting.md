@@ -2,12 +2,12 @@
 
 **Milestone:** [Developer tools](../milestones.md#developer-tools-) (G15) · **Status:** ✅ shipped (G15.1–G15.8; hang
 detection and per-draw markers are G15.9, later) · **Decisions:** [ADR 0221](../../memory/decisions/0221-native-crash-capture-in-house.md)
-(native capture: in-house, no new dependency), [ADR 0222](../../memory/decisions/0222-crash-report-policies.md) (fail-fast
-nodes, both upload formats, shipped PDBs, logs on) · **Related:** [Project and GameHost](../engine/project-and-gamehost.md),
+(native capture: in-house, no new dependency), [ADR 0222](../../memory/decisions/0222-crash-report-policies.md) (fail-fast,
+both upload formats, shipped PDBs, logs on) · **Related:** [Project and GameHost](../engine/project-and-gamehost.md),
 [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md), [Game UI](../ui/game-ui.md), [Native libraries](../export/natives.md), [Release](../export/release.md), [Testing](testing.md),
 [M13 mobile services](../proposals/mobile-services.md#analytics-and-crash-reporting) (layer 1 is this API)
 
-When a game or the editor dies, it leaves a report bundle: the exception chain with its frames, the node and callback it
+When a game or the editor dies, it leaves a report bundle: the exception chain with its frames, the system it
 left, versions, OS, GPU and driver, the scene, frame counts and the last log entries. A native crash, a stack overflow,
 a kill or a power loss is noticed on the next start. The player's next start offers the report (open the folder, copy
 it, or send it to the game's own endpoint, never without their agreement), and the editor shows a game crash as one
@@ -21,7 +21,7 @@ expandable Output row with click-to-source frames and a decoded exit signal.
 |---|---|---|
 | `CrashReporter`, `CrashReporterOptions` | `MainframeEngine/Src/Debugging/Crash/` | Install, capture hooks, pending reports and handling, sinks, providers, upload policy |
 | `CrashReport` (+ `CrashException`, `CrashFrame`, …), `CrashKind` | `Src/Debugging/Crash/CrashReport.cs`, `CrashTypes.cs` | The report model and its source-generated JSON (`format: 1`) |
-| `CrashContext` | `Src/Debugging/Crash/` | The node an exception left (noted by the scene tree's filters) and crash-time providers (scene, frames, GPU, settings) |
+| `CrashContext` | `Src/Debugging/Crash/` | The system an exception left (noted by the schedules' filter) and crash-time providers (scene, frames, GPU, settings) |
 | `CrashSession` (internal) | `Src/Debugging/Crash/` | The unclean-exit sentinel |
 | `CrashBundleWriter` (internal) | `Src/Debugging/Crash/` | Builds reports, writes bundles (`.tmp` + rename), prunes, scrubs |
 | `NativeDumps`, `CrashSupervisor` (internal) | `Src/Debugging/Crash/`, `Src/Project/` | The runtime's `createdump` variables; the opt-in relaunch of shipped desktop games |
@@ -35,7 +35,7 @@ expandable Output row with click-to-source frames and a decoded exit signal.
 
 ```mermaid
 flowchart LR
-    T["Throw in OnProcess"] --> F["SceneTree filter: note node + callback"]
+    T["Throw in a system"] --> F["Schedule filter: note the system"]
     F --> C["GameHost.Run catch"]
     U["Other thread / task / audio fault"] --> H["UnhandledException handlers"]
     C --> W["CrashReporter.WriteReport"]
@@ -104,22 +104,17 @@ host does not, because a crash there fails a test.
 ## Capture points
 
 - **Main thread:** the catch in `GameHost.Run`.
-- **Which node.** The scene tree notes the node and callback with an exception filter that returns `false`, so nothing
-  is caught, the exception keeps its stack, and the note is taken before unwinding:
+- **Which system.** `EcsSystem` notes the system and its schedule with an exception filter that returns `false`, so nothing
+  is caught, the exception keeps its stack, and the note is taken before unwinding, also on a worker thread:
 
   ```csharp
-  Node? current = null;
-  try { foreach (var node in …) { current = node; node.InvokeProcess(gameTime); } }
-  catch (Exception e) when (CrashContext.NoteNode(current, NodeCallback.Process, e)) { } // always false: never catches
+  try { Execute(chunk); }
+  catch (Exception e) when (CrashContext.NoteSystem(this, e)) { } // always false: never catches
   ```
 
-  Process and physics process note once per loop (a local store per node, no extra call); `OnEnterTree`, `OnReady`,
-  `OnExitTree`, `OnInput`, `OnUnhandledInput` per call, deferred calls by the call's target or state. The innermost node
-  wins (filters run inner first): a child's `OnReady` thrown through its parent's names the child. The note holds the
-  node's path, type name and callback as text in a `ConditionalWeakTable` keyed by the exception, so an exception that
-  was caught after all (the editor's Simulate guard) never keeps a game node or a collectible assembly alive. Signals
-  are C# events raised inside callbacks: their exceptions name the emitting callback. Node exceptions stay fail-fast
-  (ADR 0222).
+  The note holds the names as text in a `ConditionalWeakTable` keyed by the exception, so one that was caught after all
+  never keeps a collectible assembly alive. An exception from a timer, a tween, a deferred call or a C# event has no
+  system; its stack names the method. They all stay fail-fast (ADR 0222).
 - **Other threads:** `AppDomain.UnhandledException` writes a `ThreadException` report, then the process ends as before.
   `OutOfMemoryException`, which `GameHost.Run` does not catch, arrives here too.
 - **Tasks and audio (non-fatal):** `TaskScheduler.UnobservedTaskException` and the audio mixer's fault
@@ -151,11 +146,11 @@ host does not, because a crash there fails a test.
   "gpu": { "name": "Apple M3 Pro", "vendorId": "0x106b", "deviceId": "0x…", "type": "IntegratedGpu",
            "driver": "MoltenVK", "driverInfo": "1.3.0", "driverVersion": "0.2.2208", "api": "1.2.296" },
   "session": { "uptimeSeconds": 812.4, "renderedFrames": 48211, "processFrames": 48190,
-               "scene": "Assets/Scenes/Forest.mfscene", "node": "/root/Forest/Player",
-               "nodeType": "Game.PlayerController", "callback": "OnPhysicsProcess", "args": ["--fixed-fps", "60"], "processId": 48213 },
+               "scene": "Assets/Scenes/Forest.mfscene", "system": "Game.PlayerSystems.Move",
+               "schedule": "FixedUpdate", "args": ["--fixed-fps", "60"], "processId": 48213 },
   "exception": [{ "type": "System.NullReferenceException", "message": "Object reference not set to …",
-                  "frames": [{ "method": "Game.PlayerController.OnPhysicsProcess(Single)",
-                               "file": "Src/PlayerController.cs", "line": 42, "module": "Game.dll",
+                  "frames": [{ "method": "Game.PlayerSystems.Move(BodyVelocity3D&, Player&)",
+                               "file": "Src/PlayerSystems.cs", "line": 42, "module": "Game.dll",
                                "mvid": "5f0c…", "ilOffset": 37, "token": 100663320 }] }],
   "context": { "level": "north-ridge" },
   "device": { "tier": null, "thermalState": null },
@@ -327,7 +322,7 @@ All keys are optional with defaults (only changed values are written), so `forma
 
 ## Threading and allocation
 
-Nothing runs per frame except the breadcrumb commands (no allocation) and a local store per processed node; filters run
+Nothing runs per frame except the breadcrumb commands (no allocation); filters run
 only on a throw. `MemoryLogSink` stops allocating once its ring is full. Providers run only at crash time. Pending
 reports are listed on a worker at `Install`; the first `PendingReports` access waits for it. The scene tree's allocation
 gate (`SceneTreeAllocationTests`) and the render tests' allocation gates stay at 0 B.
@@ -382,7 +377,7 @@ gate (`SceneTreeAllocationTests`) and the render tests' allocation gates stay at
 ## Related
 
 - [Project and GameHost](../engine/project-and-gamehost.md) (`GameHost.Run`, log routing, editor link, user data),
-  [Scene graph and nodes](../engine/scene-graph-and-nodes.md) (exception policy), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) (Play, Output, crash
+  [Scene tree](../engine/scene-graph-and-nodes.md) (exception policy), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) (Play, Output, crash
   dialog), [Native libraries](../export/natives.md) and [Release](../export/release.md) (symbols), [Testing](testing.md)
 - [Mobile services](../proposals/mobile-services.md#analytics-and-crash-reporting) (M13): layer 1, Sentry native SDKs
 - [Consoles](../proposals/consoles.md): the plumbing checklist (no processes or HTTP in runtime code)

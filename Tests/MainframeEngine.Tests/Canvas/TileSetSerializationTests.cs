@@ -1,0 +1,81 @@
+using System.Buffers.Binary;
+using System.Text;
+using System.Text.Json;
+using MainframeEngine.Serialization;
+
+namespace MainframeEngine.Tests.Canvas;
+
+/// <summary>A <see cref="TileSet"/> as a <c>.mfres</c> with its sources, overrides, polygons and custom data, and the layout rule for long strings (G2b).</summary>
+[Collection(nameof(Scene.SerialResources))]
+public sealed class TileSetSerializationTests : IDisposable
+{
+    private readonly string _project = Path.Combine(Path.GetTempPath(), "mf-tiles-" + Guid.NewGuid().ToString("N"));
+    private readonly AssetDatabase _previous = AssetDatabase.Current;
+
+    public TileSetSerializationTests()
+    {
+        Directory.CreateDirectory(Path.Combine(_project, AssetDatabase.ContentFolder, "Tiles"));
+        Png.WriteRgba8(Path.Combine(_project, AssetDatabase.ContentFolder, "Tiles", "tiles.png"), 64, 32, new byte[64 * 32 * 4]);
+        AssetDatabase.Current = new AssetDatabase(_project);
+        ResourceLoader.ClearCache();
+    }
+
+    public void Dispose()
+    {
+        ResourceLoader.ClearCache();
+        AssetDatabase.Current = _previous;
+        Directory.Delete(_project, recursive: true);
+    }
+
+    [Fact]
+    public void LongStringsInArraysGetALineEachAndShortOnesStayInline()
+    {
+        var json = Encoding.UTF8.GetBytes("{\"a\":[\"x\",\"y\"],\"b\":[\"" + new string('Q', 65) + "\",\"z\"]}");
+        var text = Encoding.UTF8.GetString(SceneJsonLayout.Format(json)).Replace("\r\n", "\n", StringComparison.Ordinal);
+        Assert.Contains("\"a\": [\"x\", \"y\"]", text, StringComparison.Ordinal);
+        Assert.Contains("\"b\": [\n", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ATileSetResourceRoundTripsWithItsTilesPolygonsAndCustomData()
+    {
+        var texture = ResourceLoader.Load<Texture2D>("Assets/Tiles/tiles.png");
+        var set = new TileSet { TileSize = new Vector2I(16, 16) };
+        set.AddPhysicsLayer(CollisionLayers.Layer(2), CollisionLayers.Layer(1));
+        set.AddCustomDataLayer("surface", CustomDataType.String);
+        var source = new TileSetAtlasSource { Texture = texture, Separation = new Vector2I(0, 0) };
+        source.CreateTile(new Vector2I(0, 0));
+        source.CreateTile(new Vector2I(1, 0));
+        set.AddSource(source, 4);
+        var data = source.GetOrCreateTileData(new Vector2I(1, 0));
+        data.Collision.Add(TileCollisionPolygon.FullTile(set.TileSize));
+        data.NotifyChanged();
+        data.SetCustomData(0, "stone");
+        data.YSortOrigin = 5;
+        var uid = ResourceSaver.Save(set, "Assets/Tiles/tiles.mfres");
+        var text = File.ReadAllText(Path.Combine(_project, "Assets", "Tiles", "tiles.mfres"));
+        Assert.Single(JsonElement.Parse(text).GetProperty("resources").EnumerateObject(), r => r.Value.TryGetProperty("type", out var t) && t.GetString() == "TileData");
+        texture.Release();
+        ResourceLoader.ClearCache();
+
+        var loaded = ResourceLoader.Load<TileSet>(uid);
+        var copy = loaded.GetSource(4)!;
+        Assert.True(copy.HasTile(new Vector2I(1, 0)));
+        Assert.False(copy.HasTile(new Vector2I(2, 0)));
+        var tile = copy.GetTileData(new Vector2I(1, 0));
+        Assert.Equal("stone", tile.GetCustomString(loaded.GetCustomDataLayerByName("surface")));
+        Assert.Equal(5, tile.YSortOrigin);
+        Assert.Single(tile.Collision);
+        Assert.Equal(4, tile.Collision[0].Points.Length);
+        Assert.Equal(CollisionLayers.Layer(2), loaded.PhysicsLayers[0].CollisionLayer);
+        Assert.Equal(64, copy.Texture!.Width);
+
+        // Editing a loaded tile raises the set's Changed.
+        var changes = 0;
+        loaded.Changed += () => changes++;
+        tile.Modulate = new System.Numerics.Vector4(1, 0, 0, 1);
+        Assert.Equal(1, changes);
+        ResourceSaver.Save(loaded, "Assets/Tiles/tiles.mfres");
+        loaded.Release();
+    }
+}

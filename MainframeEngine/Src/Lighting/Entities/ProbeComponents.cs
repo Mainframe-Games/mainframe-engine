@@ -10,7 +10,7 @@ namespace MainframeEngine.Ecs;
 [Component]
 public struct ReflectionProbe()
 {
-    /// <summary>Half the size of the box the probe applies to, centred on the node (metres).</summary>
+    /// <summary>Half the size of the box the probe applies to, centred on the entity (metres).</summary>
     public Vector3 Extents = new(10f);
 
     /// <summary>

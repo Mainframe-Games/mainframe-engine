@@ -189,7 +189,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
     }
 
     /// <summary>
-    /// The window rectangle the following draws go to (<see cref="UiLayer.Region"/>): RmlUi's coordinates are offset
+    /// The window rectangle the following draws go to (<see cref="UiScreen.Region"/>): RmlUi's coordinates are offset
     /// by its origin and every draw is clipped to it; null is the whole target. Set by the UI server per context.
     /// </summary>
     internal void SetRegion(System.Drawing.Rectangle? region)

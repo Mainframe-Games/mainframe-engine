@@ -45,7 +45,7 @@ transitions those stems live, beat-quantized, from parameters.
 - **Bake** in one command. It renders sample-aligned stems with their reverb and delay tails, writes an `.mfmusic`
   manifest resource, and on later bakes renders again only what changed.
 - **Play it in games** with a `MusicPlayer` on an entity: `SetParameter`, `Play`/`Stop`, `TriggerStinger`,
-  `GoToSection`, and signals for section, beat, bar and marker. Scheduling is sample-accurate on the audio thread.
+  `GoToSection`, and [events](audio.md#adaptive-music) for section, beat, bar and marker. Scheduling is sample-accurate on the audio thread.
   Stems are streamed, and steady-state playback allocates nothing.
 - **Tweak a running game**: drive its parameters from the editor's Adaptive panel over the editor link, or from a
   dev overlay panel.
@@ -75,7 +75,7 @@ transitions those stems live, beat-quantized, from parameters.
 | Multi-instrument layering + automation on a parameter | **Layer** (a group of tracks) + **curves** (layer volume or filter over a parameter) | Vertical re-mixing |
 | Fade in/out on transitions | `fadeOutBeats` / `fadeInBeats` on a transition | In beats, so they follow the tempo |
 | Stinger / one-shot | **Stinger**: a section of kind `stinger`, quantized, with an optional pickup | From code or from a transition |
-| Marker / callback | **Marker** on the Sections lane (`Marker` signal); `exit` markers are transition points | |
+| Marker / callback | **Marker** on the Sections lane (a `MusicEvent`); `exit` markers are transition points | |
 | Built and banked in Studio | **Bake** → `.mfmusic` + `.ogg` stems | The runtime never sees the song |
 
 ## Overview
@@ -98,7 +98,7 @@ flowchart TB
         end
         Streamer["AudioStreamer (streaming thread)"] -- "per-lane sample rings" --> Voice
         Voice -- "events: SectionStarted, Missed, Finished" --> Node
-        Node -- "signals: SectionStarted · Beat · Bar · Marker" --> Code
+        Node -- "events: SectionStarted · Beat · Bar · Marker" --> Code
     end
     Files --> Res
     Panel <-. "editor link v5: parameters, state" .-> Node
@@ -1012,7 +1012,7 @@ resampled to the device rate, sharing one read position per group.
   - an exit at a tail point playing its tail on the exact frame with the body cut, and an exit marker without one still
     fading
 - **`AdaptiveMusicResourceTests`** cover the importer and the UID, a scene round trip and the bus layout, and
-  **`MusicPlayerTests`** the music of an entity (events, pause, edit mode, other music, no allocation).
+  **`MusicPlayerTests`** the music of an entity (events, pause, other music, no allocation).
 - **`AdaptiveMusicAllocationTests`** is the gate. Four layers (two filtered) go through every section, a transition
   segment leaving at a tail point, stingers, parameter sweeps, misses and tree pause, at 0 B.
 - **The render-test `showcase`** plays adaptive music with streamed 24 kHz stems, filter curves,
@@ -1251,20 +1251,20 @@ are version 6 (`EditorLinkProtocol.MusicVersion`).
 - **Commands** 11–16: `WatchMusic`, `UnwatchMusic`, `SetMusicParameter`, `TriggerMusicStinger`, `GoToMusicSection` (at
   the next bar, with a half-beat fade, like `GoToSection`'s defaults), `ReloadMusic`. Fields are separated by `\n`
   (`EditorLinkProtocol.MusicArgumentSeparator`).
-- **The `Music` message** (type 13) is `EditorLinkMusicInstance[]`: node path, `mus_` and `sng_` UIDs, section id, bar,
+- **The `Music` message** (type 13) is `EditorLinkMusicInstance[]`: the entity and its name, `mus_` and `sng_` UIDs, section id, bar,
   beat, seconds into the section, pending section and seconds (−1: none), every parameter (name, smoothed value, at most
   32) and every layer (id, gain in dB).
 - **Older games.** A version 5 game's decoder refuses a command kind it does not know and drops the link, so the editor
-  sends music commands, `WatchMusic` and `ReloadMusic` only to games whose hello says 6 or later
+  sends music commands, `WatchMusic` and `ReloadMusic` only to games whose hello says 8 or later
   (`PlayInstance.CanMusic`).
 
 **The game side** (`MusicLink`, created by `GameSession` at the first music command):
 
-- **Commands** find the player by its absolute node path (`/root/Level/Music`); a wrong path or argument is a warning,
+- **Commands** find the player by its entity (`Entity.Bits`); a wrong one or a bad argument is a warning,
   never an exception.
 - **Reports** go out while watched, at most every 0.1 s, and only when a hash of what they show changed (section, bar,
   beat, pending, its countdown in tenths, parameter values to 1/1000, gains to 0.1 dB). The hash allocates nothing; a
-  report that goes out allocates its snapshot. Only instances that a node plays (`AdaptiveMusicInstance.Player`) are
+  report that goes out allocates its snapshot. Only instances that an entity plays are
   reported, up to 8.
 - **Reload.** A game the editor started reads its build output's `Assets/`, while a bake writes into the project's source
   folder. So `ReloadMusic` names the editor's project folder: the game resolves the manifest's path by its UID in its

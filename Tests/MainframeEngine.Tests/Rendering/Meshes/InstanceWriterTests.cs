@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
@@ -9,7 +10,7 @@ public sealed class InstanceWriterTests : IDisposable
     private const uint Frame = 7;
 
     private readonly RenderWorld _world = new();
-    private readonly List<MeshInstance3D> _nodes = [];
+    private readonly List<Entity> _added = [];
     private readonly JobScheduler _jobs = new(0, "Instance test");
     private readonly RenderRows _rows = new();
 
@@ -17,18 +18,18 @@ public sealed class InstanceWriterTests : IDisposable
     {
         for (var i = 0; i < Count; i++)
         {
-            var node = new MeshInstance3D();
-            _nodes.Add(node);
-            _world.Add(node);
+            _added.Add(_world.Add(i, IdOf(i)));
             Move(i, At(i), 1, moves: false);
         }
     }
 
     public void Dispose() => _jobs.Dispose();
 
+    private static uint IdOf(int index) => (uint)(5_000 + index);
+
     private static Matrix4x4 At(float x) => Matrix4x4.CreateTranslation(x, 0f, 0f);
 
-    private void Move(int node, in Matrix4x4 model, uint frame, bool moves) => _world.Write(_nodes[node], model, default, default, frame, moves);
+    private void Move(int index, in Matrix4x4 model, uint frame, bool moves) => _world.Write(_added[index], model, default, default, frame, moves);
 
     private void ReadRows()
     {
@@ -37,7 +38,7 @@ public sealed class InstanceWriterTests : IDisposable
             _rows.Add(chunk);
     }
 
-    // The node rows are in the order the nodes were added.
+    // The rows are in the order the instances were added.
     private List<int> AllRows()
     {
         ReadRows();
@@ -93,7 +94,7 @@ public sealed class InstanceWriterTests : IDisposable
                 var i = order[at];
                 var own = i % 7 == 0;
                 var moved = i % 3 == 0;
-                var id = own ? (uint)(1_000_000 + i) : _nodes[i].ObjectId;
+                var id = own ? (uint)(1_000_000 + i) : IdOf(i);
                 Assert.Equal(new MeshInstanceData(own ? At(0.5f + i) : At(moved ? -i : i), id, (uint)i), data[at]);
                 Assert.Equal(new MeshInstanceData(own ? At(0.25f + i) : At(i), id), data[Count + at]);
             }
@@ -128,10 +129,10 @@ public sealed class InstanceWriterTests : IDisposable
         var version = _world.RowVersion;
         Move(5, At(50), Frame, moves: true);
         Assert.Equal(version, _world.RowVersion);
-        _world.Remove(_nodes[5]);
+        _world.Remove(_added[5]);
         Assert.NotEqual(version, _world.RowVersion);
         version = _world.RowVersion;
-        _world.Add(_nodes[5]);
+        _world.Add(5, IdOf(5));
         Assert.NotEqual(version, _world.RowVersion);
     }
 }

@@ -21,7 +21,7 @@ internal readonly record struct LodRange(SurfaceRange Range, float Error);
 /// <summary>
 /// A <see cref="Mesh"/> on the GPU: every surface's vertices in one device-local vertex buffer and indices in one
 /// index buffer (uploaded through the upload queue), plus each surface's range. Shared by every instance of the
-/// mesh (reference-counted by the nodes using it); re-uploaded when <see cref="Mesh.Version"/> changes.
+/// mesh (reference-counted by the looks using it); re-uploaded when <see cref="Mesh.Version"/> changes.
 /// </summary>
 internal sealed class MeshGpu
 {
@@ -104,7 +104,7 @@ internal sealed class MeshGpu
     /// </summary>
     public float[] MetresPerUv { get; private set; } = [];
 
-    /// <summary>Bumped on every re-upload (nodes refresh their per-surface materials).</summary>
+    /// <summary>Bumped on every re-upload (looks refresh their per-surface materials).</summary>
     public int Generation { get; private set; }
 
     /// <summary>
@@ -385,7 +385,7 @@ internal sealed class MeshGpu
 /// A <see cref="Texture2D"/> uploaded in one colour space; shared by the materials using it. A viewport texture
 /// (<see cref="Texture2D.FromViewport"/>, ADR 0216) uploads nothing: <see cref="Gpu"/> borrows the sub-viewport's colour
 /// image, through an sRGB view for colour slots, and follows it across resizes; a GPU-sourced texture
-/// (<see cref="Texture2D.FromGpuSource"/>, G11.5: a <see cref="UiPanel3D"/>'s) borrows its source's image the same way.
+/// (<see cref="Texture2D.FromGpuSource"/>, G11.5: a <see cref="Ecs.UiPanel"/>'s) borrows its source's image the same way.
 /// </summary>
 internal sealed class TextureGpu
 {

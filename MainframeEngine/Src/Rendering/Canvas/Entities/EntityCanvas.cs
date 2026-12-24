@@ -6,13 +6,15 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The <see cref="Sprite"/>s, <see cref="TileLayer"/>s, <see cref="Drawing"/>s, <see cref="ParticleEmitter2D"/>s and <see cref="TextLabel"/>s of a tree's entities on the canvas of its root viewport (ADRs 0362 to 0365). Each frame the job
-/// workers go over the chunks and keep what is on the screen; a radix sort orders it; the workers write the vertices to where <see cref="CanvasFrame"/> has the nodes' too.
+/// workers go over the chunks and keep what is on the screen; a radix sort orders it; the workers write the vertices into the <see cref="CanvasFrame"/>.
 /// </summary>
 internal sealed class EntityCanvas(World world) : IJobChunk
 {
     private const int RowsPerSlice = 1024;
     private const int RowsForJobs = 2048; // fewer are done before a sleeping worker would have started
-    private const float LeastAlpha = 0.007f; // as CanvasCuller
+    private const float LeastAlpha = 0.007f; // Godot's
+    private const int ZMin = -4096;
+    private const int ZMax = 4096;
 
     private static readonly ProfilerMarker s_marker = new("Entity canvas", ProfilerCategory.Render);
 
@@ -127,20 +129,6 @@ internal sealed class EntityCanvas(World world) : IJobChunk
 
     /// <summary>What is on the screen in this frame.</summary>
     public int Count => _count;
-
-    /// <summary>The layer and z of what is next to draw; false after the last.</summary>
-    public bool TryPeek(out int layer, out int z)
-    {
-        (layer, z) = (0, 0);
-        if (_next >= _count)
-            return false;
-        ref readonly var row = ref _rows[_order[_next]];
-        (layer, z) = (row.Layer, row.Z);
-        return true;
-    }
-
-    /// <summary>Whether something is on <paramref name="layer"/>.</summary>
-    public bool Any(int layer) => NextLayer(layer - 1) == layer;
 
     /// <summary>The lowest layer above <paramref name="layer"/> that something is on; null for none.</summary>
     public int? NextLayer(int layer)
@@ -426,13 +414,11 @@ internal sealed class EntityCanvas(World world) : IJobChunk
 
     private static readonly LabelStyle s_plain = new();
 
-    /// <summary>
-    /// Draws what is next, up to the first that is on a layer above <paramref name="layer"/>, or on it with a z of at least <paramref name="z"/>.
-    /// </summary>
-    public void Append(CanvasFrame frame, int layer, int z, Vector4 modulate, in Transform2D canvas, List<CanvasLightRange>? lights, int lightBase, JobScheduler? jobs = null)
+    /// <summary>Draws what is next, up to the first that is on a layer above <paramref name="layer"/>.</summary>
+    public void Append(CanvasFrame frame, int layer, Vector4 modulate, in Transform2D canvas, List<CanvasLightRange>? lights, int lightBase, JobScheduler? jobs = null)
     {
         var first = _next;
-        while (_next < _count && _rows[_order[_next]] is var row && (row.Layer < layer || (row.Layer == layer && row.Z < z)))
+        while (_next < _count && _rows[_order[_next]].Layer <= layer)
             _next++;
         if (_next > first)
             AppendRows(frame, first, _next - first, modulate, canvas, lights, lightBase, jobs);
@@ -647,7 +633,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
                 Material = look.Material,
                 LightMask = look.LightMask,
                 Layer = Math.Clamp(order.Layer, -512, 511),
-                Z = Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax),
+                Z = Math.Clamp(order.Z, ZMin, ZMax),
                 Sampler = CanvasFrame.SamplerFor(look.Filter, look.Repeat),
             };
             if (Join(chunk.Entities[i], ref _rows[used], ref _keys[used]))
@@ -680,7 +666,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
             var key = default(Key);
             if (!(color.A >= LeastAlpha) || !Join(chunk.Entities[i], ref row, ref key) || row.Group == 0 || _drawn[row.Group - 1].Owner != chunk.Entities[i])
                 continue;
-            (row.Layer, row.Z) = (Math.Clamp(order.Layer, -512, 511), Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax));
+            (row.Layer, row.Z) = (Math.Clamp(order.Layer, -512, 511), Math.Clamp(order.Z, ZMin, ZMax));
             row.IsMask = false;
             _keys[used] = KeyOf(chunk.Entities[i], order, places.IsEmpty ? locals[i].Translation.Y : places[i].Value.Origin.Y);
             _rows[used++] = row;
@@ -718,7 +704,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
                 Material = look.Material,
                 LightMask = look.LightMask,
                 Layer = Math.Clamp(order.Layer, -512, 511),
-                Z = Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax),
+                Z = Math.Clamp(order.Z, ZMin, ZMax),
                 Sampler = CanvasFrame.SamplerFor(look.Filter, look.Repeat),
                 Filter = look.Filter,
             };
@@ -804,7 +790,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
                 Material = look.Material,
                 LightMask = look.LightMask,
                 Layer = Math.Clamp(order.Layer, -512, 511),
-                Z = Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax),
+                Z = Math.Clamp(order.Z, ZMin, ZMax),
                 Sampler = CanvasFrame.SamplerFor(look.Filter, look.Repeat),
                 Filter = look.Filter,
             };
@@ -838,7 +824,7 @@ internal sealed class EntityCanvas(World world) : IJobChunk
 
         if (part == 0u)
             part = Biased(0);
-        var main = ((ulong)(uint)(Math.Clamp(order.Layer, -512, 511) + 512) << 46) | ((ulong)(uint)(Math.Clamp(order.Z, CanvasCuller.ZMin, CanvasCuller.ZMax) - CanvasCuller.ZMin) << 32) | Biased(group.Order);
+        var main = ((ulong)(uint)(Math.Clamp(order.Layer, -512, 511) + 512) << 46) | ((ulong)(uint)(Math.Clamp(order.Z, ZMin, ZMax) - ZMin) << 32) | Biased(group.Order);
         return new Key
         {
             Main = main,

@@ -5,8 +5,8 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine.Ecs
 {
     /// <summary>
-    /// Text in the 3D world at an entity with a <see cref="LocalTransform"/>, or on the 2D canvas at one with a <see cref="LocalTransform2D"/>: what <see cref="Ecs.TextLabel"/> and
-    /// <see cref="Label2D"/> are for nodes, with the font and the outline in a <see cref="LabelStyle"/> that many entities share (docs/ui/labels-of-entities.md).
+    /// Text in the 3D world at an entity with a <see cref="LocalTransform"/>, or on the 2D canvas at one with a <see cref="LocalTransform2D"/>,
+    /// with the font and the outline in a <see cref="LabelStyle"/> that many entities share (docs/ui/labels-of-entities.md).
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="style">The style, from <see cref="ResourceHandle.Of{T}"/>; <c>default</c> is a new <see cref="LabelStyle"/>'s.</param>

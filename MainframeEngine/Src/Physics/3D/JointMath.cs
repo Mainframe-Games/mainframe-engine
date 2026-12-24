@@ -42,6 +42,13 @@ internal static class JointMath
         return MathF.Atan2(MathF.Sqrt(axis.Y * axis.Y + axis.Z * axis.Z), axis.X);
     }
 
+    /// <summary>The angle (−π…π) about <paramref name="axis"/> of <paramref name="rotation"/>, whatever else it turns.</summary>
+    public static float AngleAbout(Quaternion rotation, Vector3 axis)
+    {
+        var angle = 2f * MathF.Atan2(Vector3.Dot(new Vector3(rotation.X, rotation.Y, rotation.Z), axis), rotation.W);
+        return angle > MathF.PI ? angle - MathF.Tau : angle < -MathF.PI ? angle + MathF.Tau : angle;
+    }
+
     /// <summary>The angle between <paramref name="current"/> and <paramref name="target"/> in radians, at most π.</summary>
     public static float AngleBetween(Quaternion current, Quaternion target)
     {

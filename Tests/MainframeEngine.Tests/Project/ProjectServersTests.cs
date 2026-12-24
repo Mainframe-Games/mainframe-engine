@@ -72,7 +72,7 @@ public sealed class ProjectServersTests : IDisposable
 
             var box = physics.AddBox(new Vector3(0, 100, 0));
             physics.RunSeconds(0.5f);
-            Assert.InRange(box.LinearVelocity.Y, -10.5f, -9.5f); // v = g·t = -20 × 0.5
+            Assert.InRange(physics.VelocityOf(box).Y, -10.5f, -9.5f); // v = g·t = -20 × 0.5
         }
 
         // 2D: the server is built with the project's settings object.

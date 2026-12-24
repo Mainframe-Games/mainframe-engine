@@ -3,35 +3,50 @@
 What each 1.x node pattern becomes in 2.0, and one entry per `MF2xxx` diagnostic. The entries follow the
 [entry format](README.md#entry-format); each anchor is its diagnostic id.
 
-The 2.0 names on this page (`Update`, `Commands`, `Events<T>`, `Res<Time>`) are the ECS proposal's. They change as the
-ECS phases land, and this page changes in the same pull requests. Code under **After** that uses them is a sketch until
-then.
+The node tree is gone since [#381](https://github.com/Mainframe-Games/mainframe-engine/issues/381): code under **After** is what the engine has now.
 
 ## Node patterns to ECS
 
 | 1.x pattern | 2.0 replacement | Sameness pitfall | Entry |
 |---|---|---|---|
 | `Node` subclass with `[Export]` fields | Component struct(s) with the same fields, and systems | Defaults must match: files omit default values | [MF2002](#MF2002) |
-| `OnReady` | A system over `Added<T>`, or a `Startup` system | Runs when the command buffer applies, not mid-frame | |
-| `OnProcess(gameTime)` | An `Update` system, `Res<Time>` | Order was tree order and `ProcessPriority`; now schedule order | [MF2003](#MF2003) |
-| `OnPhysicsProcess(delta)` | A `FixedUpdate` system | Same 60 Hz tick, same step cap | [MF2003](#MF2003) |
-| `OnInput(event)`, `OnUnhandledInput(event)` | A system reading [`ActionInput`](../../engine/ecs.md#input) events | The UI and nodes still consume events first; a button needs an action in the input map; read in the next `Update`, not at once | |
-| `GetWorld3D().DirectSpaceState`, `Camera3D.ProjectRayOrigin` in a node | `ResMut<PhysicsDirectSpaceState3D>`, `Res<SceneView>` | The camera is the last frame's | |
-| `[Signal]` events | `Events<T>` queues, or change detection | Signals fired at once; events are read later in the frame | [MF2005](#MF2005) |
-| Groups | Tag components | Query order differs from group order | [MF2006](#MF2006) |
-| `GetNode<T>(path)`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |
-| `Node3D` parent and child | `Parent`/`Children`, `LocalTransform`/`GlobalTransform` | Propagation happens once per frame at a fixed point | |
+| `OnReady`, `OnEnterTree` | The system or [setup](../../engine/project-and-gamehost.md#a-game-of-systems) that spawns the entity; a system over a tag that it takes off again | A spawned entity is there after the next sync point, not at once | |
+| `OnExitTree`, `Free` | `Commands.Despawn`, and what the despawning system does beside it | There is no callback: a system that keeps something for an entity asks whether it is still alive | |
+| `OnProcess(gameTime)` | A system in `Update`; [`Res<ScheduleTime>`](../../engine/ecs.md#in-a-scene-tree) has the delta | Order was tree order and `ProcessPriority`; now schedule order | [MF2003](#MF2003) |
+| `OnPhysicsProcess(delta)` | A system in `FixedUpdate` | Same 60 Hz tick, same step cap | [MF2003](#MF2003) |
+| `OnInput(event)`, `OnUnhandledInput(event)` | A system reading [`ActionInput`](../../engine/ecs.md#input) events | The UI still consumes events first; a button needs an action in the input map; read in the next `Update`, not at once | |
+| `GetWorld3D().DirectSpaceState`, `Camera3D.ProjectRayOrigin` in a node | `ResMut<PhysicsDirectSpaceState3D>`, `Res<SceneView>` | The camera is the last frame's; bodies are where the last step left them, also those that the game has moved since | [MF2011](#MF2011) |
+| `[Signal]` events, `Connect`, `[SignalHandler]`, `ConnectFlags` | [Events](../../engine/ecs.md#events) between systems, or change detection | Signals fired at once; events are read later in the frame | [MF2005](#MF2005) |
+| Groups (`AddToGroup`, `GetNodesInGroup`, `CallGroup`) | Tag components | Query order differs from group order | [MF2006](#MF2006) |
+| `GetNode<T>(path)`, `FindChild`, `Owner`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |
+| `Node3D` and `Node2D`, `AddChild`, `Reparent` | [`Parent`](../../engine/transforms.md), `World.Hierarchy.ChildrenOf`, `LocalTransform`/`GlobalTransform`, in 2D `LocalTransform2D`/`GlobalTransform2D` | Propagation happens once per frame at a fixed point | |
 | `PackedScene.Instantiate()` | A prefab spawned through `Commands` | Spawned entities appear at the next sync point | [MF2007](#MF2007) |
 | `PackedScene.Pack`, `SceneSaver.Save` | [`EntityScene.FromWorld(…).Save`](../../assets/entity-scenes.md#saving) | Every component is written; there is no `Owner` that leaves some out | [MF2007](#MF2007) |
 | `ISceneLoadable` | None: start a task in the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems), and have a system take its result | The loading screen does not wait for it | |
 | `SceneTree.InstantiateSceneAsync`, `SceneLoad.Scene` | `ResourceLoader.LoadThreaded<EntityScene>`, then `Spawn` | Spawn on the main thread or through `Commands` | |
 | `RemovedNodeTypes`, `MissingNode` | A `[SerializedMigration]` on the component | A component that no type has is an error, not kept as it was | |
-| `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
+| `QueueFree`, `CallDeferred` | `Commands.Despawn`, [commands](../../engine/ecs.md#commands) at the next sync point; `SceneTree.CallDeferred` stays for other code | Commands run between systems, not at the end of the frame | |
+| `ProcessMode`, `SetProcess` | The [pause](../../ui/ui-of-entities.md#a-pause-menu) stops `FixedUpdate` and `Update`; what goes on is a system in `PostUpdate`. A tag and `[Without]` switch single entities off | `SceneTreeTimer`s and tweens say with an argument whether they go on | |
+| `SceneTree.CurrentScene`, `ChangeScene(Node)`, `NodeAdded`, `NodeRemoved`, `Find`, `NodeCount` | `SceneEntities` (names and the scene's path), `ChangeScene(EntityScene)`, [queries](../../engine/ecs.md), `World.EntityCount` | None | |
+| `[Tool]`, `SceneTree.EditMode`, `SceneViewport.Simulation`, `ExportAttribute.Handle` and `NodeType` | None: there is no edit mode ([Editor phase-out](../../proposals/editor-phase-out.md)) | `Update` never runs in a tool that does not tick the tree | |
+| `Node.CreateTween`, `Tween.BindNode` | [`SceneTree.CreateTween`](../../engine/scene-graph-and-nodes.md#tweens) with a `TweenMethod` that writes the component | A tween does not end with an entity: `Kill` it, or check that the entity is alive | |
+| `Node.Atr`, `AtrN`, `OnLocaleChanged`, `AutoTranslateMode` | Labels, markers and the UI [translate by themselves](../../localization/localization.md#scene-strings); `Tr` elsewhere, `SceneTree.LocaleChanged` | None | |
+| `SubViewport`, `Texture2D.FromViewport` | [`OffscreenView`](../../rendering/camera-and-environment-of-entities.md#views-into-a-texture) and its `Texture` | Its own world is `OffscreenView.World` | |
+| `AudioServer.PlayOneShot(…, processMode)` | `PlayOneShot(…, whilePaused)` | `WhenPaused` and `Disabled` have no counterpart | |
+| `NodeTypeInfo`, `SignalInfo`, `TypeRegistry.CreateNode` | `ResourceTypeInfo`, for resources only; `ComponentSchema` for components | None | |
+| `Session.Node`, `NodeType`, `Callback` of a `CrashReport` | `System` and `Schedule` ([Crash reporting](../../tools/crash-reporting.md#capture-points)) | A tool that reads `report.json` finds `system` and `schedule` | |
+| `RequestTree` and `Tree` of the editor link | `RequestEntities` and `RequestEntity` | Protocol 9 | |
 | Autoloads | What the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems) makes: resources, entities and systems | The setup runs after a start scene of entities is loaded, not before | [MF2014](#MF2014) |
 | `Timer` | [`Countdown`](../../engine/ecs.md#countdowns) | `TimedOut` for one step instead of a signal | `mfe scene upgrade`, with `Autostart` |
-| `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
+| `StaticBody3D`, `RigidBody3D`, `AnimatableBody3D`, `CollisionShape3D` and their 2D twins | [`Body3D`, `Collider3D`, `BodyVelocity3D`](../../physics/physics.md#bodies-of-entities), `Body2D` and so on | One collider for a body: several shapes are a `CompoundShape3D`. `Freeze` is another `Mode`; `Teleport` is a written `LocalTransform`; `ApplyImpulse` is on the space, or a changed velocity; the drawn place is in `GlobalTransform` | `mfe scene upgrade` |
+| `CharacterBody3D`, `CharacterBody2D`, `MoveAndSlide` | [`Character3D`, `Character2D`](../../physics/physics.md#characters-of-entities) on a kinematic body; a system writes its velocity in `FixedUpdate` | The step after the system moves it, so `OnFloor` and the others are of the step before. `Velocity` has gravity added by the system, as before | `mfe scene upgrade`; the system is the game's |
+| `GetSlideCollision`, `KinematicCollision3D`, `KinematicCollision2D` | `Floor`, `FloorNormal`, `WallNormal` of the character, or [`ContactBegan`](../../physics/physics.md#contacts-and-triggers-of-entities) events | Hits are not listed one by one | By hand |
+| `Area3D`, `Area2D` | [`Trigger3D`, `Trigger2D`](../../physics/physics.md#contacts-and-triggers-of-entities) with a collider; `TriggerEntered` and `TriggerExited` events | Read later in the frame; a trigger does not notice other triggers | `mfe scene upgrade` |
+| `BodyEntered` and `BodyExited` of a `RigidBody3D` or `RigidBody2D`, `ContactMonitor` | `ReportsContacts` on the body, [`ContactBegan` and `ContactEnded`](../../physics/physics.md#contacts-and-triggers-of-entities) | Read later in the frame | `mfe scene upgrade` |
+| `PhysicsServer3D.Spaces`, `FindSpace`, a world of physics for each viewport | `PhysicsServer3D.Space`, `PhysicsServer2D.Space` | There is one space; `ObjectCount` counts entities | |
+| `IFixedStepServer.BeforeFixedSteps`, `AfterFixedSteps` | A system in `PreUpdate`, or `FixedStep` alone | The time left over is `SceneTree.PhysicsInterpolationFraction` | |
 | `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
-| `Collider` of `RayHit3D`, `ShapeCastHit3D`, `KinematicCollision3D` and their 2D twins | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
+| `Collider` and `Shape` of `RayHit3D`, `ShapeCastHit3D` and their 2D twins; `IntersectShape` with a list of nodes | `Entity`; a list of entities | The part of a compound shape is not named | [MF2011](#MF2011) |
 | `AnimationPlayer` | [`Animator`](../../animation/entities.md#clips) | A system writes the clip's name. Property tracks set [fields of components](../../animation/entities.md#values), audio tracks play the target's emitter, method tracks are `ClipEvent`s for a system to read | `mfe scene upgrade` |
 | `Skeleton3D`, `MeshInstance3D.Skeleton` and `Skin`, `BoneAttachment3D` | [`Skeleton`](../../animation/entities.md#a-skeleton) of a `Rig`, `Skinned`, `BoneAttachment` | Poses are read and written on the `SkeletonPose` of `Skeletons.PoseOf`, not on a node; `SkeletonUpdated` is gone: bones are worked out after `PostUpdate` | `mfe scene upgrade` |
 | `RootMotionTrack`, `CharacterBody3D.ApplyRootMotion` | `Animator.RootBone` with `FixedStep`, and a [system](../../animation/entities.md#clips) that moves the body | The game's system adds gravity, as the game's node did | `mfe scene upgrade`; the system is the game's |
@@ -40,7 +55,7 @@ then.
 | `HumanoidRig(Skeleton3D, …)`, `HumanoidMap.Detect(Skeleton3D, …)`, `ClipSampler`, `TwoBoneIk`, `BvhImport.ToSkeleton` | The same with a `SkeletonPose`, from `Rig.CreatePose()`; `BvhImport.ToRig` | Metres per unit is an argument, not the node's scale | |
 | `TwoBoneIk3D` | [`BoneIk`](../../animation/entities.md#ik), an entity per limb | Solved after `PostUpdate`; chains of nodes are gone | `mfe scene upgrade` |
 | `ProceduralLocomotion3D` | [`Walker`](../../animation/entities.md#walking) on the body, `WalkerSettings` | The same steps; signals are events; `JointsRoot` and its joint paths are `WalkerJoint`s; it falls with the `Ragdoll` of its skeleton, which nothing has to link | `mfe scene upgrade` |
-| `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events; the nodes work until the last ECS phase | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
+| `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
 | `PhysicalBoneSimulator3D`, `PhysicalBone3D` | [`Ragdoll`](../../animation/entities.md#ragdolls) on the skeleton, a body entity with a `RagdollBone` per bone | `Simulated` in place of start and stop; joint limits are measured from the rest pose | `mfe scene upgrade` |
 | `Ragdoll3D` | A `Rig` with a bone per part, a `Skeleton` and a [`Ragdoll`](../../animation/entities.md#ragdolls), each part a body with a `RagdollBone` | For a body without drives, plain bodies with a `BodyJoint3D` between them are enough | By hand; the converter reports it |
 | `SpineNode`, `SpineSprite` | [`SpineFigure`](../../2d/spine.md) with a `SpineModel`; `SkeletonOf` and `StateOf` of the resource `SpineFigures` | A system writes the clip's name; signals are `ClipEvent` and `ClipFinished`; drawn far to near, not in tree order | `mfe scene upgrade` |
@@ -60,13 +75,17 @@ then.
 | `AudioPlayer`, `AudioPlayer2D`, `AudioPlayer3D` | [`AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`](../../audio/audio.md#emitters) | `Autoplay` is `Playing`, which is false once the sound has ended (`Finished`); overlapping sounds (`MaxPolyphony`) are `AudioServer.PlayOneShot`; no `Custom` attenuation | `mfe scene upgrade` |
 | `AudioListener3D` | [`AudioListener`](../../audio/audio.md#the-listener-as-an-entity) with a `Priority` | `MakeCurrent()` is `Enabled` or a higher `Priority` | `mfe scene upgrade` |
 | `AdaptiveMusicPlayer` | [`MusicPlayer`](../../audio/adaptive-music.md#music-as-an-entity); parameters, sections and stingers through the resource `MusicPlayers` | `Autoplay` is `Playing`; signals are `MusicEvent`s | `mfe scene upgrade` |
+| `MeshInstance3D`, `GeometryInstance3D` | [`MeshInstance`](../../rendering/render-world.md#entities) with handles to the mesh and one material; `VisibilityRangeBegin`, `End` and the margins are a `VisibilityRange` | `Visible` is not taken from a parent. `VisibilityRangeFadeMode` is gone: a margin fades. No `CustomAabb` and no `Draw` to override | `mfe scene upgrade` |
+| `Sprite3D` | A `MeshInstance` with a `QuadMesh` and an unshaded material, and a [`FacesCamera`](../../rendering/render-world.md#billboards) for `Billboard` | None | `mfe scene upgrade` |
 | `MultiMeshInstance3D` | [`MultiMeshInstance`](../../rendering/render-world.md#multimeshes); the `MultiMesh` stays | None | `mfe scene upgrade` |
+| `Camera3D` | [`CameraView`](../../rendering/camera-and-environment-of-entities.md#camera); `ProjectRay`, `UnprojectPosition` and `Project` are on `CameraProjection` | `Current` is `Priority` and `Enabled`; `GetFrustum()` is `new Frustum(view * projection)` | `mfe scene upgrade` |
+| `PickResult.Node`, `TryGetPickRegionResult(handle, nodes)` | [`PickResult.Entity`](../../rendering/materials-and-meshes.md#picking-object-ids), a list of entities | None | By hand |
 | `Sprite2D`, `ZIndex`, `YSortEnabled` | [`Sprite`](../../2d/sprites-of-entities.md) with a `DrawOrder`; material, filter and light mask in a `CanvasLook` | Colour, visibility, z and material are not taken from a parent | `mfe scene upgrade` |
 | `AnimatedSprite2D` | [`SpriteAnimator`](../../2d/sprites-of-entities.md#animation) beside the `Sprite` | A system writes the animation's name; signals are events | `mfe scene upgrade` |
 | `Camera2D` | [`CameraView2D`](../../2d/sprites-of-entities.md#camera); the mouse on the canvas through `CanvasView` | Moves once a frame, after transforms; no `DragHorizontalOffset` | `mfe scene upgrade` |
 | `CanvasLayer` | `DrawOrder.Layer`; an entity to move what is on it | None, but for `FollowViewportEnabled`, which has no counterpart | `mfe scene upgrade` |
 | `OnDraw` of a `Node2D` | A [`CanvasDrawing`](../../2d/sprites-of-entities.md#drawings) class with the same `OnDraw`, shown by a `Drawing` | Its properties do not redraw it: call `QueueRedraw` | |
-| `Polygon2D`, `Label2D` | `Drawing` with a `PolygonDrawing`; [`TextLabel`](../../2d/sprites-of-entities.md#text) with a `LabelStyle` | No skeleton for polygons; centred text may be a pixel off | `mfe scene upgrade` |
+| `Polygon2D`, `Label2D` | `Drawing` with a `PolygonDrawing`; [`TextLabel`](../../2d/sprites-of-entities.md#text) with a `LabelStyle` | Centred text may be a pixel off | `mfe scene upgrade` |
 | `TileMapLayer` | [`TileLayer`](../../2d/tile-maps.md#entities) with a `TileMap`, which has the methods for cells | Entities that share a map share what is painted; hits name the entity | `mfe scene upgrade` |
 | `GpuParticles2D` | [`ParticleEmitter2D`](../../2d/sprites-of-entities.md#particles) with a `ParticleEffect2D` | With `Seed` 0 each one looks different; `Finished` is true for one frame instead of a signal | `mfe scene upgrade` |
 | `NavigationRegion2D`, `NavigationRegion3D`, `NavigationLink2D` | [`WalkableArea2D`, `WalkableArea3D`, `PathLink2D`](../../navigation/navigation.md#ground-of-entities) | `Bake()` is [`GroundBaker.Bake`](../../navigation/navigation.md#baking-from-entities), with a query instead of a group; `LinkReached` is `PathAgent2D.Link` | `mfe scene upgrade` |
@@ -74,16 +93,23 @@ then.
 | `NavigationAgent2D`, `NavigationAgent3D` | [`PathAgent2D`, `PathAgent3D`](../../navigation/navigation.md#paths-of-entities) on the body itself; `AvoidanceAgent2D` | `State` instead of signals. Paths are always searched on the job workers: `PathMode`, `AsyncAgentsByDefault` and `asyncAgents` in the project file are gone. Converted ones without a target start with `Active` off | `mfe scene upgrade` |
 | `NavigationObstacle2D` | [`AvoidanceObstacle2D`](../../navigation/navigation.md#avoidance-of-entities), with an `Outline` for `Vertices` | `AffectNavigationMesh` is `CutsGround` | `mfe scene upgrade` |
 | `PointLight2D`, `CanvasModulate`, `CanvasEnvironment` | [`CanvasLight`](../../2d/sprites-of-entities.md#lights); `SceneEnvironment.Canvas` | The tint is for layer 0 only | `mfe scene upgrade` |
-| `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart | `mfe scene upgrade` |
+| `CanvasGroup`, `ClipChildren` | [`SpriteGroup`](../../2d/sprites-of-entities.md#groups), with `Clips` for a clip | `FitMargin` is `Margin`, `SelfModulate` its `Color` | `mfe scene upgrade` |
+| `Skeleton2D`, `Bone2D` | [`CanvasBone` on each bone, `CanvasSkin` on the drawing](../../2d/sprites-of-entities.md#bones) | Bones have a number instead of a path; no `Length` or `BoneAngle` | `mfe scene upgrade` |
+| `Path2D`, `PathFollow2D` | A `Curve2D` and a [`PathFollower2D`](../../navigation/paths.md#pathfollower3d) that is a child of the entity where the path was | Signals are its `Event`; `HOffset` and `VOffset` are `Offset` | `mfe scene upgrade` |
+| `RemoteTransform2D` | A `Parent`, or a system that copies the place; for a bone that a body moves, the `CanvasBone` on the body | None |  |
+| `Marker2D` | An entity with a `LocalTransform2D` | The editor's cross is not drawn | `mfe scene upgrade` |
+| `Visible`, `Modulate`, `TopLevel`, `Material` and the other members that `Node2D` had from `CanvasItem`; its `Draw` signal | The fields of the component that is drawn, its `DrawOrder` and its `CanvasLook`; an entity without a `Parent` for `TopLevel` | None |  |
+| `SceneViewport.RootCanvas`, `CanvasLayers`, `CanvasEnvironment`, `ActiveCamera2D`; `CanvasCuller`, `CanvasFrame.Append` | `EntityCanvas` and the resource `CanvasView` | What was drawn is in `CanvasServer.Frame` |  |
+| `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart, nor have `ScreenEntered` and `ScreenExited`; `DefaultSource` is `MarkerBoard`'s | `mfe scene upgrade` |
 | `[Replicated]` members and `[Rpc]` methods of nodes, `MultiplayerSpawner`, `MultiplayerSynchronizer`, `NetworkNode` | [`Networked` and `[Replicated]` components](../../networking/replication-of-entities.md), messages that systems read as events | A client that calls the server sends a message, read at the start of the next frame | [MF2013](#MF2013) |
 | `SettingsMenu`, `LoadingScreen`, `CrashPrompt` as nodes | The same classes without a node; systems use `SettingsScreen` | None | [MF2012](#MF2012) |
-| `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` has no counterpart | `mfe scene upgrade` |
+| `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` and the `Push` methods have no counterpart; `UiServer.HoveredPanel` and `FocusedPanel` are `UiPages.PointedAt` and `Focused` | `mfe scene upgrade` |
 | `Terrain3D` | [`Terrain`](../../worlds/terrain.md#terrains-of-entities); queries and edits on the `TerrainGround` of the resource `Terrains` | It is there from the next frame, not from `OnReady`; neighbours are found by themselves; objects are prefabs with a `ScatteredObject` instead of nodes with an `ITerrainObject` | `mfe scene upgrade` |
 | `River3D`, `Ocean3D`, `SprayCards3D` | [`River`, `Ocean`, `SprayCards`](../../worlds/water.md#water-of-entities); carving and speeds through the resource `Rivers`, `GetWorld3D().Water` is `Res<WaterQueries>` | `Recarve()` is `Carve` again; no `Regenerated` signal: a change shows in the same frame | `mfe scene upgrade` |
 | `Tree3D`, `TreeScatter` | [`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`](../../worlds/procedural-trees.md#trees-of-entities); `TreeScatter.VariantOf` is `TreePlacements.VariantOf` | `SetPlacements` is `TreePlacements.Set`; `Bake()` is on the species; a ray names the entity of a trunk, whose `Parent` is the tree or forest | `mfe scene upgrade` |
 | `LightProbeVolume` | [`LightProbes` with a `LightProbeBake`](../../rendering/lights-of-entities.md#baking-probes); `Bake`, `Invalidate` and the like on the resource `LightProbeBakes` | Only entities are baked, no nodes; signals are the events `LightProbesBaked` and `LightProbesRebaked`; bake once again after the upgrade | `mfe scene upgrade` |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
-| `Engine.OnUpdate`, `OnShadowPass`, `OnRenderMainPass` | Removed; nodes in 1.3 | Hook order differs from node order | [MF2008](#MF2008) |
+| `Engine.OnUpdate`, `OnShadowPass`, `OnRenderMainPass` | Systems; nodes in 1.3 | Hook order differs from system order | [MF2008](#MF2008) |
 
 ## Replacements that exist in 1.3
 
@@ -116,7 +142,7 @@ numbers on every run ([seeded runs](../../input/input-replay.md#seeded-runs)).
 
 <a id="MF2008"></a>
 
-### MF2008: The legacy Engine hooks become nodes
+### MF2008: The legacy Engine hooks become systems
 
 **Why:** `Engine.OnUpdate`, `OnShadowPass` and `OnRenderMainPass` date from before the scene tree. The tree and the
 render server do all three jobs since 1.0, and 2.0 has no `Engine` subclass to override them in. They are marked
@@ -136,20 +162,21 @@ public sealed class Game(in EngineOptions options) : Engine(options)
 **After:**
 
 ```csharp
-public partial class Spawner : Node
+public static partial class Spawning
 {
-    protected override void OnProcess(in GameTime gameTime) { /* the body of OnUpdate */ }
+    [System]
+    static void Spawn(ResMut<Spawner> spawner, Res<ScheduleTime> time, Commands commands) { /* the body of OnUpdate */ }
 }
 ```
 
-Game-wide logic goes in an autoload node (`project.mfproj` `autoloads`), and with 2.0 in a system ([MF2014](#MF2014)). Hand-drawn geometry becomes a visual node in
-the tree (`MeshInstance3D`, `Sprite3D`, `SpineNode`): the render server draws it and its shadows. A `GameHost` game
+In 1.3 a node takes over first: an autoload for game-wide logic ([MF2014](#MF2014) has what becomes of it), and a visual node for hand-drawn geometry
+(`MeshInstance3D`, `Sprite3D`, `SpineNode`), which is an entity with a `MeshInstance` or a `SpineFigure` in 2.0: the render server draws it and its shadows. A `GameHost` game
 never needed the hooks.
 
 **Automated:** no.
 
-**Sameness:** `OnUpdate` ran before every node's `OnProcess`. A node runs in tree order, so give the node that takes
-over a low `ProcessPriority`, or make it the first autoload, when other nodes read what it writes.
+**Sameness:** `OnUpdate` ran before every node's `OnProcess`. In 1.3, make the node that takes over the first autoload when other nodes read what it writes; in 2.0, order
+the systems with `[Before]` and `[After]`.
 
 <a id="MF2009"></a>
 
@@ -202,14 +229,14 @@ public partial class Robot : Node3D
 **After:**
 
 ```csharp
-public struct Robot
+[Component]
+public struct Robot()
 {
     public float Speed = 2f;
 }
 ```
 
-**Automated:** `mfe upgrade --to 2.0` will scaffold the component from the `[Export]` members and convert the scenes.
-The behaviour is ported by hand.
+**Automated:** `mfe scene upgrade` converts the engine's nodes in scenes, and reports a game's own node types. Those and their behaviour are ported by hand.
 
 **Sameness:** defaults must match exactly, because files omit values that equal the default.
 
@@ -230,10 +257,11 @@ protected override void OnPhysicsProcess(float delta) => Position += Velocity * 
 
 ```csharp
 [System(Schedule.FixedUpdate)]
-static void Move(Query<Position, Velocity> robots, Res<Time> time) { /* the same body, per entity */ }
+static void Move(ref LocalTransform place, in Velocity velocity, Res<ScheduleTime> time) =>
+    place.Translation += velocity.Value * time.Value.Delta;
 ```
 
-**Automated:** the system is scaffolded; the body is ported by hand.
+**Automated:** no.
 
 **Sameness:** `OnPhysicsProcess` keeps its 60 Hz tick and step cap. The order changes: nodes ran in tree order and by
 `ProcessPriority`, systems run in schedule order. When one type relied on another running first, say so with an
@@ -252,14 +280,13 @@ scene is converted.
 var hud = GetNode<Hud>("../Hud");
 ```
 
-**After:** an `Entity` field on the component, set by the scene converter from the old path, or a query for the
+**After:** an `Entity` field on the component, which a scene file fills in by name, `Res<SceneEntities>` for an entity of the scene by name, or a query for the
 component the code was looking for.
 
-**Automated:** paths that are constant strings or `NodePath` exports are converted. A path built at run time is listed
-in the report and ported by hand.
+**Automated:** `mfe scene upgrade` turns the paths of the engine's nodes into entities. Paths in code are ported by hand.
 
 **Sameness:** a path resolved at run time could find a node that was added later. An entity reference cannot; that
-case needs a lookup system.
+case needs a query.
 
 <a id="MF2005"></a>
 
@@ -274,11 +301,10 @@ thread. A 2.0 event is written to a queue and read by the systems that want it.
 [Signal] public event Action<int>? Damaged;
 ```
 
-**After:** an event struct (`struct Damaged { public Entity Target; public int Amount; }`) written with
-`Events<Damaged>` and read by a system, or change detection on the component the signal described.
+**After:** an event struct (`readonly record struct Damaged(Entity Target, int Amount)`) that one system sends with an
+`EventWriter<Damaged>` and others read with an `EventReader<Damaged>` ([Events](../../engine/ecs.md#events)), or change detection on the component the signal described.
 
-**Automated:** the event struct is scaffolded; raising and handling are ported by hand. Signal connections stored in
-scenes are listed in the report.
+**Automated:** no. `mfe scene upgrade` lists the signal connections stored in scenes.
 
 **Sameness:** handlers no longer run before the line after the raise. Code that reads a handler's result straight
 after raising the signal must move into a system that runs after the readers.
@@ -299,7 +325,7 @@ foreach (var enemy in Tree!.GetNodesInGroup("enemies")) { /* ... */ }
 
 **After:** an empty `struct Enemy` on the entity, and a query over it.
 
-**Automated:** groups stored in scenes are converted to tags. Calls in code are ported by hand.
+**Automated:** no. `mfe scene upgrade` lists the groups stored in scenes.
 
 **Sameness:** a query's order is not a group's order (groups list nodes in the order they joined). Sort when the order
 matters.
@@ -369,36 +395,38 @@ steps, other numbers in proportion. Code that sets them is changed by hand. Bodi
 
 <a id="MF2011"></a>
 
-### MF2011: A physics hit can be an entity
+### MF2011: A physics hit is an entity
 
-**Why:** entities can have bodies in 2.0 ([Bodies of entities](../../physics/physics.md#bodies-of-entities)), in the same space as the nodes'. A ray that hits one has no
-node to name.
+**Why:** bodies are [components of entities](../../physics/physics.md#bodies-of-entities) in 2.0, so a ray has no node to name.
 
 **Before:**
 
 ```csharp
-if (space.RayCast(from, to, out var hit))
-    Log.Info(hit.Collider.Name);
+if (GetWorld3D()!.DirectSpaceState.RayCast(from, to, out var hit, exclude: this) && hit.Collider is Enemy enemy)
+    enemy.Damage(10);
 ```
 
 **After:**
 
 ```csharp
-if (space.RayCast(from, to, out var hit) && hit.Collider is { } body)
-    Log.Info(body.Name);
+[System(Schedule.FixedUpdate)]
+static void Shoot(Entity self, in Gun gun, ResMut<PhysicsDirectSpaceState3D> space, EventWriter<Damaged> damaged)
+{
+    if (space.Value.RayCast(gun.From, gun.To, out var hit, exclude: self))
+        damaged.Send(new Damaged(hit.Entity, 10)); // a system of the enemies reads it
+}
 ```
 
-**Automated:** no; the compiler warns (CS8602) where `Collider` is used without a check. Code that tests its type (`hit.Collider is Enemy enemy`) needs no change. The same
-goes for `ShapeCastHit3D`, `KinematicCollision3D` and the 2D types.
+**Automated:** no; code that uses `Collider` does not compile. The same goes for `ShapeCastHit3D`, the 2D types, and `IntersectShape` and `IntersectPoint`, which fill a `List<Entity>`.
 
-**Sameness:** a game without `Body3D` or `Body2D` components never sees null.
+**Sameness:** a query sees the bodies as the last step left them. In 1.x it also saw static and dynamic bodies where the game had moved them since.
 
 <a id="MF2012"></a>
 
 ### MF2012: The settings menu, the loading screen and the crash prompt are no nodes
 
 **Why:** nodes go in 2.0, and games of systems need these screens too ([Screens of the engine](../../ui/game-ui.md#screens-of-the-engine)). Opening, closing and following them
-is as before. What they had from `UiDocument`, `UiLayer` and `Node` moved.
+is as before. What they had from the nodes `UiDocument` and `UiLayer` moved.
 
 **Before:**
 

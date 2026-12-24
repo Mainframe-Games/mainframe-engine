@@ -58,7 +58,7 @@ public sealed class DevOverlayMusicTests : IDisposable
         }
 
         Assert.Equal(DevOverlayMusic.PanelId, overlay.Panels[^1].Id);
-        var document = (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+        var document = ui.Tree.Overlay<DevOverlayDocument>()!.View;
         var body = document.QuerySelector("[data-model=dev_music]")!;
         Assert.Contains("explore", body.InnerRml, StringComparison.Ordinal);
         Assert.Contains("Fire hit", body.InnerRml, StringComparison.Ordinal);
@@ -122,7 +122,7 @@ public sealed class DevOverlayMusicTests : IDisposable
         }));
     }
 
-    private static MainframeEngine.UI.Rml.RmlElement Button(UiDocument document, string text)
+    private static MainframeEngine.UI.Rml.RmlElement Button(UiView document, string text)
     {
         foreach (var button in document.Document.AsElement().QuerySelectorAll("[data-model=dev_music] button"))
         {

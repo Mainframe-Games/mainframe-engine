@@ -13,7 +13,7 @@ Most subtle rendering bugs in the engine come from a mismatch here.
 |---|---|
 | Math library | `System.Numerics` |
 | Handedness | right-handed, +Y up, camera looks down −Z (3D) |
-| 2D | **Y-down** like Godot and screen space (ADR 0110): `Node2D` +Y is down on screen, positive rotation is clockwise on screen, 2D gravity is +Y, `CharacterBody2D.UpDirection` is −Y. `Camera2D` and the editor's 2D view look at the z = 0 plane along **+Z** from behind it (a rotation, not a mirror), so 3D visuals drawn by a 2D camera show their back faces |
+| 2D | **Y-down** like Godot and screen space (ADR 0110): `LocalTransform2D` +Y is down on screen, positive rotation is clockwise on screen, 2D gravity is +Y, `Character2D.Up` is −Y. `CameraView2D` and the editor's 2D view look at the z = 0 plane along **+Z** from behind it (a rotation, not a mirror), so 3D visuals drawn by a 2D camera show their back faces |
 | Vector convention | **row vectors**: `world = v × Model`, `clip = v × Model × View × Proj` |
 | Matrix upload | `Matrix4x4` is written raw into UBOs/push constants. Shaders are Slang compiled with `-matrix-layout-row-major` (ADR 0144), so a `float4x4` holds the C# matrix as-is and shaders use the same row-vector order: `mul(mul(mul(v, model), view), proj)` |
 | Model matrix | `Scale × RotX × RotY × RotZ × Translation` (Euler degrees) |
@@ -38,7 +38,7 @@ See [Shadow system](../rendering/shadow-system.md#pipelines).
 |---|---|
 | Clip depth range | Vulkan [0, 1], **reversed**: near plane 1, far plane 0 ([ADR 0288](../../memory/decisions/0288-reversed-z.md)). Every camera projection is `DepthConvention.Reverse(...)` of the System.Numerics one. |
 | Clear / compare | clear 0.0, `Greater` (`DepthConvention.Clear`, `Closer`; `CloserOrEqual` = `GreaterOrEqual`) |
-| Near / far | `Camera3D`: 0.1 / 1000. Grid shader hard-codes the same values. |
+| Near / far | `CameraView`: 0.1 / 1000. Grid shader hard-codes the same values. |
 | Shadow 2D | standard [0,1] (not reversed), compare bias 0.001 + raster depth bias 1.25 / 1.75 |
 | Shadow point | linear `distance / range` written to `gl_FragDepth`, bias 0.015 |
 

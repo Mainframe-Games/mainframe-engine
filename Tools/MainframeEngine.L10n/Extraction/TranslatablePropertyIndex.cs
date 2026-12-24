@@ -5,7 +5,7 @@ namespace MainframeEngine.L10n.Extraction;
 
 /// <summary>
 /// Which scene properties are player-facing text: the <c>[Export(Translatable = true)]</c> members of every registered
-/// node, resource and component type (the engine's, plus game assemblies loaded with <c>--assembly</c>), and extra
+/// resource and component type (the engine's, plus game assemblies loaded with <c>--assembly</c>), and extra
 /// <c>Type.Property</c> names given with <c>--translatable</c>.
 /// </summary>
 internal sealed class TranslatablePropertyIndex
@@ -20,7 +20,7 @@ internal sealed class TranslatablePropertyIndex
     public static TranslatablePropertyIndex FromRegistry(IEnumerable<string> assemblies, IEnumerable<string> extra)
     {
         var index = new TranslatablePropertyIndex();
-        TypeRegistry.EnsureRegistered(typeof(Node).Assembly);
+        TypeRegistry.EnsureRegistered(typeof(Resource).Assembly);
         foreach (var path in assemblies)
         {
             var full = Path.GetFullPath(path);

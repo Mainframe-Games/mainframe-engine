@@ -33,21 +33,21 @@ Requests are worked out while streaming is on, or while the Textures panel is sh
 
 ## Request signal
 
-`MeshRenderer.Prepare` makes the request of every node that passed culling, in every view it prepares (the main view and
-3D sub-viewports), one call per node (`MeshRenderer.TextureRequests.cs`). The maths is in `TextureMipRequest`
+`MeshRenderer.Prepare` makes the request of every mesh that passed culling, in every view it prepares (the main view and
+3D offscreen views), one call per mesh (`MeshRenderer.TextureRequests.cs`). The maths is in `TextureMipRequest`
 (`Rendering/Streaming/`), pure and unit-tested. Shadow passes add nothing: they sample what is resident.
 What the [GPU culls](gpu-scene.md#texture-streaming) makes its requests a few frames later, from the nearest instance of each mesh and materials.
 
 For each surface whose material is a `StandardMaterial3D`, and each of its albedo, normal, emission and ORM textures:
 
-- `d` = distance from the camera to the node's world AABB (a `MultiMeshInstance3D`'s whole bounds). With lookahead,
+- `d` = distance from the camera to the entity's world AABB (a multimesh's whole bounds). With lookahead,
   `d' = max(near, d − speed × 0.5 s)`. `speed` is the main camera's smoothed speed (`CameraSpeedTracker`, time constant
   0.2 s; a jump faster than 150 m/s is a cut and resets it). Sub-viewports look ahead by nothing.
 - `metresPerUv` = `sqrt(Σ triangle area / Σ UV0 area)` of the surface in model space (`TextureMipRequest.MetresPerUv`),
   computed when its `MeshGpu` uploads (`MeshGpu.MetresPerUv`, per surface). Skinned instances use the bind pose (their
   views share the source's). A surface without UVs or area has 0 and asks for the coarsest level.
 - `t` = texels per metre = `size × uvScale / (metresPerUv × s)`. `size` is the texture's longer side, `uvScale` the larger
-  component of the material's `UvScale`, `s` the node's largest axis scale.
+  component of the material's `UvScale`, `s` the entity's largest axis scale.
 - `p` = pixels per metre at `d'` = `LodSelection.PixelScale(projection, renderHeight) / d'` (half the render height ×
   `1 / tan(fovY / 2)`), the 3D render height after scaling; orthographic, the scale alone.
 - requested level = `clamp(floor(log2(t / p) + 0.001), 0, levels − 1)`. The slack absorbs float error on exact powers of
@@ -168,7 +168,7 @@ are cached per texture (`TextureGpu.DisplayName`).
 - Panel shown: 0 B per frame (`TextureRequestTests.RequestFramesAllocateNothingWithTheTexturesPanelOpen`, and the
   showcase's gate with every panel expanded). Report rows are allocated the first time a list grows; names once per
   texture.
-- CPU: per visible node, one AABB distance and a `log2` per texture slot (four for a `StandardMaterial3D`, one per
+- CPU: per visible mesh, one AABB distance and a `log2` per texture slot (four for a `StandardMaterial3D`, one per
   painted layer for a terrain chunk); a chunk's mask is rebuilt once after a splat write touches it (`64²` cells × up
   to 12 layers for a 64 m chunk at 1 m).
 
@@ -208,8 +208,8 @@ Phase 1:
 
 - **Requests run only while the Textures panel looks** (`RenderServer.TextureRequests`), not every frame: phase 1 has no
   other consumer. Phase 2 turns them on with `textureStreaming`.
-- **The walk is inside `MeshRenderer.Prepare`'s loop, after culling**, one call per node, instead of a second walk of
-  the draw list: the node's world bounds are already there, and it covers every view `Prepare` runs for.
+- **The walk is inside `MeshRenderer.Prepare`'s loop, after culling**, one call per mesh, instead of a second walk of
+  the draw list: the mesh's world bounds are already there, and it covers every view `Prepare` runs for.
 - **The API stays internal** (`TextureGpu.RequestedLevel`, `TerrainSplatArrays.LayerRequests`, `TextureReport`). The public
   `TextureStreamingStats` waits for phase 2, when it has residency to report.
 - **Phase 1's "streamable"** drops the KTX2 condition (no KTX2 loader yet): the panel shows what streaming would save once

@@ -9,7 +9,7 @@ using static Box2D.NET.B2Types;
 namespace MainframeEngine;
 
 /// <content>
-/// The static bodies of <see cref="TileLayer"/>s: one per chunk of the map and physics layer of its tile set, as <see cref="TileBodies2D"/> has for nodes.
+/// The static bodies of <see cref="TileLayer"/>s: one per chunk of the map and physics layer of its tile set.
 /// They have slots as other bodies, so queries, contacts and characters know whose they are.
 /// </content>
 internal sealed unsafe partial class EntityBodies2D

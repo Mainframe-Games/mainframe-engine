@@ -31,7 +31,6 @@ public sealed partial class SaveServer
     /// Raised on the main thread when <see cref="ConflictPolicy"/> is <see cref="SaveConflictPolicy.Manual"/> and a slot
     /// changed on both sides: (local, remote). Answer with <see cref="ResolveConflict"/>.
     /// </summary>
-    [Signal]
     public event Action<SaveSlotInfo, SaveSlotInfo>? ConflictDetected;
 
     /// <summary>

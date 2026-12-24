@@ -2,7 +2,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// While a scene load warms up (<see cref="SceneLoadStage.WarmingUp"/>), the renderer spreads the creation of GPU resources
-/// for nodes it sees the first time over several frames (<see cref="MeshRenderer"/>: a per-frame time budget), so no single
+/// for what it sees the first time over several frames (<see cref="MeshRenderer"/>: a per-frame time budget), so no single
 /// frame of a large scene's first frames stalls the main loop for seconds; the load waits until a frame created everything.
 /// Main thread only.
 /// </summary>
@@ -13,7 +13,7 @@ internal static class SceneLoadPacing
     /// <summary>A load is warming up: the renderer paces its creations.</summary>
     public static bool IsActive => s_warming > 0;
 
-    /// <summary>Nodes whose GPU resources the last prepared frame left for later (0 when it created everything it met).</summary>
+    /// <summary>Meshes whose GPU resources the last prepared frame left for later (0 when it created everything it met).</summary>
     public static int DeferredLastFrame { get; private set; }
 
     internal static void Begin() => s_warming++;

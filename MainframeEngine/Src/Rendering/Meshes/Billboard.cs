@@ -2,10 +2,10 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>How a node faces the camera (Godot's <c>BaseMaterial3D.BillboardMode</c>).</summary>
+/// <summary>How a mesh or a sprite faces the camera (Godot's <c>BaseMaterial3D.BillboardMode</c>).</summary>
 public enum BillboardMode : byte
 {
-    /// <summary>The node's own rotation.</summary>
+    /// <summary>Its own rotation.</summary>
     Disabled,
 
     /// <summary>Faces the camera: the quad's +Z points back at it and its +Y is the camera's up.</summary>
@@ -16,20 +16,20 @@ public enum BillboardMode : byte
 
     /// <summary>
     /// Particles (Godot's <c>BILLBOARD_PARTICLES</c>; ADR 0206): faces the camera turned by each particle's angle, or along
-    /// its velocity with <see cref="ParticleProcessMaterial.ParticleFlagAlignY"/>. Other nodes treat it as <see cref="Enabled"/>.
+    /// its velocity with <see cref="ParticleProcessMaterial.ParticleFlagAlignY"/>. Anything else treats it as <see cref="Enabled"/>.
     /// </summary>
     Particles,
 }
 
 /// <summary>
-/// CPU billboarding (ADR 0199): the mesh renderer replaces a billboarded node's model matrix with one facing the view's
+/// CPU billboarding (ADR 0199): the mesh renderer replaces a billboarded mesh's model matrix with one facing the view's
 /// camera before it culls and writes instance data, so the colour pass, depth prepass, motion vectors, picking and the
 /// shadow casters (built from the main view, as Godot does) all see the same quad with no shader support.
 /// </summary>
 internal static class Billboard
 {
     /// <summary>
-    /// <paramref name="model"/> turned to face the camera of <paramref name="view"/>: the node's position and scale (the
+    /// <paramref name="model"/> turned to face the camera of <paramref name="view"/>: its position and scale (the
     /// lengths of its basis rows, Godot's <c>billboard_keep_scale</c>) on a basis from the camera's rotation.
     /// </summary>
     public static Matrix4x4 Face(in Matrix4x4 model, BillboardMode mode, in Matrix4x4 view)

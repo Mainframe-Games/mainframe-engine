@@ -66,7 +66,7 @@ public class ProceduralLocomotionTests
                     continue;
                 // The planted contact on the collider under it (probed after the fact).
                 var contact = scene.Legs.PlantedPosition(foot);
-                Assert.True(scene.Harness.Query.RayCast(contact + Vector3.UnitY, contact - Vector3.UnitY, scene.Body, out var hit));
+                Assert.True(scene.Harness.Query.RayCast(contact + Vector3.UnitY, contact - Vector3.UnitY, out var hit, exclude: scene.Body));
                 worstHeight = MathF.Max(worstHeight, MathF.Abs(contact.Y - hit.Position.Y));
                 // The sole against the surface: it may roll on its heel or ball, never tip to a side (its across axis lies
                 // in the surface).
@@ -289,7 +289,7 @@ public class ProceduralLocomotionTests
                 if (!scene.Legs.IsFootPlanted(foot))
                     continue;
                 var end = scene.End(foot);
-                if (scene.Harness.Query.RayCast(end + Vector3.UnitY, end - Vector3.UnitY, scene.Body, out var hit))
+                if (scene.Harness.Query.RayCast(end + Vector3.UnitY, end - Vector3.UnitY, out var hit, exclude: scene.Body))
                     worstHeight = MathF.Max(worstHeight, MathF.Abs(end.Y - hit.Position.Y));
             }
 
@@ -396,16 +396,17 @@ public class ProceduralLocomotionTests
     // A floor with a 15° ramp from z = 2 (to 1.55 m up at z ≈ 7.8), or 10 cm ridges every 0.6 m from z = 1.
     internal static void Ground(PhysicsHarness3D harness, string kind)
     {
+        static Quaternion About(float degrees) => Quaternion.CreateFromAxisAngle(Vector3.UnitX, float.DegreesToRadians(degrees));
         harness.AddFloor(size: 200f);
         if (kind == "ramp")
         {
-            harness.AddStaticBox(new Vector3(0, -1.156f, 5.416f), new Vector3(4, 4f, 6), new Vector3(-15f, 0, 0), "Ramp"); // a solid wedge
-            harness.AddStaticBox(new Vector3(0, 1.45f, 12.8f), new Vector3(4, 0.2f, 10), default, "Top");
+            harness.AddStaticBox(new Vector3(0, -1.156f, 5.416f), new Vector3(4, 4f, 6), About(-15f)); // a solid wedge
+            harness.AddStaticBox(new Vector3(0, 1.45f, 12.8f), new Vector3(4, 0.2f, 10));
             return;
         }
 
         for (var i = 0; i < 12; i++)
-            harness.AddStaticBox(new Vector3(0, 0, 1f + i * 0.6f), new Vector3(4, 0.1414f, 0.1414f), new Vector3(45f, 0, 0), $"Ridge{i}");
+            harness.AddStaticBox(new Vector3(0, 0, 1f + i * 0.6f), new Vector3(4, 0.1414f, 0.1414f), About(45f));
     }
 
     private static bool Same(Quaternion a, Quaternion b) => MathF.Abs(Quaternion.Dot(a, b)) > 0.99999f;

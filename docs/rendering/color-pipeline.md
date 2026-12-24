@@ -476,7 +476,7 @@ dirt on the lens lights up only where bright light blooms. The map is the post t
 texture and strength 0 without one), in the main view and in post-processed sub-viewports; `glowMapStrength` ends the
 push block (76 bytes). Render test `glow-map` (a black-and-white map masks the glow beside the emitter on its black half).
 
-**Lens: `CameraAttributesPractical`** on `SceneEnvironment.CameraAttributes` or `Camera3D.Attributes` (the root view's
+**Lens: `CameraAttributesPractical`** on `SceneEnvironment.CameraAttributes` or `CameraView.Attributes` (the root view's
 current camera's replaces the environment's, as a whole). Depth of field with Godot's names and defaults
 (`DofBlurFarEnabled`, `DofBlurFarDistance` 10, `DofBlurFarTransition` 5, `DofBlurNearEnabled`, `DofBlurNearDistance` 2,
 `DofBlurNearTransition` 1, `DofBlurAmount` 0.1) and engine film effects (`DofQuality` 16/32 taps, `VignetteIntensity`,

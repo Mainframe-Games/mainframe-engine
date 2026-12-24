@@ -31,19 +31,6 @@ public sealed class CanvasDrawingTests : IDisposable
         _server.Process(time);
     }
 
-    private sealed class Sample : Node2D
-    {
-        protected override void OnDraw()
-        {
-            DrawSetTransform(new Vector2(5, 6), 0.5f);
-            DrawRect(new Rect2(1, 2, 30, 20), new Vector4(1, 0, 0, 1));
-            DrawCircle(new Vector2(20, 0), 8f, new Vector4(0, 1, 0, 1), filled: false, width: 2f, antialiased: true);
-            DrawSetTransform(Vector2.Zero);
-            DrawLine(Vector2.Zero, new Vector2(40, 10), Vector4.One);
-            DrawColoredPolygon(s_house, new Vector4(0, 0, 1, 0.5f));
-        }
-    }
-
     // A game's own, which a scene can hold.
     public sealed class Bar : CanvasDrawing
     {
@@ -58,58 +45,40 @@ public sealed class CanvasDrawingTests : IDisposable
         }
     }
 
-    // The canvas of nodes and the one of entities, vertex by vertex.
-    private void AssertDrawsAs(Node2D node, Action<World> spawn, float tolerance = 1e-3f)
-    {
-        _tree.ChangeScene(node);
-        Step();
-        var (vertices, indices, batches) = (_server.Frame.Vertices.ToArray(), _server.Frame.Indices.ToArray(), _server.Frame.Batches.ToArray());
-        Assert.NotEmpty(vertices);
-        node.Visible = false;
-        spawn(_tree.World);
-        Step();
-        Assert.Equal(indices, _server.Frame.Indices.ToArray());
-        var actual = _server.Frame.Vertices;
-        for (var i = 0; i < vertices.Length; i++)
-        {
-            Assert.True(Vector2.Distance(vertices[i].Position, actual[i].Position) <= tolerance, $"{i}: {vertices[i].Position} {actual[i].Position}");
-            Assert.True(Vector2.Distance(vertices[i].Uv, actual[i].Uv) < 1e-5f);
-            Assert.True(Vector4.Distance(vertices[i].Color, actual[i].Color) < 1e-5f, $"{i}: {vertices[i].Color} {actual[i].Color}");
-        }
-
-        Assert.Equal(batches.Select(b => (b.FirstIndex, b.IndexCount, b.Texture, b.Primitive, b.Sampler, b.LightMask)),
-            _server.Frame.Batches.Select(b => (b.FirstIndex, b.IndexCount, b.Texture, b.Primitive, b.Sampler, b.LightMask)));
-    }
-
     [Fact]
-    public void ADrawingHasTheVerticesOfANodesDraw()
+    public void ADrawingIsMovedByItsOwnTransformsAndByItsEntity()
     {
         var picture = new CanvasDrawing();
-        picture.DrawSetTransform(new Vector2(5, 6), 0.5f);
-        picture.DrawRect(new Rect2(1, 2, 30, 20), new Vector4(1, 0, 0, 1));
-        picture.DrawCircle(new Vector2(20, 0), 8f, new Vector4(0, 1, 0, 1), filled: false, width: 2f, antialiased: true);
+        picture.DrawSetTransform(new Vector2(5, 6), MathF.PI / 2f);
+        picture.DrawRect(new Rect2(1, 2, 30, 20), new Vector4(1, 0.5f, 0, 1));
         picture.DrawSetTransform(Vector2.Zero);
-        picture.DrawLine(Vector2.Zero, new Vector2(40, 10), Vector4.One);
         picture.DrawColoredPolygon(s_house, new Vector4(0, 0, 1, 0.5f));
-        AssertDrawsAs(new Sample { Position = new Vector2(100, 100), Rotation = 1f, Modulate = new Vector4(1f, 0.5f, 1f, 0.5f) },
-            world => world.Spawn(new LocalTransform2D(new Vector2(100, 100), 1f, Vector2.One), new Drawing(ResourceHandle.Of(picture)) { Color = new Color(1f, 0.5f, 1f, 0.5f) }));
+        _tree.World.Spawn(new LocalTransform2D(new Vector2(100, 100), MathF.PI / 2f, Vector2.One), new Drawing(ResourceHandle.Of(picture)) { Color = new Color(1f, 0.5f, 1f, 0.5f) });
+        Step();
+        var vertices = _server.Frame.Vertices.ToArray();
+        Assert.Equal(4 + 5, vertices.Length);
+        // The rectangle is turned to (5 - y, 6 + x), and with the entity to (100 - 6 - x, 100 + 5 - y).
+        Assert.True(Vector2.Distance(new Vector2(93, 103), vertices[0].Position) < 1e-3f, $"{vertices[0].Position}");
+        Assert.True(Vector2.Distance(new Vector2(63, 83), vertices[2].Position) < 1e-3f, $"{vertices[2].Position}");
+        Assert.True(Vector2.Distance(new Vector2(110, 100), vertices[4].Position) < 1e-3f, $"{vertices[4].Position}");
+        Assert.Equal((new Vector4(1f, 0.25f, 0f, 0.5f), new Vector4(0f, 0f, 1f, 0.25f)), (vertices[0].Color, vertices[4].Color));
     }
 
     [Fact]
-    public void APolygonDrawingIsThePolygonOfTheNode()
+    public void ThePictureOnAPolygonIsMovedTurnedAndScaled()
     {
-        var node = new Polygon2D
+        _tree.World.Spawn(new LocalTransform2D(new Vector2(50, 50)), new Drawing(ResourceHandle.Of<CanvasDrawing>(new PolygonDrawing
         {
-            Polygon = s_house,
+            Polygon = [new(0, 0), new(8, 0), new(0, 8)],
             Texture = Texture2D.FromPixels(4, 4, new byte[64]),
-            VertexColors = [Colors.Red, Colors.Green, Colors.Blue, Colors.White, Colors.Black],
-            Offset = new Vector2(2, 3),
-            TextureOffset = new Vector2(1, 1),
-            TextureRotation = 0.4f,
+            TextureOffset = new Vector2(1, 2),
+            TextureRotation = MathF.PI / 2f,
             TextureScale = new Vector2(2, 3),
-            Position = new Vector2(50, 50),
-        };
-        AssertDrawsAs(node, world => world.Spawn(new LocalTransform2D(new Vector2(50, 50)), new Drawing(ResourceHandle.Of<CanvasDrawing>(PolygonDrawing.From(node)))));
+        })));
+        Step();
+        Vector2[] expected = [new(0.5f, 1.5f), new(0.5f, 7.5f), new(-3.5f, 1.5f)];
+        for (var i = 0; i < 3; i++)
+            Assert.True(Vector2.Distance(expected[i], _server.Frame.Vertices[i].Uv) < 1e-5f, $"{i}: {_server.Frame.Vertices[i].Uv}");
     }
 
     [Fact]
@@ -148,26 +117,33 @@ public sealed class CanvasDrawingTests : IDisposable
     [InlineData(HorizontalAlignment.Left, VerticalAlignment.Top)]
     [InlineData(HorizontalAlignment.Center, VerticalAlignment.Center)]
     [InlineData(HorizontalAlignment.Right, VerticalAlignment.Bottom)]
-    public void ALabelHasTheGlyphsOfALabel2D(HorizontalAlignment horizontal, VerticalAlignment vertical)
+    public void ALabelIsAlignedOnItsEntity(HorizontalAlignment horizontal, VerticalAlignment vertical)
     {
-        var node = new Label2D
-        {
-            Text = "One line of text", // of several, the node draws one after the other, and the entity all shadows first
-            Font = _font,
-            FontSize = 20,
-            FontColor = Colors.Orange,
-            OutlineSize = 4,
-            ShadowColor = new Color(0, 0, 0, 0.5f),
-            ShadowOffset = new Vector2(2, 3),
-            ShadowOutlineSize = 2,
-            HorizontalAlignment = horizontal,
-            VerticalAlignment = vertical,
-            Width = 151,
-            Height = 90,
-            Position = new Vector2(100, 100),
-        };
-        AssertDrawsAs(node, world => world.Spawn(new LocalTransform2D(new Vector2(100, 100)), new TextLabel(node.Text, ResourceHandle.Of(LabelStyle.From(node))) { Color = Colors.Orange }),
-            horizontal == HorizontalAlignment.Left ? 1e-3f : 1.5f); // the middle is rounded once instead of twice
+        var style = new LabelStyle { Font = _font, FontSize = 20, OutlineSize = 0, HorizontalAlignment = horizontal, VerticalAlignment = vertical };
+        _tree.World.Spawn(new LocalTransform2D(new Vector2(100, 100)), new TextLabel("One line", ResourceHandle.Of(style)) { Color = Colors.Orange });
+        Step();
+        var glyphs = _server.Frame.Vertices.ToArray();
+        Assert.Equal(7 * 4, glyphs.Length); // the space draws nothing
+        Assert.All(glyphs, vertex => Assert.Equal((Vector4)Colors.Orange, vertex.Color));
+        var line = new Vector2(_font.GetStringSize("One line", fontSize: 20).X, _font.GetHeight(20));
+        var part = new Vector2((int)horizontal, (int)vertical) / 2f;
+        var from = new Vector2(100, 100) - line * part;
+        Assert.InRange(glyphs.Min(vertex => vertex.Position.X), from.X - 2f, from.X + 4f);
+        Assert.InRange(glyphs.Max(vertex => vertex.Position.X), from.X + line.X - 4f, from.X + line.X + 2f);
+        Assert.InRange(glyphs.Min(vertex => vertex.Position.Y), from.Y - 1f, from.Y + 10f);
+        Assert.InRange(glyphs.Max(vertex => vertex.Position.Y), from.Y + line.Y - 10f, from.Y + line.Y + 1f);
+    }
+
+    [Fact]
+    public void AShadowIsBehindTheOutlineAndTheOutlineBehindTheText()
+    {
+        var style = new LabelStyle { Font = _font, FontSize = 20, OutlineSize = 4, OutlineColor = Colors.Red, ShadowColor = Colors.Blue, ShadowOffset = new Vector2(2, 3) };
+        _tree.World.Spawn(new LocalTransform2D(new Vector2(100, 100)), new TextLabel("I", ResourceHandle.Of(style)));
+        Step();
+        var glyphs = _server.Frame.Vertices.ToArray();
+        Assert.Equal([(Vector4)Colors.Blue, (Vector4)Colors.Red, Vector4.One], glyphs.Select(vertex => vertex.Color).Distinct());
+        Assert.Equal((Vector4)Colors.Blue, glyphs[0].Color);
+        Assert.Equal(Vector4.One, glyphs[^1].Color);
     }
 
     [Fact]
@@ -304,33 +280,6 @@ public sealed class CanvasDrawingTests : IDisposable
     }
 
     [Fact]
-    public void ALightOfAnEntityIsTheOneOfTheNode()
-    {
-        var node = new PointLight2D
-        {
-            Texture = Texture2D.FromPixels(32, 32, new byte[32 * 32 * 4]),
-            Position = new Vector2(100, 90),
-            Rotation = 0.3f,
-            TextureScale = 3f,
-            Offset = new Vector2(4, 5),
-            Color = new Vector4(1f, 0.5f, 0.2f, 0.8f),
-            Energy = 1.5f,
-            BlendMode = Light2DBlendMode.Mix,
-        };
-        var root = new Node2D();
-        root.AddChild(node);
-        root.AddChild(new Sprite2D { Texture = node.Texture, Position = new Vector2(100, 100) });
-        _tree.ChangeScene(root);
-        _tree.World.Spawn(new LocalTransform2D(node.Position, node.Rotation, Vector2.One), CanvasLight.From(node));
-        Step();
-        var lights = _server.Frame.Lights;
-        Assert.Equal(2, lights.Count);
-        Assert.Equal((lights[0].Color, lights[0].Blend, lights[0].TextureSlot), (lights[1].Color, lights[1].Blend, lights[1].TextureSlot));
-        Assert.True(Vector4.Distance(lights[0].MatrixX, lights[1].MatrixX) + Vector4.Distance(lights[0].MatrixY, lights[1].MatrixY) < 1e-4f);
-        Assert.Equal(3u, Assert.Single(_server.Frame.Batches).LightMask); // it lights nodes as well
-    }
-
-    [Fact]
     public void TheProfileOfTheEnvironmentTintsLayer0AndIsPostProcessed()
     {
         var world = _tree.World;
@@ -387,13 +336,4 @@ public sealed class CanvasDrawingTests : IDisposable
         Assert.Equal((Colors.Blue, 0.5f), (canvas.Modulate, canvas.Saturation));
     }
 
-    [Fact]
-    public void EveryPropertyOfACanvasEnvironmentIsTakenOver()
-    {
-        var node = new CanvasEnvironment { MaxLayer = 3, GlowIntensity = 0.1f, GlowThreshold = 0.2f, GlowSoftKnee = 0.3f, GlowSpread = 0.4f, Brightness = 0.5f, Contrast = 0.6f, Saturation = 0.7f };
-        (node.Lift, node.Gamma, node.Gain, node.Tint) = (new Vector3(0.1f), new Vector3(0.2f), new Vector3(0.3f), new Vector4(0.4f));
-        (node.VignetteStrength, node.VignetteRadius, node.VignetteSoftness, node.VignetteColor) = (0.11f, 0.12f, 0.13f, new Vector3(0.14f));
-        (node.GrainAmount, node.GrainSize, node.ChromaticAberration) = (0.15f, 3f, 0.01f);
-        Assert.Equal(node.Settings, CanvasProfile.From(node).Settings);
-    }
 }

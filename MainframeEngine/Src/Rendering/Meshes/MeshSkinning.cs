@@ -21,7 +21,7 @@ internal struct SkinVertex(Vector3 position, Vector3 normal, Vector2 uv, int j0,
 }
 
 /// <summary>
-/// A skinned <see cref="GeometryInstance3D"/>'s GPU state (ADR 0207): one <see cref="MeshVertex"/> buffer per frame slot
+/// A skinned mesh's GPU state (ADR 0207): one <see cref="MeshVertex"/> buffer per frame slot
 /// that the skinning pass writes, the descriptor sets that point at them, and <see cref="View"/>, a per-instance
 /// <see cref="MeshGpu"/> sharing the source mesh's indices and streams whose vertices are this frame's skinned buffer. Draw
 /// lists, shadow casters and picking use <see cref="View"/> like any mesh, so every pipeline draws the pose unchanged.
@@ -128,7 +128,7 @@ internal sealed unsafe class MeshSkinner : IDisposable
         _queue[_queueCount++] = skin;
     }
 
-    /// <summary>The per-instance state for a skinned node drawing <paramref name="source"/>.</summary>
+    /// <summary>The per-instance state for a skinned entity drawing <paramref name="source"/>.</summary>
     public SkinnedMeshGpu Create(MeshGpu source, int viewId)
     {
         var view = MeshGpu.CreateSkinnedView(_ctx, source, viewId);

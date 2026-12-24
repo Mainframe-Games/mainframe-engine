@@ -55,7 +55,7 @@ public struct PathFollower3D(ResourceHandle<Curve3D> curve, float speed)
     internal bool AtEnd;
 }
 
-/// <summary>Keeps an entity on a curve in 2D, by its <see cref="LocalTransform2D"/>: what <see cref="PathFollow2D"/> is for a node. As <see cref="PathFollower3D"/>, in pixels.</summary>
+/// <summary>Keeps an entity on a curve in 2D, by its <see cref="LocalTransform2D"/>. As <see cref="PathFollower3D"/>, in pixels.</summary>
 /// <param name="curve">The curve, from <see cref="ResourceHandle.Of{T}"/>.</param>
 /// <param name="speed">Pixels per second along it; 0 stays at <see cref="Progress"/>.</param>
 [Component]
@@ -151,7 +151,7 @@ public static partial class PathFollowers
         var basis = PathMotion.BasisOn(curve, follower.Progress, follower.RotationMode, follower.Tilt);
         transform.Translation = curve.SampleBaked(follower.Progress, follower.Cubic) + basis.X * follower.Offset.X + basis.Y * follower.Offset.Y;
         if (follower.RotationMode != PathRotationMode.None)
-            transform.Rotation = Quaternion.Normalize(basis.GetRotation()); // as a node keeps it
+            transform.Rotation = Quaternion.Normalize(basis.GetRotation());
     }
 
     /// <inheritdoc cref="Advance(ref LocalTransform, ref PathFollower3D, float)"/>

@@ -101,7 +101,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         return AnyTilesIn(world);
     }
 
-    /// <summary>The slot that an entity's body has as its user data. False for a node's body.</summary>
+    /// <summary>The slot that an entity's body has as its user data. False for the ground that joints to the world hold on to.</summary>
     public static bool TryGetSlot(in B2UserData data, out int slot)
     {
         slot = (int)data.GetSigned(-1);
@@ -358,7 +358,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
             return;
         ref var velocity = ref velocities[row];
         velocity.Back = from - to.Position;
-        velocity.BackTurn = BodyRecord2D.AngleBetween(to.Rotation, turned);
+        velocity.BackTurn = PhysicsSpace2D.AngleBetween(to.Rotation, turned);
         velocity.Moved = true;
     }
 
@@ -599,7 +599,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
     {
         using var scope = WriteMarker.Auto();
         _tick = _world.ChangeTick;
-        _moves = b2World_GetBodyEvents(_space.Box2D); // one for every body that was awake, those of nodes too
+        _moves = b2World_GetBodyEvents(_space.Box2D); // one for every body that was awake
         if (_moves.moveCount >= EventsForJobs)
             Jobs.Shared.Schedule((_moves.moveCount + EventsPerSlice - 1) / EventsPerSlice, this, default, WriteMarker).Complete();
         else
@@ -625,7 +625,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         foreach (ref readonly var move in moves)
         {
             if (!TryGetSlot(move.userData, out var slot))
-                continue; // of a node
+                continue;
             ref var given = ref _given[slot];
             if (given.Attached || given.Character || given.DrivenAt == _step)
                 continue; // a driven one is where the game put it
@@ -647,7 +647,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
             if (IsSimulated(slot))
                 (velocity.Linear, velocity.Angular) = (given.Linear, given.Angular);
             velocity.Back = before.Translation - local.Translation;
-            velocity.BackTurn = BodyRecord2D.AngleBetween(local.Rotation, before.Rotation);
+            velocity.BackTurn = PhysicsSpace2D.AngleBetween(local.Rotation, before.Rotation);
             velocity.Moved = !move.fellAsleep; // asleep, it stays where it is: no step comes that would end the movement
             velocity.Sleeping = move.fellAsleep;
             chunk.Ticks[column] = _tick;

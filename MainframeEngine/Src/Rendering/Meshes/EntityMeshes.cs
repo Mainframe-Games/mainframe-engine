@@ -29,10 +29,9 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
     /// <summary>The last <see cref="IEntityLooks.Update"/> changed something the instances' columns depend on.</summary>
     public bool Changed;
 
-    /// <summary>The mesh's bounds, place and generation, while <see cref="Ready"/>.</summary>
+    /// <summary>The mesh's bounds and place, while <see cref="Ready"/>.</summary>
     public Aabb Bounds;
     public int MeshSlot;
-    public int MeshGeneration;
 
     // The renderer's.
     public Mesh? ResolvedMesh;
@@ -67,7 +66,7 @@ internal interface IEntityLooks
 }
 
 /// <summary>
-/// The <see cref="MeshInstance"/>s of a tree's entities in the <see cref="RenderWorld"/> (ADR 0350): one row each, as nodes have. Once a frame
+/// The <see cref="MeshInstance"/>s of a tree's entities in the <see cref="RenderWorld"/> (ADR 0350): one row each. Once a frame
 /// <see cref="Extract"/> goes over the chunks somebody wrote since the last one; what only moved is written on the job workers.
 /// </summary>
 internal sealed class EntityMeshes : IJobChunk
@@ -245,8 +244,6 @@ internal sealed class EntityMeshes : IJobChunk
             slice.Chunk = default;
         }
 
-        if (_sliceCount > 0)
-            render.OnWritten();
         ReleaseUnused();
         _lastRun = _world.ChangeTick;
         _world.AdvanceChangeTick();
@@ -324,7 +321,7 @@ internal sealed class EntityMeshes : IJobChunk
             }
         }
 
-        _rows[slot] = new Row { Owner = entity, Render = _render!.AddEntity(slot, ObjectIdBit | (uint)entity.Index) };
+        _rows[slot] = new Row { Owner = entity, Render = _render!.Add(slot, ObjectIdBit | (uint)entity.Index) };
         _count++;
         return slot;
     }
@@ -332,7 +329,7 @@ internal sealed class EntityMeshes : IJobChunk
     private void Remove(int slot)
     {
         ref var row = ref _rows[slot];
-        _render!.RemoveEntity(row.Render);
+        _render!.Remove(row.Render);
         Leave(row.Look!);
         row = default;
         _free.Push(slot);
@@ -421,7 +418,6 @@ internal sealed class EntityMeshes : IJobChunk
         if (row.Faces != BillboardMode.Disabled)
             flags |= RenderInstanceFlags.FacesCamera;
         instance.Mesh = look.MeshSlot;
-        instance.MeshGeneration = look.MeshGeneration;
         instance.Set = _renderer!.SetOf(look, row.Mirrored);
         instance.CasterLod = row.Given.ShadowCasterLod;
         instance.Flags = flags;
