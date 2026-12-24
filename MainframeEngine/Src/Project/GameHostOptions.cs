@@ -404,6 +404,7 @@ public sealed record GameHostOptions
     {
         if (MaxFrames > 0)
             options.MaxFrames = MaxFrames;
+        options.LoadsCellsHere = SyncLoad || FixedFps > 0;
         if (FixedFps > 0)
             options.FixedDeltaTime = 1f / FixedFps;
         options.TimeScale = TimeScale;

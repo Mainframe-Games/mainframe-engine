@@ -47,6 +47,9 @@ public sealed unsafe class Prefab
         return Capture(world, entities, root, out _);
     }
 
+    /// <summary>Captures some entities of a world. What they refer to beside them is left out.</summary>
+    internal static Prefab Capture(World world, List<Entity> entities) => Capture(world, entities, default, out _);
+
     /// <summary>Captures every entity of a world, such as one a part of a level was built in.</summary>
     public static Prefab Capture(World world) => Capture(world, out _);
 

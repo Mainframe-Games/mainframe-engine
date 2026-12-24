@@ -143,6 +143,15 @@ public sealed class EntityScene : Resource
         return scene;
     }
 
+    /// <summary>A scene of some entities of a world, without names.</summary>
+    internal static EntityScene FromEntities(World world, List<Entity> entities)
+    {
+        var scene = new EntityScene { _prefab = Prefab.Capture(world, entities) };
+        scene.MarkNetworked(0);
+        scene.Order = [.. Enumerable.Range(0, entities.Count)];
+        return scene;
+    }
+
     /// <summary>Tells its networked entities that they are of the scene that peers know by <paramref name="hash"/>, and which of its they are.</summary>
     /// <param name="hash">0 for none: a level's are found by their number in it.</param>
     /// <returns>Their numbers in the prefab, the root's first.</returns>

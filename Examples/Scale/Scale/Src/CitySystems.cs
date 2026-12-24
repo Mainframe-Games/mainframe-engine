@@ -11,9 +11,15 @@ public struct CityPlan()
     /// <summary>Blocks along each side, <see cref="City.BlockSize"/> metres apart.</summary>
     [Export] public int Blocks = 40;
 
+    /// <summary>Blocks from side to side, along X; 0 for as many as <see cref="Blocks"/>.</summary>
+    [Export] public int BlocksAcross;
+
     [Export] public int PiecesPerBlock = 284;
 
     [Export] public int Pedestrians = 100_000;
+
+    /// <summary>The edge of the cells the city is streamed in, in metres; 0 to have all of it in memory.</summary>
+    [Export] public float CellSize;
 }
 
 /// <summary>Moves straight ahead in the direction it does not tilt to: the camera's.</summary>
@@ -21,6 +27,9 @@ public struct CityPlan()
 public struct Flight
 {
     [Export] public float Speed;
+
+    /// <summary>It sets off once the city around it is there.</summary>
+    internal bool Started;
 }
 
 /// <summary>Walks round a block.</summary>
@@ -39,8 +48,14 @@ public struct Pedestrian
 public static partial class CitySystems
 {
     [System]
-    private static void Fly(ref LocalTransform transform, in Flight flight, Res<ScheduleTime> time) =>
+    private static void Fly(ref LocalTransform transform, ref Flight flight, Res<ScheduleTime> time, Res<WorldStreaming> streaming)
+    {
+        flight.Started |= streaming.Value.IsSettled;
+        if (!flight.Started)
+            return;
         transform.Translation.Z -= flight.Speed * time.Value.Delta;
+        RunReport.Check("the city near the camera is there", streaming.Value.IsSettled);
+    }
 
     [System]
     private static void Walk(ref LocalTransform transform, ref Pedestrian pedestrian, Res<ScheduleTime> time)
