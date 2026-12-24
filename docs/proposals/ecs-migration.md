@@ -175,6 +175,14 @@ Phase 0 is the one decision gate; every later phase ships on `main` with the gol
    4. Baking light probes from a world instead of from a node: built ([ADR 0397](../../memory/decisions/0397-light-probes-baked-from-entities.md)).
    5. The smaller nodes: built ([ADR 0398](../../memory/decisions/0398-the-smaller-nodes-as-entities.md)), and `SubViewport` ([ADR 0399](../../memory/decisions/0399-views-of-entities.md)).
    6. Animation: built. Value, method and audio tracks for `Animator` ([ADR 0400](../../memory/decisions/0400-clips-set-fields-of-components.md)); authoring (`PoseBaker` and the rest of `mfe anim`) on the bones of a `Rig` instead of a `Skeleton3D` ([ADR 0401](../../memory/decisions/0401-clips-are-made-on-bones.md)).
+   7. Models are read into parts, which entities are made from without nodes: built ([ADR 0402](../../memory/decisions/0402-models-are-read-into-parts.md)).
+
+   Then the nodes leave the engine. `mfe scene upgrade` has to go on reading the scenes of 1.x games, and most render tests are scenes built of nodes, so they do not vanish; they become data:
+
+   8. `MainframeEngine.Upgrade`, a library beside `mfe` that no game references: the 1.x node types with their properties and defaults and no behaviour, the reader of scenes in formats 1 and 2, and `NodeSceneConverter`.
+   9. The render tests convert the scenes that they build, as `RENDER_ENTITIES=1` does today; those with behaviour in a node get a system. The unit tests of a node go with it where its component has the same test, and are ported where not.
+   10. The tree runs worlds, schedules and servers without a node: viewports, input, UI, the editor link, replication and the recorder take entities alone.
+   11. `Node` and all that derives from it, signals, groups, `Tween` on nodes, `PackedScene` and the node side of the generator are deleted.
 
 Phases 1, 2 and 3 can overlap once phase 0 lands, since extraction only needs `GlobalTransform` to exist as a component, which the facade can provide before propagation moves.
 
