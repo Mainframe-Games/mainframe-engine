@@ -8,6 +8,8 @@ public sealed class SystemAccess
 {
     internal readonly List<int> Reads = [];
     internal readonly List<int> Writes = [];
+    internal readonly List<int> LookupReads = [];
+    internal readonly List<int> LookupWrites = [];
     internal readonly List<int> ResourceReads = [];
     internal readonly List<int> ResourceWrites = [];
     internal readonly List<int> With = [];
@@ -32,6 +34,24 @@ public sealed class SystemAccess
         where T : unmanaged
     {
         Writes.Add(ComponentType<T>.Id);
+        return this;
+    }
+
+    /// <summary>The system reads component <typeparamref name="T"/> of other entities, through a <see cref="Lookup{T}"/>. It says nothing about which ones it visits.</summary>
+    /// <typeparam name="T">The component type.</typeparam>
+    public SystemAccess LooksUp<T>()
+        where T : unmanaged
+    {
+        LookupReads.Add(ComponentType<T>.Id);
+        return this;
+    }
+
+    /// <summary>The system writes component <typeparamref name="T"/> of other entities, through a <see cref="LookupMut{T}"/>. It says nothing about which ones it visits.</summary>
+    /// <typeparam name="T">The component type.</typeparam>
+    public SystemAccess LooksUpToWrite<T>()
+        where T : unmanaged
+    {
+        LookupWrites.Add(ComponentType<T>.Id);
         return this;
     }
 
@@ -100,14 +120,19 @@ public sealed class SystemAccess
 
     internal bool HasQuery => Reads.Count + Writes.Count + With.Count > 0;
 
-    /// <summary>One thread, chunks in order: recorded commands and resource writes must not depend on thread timing.</summary>
-    internal bool Sequential => UsesCommands || ResourceWrites.Count > 0;
+    /// <summary>One thread, chunks in order: recorded commands and writes to resources and other entities must not depend on thread timing.</summary>
+    internal bool Sequential => UsesCommands || ResourceWrites.Count > 0 || LookupWrites.Count > 0;
 
     internal bool ConflictsWith(SystemAccess other) =>
         (UsesCommands && other.UsesCommands)
-        || Overlaps(Writes, other.Writes) || Overlaps(Writes, other.Reads) || Overlaps(Reads, other.Writes)
+        || WritesWhatIsUsedBy(other) || other.WritesWhatIsUsedBy(this)
         || Overlaps(ResourceWrites, other.ResourceWrites) || Overlaps(ResourceWrites, other.ResourceReads)
         || Overlaps(ResourceReads, other.ResourceWrites);
+
+    private bool WritesWhatIsUsedBy(SystemAccess other) => IsUsedBy(Writes, other) || IsUsedBy(LookupWrites, other);
+
+    private static bool IsUsedBy(List<int> written, SystemAccess other) =>
+        Overlaps(written, other.Writes) || Overlaps(written, other.Reads) || Overlaps(written, other.LookupReads) || Overlaps(written, other.LookupWrites);
 
     private static bool Overlaps(List<int> a, List<int> b)
     {

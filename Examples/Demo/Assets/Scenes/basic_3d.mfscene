@@ -1,15 +1,24 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_5d86059a6aa9",
   "resources": {
-    "Sky_5kj71": {
-      "type": "Sky",
+    "SceneEnvironment_jlofm": {
+      "type": "SceneEnvironment",
       "props": {
-        "Mode": "Panoramic",
-        "Panorama": "Assets/Sky/sky_10_2k.png"
+        "Sky": { "res": "Sky_je212" },
+        "AmbientColor": [0.2, 0.24, 0.33]
       }
     },
-    "StandardMaterial3D_8z8yd": {
+    "CylinderMesh_l21fq": {
+      "type": "CylinderMesh",
+      "props": {
+        "TopRadius": 6,
+        "BottomRadius": 6.2,
+        "Height": 0.4,
+        "RadialSegments": 96
+      }
+    },
+    "StandardMaterial3D_l21fq": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -19,16 +28,13 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CylinderMesh_29pp5": {
-      "type": "CylinderMesh",
+    "PlaneMesh_w1haf": {
+      "type": "PlaneMesh",
       "props": {
-        "TopRadius": 6,
-        "BottomRadius": 6.2,
-        "Height": 0.4,
-        "RadialSegments": 96
+        "Size": [600, 600]
       }
     },
-    "StandardMaterial3D_s8kz4": {
+    "StandardMaterial3D_w1haf": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -38,13 +44,13 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "PlaneMesh_dcv7g": {
-      "type": "PlaneMesh",
+    "BoxMesh_orwga": {
+      "type": "BoxMesh",
       "props": {
-        "Size": [600, 600]
+        "Size": [1.4, 1.4, 1.4]
       }
     },
-    "StandardMaterial3D_eoc20": {
+    "StandardMaterial3D_orwga": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -54,13 +60,14 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "BoxMesh_0x1l0": {
-      "type": "BoxMesh",
+    "SphereMesh_wptzg": {
+      "type": "SphereMesh",
       "props": {
-        "Size": [1.4, 1.4, 1.4]
+        "Radius": 0.8,
+        "Height": 1.6
       }
     },
-    "StandardMaterial3D_945k4": {
+    "StandardMaterial3D_wptzg": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -70,14 +77,10 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "SphereMesh_uyjbc": {
-      "type": "SphereMesh",
-      "props": {
-        "Radius": 0.8,
-        "Height": 1.6
-      }
+    "CapsuleMesh_we7y0": {
+      "type": "CapsuleMesh"
     },
-    "StandardMaterial3D_k9n1u": {
+    "StandardMaterial3D_we7y0": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -87,10 +90,15 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CapsuleMesh_ta3s6": {
-      "type": "CapsuleMesh"
+    "CylinderMesh_j8eud": {
+      "type": "CylinderMesh",
+      "props": {
+        "TopRadius": 0.45,
+        "BottomRadius": 0.6,
+        "Height": 3
+      }
     },
-    "StandardMaterial3D_rgal9": {
+    "StandardMaterial3D_j8eud": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -100,15 +108,14 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CylinderMesh_0joy9": {
-      "type": "CylinderMesh",
+    "SphereMesh_xxblt": {
+      "type": "SphereMesh",
       "props": {
-        "TopRadius": 0.45,
-        "BottomRadius": 0.6,
-        "Height": 3
+        "Radius": 0.8,
+        "Height": 1.6
       }
     },
-    "StandardMaterial3D_r0f97": {
+    "StandardMaterial3D_xxblt": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -119,14 +126,14 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "SphereMesh_ik9pz": {
-      "type": "SphereMesh",
+    "CapsuleMesh_atwsx": {
+      "type": "CapsuleMesh",
       "props": {
-        "Radius": 0.8,
-        "Height": 1.6
+        "Radius": 0.25,
+        "Height": 1.2
       }
     },
-    "StandardMaterial3D_3iyot": {
+    "StandardMaterial3D_atwsx": {
       "type": "StandardMaterial3D",
       "v": 2,
       "props": {
@@ -136,210 +143,235 @@
         "ShadingMode": "Unshaded"
       }
     },
-    "CapsuleMesh_af7v5": {
-      "type": "CapsuleMesh",
+    "EntityScene_q7ly6": {
+      "ref": "mdl_7e57a55e7000",
+      "path": "Assets/Models/TestModel/test_model.gltf"
+    },
+    "Sky_je212": {
+      "type": "Sky",
       "props": {
-        "Radius": 0.25,
-        "Height": 1.2
+        "Mode": "Panoramic",
+        "Panorama": "Assets/Sky/sky_10_2k.png"
       }
     }
   },
-  "nodes": [
+  "environment": { "res": "SceneEnvironment_jlofm" },
+  "entities": [
     {
-      "name": "basic_3d",
-      "type": "Node3D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "OrbitCamera",
-      "props": {
-        "Current": true,
-        "Fov": 48,
-        "Radius": 9.2,
-        "Height": 2.4,
-        "Target": [0, 1.3, 0]
+      "id": "camera",
+      "components": {
+        "Basic3DView": {},
+        "CameraView": {
+          "Fov": 48
+        },
+        "LocalTransform": {
+          "Translation": [0, 2.4, 9.2]
+        },
+        "OrbitView": {
+          "Radius": 9.2,
+          "Height": 2.4,
+          "Target": [0, 1.3, 0]
+        }
       }
     },
     {
-      "name": "Environment",
-      "parent": ".",
-      "type": "WorldEnvironment",
-      "v": 2,
-      "props": {
-        "Sky": { "res": "Sky_5kj71" },
-        "AmbientColor": [0.2, 0.24, 0.33]
+      "id": "plinth",
+      "components": {
+        "LocalTransform": {
+          "Translation": [0, -0.2, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CylinderMesh_l21fq" },
+          "Material": { "res": "StandardMaterial3D_l21fq" }
+        }
       }
     },
     {
-      "name": "Plinth",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [0, -0.2, 0],
-        "MaterialOverride": { "res": "StandardMaterial3D_8z8yd" },
-        "Mesh": { "res": "CylinderMesh_29pp5" }
+      "id": "floor",
+      "components": {
+        "LocalTransform": {
+          "Translation": [0, -0.4, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "PlaneMesh_w1haf" },
+          "Material": { "res": "StandardMaterial3D_w1haf" }
+        }
       }
     },
     {
-      "name": "Floor",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [0, -0.4, 0],
-        "MaterialOverride": { "res": "StandardMaterial3D_s8kz4" },
-        "Mesh": { "res": "PlaneMesh_dcv7g" }
+      "id": "box",
+      "components": {
+        "LocalTransform": {
+          "Translation": [3.2, 0.7, 0],
+          "Rotation": [0, 0.21644, 0, 0.976296]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_orwga" },
+          "Material": { "res": "StandardMaterial3D_orwga" }
+        }
       }
     },
     {
-      "name": "Ring",
-      "parent": ".",
-      "type": "Node3D"
-    },
-    {
-      "name": "Box",
-      "parent": "Ring",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [3.2, 0.7, 0],
-        "RotationDegrees": [0, 25, 0],
-        "MaterialOverride": { "res": "StandardMaterial3D_eoc20" },
-        "Mesh": { "res": "BoxMesh_0x1l0" }
+      "id": "sphere",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-3.2, 0.8, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "SphereMesh_wptzg" },
+          "Material": { "res": "StandardMaterial3D_wptzg" }
+        }
       }
     },
     {
-      "name": "Sphere",
-      "parent": "Ring",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [-3.2, 0.8, 0],
-        "MaterialOverride": { "res": "StandardMaterial3D_945k4" },
-        "Mesh": { "res": "SphereMesh_uyjbc" }
+      "id": "capsule",
+      "components": {
+        "LocalTransform": {
+          "Translation": [0, 1, 3.2]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_we7y0" },
+          "Material": { "res": "StandardMaterial3D_we7y0" }
+        }
       }
     },
     {
-      "name": "Capsule",
-      "parent": "Ring",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [0, 1, 3.2],
-        "MaterialOverride": { "res": "StandardMaterial3D_k9n1u" },
-        "Mesh": { "res": "CapsuleMesh_ta3s6" }
+      "id": "column",
+      "components": {
+        "LocalTransform": {
+          "Translation": [0, 1.5, -3.2]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CylinderMesh_j8eud" },
+          "Material": { "res": "StandardMaterial3D_j8eud" }
+        }
       }
     },
     {
-      "name": "Column",
-      "parent": "Ring",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [0, 1.5, -3.2],
-        "MaterialOverride": { "res": "StandardMaterial3D_rgal9" },
-        "Mesh": { "res": "CylinderMesh_0joy9" }
+      "id": "glass",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-2.9, 0.8, 3.5]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "SphereMesh_xxblt" },
+          "Material": { "res": "StandardMaterial3D_xxblt" }
+        }
       }
     },
     {
-      "name": "Glass",
-      "parent": "Ring",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [-2.9, 0.8, 3.5],
-        "MaterialOverride": { "res": "StandardMaterial3D_r0f97" },
-        "Mesh": { "res": "SphereMesh_ik9pz" }
+      "id": "lamp",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-2.3, 0.6, -2.3]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "CapsuleMesh_atwsx" },
+          "Material": { "res": "StandardMaterial3D_atwsx" }
+        }
       }
     },
     {
-      "name": "Lamp",
-      "parent": "Ring",
-      "type": "MeshInstance3D",
-      "props": {
-        "Position": [-2.3, 0.6, -2.3],
-        "MaterialOverride": { "res": "StandardMaterial3D_3iyot" },
-        "Mesh": { "res": "CapsuleMesh_af7v5" }
+      "id": "model",
+      "scene": { "res": "EntityScene_q7ly6" },
+      "components": {
+        "LocalTransform": {
+          "Translation": [0, 0.05, 0]
+        }
       }
     },
     {
-      "name": "Model",
-      "parent": ".",
-      "instance": "mdl_7e57a55e7000",
-      "path": "Assets/Models/TestModel/test_model.gltf",
-      "props": {
-        "Position": [0, 0.05, 0]
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {
+          "Color": [1, 0.95, 0.86],
+          "Energy": 1.8,
+          "ShadowCascades": 3
+        },
+        "LocalTransform": {
+          "Translation": [6, 10, 4],
+          "Rotation": [-0.401671, 0.420046, 0.214968, 0.784863]
+        },
+        "Switched": {
+          "Energy": 1.8
+        }
       }
     },
     {
-      "name": "Lights",
-      "parent": ".",
-      "type": "Node3D"
-    },
-    {
-      "name": "Sun",
-      "parent": "Lights",
-      "type": "DirectionalLight3D",
-      "props": {
-        "Position": [6, 10, 4],
-        "RotationDegrees": [-54.204, 56.31, 0],
-        "Color": [1, 0.95, 0.86],
-        "Energy": 1.8,
-        "ShadowCascades": 3
+      "id": "blue",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-3, 2.5, 3]
+        },
+        "OmniLightSource": {
+          "Color": [0.35, 0.55, 1],
+          "Energy": 2.5,
+          "Range": 7,
+          "Shadow": {
+            "Casts": true
+          }
+        },
+        "Switched": {
+          "Lamp": true,
+          "Energy": 2.5
+        }
       }
     },
     {
-      "name": "Blue",
-      "parent": "Lights",
-      "type": "OmniLight3D",
-      "v": 2,
-      "props": {
-        "Position": [-3, 2.5, 3],
-        "Color": [0.35, 0.55, 1],
-        "Energy": 2.5,
-        "CastsShadows": true,
-        "Range": 7
+      "id": "warm spot",
+      "components": {
+        "LocalTransform": {
+          "Translation": [6.5, 6, -1],
+          "Rotation": [-0.218188, 0.764778, 0.326808, 0.510593]
+        },
+        "SpotLightSource": {
+          "Color": [1, 0.6, 0.3],
+          "Energy": 18,
+          "Range": 18,
+          "InnerConeAngle": 16,
+          "OuterConeAngle": 26,
+          "Shadow": {
+            "Casts": true
+          }
+        },
+        "Switched": {
+          "Lamp": true,
+          "Energy": 18
+        }
       }
     },
     {
-      "name": "WarmSpot",
-      "parent": "Lights",
-      "type": "SpotLight3D",
-      "v": 2,
-      "props": {
-        "Position": [6.5, 6, -1],
-        "RotationDegrees": [133.724, 67.457, 180],
-        "Color": [1, 0.6, 0.3],
-        "Energy": 18,
-        "CastsShadows": true,
-        "Range": 18,
-        "InnerConeAngle": 16,
-        "OuterConeAngle": 26
+      "id": "mint spot",
+      "components": {
+        "LocalTransform": {
+          "Translation": [-6.5, 6, 0],
+          "Rotation": [-0.251962, -0.730114, -0.344897, 0.533381]
+        },
+        "SpotLightSource": {
+          "Color": [0.4, 1, 0.75],
+          "Energy": 15,
+          "Range": 18,
+          "InnerConeAngle": 14,
+          "OuterConeAngle": 24,
+          "Shadow": {
+            "Casts": true
+          }
+        },
+        "Switched": {
+          "Lamp": true,
+          "Energy": 15
+        }
       }
     },
     {
-      "name": "MintSpot",
-      "parent": "Lights",
-      "type": "SpotLight3D",
-      "v": 2,
-      "props": {
-        "Position": [-6.5, 6, 0],
-        "RotationDegrees": [129.429, -72.3, 180],
-        "Color": [0.4, 1, 0.75],
-        "Energy": 15,
-        "CastsShadows": true,
-        "Range": 18,
-        "InnerConeAngle": 14,
-        "OuterConeAngle": 24
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Basic3D/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
       }
-    },
-    {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
-      }
-    },
-    {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Basic3DPanel"
     }
   ]
 }

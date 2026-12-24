@@ -1,39 +1,12 @@
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>Sprites 2D (ADR 0223): the generated sheet and SpriteFrames, the sprites' autoplay and the panel's controls.</summary>
+/// <summary>Sprites 2D: the generated sheet and SpriteFrames, what the sprites play, and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
-public sealed class Sprites2DSceneTests : IDisposable
+public sealed class Sprites2DSceneTests() : SceneTest("sprites_2d")
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private uint _frame;
-
-    public Sprites2DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(Sprites2DScene.Build());
-        Tick();
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private Sprites2DPanel Panel => Scene.GetNode<Sprites2DPanel>("Ui/Panel");
-
-    private void Tick(int frames = 1)
-    {
-        for (var i = 0; i < frames; i++)
-            TestTime.Tick(_tree, ref _frame);
-    }
-
     [Fact]
     public void TheCommittedSheetAndFramesAreTheGeneratedOnes()
     {
@@ -59,44 +32,38 @@ public sealed class Sprites2DSceneTests : IDisposable
     }
 
     [Fact]
-    public void EverySpriteAutoplaysAndThePatrolTurnsAround()
+    public void ThePatrolTurnsAround()
     {
-        foreach (var name in new[] { "Showcase", "Patrol/Sprite", "Coins/Coin0", "Coins/Coin4" })
-            Assert.True(Scene.GetNode<AnimatedSprite2D>(name).IsPlaying(), name);
-        Assert.Equal(-1f, Scene.GetNode<AnimatedSprite2D>("Coins/Coin4").SpeedScale); // the backwards coin
-        Assert.Equal(CanvasTextureFilter.Nearest, ((Node2D)Scene).TextureFilter);
-
-        var patrol = Scene.GetNode<Patrol2D>("Patrol");
-        var sprite = patrol.GetNode<AnimatedSprite2D>("Sprite");
+        Assert.False(Read<Sprite>("patrol").FlipH);
         Tick(60 * 4); // 140 px/s over a 420 px walk: it reaches the end and turns
-        Assert.True(sprite.FlipH);
-        Assert.InRange(patrol.Position.X, patrol.MinX, patrol.MaxX);
+        Assert.True(Read<Sprite>("patrol").FlipH);
+        Assert.InRange(Read<LocalTransform2D>("patrol").Translation.X, 120f, 540f);
     }
 
     [Fact]
-    public void ThePanelDrivesTheShowcase()
+    public void TheControlsDriveTheSprites()
     {
-        var showcase = Panel.Showcase!;
-        Panel.Animation = "run";
-        Assert.Equal("run", showcase.Animation);
-        Tick(30); // half a second at 10 fps: frames changed and the animation looped
-        Assert.NotEqual("1 / 4", Panel.FrameText);
-        Assert.True(Panel.Loops >= 1);
+        Panel.Set("animation", "run");
+        Tick(60); // a second at 10 fps: the frame changed and the animation looped
+        Assert.Equal("run", Read<SpriteAnimator>("showcase").Animation.Value);
+        Assert.True(Read<ShownHero>("showcase").Loops >= 1);
+        Assert.Equal((4, Read<ShownHero>("showcase").Loops), (Panel.Get<int>("frames"), Panel.Get<int>("loops")));
 
-        Panel.Backwards = true;
-        Assert.True(float.IsNegative(showcase.GetPlayingSpeed()));
-        Panel.Flip = true;
-        Assert.True(showcase.FlipH);
+        Panel.Set("backwards", true);
+        Panel.Set("flip", true);
+        Panel.Set("speed", 2f);
+        Tick();
+        Assert.Equal(-2f, Read<SpriteAnimator>("showcase").Speed);
+        Assert.True(Read<Sprite>("showcase").FlipH);
+        Assert.Equal((1f, -2f), (Read<SpriteAnimator>("coin0").Speed, Read<SpriteAnimator>("coin4").Speed)); // the last one spins backwards
 
-        Panel.Speed = 2f;
-        Assert.Equal(2f, showcase.SpeedScale);
-        Assert.Equal(-2f, Scene.GetNode<AnimatedSprite2D>("Coins/Coin4").SpeedScale);
-        Assert.Equal(1f, Scene.GetNode<AnimatedSprite2D>("Coins/Coin0").SpeedScale);
-
-        Panel.Paused = true;
-        Assert.False(showcase.IsPlaying());
-        Assert.True(Scene.GetNode<Patrol2D>("Patrol").Paused);
-        Panel.Paused = false;
-        Assert.True(showcase.IsPlaying());
+        Panel.Set("paused", true);
+        Tick();
+        var (frame, place) = (Read<SpriteAnimator>("coin3").Frame, Read<LocalTransform2D>("patrol").Translation);
+        Tick(30);
+        Assert.Equal((frame, place), (Read<SpriteAnimator>("coin3").Frame, Read<LocalTransform2D>("patrol").Translation));
+        Panel.Set("animation", "jump");
+        Tick();
+        Assert.Equal(0, Read<ShownHero>("showcase").Loops);
     }
 }

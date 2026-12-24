@@ -115,7 +115,7 @@ put. No allocation per frame (`PathFollow2DTests.FollowingAllocatesNothing`).
 A patrol is a follower used as a "carrot": put its `Progress` a little past the walker's closest offset
 (`curve.GetClosestOffset(path.ToLocal(walker.GlobalPosition)) + lookAhead`, or the hinted query near last frame's
 offset) and steer the walker toward it. The walker joins the route from wherever it is and resumes after a detour. The
-Demo's `PathGuard2D` and `PathGuard3D` are this recipe; with G3's agents the carrot becomes
+Demo's `Guard2D` and `Guard3D` are this recipe; with G3's agents the carrot becomes
 `NavigationAgent2D.TargetPosition`.
 
 ## Followers as entities
@@ -230,12 +230,12 @@ Ground, is one `SetCurvePointsAction`.
 ## Demo and the Forest
 
 - `paths_2d` (Paths 2D, [Demo](../tools/demo.md)): cars lapping a closed track at their own speeds, a lift that ping-pongs along
-  an open arc and a guard (`PathGuard2D`) walking a patrol route by the carrot recipe. `PathTrack2D` draws a path's
-  baked curve in the game (paths themselves draw only in the editor).
-- `paths_3d` (Paths 3D, in the Physics category): a capsule (`PathRider3D`: WASD walks, Space or the panel's Jump jumps)
-  on a lift that ping-pongs up to a landing, a ferry between two pads, a turntable (`Turntable3D`, an
-  `AnimatableBody3D` turned by code), a guard (`PathGuard3D`) on a patrol route with the hinted query, and a closed
-  camera rail the panel can ride. `PathMarkers3D` shows each path in the game.
+  an open arc and a guard (`Guard2D`) walking a patrol route by the carrot recipe. All are entities; a `Road` (a
+  `CanvasDrawing`) draws each curve.
+- `paths_3d` (Paths 3D, in the Physics category): a capsule (`Rider`: WASD walks, Space or the panel's Jump jumps)
+  on a lift that ping-pongs up to a landing, a ferry between two pads, a turntable (`Turntable`, a
+  kinematic body that a system turns), a guard (`Guard3D`) on a patrol route with the hinted query, and a closed
+  camera rail the panel can ride. `Dotted` shows each curve.
 - The Forest ([Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md)): the fly-over (`ForestCameras`) is a closed `Curve3D` through the benchmark's
   points sampled by arc length, still lifted 1.5 m clear of the ground and water per baked point; the benchmark
   (`ForestBenchmark`) flies an open `Curve3D` through the same points at a steady speed. Their own Catmull-Rom loops
