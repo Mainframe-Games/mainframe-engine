@@ -2,56 +2,80 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>The active-ragdoll drive (G9.10c, ADR 0235): <see cref="BoneDrive3D"/>.</summary>
+/// <summary>What holds an active ragdoll's bodies to the clips (ADR 0235, ADR 0344): the pulls between two bodies, and towards a place.</summary>
 public sealed class BoneDriveTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly JoltWorld _world = new(new JoltWorldDesc { MaxBodies = 16 });
+    private readonly List<JoltShape> _shapes = [];
 
-    public void Dispose() => _h.Dispose();
-
-    private RigidBody3D AddCube(Vector3 position, string name = "Box", float mass = 1f, float gravityScale = 0f, Vector3? size = null)
+    public void Dispose()
     {
-        var body = new RigidBody3D { Name = name, Position = position, Mass = mass, LinearDamp = 0, AngularDamp = 0, GravityScale = gravityScale };
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size ?? new Vector3(0.3f) } });
-        return _h.Add(body);
+        _world.Dispose();
+        foreach (var shape in _shapes)
+            shape.Dispose();
     }
 
-    private BoneDrive3D AddDrive(string body, string? world = null)
+    private uint AddBox(Vector3 position, float mass = 1f, float gravity = 0f, Vector3? size = null, Quaternion? rotation = null)
     {
-        var drive = new BoneDrive3D { Name = body + "Drive" };
-        _h.Add(drive);
-        drive.NodeA = world is null ? default(NodePath) : "../" + world;
-        drive.NodeB = "../" + body;
-        return drive;
+        var shape = JoltShape.Box(size ?? new Vector3(0.3f));
+        _shapes.Add(shape);
+        var ids = new uint[1];
+        _world.Add([new JoltBodyDesc { Shape = shape.Pointer, Position = position, Rotation = rotation ?? Quaternion.Identity, Motion = JoltMotion.Dynamic, Mass = mass, GravityFactor = gravity, Layer = 1, Mask = 0 }], ids);
+        return ids[0];
     }
+
+    private void Pin(uint first, Vector3 at1, uint second, Vector3 at2)
+    {
+        var joint = new JoltJointDesc { Body1 = first, Body2 = second, Frame1 = new JoltPlace(at1, Quaternion.Identity), Frame2 = new JoltPlace(at2, Quaternion.Identity) };
+        joint.Linear.Lock();
+        _world.AddJoint(joint);
+    }
+
+    private void RunSeconds(float seconds)
+    {
+        for (var i = 0; i < seconds * 60f; i++)
+            Assert.Equal(JoltStepProblems.None, _world.Step(1f / 60f));
+    }
+
+    private JoltPose PoseOf(uint body)
+    {
+        var poses = new JoltPose[1];
+        _world.ReadPoses([body], poses);
+        return poses[0];
+    }
+
+    private static JointPull3D Turn(Quaternion target, float frequency, float damping, float maxTorque) =>
+        new() { TargetRotation = target, AngularFrequency = frequency, AngularDampingRatio = damping, MaxTorque = maxTorque };
+
+    private static JointPull3D Hold(Vector3 target) => Turn(Quaternion.Identity, 4f, 1f, 100f) with
+    {
+        TargetPosition = target,
+        LinearFrequency = 4f,
+        LinearDampingRatio = 1f,
+        MaxForce = 1000f,
+    };
 
     private static float AngleBetween(Quaternion a, Quaternion b) => float.RadiansToDegrees(JointMath.AngleBetween(b, a));
 
     [Fact]
-    public void AnAngularDriveTurnsItsBodyOntoTheTargetRotation()
+    public void ADriveTurnsItsBodyOntoTheTargetRotation()
     {
-        var box = AddCube(Vector3.Zero);
-        var drive = AddDrive("Box");
+        var box = AddBox(Vector3.Zero);
         var target = Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(0, 1, 1)), 1.5f);
-        _h.Run(1);
-        drive.Drive(target, Vector3.Zero, 4f, 1f, 100f, 0f, 0f, 0f);
-        _h.RunSeconds(2f);
-        Assert.InRange(AngleBetween(box.Rotation, target), 0f, 2f);
-        Assert.InRange(drive.GetErrorDegrees(), 0f, 2f);
-        Assert.InRange(box.Position.Length(), 0f, 1e-3f); // the angular part pushes nothing
+        JoltBackend3D.SetPull(_world.AddPull(MfJolt.NoBody, box), Turn(target, 4f, 1f, 100f));
+        RunSeconds(2f);
+        Assert.InRange(AngleBetween(PoseOf(box).Rotation, target), 0f, 2f);
+        Assert.InRange(PoseOf(box).Position.Length(), 0f, 1e-3f); // the angular part pushes nothing
     }
 
     [Fact]
     public void AHoldKeepsItsBodyUpAgainstGravity()
     {
-        var box = AddCube(new Vector3(0, 2, 0), gravityScale: 1f);
-        var drive = AddDrive("Box");
-        _h.Run(1);
-        drive.Drive(Quaternion.Identity, new Vector3(0, 2, 0), 4f, 1f, 100f, 4f, 1f, 1000f);
-        _h.RunSeconds(2f);
+        var box = AddBox(new Vector3(0, 2, 0), gravity: 1f);
+        JoltBackend3D.SetPull(_world.AddPull(MfJolt.NoBody, box), Hold(new Vector3(0, 2, 0)));
+        RunSeconds(2f);
         // A soft hold sags by about g / ω² = 9.81 / (2π·4)² ≈ 1.6 cm.
-        Assert.InRange(box.Position.Y, 1.97f, 2.0f);
-        Assert.InRange(drive.GetPositionError(), 0f, 0.03f);
+        Assert.InRange(PoseOf(box).Position.Y, 1.97f, 1.995f);
     }
 
     [Theory]
@@ -61,79 +85,56 @@ public sealed class BoneDriveTests : IDisposable
     {
         // A 1 kg, 0.5 m arm pinned at its end: holding it level takes 1 × 9.81 × 0.25 ≈ 2.5 N·m. A drive's stiffness is
         // the body's inertia (about its centre, 0.021 kg·m²) × ω²: at 10 Hz about 82 N·m/rad, a 1.7° sag.
-        var arm = AddCube(new Vector3(0.25f, 1, 0), "Arm", gravityScale: 1f, size: new Vector3(0.5f, 0.05f, 0.05f));
-        var pin = new PinJoint3D { Name = "Pin", Position = new Vector3(0, 1, 0) };
-        _h.Add(pin);
-        pin.NodeB = "../Arm";
-        var drive = AddDrive("Arm");
-        _h.Run(1);
-        drive.Drive(Quaternion.Identity, Vector3.Zero, 10f, 1f, maxTorque, 0f, 0f, 0f);
-        _h.RunSeconds(2f);
-        var sag = AngleBetween(arm.Rotation, Quaternion.Identity);
-        Assert.InRange(sag, minSag, maxSag);
+        var arm = AddBox(new Vector3(0.25f, 1, 0), gravity: 1f, size: new Vector3(0.5f, 0.05f, 0.05f));
+        Pin(MfJolt.NoBody, new Vector3(0, 1, 0), arm, new Vector3(-0.25f, 0, 0));
+        JoltBackend3D.SetPull(_world.AddPull(MfJolt.NoBody, arm), Turn(Quaternion.Identity, 10f, 1f, maxTorque));
+        RunSeconds(2f);
+        Assert.InRange(AngleBetween(PoseOf(arm).Rotation, Quaternion.Identity), minSag, maxSag);
     }
 
     [Fact]
     public void ADrivesMotionDependsOnItsFrequencyNotTheMass()
     {
-        var light = AddCube(Vector3.Zero, "Light", mass: 1f);
-        var heavy = AddCube(new Vector3(3, 0, 0), "Heavy", mass: 10f);
-        var lightDrive = AddDrive("Light");
-        var heavyDrive = AddDrive("Heavy");
+        var light = AddBox(Vector3.Zero, mass: 1f);
+        var heavy = AddBox(new Vector3(3, 0, 0), mass: 10f);
         var target = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 1f);
-        _h.Run(1);
-        lightDrive.Drive(target, Vector3.Zero, 2f, 0.5f, 1e6f, 0f, 0f, 0f);
-        heavyDrive.Drive(target, Vector3.Zero, 2f, 0.5f, 1e6f, 0f, 0f, 0f);
+        foreach (var body in new[] { light, heavy })
+            JoltBackend3D.SetPull(_world.AddPull(MfJolt.NoBody, body), Turn(target, 2f, 0.5f, 1e6f));
         for (var i = 0; i < 30; i++)
         {
-            _h.Run(1);
-            Assert.InRange(MathF.Abs(AngleBetween(light.Rotation, target) - AngleBetween(heavy.Rotation, target)), 0f, 0.5f);
+            _world.Step(1f / 60f);
+            Assert.InRange(MathF.Abs(AngleBetween(PoseOf(light).Rotation, target) - AngleBetween(PoseOf(heavy).Rotation, target)), 0f, 0.5f);
         }
 
-        Assert.InRange(AngleBetween(light.Rotation, Quaternion.Identity), 20f, 80f); // it moved, not done yet
+        Assert.InRange(AngleBetween(PoseOf(light).Rotation, Quaternion.Identity), 20f, 80f); // it moved, not done yet
     }
 
     [Fact]
-    public void AStoppedDriveLetsItsBodyGo()
+    public void APullOfNothingLetsItsBodyGo()
     {
-        var box = AddCube(new Vector3(0, 2, 0), gravityScale: 1f);
-        var drive = AddDrive("Box");
-        _h.Run(1);
-        drive.Drive(Quaternion.Identity, new Vector3(0, 2, 0), 4f, 1f, 100f, 4f, 1f, 1000f);
-        _h.RunSeconds(1f);
-        Assert.True(drive.IsDriving);
-        drive.Stop();
-        _h.RunSeconds(1f);
-        Assert.False(drive.IsDriving);
-        Assert.True(box.Position.Y < 0f, $"it fell: {box.Position}");
+        var box = AddBox(new Vector3(0, 2, 0), gravity: 1f);
+        var pull = _world.AddPull(MfJolt.NoBody, box);
+        JoltBackend3D.SetPull(pull, Hold(new Vector3(0, 2, 0)));
+        RunSeconds(1f);
+        JoltBackend3D.SetPull(pull, default);
+        _world.Wake(box);
+        RunSeconds(1f);
+        Assert.True(PoseOf(box).Position.Y < 0f, $"it fell: {PoseOf(box).Position}");
     }
 
     [Fact]
-    public void ALocalDriveTurnsBodyBToItsTargetRelativeToATurnedBodyA()
+    public void ADriveBetweenBodiesTurnsTheSecondRelativeToATurnedFirst()
     {
-        // Body A turned arbitrarily and held by a weld; B pinned to it and driven 40° about A's local X.
+        // The first turned arbitrarily and held there; the second pinned to it and driven 40° about the first's local X.
         var turned = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.Normalize(new Vector3(1, 2, 3)), 1.1f));
-        var a = AddCube(new Vector3(0, 2, 0), "A");
-        a.Rotation = turned;
-        var b = AddCube(new Vector3(0, 2, 0) + Vector3.Transform(new Vector3(0.4f, 0, 0), turned), "B");
-        b.Rotation = turned;
-        var weld = new WeldJoint3D { Name = "Weld", Position = a.Position };
-        _h.Add(weld);
-        weld.NodeB = "../A";
-        var pin = new PinJoint3D { Name = "Pin", Position = (a.Position + b.Position) / 2 };
-        _h.Add(pin);
-        pin.NodeA = "../A";
-        pin.NodeB = "../B";
-        var drive = new BoneDrive3D { Name = "Drive" };
-        _h.Add(drive);
-        drive.NodeA = "../A";
-        drive.NodeB = "../B";
-        _h.Run(1);
+        var at = new Vector3(0, 2, 0);
+        var a = AddBox(at, rotation: turned);
+        var b = AddBox(at + Vector3.Transform(new Vector3(0.4f, 0, 0), turned), rotation: turned);
+        JoltBackend3D.SetPull(_world.AddPull(MfJolt.NoBody, a), Hold(at) with { TargetRotation = turned });
+        Pin(a, new Vector3(0.2f, 0, 0), b, new Vector3(-0.2f, 0, 0));
         var relative = Quaternion.CreateFromAxisAngle(Vector3.UnitX, float.DegreesToRadians(40f));
-        drive.Drive(relative, Vector3.Zero, 10f, 1f, 1000f, 0f, 0f, 0f);
-        _h.RunSeconds(2f);
-        var actual = Quaternion.Normalize(Quaternion.Conjugate(a.Rotation) * b.Rotation);
-        Assert.InRange(AngleBetween(actual, relative), 0f, 2f);
-        Assert.InRange(drive.GetErrorDegrees(), 0f, 2f);
+        JoltBackend3D.SetPull(_world.AddPull(a, b), Turn(relative, 10f, 1f, 1000f));
+        RunSeconds(2f);
+        Assert.InRange(AngleBetween(Quaternion.Normalize(Quaternion.Conjugate(PoseOf(a).Rotation) * PoseOf(b).Rotation), relative), 0f, 2f);
     }
 }

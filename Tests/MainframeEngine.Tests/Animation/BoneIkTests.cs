@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Animation;
 
-/// <summary>IK on the bones of entities (docs/animation/entities.md#ik): the same legs as <see cref="TwoBoneIk3D"/>, targets that move, 0 B.</summary>
+/// <summary>IK on the bones of entities (docs/animation/entities.md#ik): goals out of reach, part of the influence, targets that move, 0 B.</summary>
 public sealed class BoneIkTests : IDisposable
 {
     private static readonly GameTime Frame = new() { DeltaTime = 1f / 60f };
@@ -36,45 +36,6 @@ public sealed class BoneIkTests : IDisposable
         (World.Read<GlobalTransform>(walker).ToTransform3D() * World.Skeletons.PoseOf(walker)!.GlobalOf(3)).Origin;
 
     private static void AssertNear(Vector3 expected, Vector3 actual, float within = 1e-3f) => Assert.True(Vector3.Distance(expected, actual) < within, $"expected {expected}, got {actual}");
-
-    [Fact]
-    public void ALegIsTurnedAsTheNodeTurnsIt()
-    {
-        var skeleton = new Skeleton3D { Name = "Skeleton", Position = new Vector3(2f, 0f, 1f), Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.6f) };
-        for (var i = 0; i < _rig.BoneNames.Length; i++)
-            skeleton.AddBone(_rig.BoneNames[i], _rig.BoneParents[i], _rig.BoneRests[i]);
-        _tree.Root.AddChild(skeleton);
-        var target = new Node3D { Name = "Target" };
-        var pole = new Node3D { Name = "Pole", Position = new Vector3(3f, 0.7f, 4f) };
-        _tree.Root.AddChild(target);
-        _tree.Root.AddChild(pole);
-        var node = new TwoBoneIk3D { RootBone = "Hip", MiddleBone = "Knee", EndBone = "Foot", Target = "../../Target", Pole = "../../Pole", UseTargetRotation = true };
-        skeleton.AddChild(node);
-
-        var walker = Walker(new Vector3(2f, 0f, 1f), 0.6f);
-        var goal = World.Spawn(Place(Vector3.Zero));
-        var towards = World.Spawn(Place(new Vector3(3f, 0.7f, 4f)));
-        var leg = World.Spawn(Leg(walker) with { Target = goal, Pole = towards, TurnsEnd = true });
-        for (var frame = 0; frame < 30; frame++)
-        {
-            target.Position = new Vector3(2f + (0.01f * frame), 0.2f, 1f + (0.02f * frame));
-            target.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.05f * frame);
-            node.Influence = World.Get<BoneIk>(leg).Influence = frame < 10 ? 1f : frame < 20 ? 0.6f : 0f;
-            World.Set(goal, new LocalTransform(target.Position, target.Rotation, Vector3.One));
-            if (frame % 3 == 0)
-            {
-                var turned = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.02f * frame);
-                skeleton.SetBonePoseRotation(1, turned);
-                World.Skeletons.PoseOf(walker)!.SetRotation(1, turned);
-            }
-
-            _tree.Tick(Frame);
-            var pose = World.Skeletons.PoseOf(walker)!;
-            for (var bone = 0; bone < pose.BoneCount; bone++)
-                AssertNear(skeleton.GetBoneGlobalPose(bone).Origin, pose.GlobalOf(bone).Origin, 1e-4f);
-            Assert.Equal(node.DistanceToTarget, World.Read<BoneIk>(leg).Distance, 4);
-        }
-    }
 
     // A straight leg from (0, 1, 0), half a metre to the knee and half to the foot, that bends towards +Z.
     private (Entity Leg, Entity Goal, SkeletonPose Pose) StraightLeg(Vector3 goal, float influence = 1f)

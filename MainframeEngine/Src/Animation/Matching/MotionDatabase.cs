@@ -202,7 +202,7 @@ public sealed class MotionDatabase : Resource
     /// How uneven the steps of <paramref name="frame"/>'s clip are (a limp), from its stored contacts: how much later than
     /// half a cycle after the left foot the right one touches down (a share of the cycle; the median over the clip's
     /// cycles). Positive when the right leg is the favoured one (its stance the shorter), negative for the left; as
-    /// <see cref="GaitParameters.StrikeShift"/>, which <see cref="ProceduralLocomotion3D.MatchLegs"/> gives it to. 0 for
+    /// <see cref="GaitParameters.StrikeShift"/>, which <see cref="Ecs.WalkerSettings.MatchLegs"/> gives it to. 0 for
     /// even steps, and for a clip too short or too unsteady to say (fewer than 8 clean cycles).
     /// </summary>
     public float StepAsymmetry(int frame)

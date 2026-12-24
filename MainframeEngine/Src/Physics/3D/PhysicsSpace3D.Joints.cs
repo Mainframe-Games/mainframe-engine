@@ -299,9 +299,6 @@ public sealed partial class PhysicsSpace3D
         WakeJointBodies(record);
     }
 
-    /// <summary>The target and strength of a <see cref="BoneDrive3D"/>, for the next step; wakes nothing.</summary>
-    internal static void SetPull(JointRecord3D record, in JointPull3D pull) => JoltBackend3D.SetPull(record, pull);
-
     internal void WakeBodyB(JointRecord3D record)
     {
         if (record.B is { HasBody: true } b)

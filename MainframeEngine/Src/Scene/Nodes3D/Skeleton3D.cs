@@ -30,8 +30,6 @@ public class Skeleton3D : Node3D
     private bool _updateQueued;
     private SkeletonPoseQueue? _poseQueue; // something waits to be worked out: a player's pose, IK chains on it, or both
     private SkeletonPoser? _waitingPoser;
-    private TwoBoneIk3D[] _waitingIk = [];
-    private int _ikCount;
     private readonly List<BoneAttachment3D> _attachments = [];
 
     /// <summary>The bone names (unique; bone tracks and skins find bones by name).</summary>
@@ -283,21 +281,6 @@ public class Skeleton3D : Node3D
         }
     }
 
-    /// <summary>IK chains wait to be solved.</summary>
-    internal bool IkWaits => _ikCount > 0;
-
-    /// <summary><paramref name="ik"/> solves its chain on the pose as it is now, when the pose is read (#368); chains go in the order they ask.</summary>
-    internal void IkRequested(TwoBoneIk3D ik)
-    {
-        Wait();
-        if (_ikCount == _waitingIk.Length)
-            Array.Resize(ref _waitingIk, Math.Max(4, _ikCount * 2));
-        _waitingIk[_ikCount++] = ik;
-        PoseChanged();
-        if (_poseQueue is null)
-            RunWaiting();
-    }
-
     private void Wait()
     {
         if (_poseQueue is not null)
@@ -312,10 +295,6 @@ public class Skeleton3D : Node3D
     {
         _waitingPoser?.Run();
         _waitingPoser = null;
-        for (var i = 0; i < _ikCount; i++)
-            _waitingIk[i].SolveBones(this);
-        Array.Clear(_waitingIk, 0, _ikCount);
-        _ikCount = 0;
         _poseQueue = null;
         _pose.SolveGlobals();
     }

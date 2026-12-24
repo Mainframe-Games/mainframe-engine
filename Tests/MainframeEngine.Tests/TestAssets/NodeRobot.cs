@@ -85,6 +85,30 @@ public static class NodeRobot
         return joints;
     }
 
+    /// <summary>The robot in <paramref name="world"/>, its joints read and a rig on them.</summary>
+    internal static (Dictionary<string, Entity> Robot, EntityJoints Joints, HumanoidRig Rig) Rig(World world, Vector3 legEnd)
+    {
+        var root = world.Spawn(LocalTransform.Identity, default(GlobalTransform));
+        var robot = Spawn(world, root, root);
+        var joints = EntityJoints.Of(world, root, [.. Map().ToDictionary().Select(joint => (robot[joint.Value], joint.Key))], legEnd, out var problem);
+        Assert.True(joints is not null, problem);
+        return (robot, joints, new HumanoidRig(new PoseJoints(joints.Pose, 1f, joints.Count), joints.Map));
+    }
+
+    /// <summary>The robot's joints as <see cref="HumanoidDetector"/> takes them.</summary>
+    internal static List<HumanoidDetector.Joint> Joints()
+    {
+        var joints = new List<HumanoidDetector.Joint>();
+        foreach (var (path, at, _) in s_joints)
+        {
+            var split = path.LastIndexOf('/');
+            var parent = split < 0 ? -1 : joints.FindIndex(joint => joint.Path == path[..split]);
+            joints.Add(new HumanoidDetector.Joint(path, path[(split + 1)..], parent, parent < 0 ? at : joints[parent].Position + at));
+        }
+
+        return joints;
+    }
+
     private static Node3D Joint(Node3D parent, string name, Vector3 at)
     {
         var joint = new Node3D { Name = name, Position = at };

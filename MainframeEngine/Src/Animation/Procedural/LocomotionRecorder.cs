@@ -3,12 +3,11 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Records what a <see cref="ProceduralLocomotion3D"/> (or anything else) writes on a <see cref="HumanoidRig"/> into an
+/// Records what a <see cref="Ecs.Walker"/> (or anything else) writes on a <see cref="HumanoidRig"/> into an
 /// ordinary <see cref="Animation"/> (G1g.1): a rotation track per joint, and the hips' position and rotation with the rig's
 /// world motion since the first capture folded in, like a G1c clip baked with root <see cref="PoseRootMode.Motion"/>. So
 /// <see cref="AnimationChecks"/> measures generated motion with the same rules as baked clips, and <c>mfe anim gait</c>
-/// writes clips a game can play. A skeleton rig records every bone (bone tracks on <c>path</c>); a rig of nodes records its
-/// mapped joints (node tracks at <c>path/joint</c>). It allocates: it is for tests and tools, never on during play.
+/// writes clips a game can play. It records every bone (bone tracks on <c>path</c>). It allocates: it is for tests and tools, never on during play.
 /// </summary>
 public sealed class LocomotionRecorder
 {
@@ -22,8 +21,7 @@ public sealed class LocomotionRecorder
     private Transform3D _startInverse;
 
     /// <param name="rig">The rig to record.</param>
-    /// <param name="path">The tracks' target: the skeleton's path for a skeleton rig, the joints root's for a rig of nodes
-    /// (each joint's track then targets <c>path/joint</c>).</param>
+    /// <param name="path">The tracks' target: the skeleton's path.</param>
     public LocomotionRecorder(HumanoidRig rig, NodePath path)
     {
         ArgumentNullException.ThrowIfNull(rig);
@@ -31,9 +29,7 @@ public sealed class LocomotionRecorder
         _path = path;
         _hips = rig.GetRigBone(HumanoidBone.Hips);
         var joints = rig.Joints;
-        _joints = joints is NodeJoints nodes
-            ? [.. HumanoidBones.All.Select(rig.GetRigBone).Where(i => i >= 0 && i < nodes.NodeCount).Distinct().Order()]
-            : [.. Enumerable.Range(0, joints.Count)];
+        _joints = [.. Enumerable.Range(0, joints.Count)];
         _rotations = [.. _joints.Select(_ => new List<Quaternion>())];
     }
 
@@ -71,22 +67,18 @@ public sealed class LocomotionRecorder
         var times = _times.Select(t => t - start).ToArray();
         var animation = new Animation { ResourceName = name, Length = times[^1], LoopMode = loop };
         var joints = _rig.Joints;
-        var nodes = joints is NodeJoints;
         for (var j = 0; j < _joints.Length; j++)
         {
-            var (path, bone) = Target(joints.GetName(_joints[j]), nodes);
+            var bone = joints.GetName(_joints[j]);
             var values = _rotations[j].ToArray();
             for (var k = 1; k < values.Length; k++)
                 if (Quaternion.Dot(values[k - 1], values[k]) < 0f)
                     values[k] = -values[k]; // one hemisphere: no flips between samples
-            animation.AddTrack(new Rotation3DTrack { Path = path, Bone = bone, Times = times, Values = values });
+            animation.AddTrack(new Rotation3DTrack { Path = _path, Bone = bone, Times = times, Values = values });
             if (_joints[j] == _hips)
-                animation.AddTrack(new Position3DTrack { Path = path, Bone = bone, Times = times, Values = [.. _hipsPositions] });
+                animation.AddTrack(new Position3DTrack { Path = _path, Bone = bone, Times = times, Values = [.. _hipsPositions] });
         }
 
         return animation;
     }
-
-    private (NodePath Path, string Bone) Target(string joint, bool nodes) =>
-        nodes ? (new NodePath(_path.IsEmpty ? joint : $"{_path}/{joint}"), "") : (_path, joint);
 }

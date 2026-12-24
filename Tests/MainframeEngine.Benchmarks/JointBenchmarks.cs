@@ -1,5 +1,6 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -36,13 +37,9 @@ public class JointBenchmarks : IDisposable
         }));
 
         _ragdolls = NewTree();
-        var scene = new Node3D { Name = "Ragdolls" };
-        var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };
-        floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 1, 200) } });
-        scene.AddChild(floor);
+        AddFloor(_ragdolls.World);
         for (var i = 0; i < 50; i++)
-            scene.AddChild(Ragdoll($"Ragdoll{i}", new Vector3(i % 10 * 3f - 15, 0, i / 10 * 3f - 7.5f)));
-        _ragdolls.ChangeScene(scene);
+            AddMannequin(_ragdolls.World, new Vector3(i % 10 * 3f - 15, 0, i / 10 * 3f - 7.5f));
 
         _passiveCharacters = Characters(active: false);
         _activeCharacters = Characters(active: true);
@@ -59,40 +56,34 @@ public class JointBenchmarks : IDisposable
         }
     }
 
-    // 20 skeleton characters on a floor, every physical bone simulated; active ones drive and hold their rest pose.
+    // 20 skeleton characters on a floor, all their bones falling; active ones drive and hold their rest pose.
     private static SceneTree Characters(bool active, int count = 20, int substeps = 2, bool workers = false)
     {
         var tree = NewTree(substeps, workers);
-        var scene = new Node3D { Name = "Characters" };
-        var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };
-        floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 1, 200) } });
-        scene.AddChild(floor);
-        var simulators = new List<PhysicalBoneSimulator3D>();
+        var world = tree.World;
+        AddFloor(world);
+        var skeleton = Humanoid("Character", Vector3.Zero);
+        var rig = ResourceHandle.Of(Rig.From(skeleton));
+        skeleton.Free();
+        var strength = active ? 1f : 0f;
         for (var i = 0; i < count; i++)
         {
-            var skeleton = Humanoid($"Character{i}", new Vector3(i % 20 * 3f - 28.5f, 0, i / 20 * 3f - 13.5f));
-            var simulator = PhysicalBoneSimulator3D.Build(skeleton);
-            foreach (var body in simulator.Children)
-                if (body is PhysicalBone3D bone)
-                {
-                    bone.CanSleep = false;
-                    if (bone.BoneName == "Head")
-                        bone.HoldStrength = 1f;
-                }
-
-            if (active)
-                (simulator.DriveStrength, simulator.HoldStrength) = (1f, 1f);
-            skeleton.AddChild(simulator);
-            scene.AddChild(skeleton);
-            simulators.Add(simulator);
+            var character = world.Spawn(new LocalTransform(new Vector3(i % 20 * 3f - 28.5f, 0, i / 20 * 3f - 13.5f)), default(GlobalTransform), new Skeleton(rig),
+                new Ragdoll { Simulated = true, DriveStrength = strength, HoldStrength = strength });
+            foreach (var bone in Ragdoll.Build(world, character))
+            {
+                world.Get<Body3D>(bone).CanSleep = false;
+                if (world.Read<RagdollBone>(bone).Bone == "Head")
+                    world.Get<RagdollBone>(bone).HoldStrength = 1f;
+            }
         }
 
-        tree.ChangeScene(scene);
         tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 1 });
-        foreach (var simulator in simulators)
-            simulator.PhysicalBonesStartSimulation();
         return tree;
     }
+
+    private static void AddFloor(World world) =>
+        world.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), default(GlobalTransform), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(200, 1, 200) }));
 
     // Pelvis → spine → chest → head, chest → upper → lower arms, pelvis → upper → lower legs (feet and hands as leaves).
     private static Skeleton3D Humanoid(string name, Vector3 at)
@@ -171,47 +162,34 @@ public class JointBenchmarks : IDisposable
     [Benchmark]
     public void Step200ActiveCharacters() => _activeCrowd.Tick(_step);
 
-    // Pelvis, chest, head, upper and lower arms and legs: 11 capsules, 10 joints.
-    private static Ragdoll3D Ragdoll(string name, Vector3 at)
+    // Pelvis, chest, head, upper and lower arms and legs: 11 capsules, 10 joints. The parts touch the floor, not each other.
+    private static void AddMannequin(World world, Vector3 at)
     {
-        var ragdoll = new Ragdoll3D { Name = name, Position = at, Simulating = true };
-        var down = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2);
-        void Part(string part, Vector3 position, float radius, float height)
-        {
-            var body = new RigidBody3D { Name = part, Position = position, CanSleep = false };
-            body.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = radius, Height = height } });
-            ragdoll.AddChild(body);
-        }
+        Entity Part(Vector3 position, float radius, float height) =>
+            world.Spawn(new LocalTransform(at + position), default(GlobalTransform),
+                new Body3D(BodyMode.Dynamic) { CanSleep = false, Layer = CollisionLayers.Layer(2), Mask = CollisionLayers.Layer(1) },
+                new Collider3D(new CapsuleShape3D { Radius = radius, Height = height }), default(BodyVelocity3D));
 
-        void Join(Joint3D joint, Vector3 position, string a, string b)
-        {
-            joint.Position = position;
-            joint.NodeA = "../" + a;
-            joint.NodeB = "../" + b;
-            ragdoll.AddChild(joint);
-        }
+        void Cone(Vector3 position, Entity a, Entity b) =>
+            world.Spawn(new LocalTransform(at + position, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -MathF.PI / 2), Vector3.One), default(GlobalTransform), new BodyJoint3D(a, b, JointKind3D.Cone));
 
-        Part("Pelvis", new Vector3(0, 1.0f, 0), 0.15f, 0.35f);
-        Part("Chest", new Vector3(0, 1.4f, 0), 0.17f, 0.45f);
-        Part("Head", new Vector3(0, 1.8f, 0), 0.12f, 0.24f);
-        Join(new ConeTwistJoint3D { Name = "Spine", Rotation = down }, new Vector3(0, 1.18f, 0), "Pelvis", "Chest");
-        Join(new ConeTwistJoint3D { Name = "Neck", Rotation = down }, new Vector3(0, 1.65f, 0), "Chest", "Head");
+        void Hinge(Vector3 position, Entity a, Entity b, float lower, float upper) =>
+            world.Spawn(new LocalTransform(at + position), default(GlobalTransform),
+                new BodyJoint3D(a, b, JointKind3D.Hinge) { Axis = JointAxis.Between(float.DegreesToRadians(lower), float.DegreesToRadians(upper)) });
+
+        var pelvis = Part(new Vector3(0, 1.0f, 0), 0.15f, 0.35f);
+        var chest = Part(new Vector3(0, 1.4f, 0), 0.17f, 0.45f);
+        Cone(new Vector3(0, 1.18f, 0), pelvis, chest);
+        Cone(new Vector3(0, 1.65f, 0), chest, Part(new Vector3(0, 1.8f, 0), 0.12f, 0.24f));
         for (var side = -1; side <= 1; side += 2)
         {
-            var s = side < 0 ? "L" : "R";
-            Part($"UpperArm{s}", new Vector3(side * 0.3f, 1.45f, 0), 0.06f, 0.3f);
-            Part($"LowerArm{s}", new Vector3(side * 0.3f, 1.15f, 0), 0.05f, 0.3f);
-            Part($"UpperLeg{s}", new Vector3(side * 0.1f, 0.65f, 0), 0.08f, 0.4f);
-            Part($"LowerLeg{s}", new Vector3(side * 0.1f, 0.25f, 0), 0.07f, 0.4f);
-            Join(new ConeTwistJoint3D { Name = $"Shoulder{s}", Rotation = down }, new Vector3(side * 0.3f, 1.6f, 0), "Chest", $"UpperArm{s}");
-            Join(new HingeJoint3D { Name = $"Elbow{s}", UseLimit = true, LowerAngleDegrees = 0, UpperAngleDegrees = 140 }, new Vector3(side * 0.3f, 1.3f, 0),
-                $"UpperArm{s}", $"LowerArm{s}");
-            Join(new ConeTwistJoint3D { Name = $"Hip{s}", Rotation = down }, new Vector3(side * 0.1f, 0.85f, 0), "Pelvis", $"UpperLeg{s}");
-            Join(new HingeJoint3D { Name = $"Knee{s}", UseLimit = true, LowerAngleDegrees = -140, UpperAngleDegrees = 0 }, new Vector3(side * 0.1f, 0.45f, 0),
-                $"UpperLeg{s}", $"LowerLeg{s}");
+            var upperArm = Part(new Vector3(side * 0.3f, 1.45f, 0), 0.06f, 0.3f);
+            var upperLeg = Part(new Vector3(side * 0.1f, 0.65f, 0), 0.08f, 0.4f);
+            Cone(new Vector3(side * 0.3f, 1.6f, 0), chest, upperArm);
+            Hinge(new Vector3(side * 0.3f, 1.3f, 0), upperArm, Part(new Vector3(side * 0.3f, 1.15f, 0), 0.05f, 0.3f), 0f, 140f);
+            Cone(new Vector3(side * 0.1f, 0.85f, 0), pelvis, upperLeg);
+            Hinge(new Vector3(side * 0.1f, 0.45f, 0), upperLeg, Part(new Vector3(side * 0.1f, 0.25f, 0), 0.07f, 0.4f), -140f, 0f);
         }
-
-        return ragdoll;
     }
 
     private static SceneTree NewTree(int substeps = 1, bool workers = false)

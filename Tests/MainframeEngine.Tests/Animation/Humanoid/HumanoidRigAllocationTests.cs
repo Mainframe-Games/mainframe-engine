@@ -1,10 +1,11 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Scene;
 using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Animation.Humanoid;
 
-/// <summary>G1g.1a: whole-pose writes and reads allocate nothing, on a skeleton rig and on a rig of nodes, so a gait can run them every frame.</summary>
+/// <summary>G1g.1a: whole-pose writes and reads allocate nothing, on a skeleton rig and on a rig of joints, so a gait can run them every frame.</summary>
 [Collection(nameof(SerialResources))]
 public class HumanoidRigAllocationTests
 {
@@ -12,12 +13,13 @@ public class HumanoidRigAllocationTests
 
     [Theory]
     [MemberData(nameof(Rigs))]
-    public void ApplyAndReadPoseAllocateNothing(bool ofNodes)
+    public void ApplyAndReadPoseAllocateNothing(bool ofJoints)
     {
+        using var world = new World();
         HumanoidRig rig;
-        if (ofNodes)
+        if (ofJoints)
         {
-            rig = new HumanoidRig(NodeRobot.Build(), NodeRobot.Map(), NodeRobot.LegEnd);
+            rig = NodeRobot.Rig(world, NodeRobot.LegEnd).Rig;
         }
         else
         {

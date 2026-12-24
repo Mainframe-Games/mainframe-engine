@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Walks a humanoid <see cref="Ecs.Skeleton"/> from what a system wants of it, without clips: what <see cref="ProceduralLocomotion3D"/> is for a node
+/// Walks a humanoid <see cref="Ecs.Skeleton"/> from what a system wants of it, without clips
 /// (docs/animation/entities.md#walking). It goes on the entity that moves: the feet step where that goes. When the entity is a
 /// <see cref="Character3D"/>, the walker steers it too: after <see cref="Schedule.FixedUpdate"/> it writes the horizontal part of the
 /// <see cref="BodyVelocity3D"/> and turns the entity. Gravity stays the game's. <c>default</c> does not work: start from a constructor.

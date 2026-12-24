@@ -1,26 +1,31 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Scene;
 using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Animation.Humanoid;
 
 /// <summary>
-/// G1g.1a: a <see cref="HumanoidRig"/> over <see cref="Node3D"/> joints with no skeleton (MOTH's robots, #347) takes
-/// canonical poses like a skeleton rig, with virtual leg ends where there is no ankle, and leaves unmapped joints alone.
+/// G1g.1a: a <see cref="HumanoidRig"/> over joints that are entities, with no skeleton (MOTH's robots, #347), takes
+/// canonical poses like a skeleton rig, with virtual leg ends where there is no ankle, and leaves other joints alone.
 /// </summary>
 [Collection(nameof(SerialResources))]
-public class NodeRigTests
+public sealed class JointRigTests : IDisposable
 {
-    private static (Node3D Robot, HumanoidRig Rig) Robot()
+    private readonly World _world = new();
+
+    public void Dispose() => _world.Dispose();
+
+    private (Dictionary<string, Entity> Robot, EntityJoints Joints, HumanoidRig Rig) Robot(Vector3? legEnd = null)
     {
-        var robot = NodeRobot.Build();
-        return (robot, new HumanoidRig(robot, NodeRobot.Map(), NodeRobot.LegEnd));
+        var (robot, joints, rig) = NodeRobot.Rig(_world, legEnd ?? NodeRobot.LegEnd);
+        return (robot, joints, rig);
     }
 
     [Fact]
     public void MeasuresTheRobotsProportions()
     {
-        var (_, rig) = Robot();
+        var (_, _, rig) = Robot();
         Assert.Equal(0.86f, rig.Proportions.LegLength, 0.01f);
         // Hips at 0.95, the leg ends at 0.95 − 0.05 − 0.42 − 0.44 = 0.04.
         Assert.Equal(0.91f, rig.Proportions.HipHeight, 0.01f);
@@ -32,15 +37,14 @@ public class NodeRigTests
     [Fact]
     public void ADefaultLegEndIsTheThighsLengthOnDown()
     {
-        var robot = NodeRobot.Build();
-        var rig = new HumanoidRig(robot, NodeRobot.Map());
+        var (_, _, rig) = Robot(Vector3.Zero);
         Assert.Equal(0.84f, rig.Proportions.LegLength, 0.01f);
     }
 
     [Fact]
     public void PosesRoundTripThroughTheJoints()
     {
-        var (_, rig) = Robot();
+        var (_, _, rig) = Robot();
         var pose = new HumanoidPose
         {
             Hips = new HipsPose(new Vector3(0.02f, -0.05f, 0.03f), 10f, 5f, -3f),
@@ -74,10 +78,9 @@ public class NodeRigTests
     }
 
     [Fact]
-    public void AKneeFlexBendsTheKneeNodeBackwards()
+    public void AKneeFlexBendsTheKneeBackwards()
     {
-        var (_, rig) = Robot();
-        var knee = rig.GetJointNode(HumanoidBone.LeftLowerLeg)!;
+        var (robot, joints, rig) = Robot();
         var foot = rig.GetRigBone(HumanoidBone.LeftFoot);
         rig.ApplyPose(rig.RestPose());
         var restEnd = rig.GetJointGlobalPose(foot).Origin;
@@ -85,8 +88,9 @@ public class NodeRigTests
         var pose = rig.RestPose();
         pose[HumanoidBone.LeftLowerLeg] = new JointAngles(60f);
         rig.ApplyPose(pose);
+        joints.Write(_world);
 
-        var angle = 2f * MathF.Acos(Math.Clamp(MathF.Abs(knee.Rotation.W), 0f, 1f)) * (180f / MathF.PI);
+        var angle = 2f * MathF.Acos(Math.Clamp(MathF.Abs(_world.Read<LocalTransform>(robot["Body/Pelvis/HipL/Knee"]).Rotation.W), 0f, 1f)) * (180f / MathF.PI);
         Assert.Equal(60f, angle, 0.5f);
         var end = rig.GetJointGlobalPose(foot).Origin;
         Assert.True(end.Z > restEnd.Z + 0.3f, $"the foot end moves behind (+Z on a robot facing −Z): {restEnd} → {end}");
@@ -96,67 +100,71 @@ public class NodeRigTests
     [Fact]
     public void TheRestPoseAppliedPutsEveryJointAtItsRest()
     {
-        var (robot, rig) = Robot();
-        var before = Transforms(robot);
+        var (robot, joints, rig) = Robot();
+        var before = robot.ToDictionary(joint => joint.Key, joint => _world.Read<LocalTransform>(joint.Value));
         var rest = rig.RestPose();
         var pose = rest.Clone();
         pose[HumanoidBone.LeftUpperLeg] = new JointAngles(40f);
         rig.ApplyPose(pose);
+        joints.Write(_world);
+        Assert.NotEqual(before["Body/Pelvis/HipL"].Rotation, _world.Read<LocalTransform>(robot["Body/Pelvis/HipL"]).Rotation);
         rig.ApplyPose(rest);
-        var after = Transforms(robot);
-        foreach (var (path, transform) in before)
+        joints.Write(_world);
+        foreach (var (path, place) in before)
         {
-            Assert.True(Vector3.Distance(transform.Origin, after[path].Origin) < 1e-4f, path);
-            var dot = MathF.Abs(Quaternion.Dot(transform.Basis.GetRotation(), after[path].Basis.GetRotation()));
+            var after = _world.Read<LocalTransform>(robot[path]);
+            Assert.True(Vector3.Distance(place.Translation, after.Translation) < 1e-4f, path);
+            var dot = MathF.Abs(Quaternion.Dot(place.Rotation, after.Rotation));
             Assert.True(dot > 0.99999f, $"{path}: rotation {dot}");
         }
     }
 
     [Fact]
-    public void UnmappedJointsStayTheGames()
+    public void OtherJointsStayTheGames()
     {
-        var (robot, rig) = Robot();
-        var body = robot.GetNode<Node3D>("Body");
-        body.Position = new Vector3(0, -0.3f, 0);
-        body.RotationDegrees = new Vector3(10f, 0, 0);
+        var (robot, joints, rig) = Robot();
+        var bent = new LocalTransform(new Vector3(0, -0.3f, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.2f), Vector3.One);
+        _world.Set(robot["Body"], bent);
+        Assert.True(joints.Read(_world));
         rig.ApplyPose(new HumanoidPose { [HumanoidBone.LeftUpperLeg] = new JointAngles(20f) });
-        Assert.Equal(new Vector3(0, -0.3f, 0), body.Position);
-        Assert.Equal(10f, body.RotationDegrees.X, 1e-3f);
+        joints.Write(_world);
+        Assert.Equal(bent, _world.Read<LocalTransform>(robot["Body"]));
     }
 
     [Theory]
     [InlineData(HumanoidBone.Hips)]
     [InlineData(HumanoidBone.LeftUpperLeg)]
     [InlineData(HumanoidBone.RightLowerLeg)]
-    public void AMissingRequiredJointThrowsNamingIt(HumanoidBone missing)
+    public void AMissingRequiredJointIsNamed(HumanoidBone missing)
     {
-        var bones = NodeRobot.Map().ToDictionary().Where(e => e.Key != missing).ToDictionary();
-        var error = Assert.Throws<ArgumentException>(() => new HumanoidRig(NodeRobot.Build(), new HumanoidMap(bones)));
-        Assert.Contains(missing.ToString(), error.Message, StringComparison.Ordinal);
+        var root = _world.Spawn(LocalTransform.Identity);
+        var robot = NodeRobot.Spawn(_world, root, root);
+        var joints = NodeRobot.Map().ToDictionary().Where(joint => joint.Key != missing).Select(joint => (robot[joint.Value], joint.Key)).ToList();
+        Assert.Null(EntityJoints.Of(_world, root, joints, NodeRobot.LegEnd, out var problem));
+        Assert.Contains(missing.ToString(), problem, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AJointThatIsNotThereThrowsNamingIt()
+    public void AJointThatIsNotUnderItIsNamed()
     {
-        var bones = NodeRobot.Map().ToDictionary().ToDictionary();
-        bones[HumanoidBone.Head] = "Body/Pelvis/Torso/Neck";
-        var error = Assert.Throws<ArgumentException>(() => new HumanoidRig(NodeRobot.Build(), new HumanoidMap(bones), NodeRobot.LegEnd));
-        Assert.Contains("Body/Pelvis/Torso/Neck", error.Message, StringComparison.Ordinal);
+        var root = _world.Spawn(LocalTransform.Identity);
+        var robot = NodeRobot.Spawn(_world, root, root);
+        var joints = NodeRobot.Map().ToDictionary().Select(joint => (joint.Key == HumanoidBone.Head ? _world.Spawn(LocalTransform.Identity) : robot[joint.Value], joint.Key)).ToList();
+        Assert.Null(EntityJoints.Of(_world, root, joints, NodeRobot.LegEnd, out var problem));
+        Assert.Contains("Head", problem, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ASkeletonOnlyMemberSaysItIsARigOfNodes()
+    public void ASkeletonOnlyMemberSaysItIsARigOfJoints()
     {
-        var (robot, rig) = Robot();
-        Assert.Same(robot, rig.JointsRoot);
+        var (_, _, rig) = Robot();
         Assert.Throws<InvalidOperationException>(() => rig.Skeleton);
     }
 
     [Fact]
-    public void DetectsTheNodeRobotsLegsByStructure()
+    public void DetectsTheRobotsLegsByStructure()
     {
-        var robot = NodeRobot.Build();
-        var map = HumanoidMap.Detect(robot, null, out var report);
+        var map = HumanoidDetector.Detect(NodeRobot.Joints(), null, out var report);
         var expected = NodeRobot.Map();
         foreach (var bone in new[]
                  {
@@ -164,31 +172,12 @@ public class NodeRigTests
                      HumanoidBone.RightLowerLeg,
                  })
             Assert.True(expected.Get(bone) == map.Get(bone), $"{bone}: expected {expected.Get(bone)}, got {map.Get(bone)}; notes: {string.Join(" | ", report.Notes)}; map: {string.Join(", ", report.Entries.Select(e => $"{e.Bone}={e.RigBone}/{e.Source}"))}");
-        Assert.DoesNotContain(report.UnmappedRigBones, n => n.Contains("MeshInstance", StringComparison.Ordinal));
-        // The detected map makes a working rig.
-        Assert.Equal(0.86f, new HumanoidRig(robot, map, NodeRobot.LegEnd).Proportions.LegLength, 0.01f);
     }
 
     [Fact]
     public void OverridesTakePaths()
     {
-        var robot = NodeRobot.Build();
-        var map = HumanoidMap.Detect(robot, new Dictionary<string, string> { ["Head"] = "Body/Pelvis/Torso" }, out _);
+        var map = HumanoidDetector.Detect(NodeRobot.Joints(), new Dictionary<string, string> { ["Head"] = "Body/Pelvis/Torso" }, out _);
         Assert.Equal("Body/Pelvis/Torso", map.Get(HumanoidBone.Head));
-    }
-
-    private static Dictionary<string, Transform3D> Transforms(Node3D root)
-    {
-        var all = new Dictionary<string, Transform3D>();
-        void Walk(Node node)
-        {
-            if (node is Node3D n3 && node != root)
-                all[root.GetPathTo(node).ToString()] = n3.Transform;
-            foreach (var child in node.Children)
-                Walk(child);
-        }
-
-        Walk(root);
-        return all;
     }
 }
