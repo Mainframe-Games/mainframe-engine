@@ -34,6 +34,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     private uint _tick;
     private float _delta;
     private bool _loggedShape;
+    private readonly EntityRagdolls3D _ragdolls;
 
     /// <summary>What the simulation was last told of a body.</summary>
     private struct Given
@@ -45,6 +46,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         public bool Attached;
         public bool Character;
         public long DrivenAt;
+        public EntityRagdolls3D.Part? Part;
     }
 
     public EntityBodies3D(World world, PhysicsSpace3D space)
@@ -56,6 +58,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         _triggers = world.Query<Trigger3D, Collider3D, LocalTransform>();
         _characters = world.QueryBuilder().With<Character3D>().With<BodyVelocity3D>().With<Body3D>().With<Collider3D>().With<LocalTransform>().Without<Parent>().Build();
         _characterJob = new CharacterJob(this);
+        _ragdolls = new EntityRagdolls3D(world, space);
         world.AdvanceChangeTick(); // the tick before the first step is one that something can be newer than
     }
 
@@ -134,6 +137,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         var all = delta != _delta && _delta != 0f; // damping depends on it
         _delta = delta;
 
+        _ragdolls.Follow();
         var rows = 0;
         foreach (var chunk in _query)
         {
@@ -161,6 +165,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
             TakeBack();
         foreach (var slot in _wereDriven)
             Stop(slot);
+        _ragdolls.Join();
         MoveCharacters();
     }
 
@@ -204,8 +209,8 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
             var settings = all;
             if ((changes & Changes.Settings) != 0 && !Same(given.Body, body))
             {
-                if (given.Body.Layer != body.Layer || given.Body.Mask != body.Mask)
-                    _backend.SetFilter(slot, body.Layer, body.Mask);
+                if (given.Body.Layer != body.Layer || given.Body.Mask != body.Mask || given.Body.Group != body.Group)
+                    _backend.SetFilter(slot, body.Layer, body.Mask, body.Group);
                 if (given.Body.ReportsContacts != body.ReportsContacts)
                 {
                     _reportingChanged = true;
@@ -342,10 +347,15 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     private void Remove(int slot)
     {
         _reportingChanged |= _given[slot].Body.ReportsContacts;
+        if (_given[slot].Part is { } part)
+            _ragdolls.OnBodyRemoved(part, slot);
         _backend.RemoveBody(slot);
         _given[slot] = default;
         _count--;
     }
+
+    /// <summary>The bone that the body in <paramref name="slot"/> is of, which is told before it goes.</summary>
+    internal void SetPart(int slot, EntityRagdolls3D.Part part) => _given[slot].Part = part;
 
     private void TakeBack()
     {
@@ -452,6 +462,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         else
             Write(_backend.AwakeSlots, awake: true);
         Write(_backend.AsleepSlots, awake: false);
+        _ragdolls.Measure();
 
         // What the game writes from here on is newer than all of this, and the propagation knows which chunks have moving bodies.
         _world.BodiesMovedSince = _tick - 1;

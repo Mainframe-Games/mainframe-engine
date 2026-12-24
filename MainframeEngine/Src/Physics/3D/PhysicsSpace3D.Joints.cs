@@ -81,6 +81,10 @@ public sealed partial class PhysicsSpace3D
     private readonly int _substeps;
     private bool _retryPendingJoints;
     private long _jointSequence;
+    private static int s_exclusionGroups;
+
+    /// <summary>A number for bodies that never touch each other.</summary>
+    internal static int NewExclusionGroup() => Interlocked.Increment(ref s_exclusionGroups);
 
     /// <summary>Joints in the space (created or waiting for their bodies).</summary>
     public int JointCount => _joints.Count;

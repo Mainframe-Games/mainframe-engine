@@ -52,6 +52,7 @@ public struct Body3D(BodyMode mode)
     public float Bounce;
 
     internal int Slot; // its body in the space, from 1
+    internal uint Group; // bodies of one never touch each other; 0 is none
 
     /// <summary>What moves it. Attached to a <see cref="Parent"/>, it goes where that goes instead, a dynamic body as a kinematic one.</summary>
     public BodyMode Mode = mode;

@@ -204,6 +204,35 @@ internal struct JoltJointDesc()
     /// <summary>XYZ Euler angles of frame 2 in frame 1 (rad).</summary>
     public JoltJointAxes Angular;
 
+    /// <summary>A ball joint whose X axes stay within <paramref name="swing"/> of each other, with a twist about them of up to <paramref name="twist"/> either way (rad).</summary>
+    public void MakeCone(float swing, float twist)
+    {
+        const float free = MathF.PI - 1e-3f;
+        Flags = JoltJointFlags.Cone;
+        Linear.Lock();
+        if (twist < free)
+            Angular[0].Limit(-twist, twist);
+        if (swing < free)
+            Angular[1].Limit(0f, MathF.Max(swing, 1e-3f));
+    }
+
+    /// <summary>A hinge about the Z axes of the frames. Its angle is <c>Angular[0]</c>, still free.</summary>
+    public void MakeHinge()
+    {
+        Linear.Lock();
+        TurnFrames(Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2)); // Jolt's hinge is about X
+        Angular[1].Lock();
+        Angular[2].Lock();
+    }
+
+    /// <summary>A slider along the X axis of the first frame. Its place is <c>Linear[0]</c>, still free.</summary>
+    public void MakeSlider()
+    {
+        Linear[1].Lock();
+        Linear[2].Lock();
+        Angular.Lock();
+    }
+
     /// <summary>Turns both frames, in their own space.</summary>
     public void TurnFrames(Quaternion turn)
     {

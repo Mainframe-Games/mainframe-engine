@@ -136,10 +136,7 @@ public class HingeJoint3D : Joint3D
 
     internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
     {
-        joint.Linear.Lock();
-        joint.TurnFrames(Quaternion.CreateFromAxisAngle(Vector3.UnitY, -MathF.PI / 2)); // Jolt's hinge is about X
-        joint.Angular[1].Lock();
-        joint.Angular[2].Lock();
+        joint.MakeHinge();
         ref var axis = ref joint.Angular[0];
         if (UseLimit)
             axis.Limit(LowerAngle, UpperAngle);
@@ -293,9 +290,7 @@ public class SliderJoint3D : Joint3D
 
     internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
     {
-        joint.Linear[1].Lock();
-        joint.Linear[2].Lock();
-        joint.Angular.Lock();
+        joint.MakeSlider();
         if (AllowTwist)
             joint.Angular[0] = default;
         ref var axis = ref joint.Linear[0];
@@ -377,16 +372,7 @@ public class ConeTwistJoint3D : Joint3D
     /// <summary>B's twist about the axis in radians, from the authored pose (0 when inactive).</summary>
     public float GetTwistAngle() => Record is { HasJoint: true } record ? AngleAbout(record.GetRelativeRotation(), Vector3.UnitX) : 0f;
 
-    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
-    {
-        const float free = MathF.PI - 1e-3f;
-        joint.Flags = JoltJointFlags.Cone;
-        joint.Linear.Lock();
-        if (TwistSpan < free)
-            joint.Angular[0].Limit(-TwistSpan, TwistSpan);
-        if (SwingSpan < free)
-            joint.Angular[1].Limit(0f, MathF.Max(SwingSpan, 1e-3f));
-    }
+    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint) => joint.MakeCone(SwingSpan, TwistSpan);
 
     internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
     {
