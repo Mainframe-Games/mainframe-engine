@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -69,12 +70,6 @@ public sealed class TerrainFacetedScene(HostOptions host) : RenderTestGame(host)
         data.SetCells(TerrainLayers.User, 0, new Rect2I(0, 0, cells, cells), user);
         _terrain = new Terrain3D { Name = "Terrain", Position = new Vector3(-32, 0, -32), Data = data };
         scene.AddChild(_terrain);
-        // The default material's lawn bands are gated by channel 0 (cut grass), at 45°.
-        var material = (TerrainMaterial3D)_terrain.RenderMaterial;
-        material.TintChannel = 0;
-        material.TintStrength = 0.15f;
-        material.StripeAngleDegrees = 45f;
-        material.StripeWidth = 1.5f;
 
         var box = new MeshInstance3D
         {
@@ -84,7 +79,13 @@ public sealed class TerrainFacetedScene(HostOptions host) : RenderTestGame(host)
             Position = new Vector3(-8, Height(24f, 34f) + 1.25f, 2),
         };
         scene.AddChild(box);
-        Tree.ChangeScene(scene);
+        Show(scene);
+        // The default material's lawn bands are gated by channel 0 (cut grass), at 45°.
+        var material = (TerrainMaterial3D)Shown.Ground(_terrain).RenderMaterial;
+        material.TintChannel = 0;
+        material.TintStrength = 0.15f;
+        material.StripeAngleDegrees = 45f;
+        material.StripeWidth = 1.5f;
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -96,20 +97,20 @@ public sealed class TerrainFacetedScene(HostOptions host) : RenderTestGame(host)
             _camera.LookAt(new Vector3(0, 2, 0));
             // A painted cell every frame: the surface map follows edits without allocating.
             _cell[0] = (uint)(gameTime.FrameCount % 8);
-            _terrain.SetCells(TerrainLayers.Surface, 0, new Rect2I(1, 1, 1, 1), _cell);
+            _terrain.Data!.SetCells(TerrainLayers.Surface, 0, new Rect2I(1, 1, 1, 1), _cell);
             return;
         }
 
         if (gameTime.FrameCount != CheckFrame)
             return;
-        if (_terrain.RenderMaterial is not TerrainMaterial3D)
-            Fail($"a Faceted terrain without a material draws with {_terrain.RenderMaterial.GetType().Name}");
+        if (Shown.Ground(_terrain).RenderMaterial is not TerrainMaterial3D)
+            Fail($"a Faceted terrain without a material draws with {Shown.Ground(_terrain).RenderMaterial.GetType().Name}");
         var o = _terrain.GlobalPosition;
-        if (_terrain.SurfaceAt(o.X + 20f, o.Z + 60f) != 3)
-            Fail($"the beach reads surface {_terrain.SurfaceAt(o.X + 20f, o.Z + 60f)}");
-        if (_terrain.SurfaceTagAt(o.X + 20f, o.Z + 60f) != "sand")
-            Fail($"the beach's tag is '{_terrain.SurfaceTagAt(o.X + 20f, o.Z + 60f)}'");
-        if (_terrain.SurfaceAt(o.X + 56f, o.Z + 30f) != 7)
+        if (Shown.Ground(_terrain).SurfaceAt(o.X + 20f, o.Z + 60f) != 3)
+            Fail($"the beach reads surface {Shown.Ground(_terrain).SurfaceAt(o.X + 20f, o.Z + 60f)}");
+        if (Shown.Ground(_terrain).SurfaceTagAt(o.X + 20f, o.Z + 60f) != "sand")
+            Fail($"the beach's tag is '{Shown.Ground(_terrain).SurfaceTagAt(o.X + 20f, o.Z + 60f)}'");
+        if (Shown.Ground(_terrain).SurfaceAt(o.X + 56f, o.Z + 30f) != 7)
             Fail("the lawn is not surface 7");
     }
 

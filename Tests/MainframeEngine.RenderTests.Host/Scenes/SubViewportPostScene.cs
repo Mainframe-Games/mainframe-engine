@@ -1,15 +1,17 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
-/// A post-processed <see cref="SubViewport"/> (ADR 0169), the editor's case: the main world is empty and a UI image shows the
+/// A post-processed <see cref="OffscreenView"/> (ADR 0169), the editor's case: the main world is empty and a UI image shows the
 /// view full-window (<c>engine://subviewport-post</c>, one view texel per pixel). The view's world: a floor, a box and a PBR
-/// sphere under a sun with shadows and the procedural sky, a <see cref="Grid3D"/>, a patch of red debug lines (depth-tested)
-/// and a patch of green overlay lines, and a <see cref="WorldEnvironment"/> whose profile turns the image grey (saturation
-/// 0.02), adds glow, SSAO and a strong vignette. Self-checked on <see cref="SubViewport.CaptureImage"/>: with
+/// sphere under a sun with shadows and the procedural sky, a <see cref="ReferenceGrid"/>, a patch of red debug lines (depth-tested)
+/// and a patch of green overlay lines, and a <see cref="SceneEnvironment"/> whose profile turns the image grey (saturation
+/// 0.02), adds glow, SSAO and a strong vignette. Self-checked on <see cref="OffscreenView.Capture"/>: with
 /// post-processing the scene is grey and the line patches keep their exact colours (drawn after the effects); without it the
 /// scene keeps its colours. <c>--count</c>: 0 post on, 1 post off (the same scene: the engine tonemap alone), 2 post on with
 /// TAA (the history accumulates; the overlay lines do not move with the jitter, and a patch of blue debug lines lying on the
@@ -28,7 +30,7 @@ public sealed class SubViewportPostScene(HostOptions host) : RenderTestGame(host
     private static readonly Vector3 SphereProbe = new(-0.75f, 0.55f, 0.55f); // the sphere's lit front
     private static readonly Vector3 BoxProbe = new(0.8f, 0.5f, 0.31f);       // the box's front face
 
-    private SubViewport _view = null!;
+    private OffscreenView _view = null!;
     private Camera3D _camera = null!;
     private bool _registered;
     private readonly List<(uint Frame, byte[] Pixels, int Width, int Height)> _captures = [];
@@ -42,45 +44,42 @@ public sealed class SubViewportPostScene(HostOptions host) : RenderTestGame(host
     {
         var root = new Node3D { Name = nameof(SubViewportPostScene) };
         var extent = Vulkan.SwapchainExtent;
-        _view = new SubViewport
+        _view = new OffscreenView((int)extent.Width, (int)extent.Height)
         {
-            Name = "View",
-            Width = (int)extent.Width,
-            Height = (int)extent.Height,
-            ClearColor = Color.FromArgb(255, 40, 40, 48),
-            Shadows = true, // the main world draws nothing: the view gets the shadow maps (the editor's case)
+            ClearColor = new(40 / 255f, 40 / 255f, 48 / 255f),
             PostProcessing = PostOn,
             AntiAliasing = Taa ? AntiAliasing.Taa : AntiAliasing.None,
         };
+        _view.Viewport.Shadows = true; // the main world draws nothing: the view gets the shadow maps (the editor's case)
         _camera = new Camera3D { Name = "Camera", Position = CameraPosition, Current = true };
         _camera.LookAt(CameraTarget);
-        _view.AddChild(_camera);
+        root.AddChild(_camera);
 
         var sun = new DirectionalLight3D { Name = "Sun", Energy = 1.1f, CastsShadows = true };
         sun.LookAt(Vector3.Normalize(new Vector3(-0.4f, -1f, -0.5f)));
-        _view.AddChild(sun);
-        _view.AddChild(new MeshInstance3D
+        root.AddChild(sun);
+        root.AddChild(new MeshInstance3D
         {
             Name = "Floor",
             Mesh = new PlaneMesh { Size = new Vector2(12f, 12f) },
             MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(255, 120, 150, 90) },
         });
-        _view.AddChild(new MeshInstance3D
+        root.AddChild(new MeshInstance3D
         {
             Name = "Box",
             Position = new Vector3(0.8f, 0.5f, -0.2f),
             Mesh = new BoxMesh(),
             MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(255, 210, 90, 60) },
         });
-        _view.AddChild(new MeshInstance3D
+        root.AddChild(new MeshInstance3D
         {
             Name = "Sphere",
             Position = new Vector3(-0.9f, 0.6f, 0f),
             Mesh = new SphereMesh { Radius = 0.6f, Height = 1.2f },
             MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.Pbr, AlbedoColor = Color.FromArgb(255, 70, 120, 220), Roughness = 0.4f },
         });
-        _view.AddChild(new Grid3D { Name = "Grid", GridSize = 20 });
-        _view.AddChild(new WorldEnvironment
+        root.AddChild(new Grid3D { Name = "Grid", GridSize = 20 });
+        root.AddChild(new WorldEnvironment
         {
             Name = "Environment",
             Sky = new Sky { Mode = SkyEnvironmentType.Procedural },
@@ -98,25 +97,17 @@ public sealed class SubViewportPostScene(HostOptions host) : RenderTestGame(host
             },
             CameraAttributes = new CameraAttributesPractical { VignetteIntensity = 0.6f },
         });
-        root.AddChild(_view);
-        Tree.ChangeScene(root);
+        Show(root, _view);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
-        if (!_registered && _view.ColorTarget is { } target)
+        if (!_registered && _view.Viewport.ColorTarget is not null)
         {
             // engine:// textures must be registered before a document loads them: the document is added only now.
-            Servers.Get<UiServer>()!.RegisterTexture("subviewport-post", target);
+            Servers.Get<UiServer>()!.RegisterTexture("subviewport-post", _view);
             _registered = true;
-            var layer = new UiLayer { Name = "ViewLayer", Layer = 0 };
-            Tree.Root.AddChild(layer);
-            layer.AddChild(new UiDocument
-            {
-                Name = "ViewDoc",
-                AutoFocus = false,
-                Rml = """<rml><head><style>body{pointer-events:none;width:100%;height:100%;} img{position:absolute;left:0;top:0;width:100%;height:100%;}</style></head><body><img src="engine://subviewport-post"/></body></rml>""",
-            });
+            ShowDocument("""<rml><head><style>body{pointer-events:none;width:100%;height:100%;} img{position:absolute;left:0;top:0;width:100%;height:100%;}</style></head><body><img src="engine://subviewport-post"/></body></rml>""");
         }
 
         if (Host.Count == 3)
@@ -130,8 +121,8 @@ public sealed class SubViewportPostScene(HostOptions host) : RenderTestGame(host
         for (var i = 0; i < 24; i++)
         {
             var y = (i - 12) * 0.004f;
-            _view.DebugLines.AddLine(RedPatch + new Vector3(-0.05f, y, 0f), RedPatch + new Vector3(0.05f, y, 0f), new Vector4(1f, 0f, 0f, 1f));
-            _view.OverlayLines.AddLine(GreenPatch + new Vector3(-0.05f, y, 0f), GreenPatch + new Vector3(0.05f, y, 0f), new Vector4(0f, 1f, 0f, 1f));
+            _view.Viewport.DebugLines.AddLine(RedPatch + new Vector3(-0.05f, y, 0f), RedPatch + new Vector3(0.05f, y, 0f), new Vector4(1f, 0f, 0f, 1f));
+            _view.Viewport.OverlayLines.AddLine(GreenPatch + new Vector3(-0.05f, y, 0f), GreenPatch + new Vector3(0.05f, y, 0f), new Vector4(0f, 1f, 0f, 1f));
             if (Taa)
             {
                 // Lines lying on the floor (a selection wireframe, the grid): depth-tested against the jittered prepass depth.
@@ -140,7 +131,7 @@ public sealed class SubViewportPostScene(HostOptions host) : RenderTestGame(host
                 for (var k = 0; k < 2; k++)
                 {
                     var z = (i - 12) * 0.01f + k * 0.005f;
-                    _view.DebugLines.AddLine(FloorPatch + new Vector3(-0.1f, 0f, z), FloorPatch + new Vector3(0.1f, 0f, z), new Vector4(0f, 0f, 1f, 1f));
+                    _view.Viewport.DebugLines.AddLine(FloorPatch + new Vector3(-0.1f, 0f, z), FloorPatch + new Vector3(0.1f, 0f, z), new Vector4(0f, 0f, 1f, 1f));
                 }
             }
         }
@@ -156,7 +147,7 @@ public sealed class SubViewportPostScene(HostOptions host) : RenderTestGame(host
     private void RequestCapture(uint frame)
     {
         _pendingCaptures++;
-        _view.CaptureImage(capture =>
+        _view.Capture(capture =>
         {
             _captures.Add((frame, capture.Pixels.ToArray(), capture.Width, capture.Height));
             _pendingCaptures--;
@@ -213,14 +204,14 @@ public sealed class SubViewportPostScene(HostOptions host) : RenderTestGame(host
         {
             // The view registers the main view's built-in effects (VulkanRenderer.RegisterPostEffects), in the same order.
             var main = Servers.Render!.PostEffects!.Effects.Select(e => e.GetType().Name);
-            var view = _view.Targets?.Post?.Effects.Effects.Select(e => e.GetType().Name) ?? [];
+            var view = _view.Viewport.Targets?.Post?.Effects.Effects.Select(e => e.GetType().Name) ?? [];
             if (!main.SequenceEqual(view))
                 Fail($"The view's effects ({string.Join(", ", view)}) are not the main view's ({string.Join(", ", main)}).");
         }
 
         if (Taa)
         {
-            var taa = _view.Targets?.Post?.Effects.Find<TaaEffect>();
+            var taa = _view.Viewport.Targets?.Post?.Effects.Find<TaaEffect>();
             if (taa is null || taa.AccumulatedFrames < 10)
                 Fail($"TAA did not accumulate a history in the view ({taa?.AccumulatedFrames ?? 0} frames).");
             // The overlay pass has an unjittered camera: the line patches do not move from frame to frame.

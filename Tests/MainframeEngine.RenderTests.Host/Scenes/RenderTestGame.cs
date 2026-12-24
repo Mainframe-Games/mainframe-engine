@@ -136,24 +136,46 @@ public abstract class RenderTestGame : Engine
         LoadScene();
     }
 
-    private EntityTwins? _twins;
     private readonly List<ShownScene> _shown = [];
 
     /// <summary>The world of the entities.</summary>
     protected World World => Tree.World;
 
     /// <summary>The environment that the main view is drawn with.</summary>
-    private protected SceneEnvironment? ActiveEnvironment => Tree.Root.World3D.ActiveEnvironment;
+    private protected SceneEnvironment? ActiveEnvironment =>
+        Tree.Root.World3D.ActiveEnvironment ?? (World.HasResource<SceneEnvironment>() ? World.Resource<SceneEnvironment>() : null); // the resource before the first frame
 
     /// <summary>The scene that was shown last.</summary>
     private protected ShownScene Shown => _shown[^1];
 
     /// <summary>Shows a scene described with the node types of 1.x as entities.</summary>
-    private protected ShownScene Show(MainframeEngine.Upgrade.Node root)
+    private protected ShownScene Show(MainframeEngine.Upgrade.Node root) => Show(root, Tree.World);
+
+    /// <summary>Shows a scene in the world of its own that a view into a texture has. The view is drawn from the next frame on.</summary>
+    private protected ShownScene Show(MainframeEngine.Upgrade.Node root, OffscreenView view)
     {
-        var scene = new ShownScene(Tree.World, root);
+        Tree.World.Spawn(new RendersTo(ResourceHandle.Of(view)));
+        return Show(root, view.World);
+    }
+
+    private ShownScene Show(MainframeEngine.Upgrade.Node root, World world)
+    {
+        var scene = new ShownScene(world, root);
         _shown.Add(scene);
         return scene;
+    }
+
+    /// <summary>The document of a page that a scene has shown; null until it is open.</summary>
+    private protected UiView? ViewOf(MainframeEngine.Upgrade.UiDocument page) => World.Resource<UiPages>().ViewOf(Shown[page]);
+
+    /// <summary>Opens a document over the window that is only here, as text: a <see cref="UiPage"/> has a file.</summary>
+    private protected UiView ShowDocument(string rml, int layer = 0)
+    {
+        var screen = new UiScreen { Name = GetType().Name, Layer = layer };
+        Servers.Get<UiServer>()!.AddScreen(screen);
+        var view = new UiView { Name = GetType().Name, Rml = rml, AutoFocus = false };
+        view.Attach(screen);
+        return view;
     }
 
     protected abstract void LoadScene();
@@ -246,10 +268,7 @@ public abstract class RenderTestGame : Engine
         RunMinimizeScript(frame);
         RunRenderOnDemandScript(frame);
 
-        if (EntityTwins.Wanted)
-            _twins ??= new EntityTwins(Tree);
         UpdateScene(gameTime);
-        _twins?.Follow();
         foreach (var scene in _shown)
             scene.Follow();
 

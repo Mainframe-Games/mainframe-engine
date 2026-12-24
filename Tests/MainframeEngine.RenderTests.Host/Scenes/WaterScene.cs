@@ -1,7 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -115,10 +117,10 @@ public sealed class WaterScene(HostOptions host) : RenderTestGame(host)
             MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.Pbr, AlbedoColor = Color.FromArgb(255, 150, 146, 140), Roughness = 0.8f },
         });
 
-        Tree.ChangeScene(scene);
-        if (!_river.FitToTerrain(0.35f))
+        Show(scene);
+        if (!World.Rivers.FitToTerrain(Shown[_river], 0.35f))
             Fail("the stream found no terrain to fit to");
-        if (!_river.Carve())
+        if (!World.Rivers.Carve(Shown[_river]))
             Fail("the stream could not carve the terrain");
 
         static Vector3 Local(float z) => new(ValleyX(z) - 32f, 0f, z - 32f);
@@ -138,18 +140,18 @@ public sealed class WaterScene(HostOptions host) : RenderTestGame(host)
             return;
         var water = Tree.Root.World3D.Water;
         var stream = new Vector3(ValleyX(32f) - 32f, 0f, 0f);
-        if (string.IsNullOrEmpty(_river.CarveId))
+        if (string.IsNullOrEmpty(Shown.Get<River>(_river).CarveId.ToString()))
             Fail("the stream has no carve record");
         if (!(water.WaterDepthAt(stream) > 0.3f))
             Fail($"the stream's centre has {water.WaterDepthAt(stream):0.00} m of water");
-        if (!(_terrain.HeightAt(stream.X, stream.Z) < water.SurfaceHeightAt(stream) - 0.3f))
+        if (!(Shown.Ground(_terrain).HeightAt(stream.X, stream.Z) < water.SurfaceHeightAt(stream) - 0.3f))
             Fail("the stream's bed is not carved below its surface");
         var pond = new Vector3(PondCentre.X - 32f, 0f, PondCentre.Y - 32f);
         if (MathF.Abs(water.SurfaceHeightAt(pond) - _terrain.Data!.QuantizeHeight(PondLevel)) > 1e-3f)
             Fail($"the pond's surface is at {water.SurfaceHeightAt(pond):0.000} m");
-        if (_terrain.GetChunkWater((int)(PondCentre.X / 16f), (int)(PondCentre.Y / 16f)) is null)
+        if (Shown.Ground(_terrain).GetChunkWater((int)(PondCentre.X / 16f), (int)(PondCentre.Y / 16f)) is null)
             Fail("the pond's chunk has no water surface");
-        if (_river.Ribbon?.MaterialOverride is not WaterMaterial3D)
+        if (World.Read<MeshInstance>(World.Rivers.PartsOf(Shown[_river]).Ribbon).Material.Value is not WaterMaterial3D)
             Fail("the stream does not draw with WaterMaterial3D");
     }
 

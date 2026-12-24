@@ -253,7 +253,7 @@ internal sealed class EntityJoints2D(World world, PhysicsSpace2D space, EntityBo
     {
         var (force, torque) = LoadOf(held);
         var state = new JointState { Holds = true, Force = force, Torque = torque, Separation = b2Joint_GetLinearSeparation(held.Joint) * _pixelsPerMeter };
-        Frames(held, out var frame, out var b);
+        Frames(held, out var frame, out var b, out _);
         state.Value = held.Set.Kind switch
         {
             JointKind2D.Pin => b2RevoluteJoint_GetAngle(held.Joint),
@@ -264,30 +264,41 @@ internal sealed class EntityJoints2D(World world, PhysicsSpace2D space, EntityBo
         return state;
     }
 
-    // Its frame on the first body and its anchor on the second, in pixels.
-    private void Frames(Held held, out Transform2D frame, out Vector2 anchorB)
+    // Its frame on the first body and its anchor on the second, in pixels, and how far that is turned against the first.
+    private void Frames(Held held, out Transform2D frame, out Vector2 anchorB, out float angle)
     {
         var a = b2Body_GetTransform(b2Joint_GetBodyA(held.Joint));
         var b = b2Body_GetTransform(b2Joint_GetBodyB(held.Joint));
         anchorB = PhysicsSpace2D.ToNumerics(b2TransformPoint(in b, in held.FrameB.p)) * _pixelsPerMeter;
-        frame = Transform2D.FromTrs(PhysicsSpace2D.ToNumerics(b2TransformPoint(in a, in held.FrameA.p)) * _pixelsPerMeter, b2Rot_GetAngle(b2MulRot(in a.q, in held.FrameA.q)), Vector2.One);
+        var turn = b2MulRot(in a.q, in held.FrameA.q);
+        angle = b2RelativeAngle(turn, b2MulRot(in b.q, in held.FrameB.q));
+        frame = Transform2D.FromTrs(PhysicsSpace2D.ToNumerics(b2TransformPoint(in a, in held.FrameA.p)) * _pixelsPerMeter, b2Rot_GetAngle(turn), Vector2.One);
     }
 
-    /// <summary>Adds the joints that hold their bodies to <paramref name="lines"/>: their anchors, and the axis of those that have one.</summary>
-    public void DrawDebug(DebugLines lines, Vector4 color)
+    /// <summary>Adds the joints to <paramref name="lines"/>: those that hold where their bodies are, the others where they are themselves.</summary>
+    public void DrawDebug(DebugLines lines)
     {
         foreach (var chunk in _query)
         {
-            foreach (ref readonly var joint in chunk.ReadColumn<BodyJoint2D>())
+            var joints = chunk.ReadColumn<BodyJoint2D>();
+            var pulls = chunk.Has<JointPull2D>() ? chunk.ReadColumn<JointPull2D>() : default;
+            for (var i = 0; i < joints.Length; i++)
             {
-                if (_slots.Find(joint.Slot) is not { Holds: true } held)
-                    continue;
-                Frames(held, out var frame, out var b);
-                PhysicsSpace2D.DrawAnchors(lines, frame.Origin, b, color);
-                if (joint.Kind is JointKind2D.Slider or JointKind2D.Wheel)
-                    lines.AddLine2D(frame, new Vector2(-25f, 0f), new Vector2(25f, 0f), color);
-                else if (joint.Kind == JointKind2D.Groove)
-                    lines.AddLine2D(frame, Vector2.Zero, new Vector2(joint.Axis.Upper, 0f), color);
+                ref readonly var joint = ref joints[i];
+                var pull = pulls.IsEmpty ? JointPull2D.Without(joint.Kind) : pulls[i];
+                if (_slots.Find(joint.Slot) is { Holds: true } held)
+                {
+                    Frames(held, out var frame, out var b, out var angle);
+                    var longest = joint.Axis.Upper > 0f ? joint.Axis.Upper : held.Length * _pixelsPerMeter;
+                    var stretched = JointShapes2D.IsStretched(joint, pull, longest, frame, b);
+                    JointShapes2D.Draw(lines, joint, pull, frame, b, angle, stretched ? JointShapes3D.Stretched : JointShapes3D.Holding);
+                }
+                else
+                {
+                    var place = PlaceOf(chunk.Entities[i]);
+                    var frame = Transform2D.FromTrs(place.Origin, place.Rotation + JointMaker2D.FrameAngle(joint.Kind), Vector2.One);
+                    JointShapes2D.Draw(lines, joint, pull, frame, place * joint.AnchorB, 0f, JointShapes3D.Inactive);
+                }
             }
         }
     }

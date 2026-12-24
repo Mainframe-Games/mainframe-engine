@@ -35,6 +35,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     private readonly List<SubViewport> _subViewports = [];
     private readonly HashSet<SubViewport> _subViewportsWithTargets = [];
     private readonly List<(TaskCompletionSource<PickResult> Completion, PickResult Result)> _pickCompletions = [];
+    private readonly List<Action> _regionCompletions = [];
     private readonly List<(Action<FrameCapture> Callback, FrameCapture Capture)> _captureCompletions = [];
     private bool _warnedTooManyViews;
     private ShadowSystem? _shadows;
@@ -1474,6 +1475,15 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         return completion.Task;
     }
 
+    internal Task<PickResult[]> PickRegionAsync(SubViewport viewport, int x, int y, int width, int height)
+    {
+        if (Vulkan is not { } vk || _disposed)
+            return Task.FromResult<PickResult[]>([]);
+        var completion = new TaskCompletionSource<PickResult[]>();
+        (EnsureTargets(viewport).Picker ??= new ObjectIdPicker(vk, viewport.Name)).RequestRegion(x, y, width, height, completion);
+        return completion.Task;
+    }
+
     internal PickHandle RequestPick(SubViewport viewport, int x, int y) =>
         Vulkan is { } vk && !_disposed ? (EnsureTargets(viewport).Picker ??= new ObjectIdPicker(vk, viewport.Name)).Request(x, y, null) : default;
 
@@ -1498,10 +1508,10 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // context) and may pick again or change the tree.
     private void CollectPicks()
     {
-        _rootPicker?.Collect(_root?.Tree, _pickCompletions);
+        _rootPicker?.Collect(_root?.Tree, _root?.Tree?.WorldOrNull, _pickCompletions, _regionCompletions);
         foreach (var sub in _subViewportsWithTargets)
         {
-            sub.Targets?.Picker?.Collect(sub.Tree, _pickCompletions);
+            sub.Targets?.Picker?.Collect(sub.Tree, sub.CanvasEntities?.World ?? sub.Tree?.WorldOrNull, _pickCompletions, _regionCompletions);
             sub.Targets?.Capture?.Collect(_captureCompletions);
         }
 
@@ -1511,6 +1521,14 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             _captureCompletions.Clear();
             foreach (var (callback, capture) in captures)
                 callback(capture);
+        }
+
+        if (_regionCompletions.Count > 0)
+        {
+            var regions = _regionCompletions.ToArray();
+            _regionCompletions.Clear();
+            foreach (var finish in regions)
+                finish();
         }
 
         if (_pickCompletions.Count == 0)

@@ -5,7 +5,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 /// hidden ones are decoded when the document loads, so showing them later decodes nothing (no main-thread hitch) and
 /// allocates far less than their 360 KB of pixels. Self-checks only (no golden).
 /// </summary>
-public sealed class UiPreloadScene(HostOptions host) : UiDocumentScene(host, "")
+public sealed class UiPreloadScene(HostOptions host) : RenderTestGame(host)
 {
     private const string Rml = """
         <rml>
@@ -21,7 +21,9 @@ public sealed class UiPreloadScene(HostOptions host) : UiDocumentScene(host, "")
     private long _bytesAtShow;
     private int _fromPreloadAtShow, _onDemandAtShow;
 
-    protected override UiDocument CreateDocument(string path) => new() { Name = "Preload", Rml = Rml, AutoFocus = false };
+    private UiView _document = null!;
+
+    protected override void LoadScene() => _document = ShowDocument(Rml);
 
     private VulkanUiRenderer? Renderer2D => Ui?.RenderInterface as VulkanUiRenderer;
 
@@ -45,7 +47,7 @@ public sealed class UiPreloadScene(HostOptions host) : UiDocumentScene(host, "")
         {
             _fromPreloadAtShow = ui.ImagesFromPreload;
             _onDemandAtShow = ui.ImagesDecodedOnDemand;
-            Document.GetElementById("later")!.SetProperty("display", "block");
+            _document.GetElementById("later")!.SetProperty("display", "block");
             _bytesAtShow = GC.GetAllocatedBytesForCurrentThread();
         }
 
@@ -59,5 +61,9 @@ public sealed class UiPreloadScene(HostOptions host) : UiDocumentScene(host, "")
             if (bytes > 64 * 1024)
                 Fail($"Showing a preloaded image allocated {bytes} B over {CheckFrame - ShowFrame} frames; its pixels are 360 KB.");
         }
+    }
+
+    protected override void DisposeScene()
+    {
     }
 }

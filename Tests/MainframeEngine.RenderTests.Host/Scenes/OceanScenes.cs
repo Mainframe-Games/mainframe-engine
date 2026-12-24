@@ -1,7 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>What an <see cref="OceanScene"/> run renders and checks (G8c.10/G8c.11, ADR 0298).</summary>
@@ -49,7 +51,7 @@ public enum OceanTest
 /// <see cref="PlaneMesh"/> sea drawn with <see cref="WaterMaterial3D"/> (refraction on, as Walkaway draws it) or an
 /// <see cref="Ocean3D"/>. Each <see cref="OceanTest"/> sets its frames up and checks its captures.
 /// </summary>
-public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGame(host)
+public sealed partial class OceanScene(HostOptions host, OceanTest test) : RenderTestGame(host)
 {
     private const float ReefStart = 20f, ReefCrest = 50f, ReefEnd = 80f; // x of the ridge (crest 0.5 m deep, flanks 2 m)
     private const float BeachStart = -60f, BeachEnd = -20f;              // x of the beach slope (+0.5 m to −3 m)
@@ -129,7 +131,7 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
         _sea = test switch
         {
             OceanTest.TodaysTiling or OceanTest.EdgeBands or OceanTest.StrategyToday => TodaysSea(),
-            OceanTest.Waves or OceanTest.Fly => Ocean3D.CreateDefaultMaterial(),
+            OceanTest.Waves or OceanTest.Fly => OceanSurface.CreateDefaultMaterial(),
             OceanTest.Seams => SeamsSea(),
             OceanTest.Queries => QueriesSea(),
             OceanTest.Cracks => new WaterMaterial3D
@@ -183,12 +185,14 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
                 scene.AddChild(marker);
             }
 
-            scene.AddChild(new MarkerMover(this));
+            Tree.Schedules.Add(new FollowSurfaceSystem());
         }
 
         if (test == OceanTest.Cracks)
             Renderer.SetClearColor(1f, 0f, 0f);
-        Tree.ChangeScene(scene);
+        Show(scene);
+        for (var i = 0; i < _markers.Count; i++)
+            World.Add(Shown[_markers[i]], new OnSurface { Point = _markerPoints[i] });
     }
 
     private static WaterMaterial3D CoverageSea()
@@ -219,7 +223,7 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
     // animated surf or shore foam.
     private static WaterMaterial3D SeamsSea()
     {
-        var sea = Ocean3D.CreateDefaultMaterial();
+        var sea = OceanSurface.CreateDefaultMaterial();
         sea.WaveDisplacement = false;
         sea.SurfFoamDepth = 0f;
         sea.ShoreFoamDistance = 0f;
@@ -228,7 +232,7 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
 
     private static WaterMaterial3D QueriesSea()
     {
-        var sea = Ocean3D.CreateDefaultMaterial();
+        var sea = OceanSurface.CreateDefaultMaterial();
         sea.Absorption = new Vector3(30f, 30f, 30f); // 5 cm of water hides a red marker
         sea.SoftEdgeDistance = 0f;
         sea.SurfFoamDepth = 0f;
@@ -281,11 +285,17 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
         return mesh;
     }
 
+    private void Lens(float near, float far = 60_000f)
+    {
+        ref var view = ref Shown.Get<CameraView>(_camera);
+        (view.Near, view.Far) = (near, far);
+    }
+
     // The near plane follows the camera's height, as a strategy camera's does: the column depth under a 2300 m view
     // otherwise drowns in the depth buffer's precision.
     private void Down(float x, float height, float z)
     {
-        _camera.Near = MathF.Max(0.5f, height * 0.02f);
+        Lens(MathF.Max(0.5f, height * 0.02f));
         _camera.Position = new Vector3(x, height, z);
         _camera.LookAt(new Vector3(x, height - 1f, z), -Vector3.UnitZ);
     }
@@ -293,7 +303,7 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
     // The strategy view: pitched 50° down towards +Z, `distance` metres from the point it looks at.
     private void Strategy(float distance, Vector3 target)
     {
-        _camera.Near = MathF.Max(0.5f, distance * 0.02f);
+        Lens(MathF.Max(0.5f, distance * 0.02f));
         var pitch = 50f * MathF.PI / 180f;
         _camera.Position = target + new Vector3(0f, MathF.Sin(pitch), -MathF.Cos(pitch)) * distance;
         _camera.LookAt(target);
@@ -313,11 +323,11 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
                 break;
             case OceanTest.Wind:
                 Down(6000f, 260f, 5000f);
-                _environment.WindDirection = f <= 10 ? Vector3.UnitX : Vector3.UnitZ;
+                ActiveEnvironment!.WindDirection = f <= 10 ? Vector3.UnitX : Vector3.UnitZ;
                 break;
             case OceanTest.Calm:
                 Down(6000f, 260f, 5000f);
-                _environment.WindStrength = 0f;
+                ActiveEnvironment!.WindStrength = 0f;
                 _sea.WindResponse = 1f;
                 _sea.WaveHeight = f <= 10 ? 1.5f : 0f;
                 break;
@@ -350,6 +360,8 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
                 break;
             case OceanTest.Queries:
                 Down(0f, 20f, 0f);
+                foreach (var marker in _markers)
+                    Shown.Get<OnSurface>(marker).Offset = f <= 10 ? 0.05f : -0.05f;
                 break;
             case OceanTest.Cracks:
                 _camera.Position = new Vector3(f * 0.37f, 3f, 0f);
@@ -359,13 +371,12 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
                 // Frame 10 draws the Ocean3D, frame 20 the plane, from the same still camera under a held clock (the
                 // ripples and wave normals as they were). The far plane hides both edges (the grid's is past 20 km).
                 Tree.AdvanceShaderTime(-gameTime.DeltaTime);
-                _environment.WindStrength = 0f;
-                _camera.Near = 1f;
-                _camera.Far = 15_000f;
+                ActiveEnvironment!.WindStrength = 0f;
+                Lens(1f, 15_000f);
                 _camera.Position = new Vector3(0f, 300f, -600f);
                 _camera.LookAt(_camera.Position + new Vector3(0f, -MathF.Sin(25f * MathF.PI / 180f), MathF.Cos(25f * MathF.PI / 180f)));
-                _ocean!.Visible = f <= 10;
-                _plane!.Visible = f > 10;
+                Shown.Get<Ocean>(_ocean!).Visible = f <= 10;
+                Shown.Get<MeshInstance>(_plane!).Visible = f > 10;
                 break;
             case OceanTest.Fly:
                 var t = f % 240 / 240f;
@@ -375,21 +386,17 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
         }
     }
 
-    // Queries: the markers move to the queried surface ± 5 cm in OnProcess, where SceneTree.ShaderTime is the clock this
+    // Queries: the markers move to the queried surface ± 5 cm in a system, where SceneTree.ShaderTime is the clock this
     // frame renders with (frame 10: above, frame 20: below).
-    private sealed class MarkerMover(OceanScene scene) : Node
+    private struct OnSurface
     {
-        protected override void OnProcess(in GameTime gameTime)
-        {
-            var water = scene.Tree.Root.World3D.Water;
-            var offset = gameTime.FrameCount <= 10 ? 0.05f : -0.05f;
-            for (var i = 0; i < scene._markers.Count; i++)
-            {
-                var p = scene._markerPoints[i];
-                scene._markers[i].Position = new Vector3(p.X, water.SurfaceHeightAt(p) + offset, p.Z);
-            }
-        }
+        public Vector3 Point;
+        public float Offset;
     }
+
+    [System(Schedule.Update)]
+    private static void FollowSurface(ref LocalTransform place, in OnSurface marker, Res<WaterQueries> water) =>
+        place.Translation = new Vector3(marker.Point.X, water.Value.SurfaceHeightAt(marker.Point) + marker.Offset, marker.Point.Z);
 
     protected override void OnFrameCaptured(FrameCapture capture)
     {
@@ -420,11 +427,11 @@ public sealed class OceanScene(HostOptions host, OceanTest test) : RenderTestGam
                 break;
             case OceanTest.Queries when _frame == 10:
                 for (var i = 0; i < _markers.Count; i++)
-                    _markersAbove[i] = _markers[i].Position;
+                    _markersAbove[i] = Shown.PlaceOf(_markers[i]).Origin;
                 break;
             case OceanTest.Queries when _frame == 20:
                 for (var i = 0; i < _markers.Count; i++)
-                    _markersBelow[i] = _markers[i].Position;
+                    _markersBelow[i] = Shown.PlaceOf(_markers[i]).Origin;
                 CheckQueries();
                 break;
             case OceanTest.Cracks:

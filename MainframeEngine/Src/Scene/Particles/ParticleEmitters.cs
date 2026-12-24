@@ -18,6 +18,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
     private readonly Query _query;
     private readonly EntitySlots<Running> _slots = new();
     private readonly List<Running> _drawn = []; // this frame's, in the order of the rows
+    private readonly List<ByHand> _byHand = [];
     private readonly List<Running> _onCpu = [];
     private readonly Action<Running> _release;
     private RenderServer? _server;
@@ -76,7 +77,11 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         }
 
         if (_drawn.Count == 0)
+        {
+            _byHand.Clear();
             return;
+        }
+
         if (particles >= ParticlesForJobs && _onCpu.Count > 1)
         {
             (Scheduler ?? Jobs.Shared).Schedule(_onCpu.Count, this, default, ParticleMarkers.Emitters).Complete();
@@ -88,6 +93,8 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         }
 
         Report();
+        if (_byHand.Count > 0)
+            EmitWaiting();
     }
 
     void IJobChunk.Execute(int chunk, int thread) => Advance(_onCpu[chunk]);
@@ -101,7 +108,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         ref readonly var emitter = ref view.ReadColumn<ParticleEmitter3D>()[row];
         var entity = view.Entities[row];
         var has = _slots.Meet(emitter.Slot, entity);
-        if (!has && !emitter.Emitting || emitter.Effect.Value is not { } effect)
+        if (!has && !emitter.Emitting && !emitter.ByHand || emitter.Effect.Value is not { } effect)
             return null;
         var onGpu = effect.SimulationTarget == ParticleSimulationTarget.Gpu;
         var renderer = Renderer();
@@ -115,7 +122,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         {
             ref var written = ref view.Column<ParticleEmitter3D>()[row];
             written.Slot = slot;
-            written.Restarting = false;
+            (written.Restarting, written.ByHand) = (false, false);
         }
 
         running.Effect = effect;
@@ -237,6 +244,60 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         var running = _slots[emitter.Slot];
         return running.Driver.GetParticles(destination, running.Effect.LocalCoords ? running.Settings.Emitter : Matrix4x4.Identity, running.Effect.Lifetime);
     }
+
+    public void EmitParticle(Entity entity, in Transform3D transform, Vector3 velocity, Color color, GpuParticles3D.EmitFlags flags)
+    {
+        if (!_world.IsAlive(entity) || !_world.Has<ParticleEmitter3D>(entity))
+            return;
+        var request = new ByHand(entity, transform, velocity, new Vector4(color.R, color.G, color.B, color.A), flags);
+        if (RunningOf(entity) is { Driver.RestartPending: false } running)
+        {
+            Emit(running, request);
+            return;
+        }
+
+        // It is still to start, also when it does not emit: the particle comes with its next frame.
+        _world.Get<ParticleEmitter3D>(entity).ByHand = true;
+        _byHand.Add(request);
+    }
+
+    private readonly record struct ByHand(Entity Entity, Transform3D Transform, Vector3 Velocity, Vector4 Color, GpuParticles3D.EmitFlags Flags);
+
+    private void EmitWaiting()
+    {
+        foreach (var request in _byHand)
+        {
+            if (RunningOf(request.Entity) is { } running)
+                Emit(running, request);
+        }
+
+        _byHand.Clear();
+    }
+
+    private static void Emit(Running running, in ByHand request)
+    {
+        if (running.Settings.Material is null)
+            return;
+        if (!running.Driver.OnGpu)
+        {
+            running.Driver.Simulation.EmitManual(running.Settings, request.Transform, request.Velocity, request.Color, request.Flags);
+            return;
+        }
+
+        running.Driver.QueueEmit(new GpuEmitRequest
+        {
+            PositionScale = new Vector4(request.Transform.Origin, request.Transform.Basis.X.Length()),
+            Velocity = new Vector4(request.Velocity, 0f),
+            Color = request.Color,
+            Flags = (uint)request.Flags,
+        });
+    }
+
+    /// <summary>How an entity's particles are simulated, for tests: null before its first frame.</summary>
+    internal (ParticleEmitterDriver Driver, ParticleGpuEmitter? Gpu)? StateOf(Entity entity) => RunningOf(entity) is { } running ? (running.Driver, running.Draw?.Gpu) : null;
+
+    private Running? RunningOf(Entity entity) =>
+        _world.IsAlive(entity) && _world.TryGet<ParticleEmitter3D>(entity, out var emitter) && _slots.IsOf(emitter.Slot, entity) ? _slots[emitter.Slot] : null;
 
     private static ParticleClock ClockOf(ParticleEffect3D effect) => new(effect.FixedFps, effect.Interpolate, effect.Preprocess, effect.OneShot);
 
