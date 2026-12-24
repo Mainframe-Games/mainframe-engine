@@ -378,6 +378,44 @@ public sealed partial class WorldStreamingTests : IDisposable
         Assert.InRange(triangles.Where(static it => it.Z > 0f).Sum(static it => it.Z), 2300f, 2500f); // faces the same way as before
     }
 
+    [Fact]
+    public void TheGroundToWalkOnIsStreamedInTiles()
+    {
+        // 450 × 50 m of floor; each cell gets its own piece of the ground.
+        using (var world = new World())
+        {
+            world.Spawn(new LocalTransform(new Vector3(0f, -0.5f, 0f)), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(450f, 1f, 50f) }));
+            var tiles = GroundBaker.SpawnTiles(world, new NavigationMesh { TileSize = 50f }, world.Query<Body3D>(), out var error);
+            Assert.True(tiles.Count == 9, error ?? $"{tiles.Count} tiles");
+            world.Spawn(new LocalTransform(Vector3.Zero), new StreamingSource { Radius = 60f, Ahead = 20f });
+            StreamedCells.Split(world, Cells, cellSize: 50f, stays: static (it, entity) => it.Has<Body3D>(entity), farDetail: 0f);
+            EntityScene.FromWorld(world).Save(Level);
+        }
+
+        ResourceLoader.ClearCache();
+        var servers = new ServerRegistry();
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
+        var navigation = new NavigationServer3D();
+        servers.Register(navigation);
+        _tree = new SceneTree(servers) { LoadsCellsHere = true };
+        _tree.ChangeSceneToFile(Level);
+        Tick(10);
+        var walker = World.Spawn(new LocalTransform(Vector3.Zero), new PathAgent3D(new Vector3(200f, 0f, 10f)), new StreamingSource { Radius = 60f, Ahead = 20f });
+        Tick(2);
+        var map = navigation.GetMap(_tree.Root.World3D);
+        Assert.InRange(map.Meshes.Count, 2, 6);
+        Assert.Equal(GridPathStatus.Partial, navigation.PathOf(World.Read<PathAgent3D>(walker))!.Status);
+        for (var i = 0; i < 900 && World.Read<PathAgent3D>(walker).State != PathAgentState.Arrived; i++)
+        {
+            ref var place = ref World.Get<LocalTransform>(walker);
+            var by = World.Read<PathAgent3D>(walker).Next - place.Translation;
+            place.Translation += by / MathF.Max(by.Length(), 1f) * 0.3f;
+            Tick();
+        }
+
+        Assert.Equal(PathAgentState.Arrived, World.Read<PathAgent3D>(walker).State);
+    }
+
     private static float HeightOfTheHills(float x, float z) => 10f + (8f * MathF.Sin(x / 30f) * MathF.Cos(z / 40f));
 
     [Fact]

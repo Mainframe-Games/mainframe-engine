@@ -127,7 +127,8 @@ world.Spawn(new LocalTransform2D(cellar), new WalkableGrid2D(ResourceHandle.Of(c
 | `PathLink2D` | two points relative to the entity |
 
 - **One map.** All ground of a world is on one map: areas that touch are connected, and links join areas that do not.
-- **Changes apply at the next fixed step**, whatever changed: a transform, a field, `Enabled`, the mesh, a spawn or a despawn. Agents then look for new paths. Ground
+- **Changes apply at the next fixed step**, whatever changed: a transform, a field, `Enabled`, the mesh, a spawn or a despawn. Agents then look for new paths, in 3D only those that a
+  [change may matter to](#ground-in-tiles). Ground
   that stays as it is costs a comparison each step and no memory.
 - **Doors.** `cells.SetCellSolid(cell, solid)` and `SetCellWeight` of the `NavigationGridData` change a grid; `grid.CellAt(origin, point)` and `CenterOf` convert. Grids that
   share the resource share the change, also those of a scene that was spawned twice: give each a copy of its own where that matters.
@@ -185,7 +186,7 @@ static void Walk(ref LocalTransform2D transform, in PathAgent2D agent, Res<Sched
 - **The path** is `NavigationServer2D.PathOf(agent)` (`NavigationServer3D` in 3D), with `agent.PathIndex` the point it heads for. On a link the
   agent heads straight for the far end, and `agent.Link` is the entity of a [`PathLink2D`](#ground-of-entities) while it does, for a game that wants to jump.
 - **Jobs.** Paths are searched and followed on the job workers, with the same result on any number of them. A map change makes every agent
-  on it search in the same tick: raise `TargetRepathDistance` for moving targets, and change the map in one go.
+  on it search in the same tick (in 3D, a [tile](#ground-in-tiles) only those whose way leads over it): raise `TargetRepathDistance` for moving targets, and change the map in one go.
 - With avoidance: write the velocity towards `Next` to [`AvoidanceVelocity2D.Preferred`](#avoidance-of-entities) and move with `Safe`.
 - Entities are on the map of the tree's root viewport. One with a `Parent` navigates from its global transform.
 
@@ -363,10 +364,32 @@ describe: ramps, stairs, terraces, terrain.
   Tens of milliseconds for a Demo-sized level, on the calling thread.
 - **Queries.** A 3D grid containing the start answers first; otherwise the enabled area (on the query's
   layers) whose surface is nearest the start does, within a search box of two agent radii across and an agent height up
-  and down. Paths stay in that area (areas are not joined in 3D yet, and there are no 3D links). Detour's `FindPath` and `FindStraightPath`:
+  and down. Paths stay in that area, or in the [tiles](#ground-in-tiles) it is one of; there are no 3D links. Detour's `FindPath` and `FindStraightPath`:
   `CorridorFunnel` is the straight path; `EdgeCentered` and `None` add every polygon-edge crossing. A target off the mesh,
   out of reach or on another island gives `Partial` (the closest point), or `NotFound` without partial paths.
   0 bytes per query (DotRecast's span overloads into reused buffers).
+
+### Ground in tiles
+
+A level that is too large for one bake, or that [streams in cells](../engine/world-streaming.md), has its ground in square tiles that come and go
+([ADR 0413](../../memory/decisions/0413-ground-in-tiles.md)). `GroundBaker.SpawnTiles` makes them, side by side on all processors:
+
+```csharp
+var settings = new NavigationMesh { TileSize = 128f };
+var tiles = GroundBaker.SpawnTiles(world, settings, world.Query<Wall>(), out var error);   // an entity with a WalkableArea3D for each square with ground
+StreamedCells.Split(world, "Assets/Worlds/city.mfres", cellSize: 128f);                    // each goes into its cell
+```
+
+- **Paths cross** from a tile to the next where both have ground at the border. `OwnerEntities` names the tile at each point.
+- **One ground** are the tiles with the same `TileSize`, `Layers` and `VerticesPerPolygon`. Their entities stand a whole number of tiles apart and are neither turned nor scaled; one that is off the grid, or where
+  another is already, is left out with a warning. Heights may differ: a bake puts all at 0.
+- `TileSize` is a whole number of `CellSize`s. With the size of a streaming cell each cell brings one tile. `GroundBaker.Bake` bakes one tile again: the square around its entity, from what lies in it and an agent's radius around
+  it, so give it a query that also finds the neighbours' walls.
+- **Where nothing is loaded yet** a path leads to the last ground on the straight line to the target (`Partial`), and goes on when more comes. That line is a guess: a way round by another side is not known before its tiles are there.
+- **What a change costs.** An agent looks for a new path when a tile came or went along its way, or when its path did not reach the target. All others keep theirs, also when a shorter way has appeared elsewhere. Any change to
+  ground without a `TileSize` is a change everywhere.
+- **Limits:** 4,096 tiles at a time, 1,024 polygons in a path; a longer one is `Partial`.
+- **Measured** on a cloud machine with 4,000 walls on 640 m by 640 m, in tiles of 128 m: 3 s for the bake; 0.5 ms to add a tile (3 ms the first time) in the sync, after a worker has read it; 4 ms for a path of 420 m round the walls.
 
 ## Profiler
 
@@ -390,6 +413,7 @@ In `Tests/MainframeEngine.Tests/Navigation/`:
 | `EntityAvoidanceTests` | Pairs, gaps, masks, priorities, obstacles that move, 500 agents the same on any number of workers |
 | `NavigationAsyncQueryTests` | Delivery at the next sync, 200 queries equal to `QueryPath` with 0, 1 and 4 lanes, cancelling |
 | `Navigation3DTests`, `NavigationMesh3DTests` | The bake's height band, queries on the plane; Recast bakes, ramps, a `Character3D` that climbs one, corrupt tiles |
+| `NavigationTiles3DTests` | Paths over tiles that come and go, walkers that wait for ground, a moved origin, 20 km out |
 | `NavigationGridDataTests`, `NavigationPolygonResourceTests` | The codec and `.mfres` files |
 | `NavigationAllocationTests` and one test in each suite of agents | **0 bytes** over hundreds of ticks with edits, moving obstacles and the debug draw on |
 
@@ -402,8 +426,8 @@ In `Tests/MainframeEngine.Tests/Navigation/`:
 
 ## Limits
 
-- 3D has no avoidance, no async queries of code, no links and no areas joined at their edges.
-- Bakes run on the calling thread, and there are no tiled meshes for large worlds.
+- 3D has no avoidance, no async queries of code, no links, and no areas joined at their edges but [tiles](#ground-in-tiles).
+- Bakes keep the calling thread waiting.
 - Tile maps are read as a whole after a change. A `CellsChanged(Rect2I)` waits for a game that digs or builds every frame and sees the re-read in the profiler.
 - Grid polish (G3.8: isometric cells, HPA*, cell painting) was closed without code: no game needed it.
 

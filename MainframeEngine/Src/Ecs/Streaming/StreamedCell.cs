@@ -93,6 +93,7 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
         token.ThrowIfCancellationRequested();
         Terrains.Prepare(scene.Prefab, token);
         token.ThrowIfCancellationRequested();
+        WalkableEntities3D.Prepare(scene.Prefab, token);
         TreeInstances.Prepare(scene.Prefab, token);
         Forests.Prepare(scene.Prefab, token);
         _slices = Slice(scene.Prefab);

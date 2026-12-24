@@ -100,44 +100,86 @@ internal sealed class MapLink2D : MapPart
     public readonly record struct LinkSettings(Vector2 Start, Vector2 End, bool Bidirectional, uint Layers, float EnterCost, float TravelCost);
 }
 
-/// <summary>A 3D navigation mesh of a <see cref="WalkableArea3D"/> in its place.</summary>
+/// <summary>A 3D navigation mesh of a <see cref="WalkableArea3D"/> in its place: alone, or a tile of <see cref="DetourTiles3D"/>.</summary>
 internal sealed class MapMesh3D : MapPart
 {
+    private readonly DetourMesh3D _own;
+    private long _tile; // in Tiles; 0 when it could not be added
+    private int _tileVersion;
     private bool _warned;
 
-    public DetourMesh3D Runtime { get; } = new();
+    public MapMesh3D() => _own = new DetourMesh3D(this);
+
+    /// <summary>What paths on it are searched on.</summary>
+    public DetourMesh3D Runtime => Tiles ?? _own;
 
     public NavigationMesh? Mesh { get; private set; }
 
-    public uint Layers = 1;
+    /// <summary>The ground it is a tile of; null when it stands alone.</summary>
+    public DetourTiles3D? Tiles { get; private set; }
+
+    /// <summary>Where the entity is; of a tile from the middle of <see cref="DetourTiles3D.Cell"/>.</summary>
+    public Transform3D Place { get; private set; } = Transform3D.Identity;
+
+    public bool IsLoaded => Tiles is null ? _own.IsLoaded : _tile != 0;
 
     /// <summary>In the map's sync: loads the mesh when it changed, and moves it with its place. Returns whether something changed.</summary>
-    public bool Apply(NavigationMesh? mesh, in Transform3D place)
+    public bool Apply(NavigationMesh? mesh, uint layers, in Transform3D place)
     {
+        var changed = LeaveTiles() | _own.Layers != layers;
+        _own.Layers = layers;
         var other = !ReferenceEquals(mesh, Mesh);
         Mesh = mesh;
+        Place = place;
         if (mesh is null || !mesh.IsBaked)
         {
-            var had = Runtime.IsLoaded;
-            Runtime.Unload();
-            Runtime.Place(place);
-            return had;
+            var had = _own.IsLoaded;
+            _own.Unload();
+            _own.Place(place);
+            return had | changed;
         }
 
-        if (other || Runtime.Version != mesh.Version)
+        if (other || _own.Version != mesh.Version)
         {
-            if (!Runtime.Load(mesh, place, out var error) && !_warned)
-            {
-                _warned = true;
-                Log.Warning($"[Navigation] {Entity} ignores its navigation mesh ({error}). Bake again.");
-            }
-
+            if (!_own.Load(mesh, place, out var error))
+                Warn(error);
             return true;
         }
 
-        if (Runtime.Placed == place)
-            return false;
-        Runtime.Place(place);
+        if (_own.Placed == place)
+            return changed;
+        _own.Place(place);
         return true;
+    }
+
+    /// <summary>As <see cref="Apply"/>, for a mesh that is a tile of <paramref name="tiles"/>; <paramref name="place"/> is in their space.</summary>
+    public bool ApplyTile(NavigationMesh mesh, DetourTiles3D tiles, in Transform3D place)
+    {
+        if (ReferenceEquals(mesh, Mesh) && ReferenceEquals(tiles, Tiles) && _tileVersion == mesh.Version && Place == place)
+            return false;
+        LeaveTiles();
+        _own.Unload();
+        (Mesh, Tiles, Place, _tileVersion) = (mesh, tiles, place, mesh.Version);
+        _tile = tiles.Add(this, mesh, place, out var error);
+        if (_tile == 0)
+            Warn(error);
+        return true;
+    }
+
+    private bool LeaveTiles()
+    {
+        if (Tiles is null)
+            return false;
+        if (_tile != 0)
+            Tiles.Remove(_tile);
+        (Tiles, _tile, Mesh) = (null, 0, null);
+        return true;
+    }
+
+    private void Warn(string? error)
+    {
+        if (!_warned)
+            Log.Warning($"[Navigation] {Entity} ignores its navigation mesh ({error}). Bake again.");
+        _warned = true;
     }
 }
