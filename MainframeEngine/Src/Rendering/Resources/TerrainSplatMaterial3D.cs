@@ -110,6 +110,19 @@ public sealed class TerrainSplatMaterial3D : Material
         }
     }
 
+    /// <summary>The data whose maps the material reads where it is not on a chunk of a terrain: that of the last ground it was given to.</summary>
+    internal TerrainData? Ground
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value))
+                return;
+            field = value;
+            Touch();
+        }
+    }
+
     /// <summary>The layers the renderer draws: <see cref="Layers"/> up to <see cref="MaxLayers"/> (null entries count as empty layers).</summary>
     public int LayerCount => Math.Min(_layers.Length, MaxLayers);
 

@@ -16,7 +16,7 @@ public sealed partial class Terrain3D
     private int _objectTypesStamp;
 
     /// <summary>The number of scattered objects (<see cref="TerrainData.Objects"/>).</summary>
-    public int ObjectCount => _data?.Objects.Count ?? 0;
+    public int ObjectCount => Data?.Objects.Count ?? 0;
 
     /// <summary>The unowned container of the object nodes (null before the terrain is built).</summary>
     public Node3D? ObjectsRoot => _objectsRoot;
@@ -28,18 +28,18 @@ public sealed partial class Terrain3D
     /// Removes object <paramref name="id"/> from the data; its node is freed at the end of the frame (safe from the
     /// object's own script). False when there is none.
     /// </summary>
-    public bool RemoveObject(int id) => _data is { } data && data.RemoveObject(id);
+    public bool RemoveObject(int id) => Data is { } data && data.RemoveObject(id);
 
     // From Build, after the foliage child.
     private void SpawnObjects()
     {
-        var data = _data!;
+        var data = Data!;
         _objectsRoot = new Node3D { Name = "Objects" };
         AddChild(_objectsRoot); // unowned: generated, never saved
         foreach (var o in data.Objects)
-            SpawnObject(data, o);
+            SpawnObject(o);
         _objectsVersion = data.ObjectsVersion;
-        _objectTypesStamp = ObjectTypesStamp(data);
+        _objectTypesStamp = _ground!.ObjectTypesStamp();
     }
 
     // From FreeChunks.
@@ -59,6 +59,7 @@ public sealed partial class Terrain3D
     private void SubscribeObjects(TerrainData data)
     {
         _onObjectsChanged ??= OnObjectsChanged;
+        data.ObjectsChanged -= _onObjectsChanged;
         data.ObjectsChanged += _onObjectsChanged;
     }
 
@@ -72,39 +73,26 @@ public sealed partial class Terrain3D
     // edits to the type list (an added scene variant, a new sink depth). Allocation-free when nothing changed.
     private void SyncObjects()
     {
-        if (_data is not { } data || _objectsRoot is null)
+        if (Data is not { } data || _objectsRoot is null)
             return;
-        if (_objectsVersion != data.ObjectsVersion || _objectTypesStamp != ObjectTypesStamp(data))
+        if (_objectsVersion != data.ObjectsVersion || _objectTypesStamp != _ground!.ObjectTypesStamp())
             RespawnObjects();
-    }
-
-    private static int ObjectTypesStamp(TerrainData data)
-    {
-        var hash = new HashCode();
-        hash.Add(data.ObjectTypes);
-        foreach (var type in data.ObjectTypes)
-        {
-            hash.Add(type);
-            hash.Add(type?.Version ?? 0);
-        }
-
-        return hash.ToHashCode();
     }
 
     private void OnObjectsChanged(TerrainObjectChange change)
     {
-        if (_data is not { } data || _objectsRoot is null)
+        if (Data is not { } data || _objectsRoot is null)
             return;
         if (change.Added)
-            SpawnObject(data, change.Instance);
+            SpawnObject(change.Instance);
         else if (_objectNodes.Remove(change.Instance.Id, out var node))
             node.QueueFree(); // the object's own script may be the caller
         _objectsVersion = data.ObjectsVersion;
     }
 
-    private void SpawnObject(TerrainData data, TerrainObject o)
+    private void SpawnObject(TerrainObject o)
     {
-        if ((uint)o.Type >= (uint)data.ObjectTypes.Length || data.ObjectTypes[o.Type] is not { Scenes.Length: > 0 } type)
+        if (_ground!.TypeOf(o) is not { Scenes.Length: > 0 } type)
             return;
         var scene = type.Scenes[(int)(VariantHash(o.Id) % (uint)type.Scenes.Length)];
         if (scene?.Instantiate() is not Node3D node)
@@ -116,39 +104,29 @@ public sealed partial class Terrain3D
         }
 
         node.Name = "Object" + o.Id.ToString(CultureInfo.InvariantCulture);
-        PlaceObject(data, type, o, node);
+        PlaceObject(type, o, node);
         _objectNodes[o.Id] = node;
         _objectsRoot!.AddChild(node);
     }
 
-    private static void PlaceObject(TerrainData data, ScatterObjectType type, TerrainObject o, Node3D node)
+    private void PlaceObject(ScatterObjectType type, TerrainObject o, Node3D node)
     {
-        var height = data.Grid.HeightAt(data.BedHeights, o.X, o.Z);
-        node.Position = new Vector3(o.X, height - type.SinkMeters * o.Scale, o.Z);
+        var place = _ground!.PlaceOf(type, o);
+        node.Position = place.Translation;
         node.RotationDegrees = new Vector3(0f, o.YawDegrees, 0f);
-        node.Scale = new Vector3(o.Scale);
+        node.Scale = place.Scale;
     }
 
     // After a height or water edit of vertex rectangle `rect`: instances over its triangles go back onto the ground.
     private void ReheightObjects(Rect2I rect)
     {
-        if (_data is not { } data || _objectNodes.Count == 0)
+        if (_ground is not { } ground || _objectNodes.Count == 0)
             return;
-        var s = data.VertexSpacing;
-        float x0 = (rect.Position.X - 1) * s, z0 = (rect.Position.Y - 1) * s, x1 = rect.End.X * s, z1 = rect.End.Y * s;
-        var types = data.ObjectTypes;
-        foreach (var o in data.Objects)
-            if (o.X >= x0 && o.X <= x1 && o.Z >= z0 && o.Z <= z1 && _objectNodes.TryGetValue(o.Id, out var node) &&
-                (uint)o.Type < (uint)types.Length && types[o.Type] is { } type)
-                PlaceObject(data, type, o, node);
+        foreach (var o in ground.Data.Objects)
+            if (ground.StandsOn(o, rect) && _objectNodes.TryGetValue(o.Id, out var node) && ground.TypeOf(o) is { } type)
+                PlaceObject(type, o, node);
     }
 
-    /// <summary>Which of a type's scenes object <paramref name="id"/> shows: <c>VariantHash(id) % Scenes.Length</c>.</summary>
-    public static uint VariantHash(int id)
-    {
-        var x = (uint)id * 0x9E3779B9u;
-        x ^= x >> 16;
-        x *= 0x85EBCA6Bu;
-        return x ^ (x >> 13);
-    }
+    /// <inheritdoc cref="TerrainGround.VariantHash"/>
+    public static uint VariantHash(int id) => TerrainGround.VariantHash(id);
 }

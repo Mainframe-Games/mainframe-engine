@@ -498,6 +498,32 @@ public sealed partial class TerrainData : Resource
             File.Delete(path);
     }
 
+    /// <summary>The ground of it that was built while a scene loaded, for the first entity that shows it.</summary>
+    internal TerrainGround? Prepared { get; set; }
+
+    internal TerrainGround? TakePrepared()
+    {
+        var ground = Prepared;
+        Prepared = null;
+        return ground;
+    }
+
+    /// <summary>Writes the data and its layers, as the scene at <paramref name="scenePath"/> is saved: to its own files, or for data that has none to <see cref="DefaultFolderFor"/> it.</summary>
+    internal void SaveBeside(string scenePath)
+    {
+        if (!IsExternal)
+        {
+            var folder = DefaultFolderFor(scenePath);
+            SaveLayers(AssetDatabase.Current.ToAbsolutePath(folder));
+            ResourceSaver.Save(this, folder + "/" + ResourceFileName);
+            LayerFolder = null; // follow the resource path from now on
+            return;
+        }
+
+        SaveLayers();
+        ResourceSaver.Save(this, ResourcePath!);
+    }
+
     /// <summary>The folder a new terrain of scene <paramref name="scenePath"/> saves into: <c>&lt;scene&gt;_terrain/</c> beside it.</summary>
     public static string DefaultFolderFor(string scenePath)
     {

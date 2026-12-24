@@ -140,6 +140,19 @@ public sealed class TerrainMaterial3D : Material
         }
     }
 
+    /// <summary>The data whose maps the material reads where it is not on a chunk of a terrain: that of the last ground it was given to.</summary>
+    internal TerrainData? Ground
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value))
+                return;
+            field = value;
+            Touch();
+        }
+    }
+
     public override MaterialRenderState RenderState => new(AlphaMode.Opaque, CullMode.Back, false);
 
     /// <summary>
