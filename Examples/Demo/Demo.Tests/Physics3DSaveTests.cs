@@ -1,34 +1,27 @@
 using System.Numerics;
 using System.Text.Json.Serialization;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>The Physics 3D save slots headless: save the crates, change the scene, load them back; old saves migrate.</summary>
+/// <summary>The save slots of Physics 3D: save the crates, change the scene, load them back; old saves migrate.</summary>
 [Collection(nameof(SerialRmlUi))]
-public sealed class Physics3DSaveTests : IDisposable
+public sealed class Physics3DSaveTests : SceneTest
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("mf-demo-saves").FullName;
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
     private readonly SaveServer _saves;
-    private uint _frame;
 
     public Physics3DSaveTests()
+        : base("physics_3d", static servers => servers.Register(new PhysicsServer3D(new PhysicsSettings3D())))
     {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
-        _tree = new SceneTree(_servers);
-        _saves = new SaveServer(new LocalSaveStorage(_folder), new SaveOptions(), _tree);
-        _servers.Register(_saves);
-        _tree.ChangeScene(Physics3DScene.Build());
-        Tick();
+        _saves = new SaveServer(new LocalSaveStorage(_folder), new SaveOptions(), Tree);
+        Servers.Register(_saves);
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
-        _tree.Shutdown();
-        _servers.Dispose();
+        base.Dispose();
         try
         {
             Directory.Delete(_folder, recursive: true);
@@ -38,81 +31,68 @@ public sealed class Physics3DSaveTests : IDisposable
         }
     }
 
-    private Dropper3D Crates => _tree.CurrentScene!.GetNode<Dropper3D>("Crates");
+    private CrateSave Crates => Physics3D.Snapshot(World, this["crates"]);
 
-    private Physics3DPanel Panel => _tree.CurrentScene!.GetNode<Physics3DPanel>("Ui/Panel");
+    private string Status => Panel.Get<string>("status")!;
 
-    private void Tick() => TestTime.Tick(_tree, ref _frame);
-
-    private T Await<T>(Task<T> task)
+    private void Select(int slot)
     {
-        for (var i = 0; i < 600 && !task.IsCompleted; i++)
-        {
-            Tick();
-            Thread.Sleep(1);
-        }
-
-        Assert.True(task.IsCompleted, "the save did not complete");
-        return task.Result;
+        PanelView.Document.AsElement().QuerySelectorAll("[action=select]")[slot].Click();
+        Tick(2);
+        Assert.Equal(slot, Panel.Get<int>("selected"));
     }
 
     [Fact]
     public void SavedCratesComeBackAfterTheSceneChanges()
     {
-        Crates.Drop(new Vector3(2, 5, 1));
-        for (var i = 0; i < 30; i++)
-            Tick();
-        Panel.SelectedSlot = 1;
-        var saved = Crates.Snapshot(); // what SaveAsync serializes now (the crates keep moving while it writes)
-        var result = Await(Panel.SaveAsync());
-        Assert.Equal(SaveStatus.Ok, result.Status);
-        Assert.Equal(16, saved.Crates.Count);
-        Assert.Equal("16 crates", result.Info!.Description);
-
-        // A fresh scene (15 crates in the starting stack), then load the slot.
-        _tree.ChangeScene(Physics3DScene.Build());
-        Tick();
-        Assert.Equal(15, Crates.Count);
-        Panel.SelectedSlot = 1;
-        Assert.Equal(LoadStatus.Ok, Panel.Load());
-
-        var loaded = Crates.Snapshot();
-        Assert.Equal(saved.Spawned, loaded.Spawned);
-        Assert.Equal(saved.Crates.Count, loaded.Crates.Count);
-        for (var i = 0; i < saved.Crates.Count; i++)
+        Physics3D.Drop(World, this["crates"], new Vector3(2, 5, 1));
+        Tick(30);
+        Select(1);
+        var saved = Crates; // what is written down now: the crates go on moving
+        _ = World.Resource<CrateSaves>().Save(World);
+        for (var i = 0; i < 600 && Status != "Saved."; i++)
         {
-            Assert.Equal(saved.Crates[i].Position, loaded.Crates[i].Position);
-            Assert.Equal(saved.Crates[i].Rotation, loaded.Crates[i].Rotation);
-            Assert.Equal(saved.Crates[i].Color, loaded.Crates[i].Color);
+            Tick();
+            Thread.Sleep(1);
         }
 
-        Assert.Contains(_saves.ListSlots(), s => s.Slot == Physics3DPanel.SlotNames[1] && s.Description == "16 crates");
+        Assert.Equal("Saved.", Status);
+        Tick(2);
+        Assert.Contains("16 crates", PanelView.Document.AsElement().QuerySelectorAll(".save-detail")[1].InnerRml);
+
+        // The scene anew, with the 15 crates of its stack.
+        Tree.Show(DemoScenes.ById("basic_3d")!);
+        Tree.Show(DemoScenes.ById("physics_3d")!);
+        Tick(3);
+        Assert.Equal((15, ""), (Crates.Crates.Count, Status));
+        Select(1);
+        Assert.Equal(LoadStatus.Ok, World.Resource<CrateSaves>().Load(World));
+        var loaded = Crates;
+        Assert.Equal(saved.Spawned, loaded.Spawned);
+        Assert.Equal(saved.Crates, loaded.Crates);
+        Assert.Contains(_saves.ListSlots(), s => s.Slot == CrateSaves.SlotNames[1] && s.Description == "16 crates");
     }
 
     [Fact]
     public void AnEmptySlotSaysSo()
     {
-        Panel.SelectedSlot = 2;
-        Assert.Equal(LoadStatus.NotFound, Panel.Load());
-        Assert.Equal(15, Crates.Count); // nothing changed
-        Assert.Equal("This slot is empty.", Panel.Status);
+        Select(2);
+        Press("load");
+        Assert.Equal((15, "This slot is empty."), (Crates.Crates.Count, Status)); // nothing changed
     }
 
     [Fact]
     public void AVersion1SaveMigratesToTheCurrentSchema()
     {
-        // What the first release wrote: crates only, no spawn counter.
+        // What the first release wrote: the crates only.
         var v1 = new SaveSchema<CrateSaveV1>(V1Json.Default.CrateSaveV1, version: 1);
         var crates = new List<CrateState> { new(new Vector3(0, 3, 0), Quaternion.Identity, Vector3.Zero, 2), new(new Vector3(1, 3, 0), Quaternion.Identity, Vector3.Zero, 1) };
-        Assert.Equal(SaveStatus.Ok, _saves.Save(Physics3DPanel.SlotNames[0], new CrateSaveV1(crates), v1).Status);
+        Assert.Equal(SaveStatus.Ok, _saves.Save(CrateSaves.SlotNames[0], new CrateSaveV1(crates), v1).Status);
 
-        Panel.SelectedSlot = 0;
-        Assert.Equal(LoadStatus.Ok, Panel.Load());
-
-        var loaded = Crates.Snapshot();
-        Assert.Equal(2, loaded.Crates.Count);
-        Assert.Equal(2, loaded.Spawned); // the migration counted the crates
-        Assert.Equal([2, 1], loaded.Crates.Select(c => c.Color));
+        Press("load");
+        Assert.Equal("Loaded.", Status);
+        Assert.Equal(2, Crates.Spawned); // counted by the migration
+        Assert.Equal([2, 1], Crates.Crates.Select(c => c.Color));
     }
 }
 

@@ -53,6 +53,8 @@ public sealed class Schedules
         system.DescribeAccess();
         system.Marker = new ProfilerMarker(system.Name);
         system.Job = new SystemJob(system);
+        if (system.Access is { TakesWorld: true } and ({ HasQuery: true } or { LookupReads.Count: > 0 } or { LookupWrites.Count: > 0 }))
+            throw new InvalidOperationException($"System {system.Name} declared access.WholeWorld() and components: it runs once, and looks for entities in the world itself.");
         if (system.Access.UsesCommands)
             system.Buffer = _world.CreateCommands();
         if (system.Access.HasQuery)
@@ -132,6 +134,12 @@ public sealed class Schedules
                 cursor.Begin();
         }
 
+        if (systems[0].Access.TakesWorld) // alone in its segment
+        {
+            RunAlone(systems[0]);
+            return;
+        }
+
         var jobs = _jobs ?? Jobs.Shared;
         var runs = jobs.ThreadSlots * RunsPerThread;
         Exception? failure;
@@ -177,6 +185,28 @@ public sealed class Schedules
             system.Buffer?.Apply();
         }
 
+        _world.AdvanceChangeTick();
+    }
+
+    /// <summary>Runs a system that takes the world. Nothing is iterated meanwhile, so it may change what it likes.</summary>
+    private void RunAlone(EcsSystem system)
+    {
+        system.RunTick = _world.AdvanceChangeTick();
+        try
+        {
+            using (system.Marker.Auto())
+                system.ExecuteChunk(default);
+        }
+        catch
+        {
+            system.Buffer?.Clear();
+            throw;
+        }
+
+        system.LastRun = system.RunTick;
+        foreach (var cursor in system.Cursors)
+            cursor.End();
+        system.Buffer?.Apply();
         _world.AdvanceChangeTick();
     }
 
@@ -265,7 +295,8 @@ public sealed class Schedules
                 if (!ordered && !sorted[current].Access.ConflictsWith(sorted[earlier].Access))
                     continue;
                 waitsFor[current].Add(earlier);
-                var sync = ordered && sorted[earlier].Access.UsesCommands ? 1 : 0;
+                var alone = sorted[current].Access.TakesWorld || sorted[earlier].Access.TakesWorld;
+                var sync = alone || (ordered && sorted[earlier].Access.UsesCommands) ? 1 : 0;
                 segmentOf[current] = Math.Max(segmentOf[current], segmentOf[earlier] + sync);
             }
 

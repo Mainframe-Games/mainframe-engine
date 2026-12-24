@@ -57,7 +57,8 @@ private static void Play(EventReader<UiAction> actions, ResMut<NextScene> next)
 One scene is current, of entities or of nodes, and `NextScene` or `SceneTree.ChangeSceneToFile` puts another in its place ([ADR 0380](../../memory/decisions/0380-one-current-scene-of-nodes-or-entities.md)).
 It happens between the callbacks of a frame, and the last change counts.
 
-- The entities of the old scene are despawned with everything attached to them. What systems spawned beside them stays, such as a player who goes from level to level: attach to an entity of the scene what should go with it.
+- The entities of the old scene are despawned with everything attached to them. What systems spawned beside them stays, such as a player who goes from level to level: attach to an entity of the scene what should go with it, or give it the tag `WithScene`. The tag is for what
+  moves by itself, such as a crate that falls: a body that is attached goes where its parent goes.
 - An `environment` goes with its scene. One that the game set as the world's `SceneEnvironment` itself stays.
 - `Res<SceneEntities>` has the entities of the new scene. `Find` gives none, and no error, for a name that this scene does not have, so systems can run in every scene.
 - `SceneTree.CurrentScenePath` is the file. `CurrentScene` is a node, so it is null in a scene of entities.

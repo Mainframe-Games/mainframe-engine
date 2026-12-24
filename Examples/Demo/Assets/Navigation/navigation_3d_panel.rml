@@ -3,7 +3,7 @@
     <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
     <link type="text/rcss" href="/Assets/UI/demo.rcss"/>
 </head>
-<body class="hud" data-model="navigation3d">
+<body class="hud" data-model="page">
     <div class="demo-panel">
         <h1>Navigation 3D</h1>
         <p class="hint">A grid on the floor baked from the walls, and capsules whose agents walk to the clicked point.</p>

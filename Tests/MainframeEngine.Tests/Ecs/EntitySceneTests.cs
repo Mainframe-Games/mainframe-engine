@@ -402,10 +402,14 @@ public sealed partial class EntitySceneTests : IDisposable
         var door = tree.World.Resource<SceneEntities>()["door"];
         var handle = tree.World.Spawn(new Parent(door));
         var dropped = tree.World.Spawn(new SceneHealth());
+        var crate = tree.World.Spawn(new SceneHealth());
+        tree.World.Add<WithScene>(crate);
+        var label = tree.World.Spawn(new Parent(crate));
         Assert.NotNull(tree.World.Resource<SceneEnvironment>());
 
         tree.ChangeSceneToFile("Assets/two.mfscene");
         Assert.Equal((false, false, true), (tree.World.IsAlive(door), tree.World.IsAlive(handle), tree.World.IsAlive(dropped)));
+        Assert.Equal((false, false), (tree.World.IsAlive(crate), tree.World.IsAlive(label)));
         Assert.Null(tree.World.Resource<SceneEnvironment>());
         var gate = tree.World.Resource<SceneEntities>()["gate"];
 

@@ -1,16 +1,15 @@
-using System.Drawing;
 using System.Numerics;
 using MainframeEngine;
-using static Demo.DemoBuild;
+using MainframeEngine.Ecs;
+using static Demo.EntityBuild;
 using Color = System.Drawing.Color;
 
 namespace Demo;
 
 /// <summary>
-/// Navigation 3D (G3.11): a courtyard of walls on a 24 × 16 m floor, a <see cref="NavigationGrid3D"/> of half-metre cells
-/// on the floor (its cells saved inline, written by code as a physics bake of the walls gives them; the Demo tests check
-/// it against a real bake), and eight <see cref="NavChaser3D"/> capsules whose <see cref="NavigationAgent3D"/>s walk to the
-/// clicked point (<see cref="NavigationDemo3D"/>). The panel switches the debug draw and shows arrivals.
+/// Navigation 3D: a courtyard of walls on a 24 × 16 m floor, a <see cref="WalkableGrid3D"/> of half-metre cells on it (saved inline, written by code as a bake of the walls
+/// gives them; the Demo's tests check it against one), and eight <see cref="Chaser3D"/> capsules whose <see cref="PathAgent3D"/>s lead them to the clicked point.
+/// <see cref="Chase3D"/> has what moves.
 /// </summary>
 public static class Navigation3DScene
 {
@@ -34,93 +33,21 @@ public static class Navigation3DScene
         (new(0, 0.75f, -6), new(2, 1.5f, 2)),
     ];
 
-    public static Node Build()
+    public static EntityScene Build()
     {
-        var root = new Node3D { Name = "navigation_3d" };
-        var camera = Add(root, root, new Camera3D { Name = "Camera", Current = true, Position = new Vector3(-4.5f, 16, 15) });
-        // Looking at (-4.5f, 0, 1.5f), as literal angles: LookAt's float result differs between x64 and arm64.
-        camera.RotationDegrees = new Vector3(-49.843998f, 0, 0);
-        Add(root, root, new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
-        Add(root, root, new DirectionalLight3D { Name = "Sun", Energy = 1.2f, CastsShadows = true, RotationDegrees = new Vector3(-60, -35, 0) });
-
-        var size = new Vector3(Columns * Cell, 1, Rows * Cell);
-        var floor = Add(root, root, new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) });
-        Add(root, floor, new CollisionShape3D { Name = "Shape", Shape = new BoxShape3D { Size = size } });
-        Add(root, floor, new MeshInstance3D
-        {
-            Name = "Visual",
-            Mesh = new BoxMesh { Size = size },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = Color.FromArgb(78, 90, 112), Roughness = 0.9f },
-        });
-
-        var walls = Add(root, root, new Node3D { Name = "Walls" });
+        using var world = new World();
+        var ids = new Dictionary<string, Entity>();
+        Chase3D.SpawnView(world, ids, new Vector3(-4.5f, 16, 15), -49.844f); // looking at (-4.5, 0, 1.5)
+        ids["floor"] = Chase3D.Box(world, new LocalTransform(new Vector3(0, -0.5f, 0)), new Vector3(Columns * Cell, 1, Rows * Cell), Color.FromArgb(78, 90, 112), 0.9f);
         for (var i = 0; i < Walls.Length; i++)
-        {
-            var (centre, wallSize) = Walls[i];
-            var wall = Add(root, walls, new StaticBody3D { Name = $"Wall{i}", Position = centre });
-            Add(root, wall, new CollisionShape3D { Name = "Shape", Shape = new BoxShape3D { Size = wallSize } });
-            Add(root, wall, new MeshInstance3D
-            {
-                Name = "Visual",
-                Mesh = new BoxMesh { Size = wallSize },
-                MaterialOverride = new StandardMaterial3D { AlbedoColor = Color.FromArgb(148, 163, 184), Roughness = 0.8f },
-            });
-        }
+            ids[$"wall{i}"] = Chase3D.Box(world, new LocalTransform(Walls[i].Centre), Walls[i].Size, Color.FromArgb(148, 163, 184), 0.8f);
 
-        Add(root, root, new NavigationGrid3D
-        {
-            Name = "Grid",
-            Position = Origin,
-            Region = new Rect2I(0, 0, Columns, Rows),
-            CellSize = new Vector2(Cell),
-            AgentRadius = AgentRadius,
-            Data = BakedData(),
-        });
-
-        Add(root, root, new MeshInstance3D
-        {
-            Name = "Target",
-            Position = new Vector3(8, 0.05f, -5),
-            Mesh = new CylinderMesh { TopRadius = 0.35f, BottomRadius = 0.35f, Height = 0.1f },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = Color.FromArgb(255, 115, 217) },
-        });
-
-        var chasers = Add(root, root, new Node3D { Name = "Chasers" });
-        for (var i = 0; i < ChaserCount; i++)
-        {
-            var chaser = Add(root, chasers, new NavChaser3D
-            {
-                Name = $"Chaser{i}",
-                Position = new Vector3(-11f + i % 4 * 1.2f, 0.7f, 6.2f + i / 4 * 1.2f),
-                CollisionLayer = 2,
-                CollisionMask = 1,
-            });
-            Add(root, chaser, new CollisionShape3D { Name = "Shape", Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.4f } });
-            var hue = NavChaser.ColorFor(i / (float)ChaserCount);
-            Add(root, chaser, new MeshInstance3D
-            {
-                Name = "Visual",
-                Mesh = new CapsuleMesh { Radius = 0.3f, Height = 1.4f },
-                MaterialOverride = new StandardMaterial3D
-                {
-                    AlbedoColor = Color.FromArgb((int)(hue.X * 255), (int)(hue.Y * 255), (int)(hue.Z * 255)),
-                    Roughness = 0.5f,
-                },
-            });
-            Add(root, chaser, new NavigationAgent3D
-            {
-                Name = "Agent",
-                PathHeightOffset = 0.7f,
-                PathDesiredDistance = 0.4f,
-                TargetDesiredDistance = 0.3f,
-                TargetRepathDistance = 0.1f,
-            });
-        }
-
-        Add(root, root, new NavigationDemo3D { Name = "Controller" });
-        var ui = Add(root, root, new UiLayer { Name = "Ui", Layer = 10 });
-        Add(root, ui, new Navigation3DPanel { Name = "Panel" });
-        return root;
+        ids["grid"] = world.Spawn(new LocalTransform(Origin), new WalkableGrid3D(ResourceHandle.Of(BakedData()), new Vector2(Cell)), new GridBake { AgentRadius = AgentRadius });
+        Chase3D.SpawnChasers(
+            world, ids, new Vector3(8, 0, -5), keepsHeight: false, disc: 0.35f, ChaserCount, static i => new Vector3(-11f + i % 4 * 1.2f, Chase3D.HalfHeight, 6.2f + i / 4 * 1.2f),
+            ring: 0.9f, arrives: 0.3f);
+        ids["panel"] = world.Spawn(Panel("Assets/Navigation/navigation_3d_panel.rml"));
+        return EntityScene.FromWorld(world, ids, PlainSky());
     }
 
     /// <summary>

@@ -21,6 +21,48 @@ public sealed class WalkableEntityTests
         return path;
     }
 
+    /// <summary>What entities do is drawn as what nodes do in the same place, and costs no memory.</summary>
+    [Fact]
+    public void TheDebugDrawShowsEntitiesAsItDoesNodes()
+    {
+        using var nodes = new NavigationHarness(physics: false);
+        nodes.AddGrid(20, 10);
+        var avoider = nodes.AddAvoider(s_from, s_to, radius: 10f);
+        avoider.FollowPath = true;
+        avoider.Agent.TargetPosition = s_to;
+        nodes.AddBox(new Vector2(300, 100), new Vector2(340, 140));
+        nodes.Add(new NavigationObstacle2D { Position = new Vector2(400, 200), Radius = 14f });
+
+        using var entities = new NavigationHarness(physics: false);
+        entities.AddGrid(20, 10);
+        var world = entities.Tree.World;
+        PathWalkSystems.AddSystems(entities.Tree.Schedules);
+        world.Spawn(new LocalTransform2D(s_from), new PathAgent2D(s_to), new AvoidanceAgent2D(10f, 100f), new AvoidanceVelocity2D { Preferred = new Vector2(10f, 0f) });
+        var box = new NavigationPolygon { Outlines = [[new(-20, -20), new(20, -20), new(20, 20), new(-20, 20)]] };
+        world.Spawn(new LocalTransform2D(new Vector2(320, 120)), new AvoidanceObstacle2D { Outline = ResourceHandle.Of(box) });
+        world.Spawn(new LocalTransform2D(new Vector2(400, 200)), new AvoidanceObstacle2D(14f));
+
+        var counts = new int[2];
+        foreach (var (h, i) in new[] { (nodes, 0), (entities, 1) })
+        {
+            h.Navigation.DebugDrawEnabled = true;
+            h.Run(3);
+            h.Tree.Root.DebugLines.Clear();
+            h.Run(1);
+            counts[i] = h.Tree.Root.DebugLines.LineCount;
+        }
+
+        Assert.Equal(counts[0], counts[1]);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                entities.Tree.Root.DebugLines.Clear();
+                entities.Run(1);
+            }
+        }));
+    }
+
     [Fact]
     public void AnAgentWalksRoundTheWallOverALinkOfEntities()
     {
@@ -138,6 +180,7 @@ public sealed class WalkableEntityTests
         var data = new NavigationGridData { Region = new Rect2I(-2, 0, 8, 4) };
         data.SetCellSolid(new Vector2I(-1, 1), true);
         data.SetCellWeight(new Vector2I(3, 2), 2.5f);
+        Assert.Equal((2.5f, 1f), (data.GetCellWeight(new Vector2I(3, 2)), data.GetCellWeight(new Vector2I(2, 2))));
         var copy = new NavigationGridData { Region = data.Region, Solid = data.Solid, Weights = data.Weights, SolidCount = data.SolidCount, WeightedCount = data.WeightedCount };
         Assert.Equal((1, 1), (copy.SolidCount, copy.WeightedCount));
         foreach (var from in new[] { data, copy })

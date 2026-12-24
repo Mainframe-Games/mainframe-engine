@@ -27,11 +27,4 @@ public sealed class DemoScenesTests
         foreach (var scene in DemoScenes.All)
             Assert.Equal($"Assets/Scenes/{scene.Id}.mfscene", scene.Path);
     }
-
-    [Theory]
-    [InlineData("physics_3d", "physics_3d")]
-    [InlineData("nope", null)]
-    [InlineData(null, null)]
-    public void RootNamesMapBackToTabs(string? rootName, string? expected) =>
-        Assert.Equal(expected, DemoScenes.ByRootName(rootName)?.Id);
 }

@@ -36,8 +36,9 @@ public sealed class InputReplayTests
         {
             tree.Input.Map = settings.Input;
             using var run = InputRun.For(options, settings, tree)!;
-            tree.ChangeScene(Physics3DScene.Build());
-            var crates = tree.CurrentScene!.GetNode<Dropper3D>("Crates");
+            tree.Root.SetSize(new Vector2(1280, 720));
+            DemoSystems.AddTo(tree);
+            tree.Show(DemoScenes.ById("physics_3d")!);
             var ticks = new List<string>(Frames);
             var line = new StringBuilder();
             uint frame = 0;
@@ -45,11 +46,10 @@ public sealed class InputReplayTests
             {
                 run.Update();
                 TestTime.Tick(tree, ref frame);
+                var crates = Physics3D.Snapshot(tree.World, Physics3D.PileOf(tree.World)).Crates;
                 line.Clear().Append(crates.Count);
-                foreach (var child in crates.Children)
+                foreach (var (p, r, _, _) in crates)
                 {
-                    var body = (RigidBody3D)child;
-                    var (p, r) = (body.Position, body.Rotation);
                     foreach (var value in (ReadOnlySpan<float>)[p.X, p.Y, p.Z, r.X, r.Y, r.Z, r.W])
                         line.Append(' ').Append(BitConverter.SingleToInt32Bits(value).ToString("x8"));
                 }
