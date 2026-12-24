@@ -21,7 +21,21 @@ nine workers that took the caller 12 µs per job, whatever its size, and the wok
 
 ## Consequences
 
-RESULTS
+Apple M5, nine workers, before and after, 0 B allocated in all:
 
+| | Before | After |
+|---|---|---|
+| Time that `Schedule` takes the caller when the workers sleep | 11.9 µs | 0.4 µs |
+| One system over 100,000 entities (58 µs on one thread) | 55 µs | 20 µs |
+| 1,000 entities spawned and despawned (23 µs on one thread) | 59 µs | 26 µs |
+| A schedule of 40 systems | 10.1 µs | 6.8 µs |
+| 1M floats | 110 µs | 61 µs |
+| 1,000 boxes on Jolt, bodies as nodes (three workers) | 215 µs | 177 µs |
+| 10,000 boxes in a pile | 7.9 ms | 7.8 ms |
+
+
+- A schedule of 40 systems with little to do is still faster on one thread (2.4 µs).
+- A thread that looks for work must not look all the time: with 4 pauses between two looks instead of 64, the lookers took the cache line from the threads
+  that schedule, and the 40 systems took 13 µs. With 128 small jobs start late.
 - Workers use a little more CPU time: up to 50 µs each after the last job.
 - Spinning for 10 µs loses most of the gain when jobs come 30 µs apart (a 50 µs job: 1.6 times faster instead of 3.3); 200 µs is hardly better than 50 µs.

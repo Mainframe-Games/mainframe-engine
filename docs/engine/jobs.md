@@ -205,14 +205,23 @@ Each worker's lane is "Job worker *k*". A thread that runs chunks of a job recor
 
 ## Measured
 
-On an M5 with 10 cores (2026-12-23), against the targets of #439:
+On an M5 with 10 cores (2026-12-24), against the targets of #439:
 
 | | Measured | Target |
 |---|---|---|
 | Replay of a graph of 40 empty nodes, all workers | 4.1 µs, 0 B | at most 30 µs |
-| A loop that only computes, all workers against one thread | 555 µs against 3,410 µs: 6.1× | at least 5× |
+| A loop that only computes, all workers against one thread | 515 µs against 3,220 µs: 6.3× | at least 5× |
 
-A loop limited by memory gains less: 1M floats go from 245 µs to 108 µs, 2.3×.
+A loop limited by memory gains less: 1M floats go from 245 µs to 61 µs, 4×.
+
+How long a job has to be before nine workers pay off, as its time on one thread and with the workers, when jobs come 30 µs apart:
+
+| One thread | With 9 workers | |
+|---|---|---|
+| 7 µs | 7 µs | the same |
+| 16 µs | 7 µs | 2.2× |
+| 44 µs | 13 µs | 3.3× |
+| 90 µs | 23 µs | 4× |
 
 ## Changes from the proposal
 

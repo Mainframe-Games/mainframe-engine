@@ -35,7 +35,7 @@ internal sealed class JobScheduler : IDisposable
 
     // How long a thread without a job looks for one before it sleeps: about what waking it costs.
     private const int SpinMicroseconds = 50;
-    private const int SpinsPerLook = 4;
+    private const int SpinsPerLook = 64; // more often, and the lookers slow the threads that schedule and finish jobs
     private static readonly long s_spinTicks = Stopwatch.Frequency * SpinMicroseconds / 1_000_000;
 
     /// <summary>One worker fewer than the processors (the caller is one), 0 to <see cref="MaxWorkers"/>.</summary>
