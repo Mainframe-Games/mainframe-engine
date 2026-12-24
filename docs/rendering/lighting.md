@@ -265,7 +265,8 @@ warning. A background bake reads the scene on the main thread only as far as `Pr
 proxies on its task ([ADR 0238](../../memory/decisions/0238-editor-async-loading.md); before, ≈ 4.7 s on the main
 thread). **Baking:** the editor's Bake Lighting button on the volume's inspector (background, cancellable; saves
 `<scene>-lighting.mfres` next to the scene, or over the existing data, as one undoable change of `Data`), `Bake()` in
-code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every volume of the start scene, saves under
+code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every volume of the start scene, nodes and
+[entities](lights-of-entities.md#baking-probes), saves under
 `--project`'s folder, quits; works with `--headless`).
 
 **Shading** (`include/probes.slang`, `include/indirect.slang`). Set 0 binding 6 holds the volume

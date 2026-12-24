@@ -256,18 +256,27 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>
-    /// <c>--bake-lighting</c> (ADR 0170): bakes every <see cref="LightProbeVolume"/> in the tree and saves each one's data
-    /// where its <see cref="LightProbeVolume.Data"/> already lives, else next to the scene as <c>&lt;scene&gt;-lighting.mfres</c>
+    /// <c>--bake-lighting</c> (ADR 0170): bakes every <see cref="LightProbeVolume"/> and every entity with a <see cref="LightProbeBake"/>, and saves
+    /// each one's data where the last bake (<see cref="LightProbeVolume.Data"/>) already lives, else next to the scene as <c>&lt;scene&gt;-lighting.mfres</c>
     /// (plus its <c>.mfprobes</c> file), under <see cref="ProjectSettings.ProjectDirectory"/> (pass <c>--project</c> with the
     /// source folder to write the files to commit). False when there was nothing to bake or a save failed.
     /// </summary>
     public bool BakeLighting()
     {
-        var volumes = new List<LightProbeVolume>();
-        Collect(Tree.Root, volumes);
+        var volumes = new List<(string Name, LightProbeData? Data, Func<ProbeBakeResult> Bake)>();
+        Collect(Tree.Root);
+        if (Tree.WorldOrNull is { } world)
+        {
+            foreach (var entity in world.LightProbeBakes.Volumes())
+            {
+                var data = world.TryGet<LightProbes>(entity, out var probes) ? probes.Data.Value : null;
+                volumes.Add(($"entity {entity}", data, () => world.LightProbeBakes.Bake(entity)));
+            }
+        }
+
         if (volumes.Count == 0)
         {
-            Log.Error("[Bake] --bake-lighting: the scene has no LightProbeVolume.");
+            Log.Error("[Bake] --bake-lighting: the scene has no LightProbeVolume and no LightProbeBake.");
             return false;
         }
 
@@ -275,8 +284,8 @@ public sealed class GameSession : IDisposable
         var ok = true;
         for (var i = 0; i < volumes.Count; i++)
         {
-            var volume = volumes[i];
-            var target = volume.Data?.ResourcePath;
+            var (name, data, bake) = volumes[i];
+            var target = data?.ResourcePath;
             if (string.IsNullOrEmpty(target))
             {
                 var stem = string.IsNullOrEmpty(scene) ? "scene" : Path.ChangeExtension(scene, null);
@@ -287,28 +296,28 @@ public sealed class GameSession : IDisposable
             // otherwise resolves against the application's folder, a build output copy.
             if (!Path.IsPathRooted(target) && Settings.ProjectDirectory is { } projectDirectory)
                 target = Path.GetFullPath(target, projectDirectory);
-            var result = volume.Bake();
+            var result = bake();
             try
             {
                 result.Data.Save(target);
-                Log.Info($"[Bake] '{volume.Name}': {result.Probes} probes in {result.Elapsed.TotalSeconds:0.00} s, saved to {target} " +
+                Log.Info($"[Bake] '{name}': {result.Probes} probes in {result.Elapsed.TotalSeconds:0.00} s, saved to {target} " +
                          $"(hash {result.Data.BakeHash[..12]}).");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Log.Error($"[Bake] '{volume.Name}': could not save {target}: {e.Message}");
+                Log.Error($"[Bake] '{name}': could not save {target}: {e.Message}");
                 ok = false;
             }
         }
 
         return ok;
 
-        static void Collect(Node node, List<LightProbeVolume> into)
+        void Collect(Node node)
         {
             if (node is LightProbeVolume volume)
-                into.Add(volume);
+                volumes.Add((volume.Name, volume.Data, () => volume.Bake()));
             foreach (var child in node.Children)
-                Collect(child, into);
+                Collect(child);
         }
     }
 

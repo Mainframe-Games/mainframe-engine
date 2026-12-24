@@ -29,7 +29,7 @@ public sealed class ProbeRelightForestMeasurement(ITestOutputHelper output)
         var radiance = 3f * environment.Sky.PhysicalSettings.SunTransmittance(noon);
         builder.SunDirection = noon;
         builder.SunRadiance = radiance;
-        builder.Sky = ProbeBakeSceneBuilder.SkyFrom(environment, noon, radiance);
+        builder.Sky = ProbeBakeSceneBuilder.SkyFrom(environment.Settings, noon, radiance);
 
         var watch = Stopwatch.StartNew();
         ProbeBaker.Bake(builder.Build(), grid, settings, null, cancel);
@@ -48,7 +48,7 @@ public sealed class ProbeRelightForestMeasurement(ITestOutputHelper output)
         Span<Vector3> sky = stackalloc Vector3[9];
         var evening = Path.SunDirection(17f);
         var eveningRadiance = 3f * environment.Sky.PhysicalSettings.SunTransmittance(evening);
-        ProbeBakeSceneBuilder.SkyInto(environment, 1f, evening, eveningRadiance, sky);
+        ProbeBakeSceneBuilder.SkyInto(environment.Settings, 1f, evening, eveningRadiance, sky);
         single.SetLighting(17f, evening, eveningRadiance, sky);
         single.RelightSlices(0, 4); // warm up
         watch.Restart();
@@ -60,7 +60,7 @@ public sealed class ProbeRelightForestMeasurement(ITestOutputHelper output)
         var workers = Math.Max(1, Environment.ProcessorCount - 1);
         using var jobs = new JobScheduler(workers, "Relight measurement");
         var relighter = new ProbeRelighter(relight, data, jobs);
-        relighter.Step(17f, evening, eveningRadiance, environment, 1f);
+        relighter.Step(17f, evening, eveningRadiance, environment.Settings, 1f);
         var frames = 0;
         double mainMs = 0, mainWorst = 0, jobMs = 0, jobWorst = 0;
         var frame = new Stopwatch();

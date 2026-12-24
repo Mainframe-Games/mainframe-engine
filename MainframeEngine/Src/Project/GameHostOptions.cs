@@ -30,7 +30,7 @@ namespace MainframeEngine;
 /// <item><term><c>--sync-load</c></term><description>load the start scene synchronously, without the loading screen (ADR 0183; as <c>loading.async</c> false)</description></item>
 /// <item><term><c>--loading-hold &lt;seconds&gt;</c></term><description>keep the loading screen up at least this long before the scene enters (QA of its look)</description></item>
 /// <item><term><c>--loading-screenshot &lt;file.png&gt;</c></term><description>save the loading screen's first frame at or past half progress as a PNG (QA)</description></item>
-/// <item><term><c>--bake-lighting</c></term><description>bake every <see cref="LightProbeVolume"/> of the start scene once it is ready, save the data and quit (ADR 0170; works with <c>--headless</c>)</description></item>
+/// <item><term><c>--bake-lighting</c></term><description>bake every <see cref="LightProbeVolume"/> and every entity with a <see cref="Ecs.LightProbeBake"/> of the start scene once it is ready, save the data and quit (ADR 0170; works with <c>--headless</c>)</description></item>
 /// <item><term><c>--record &lt;file.mp4&gt;</c></term><description>record gameplay with ffmpeg until quit (live; offline with <c>--fixed-fps</c>) and write <c>file.mp4.mfcap.json</c>; not with <c>--headless</c></description></item>
 /// <item><term><c>--record-scale &lt;n&gt;</c></term><description>fixed content scale for the recording (a 1920×1080-point window at 2 is 4K)</description></item>
 /// <item><term><c>--ffmpeg &lt;path&gt;</c></term><description>the ffmpeg executable to record with (else <c>MAINFRAME_FFMPEG</c>, <c>PATH</c>, common install folders)</description></item>
@@ -77,7 +77,7 @@ public sealed record GameHostOptions
     /// <summary>The starting locale, overriding <see cref="LocalizationProjectSettings.DefaultLocale"/>.</summary>
     public string? Locale { get; init; }
 
-    /// <summary><c>--bake-lighting</c>: bake the start scene's light probe volumes, save them and quit (<see cref="GameSession"/>).</summary>
+    /// <summary><c>--bake-lighting</c>: bake the start scene's light probes, save them and quit (<see cref="GameSession"/>).</summary>
     public bool BakeLighting { get; init; }
 
     /// <summary><c>--dev-overlay</c>: the developer overlay starts visible.</summary>
