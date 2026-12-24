@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using MainframeEngine.Ecs;
 
@@ -32,6 +33,8 @@ internal sealed class EntityList(SceneTree tree)
     public const int MostRows = 20_000;
 
     // Of a game that spawns all the time.
+    private static readonly ConditionalWeakTable<World, Dictionary<Entity, string>> s_given = [];
+
     private const float SecondsBetweenRebuilds = 0.5f;
 
     private readonly List<(Entity Entity, int Depth)> _rows = [];
@@ -213,6 +216,8 @@ internal sealed class EntityList(SceneTree tree)
     // With a filter every entity that matches is a row of its own.
     private void AddRoot(World world, Entity entity, string name)
     {
+        if (EntitySwitch.IsHidden(world, entity))
+            return;
         if (Filter.Length == 0)
         {
             if (ParentOf(world, entity).IsNull)
@@ -287,7 +292,11 @@ internal sealed class EntityList(SceneTree tree)
     }
 
     /// <summary>What the scene calls an entity, else its number.</summary>
-    public static string NameOf(World world, Entity entity) => WorldInspector.NameOf(world, entity) is { Length: > 0 } name ? name : entity.ToString();
+    public static string NameOf(World world, Entity entity) => GivenNames(world).TryGetValue(entity, out var given) ? given
+        : WorldInspector.NameOf(world, entity) is { Length: > 0 } name ? name : entity.ToString();
+
+    /// <summary>What was pasted has no name in the scene yet. It gets the one that it will have in the file.</summary>
+    public static Dictionary<Entity, string> GivenNames(World world) => s_given.GetOrCreateValue(world);
 
     /// <summary>The component that says most about an entity.</summary>
     public string KindOf(World world, Entity entity) => KindOf(world.Locate(entity, out _).Archetype).Kind;

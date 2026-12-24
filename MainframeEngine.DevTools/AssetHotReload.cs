@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using MainframeEngine.Ecs;
 using MainframeEngine.EditorLink;
@@ -24,6 +25,8 @@ internal sealed class AssetHotReload : IAssetHotReload
 {
     private const int MaxResults = 256;
     private static readonly string[] ModelFiles = [.. new ModelImporter().Extensions];
+
+    private static readonly ConditionalWeakTable<SceneTree, AssetHotReload> s_running = [];
 
     private readonly SceneTree _tree;
     private readonly List<string> _sources = [];
@@ -72,10 +75,22 @@ internal sealed class AssetHotReload : IAssetHotReload
             _watchers.Add(watcher);
         }
 
+        s_running.AddOrUpdate(tree, this);
         _shaders = new ShaderBuilds(_sources, _tree.Frames.Request);
         if (_watchers.Count > 0)
             Log.Info($"[Assets] Hot reload watches {string.Join(", ", _watchers.Select(static watcher => watcher.Directory))}.");
     }
+
+    /// <summary>That of a running game; null when its source folders are not known.</summary>
+    public static AssetHotReload? Of(SceneTree tree) => s_running.TryGetValue(tree, out var running) ? running : null;
+
+    /// <summary>The folder of the game's project; null when there is none.</summary>
+    public string? ProjectFolder => _sources.Count > 0 ? Path.GetDirectoryName(_sources[0]) : null;
+
+    /// <summary>The source of a file of the game (<c>Assets/...</c>), or null.</summary>
+    public string? SourceOf(string project) => project.StartsWith(AssetDatabase.ContentFolder + "/", StringComparison.Ordinal)
+        ? _sources.Select(folder => Path.Combine(folder, project[(AssetDatabase.ContentFolder.Length + 1)..])).FirstOrDefault(File.Exists)
+        : null;
 
     /// <summary>Whether shaders are being compiled, which are reloaded when they are done.</summary>
     public bool IsBuilding => _shaders.IsBuilding;
@@ -154,6 +169,8 @@ internal sealed class AssetHotReload : IAssetHotReload
 
     public void Dispose()
     {
+        if (Of(_tree) == this)
+            s_running.Remove(_tree);
         foreach (var watcher in _watchers)
             watcher.Dispose();
         _watchers.Clear();
@@ -391,6 +408,7 @@ internal sealed class AssetHotReload : IAssetHotReload
 
         if (scene.Model is { } model && now.Model is not null)
             now = ModelReload.Keep(model, now);
+        ResourceFiles.Remember(scene); // edit mode asks for what stays in the world as it is
         var before = scene.Before();
         scene.Become(now);
         ReloadEnvironment(scene, before.Environment, now.Environment);

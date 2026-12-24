@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.Serialization;
 using Silk.NET.Input;
 
 namespace MainframeEngine.DevTools;
@@ -35,12 +36,18 @@ internal sealed class EditMode : IEngineTool
     private Vector2 _pickedAt;
     private Vector2 _lastPickedAt = new(float.NaN);
     private Entity _lastHit;
+    private EntityCopy? _copy;
+    private int _pastes; // of the same copy
+    private bool _isQuitting;
+    private bool _wasAsked; // the list has been on the screen
+    private bool _mayQuit;
 
     public EditMode(SceneTree tree)
     {
         _tree = tree;
         Entities = new EntityList(tree);
         Inspector = new Inspector(tree) { Follow = Select };
+        Review = new ChangeReview(tree, Inspector.History);
     }
 
     public bool IsOpen { get; private set; }
@@ -51,6 +58,9 @@ internal sealed class EditMode : IEngineTool
 
     /// <summary>The components of the selected entity.</summary>
     public Inspector Inspector { get; }
+
+    /// <summary>What is changed and in no file yet.</summary>
+    public ChangeReview Review { get; }
 
     /// <summary>What moves, turns and scales the selected entity.</summary>
     public TransformHandles Handles { get; } = new();
@@ -98,6 +108,7 @@ internal sealed class EditMode : IEngineTool
         if (!IsOpen)
             return;
         IsOpen = false;
+        _isQuitting = false; // back to the game
         EndDrag();
         LetGo();
         _pick = default;
@@ -105,7 +116,10 @@ internal sealed class EditMode : IEngineTool
         _tree.Input.MouseModeOverride = null;
         _tree.Root.CameraOverride = _cameraOverride;
         _tree.TimeScale = _timeScale;
-        _panels?.Screen.Visible = false;
+        Review.IsOpen = false;
+        Review.Update();
+        _panels?.Update(); // a last time: how much is not kept is still to be seen in the game
+        _panels?.Screen.Visible = Review.Rows.Count > 0;
         _tree.Servers.Get<UiServer>()?.ToolLayer = null;
         if (_wasHeld)
             _tree.Hold();
@@ -152,6 +166,9 @@ internal sealed class EditMode : IEngineTool
             return;
         }
 
+        if (_tree.WorldOrNull is { } edited && EntitySwitch.IsHidden(edited, Selected))
+            Select(Entity.Null); // undone or redone away
+        _wasAsked = _isQuitting;
         _tree.Frames.Request(); // a game that draws on demand draws every frame meanwhile
         TakePick();
         if (IsLooking)
@@ -159,6 +176,7 @@ internal sealed class EditMode : IEngineTool
         Entities.Update(delta);
         UpdateHandles();
         Inspector.Update(Selected, delta);
+        Review.Update();
         _panels?.Update();
         DrawSelection();
     }
@@ -268,6 +286,19 @@ internal sealed class EditMode : IEngineTool
             case Key.X when !command:
                 ToggleOwnAxes();
                 break;
+            case Key.C when command:
+                Copy();
+                break;
+            case Key.V when command:
+                Paste();
+                break;
+            case Key.D when command:
+                Copy();
+                Paste();
+                break;
+            case Key.Delete or Key.Backspace:
+                Delete();
+                break;
             case Key.Space:
                 TogglePlay();
                 break;
@@ -279,6 +310,9 @@ internal sealed class EditMode : IEngineTool
                 break;
             case Key.Escape when Handles.IsDragging:
                 CancelDrag();
+                break;
+            case Key.Escape when Review.IsOpen && !_isQuitting:
+                ToggleReview();
                 break;
             case Key.Escape when !Selected.IsNull:
                 Select(Entity.Null);
@@ -377,6 +411,135 @@ internal sealed class EditMode : IEngineTool
         return hit;
     }
 
+    // ── Keep or revert ─────────────────────────────────────────────────────────
+
+    /// <summary>Shows what was changed, or hides it.</summary>
+    public void ToggleReview()
+    {
+        EndDrag();
+        Inspector.EndTyping();
+        Review.Update();
+        Review.IsOpen = !Review.IsOpen;
+        if (!Review.IsOpen && _isQuitting)
+            Quit(); // the list of what was not kept is written then
+    }
+
+    public void KeepSelected() => Finish(Review.Finish);
+
+    public void KeepAll() => Finish(Review.KeepAll);
+
+    public void RevertAll() => Finish(Review.RevertAll);
+
+    private void Finish(Func<IReadOnlyDictionary<Entity, string>> finish)
+    {
+        EndDrag();
+        Inspector.EndTyping();
+        var selected = Selected;
+        var names = finish();
+        if (Review.Rows.Count > 0)
+            return; // it did not work, and says why
+        Review.IsOpen = false;
+        Inspector.Invalidate();
+        Entities.Invalidate();
+        if (names.TryGetValue(selected, out var name) && _tree.CurrentSceneEntities is { } level)
+            Select(level.Find(name)); // the one that is in the file now
+        if (_isQuitting)
+            Quit();
+    }
+
+    private void Quit()
+    {
+        _isQuitting = false;
+        _mayQuit = true;
+        _tree.Quit();
+    }
+
+    /// <summary>The game is about to end. False for not yet: there are changes to look at first. Whoever closes it again means it.</summary>
+    public bool MayQuit()
+    {
+        EndDrag();
+        Inspector.EndTyping();
+        Review.Update();
+        if (_isQuitting)
+            return _wasAsked; // SDL tells of one click on the button of the window twice
+        if (_mayQuit || Review.Rows.Count == 0)
+            return true;
+        Open();
+        (_isQuitting, _wasAsked, Review.IsOpen) = (true, false, true);
+        return false;
+    }
+
+    /// <summary>The list is shown because the game was closed.</summary>
+    public bool IsQuitting => _isQuitting;
+
+    // ── Copy, paste, delete ────────────────────────────────────────────────────
+
+    /// <summary>Remembers the selected entity as it is now, with what is attached to it.</summary>
+    public void Copy()
+    {
+        if (_tree.WorldOrNull is { } world && !Selected.IsNull && world.IsAlive(Selected))
+            (_copy, _pastes) = (new EntityCopy(world, Selected, exact: false), 0);
+    }
+
+    /// <summary>Puts what was copied beside where it was, attached to the same entity, and selects it.</summary>
+    public void Paste()
+    {
+        if (_copy is not { } copy || _tree.WorldOrNull is not { } world)
+            return;
+        EndDrag();
+        var made = copy.Paste(world);
+        var names = EntityList.GivenNames(world);
+        foreach (var (source, entity) in copy.Sources.Zip(made))
+        {
+            EntitySceneReader.AddGlobalTransform(world, entity);
+            names[entity] = entity == made[0] ? NewName(world, source) : NamePart(EntityList.NameOf(world, copy.Sources.First()), EntityList.NameOf(world, source)) is { } part ? $"{names[made[0]]}/{part}" : NewName(world, source);
+        }
+
+        if (!world.Has<Parent>(made[0]))
+            world.Add<WithScene>(made[0]); // it goes when the scene does, as the original
+
+        _pastes++;
+        var origin = _tree.Root.World3D.OriginCell;
+        if (world.Has<LocalTransform>(made[0]) && EntityBox.TryGet(world, made[0], origin, out _, out var box))
+            world.Get<LocalTransform>(made[0]).Translation.X += _pastes * (box.IsEmpty ? 1f : MathF.Max(box.Extents.X * 2.2f, 0.1f) * world.Read<LocalTransform>(made[0]).Scale.X);
+        Inspector.History.Add(new EntityChange(new EntitySwitch(world, made[0]), new EntityCopy(world, made[0], exact: false),
+            made.Zip(copy.Sources).ToDictionary(static pair => pair.First, pair => copy.Places[pair.Second]))
+        { Level = _tree.CurrentSceneEntities?.Scene is { Model: null } ? _tree.CurrentSceneEntities.Path : null });
+        Select(made[0]);
+    }
+
+    /// <summary>Takes the selected entity out of the game, with what is attached to it.</summary>
+    public void Delete()
+    {
+        if (_tree.WorldOrNull is not { } world || Selected.IsNull || !world.IsAlive(Selected))
+            return;
+        EndDrag();
+        var entity = new EntitySwitch(world, Selected);
+        if (entity.Hide())
+            Inspector.History.Add(new EntityChange(entity));
+        Select(Entity.Null);
+        Entities.Invalidate();
+    }
+
+    // What is in a model or a scene within the scene is called "lamp/bulb".
+    private static string? NamePart(string root, string name) => name.StartsWith(root + "/", StringComparison.Ordinal) ? name[(root.Length + 1)..] : null;
+
+    // "crate 2" after "crate" and "crate 1"; what has only a number is called after what it is.
+    private string NewName(World world, Entity source)
+    {
+        if (!EntityList.GivenNames(world).TryGetValue(source, out var name) && (name = WorldInspector.NameOf(world, source)).Length == 0)
+            name = world.IsAlive(source) ? Entities.KindOf(world, source) : "";
+        var taken = new HashSet<string>(EntityList.GivenNames(world).Values, StringComparer.Ordinal);
+        var scene = world.HasResource<SceneEntities>() ? world.Resource<SceneEntities>() : SceneEntities.None;
+        var stem = name.Split('/')[^1].TrimEnd("0123456789".ToCharArray()).TrimEnd();
+        for (var i = 2; ; i++)
+        {
+            var next = $"{(stem.Length == 0 ? "entity" : stem)} {i}";
+            if (!taken.Contains(next) && scene.Find(next).IsNull)
+                return next;
+        }
+    }
+
     // ── Handles ────────────────────────────────────────────────────────────────
 
     /// <summary>What the handles do from now on. A drag goes on as it began.</summary>
@@ -442,6 +605,7 @@ internal sealed class EditMode : IEngineTool
     public void Dispose()
     {
         Close();
+        Review.Rescue();
         _panels?.Remove();
         _panels = null;
     }
