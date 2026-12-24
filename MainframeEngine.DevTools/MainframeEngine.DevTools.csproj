@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    What only Debug builds of a game carry (ADR 0434): the debug server behind the debug-port flag (docs/tools/debug-link.md) and edit
-    mode (docs/tools/edit-mode.md), whose document is embedded so that no Release build has a file of it.
+    What only Debug builds of a game carry (ADR 0434): the debug server behind the debug-port flag (docs/tools/debug-link.md),
+    hot reload of the game's files (docs/assets/hot-reload.md) and edit mode (docs/tools/edit-mode.md), whose document is embedded
+    so that no Release build has a file of it.
     build/MainframeGame.props references it from a game's executable in Debug, never from an export, and the engine finds it by
     name. The package has it in mainframe/devtools/.
   -->
@@ -13,6 +14,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
+  </ItemGroup>
+
+  <!-- mf-l10n's reader of .po files and writer of .mo files: an edited translation is compiled in the running game. -->
+  <ItemGroup>
+    <Compile Include="..\Tools\MainframeEngine.L10n\Gettext\*.cs" LinkBase="Gettext" />
   </ItemGroup>
 
   <ItemGroup>

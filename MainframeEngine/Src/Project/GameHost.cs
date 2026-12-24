@@ -60,6 +60,7 @@ public class GameHost : Engine
     private int _nextScreenshotAt; // index into HostOptions.ScreenshotAt
     private InputRun? _inputRun; // --seed, --record-input, --replay-input
     private WatchRun? _watchRun; // --watch-out
+    private IAssetHotReload? _assets; // Debug builds
     private IDebugServer? _debug; // --debug-port
     private bool _firstFrameLogged;
     private bool _loadedLogged;
@@ -528,7 +529,8 @@ public class GameHost : Engine
             Quit(ExitCode.Error);
         }
 
-        _debug = DebugLink.Open(new DebugTarget(Tree, Settings, HostOptions, code => Quit(code), CaptureForDebugLink));
+        _assets = DebugLink.Watch(Tree);
+        _debug = DebugLink.Open(new DebugTarget(Tree, Settings, HostOptions, code => Quit(code), CaptureForDebugLink, _assets));
 
         CreateRecorder();
         SetCrashContext();
@@ -741,6 +743,7 @@ public class GameHost : Engine
             return;
         }
 
+        _assets?.Update(gameTime.DeltaTime);
         _debug?.Update();
         if (Tree.IsLoading)
         {
@@ -892,6 +895,7 @@ public class GameHost : Engine
         }
 
         _debug?.Dispose();
+        _assets?.Dispose();
         _profileTrace?.Exit();
         RunSession.Current?.Collect(); // while the tree and the renderer live
         _inputRun?.Dispose();

@@ -90,7 +90,41 @@ public static partial class ResourceLoader
         }
     }
 
-    private static void CopyInto(Resource from, Resource to)
+    /// <summary>What is cached for the file at <paramref name="path"/>, or null (no reference added).</summary>
+    internal static Resource? FindCached(string path)
+    {
+        lock (Gate)
+            return Cache.GetValueOrDefault(AssetDatabase.Current.ToProjectPath(AssetDatabase.Current.ToAbsolutePath(path)));
+    }
+
+    /// <summary>Every cached scene and model.</summary>
+    internal static EntityScene[] CachedScenes()
+    {
+        lock (Gate)
+            return [.. Cache.Values.OfType<EntityScene>().Distinct()];
+    }
+
+    /// <summary>Reads a file whatever is cached for it, which stays cached.</summary>
+    internal static Resource ReadAgain(string path)
+    {
+        var assets = AssetDatabase.Current;
+        var fullPath = assets.ToAbsolutePath(path);
+        var pathKey = assets.ToProjectPath(fullPath);
+        _loading ??= new HashSet<string>(StringComparer.Ordinal);
+        if (!_loading.Add(pathKey)) // one that refers to itself is said to, as in a first load
+            throw new InvalidDataException($"'{pathKey}' references itself.");
+        try
+        {
+            return ReadFile(fullPath, pathKey);
+        }
+        finally
+        {
+            _loading.Remove(pathKey);
+        }
+    }
+
+    /// <summary>Copies the exported values of <paramref name="from"/>, as <see cref="ReloadInPlace"/> does.</summary>
+    internal static void CopyInto(Resource from, Resource to)
     {
         var info = TypeRegistry.Get(to.GetType()) ?? throw new InvalidOperationException($"{to.GetType().FullName} is not registered.");
         foreach (var property in info.Properties)
