@@ -62,6 +62,16 @@ The fragment shader draws the lines from the interpolated world position:
 Line colours are sRGB with straight alpha: minor grey at 0.30, major at 0.55, axes at 0.95. Push constants (the
 frame's 128-byte range): `params` = pixel scale, plane height, base cell size.
 
+## Grids of entities
+
+A `ReferenceGrid` beside a `LocalTransform` is the same grid without a node, in both styles, at the height of its entity:
+
+```csharp
+world.Spawn(LocalTransform.Identity, new ReferenceGrid(GridStyle.Analytic) { LineScale = 2f });
+```
+
+`GridDrawing` draws it for nodes and entities; `ReferenceGrids` finds the entities once a frame.
+
 ## GPU resources
 
 | Resource | Detail |

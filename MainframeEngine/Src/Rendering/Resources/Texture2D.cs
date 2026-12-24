@@ -272,7 +272,7 @@ public class Texture2D : Resource
     private TextureImportSettings _settings = TextureImportSettings.Default;
     private int _version = 1;
     private SubViewport? _viewport; // a sub-viewport's colour target (Godot's ViewportTexture)
-    private CanvasItem? _clipGroup;  // a clip-children group's target (the canvas server's)
+    private object? _clipGroup;  // a clip-children group's target (the canvas server's)
     private System.Numerics.Vector2 _clipSize;
     private Func<GpuImage?>? _gpuSource; // an engine-owned GPU image (a UiPanel3D's), borrowed by 3D materials
     private Ktx2.Header? _ktx2;          // a KTX2 file's header (read with the size)
@@ -414,7 +414,7 @@ public class Texture2D : Resource
     public SubViewport? Viewport => _viewport;
 
     /// <summary>The clip-children owner whose group target this texture shows (internal to the canvas server), or null.</summary>
-    internal CanvasItem? ClipGroup => _clipGroup;
+    internal object? ClipGroup => _clipGroup;
 
     /// <summary>
     /// A texture over an engine-owned GPU image (G11.5: a <see cref="UiPanel3D"/>'s): 3D materials sample whatever image
@@ -452,10 +452,16 @@ public class Texture2D : Resource
     /// <summary>The texture of <paramref name="owner"/>'s clip-children group target, sized like the canvas target.</summary>
     internal static Texture2D ForClipGroup(CanvasItem owner, System.Numerics.Vector2 size)
     {
-        var texture = owner.ClipGroupTexture ??= new Texture2D { _clipGroup = owner, ResourceName = owner.Name };
+        var texture = owner.ClipGroupTexture ??= ForGroup(owner, owner.Name);
         texture._clipSize = size;
         return texture;
     }
+
+    /// <summary>The texture of the target of a <see cref="CanvasPass.Group"/>.</summary>
+    internal static Texture2D ForGroup(object group, string name) => new() { _clipGroup = group, ResourceName = name };
+
+    /// <summary>The size of the target, which is the canvas's.</summary>
+    internal void SetGroupSize(System.Numerics.Vector2 size) => _clipSize = size;
 
     /// <summary>A texture from tightly packed RGBA8 pixels (copied).</summary>
     public static Texture2D FromPixels(int width, int height, ReadOnlySpan<byte> rgba, TextureImportSettings? settings = null)

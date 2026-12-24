@@ -197,7 +197,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
             _subEvict.Clear();
 
             foreach (var (owner, target) in _groupTargets)
-                if (!owner.IsInsideTree || now - target.LastUsed > EvictAfterFrames)
+                if (owner is Node { IsInsideTree: false } || now - target.LastUsed > EvictAfterFrames)
                     _groupEvict.Add(owner);
             foreach (var owner in _groupEvict)
             {
@@ -287,7 +287,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         for (var p = 0; p < passes.Count; p++)
         {
             var pass = passes[p];
-            if (pass.ClipOwner is { } owner)
+            if (pass.Group is { } owner)
             {
                 // A clip-children group: the owner and its subtree on their own transparent target the canvas's size.
                 var group = EnsureGroupTarget(owner, new Extent2D((uint)pass.Size.X, (uint)pass.Size.Y), now);
@@ -583,10 +583,10 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
     /// <summary>2D sub-viewport targets alive (tests, diagnostics).</summary>
     public int SubViewportTargetCount => _subTargets.Count;
 
-    private readonly Dictionary<CanvasItem, SubTarget> _groupTargets = new(ReferenceEqualityComparer.Instance);
-    private readonly List<CanvasItem> _groupEvict = [];
+    private readonly Dictionary<object, SubTarget> _groupTargets = new(ReferenceEqualityComparer.Instance);
+    private readonly List<object> _groupEvict = [];
 
-    private SubTarget EnsureGroupTarget(CanvasItem owner, Extent2D extent, ulong now)
+    private SubTarget EnsureGroupTarget(object owner, Extent2D extent, ulong now)
     {
         if (_groupTargets.TryGetValue(owner, out var target) && target.Extent.Width == extent.Width && target.Extent.Height == extent.Height)
         {

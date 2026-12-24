@@ -16,7 +16,7 @@ public static class NodeSceneConverter
     private static readonly Dictionary<Type, Entry> s_entries = [];
     private static readonly string[] s_place = ["Position", "RotationDegrees", "Scale", "SkewDegrees", "Visible"];
     private static readonly string[] s_canvas = // which what is drawn takes from the nodes above it
-        ["Modulate", "SelfModulate", "ZIndex", "ZAsRelative", "YSortEnabled", "ShowBehindParent", "Material", "UseParentMaterial", "LightMask", "TextureFilter", "TextureRepeat"];
+        ["Modulate", "SelfModulate", "ZIndex", "ZAsRelative", "YSortEnabled", "ShowBehindParent", "Material", "UseParentMaterial", "LightMask", "TextureFilter", "TextureRepeat", "ClipChildren"];
     private static readonly string[] s_range = ["VisibilityRangeBegin", "VisibilityRangeEnd", "VisibilityRangeBeginMargin", "VisibilityRangeEndMargin", "VisibilityRangeFadeMode"];
     private static readonly string[] s_light = ["Color", "Energy", "CastsShadows", "ShadowResolution", "ShadowBias", "ShadowNormalBias", "ShadowOpacity"];
     private static readonly string[] s_layers = ["CollisionLayer", "CollisionMask"];
@@ -33,6 +33,9 @@ public static class NodeSceneConverter
         Add<Node>(static (_, _) => { });
         Add<Node3D>(static (_, _) => { });
         Add<Node2D>(static (_, _) => { });
+        Add<Marker3D>(static (_, _) => { }, "GizmoExtents"); // a name and a place
+        Add<Marker2D>(static (_, _) => { }, "GizmoExtents");
+        Add<Grid3D>(static (to, node) => to.Entity(ReferenceGrid.From(node) with { Visible = to.Visible }), "GridSize", "Style");
         Add<MeshInstance3D>(
             static (to, node) =>
             {
@@ -45,6 +48,19 @@ public static class NodeSceneConverter
                     to.Skinned(skeleton, Handle(node.Skin));
             },
             ["Skeleton", "Skin", "Mesh", "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", "GIMode", .. s_range]);
+        Add<Sprite3D>(
+            static (to, node) =>
+            {
+                if (node.Texture is null)
+                    return;
+                to.Sprite(node);
+                if (node.Billboard != BillboardMode.Disabled)
+                    to.Entity(new FacesCamera(node.Billboard));
+                if (node.VisibilityRangeBegin > 0f || node.VisibilityRangeEnd > 0f)
+                    to.Entity(VisibilityRange.From(node));
+            },
+            ["Texture", "PixelSize", "Modulate", "Shaded", "DoubleSided", "AlphaCut", "Offset", "Billboard", "FlipH", "FlipV",
+                "MaterialOverride", "MaterialOverlay", "LodBias", "ShadowCasterLod", "CastShadows", "GIMode", .. s_range]);
         Add<Terrain3D>(
             static (to, node) =>
             {
@@ -210,6 +226,16 @@ public static class NodeSceneConverter
                 to.Entity(new SpineFigure(ResourceHandle.Of(SpineModel.From(node)), clip) { Visible = to.Visible });
             },
             "Folder", "Animation", "SpineScale", "ZSpacing", "UpdateType", "ShadowAlphaThreshold", "Billboard", "CastShadows");
+        Add<SpineSprite>(
+            static (to, node) =>
+            {
+                if (node.SkeletonDataRes is null)
+                    return;
+                if (node.UpdateMode != SpineSpriteUpdateMode.Process)
+                    to.Problem("goes on with the physics or by code (UpdateMode), which a SpineFigure does not; let it go on each frame, or set its Paused and Seek");
+                to.Drawn(new SpineFigure(ResourceHandle.Of(SpineModel.From(node))) { Speed = node.TimeScale, Color = to.Modulate, Visible = to.Visible });
+            },
+            "SkeletonDataRes", "UpdateMode", "TimeScale");
         Add<GpuParticles3D>(
             static (to, node) => to.Shown(new ParticleEmitter3D(ResourceHandle.Of(ParticleEffect3D.From(node)))
             {
@@ -220,6 +246,18 @@ public static class NodeSceneConverter
             }),
             "ProcessMaterial", "SimulationTarget", "DrawPass1", "MaterialOverride", "DrawOrder", "Amount", "AmountRatio", "Lifetime", "OneShot", "Preprocess", "SpeedScale", "Explosiveness", "Randomness",
             "FixedFps", "Interpolate", "UseFixedSeed", "Seed", "LocalCoords", "VisibilityAabb", "Emitting");
+        Add<AudioPlayer>(
+            static (to, node) => to.Entity(new AudioEmitter(Handle(node.Stream))
+            {
+                Bus = node.Bus,
+                Playing = node.Autoplay,
+                Loop = node.Loop,
+                Paused = node.StreamPaused,
+                VolumeDb = node.VolumeDb,
+                PitchScale = node.PitchScale,
+                Priority = node.Priority,
+            }),
+            "Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority");
         Add<AudioPlayer3D>(
             static (to, node) => to.Entity(new AudioEmitter3D(Handle(node.Stream))
             {
@@ -269,6 +307,7 @@ public static class NodeSceneConverter
         Add<Sprite2D>(
             static (to, node) => to.Drawn(Sprite.From(node) with { Color = to.Modulate, Visible = to.Visible }),
             "Texture", "Centered", "Offset", "FlipH", "FlipV", "RegionEnabled", "RegionRect", "RegionFilterClipEnabled", "Hframes", "Vframes", "Frame");
+        Add<CanvasGroup>(static (to, node) => to.Drawn(new SpriteGroup { Color = to.Modulate, Margin = node.FitMargin, Visible = to.Visible }), "FitMargin", "ClearMargin");
         Add<AnimatedSprite2D>(
             static (to, node) =>
             {
@@ -295,8 +334,38 @@ public static class NodeSceneConverter
             "Text", "Font", "FontSize", "FontColor", "OutlineSize", "OutlineColor", "ShadowColor", "ShadowOffset", "ShadowOutlineSize", "HorizontalAlignment", "VerticalAlignment", "Autowrap", "Width",
             "Height", "LineSpacing");
         Add<Polygon2D>(
-            static (to, node) => to.Drawn(new Drawing(ResourceHandle.Of<CanvasDrawing>(PolygonDrawing.From(node))) { Color = to.Modulate, Visible = to.Visible }),
-            "Polygon", "UV", "Color", "VertexColors", "Offset", "Texture", "TextureOffset", "TextureScale", "TextureRotation", "Polygons", "InternalVertexCount");
+            static (to, node) =>
+            {
+                var polygon = PolygonDrawing.From(node);
+                if (!node.Skeleton.IsEmpty && node.GetBoneCount() > 0)
+                {
+                    if (node.GetNodeOrNull(node.Skeleton) is Skeleton2D skeleton)
+                    {
+                        polygon.BoneWeights = WeightsOf(node, skeleton);
+                        to.Bent(skeleton);
+                    }
+                    else
+                    {
+                        to.Problem($"its skeleton '{node.Skeleton}' is not in the scene");
+                    }
+                }
+
+                to.Drawn(new Drawing(ResourceHandle.Of<CanvasDrawing>(polygon)) { Color = to.Modulate, Visible = to.Visible });
+            },
+            "Skeleton", "BonePaths", "BoneWeights", "Polygon", "UV", "Color", "VertexColors", "Offset", "Texture", "TextureOffset", "TextureScale", "TextureRotation", "Polygons", "InternalVertexCount");
+        Add<Skeleton2D>(static (_, _) => { });
+        Add<Bone2D>(
+            static (to, node) =>
+            {
+                Node? above = node.Parent;
+                while (above is Bone2D)
+                    above = above.Parent;
+                if (above is Skeleton2D skeleton)
+                    to.Entity(new CanvasBone(to.EntityOf(skeleton), skeleton.IndexOf(node), node.GetSkeletonRest()));
+                else
+                    to.Problem("is under no skeleton");
+            },
+            "Rest", "AutocalculateLengthAndAngle", "Length", "BoneAngle");
         Add<TileMapLayer>(
             static (to, node) => to.Drawn(new TileLayer(ResourceHandle.Of(TileMap.From(node))) { Color = to.Modulate, Visible = node.Enabled && to.Visible, Collides = node.Enabled && node.CollisionEnabled }),
             "Enabled", "TileSet", "YSortOrigin", "XDrawOrderReversed", "RenderingQuadrantSize", "CollisionEnabled", "CollisionVisibilityMode", "TileMapData");
@@ -367,6 +436,20 @@ public static class NodeSceneConverter
                 FixedStep = node.ProcessCallback == PathProcessCallback.Physics,
             }),
             "Progress", "HOffset", "VOffset", "Rotates", "CubicInterp", "Loop", "Speed", "PingPong", "ProcessCallback");
+    }
+
+    // By the numbers of the skeleton's bones, not by the polygon's own list.
+    private static float[][] WeightsOf(Polygon2D node, Skeleton2D skeleton)
+    {
+        var weights = new float[skeleton.GetBoneCount()][];
+        Array.Fill(weights, []);
+        for (var i = 0; i < node.GetBoneCount(); i++)
+        {
+            if (skeleton.GetNodeOrNull(node.GetBonePath(i)) is Bone2D bone && skeleton.IndexOf(bone) is >= 0 and var index)
+                weights[index] = node.GetBoneWeights(i);
+        }
+
+        return weights;
     }
 
     // A document becomes a page on the layer it is on.
@@ -800,10 +883,14 @@ public static class NodeSceneConverter
         private readonly List<(LightProbeVolume Node, Entity Entity)> _probes = [];
         private readonly List<WalkerSettings> _walkerSettings = []; // in use, each once
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
+        private readonly List<(Node Polygon, Entity Entity, Skeleton2D Skeleton)> _bent = [];
 
         public World World => world;
 
         public List<string> Problems { get; } = [];
+
+        /// <summary>The quads and materials of sprites, which those that look alike share.</summary>
+        public Dictionary<object, MeshInstance> Sprites { get; } = [];
 
         public Dictionary<string, Entity> Ids { get; } = new(StringComparer.Ordinal);
 
@@ -924,6 +1011,8 @@ public static class NodeSceneConverter
 
             return look;
         }
+
+        public void Bent(Node polygon, Entity entity, Skeleton2D skeleton) => _bent.Add((polygon, entity, skeleton));
 
         public void Skinned(Node mesh, Entity entity, Skeleton3D skeleton, ResourceHandle<Skin> skin) => _skinned.Add((mesh, entity, skeleton, skin));
 
@@ -1257,6 +1346,15 @@ public static class NodeSceneConverter
             return skeleton;
         }
 
+        // Some nodes are not things but work, which a system does.
+        private static string AdviceFor(Node node) => node switch
+        {
+            RayCast3D => "is no thing of its own; a system casts the ray, with ResMut<PhysicsDirectSpaceState3D>",
+            RemoteTransform2D => "is no thing of its own; put what follows under it with a Parent, or a CanvasBone on it",
+            InputRebinder => "is no thing of its own; a system asks for the key, with ResMut<InputRebinding>",
+            _ => "there are no components for this type",
+        };
+
         private static AnimationLibrary LibraryOf(AnimationPlayer player)
         {
             var libraries = player.Libraries.Where(static library => library is not null).ToList();
@@ -1269,6 +1367,14 @@ public static class NodeSceneConverter
         /// <summary>Has the meshes follow their skeletons, which may come after them in the scene.</summary>
         public void Skin()
         {
+            foreach (var (polygon, entity, skeleton) in _bent)
+            {
+                if (_entities.TryGetValue(skeleton, out var bones))
+                    Give(entity, new CanvasSkin(bones));
+                else
+                    Problem(polygon, $"its skeleton '{skeleton.Name}' is not in the scene");
+            }
+
             foreach (var (mesh, entity, skeleton, skin) in _skinned)
             {
                 if (_entities.TryGetValue(skeleton, out var bones))
@@ -1288,7 +1394,7 @@ public static class NodeSceneConverter
             Entity entity = default;
             if (node is MissingNode || !s_entries.TryGetValue(node.GetType(), out var entry))
             {
-                Problem(node, node is MissingNode ? "a type of the game; write its component, and add it to the entity" : "there are no components for this type");
+                Problem(node, node is MissingNode ? "a type of the game; write its component, and add it to the entity" : AdviceFor(node));
             }
             else if (node != root && node.SceneFilePath is { Length: > 0 } file && !FileExtensions.Matches(file, SceneFormat.SceneExtension))
             {
@@ -1300,6 +1406,8 @@ public static class NodeSceneConverter
                 CheckProperties(node, entry.Carried);
                 entity = Spawn(node, ref parent);
                 entry.Convert(new NodeConversion(this, node, entity, visible), node);
+                if (node is Node2D { ClipChildren: not ClipChildrenMode.Disabled } and not CanvasGroup && !entity.IsNull)
+                    world.Add(entity, new SpriteGroup(clips: true));
                 if (node is Node2D flat && !entity.IsNull && !world.Has<DrawOrder>(entity) && OrderOf(flat) is { Sort: not DepthSort.None } order)
                     world.Add(entity, order); // for what is drawn under it to be sorted with
             }
@@ -1586,6 +1694,9 @@ public readonly struct NodeConversion
     /// <summary>The entity of a node above this one; null without.</summary>
     internal Entity EntityOf(Node node) => _work.Entities.GetValueOrDefault(node);
 
+    /// <summary>The drawing bends with the bones of a skeleton.</summary>
+    internal void Bent(Skeleton2D skeleton) => _work.Bent(_node, _entity, skeleton);
+
     internal void Skinned(Skeleton3D skeleton, ResourceHandle<Skin> skin) => _work.Skinned(_node, _entity, skeleton, skin);
 
     internal void Ik(TwoBoneIk3D node) => _work.Ik(node, _entity);
@@ -1593,6 +1704,17 @@ public readonly struct NodeConversion
     internal void Walk(ProceduralLocomotion3D node) => _work.Walk(node);
 
     internal void FollowTiles(NavigationGrid2D node) => _work.FollowTiles(node);
+
+    internal void Sprite(Sprite3D node)
+    {
+        var look = (node.Texture, node.PixelSize, node.Modulate, node.Shaded, node.DoubleSided, node.AlphaCut, node.Offset, node.FlipH, node.FlipV, node.MaterialOverride);
+        var sprite = MeshInstance.From(node) with { Visible = Visible };
+        if (_work.Sprites.TryGetValue(look, out var same))
+            (sprite.Mesh, sprite.Material) = (same.Mesh, same.Material);
+        else
+            _work.Sprites.Add(look, sprite);
+        Entity(sprite);
+    }
 
     internal void Day(DayNightCycle node) => _work.Day(node, _entity);
 
@@ -1634,23 +1756,22 @@ public readonly struct NodeConversion
     /// <summary>The shape nodes under a body, as the entity's collider.</summary>
     internal void Collider(Node body)
     {
-        var count = 0;
         var parts = body.Children.OfType<CollisionShape3D>().Where(static it => it is { Disabled: false, Shape: not null }).ToArray();
         if (parts.Length == 1 && NodeSceneConverter.PlaceOf(parts[0].Transform) is var place && Vector3.DistanceSquared(place.Scale, Vector3.One) <= 1e-6f)
             Entity(new Collider3D(parts[0].Shape!, place.Translation, place.Rotation));
         else if (parts.Length > 0)
             Entity(new Collider3D(new CompoundShape3D(Array.ConvertAll(parts, static it => it.Shape!), Array.ConvertAll(parts, static it => it.Transform))));
+        var flat = body.Children.OfType<CollisionShape2D>().Where(static it => it is { Disabled: false, Shape: not null }).ToArray();
+        if (flat.Length == 1 && Vector2.DistanceSquared(flat[0].Transform.Scale, Vector2.One) <= 1e-6f)
+            Entity(new Collider2D(flat[0].Shape!, flat[0].Transform.Origin, flat[0].Transform.Rotation));
+        else if (flat.Length > 0)
+            Entity(new Collider2D(new CompoundShape2D(Array.ConvertAll(flat, static it => it.Shape!), Array.ConvertAll(flat, static it => it.Transform))));
 
         foreach (var child in body.Children)
         {
             switch (child)
             {
-                case CollisionShape3D { Disabled: false, Shape: not null }:
-                    break;
-                case CollisionShape2D { Disabled: false, Shape: { } shape } node:
-                    if (Vector2.DistanceSquared(node.Transform.Scale, Vector2.One) > 1e-6f)
-                        _work.Problem(node, "is scaled; give the shape itself its size");
-                    Entity(new Collider2D(shape, node.Transform.Origin, node.Transform.Rotation));
+                case CollisionShape3D { Disabled: false, Shape: not null } or CollisionShape2D { Disabled: false, Shape: not null }:
                     break;
                 case CollisionShape3D or CollisionShape2D:
                     _work.Problem(child, "is disabled or has no shape; take it out");
@@ -1662,8 +1783,6 @@ public readonly struct NodeConversion
             _work.Take(child);
             if (child.ChildCount > 0)
                 _work.Problem(child, "has nodes under it; put them under the body");
-            if (child is CollisionShape2D && ++count == 2)
-                Problem("has more than one shape, and a 2D collider holds one");
         }
     }
 }

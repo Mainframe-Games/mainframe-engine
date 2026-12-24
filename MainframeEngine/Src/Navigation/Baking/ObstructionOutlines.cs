@@ -63,6 +63,10 @@ internal sealed class ObstructionOutlines(List<Vector2[]> output)
                     Add(points[..n], transform);
                     break;
                 }
+            case CompoundShape2D compound:
+                for (var i = 0; i < compound.Shapes.Length; i++)
+                    AddShape(compound.Shapes[i], transform * compound.PlaceOf(i));
+                break;
             case ConvexPolygonShape2D convex when convex.Points.Length >= 3:
                 Add(convex.Points, transform);
                 break;

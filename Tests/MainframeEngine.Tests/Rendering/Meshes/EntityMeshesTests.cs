@@ -98,6 +98,30 @@ public sealed class EntityMeshesTests : IDisposable
         Assert.False(_meshes.Any);
     }
 
+    [Fact]
+    public void WhatFacesTheCameraHasBoundsThatHoldItAnyWayItIsTurned()
+    {
+        var sign = _world.Spawn(new LocalTransform(new Vector3(5, 0, 0), Quaternion.Identity, new Vector3(2f)), new MeshInstance(ResourceHandle.Of<Mesh>(new QuadMesh { Size = new Vector2(3f, 4f) })), new FacesCamera());
+        Frame();
+        var row = Rows().Values.Single();
+        Assert.True((row.Instance.Flags & RenderInstanceFlags.FacesCamera) != 0);
+        Assert.Equal(BillboardMode.Enabled, _meshes.FacesAt(~row.Instance.Node));
+        Assert.Equal(new Vector3(0, -5, -5), row.Bounds.Min);
+        Assert.Equal(new Vector3(10, 5, 5), row.Bounds.Max);
+
+        _world.Get<FacesCamera>(sign).Mode = BillboardMode.Disabled;
+        Frame();
+        row = Rows().Values.Single();
+        Assert.False((row.Instance.Flags & RenderInstanceFlags.FacesCamera) != 0);
+        Assert.Equal(new Vector3(8, 4, 0), row.Bounds.Max);
+
+        _world.Get<FacesCamera>(sign).Mode = BillboardMode.FixedY;
+        Frame();
+        _world.Remove<FacesCamera>(sign);
+        Frame();
+        Assert.Equal(new Vector3(8, 4, 0), Rows().Values.Single().Bounds.Max);
+    }
+
     private void Frame(JobScheduler? jobs = null, WorldCell origin = default)
     {
         _world.PropagateTransforms(jobs);

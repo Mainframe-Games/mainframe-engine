@@ -111,6 +111,7 @@ internal sealed class EntityMeshes : IJobChunk
         public MeshInstance Given;
         public Skinned Skinned;
         public VisibilityRange Range;
+        public BillboardMode Faces;
 
         /// <summary>The columns say it is drawn.</summary>
         public bool Shown;
@@ -169,6 +170,9 @@ internal sealed class EntityMeshes : IJobChunk
         world3D.EntityMeshes = this;
     }
 
+    /// <summary>How the entity in place <paramref name="slot"/> turns to the camera.</summary>
+    public BillboardMode FacesAt(int slot) => _rows[slot].Faces;
+
     /// <summary>The range of the entity in place <paramref name="slot"/>.</summary>
     public ref readonly VisibilityRange RangeAt(int slot) => ref _rows[slot].Range;
 
@@ -204,6 +208,7 @@ internal sealed class EntityMeshes : IJobChunk
             rows += chunk.Count;
             var skinned = chunk.Has<Skinned>();
             var settings = looksChanged || chunk.HasChanged<MeshInstance>(_lastRun) || (chunk.Has<VisibilityRange>() && chunk.HasChanged<VisibilityRange>(_lastRun))
+                || (chunk.Has<FacesCamera>() && chunk.HasChanged<FacesCamera>(_lastRun))
                 || (skinned && chunk.HasChanged<Skinned>(_lastRun));
             if (settings)
                 Check(chunk);
@@ -271,6 +276,7 @@ internal sealed class EntityMeshes : IJobChunk
         var instances = chunk.ReadColumn<MeshInstance>();
         var ranges = chunk.Has<VisibilityRange>() ? chunk.ReadColumn<VisibilityRange>() : default;
         var skins = chunk.Has<Skinned>() ? chunk.ReadColumn<Skinned>() : default;
+        var faces = chunk.Has<FacesCamera>() ? chunk.ReadColumn<FacesCamera>() : default;
         for (var i = 0; i < instances.Length; i++)
         {
             ref readonly var instance = ref instances[i];
@@ -285,8 +291,9 @@ internal sealed class EntityMeshes : IJobChunk
             ref var row = ref _rows[slot];
             var range = ranges.IsEmpty ? default : ranges[i];
             var skinned = skins.IsEmpty ? default : skins[i];
+            var facing = faces.IsEmpty ? BillboardMode.Disabled : faces[i].Mode;
             var owner = !skins.IsEmpty && instance.Mesh.Value is { IsSkinned: true } ? entities[i] : default;
-            if (known && !row.Look!.Changed && Same(row.Given, instance) && Same(row.Range, range) && Same(row.Skinned, skinned) && row.Look.Owner == owner)
+            if (known && !row.Look!.Changed && Same(row.Given, instance) && Same(row.Range, range) && Same(row.Skinned, skinned) && row.Faces == facing && row.Look.Owner == owner)
                 continue;
             var look = row.Look;
             if (look is null || look.Mesh != instance.Mesh || look.Material != instance.Material || look.Overlay != instance.Overlay || look.Owner != owner)
@@ -299,6 +306,7 @@ internal sealed class EntityMeshes : IJobChunk
             row.Given = instance;
             row.Range = range;
             row.Skinned = skinned;
+            row.Faces = facing;
             row.Dirty = true;
             Describe(ref row);
         }
@@ -410,6 +418,8 @@ internal sealed class EntityMeshes : IJobChunk
             flags |= RenderInstanceFlags.HasRange;
         if (row.Range.Fades)
             flags |= RenderInstanceFlags.Fades;
+        if (row.Faces != BillboardMode.Disabled)
+            flags |= RenderInstanceFlags.FacesCamera;
         instance.Mesh = look.MeshSlot;
         instance.MeshGeneration = look.MeshGeneration;
         instance.Set = _renderer!.SetOf(look, row.Mirrored);
@@ -476,7 +486,8 @@ internal sealed class EntityMeshes : IJobChunk
             var range = row.Range.ToRenderRange();
             range.LodBias = row.Given.LodBias;
             range.MaxScale = LodSelection.MaxScale(model);
-            if (render.Write(row.Render, model, bounds.Transform(model), range, _frame, _moves && !row.Fresh))
+            var inWorld = row.Faces == BillboardMode.Disabled ? bounds.Transform(model) : Billboard.Reach(bounds, model);
+            if (render.Write(row.Render, model, inWorld, range, _frame, _moves && !row.Fresh))
                 slice.Strays.Add(row.Render);
             row.Dirty = row.Fresh = false;
             var mirrored = MeshRenderer.IsMirrored(model);

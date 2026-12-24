@@ -64,6 +64,14 @@ internal static class Billboard
             model.M41, model.M42, model.M43, 1f);
     }
 
+    /// <summary>Bounds that hold what is within <paramref name="bounds"/> whichever way it is turned.</summary>
+    public static Aabb Reach(in Aabb bounds, in Matrix4x4 model)
+    {
+        var corner = Vector3.Max(Vector3.Abs(bounds.Min), Vector3.Abs(bounds.Max));
+        var reach = new Vector3(corner.Length() * LodSelection.MaxScale(model));
+        return new Aabb(model.Translation - reach, model.Translation + reach);
+    }
+
     /// <summary>
     /// <paramref name="model"/> scaled about its origin so that a mesh built at <paramref name="pixelSize"/> world units
     /// per pixel covers one framebuffer pixel per mesh pixel in this view (<see cref="Label3D.FixedSize"/>):

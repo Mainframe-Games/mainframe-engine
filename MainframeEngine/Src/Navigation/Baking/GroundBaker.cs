@@ -128,19 +128,8 @@ public static class GroundBaker
             place.Origin -= origin;
             if (TilesOf(world, entity) is { } map)
                 output.AddTiles(map, place, settings.Mask);
-            switch (ShapeOf2D(world, entity, settings.Mask, ref place, out var moved))
-            {
-                case SegmentShape2D segment:
-                    output.Add([segment.A, segment.B], moved);
-                    break;
-                case ConcavePolygonShape2D lines: // which has no inside
-                    for (var i = 0; i + 1 < lines.Segments.Length; i += 2)
-                        output.Add(lines.Segments.AsSpan(i, 2), moved);
-                    break;
-                case { } shape:
-                    output.AddShape(shape, moved);
-                    break;
-            }
+            if (ShapeOf2D(world, entity, settings.Mask, ref place, out var moved) is { } shape)
+                AddWalls(output, shape, moved);
         }
 
         var cells = Lay(grid.Cells.Value!, grid.CellSize);
@@ -160,6 +149,28 @@ public static class GroundBaker
 
         Finish(grid.Cells.Value!, cells);
         return null;
+    }
+
+    // As AddShape, but lines are lines and not the outline of something.
+    private static void AddWalls(ObstructionOutlines output, Shape2D? shape, in Transform2D place)
+    {
+        switch (shape)
+        {
+            case SegmentShape2D segment:
+                output.Add([segment.A, segment.B], place);
+                break;
+            case ConcavePolygonShape2D lines:
+                for (var i = 0; i + 1 < lines.Segments.Length; i += 2)
+                    output.Add(lines.Segments.AsSpan(i, 2), place);
+                break;
+            case CompoundShape2D compound:
+                for (var i = 0; i < compound.Shapes.Length; i++)
+                    AddWalls(output, compound.Shapes[i], place * compound.PlaceOf(i));
+                break;
+            case { }:
+                output.AddShape(shape, place);
+                break;
+        }
     }
 
     private static string? BakeGrid3D(World world, Entity ground, Query? from)

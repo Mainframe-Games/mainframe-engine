@@ -46,6 +46,12 @@ internal sealed class EntityTwins
                     if (mesh.GetSkeleton() is { } skeleton)
                         world.Add(entity, new Skinned(skeletons[skeleton], mesh.Skin is { } skin ? ResourceHandle.Of(skin) : default));
                     break;
+                case Sprite3D sprite:
+                    entity = world.Spawn(place, MeshInstance.From(sprite), new FacesCamera(sprite.Billboard));
+                    break;
+                case Grid3D grid:
+                    entity = world.Spawn(place, ReferenceGrid.From(grid));
+                    break;
                 case MultiMeshInstance3D multi:
                     entity = world.Spawn(place, MultiMeshInstance.From(multi));
                     if (multi.VisibilityRangeBegin > 0f || multi.VisibilityRangeEnd > 0f)
@@ -164,7 +170,7 @@ internal sealed class EntityTwins
                 Collect(child, into);
         }
 
-        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or SpineNode or Terrain3D or River3D or Ocean3D or SprayCards3D or Tree3D or TreeScatter or MeshInstance3D { Mesh: not null, Children.Count: 0 } or MultiMeshInstance3D { Multimesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
+        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or SpineNode or Terrain3D or River3D or Ocean3D or SprayCards3D or Tree3D or TreeScatter or MeshInstance3D { Mesh: not null, Children.Count: 0 } or Sprite3D { Texture: not null, Children.Count: 0 } or MultiMeshInstance3D { Multimesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
             into.Add(visual);
     }
 

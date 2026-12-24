@@ -222,6 +222,58 @@ public sealed class SpineFigureTests : IDisposable
         Assert.Equal((node.CurrentAnimation!.Name, false, true), (figure.Clip.Value, figure.Visible, figure.Loops)); // the node plays its first one
         node.Free();
     }
+
+    // On the 2D canvas
+
+    [Fact]
+    public void OnTheCanvasItHasTheVerticesOfASpineSprite()
+    {
+        using var canvas = new CanvasServer(_tree, () => new Vector2(1000, 1000));
+        _tree.Root.SetSize(new Vector2(1000, 1000));
+        var data = new SpineSkeletonDataResource
+        {
+            AtlasRes = Path.Combine(s_folder, "spineboy-pro.atlas"),
+            SkeletonFileRes = Path.Combine(s_folder, "spineboy-pro.json"),
+            DefaultMix = 0.1f,
+        };
+        var sprite = new SpineSprite { SkeletonDataRes = data, Position = new Vector2(500, 800) };
+        _tree.Root.AddChild(sprite);
+        sprite.AnimationState!.SetAnimation(0, "walk", true);
+        void Draw(int frames)
+        {
+            for (var i = 0; i < frames; i++)
+            {
+                Tick();
+                canvas.Process(new GameTime { DeltaTime = Frame });
+            }
+        }
+
+        Draw(20);
+        var expected = canvas.Frame.Vertices.ToArray();
+        var hand = sprite.GetGlobalBoneTransform("front-fist").Origin;
+        Assert.True(expected.Length > 100);
+        var figure = new SpineFigure(ResourceHandle.Of(SpineModel.From(sprite)), "walk");
+        sprite.Free();
+        var entity = World.Spawn(new LocalTransform2D(new Vector2(500, 800)), figure);
+        Draw(20);
+        var actual = canvas.Frame.Vertices.ToArray();
+        Assert.Equal(expected.Length, actual.Length);
+        for (var i = 0; i < expected.Length; i++)
+        {
+            Assert.True(Vector2.Distance(expected[i].Position, actual[i].Position) < 1e-2f, $"{i}: {expected[i].Position} {actual[i].Position}");
+            Assert.Equal((expected[i].Uv, expected[i].Color), (actual[i].Uv, actual[i].Color));
+        }
+
+        Assert.True(Vector2.Distance(hand, Figures.PlaceOnCanvas(entity, "front-fist")!.Value.Origin) < 1e-2f);
+        Assert.Null(Figures.PlaceOnCanvas(entity, "tail"));
+
+        Assert.Equal(0, AllocationGate.SmallestWindow(() => Draw(1)));
+        World.Get<SpineFigure>(entity).Visible = false;
+        Draw(1);
+        Assert.Equal(0, canvas.Frame.VertexCount);
+        World.Despawn(entity);
+        Draw(1);
+    }
 }
 
 internal static partial class BoneLift

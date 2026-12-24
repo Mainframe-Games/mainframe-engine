@@ -26,8 +26,8 @@ public sealed class CanvasGroupScene(HostOptions host) : RenderTestGame(host)
     private static CanvasGroup Pair(string name, float x, bool selfModulate)
     {
         var group = new CanvasGroup { Name = name, Position = new Vector2(x, 0) };
-        group.AddChild(new Square { Name = "Open", Position = new Vector2(10, 30) });
-        group.AddChild(new Square { Name = "Fist", Position = new Vector2(30, 30) });
+        group.AddChild(Square("Open", new Vector2(10, 30)));
+        group.AddChild(Square("Fist", new Vector2(30, 30)));
         if (selfModulate)
             group.SelfModulate = new Vector4(1, 1, 1, 0.5f);
         else
@@ -43,8 +43,6 @@ public sealed class CanvasGroupScene(HostOptions host) : RenderTestGame(host)
     {
     }
 
-    private sealed class Square : Node2D
-    {
-        protected override void OnDraw() => DrawRect(new Rect2(0, 0, 40, 40), Vector4.One);
-    }
+    private static Polygon2D Square(string name, Vector2 position) =>
+        new() { Name = name, Position = position, Polygon = [Vector2.Zero, new(40, 0), new(40, 40), new(0, 40)] };
 }

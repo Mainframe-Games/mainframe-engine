@@ -513,6 +513,13 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                     continue;
                 }
 
+                if ((flags & RenderInstanceFlags.FacesCamera) != 0)
+                {
+                    slice.Instances++;
+                    AddOneByOne(slice, c << 16 | i, colourOnly: false);
+                    continue;
+                }
+
                 slice.Instances++;
                 ref readonly var bounds = ref allBounds[i].World;
                 ref readonly var range = ref ranges[i];
@@ -611,7 +618,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
             {
                 ref readonly var instance = ref instances[i];
                 var flags = instance.Flags;
-                if ((flags & (casts | RenderInstanceFlags.AsksRange)) != casts)
+                if ((flags & (casts | RenderInstanceFlags.AsksRange | RenderInstanceFlags.FacesCamera)) != casts)
                     continue; // one whose node is asked is in the view's own list of casters
                 ref readonly var bounds = ref allBounds[i].World;
                 if (_lightRange > 0f && !MeshRenderer.SphereIntersects(bounds, _lightPosition, _lightRange))
