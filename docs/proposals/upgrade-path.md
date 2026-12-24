@@ -277,7 +277,7 @@ Each step lands with the ECS phase or agent tooling step it depends on. Nothing 
 | U0 | `FileFormats` + fixtures, `mfe upgrade` for 1.x files, legacy rename moved from the editor, readiness analyzer, first `[Obsolete]`, package validation vs v1.2.3, `docs/upgrade/2.0/` + PR template check | 1.3 | nothing |
 | U1 | `UpgradeSample/v1` with scenarios; `mfe upgrade baseline` | 1.3 | seed and input record and replay (the light part of agent tooling A1) |
 | U2 | Asset hot reload (`AssetHotReload`, scene diff) | any time; with in-game editor phase 1 (DevTools assembly) | nothing |
-| U3 | ECS system markers and counters on F12 | ECS phase 0 (generator) | nothing |
+| U3 | ECS system markers and counters on F12 (built: [Profiler](../tools/profiler.md#counters)) | ECS phase 0 (generator) | nothing |
 | U4 | Scene converter, `upgrade-map.json`, code scaffold and worklist (built: [Converting a game](../upgrade/2.0/converting.md), ADR 0440) | ECS phase 6 | ECS doc's bundle table |
 | U5 | `mfe upgrade verify`; `UpgradeSample/v2`; CI job | ECS phase 6 | U1, U4, A2 |
 | U6 | Code hot reload: `MetadataUpdateHandler` spike, then world-preserving reload | after ECS phase 6 | generated codecs |
