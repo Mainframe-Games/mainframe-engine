@@ -4,7 +4,7 @@ using MainframeEngine.Audio;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Plays a sound that comes from nowhere, such as a voice-over, wind or a click: what <see cref="AudioPlayer"/> is for a node, one sound at a time
+/// Plays a sound that comes from nowhere, such as a voice-over, wind or a click, one sound at a time
 /// (docs/audio/audio.md#emitters-as-entities). It needs no place. Sounds that may overlap are <see cref="AudioServer.PlayOneShot"/>, and music that follows the
 /// game is a <see cref="MusicPlayer"/>.
 /// </summary>
@@ -63,7 +63,7 @@ public struct AudioEmitter(ResourceHandle<AudioStream> stream)
 }
 
 /// <summary>
-/// Plays a sound from where an entity is, in 3D: what <see cref="AudioPlayer3D"/> is for a node, with the same rules and defaults, one sound at a time
+/// Plays a sound from where an entity is, in 3D, one sound at a time
 /// (docs/audio/audio.md#emitters-as-entities). With a <see cref="LocalTransform"/> the tree's <see cref="AudioServer"/> plays it; there is no system to add.
 /// It plays from when it is spawned on, unless <see cref="Playing"/> is cleared, and stops with its entity.
 /// </summary>
@@ -104,7 +104,7 @@ public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
     /// <summary>When a bus has no voice left, the lowest goes first.</summary>
     public int Priority;
 
-    /// <summary>How it fades with distance. <c>Custom</c> needs a curve, which only the node has.</summary>
+    /// <summary>How it fades with distance.</summary>
     public AttenuationModel AttenuationModel = AttenuationModel.Inverse;
 
     /// <summary>Within this many metres it is at full volume.</summary>
@@ -142,7 +142,7 @@ public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
     }
 }
 
-/// <summary>Plays a sound from where an entity is, in 2D, by its <see cref="LocalTransform2D"/>: what <see cref="AudioPlayer2D"/> is for a node. As <see cref="AudioEmitter3D"/>, in pixels.</summary>
+/// <summary>Plays a sound from where an entity is, in 2D, by its <see cref="LocalTransform2D"/>. As <see cref="AudioEmitter3D"/>, in pixels.</summary>
 /// <param name="stream">The sound, from <see cref="ResourceHandle.Of{T}"/>.</param>
 [Component]
 public struct AudioEmitter2D(ResourceHandle<AudioStream> stream)

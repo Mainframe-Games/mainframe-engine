@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace MainframeEngine.Tests.Audio;
 
 /// <summary>
@@ -211,140 +209,6 @@ public sealed class AudioServerTests
     }
 
     [Fact]
-    public void NodePolyphonyRestartsTheOldestVoice()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer { Stream = AudioTestUtil.Constant(0.1f, 5f), MaxPolyphony = 2, Bus = "SFX" };
-        tree.Root.AddChild(player);
-        player.Play();
-        player.Play();
-        Assert.Equal(2, server.Stats.ActiveVoices);
-        player.Play();
-        Assert.Equal(2, server.Stats.ActiveVoices);
-        Assert.Equal(0.2f, AudioTestUtil.Render(server, 512, tree)[1000], 3);
-        player.Stop();
-        Assert.False(player.Playing);
-        Assert.Equal(0, server.Stats.ActiveVoices);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void FinishedIsEmittedForNaturalEndsOnly()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer { Stream = AudioTestUtil.Constant(0.5f, 0.05f) };
-        var finished = 0;
-        player.Finished += () => finished++;
-        tree.Root.AddChild(player);
-
-        player.Play();
-        AudioTestUtil.Render(server, Rate / 10, tree);
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.Equal(1, finished);
-        Assert.False(player.Playing);
-
-        player.Play();
-        player.Stop();
-        AudioTestUtil.Render(server, Rate / 10, tree);
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.Equal(1, finished); // stopping does not emit
-
-        player.Loop = true;
-        player.Play();
-        AudioTestUtil.Render(server, Rate / 5, tree);
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.True(player.Playing); // looping never finishes
-        Assert.Equal(1, finished);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void AutoplayStartsOnReadyAndLeavingTheTreeStops()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer { Stream = AudioTestUtil.Constant(0.5f, 5f), Autoplay = true };
-        tree.Root.AddChild(player);
-        Assert.True(player.Playing);
-        Assert.Equal(0.5f, AudioTestUtil.Render(server, 256, tree)[100], 3);
-        tree.Root.RemoveChild(player);
-        Assert.False(player.Playing);
-        Assert.Equal(0, server.Stats.ActiveVoices);
-        player.Free();
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void EditModeKeepsAudioNodesSilent()
-    {
-        var tree = new SceneTree { EditMode = true };
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer { Stream = AudioTestUtil.Constant(0.5f, 5f), Autoplay = true };
-        var player3D = new AudioPlayer3D { Stream = AudioTestUtil.Constant(0.5f, 5f), Autoplay = true };
-        var listener = new AudioListener3D { Current = true };
-        tree.Root.AddChild(player);
-        tree.Root.AddChild(player3D);
-        tree.Root.AddChild(listener);
-        player.Play();
-        Assert.False(player.Playing);
-        Assert.False(player3D.Playing);
-        Assert.False(listener.IsCurrent);
-        Assert.Equal(0, server.Stats.ActiveVoices);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void PauseFollowsTheTreeAndProcessMode()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        AudioPlayer Add(ProcessMode mode)
-        {
-            var p = new AudioPlayer { Stream = AudioTestUtil.Sine(440, 5f), ProcessMode = mode, Loop = true };
-            tree.Root.AddChild(p);
-            p.Play();
-            return p;
-        }
-
-        var pausable = Add(ProcessMode.Inherit); // the root is Pausable
-        var always = Add(ProcessMode.Always);
-        var whenPaused = Add(ProcessMode.WhenPaused);
-        var disabled = Add(ProcessMode.Disabled);
-
-        AudioTestUtil.Render(server, Rate / 2, tree);
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.Equal(0.5, pausable.GetPlaybackPosition(), 2);
-        Assert.Equal(0.5, always.GetPlaybackPosition(), 2);
-        Assert.Equal(0.0, whenPaused.GetPlaybackPosition(), 2);
-        Assert.Equal(0.0, disabled.GetPlaybackPosition(), 2);
-
-        tree.Paused = true;
-        AudioTestUtil.Render(server, Rate / 2, tree);
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.Equal(0.5, pausable.GetPlaybackPosition(), 2); // held
-        Assert.Equal(1.0, always.GetPlaybackPosition(), 2);
-        Assert.Equal(0.5, whenPaused.GetPlaybackPosition(), 2);
-        Assert.Equal(0.0, disabled.GetPlaybackPosition(), 2);
-
-        tree.Paused = false;
-        pausable.StreamPaused = true; // a manual pause holds it even unpaused
-        AudioTestUtil.Render(server, Rate / 2, tree);
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.Equal(0.5, pausable.GetPlaybackPosition(), 2);
-        Assert.Equal(1.5, always.GetPlaybackPosition(), 2);
-        Assert.Equal(0.5, whenPaused.GetPlaybackPosition(), 2);
-
-        pausable.StreamPaused = false;
-        AudioTestUtil.Render(server, Rate / 2, tree);
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.Equal(1.0, pausable.GetPlaybackPosition(), 2); // resumed where it stopped
-        Assert.True(pausable.Playing && disabled.Playing); // paused voices still hold their slot
-        tree.Shutdown();
-    }
-
-    [Fact]
     public void OneShotsUseTheirProcessModeAgainstTreePause()
     {
         var tree = new SceneTree();
@@ -368,202 +232,16 @@ public sealed class AudioServerTests
     }
 
     [Fact]
-    public void ClipsAreResampledToTheDeviceRateAndPitchScaled()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer { Stream = AudioTestUtil.Sine(1000f, 2f, rate: 22050) };
-        tree.Root.AddChild(player);
-        player.Play();
-        var output = AudioTestUtil.Render(server, Rate / 2, tree);
-        Assert.InRange(AudioTestUtil.Frequency(output, 2, 0, Rate), 998f, 1002f);
-
-        player.PitchScale = 2f;
-        AudioTestUtil.Render(server, 4096, tree); // pitch ramps over one block
-        output = AudioTestUtil.Render(server, Rate / 4, tree);
-        Assert.InRange(AudioTestUtil.Frequency(output, 2, 0, Rate), 1995f, 2005f);
-        Assert.Equal(0.5f, AudioTestUtil.Peak(output, 0), 2);
-        tree.Shutdown();
-    }
-
-    [Fact]
     public void SeekAndPlaybackPositionWorkOnClips()
     {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer { Stream = AudioTestUtil.Sine(440, 4f) };
-        tree.Root.AddChild(player);
-        player.Play(fromSeconds: 1f);
-        AudioTestUtil.Render(server, Rate / 4, tree);
-        Assert.Equal(1.25, player.GetPlaybackPosition(), 2);
-        player.Seek(3f);
-        AudioTestUtil.Render(server, Rate / 4, tree);
-        Assert.Equal(3.25, player.GetPlaybackPosition(), 2);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void PositionalVoicesPanAttenuateAndSmooth()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var listener = new AudioListener3D { Current = true };
-        tree.Root.AddChild(listener);
-        var emitter = new AudioPlayer3D
-        {
-            Stream = AudioTestUtil.Constant(0.5f, 10f),
-            UnitSize = 1f,
-            Position = new Vector3(5, 0, 0), // to the right, 5 units: inverse → 0.2
-        };
-        tree.Root.AddChild(emitter);
-        Assert.True(listener.IsCurrent);
-
-        tree.Tick(AudioTestUtil.Frame); // listener resolved before the first play
-        emitter.Play();
-        var output = AudioTestUtil.Render(server, 2048, tree);
-        Assert.Equal(0f, output[2000], 3); // left
-        Assert.Equal(0.1f, output[2001], 3); // right: 0.5 × 0.2
-
-        emitter.Position = new Vector3(0, 0, -2); // in front, 2 units: 0.5 × 0.5 on both channels
-        output = AudioTestUtil.Render(server, Rate / 10, tree);
-        Assert.Equal(0.25f, output[^2], 3);
-        Assert.Equal(0.25f, output[^1], 3);
-
-        // Jumping to the far left ramps instead of stepping (no zipper noise).
-        emitter.Position = new Vector3(-1, 0, 0);
-        output = AudioTestUtil.Render(server, Rate / 10, tree);
-        var maxStep = 0f;
-        for (var i = 2; i < output.Length; i++)
-            maxStep = Math.Max(maxStep, Math.Abs(output[i] - output[i - 2]));
-        Assert.True(maxStep < 0.005f, $"largest per-sample change {maxStep}");
-        Assert.Equal(0.5f, output[^2], 3);
-        Assert.Equal(0f, output[^1], 3);
-
-        // Turning the listener around swaps the sides.
-        listener.RotationDegrees = new Vector3(0, 180, 0);
-        output = AudioTestUtil.Render(server, Rate / 10, tree);
-        Assert.Equal(0f, output[^2], 3);
-        Assert.Equal(0.5f, output[^1], 3);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void TheActiveCameraIsTheListenerWhenNoListenerIsCurrent()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var camera = new Camera3D { Position = new Vector3(100, 0, 0) };
-        tree.Root.AddChild(camera);
-        var emitter = new AudioPlayer3D { Stream = AudioTestUtil.Constant(0.5f, 5f), UnitSize = 1f, Position = new Vector3(100, 0, -1) };
-        tree.Root.AddChild(emitter);
-        tree.Tick(AudioTestUtil.Frame);
-        emitter.Play();
-        var output = AudioTestUtil.Render(server, 1024, tree);
-        Assert.Equal(0.5f, output[1000], 3);
-        Assert.Equal(0.5f, output[1001], 3);
-        Assert.Equal(camera.GlobalPosition, server.Listener3D.Origin);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void DistanceLowPassMufflesFarSounds()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var emitter = new AudioPlayer3D
-        {
-            Stream = AudioTestUtil.Sine(6000f, 5f),
-            AttenuationModel = AttenuationModel.Disabled,
-            UnitSize = 1f,
-            MaxDistance = 100f,
-            LowPassAtMaxDistance = 300f,
-            Position = new Vector3(0, 0, -0.5f),
-        };
-        tree.Root.AddChild(emitter);
-        tree.Tick(AudioTestUtil.Frame);
-        emitter.Play();
-        var near = AudioTestUtil.Rms(AudioTestUtil.Render(server, Rate / 10, tree), 0);
-        emitter.Position = new Vector3(0, 0, -99f);
-        AudioTestUtil.Render(server, Rate / 10, tree); // let the cutoff ramp
-        var far = AudioTestUtil.Rms(AudioTestUtil.Render(server, Rate / 10, tree), 0);
-        Assert.Equal(0.3536f, near, 2);
-        Assert.True(far < near * 0.15f, $"far {far} vs near {near}");
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void DopplerTrackingShiftsPitchForMovingEmitters()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var emitter = new AudioPlayer3D
-        {
-            Stream = AudioTestUtil.Sine(1000f, 5f),
-            AttenuationModel = AttenuationModel.Disabled,
-            DopplerTracking = true,
-            Position = new Vector3(0, 0, -100),
-        };
-        tree.Root.AddChild(emitter);
-        tree.Tick(AudioTestUtil.Frame);
-        emitter.Play();
-
-        // Approach at 34.3 units/s (1/10 of the speed of sound): pitch × c / (c − v) = 1.111.
-        var capture = new List<float>();
-        for (var frame = 0; frame < 40; frame++)
-        {
-            emitter.Position += new Vector3(0, 0, 34.3f / 60f);
-            var block = AudioTestUtil.Render(server, Rate / 60, tree);
-            if (frame >= 10)
-                capture.AddRange(block);
-        }
-
-        Assert.InRange(AudioTestUtil.Frequency(capture.ToArray(), 2, 0, Rate), 1100f, 1122f);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void StreamedSoundsPlayLoopAndFinish()
-    {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var stream = new AudioStream { File = AudioTestUtil.Asset("stereo440_660.ogg"), LoadMode = AudioLoadMode.Stream, Loop = true };
-        var player = new AudioPlayer { Stream = stream };
-        tree.Root.AddChild(player);
-        player.Play();
-        Assert.True(stream.IsStreamed);
-
-        // The streaming thread decodes asynchronously: wait until sound comes out.
-        var output = WaitForSound(server, tree);
-        var capture = new List<float>(output);
-        for (var i = 0; i < 30; i++) // 1.5 s: three times round the 0.5 s loop
-        {
-            Assert.True(server.WaitForStreams(Rate / 20 + 64, TimeSpan.FromSeconds(5)));
-            capture.AddRange(AudioTestUtil.Render(server, Rate / 20, tree));
-        }
-
-        var samples = capture.ToArray();
-        Assert.InRange(AudioTestUtil.Frequency(samples, 2, 0, Rate), 431f, 449f);
-        Assert.InRange(AudioTestUtil.Frequency(samples, 2, 1, Rate), 646f, 674f);
-        Assert.True(MinWindowRms(samples, 0, 480) > 0.2f, "a gap (underrun or loop seam) in the streamed audio");
-        Assert.Equal(0, server.Stats.Underruns);
-        Assert.True(player.Playing);
-
-        // Without looping the stream ends and frees its voice.
-        var finished = 0;
-        player.Finished += () => finished++;
-        stream.Loop = false;
-        player.Play();
-        WaitForSound(server, tree);
-        for (var i = 0; i < 40 && player.Playing; i++)
-        {
-            server.WaitForStreams(Rate / 20 + 64, TimeSpan.FromSeconds(5));
-            AudioTestUtil.Render(server, Rate / 20, tree);
-        }
-
-        tree.Tick(AudioTestUtil.Frame);
-        Assert.False(player.Playing);
-        Assert.Equal(1, finished);
-        tree.Shutdown();
+        using var server = AudioTestUtil.CreateServer();
+        var sound = server.PlayOneShot(AudioTestUtil.Sine(440, 4f));
+        AudioTestUtil.Render(server, Rate / 4);
+        server.Process(AudioTestUtil.Frame);
+        Assert.Equal(0.25, server.GetPlaybackPosition(sound), 2);
+        server.Seek(sound, 3);
+        AudioTestUtil.Render(server, Rate / 4);
+        Assert.Equal(3.25, server.GetPlaybackPosition(sound), 2);
     }
 
     [Fact]
@@ -648,27 +326,21 @@ public sealed class AudioServerTests
     [Fact]
     public void ApplyingALayoutStopsVoicesAndRetiresTheOldGraph()
     {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var player = new AudioPlayer { Stream = AudioTestUtil.Constant(0.5f, 5f), Bus = "SFX" };
-        var finished = 0;
-        player.Finished += () => finished++;
-        tree.Root.AddChild(player);
-        player.Play();
-        AudioTestUtil.Render(server, 512, tree);
+        using var server = AudioTestUtil.CreateServer();
+        var tone = AudioTestUtil.Constant(0.5f, 5f);
+        var sound = server.PlayOneShot(tone);
+        AudioTestUtil.Render(server, 512);
 
         var layout = AudioBusLayout.CreateDefault();
         layout.Buses.RemoveAt(4); // drop Voice
         server.ApplyBusLayout(layout);
-        Assert.False(player.Playing);
+        Assert.False(server.IsPlaying(sound));
         Assert.Equal(4, server.Buses.Count);
-        Assert.Equal(0f, AudioTestUtil.Render(server, 512, tree)[1000]);
-        Assert.Equal(0, finished);
+        Assert.Equal(0f, AudioTestUtil.Render(server, 512)[1000]);
 
-        player.Play(); // plays on the new graph
-        Assert.Equal(0.5f, AudioTestUtil.Render(server, 512, tree)[1000], 3);
+        server.PlayOneShot(tone); // on the new graph
+        Assert.Equal(0.5f, AudioTestUtil.Render(server, 512)[1000], 3);
         Assert.Throws<ArgumentException>(() => server.ApplyBusLayout(new AudioBusLayout()));
-        tree.Shutdown();
     }
 
     [Fact]
@@ -682,23 +354,5 @@ public sealed class AudioServerTests
 
         var broken = new AudioStream { File = "Assets/Audio/does-not-exist.ogg" };
         Assert.False(server.PlayOneShot(broken).IsValid);
-    }
-
-    private static float[] WaitForSound(AudioServer server, SceneTree tree)
-    {
-        server.Flush();
-        Assert.True(server.WaitForStreams(4096, TimeSpan.FromSeconds(5)), "the streaming thread did not decode in time");
-        var block = AudioTestUtil.Render(server, 256, tree);
-        Assert.True(AudioTestUtil.Peak(block, 0) > 0.05f, "no sound from the streamed voice");
-        return block;
-    }
-
-    // Smallest RMS over sliding windows after the first: a dropout shows as a near-silent window.
-    private static float MinWindowRms(float[] stereo, int channel, int windowFrames)
-    {
-        var min = float.MaxValue;
-        for (var start = windowFrames * 2; start + windowFrames * 2 <= stereo.Length - windowFrames * 2; start += windowFrames)
-            min = Math.Min(min, AudioTestUtil.Rms(stereo.AsSpan(start, windowFrames * 2), channel));
-        return min;
     }
 }

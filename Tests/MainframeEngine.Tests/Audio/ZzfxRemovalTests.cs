@@ -1,12 +1,13 @@
 using System.Text;
-using MainframeEngine.Audio;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.TestAssets;
+using MainframeEngine.Upgrade;
 
 namespace MainframeEngine.Tests.Audio;
 
 /// <summary>
 /// ZzFX left the engine (docs/proposals/remove-zzfx.md): games bring recorded sounds. A scene saved with a
-/// <c>ZzfxStream</c> still loads, and no engine, Demo or test code names ZzFX any more.
+/// <c>ZzfxStream</c> still upgrades, and no engine, Demo or test code names ZzFX any more.
 /// </summary>
 [Collection(nameof(Scene.SerialResources))]
 public sealed class ZzfxRemovalTests
@@ -25,21 +26,12 @@ public sealed class ZzfxRemovalTests
         """;
 
     [Fact]
-    public void OldSceneWithZzfxStreamLoadsAsMissingResource()
+    public void OldSceneWithZzfxStreamIsUpgradedWithoutItsSound()
     {
-        var tree = new SceneTree();
-        using var server = AudioTestUtil.CreateServer(tree);
-        var root = PackedScene.Parse(Encoding.UTF8.GetBytes(OldScene), "old.mfscene").Instantiate();
-        tree.Root.AddChild(root);
-        var player = root.GetNode<AudioPlayer>("Player");
-
-        Assert.Null(player.Stream);
-        player.Play(); // nothing to play: silent, no throw
-        server.Flush();
-        var capture = new float[AudioTestUtil.Rate / 10 * 2];
-        server.RenderNullDevice(AudioTestUtil.Rate / 10, capture);
-        Assert.True(AudioTestUtil.Peak(capture, 0) < 1e-6f);
-        tree.Shutdown();
+        var scene = NodeSceneConverter.Convert(NodeScene.Parse(Encoding.UTF8.GetBytes(OldScene)), out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        Assert.Null(world.Read<AudioEmitter>(scene!.Spawn(world)["Player"]).Stream.Value);
     }
 
     [Fact]

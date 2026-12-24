@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace MainframeEngine;
 
-/// <summary>How a positional sound's gain falls off with distance (<see cref="AudioPlayer3D.AttenuationModel"/>).</summary>
+/// <summary>How a positional sound's gain falls off with distance (<see cref="Ecs.AudioEmitter3D.AttenuationModel"/>).</summary>
 /// <remarks>
 /// <c>d</c> is the full 3D distance, <c>U</c> the unit size (no attenuation within it), <c>M</c> the max distance,
 /// <c>R</c> the rolloff factor. The range-based models fade over <c>[U, M]</c> (with <c>M = 100·U</c> when no
@@ -28,12 +28,9 @@ public enum AttenuationModel
 
     /// <summary><c>(d / U)^−R</c> — OpenAL's exponent-distance law.</summary>
     Exponential,
-
-    /// <summary>A user curve sampled evenly over <c>[0, M]</c> (<see cref="AudioPlayer3D.CustomAttenuationCurve"/>).</summary>
-    Custom,
 }
 
-/// <summary>Decibel conversions and the positional-audio math shared by the audio nodes, server and tests.</summary>
+/// <summary>Decibel conversions and the positional-audio math of the emitters and the server.</summary>
 public static class AudioMath
 {
     /// <summary>Volumes at or below this are treated as silence (−80 dB is the inspector minimum).</summary>
@@ -49,10 +46,10 @@ public static class AudioMath
 
     /// <summary>
     /// Distance gain in <c>[0, 1]</c>. <paramref name="maxDistance"/> ≤ 0 means unlimited (range-based models then
-    /// fade over <c>[U, 100·U]</c>). <paramref name="customCurve"/> is used by <see cref="AttenuationModel.Custom"/>.
+    /// fade over <c>[U, 100·U]</c>).
     /// </summary>
     public static float Attenuation(AttenuationModel model, float distance, float unitSize, float maxDistance,
-        float rolloff = 1f, ReadOnlySpan<float> customCurve = default)
+        float rolloff = 1f)
     {
         var d = float.IsFinite(distance) ? Math.Max(distance, 0f) : float.MaxValue;
         if (maxDistance > 0f && d > maxDistance)
@@ -82,26 +79,11 @@ public static class AudioMath
             case AttenuationModel.Exponential:
                 gain = d <= u ? 1f : MathF.Pow(d / u, -r);
                 break;
-            case AttenuationModel.Custom:
-                gain = SampleCurve(customCurve, d / range);
-                break;
             default:
                 return 1f;
         }
 
         return float.IsNaN(gain) ? 0f : Math.Clamp(gain, 0f, 1f);
-    }
-
-    /// <summary>Linear interpolation over evenly spaced samples at <paramref name="t"/> in [0, 1] (1 when empty).</summary>
-    public static float SampleCurve(ReadOnlySpan<float> curve, float t)
-    {
-        if (curve.IsEmpty)
-            return 1f;
-        if (curve.Length == 1)
-            return curve[0];
-        var x = Math.Clamp(t, 0f, 1f) * (curve.Length - 1);
-        var i = Math.Min((int)x, curve.Length - 2);
-        return curve[i] + (curve[i + 1] - curve[i]) * (x - i);
     }
 
     /// <summary>

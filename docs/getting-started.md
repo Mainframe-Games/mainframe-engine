@@ -239,16 +239,14 @@ mp.SendToServer(new Thrust { Ship = myShip.Id, Way = Vector3.UnitZ }); // a syst
 ### Audio
 
 `AudioServer` (registered by `Engine` at startup; a silent null device when there is no audio device) mixes
-Godot-style audio nodes through a bus tree (Master → Music, SFX, UI, Voice: volume, mute, solo, effects):
+the sounds of entities through a bus tree (Master → Music, SFX, UI, Voice: volume, mute, solo, effects):
 
 ```csharp
-var hum = new AudioPlayer3D
+var hum = ResourceHandle.Of(AudioStream.Load("Assets/Audio/engine.ogg")); // WAV, OGG, MP3, FLAC; memory or streamed
+world.Add(car, new AudioEmitter3D(hum)                      // attenuated and panned around the listener
 {
-    Stream = AudioStream.Load("Assets/Audio/engine.ogg"), // WAV, OGG, MP3, FLAC; memory or streamed
-    Bus = "SFX", VolumeDb = -6, Loop = true, Autoplay = true,
-    UnitSize = 3, MaxDistance = 50, AttenuationModel = AttenuationModel.Inverse,
-};
-car.AddChild(hum);                                          // attenuated and panned around the listener
+    Bus = "SFX", VolumeDb = -6, Loop = true, UnitSize = 3, MaxDistance = 50,
+});
 Servers.Get<AudioServer>()!.PlayOneShot(click, bus: "UI");  // fire and forget
 ```
 

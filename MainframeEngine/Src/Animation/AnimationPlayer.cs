@@ -93,7 +93,6 @@ public class AnimationPlayer : Node
     private int _pendingCount;
     private ValueSlot[] _values = [];
     private int _valueCount;
-    private readonly List<Node> _audioStarted = []; // audio players this player started (stopped by Stop)
 
     // Root motion (ADR 0210): the resolved skeleton and bone, their rest, and the last update's motion.
     private int _rootSettingsVersion = 1; // bumped when a setting changes; the resolution below is redone then
@@ -364,9 +363,6 @@ public class AnimationPlayer : Node
         _from = null;
         _fromSnapshot = false;
         _queue?.Clear();
-        foreach (var audio in _audioStarted)
-            StopAudio(audio);
-        _audioStarted.Clear();
         if (_current is not { Bound: not null } current)
             return;
         current.Position = 0;
@@ -570,11 +566,11 @@ public class AnimationPlayer : Node
             AccumulateRootMotion(playback, from, to);
     }
 
-    // Queues the event, method and audio keys between from and to (in play direction): raised after the pose is applied
+    // Queues the event and method keys between from and to (in play direction): raised after the pose is applied
     // (Immediate method keys are called now).
     private void Collect(BoundAnimation? bound, double from, double to, bool includeFrom, bool includeTo)
     {
-        if (bound is null || (bound.Events.Length == 0 && bound.Methods.Length == 0 && bound.Audio.Length == 0) || (from == to && !includeFrom))
+        if (bound is null || (bound.Events.Length == 0 && bound.Methods.Length == 0) || (from == to && !includeFrom))
             return;
         var forward = to >= from;
         foreach (var track in bound.Events)
@@ -605,19 +601,6 @@ public class AnimationPlayer : Node
                     AddPending(new Pending { Target = track.Target, Method = info, Arguments = track.Arguments[i] });
             }
         }
-
-        for (var a = 0; a < bound.Audio.Length; a++)
-        {
-            var track = bound.Audio[a];
-            var times = track.Track.Times;
-            var count = times.Length;
-            for (var k = 0; k < count; k++)
-            {
-                var i = forward ? k : count - 1 - k;
-                if (ClipClock.Crosses(times[i], from, to, forward, includeFrom, includeTo))
-                    AddPending(new Pending { Target = track.Target, AudioTrack = track.Track, AudioKey = i });
-            }
-        }
     }
 
     private void AddPending(in Pending pending)
@@ -637,8 +620,6 @@ public class AnimationPlayer : Node
             _pending[i] = default;
             if (pending.Method is { } method)
                 Call(pending.Target, method, pending.Arguments);
-            else if (pending.AudioTrack is { } audio)
-                PlayAudio(pending.Target, audio, pending.AudioKey);
             else if (pending.Event is { } name)
                 AnimationEvent?.Invoke(pending.Animation!, name);
         }
@@ -648,52 +629,6 @@ public class AnimationPlayer : Node
     {
         if (target is { IsFreed: false })
             method.Invoke(target, arguments ?? []);
-    }
-
-    // An audio key: the target player takes the key's stream and plays from its start offset.
-    private void PlayAudio(Node? target, AudioTrack track, int key)
-    {
-        if (target is not { IsFreed: false } || key >= track.Streams.Length || track.Streams[key] is not { } stream)
-            return;
-        var offset = key < track.StartOffsets.Length ? track.StartOffsets[key] : 0f;
-        switch (target)
-        {
-            case AudioPlayer player:
-                player.Stream = stream;
-                player.Play(offset);
-                break;
-            case AudioPlayer2D player2D:
-                player2D.Stream = stream;
-                player2D.Play(offset);
-                break;
-            case AudioPlayer3D player3D:
-                player3D.Stream = stream;
-                player3D.Play(offset);
-                break;
-            default:
-                return;
-        }
-
-        if (!_audioStarted.Contains(target))
-            _audioStarted.Add(target);
-    }
-
-    private static void StopAudio(Node target)
-    {
-        if (target.IsFreed)
-            return;
-        switch (target)
-        {
-            case AudioPlayer player:
-                player.Stop();
-                break;
-            case AudioPlayer2D player2D:
-                player2D.Stop();
-                break;
-            case AudioPlayer3D player3D:
-                player3D.Stop();
-                break;
-        }
     }
 
     // ── Evaluation ─────────────────────────────────────────────────────────────
@@ -1095,7 +1030,6 @@ public class AnimationPlayer : Node
         var bones = new List<(SkeletonPoser Poser, List<BoundTrack> Tracks)>();
         var events = new List<EventTrack>();
         var methods = new List<BoundMethodTrack>();
-        var audio = new List<BoundAudioTrack>();
         var missing = 0;
         foreach (var track in animation.Tracks)
         {
@@ -1125,12 +1059,9 @@ public class AnimationPlayer : Node
                 continue;
             }
 
-            if (track is AudioTrack audioTrack)
+            if (track is AudioTrack)
             {
-                if (root?.GetNodeOrNull(track.Path) is AudioPlayer or AudioPlayer2D or AudioPlayer3D)
-                    audio.Add(new BoundAudioTrack { Track = audioTrack, Target = root.GetNodeOrNull(track.Path) });
-                else
-                    missing++;
+                missing++; // an Animator plays them, on entities
                 continue;
             }
 
@@ -1176,7 +1107,6 @@ public class AnimationPlayer : Node
         bound.Bones = [.. bones.Select(b => new BoundBones(b.Poser, [.. b.Tracks]))];
         bound.Events = [.. events];
         bound.Methods = [.. methods];
-        bound.Audio = [.. audio];
         return bound;
     }
 
@@ -1301,7 +1231,6 @@ public class AnimationPlayer : Node
         public BoundBones[] Bones = [];
         public EventTrack[] Events = [];
         public BoundMethodTrack[] Methods = [];
-        public BoundAudioTrack[] Audio = [];
 
         public int RootGeneration = -1;
         public RootMotionTracks Root;
@@ -1318,13 +1247,7 @@ public class AnimationPlayer : Node
         public object?[]?[] Arguments = [];
     }
 
-    private struct BoundAudioTrack
-    {
-        public AudioTrack Track;
-        public Node? Target;
-    }
-
-    // An event, method call or audio key passed this update, raised after the pose is applied.
+    // An event or method call passed this update, raised after the pose is applied.
     private struct Pending
     {
         public string? Animation;
@@ -1332,8 +1255,6 @@ public class AnimationPlayer : Node
         public Node? Target;
         public Serialization.AnimationMethodInfo? Method;
         public object?[]? Arguments;
-        public AudioTrack? AudioTrack;
-        public int AudioKey;
     }
 
     // One animated property (G1.2), shared by every animation that animates it: its binding and float buffers.

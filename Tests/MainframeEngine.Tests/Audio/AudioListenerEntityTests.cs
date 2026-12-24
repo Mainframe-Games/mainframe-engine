@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Audio;
 
-/// <summary>#377: an entity with an <see cref="AudioListener"/> is where 3D sound is heard, as a current <see cref="AudioListener3D"/> is.</summary>
+/// <summary>#377: an entity with an <see cref="AudioListener"/> is where 3D sound is heard.</summary>
 [Collection(nameof(Scene.SerialResources))]
 public sealed class AudioListenerEntityTests : IDisposable
 {
@@ -30,7 +30,7 @@ public sealed class AudioListenerEntityTests : IDisposable
     [Fact]
     public void TheSidesAreItsOwn()
     {
-        _tree.Root.AddChild(new Camera3D { Position = new Vector3(0, 50, 0) });
+        World.Spawn(new LocalTransform(new Vector3(0, 50, 0)), new CameraView());
         var ear = World.Spawn(new LocalTransform(new Vector3(100, 0, 0)), new AudioListener());
         World.Spawn(new LocalTransform(new Vector3(105, 0, 0)), new AudioEmitter3D(ResourceHandle.Of(AudioTestUtil.Constant(0.5f, 10f))) { UnitSize = 1f });
         var output = AudioTestUtil.Render(_server, 2048, _tree);
@@ -46,7 +46,7 @@ public sealed class AudioListenerEntityTests : IDisposable
     [Fact]
     public void TheHighestEnabledOneIsUsedThenTheCamera()
     {
-        _tree.Root.AddChild(new Camera3D { Position = new Vector3(9, 0, 0) });
+        World.Spawn(new LocalTransform(new Vector3(9, 0, 0)), new CameraView());
         Assert.Equal(9f, Heard().X);
         var a = World.Spawn(new LocalTransform(new Vector3(1, 0, 0)), new AudioListener { Priority = 1 });
         Assert.Equal(1f, Heard().X);
@@ -58,12 +58,5 @@ public sealed class AudioListenerEntityTests : IDisposable
         Assert.Equal(1f, Heard().X);
         World.Despawn(a);
         Assert.Equal(9f, Heard().X);
-
-        var node = new AudioListener3D { Current = true, Position = new Vector3(5, 0, 0) };
-        _tree.Root.AddChild(node);
-        World.Get<AudioListener>(b).Enabled = true;
-        Assert.Equal(5f, Heard().X); // a node's comes first
-        node.Current = false;
-        Assert.Equal(2f, Heard().X);
     }
 }

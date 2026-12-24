@@ -117,13 +117,16 @@ public enum EditorCommandKind : byte
     /// <summary>Protocol 6: stop reporting adaptive music.</summary>
     UnwatchMusic = 12,
 
-    /// <summary>Protocol 6: <c>nodePath\nparameter\nvalue</c>, the value a number or a label (<c>AdaptiveMusicPlayer.SetParameter</c>).</summary>
+    /// <summary>
+    /// Protocol 8: <c>player\nparameter\nvalue</c>: the <see cref="Ecs.Entity.Bits"/> of the entity as a decimal number, and a number or a label
+    /// (<see cref="AdaptiveMusicInstance.SetParameter(string, float)"/>).
+    /// </summary>
     SetMusicParameter = 13,
 
-    /// <summary>Protocol 6: <c>nodePath\nstinger</c> (<c>AdaptiveMusicPlayer.TriggerStinger</c>).</summary>
+    /// <summary>Protocol 8: <c>player\nstinger</c> (<see cref="AdaptiveMusicInstance.TriggerStinger"/>).</summary>
     TriggerMusicStinger = 14,
 
-    /// <summary>Protocol 6: <c>nodePath\nsection</c> (<c>AdaptiveMusicPlayer.GoToSection</c>, at the next bar).</summary>
+    /// <summary>Protocol 8: <c>player\nsection</c> (<see cref="AdaptiveMusicInstance.GoToSection"/>, at the next bar).</summary>
     GoToMusicSection = 15,
 
     /// <summary>
@@ -151,8 +154,11 @@ public enum EditorCommandKind : byte
 /// </summary>
 public sealed record EditorLinkMusicInstance
 {
-    /// <summary>The <c>AdaptiveMusicPlayer</c>'s node path (what the music commands name).</summary>
-    public string NodePath { get; init; } = "";
+    /// <summary>The entity with the <see cref="MusicPlayer"/> (what the music commands name).</summary>
+    public Entity Player { get; init; }
+
+    /// <summary>What the scene file calls the entity, or empty.</summary>
+    public string Name { get; init; } = "";
 
     /// <summary>The music's <c>mus_</c> UID.</summary>
     public string Music { get; init; } = "";
@@ -344,7 +350,7 @@ public readonly record struct EditorLinkCrashReport(string Json, string Folder);
 /// u32 cpu × (u16 marker, u8 thread, u8 depth, i32 startUs, u32 durUs, i32 alloc), u16 gpu × (u16 marker, u8 depth, i32 startUs,
 /// u32 durUs)</c>; times relative to the frame's start</item>
 /// <item>ProfileDropped: <c>i64 frames</c></item>
-/// <item>Music: <c>u8 count, count × (str nodePath, str music, str song, str section, u16 bar, u8 beat, f32 seconds, str pending,
+/// <item>Music: <c>u8 count, count × (u64 player, str name, str music, str song, str section, u16 bar, u8 beat, f32 seconds, str pending,
 /// f32 pendingSeconds, u8 parameters × (str name, f32 value), u8 layers × (str id, f32 gainDb))</c></item>
 /// <item>Archetypes: <c>i32 count, count × (i32 id, i32 entities, i32 chunks, i64 bytes, str components)</c></item>
 /// <item>Entities: <c>i32 count, count × (u64 entity, str name)</c></item>
@@ -354,7 +360,7 @@ public readonly record struct EditorLinkCrashReport(string Json, string Folder);
 public static partial class EditorLinkProtocol
 {
     /// <summary>Bumped on any incompatible wire change; the editor checks <see cref="EditorLinkHello.ProtocolVersion"/>.</summary>
-    public const int Version = 7;   // 2: Tree / RequestTree · 3: Welcome · 4: StartRecording / StopRecording / Recording · 5: CrashReport (G15), profiler (G10) · 6: adaptive music · 7: entities
+    public const int Version = 8;   // 2: Tree / RequestTree · 3: Welcome · 4: StartRecording / StopRecording / Recording · 5: CrashReport (G15), profiler (G10) · 6: adaptive music · 7: entities · 8: music of entities
 
     /// <summary>The first protocol whose games send <see cref="EditorLinkMessageType.CrashReport"/>.</summary>
     public const int MinCrashReportVersion = 5;
@@ -366,10 +372,10 @@ public static partial class EditorLinkProtocol
     public const int ProfilerVersion = 5;
 
     /// <summary>
-    /// The first version with the adaptive music commands and the Music message. An older game drops its link on a command
-    /// kind it does not know, so the editor sends them only from this version on.
+    /// The first version whose adaptive music is that of entities. The commands and the Music message of an older game name
+    /// nodes, so the editor sends them only from this version on.
     /// </summary>
-    public const int MusicVersion = 6;
+    public const int MusicVersion = 8;
 
     /// <summary>Instances one Music message carries at most.</summary>
     public const int MaxMusicInstances = 8;
@@ -601,7 +607,8 @@ public static partial class EditorLinkProtocol
         for (var i = 0; i < count; i++)
         {
             var m = instances[i];
-            w.String(m.NodePath);
+            w.UInt64(m.Player.Bits);
+            w.String(m.Name);
             w.String(m.Music);
             w.String(m.Song);
             w.String(m.Section);
@@ -638,7 +645,7 @@ public static partial class EditorLinkProtocol
         instances = new EditorLinkMusicInstance[count];
         for (var i = 0; i < count; i++)
         {
-            if (!r.String(out var path) || !r.String(out var music) || !r.String(out var song) || !r.String(out var section)
+            if (!r.UInt64(out var player) || !r.String(out var entityName) || !r.String(out var music) || !r.String(out var song) || !r.String(out var section)
                 || !r.UInt16(out var bar) || !r.Byte(out var beat) || !r.Single(out var seconds) || !r.String(out var pending)
                 || !r.Single(out var pendingSeconds) || !r.Byte(out var parameterCount) || parameterCount > MaxMusicParameters)
                 return false;
@@ -662,7 +669,8 @@ public static partial class EditorLinkProtocol
 
             instances[i] = new EditorLinkMusicInstance
             {
-                NodePath = path,
+                Player = Entity.FromBits(player),
+                Name = entityName,
                 Music = music,
                 Song = song,
                 Section = section,

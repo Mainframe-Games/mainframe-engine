@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Audio;
 
-/// <summary>#370: entities with an <see cref="AudioEmitter3D"/> or <see cref="AudioEmitter2D"/> sound as the player nodes do.</summary>
+/// <summary>#370: the sounds of entities, with an <see cref="AudioEmitter"/>, <see cref="AudioEmitter3D"/> or <see cref="AudioEmitter2D"/>.</summary>
 [Collection(nameof(Scene.SerialResources))]
 public sealed class AudioEmitterTests : IDisposable
 {
@@ -25,27 +25,15 @@ public sealed class AudioEmitterTests : IDisposable
 
     private Entity Spawn(Vector3 at, AudioEmitter3D emitter) => World.Spawn(new LocalTransform(at), emitter);
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnEntityIsHeardAsTheNodeIs(bool entity)
+    [Fact]
+    public void AnEntityIsHeardFromWhereItIs()
     {
-        // The same expectations for both, frame by frame.
-        var stream = AudioTestUtil.Constant(0.5f, 10f);
-        var node = new AudioPlayer3D { Stream = stream, UnitSize = 1f, Position = new Vector3(5, 0, 0), Autoplay = true };
-        Entity e = default;
-        if (entity)
-            e = Spawn(new Vector3(5, 0, 0), new AudioEmitter3D(ResourceHandle.Of(stream)) { UnitSize = 1f });
-        else
-            _tree.Root.AddChild(node);
+        var entity = Spawn(new Vector3(5, 0, 0), new AudioEmitter3D(ResourceHandle.Of(AudioTestUtil.Constant(0.5f, 10f))) { UnitSize = 1f });
         var output = Render(2048);
         Assert.Equal(0f, output[2000], 3);
         Assert.Equal(0.1f, output[2001], 3); // to the right, 5 m: 0.5 × 0.2
 
-        if (entity)
-            World.Get<LocalTransform>(e).Translation = new Vector3(0, 0, -2);
-        else
-            node.Position = new Vector3(0, 0, -2);
+        World.Get<LocalTransform>(entity).Translation = new Vector3(0, 0, -2);
         output = Render(4800);
         Assert.Equal(0.25f, output[^2], 3);
         Assert.Equal(0.25f, output[^1], 3);
@@ -69,26 +57,6 @@ public sealed class AudioEmitterTests : IDisposable
         for (var i = 0; i < 8; i++)
             Render();
         Assert.False(World.Read<AudioEmitter>(entity).Playing);
-    }
-
-    [Fact]
-    public void In2DItFadesAndGoesToTheSideAsTheNode()
-    {
-        var stream = AudioTestUtil.Constant(0.5f, 10f);
-        var place = new Vector2(300, 40);
-        _tree.Root.SetSize(new Vector2(1920, 1080));
-        var node = new AudioPlayer2D { Stream = stream, Position = place, VolumeDb = -3f, Autoplay = true };
-        _tree.Root.AddChild(node);
-        Render(); // plays before the first frame has placed the listener: let it settle
-        var expected = Render(24000)[^2..];
-        node.Free();
-        Render(4800);
-        World.Spawn(new LocalTransform2D(place), new AudioEmitter2D(ResourceHandle.Of(stream)) { VolumeDb = -3f });
-        Render();
-        var output = Render(24000)[^2..];
-        Assert.Equal(expected[0], output[0], 5);
-        Assert.Equal(expected[1], output[1], 5);
-        Assert.True(expected[1] > expected[0] + 0.01f || expected[0] > expected[1] + 0.01f, "to one side");
     }
 
     [Fact]
@@ -327,7 +295,8 @@ public sealed class AudioEmitterTests : IDisposable
         var entity = World.Spawn(new LocalTransform2D(new Vector2(500, 300)), new AudioEmitter2D(ResourceHandle.Of(AudioTestUtil.Constant(0.5f, 20f))) { MaxDistance = 1000f });
         Render();
         var middle = Render(24000)[^2..];
-        Assert.Equal(middle[0], middle[1], 4);
+        Assert.Equal(0.25f, middle[0], 4); // half to each side
+        Assert.Equal(0.25f, middle[1], 4);
         World.Get<LocalTransform2D>(entity).Translation.X = 900f;
         Render(4800);
         var right = Render(4800)[^2..];

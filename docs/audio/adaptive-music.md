@@ -10,13 +10,13 @@ are in its "As built" section ([A1](#as-built-a1), [A2](#as-built-a2), [A3](#as-
 [Music effects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/music-effects.md) · **Related:** [Project and GameHost](../engine/project-and-gamehost.md#editor-link) (editor link),
 [Developer overlay](../tools/dev-overlay.md), [Sound designer](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/sound-designer.md), [Demo](../tools/demo.md) (the Music scene)
 
-The runtime (`MainframeEngine/Src/Audio/Music/`, the `AdaptiveMusic` resource and `AdaptiveMusicPlayer` node, the editor
+The runtime (`MainframeEngine/Src/Audio/Music/`, the `AdaptiveMusic` resource and `AdaptiveMusicInstance`, the editor
 link's music messages) is in this repository. The editor side (the song model, the Adaptive panel, the curve editor
 and the baker in `MainframeEngine.Editor/Src/Music/Adaptive/`) and its tests live in [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
 
 ## Problem
 
-Games can only play the music editor's output as one rendered `.ogg` on an `AudioPlayer`
+Games can only play the music editor's output as one rendered `.ogg`
 ([music-editor.md, Non-goals](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/music-editor.md#non-goals)). Game music is rarely one fixed loop: exploration should
 build up as danger rises, combat should start on the next bar instead of cutting in, a boss needs its own section, and
 a victory sting has to land on the beat. Today a game can only do this by hand: several renders, two players
@@ -44,7 +44,7 @@ transitions those stems live, beat-quantized, from parameters.
   with the same transition timing the game will have.
 - **Bake** in one command. It renders sample-aligned stems with their reverb and delay tails, writes an `.mfmusic`
   manifest resource, and on later bakes renders again only what changed.
-- **Play it in games** with an `AdaptiveMusicPlayer` node: `SetParameter`, `Play`/`Stop`, `TriggerStinger`,
+- **Play it in games** with a `MusicPlayer` on an entity: `SetParameter`, `Play`/`Stop`, `TriggerStinger`,
   `GoToSection`, and signals for section, beat, bar and marker. Scheduling is sample-accurate on the audio thread.
   Stems are streamed, and steady-state playback allocates nothing.
 - **Tweak a running game**: drive its parameters from the editor's Adaptive panel over the editor link, or from a
@@ -90,7 +90,7 @@ flowchart TB
         Panel -. "audition baked" .-> Inst["AdaptiveMusicInstance<br/>(editor AudioServer)"]
     end
     subgraph Game["Game"]
-        Res["AdaptiveMusic resource (.mfmusic)"] --> Node["AdaptiveMusicPlayer node<br/>(game thread: MusicDirector)"]
+        Res["AdaptiveMusic resource (.mfmusic)"] --> Node["MusicPlayer + AdaptiveMusicInstance<br/>(game thread: MusicDirector)"]
         Code["game code: SetParameter · TriggerStinger · GoToSection"] --> Node
         Node -- "AudioCommands: start section at frame F,<br/>layer gains, stingers, stop" --> Voice
         subgraph AT["Audio thread"]
@@ -293,7 +293,7 @@ stops while paused. Every scheduled action is keyed by a music-clock frame.
 **Quantum eligibility.** The director picks the first quantum at or after `now + lookahead`:
 
 - In the editor's live preview the director runs on the render thread itself, so `lookahead` = 0.
-- In a game it is `AdaptiveMusicPlayer.ScheduleAhead` (default 100 ms), plus the stream prefill time when a
+- In a game it is `MusicPlayer.ScheduleAhead` (default 100 ms), plus the stream prefill time when a
   destination stem is streamed and not yet buffered (about 50 ms).
 
 A boundary that falls inside the lookahead moves to the next quantum. With bars at 120 BPM (2 s) that is rare, and
@@ -598,21 +598,20 @@ calls SoundFlow, and nothing outside `Src/Audio` does either.
 - **Load modes:**
   - **Body stems stream.** A 30 s stereo section decodes to 11.5 MB, too much to keep a whole score in memory.
   - **Tails, stingers and transition segments** are memory-loaded, decoded once at `Preload()`, which the player does
-    when it enters the tree. They must start at an exact frame with no prefill.
+    in its first frame. They must start at an exact frame with no prefill.
   - **Overrides:** `PreloadSections` (a list of section ids) memory-loads chosen sections too, so transitions into
     them need no prefill.
 - **Failures.** A missing stem file logs one error naming the section and layer and plays that lane as silence. The
   rest of the music keeps playing.
 
-### `AdaptiveMusicPlayer` (node)
+### `AdaptiveMusicInstance`
 
-`AdaptiveMusicPlayer : Node` is a thin node over a public `AdaptiveMusicInstance`. The instance is what the editor's
-Baked audition uses without a scene tree.
+One playing piece. A game has it through a [`MusicPlayer`](#music-as-an-entity); the editor's Baked audition makes its own.
 
 | Member | |
 |---|---|
-| `[Export] AdaptiveMusic? Music`, `Bus` ("Music"), `VolumeDb`, `Autoplay`, `StartSection` ("" = the manifest's) | |
-| `[Export] float ScheduleAhead` (0.1 s) | The scheduling lookahead (see [Quantum eligibility](#shared-logic-mainframeengineaudiomusic)) |
+| `Music`, `Bus` ("Music"), `VolumeDb`, `Paused` | Set from the `MusicPlayer` of an entity, if it has one |
+| `float ScheduleAhead` (0.1 s) | The scheduling lookahead (see [Quantum eligibility](#shared-logic-mainframeengineaudiomusic)) |
 | `Play(string? section = null)` | Starts at a section's downbeat |
 | `Stop(MusicQuantize quantize = Immediate, float fadeBeats = 0.5f)` | Stops at a quantum; tails ring out |
 | `SetParameter(string name, float value)`, `SetParameter(string name, string label)`, `SetParameter(int index, float value)` | Clamped; continuous parameters seek. The `int` overload skips the name lookup |
@@ -622,14 +621,11 @@ Baked audition uses without a scene tree.
 | `GoToSection(string name, MusicQuantize quantize = Bar, float fadeOutBeats = 0.5f)` | Code-driven transition; replaces a pending one |
 | `Playing`, `CurrentSection`, `PendingTransition` | |
 | `GetPosition()` → `MusicPosition` | Section, bar, beat, beat fraction, seconds. Interpolated from the last reported clock and the frame time, minus the output latency estimate, for visual sync |
-| `[Signal] SectionStarted(string section)`, `Beat(int bar, int beat)`, `Bar(int bar)`, `Marker(string name)`, `TransitionScheduled(string to, float seconds)`, `Finished` | Bars and beats are 1-based within the section. Signal arguments are the manifest's preallocated strings, so raising them allocates nothing |
-
-Like `AudioPlayer`, the node stops when it leaves the tree, follows its `ProcessMode` against `SceneTree.Paused` (the
-music clock stops while paused), and is silent in the editor's edit mode.
+| Events `SectionStarted(string section)`, `Beat(int bar, int beat)`, `Bar(int bar)`, `Marker(string name)`, `TransitionScheduled(string to, float seconds)`, `Finished` | Bars and beats are 1-based within the section. Signal arguments are the manifest's preallocated strings, so raising them allocates nothing |
 
 ### Music as an entity
 
-A `MusicPlayer` on an entity plays the same music ([ADR 0390](../../memory/decisions/0390-day-listener-and-music-of-entities.md)):
+A `MusicPlayer` on an entity plays it ([ADR 0390](../../memory/decisions/0390-day-listener-and-music-of-entities.md)):
 
 ```csharp
 world.Spawn(new MusicPlayer(ResourceHandle.Of(theme)) { StartSection = "explore" });
@@ -730,11 +726,11 @@ the audio for that graph but never crashes the process. A stem that fails to dec
 
 - **Editor → game commands:**
   - `WatchMusic` / `UnwatchMusic`: the game only reports music state while some editor panel is watching.
-  - `SetMusicParameter`: argument `<nodePath>\n<parameter>\n<value>`; the value is a number or a label.
-  - `TriggerMusicStinger` and `GoToMusicSection`: argument `<nodePath>\n<name>`.
+  - `SetMusicParameter`: argument `<player>\n<parameter>\n<value>` (the entity's `Bits` as a decimal number; a node path before protocol 8); the value is a number or a label.
+  - `TriggerMusicStinger` and `GoToMusicSection`: argument `<player>\n<name>`.
   - `ReloadMusic`: argument `<mus_ UID>\n<project folder>`.
 - **Game → editor, a new `Music` message.** It is latest-wins like `Status`, at up to 10 Hz while watched and only on
-  change. For up to 8 playing instances it carries: node path, manifest UID, song UID, section, bar.beat, seconds into
+  change. For up to 8 playing instances it carries: the entity and its name, manifest UID, song UID, section, bar.beat, seconds into
   the section, the pending transition and its countdown, the parameter values and the layer gains.
 - **The Adaptive panel's Target menu** lists *Editor* plus every connected game's instances whose song UID matches the
   open song.
@@ -916,7 +912,7 @@ questions 2 (curves drive only layer volume and one filter) and 7 (`.mfmusic` wi
 
 A2 is the runtime: `MainframeEngine/Src/Audio/Graph/MusicVoice.cs` (audio thread), `Src/Audio/AudioServer.Music.cs`
 (music voice slots, lane groups, stream requests), `Src/Audio/Music/` (`AdaptiveMusic` + `AdaptiveMusicImporter`,
-`AdaptiveMusicInstance`, `AdaptiveMusicPlayer`, `MusicRuntime`) and `Src/Audio/Dsp/Svf.cs` (moved from the editor's
+`AdaptiveMusicInstance`, `MusicRuntime`) and `Src/Audio/Dsp/Svf.cs` (moved from the editor's
 `Music/Effects/Dsp/`; the editor's Filter and Phaser use it). It follows the [Runtime](#runtime) design, with these
 specifics and deviations.
 
@@ -989,7 +985,6 @@ resampled to the device rate, sharing one read position per group.
 
 - **Instance members.** `AdaptiveMusicInstance` adds `StopImmediately` (a 5 ms fade, no `Finished`), `Paused`,
   `Director` and `VolumeDb`.
-- **The node.** `AdaptiveMusicPlayer.Instance` is null in edit mode and outside the tree.
 - **Position.** `GetPosition` subtracts the output buffer length as the latency estimate.
 
 **Signals.**
@@ -1016,11 +1011,11 @@ resampled to the device rate, sharing one read position per group.
   - stop fades, a missing stem, and no free voice
   - an exit at a tail point playing its tail on the exact frame with the body cut, and an exit marker without one still
     fading
-- **`AdaptiveMusicPlayerTests`** cover the importer and the UID, a scene round trip, the node in a tree (autoplay,
-  signals, pause, leaving the tree, edit mode) and the bus layout.
+- **`AdaptiveMusicResourceTests`** cover the importer and the UID, a scene round trip and the bus layout, and
+  **`MusicPlayerTests`** the music of an entity (events, pause, edit mode, other music, no allocation).
 - **`AdaptiveMusicAllocationTests`** is the gate. Four layers (two filtered) go through every section, a transition
   segment leaving at a tail point, stingers, parameter sweeps, misses and tree pause, at 0 B.
-- **The render-test `showcase`** plays an `AdaptiveMusicPlayer` with streamed 24 kHz stems, filter curves,
+- **The render-test `showcase`** plays adaptive music with streamed 24 kHz stems, filter curves,
   transitions and a stinger, so the frame allocation gate covers it.
 
 **Performance** (`AdaptiveMusicBenchmarks`, Apple M5, memory-loaded stems so the streaming thread does not pace the

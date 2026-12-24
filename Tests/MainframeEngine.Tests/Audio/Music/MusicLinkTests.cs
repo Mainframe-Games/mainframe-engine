@@ -1,5 +1,7 @@
+using System.Globalization;
 using MainframeEngine.Audio;
 using MainframeEngine.Audio.Music;
+using MainframeEngine.Ecs;
 using MainframeEngine.EditorLink;
 using MainframeEngine.Tests.Project;
 using static MainframeEngine.Tests.Audio.Music.MusicTestStems;
@@ -7,8 +9,8 @@ using static MainframeEngine.Tests.Audio.Music.MusicTestStems;
 namespace MainframeEngine.Tests.Audio.Music;
 
 /// <summary>
-/// The editor link's adaptive music on the game side (protocol 6, <see cref="MusicLink"/> through <see cref="GameSession"/>):
-/// the commands drive a real <see cref="AdaptiveMusicPlayer"/> on the manual null device, reports go out only while the
+/// The editor link's adaptive music on the game side (protocol 8, <see cref="MusicLink"/> through <see cref="GameSession"/>):
+/// the commands drive a real <see cref="MusicPlayer"/> on the manual null device, reports go out only while the
 /// editor watches, and <c>ReloadMusic</c> switches a playing player to a new bake read from the editor's project folder at
 /// its next pass, keeping the parameters.
 /// </summary>
@@ -60,42 +62,46 @@ public sealed class MusicLinkTests : IDisposable
         return manifest;
     }
 
-    private static (SceneTree Tree, AudioServer Server, AdaptiveMusicPlayer Player) Play(AdaptiveMusic music)
+    private static (SceneTree Tree, AudioServer Server, Entity Entity, AdaptiveMusicInstance Player) Play(AdaptiveMusic music)
     {
         var tree = new SceneTree();
         var server = AudioTestUtil.CreateServer(tree);
-        var level = new Node { Name = "Level" };
-        level.AddChild(new AdaptiveMusicPlayer { Name = "Music", Music = music, Autoplay = true });
-        tree.ChangeScene(level);
-        var player = level.GetNode<AdaptiveMusicPlayer>("Music");
+        using var authored = new World();
+        var entity = authored.Spawn(new MusicPlayer(ResourceHandle.Of(music)));
+        tree.ChangeScene(EntityScene.FromWorld(authored, new Dictionary<string, Entity> { ["Music"] = entity }));
+        tree.Tick(AudioTestUtil.Frame);
+        entity = tree.World.Resource<SceneEntities>()["Music"];
+        var player = tree.World.MusicPlayers.Of(entity)!;
         Assert.True(player.Playing);
-        return (tree, server, player);
+        return (tree, server, entity, player);
     }
+
+    private static string Id(Entity entity) => entity.Bits.ToString(CultureInfo.InvariantCulture);
 
     private static string Join(params string[] fields) => string.Join(EditorLinkProtocol.MusicArgumentSeparator, fields);
 
     [Fact]
-    public void CommandsDriveThePlayerNamedByItsPath()
+    public void CommandsDriveThePlayerOfTheirEntity()
     {
-        var (tree, server, player) = Play(InMemory(Theme()));
+        var (tree, server, entity, player) = Play(InMemory(Theme()));
         var session = new GameSession(tree, new ProjectSettings { Name = "Music" });
         try
         {
             AudioTestUtil.Render(server, 800, tree);
-            session.Apply(new EditorLinkCommand(EditorCommandKind.SetMusicParameter, Join("/root/Level/Music", "intensity", "0.75")));
-            Assert.Equal(0.75f, player.Instance!.Director!.Parameters.GetTarget(0));
-            session.Apply(new EditorLinkCommand(EditorCommandKind.SetMusicParameter, Join("/root/Level/Music", "area", "Combat"))); // a label
-            Assert.Equal(1f, player.Instance.Director.Parameters.GetTarget(1));
+            session.Apply(new EditorLinkCommand(EditorCommandKind.SetMusicParameter, Join(Id(entity), "intensity", "0.75")));
+            Assert.Equal(0.75f, player.Director!.Parameters.GetTarget(0));
+            session.Apply(new EditorLinkCommand(EditorCommandKind.SetMusicParameter, Join(Id(entity), "area", "Combat"))); // a label
+            Assert.Equal(1f, player.Director.Parameters.GetTarget(1));
             AudioTestUtil.Render(server, 800, tree);
             Assert.Equal("combat", player.PendingTransition);
 
-            session.Apply(new EditorLinkCommand(EditorCommandKind.GoToMusicSection, Join("/root/Level/Music", "explore")));
+            session.Apply(new EditorLinkCommand(EditorCommandKind.GoToMusicSection, Join(Id(entity), "explore")));
             AudioTestUtil.Render(server, 800, tree);
             Assert.Equal("explore", player.PendingTransition); // GoToSection replaces the rule's transition
 
             var stung = false;
-            player.Instance.Director.Parameters.SetTarget(1, 0, immediate: true);
-            session.Apply(new EditorLinkCommand(EditorCommandKind.TriggerMusicStinger, Join("/root/Level/Music", "hit")));
+            player.Director.Parameters.SetTarget(1, 0, immediate: true);
+            session.Apply(new EditorLinkCommand(EditorCommandKind.TriggerMusicStinger, Join(Id(entity), "hit")));
             for (var i = 0; i < 60 && !stung; i++)
                 stung = AudioTestUtil.Peak(AudioTestUtil.Render(server, 800, tree), 0) > 1f; // the stinger's impulse over the body
             Assert.True(stung);
@@ -103,7 +109,7 @@ public sealed class MusicLinkTests : IDisposable
             // A wrong path or a malformed argument is ignored (logged), never thrown.
             session.Apply(new EditorLinkCommand(EditorCommandKind.SetMusicParameter, Join("/root/Nope", "intensity", "1")));
             session.Apply(new EditorLinkCommand(EditorCommandKind.TriggerMusicStinger, "/root/Level/Music"));
-            Assert.Equal(0.75f, player.Instance.Director.Parameters.GetTarget(0));
+            Assert.Equal(0.75f, player.Director.Parameters.GetTarget(0));
         }
         finally
         {
@@ -117,7 +123,7 @@ public sealed class MusicLinkTests : IDisposable
     public void ReportsGoOutOnlyWhileTheEditorWatches()
     {
         using var link = new EditorLinkServer();
-        var (tree, server, player) = Play(InMemory(Theme()));
+        var (tree, server, entity, player) = Play(InMemory(Theme()));
         var session = new GameSession(tree, new ProjectSettings { Name = "Music" }, new GameHostOptions { EditorPort = link.Port });
         var seen = new List<EditorLinkMessage>();
         var time = new GameTime { DeltaTime = 1f / 60f, FramesPerSecond = 60 };
@@ -154,7 +160,7 @@ public sealed class MusicLinkTests : IDisposable
                 return report.Type == EditorLinkMessageType.Music;
             }));
             var music = report.Music![0];
-            Assert.Equal(("/root/Level/Music", "mus_00000000a6a6", "sng_00000000a6a6"), (music.NodePath, music.Music, music.Song));
+            Assert.Equal((entity, "Music", "mus_00000000a6a6", "sng_00000000a6a6"), (music.Player, music.Name, music.Music, music.Song));
             Assert.Equal(["intensity", "area"], music.Parameters.Select(p => p.Name));
             Assert.Equal(["base"], music.Layers.Select(l => l.Layer));
             Assert.Equal(1, music.Bar);
@@ -231,7 +237,7 @@ public sealed class MusicLinkTests : IDisposable
         AssetDatabase.Current = new AssetDatabase(build);
         ResourceLoader.ClearCache();
         var original = ResourceLoader.Load<AdaptiveMusic>("Assets/Music/Theme.mfmusic");
-        var (tree, server, player) = Play(original);
+        var (tree, server, entity, player) = Play(original);
         var session = new GameSession(tree, new ProjectSettings { Name = "Music" });
         try
         {
@@ -256,8 +262,8 @@ public sealed class MusicLinkTests : IDisposable
             Assert.NotSame(original, player.Music);
             Assert.Equal("mus_00000000a6a6", player.Music!.Uid);
             Assert.True(player.Playing);
-            Assert.Equal("explore", player.CurrentSection ?? player.Instance!.Director!.Plan.Sections[player.Instance.Director.CurrentSection].Id);
-            Assert.Equal(0.6f, player.Instance!.Director!.Parameters.GetTarget(0));
+            Assert.Equal("explore", player.CurrentSection ?? player.Director!.Plan.Sections[player.Director.CurrentSection].Id);
+            Assert.Equal(0.6f, player.Director!.Parameters.GetTarget(0));
             Assert.Equal(0, player.Music.MissingStems); // every stem came from the source project
 
             var heard = 0f;

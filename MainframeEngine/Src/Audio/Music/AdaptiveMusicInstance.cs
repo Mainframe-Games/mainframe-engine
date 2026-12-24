@@ -1,21 +1,15 @@
 using MainframeEngine.Audio;
 using MainframeEngine.Audio.Music;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
 /// <summary>Where adaptive music is: the section, its 1-based bar and beat, the fraction into the beat, and seconds into the section.</summary>
 public readonly record struct MusicPosition(string? Section, int Bar, int Beat, float BeatFraction, double Seconds);
 
-/// <summary>What an <see cref="AdaptiveMusicInstance"/> asks of the node that owns it.</summary>
-internal interface IAdaptiveMusicOwner
-{
-    /// <summary>Whether the music may play now (process mode against the tree's pause).</summary>
-    bool MusicActive { get; }
-}
-
 /// <summary>
-/// One playing piece of <see cref="AdaptiveMusic"/> on an <see cref="AudioServer"/>, without a scene tree (the
-/// <see cref="AdaptiveMusicPlayer"/> node is a thin wrapper over it; the editor's Baked audition uses it directly).
+/// One playing piece of <see cref="AdaptiveMusic"/> on an <see cref="AudioServer"/>, which a
+/// <see cref="MusicPlayer"/> plays it through. A tool can have one without an entity.
 /// </summary>
 /// <remarks>
 /// <para><b>The game thread decides, the audio thread executes.</b> Every frame (<see cref="AudioServer.Process"/>) the
@@ -130,10 +124,11 @@ public sealed class AdaptiveMusicInstance : IDisposable
     /// <summary>The logic (parameters, layer values, the scheduled transition); null without music.</summary>
     public MusicDirector? Director => _director;
 
-    internal IAdaptiveMusicOwner? Owner { get; set; }
+    /// <summary>The entity whose <see cref="MusicPlayer"/> it plays for; null for an instance without one.</summary>
+    public Entity Player { get; internal set; }
 
-    /// <summary>The node that plays it, or null (an instance used without a tree, like the editor's Baked audition).</summary>
-    public AdaptiveMusicPlayer? Player => Owner as AdaptiveMusicPlayer;
+    /// <summary>The game is paused, and the music with it.</summary>
+    internal bool Held { get; set; }
 
     /// <summary>The music voice and its play (tests); −1 while not playing.</summary>
     internal int VoiceIndex => _voice;
@@ -323,17 +318,13 @@ public sealed class AdaptiveMusicInstance : IDisposable
         return new MusicPosition(section.Id, (int)(beat / bpb) + 1, (int)(beat % bpb) + 1, (float)(beats - beat), local / rate);
     }
 
-    public void Dispose()
-    {
-        StopImmediately();
-        Owner = null;
-    }
+    public void Dispose() => StopImmediately();
 
     // ---------------------------------------------------------------------------------------------
     // Frame (the server)
     // ---------------------------------------------------------------------------------------------
 
-    private bool Active => !Paused && (Owner?.MusicActive ?? true);
+    private bool Active => !Paused && !Held;
 
     /// <summary>Server: an event from this instance's voice (queued; applied in order at <see cref="Update"/>).</summary>
     internal void OnMusicEvent(in AudioEvent e)
