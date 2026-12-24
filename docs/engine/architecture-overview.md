@@ -19,6 +19,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | [`MainframeEngine`](../../MainframeEngine/MainframeEngine.csproj) | class library | The engine. Ships `Assets/**` (compiled `.spv` shaders, assets) to dependants' output; shaders compile during the build (`build/Shaders.targets`). |
 | [`MainframeEngine.Generators`](../../MainframeEngine.Generators/MainframeEngine.Generators.csproj) | Roslyn source generator (netstandard2.0, referenced as an analyzer) | Registers components, systems and the `[Export]` properties of resource types. See [Scene serialization](../assets/scene-serialization.md#source-generator). |
 | [`MainframeEngine.L10n`](../../Tools/MainframeEngine.L10n/MainframeEngine.L10n.csproj) (`mf-l10n`) | exe (build tool) | Localization tooling: RML/scene extraction, `.po` update, pseudo-locale, `.po` → `.mo` compiler run by `build/Localization.targets`. See [Localization](../localization/localization.md). |
+| [`MainframeEngine.Testing`](../../Tools/MainframeEngine.Testing/MainframeEngine.Testing.csproj) | class library (no game ships it) | Scenario files, golden images and their comparison, results; `mfe test` and the render tests use it. See [Scenario tests](../tools/scenario-tests.md). |
 | [`Examples/Demo`](../../Examples/Demo/) | game project (own solution, not in `MainframeEngine.slnx`) | The Demo: a `GameHost` game with one scene per engine feature. See [Demo](../tools/demo.md). |
 | [`mainframe-engine-showcase`](https://github.com/Mainframe-Games/mainframe-engine-showcase) | separate repository (the engine as a submodule) | The Forest and Neon showcases, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). |
 | [`mainframe-editor`](https://github.com/Mainframe-Games/mainframe-editor) | separate repository (the engine as a submodule) | The editor and its video library, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). It loads game projects' assemblies into collectible contexts and plays them in separate processes over the [editor link](project-and-gamehost.md). |
@@ -273,8 +274,10 @@ updates its entry here.
   version bump needs a step and a fixture in `Tests/Assets/Formats/<kind>/v<n>`, `FileFormatFixtureTests`); `Src/UI/Settings/` the drop-in `SettingsMenu`
 - Seeded runs and input replay (#419, #429, `docs/input/input-replay.md`): `Scene/Input/Replay/` (`InputRecorder`, `InputReplay`,
   `InputReplayHeader`: `.mfinput` JSON Lines, format 1, events keyed by fixed tick, 0 B per event), `Project/InputRun.cs` (the
-  host's seed, recording or replay), `InputState.DeviceRecorder`/`DevicesIgnored` (read by `InputRouter`),
-  `MainframeEngine.Generators/UnseededRandomAnalyzer.cs` (MF2001)
+  host's seed, recording or replay, and the state hash of each tick), `InputState.DeviceRecorder`/`DevicesIgnored` (read by `InputRouter`),
+  `MainframeEngine.Generators/UnseededRandomAnalyzer.cs` (MF2001);
+  `Src/Ecs/StateHash/` (#421, ADR 0431: `StateHash`, `StateLayout`, `StateDump`, `[NoStateHash]`) and `Tools/MainframeEngine.Cli/ReplayCommands.cs` (`mfe replay bisect`)
+- `Tools/MainframeEngine.Testing/` (#422, ADR 0432: `Scenario`, `ScenarioJudge`, `ScenarioResults`, `GoldenImage`, `ImageComparison`, `PerfBaseline`, `PerfJudge`) and `Tools/MainframeEngine.Cli/TestCommand.cs` and `PerfCommand.cs` (`mfe test`, `mfe perf`, ADR 0433); scenarios of the Demo in `Examples/Demo/Tests/Scenarios`
 - `MainframeEngine/Src/Project/` — `ProjectSettings` (`project.mfproj`), `UserSettings` (`settings.json`), `GameHost`/`GameSession`, `GameAssemblyLoader`
   (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — game ↔ editor protocol (version 7: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`; entities through `Ecs/WorldInspector.cs`, which the overlay's Entities panel shows too), client and server
 - `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template (a game of systems: `Game.Setup`, a level of entities in `Assets/Scenes`), the `MainframeEngine.Templates` NuGet package
@@ -283,6 +286,7 @@ updates its entry here.
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
   `docs/export/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
 - `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/tools/demo.md`
+- `Examples/Scale/` — the scale scene (#422, `docs/tools/perf-runs.md#the-scale-scene`): a game that is a city of 454,400 pieces and 100,000 pedestrians, timed by `mfe perf`. Standalone like the Demo (`Scale.slnx`)
 - `Examples/UpgradeSample/` — the upgrade sample (issue #430): a small complete game (character controller, spawner, timer,
   pickups, a clip, RmlUi HUD, audio, save). `v1/` is its source on the nodes of 1.x, which no longer builds, with the replay
   (`upgrade/replays`) and the baseline that 1.x recorded (`upgrade/baseline`); `v2/` is the same game of entities and systems,

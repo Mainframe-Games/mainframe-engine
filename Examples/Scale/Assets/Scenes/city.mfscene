@@ -1,0 +1,49 @@
+{
+  "format": 3,
+  "uid": "scn_7c1ec17a5ca1",
+  "resources": {
+    "environment": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": { "res": "sky" }
+      }
+    },
+    "sky": {
+      "type": "Sky"
+    }
+  },
+  "environment": { "res": "environment" },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView": {
+          "Fov": 60,
+          "Far": 1500
+        },
+        "Flight": {
+          "Speed": 40
+        },
+        "LocalTransform": {
+          "Translation": [48, 30, 1500],
+          "Rotation": [-0.13052619, 0, 0, 0.99144486]
+        }
+      }
+    },
+    {
+      "id": "city",
+      "components": {
+        "CityPlan": {}
+      }
+    },
+    {
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {},
+        "LocalTransform": {
+          "Rotation": [-0.4082179, 0.23456971, 0.10938165, 0.87542605]
+        }
+      }
+    }
+  ]
+}

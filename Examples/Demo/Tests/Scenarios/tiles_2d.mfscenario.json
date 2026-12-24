@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/tiles_2d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Canvas draws": 3,
+    "UI draws": 49,
+    "Entities": 10
+  }
+}

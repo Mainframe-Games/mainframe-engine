@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Scale/Scale.csproj" />
+  <Project Path="Scale.Desktop/Scale.Desktop.csproj" />
+</Solution>

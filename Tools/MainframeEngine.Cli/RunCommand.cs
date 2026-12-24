@@ -22,12 +22,13 @@ internal static class RunCommand
 
         Options: --project <dir>, --desktop <csproj> (default: the only *.Desktop.csproj in the project), --configuration <name>
         (default Debug; time frames in Release), --no-build, --scene <path>, --frames <n> (default 600), --seed <n> (default 1),
-        --replay-input <file.mfinput> (brings its own scene and seed), --screenshot-at <frames>, --headless (no window or GPU),
-        --fail-on <list> (error, warning, validation, alloc, budget, check, or none; default error,check),
+        --replay-input <file.mfinput> (brings its own scene, seed and update rate), --screenshot-at <frames>, --headless (no window or GPU),
+        --fail-on <list> (error, warning, validation, alloc, budget, check, divergence, or none; default error,check),
         --budget cpu=<ms>,gpu=<ms>, --timeout <seconds> (default 120), --out <dir>, --json (print the report).
         The game gets an empty user-data folder, so it starts without saves or settings.
 
-        Exit codes: 0 ok, 1 the run could not start, 2 a --fail-on condition, 3 a failed check, 4 --timeout, 64 usage,
+        Exit codes: 0 ok, 1 the run could not start, 2 a --fail-on condition, 3 a failed check, 4 --timeout, 5 a replay that
+        diverged from its recording (--fail-on divergence), 64 usage,
         65 the build failed, 70 crash, others from the game.
         """;
 
@@ -67,9 +68,7 @@ internal static class RunCommand
         var noBuild = command.Flag("--no-build");
         var json = command.Flag("--json");
         var folder = Path.GetFullPath(command.Option("--out") ?? Path.Combine("artifacts", "run"), root);
-        var timeout = command.Option("--timeout") ?? "120";
-        if (!float.TryParse(timeout, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) || !(seconds > 0f) || seconds > 3600f)
-            throw new UsageException("--timeout needs seconds above 0 and at most 3600");
+        var (timeout, seconds) = Timeout(command);
         var gameArgs = GameArguments(command, folder, timeout);
         command.EnsureAllUsed();
         if (command.Positionals.Count > 0)
@@ -86,37 +85,54 @@ internal static class RunCommand
         if (split >= 0)
             gameArgs.AddRange(args[split..]);
 
-        if (!noBuild)
-        {
-            var build = Start(["build", desktop, "-c", configuration, "-nologo", "-v", "q"], root, null, TimeSpan.FromMinutes(30));
-            if (build.ExitCode != 0)
-            {
-                error.WriteLine(build.Output);
-                error.WriteLine($"mfe: {Path.GetFileName(desktop)} did not build.");
-                return BuildFailed;
-            }
-        }
+        if (!noBuild && !Build(root, desktop, configuration, error))
+            return BuildFailed;
+        var report = Play(root, desktop, configuration, gameArgs, folder, seconds);
+        if (json)
+            output.WriteLine(File.ReadAllText(Path.Combine(folder, "report.json")));
+        else
+            Print(report, folder, output);
+        return report.Exit.Code;
+    }
 
+    /// <summary><c>--timeout</c>, as text for the game and as a number.</summary>
+    internal static (string Text, float Seconds) Timeout(CommandLine command)
+    {
+        var text = command.Option("--timeout") ?? "120";
+        return float.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) && seconds is > 0f and <= 3600f
+            ? (text, seconds)
+            : throw new UsageException("--timeout needs seconds above 0 and at most 3600");
+    }
+
+    internal static bool Build(string root, string desktop, string configuration, TextWriter error)
+    {
+        var build = Start(["build", desktop, "-c", configuration, "-nologo", "-v", "q"], root, null, TimeSpan.FromMinutes(30));
+        if (build.ExitCode == 0)
+            return true;
+        error.WriteLine(build.Output);
+        error.WriteLine($"mfe: {Path.GetFileName(desktop)} did not build.");
+        return false;
+    }
+
+    /// <summary>Runs the built game with <see cref="GameArguments"/> of the same folder, and reads its report.</summary>
+    internal static RunReportFile Play(string root, string desktop, string configuration, List<string> gameArgs, string folder, float timeoutSeconds)
+    {
         var reportPath = Path.Combine(folder, "report.json");
         Clear(folder);
         var userData = Directory.CreateTempSubdirectory("mfe-run-user").FullName;
-        var game = Start(["run", "--no-build", "-c", configuration, "--project", desktop, "--", .. gameArgs], root, userData, TimeSpan.FromSeconds(seconds) + KillGrace);
+        var game = Start(["run", "--no-build", "-c", configuration, "--project", desktop, "--", .. gameArgs], root, userData, TimeSpan.FromSeconds(timeoutSeconds) + KillGrace);
         File.WriteAllText(Path.Combine(folder, "console.txt"), game.Output);
         var report = File.Exists(reportPath) ? RunReportFile.Load(reportPath) : WithoutReport(game, gameArgs, reportPath);
         if (report.Exit.Reason != "crash")
             Directory.Delete(userData, recursive: true); // a crash report is in there
-        if (json)
-            output.WriteLine(File.ReadAllText(reportPath));
-        else
-            Print(report, folder, output);
-        return report.Exit.Code;
+        return report;
     }
 
     internal static List<string> GameArguments(CommandLine command, string folder, string timeout)
     {
         List<string> args =
         [
-            "--no-log-file", "--fixed-fps", "60", "--max-frames", command.Option("--frames") ?? "600", "--timeout", timeout,
+            "--no-log-file", "--max-frames", command.Option("--frames") ?? "600", "--timeout", timeout,
             "--report", Path.Combine(folder, "report.json"), "--log-json", Path.Combine(folder, "log.jsonl"),
         ];
         args.Add(command.Flag("--headless") ? "--headless" : "--hidden");
@@ -133,7 +149,7 @@ internal static class RunCommand
         }
         else
         {
-            args.AddRange(["--seed", seed ?? "1"]);
+            args.AddRange(["--fixed-fps", "60", "--seed", seed ?? "1"]);
         }
 
         if (command.Option("--budget") is { } budget)
@@ -192,6 +208,10 @@ internal static class RunCommand
             output.WriteLine(Line($"  frame {exit.Frame}: {exit.Detail}{where}"));
         }
 
+        if (report.Replay is { } replay)
+            output.WriteLine(replay.DivergedAt is { } tick
+                ? Line($"  replay  not the recorded run from tick {tick} on ({replay.Hashes - 1} state hashes matched before)")
+                : Line($"  replay  the same as recorded: {replay.Hashes} state hashes match"));
         if (report.Timings is { } timings)
         {
             output.WriteLine(Line($"  cpu ms  p50 {timings.Cpu.P50:0.00}  p95 {timings.Cpu.P95:0.00}  p99 {timings.Cpu.P99:0.00}  max {timings.Cpu.Max:0.00}"));
@@ -216,9 +236,9 @@ internal static class RunCommand
         output.WriteLine($"  report  {Path.Combine(folder, "report.json")}");
     }
 
-    private sealed record GameRun(int ExitCode, bool Killed, string Output, DateTime Started, double Seconds);
+    internal sealed record GameRun(int ExitCode, bool Killed, string Output, DateTime Started, double Seconds);
 
-    private static GameRun Start(string[] arguments, string directory, string? userData, TimeSpan limit)
+    internal static GameRun Start(string[] arguments, string directory, string? userData, TimeSpan limit)
     {
         var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = directory };
         if (userData is not null)

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/sky_clouds.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 7,
+    "Shadow draws": 10,
+    "UI draws": 43,
+    "Triangles": 74,
+    "Entities": 13
+  }
+}

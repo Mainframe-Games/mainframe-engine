@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/spine.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 2,
+    "Shadow draws": 8,
+    "UI draws": 39,
+    "Triangles": 14,
+    "Entities": 8
+  }
+}

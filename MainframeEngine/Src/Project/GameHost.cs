@@ -482,7 +482,7 @@ public class GameHost : Engine
         if (Servers.Get<NavigationServer2D>() is { } navigation)
             Settings.Navigation.ApplyTo(navigation); // G3.10
         Settings.Jobs.Apply(); // #242
-        RunSession.Current?.Attach(Tree, Settings.Name, (Renderer as IVulkanContext)?.Validation);
+        RunSession.Current?.Attach(Tree, Settings.Name, (Renderer as IVulkanContext)?.Validation, Renderer.Gpu);
         if (Settings.Window.MaxFps > 0)
             MaxFPS = Settings.Window.MaxFps;
         if (Renderer is IVulkanContext vk)
@@ -746,7 +746,12 @@ public class GameHost : Engine
             return; // frames count once the game is on screen
         }
 
-        _inputRun?.Update(); // before the tree's tick: the replay's events for the step about to run
+        if (_inputRun?.Update() == true) // before the tree's tick: the replay's events for the step about to run
+        {
+            Quit(ExitCode.Ok); // --state-out is written
+            return;
+        }
+
         _watchRun?.Update();
         _updates++;
         var capture = false;

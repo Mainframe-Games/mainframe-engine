@@ -410,7 +410,7 @@ none); the render-tests jobs pass, list each frame without a golden as a `No gol
 
 ```sh
 gh run list --workflow ci.yml --branch "$(git branch --show-current)"   # the run's id
-just goldens-from-ci <run-id>   # its new-goldens/lavapipe/*.png into Goldens/lavapipe/ (new or replaced, listed)
+just goldens-from-ci <run-id>   # also the Demo's scenarios (scenario-tests.md#goldens); its new-goldens/lavapipe/*.png into Goldens/lavapipe/ (new or replaced, listed)
 ```
 
 ([`build/goldens-from-ci.sh`](../../build/goldens-from-ci.sh); about a minute.) Locally with Docker instead

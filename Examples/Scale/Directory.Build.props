@@ -1,0 +1,17 @@
+<Project>
+  <!-- Settings shared by Scale and Scale.Desktop. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- The engine checkout this game builds against (the folder holding MainframeEngine.slnx). -->
+    <MainframeEnginePath>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)', '../..'))))</MainframeEnginePath>
+  </PropertyGroup>
+
+  <Import Project="$(MainframeEnginePath)/build/MainframeGame.props" />
+</Project>
