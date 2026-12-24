@@ -712,11 +712,6 @@
       "Name": "UiBenchmarks.Update500Idle",
       "MeanNs": 8020.752,
       "AllocatedBytes": 0
-    },
-    {
-      "Name": "WorldUiBenchmarks.Markers100Frame",
-      "MeanNs": 497777.52,
-      "AllocatedBytes": 0
     }
   ]
 }

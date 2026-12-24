@@ -784,6 +784,22 @@ public partial class StaticBody3D : PhysicsBody3D
     [Export] public PhysicsMaterial? PhysicsMaterial { get; set; }
 }
 
+/// <summary>Where the pointer of a <see cref="UiPanel3D"/> came from.</summary>
+public enum PanelInputMode
+{
+    /// <summary>Nowhere.</summary>
+    None,
+
+    /// <summary>The mouse.</summary>
+    Mouse,
+
+    /// <summary>The middle of the screen.</summary>
+    Crosshair,
+
+    /// <summary>Code.</summary>
+    Manual,
+}
+
 /// <summary>A <c>UiPanel3D</c> of a 1.x scene.</summary>
 public sealed partial class UiPanel3D : GeometryInstance3D
 {

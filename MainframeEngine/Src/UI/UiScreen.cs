@@ -4,7 +4,7 @@ using MainframeEngine.UI.Rml;
 
 namespace MainframeEngine;
 
-/// <summary>How a <see cref="UiLayer"/> maps RCSS <c>dp</c> units to framebuffer pixels.</summary>
+/// <summary>How a <see cref="UiScreen"/> maps RCSS <c>dp</c> units to framebuffer pixels.</summary>
 public enum UiScaleMode
 {
     /// <summary>
@@ -29,8 +29,8 @@ public enum UiScaleMode
 }
 
 /// <summary>
-/// One RmlUi context over the window (or its <see cref="Region"/>), with its place among the others: what a <see cref="UiLayer"/> node and the
-/// <see cref="Ecs.UiPage"/> of an entity are shown on. Higher ones draw on top and see input first.
+/// One RmlUi context over the window (or its <see cref="Region"/>), with its place among the others: what the
+/// <see cref="Ecs.UiPage"/> of an entity is shown on. Higher ones draw on top and see input first.
 /// </summary>
 public sealed class UiScreen : IUiContextHost
 {
@@ -44,9 +44,6 @@ public sealed class UiScreen : IUiContextHost
 
     /// <summary>What it is called in the log.</summary>
     public string Name { get; internal set; } = "";
-
-    /// <summary>The node that has it; null for an entity's.</summary>
-    internal UiLayer? Node { get; init; }
 
     /// <summary>Draw and input order.</summary>
     public int Layer

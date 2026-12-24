@@ -14,8 +14,7 @@ public sealed class DevOverlayTests
         return (ui, overlay);
     }
 
-    private static UiDocument PanelsDocument(UiTestTree ui) =>
-        (UiDocument)ui.Tree.Root.GetNode<UiLayer>("DevOverlay").GetChild(0);
+    private static UiView PanelsDocument(UiTestTree ui) => ui.Tree.Overlay<DevOverlayDocument>()!.View;
 
     private static GameTime Frame(float delta = 1f / 60f) => new() { DeltaTime = delta };
 
@@ -105,14 +104,14 @@ public sealed class DevOverlayTests
         overlay.AddPanel("t", "T", "<p id='v'>{{v}}</p>", p => p.Model!.Bind("v", () => 3));
         overlay.Visible = true;
         ui.Tick(3);
-        var layer = ui.Tree.Root.GetNode<UiLayer>("DevOverlay");
+        var layer = ui.Tree.Overlay<DevOverlayDocument>()!.Screen;
         Assert.True(layer.Visible);
 
         ui.Tree.ChangeScene(new Node { Name = "SceneA" });
         ui.Tick(2);
         ui.Tree.ChangeScene(new Node { Name = "SceneB" });
         ui.Tick(2);
-        Assert.Same(layer, ui.Tree.Root.GetNode<UiLayer>("DevOverlay"));
+        Assert.Same(layer, ui.Tree.Overlay<DevOverlayDocument>()!.Screen);
         Assert.True(layer.Visible);
         Assert.Equal("3", PanelsDocument(ui).GetElementById("v")!.InnerRml);
 

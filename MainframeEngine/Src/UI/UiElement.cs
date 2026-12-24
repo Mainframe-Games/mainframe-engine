@@ -36,7 +36,7 @@ public delegate void UiEventCallback(UiEvent e);
 
 /// <summary>
 /// A document element as a C# object with events (<see cref="Click"/>, <see cref="Change"/>, <see cref="Submit"/>,
-/// ...), returned by <see cref="UiDocument.GetElementById"/> and cached per document. Native listeners are attached
+/// ...), returned by <see cref="UiView.GetElementById"/> and cached per document. Native listeners are attached
 /// only for event types that have subscribers. After a hot reload the element is looked up again by id and its
 /// listeners re-attached, so subscriptions survive editing the <c>.rml</c>.
 /// </summary>
@@ -62,9 +62,6 @@ public sealed class UiElement
 
     /// <summary>The document it is in.</summary>
     public UiView View { get; }
-
-    /// <summary>The node that shows the document; null for one of an entity.</summary>
-    public UiDocument? Document => View.Node;
 
     /// <summary>The id the element was looked up by (used to find it again after a reload); null for selector lookups.</summary>
     public string? Id { get; }

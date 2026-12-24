@@ -8,7 +8,7 @@ namespace MainframeEngine;
 internal readonly record struct MarkerRow(float X, float Y, float Scale, float Opacity, bool Visible, bool Edge, float Angle,
     float Distance, string Kind, string Text, string Subtext, float Value, string Icon);
 
-/// <summary>What a marker shows and where, of a <see cref="UiMarker3D"/> or of an entity with a <see cref="UiMarker"/>.</summary>
+/// <summary>What the <see cref="UiMarker"/> of an entity shows, and where.</summary>
 internal struct MarkerLook()
 {
     public string Kind = "";
@@ -37,7 +37,7 @@ internal abstract class Marker
 {
     public MarkerLook Look = new();
 
-    /// <summary>This frame's row, also of a marker that takes none.</summary>
+    /// <summary>This frame's row.</summary>
     public MarkerRow Row;
 
     public bool IsOnScreen;
@@ -56,11 +56,13 @@ internal abstract class Marker
 }
 
 /// <summary>
-/// Places markers on the screen and keeps the rows of a document with a <c>markers</c> model (ADR 0254), for a <see cref="UiMarkerHost"/> and for a page with a
+/// Places markers on the screen and keeps the rows of a document with a <c>markers</c> model (ADR 0254), for a page with a
 /// <see cref="MarkerBoard"/>. When a row's content changes, it sorts the rows and dirties the model; on other frames it only moves the elements RmlUi made of them.
 /// </summary>
 internal sealed class MarkerRows(UiView view)
 {
+    private const string ModelName = "markers";
+
     private static readonly RmlStructType<MarkerRow> RowType = new RmlStructType<MarkerRow>()
         .Member("x", static r => r.X)
         .Member("y", static r => r.Y)
@@ -92,9 +94,6 @@ internal sealed class MarkerRows(UiView view)
     /// <summary>The markers with a row, for the next <see cref="Update"/>.</summary>
     public List<Marker> Markers { get; } = [];
 
-    /// <summary>Markers that are placed but have no row; empty after <see cref="Update"/>.</summary>
-    public List<Marker> Placed { get; } = [];
-
     /// <summary>The rows as last written.</summary>
     public IReadOnlyList<MarkerRow> Rows => _rows;
 
@@ -104,7 +103,7 @@ internal sealed class MarkerRows(UiView view)
     public bool IsBound => _model is not null;
 
     /// <summary>Gives the document its model, before it loads.</summary>
-    public void Bind() => _model = view.CreateDataModel(UiMarkerHost.ModelName).BindList(UiMarkerHost.ModelName, _rows, RowType);
+    public void Bind() => _model = view.CreateDataModel(ModelName).BindList(ModelName, _rows, RowType);
 
     /// <summary>One frame, for a layer of <paramref name="layerSize"/> pixels.</summary>
     public void Update(IViewCamera? camera, Vector2 layerSize, float dpRatio, float delta, in MarkerBoard board)
@@ -113,21 +112,16 @@ internal sealed class MarkerRows(UiView view)
         _stamp++;
         if (camera?.Viewport is not { } viewport)
         {
-            Placed.Clear();
             if (_rows.Count > 0)
             {
                 _rows.Clear();
                 _shown.Clear();
-                _model!.Dirty(UiMarkerHost.ModelName);
+                _model!.Dirty(ModelName);
             }
 
             return;
         }
 
-        // Those without a row go through the same steps, after the others.
-        var withRow = Markers.Count;
-        Markers.AddRange(Placed);
-        Placed.Clear();
         Vector2 size = viewport.Size;
         if (!(size.X > 0 && size.Y > 0))
             size = layerSize;
@@ -145,7 +139,6 @@ internal sealed class MarkerRows(UiView view)
             Place(marker, render, camera.Near, size, layerSize, dpRatio);
         }
 
-        Markers.RemoveRange(withRow, Markers.Count - withRow);
         if (_sinceRefresh >= board.ContentRefreshSeconds || HaveChanged() || !MoveElements())
             Rebuild(board.SortByDistance);
     }
@@ -211,7 +204,7 @@ internal sealed class MarkerRows(UiView view)
             NoAllocSort.Sort(_shown, default(FarthestFirst));
         foreach (var marker in _shown)
             _rows.Add(marker.Row);
-        _model!.Dirty(UiMarkerHost.ModelName);
+        _model!.Dirty(ModelName);
     }
 
     // Whether the rows are of other markers, or anything shown other than position, scale and opacity changed since the last rebuild.
@@ -259,7 +252,7 @@ internal sealed class MarkerRows(UiView view)
     }
 
     /// <summary>Puts <paramref name="element"/> where <paramref name="row"/> is, formatted on the stack.</summary>
-    public static void Move(RmlElement element, in MarkerRow row)
+    private static void Move(RmlElement element, in MarkerRow row)
     {
         if (element.IsNull)
             return;

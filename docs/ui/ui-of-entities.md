@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A HUD or a menu of a game without nodes is an entity with a `UiPage`: an RmlUi document that is on the screen while the entity lives. Systems give it values and read what the player presses.
+A HUD or a menu is an entity with a `UiPage`: an RmlUi document that is on the screen while the entity lives. Systems give it values and read what the player presses.
 ([ADR 0360](../../memory/decisions/0360-ui-pages-values-and-actions.md); documents, styles, widgets and scaling are those of [Game UI](game-ui.md))
 
 ```csharp
@@ -116,7 +116,7 @@ private static void Settings(EventReader<UiAction> actions, ResMut<SettingsScree
 A `UiMarker` is a nameplate, a health bar, a prompt or a waypoint on the screen where its entity is. One page of the world shows them all, the one with a `MarkerBoard`:
 
 ```csharp
-world.Spawn(new UiPage(UiMarkerHost.DefaultSource) { AutoFocus = false }, new MarkerBoard()); // once
+world.Spawn(new UiPage(MarkerBoard.DefaultSource) { AutoFocus = false }, new MarkerBoard()); // once
 
 var plate = ResourceHandle.Of(new MarkerStyle { MaxDistance = 30, Occlusion = MarkerOcclusion.Physics });
 world.Add(guard, new UiMarker("Guard", plate) { Subtext = "Captain" });
@@ -125,8 +125,8 @@ world.Add(guard, new UiMarker("Guard", plate) { Subtext = "Captain" });
 private static void ShowHealth(ref UiMarker marker, in Health health) => marker.Value = health.Now / health.Most;
 ```
 
-`MarkerStyle` is what markers share: the kind, the distances, the edge of the screen, what hides them. It has the settings of a [`UiMarker3D`](world-space-ui.md#markers), and the document of the engine or
-one of the game's has a row for each marker as described there. Text that a game makes up as it runs comes from [`LabelTexts`](labels-of-entities.md#text-from-systems). Moving a marker costs no
+`MarkerStyle` is what markers share: the kind, the distances, the edge of the screen, what hides them. The document of the engine or
+one of the game's has a row for each marker ([all settings and the rows](world-space-ui.md#markers)). Text that a game makes up as it runs comes from [`LabelTexts`](labels-of-entities.md#text-from-systems). Moving a marker costs no
 allocation and does not lay the page out again.
 
 ## Panels
@@ -139,21 +139,21 @@ var terminal = world.Spawn(place, new UiPage("Assets/UI/terminal.rml"), new UiPa
 
 - The entity gets a `MeshInstance` with a quad that shows the panel. Give it one with a mesh of your own for a curved screen.
 - Values and actions work as on any page. `UiPages.PointedAt` and `UiPages.Focused` are the entities with the panel that is pointed at and the one that gets the keys.
-- The settings are those of a [`UiPanel3D`](world-space-ui.md#panels). At most eight panels are drawn in a frame, the nearest first.
+- [All settings](world-space-ui.md#panels). At most eight panels are drawn in a frame, the nearest first.
 - Without the `UiPanel` the same page is over the game.
 
 ## More
 
 - `UiPages.ViewOf(page)` is the document itself, a [`UiView`](game-ui.md): elements, their C# events, more data models. RmlUi is for the main thread only, and systems may run on others, so this is for the setup, tools and tests.
 - Without a UI server (a headless server) pages do nothing, and their values can still be set and read.
-- `mfe scene upgrade` turns a `UiDocument` into a `UiPage` on the layer of its `UiLayer`, and markers, their host and panels into the components above. A type of the game's own is reported: its bindings become a system.
+- `mfe scene upgrade` turns the `UiDocument` of a 1.x scene into a `UiPage` on the layer of its `UiLayer`, and markers, their host and panels into the components above. A type of the game's own is reported: its bindings become a system.
 
 ## Tests
 
-`UiPageTests.cs`: values, rows, actions, layers, input, modal pages, pausing, and 0 B a frame. `UiMarkerTests.cs`, `UiPanelTests.cs`: markers and panels. The documents are drawn by the same code as those of nodes, which the UI render tests cover; `AConvertedSceneLooksTheSame` compares markers and panels with those of nodes, pixel by pixel.
+`UiPageTests.cs`: values, rows, actions, layers, input, modal pages, pausing, and 0 B a frame. `UiMarkerTests.cs`, `UiPanelTests.cs`: markers and panels. How documents look is in the UI render tests (`ui-hud`, `ui-markers`, `ui-panel3d` and others, [Testing](../tools/testing.md)).
 
 ## Known limits
 
-- A panel has one document, and no code can move its pointer (`PanelInputMode.Manual`). A marker has a row and does not move an element of another page.
+- A panel has one document, and no code can move its pointer. A marker has a row and does not move an element of another page.
 - There are no events for a marker that comes into view or a panel that is pointed at.
-- A page covers the window; `Region` exists on a `UiLayer` only.
+- A page covers the window; `Region` exists on a `UiScreen` only.

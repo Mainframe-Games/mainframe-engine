@@ -385,7 +385,7 @@ internal sealed class MeshGpu
 /// A <see cref="Texture2D"/> uploaded in one colour space; shared by the materials using it. A viewport texture
 /// (<see cref="Texture2D.FromViewport"/>, ADR 0216) uploads nothing: <see cref="Gpu"/> borrows the sub-viewport's colour
 /// image, through an sRGB view for colour slots, and follows it across resizes; a GPU-sourced texture
-/// (<see cref="Texture2D.FromGpuSource"/>, G11.5: a <see cref="UiPanel3D"/>'s) borrows its source's image the same way.
+/// (<see cref="Texture2D.FromGpuSource"/>, G11.5: a <see cref="Ecs.UiPanel"/>'s) borrows its source's image the same way.
 /// </summary>
 internal sealed class TextureGpu
 {

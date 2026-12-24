@@ -3,38 +3,45 @@ using System.Text;
 namespace MainframeEngine;
 
 /// <summary>The overlay's single document: its RML is composed from the panels; models are created before it loads.</summary>
-internal sealed class DevOverlayDocument : UiDocument
+internal sealed class DevOverlayDocument : UiOverlay
 {
     private readonly DevOverlay _overlay;
 
     public DevOverlayDocument(DevOverlay overlay)
+        : base("DevOverlay", "", DevOverlay.LayerOrder)
     {
         _overlay = overlay;
-        Name = "Panels";
-        AutoFocus = false;
-        Rml = Compose(overlay.Panels);
+        Screen.IgnoreUserScale = true; // a developer tool: the player's UI scale is not for it
+        View.AutoFocus = false;
+        View.Rml = Compose(overlay.Panels);
+        Present(overlay.Tree);
     }
 
-    internal bool IsReady { get; private set; }
-
-    protected override void OnReady()
+    private protected override void OnOpened(SceneTree tree)
     {
         foreach (var panel in _overlay.Panels)
             BindPanel(panel);
-        IsReady = true;
     }
 
     internal void BindPanel(DevOverlayPanel panel)
     {
-        panel.Model = CreateDataModel(panel.ModelName)
+        panel.Model = CreateModel(panel.ModelName)?
             .Bind("open", panel, static p => p.Expanded, static (p, v) => p.Expanded = v);
-        panel.Bind?.Invoke(panel);
+        if (panel.Model is not null)
+            panel.Bind?.Invoke(panel);
     }
 
     internal void Recompose()
     {
-        Rml = Compose(_overlay.Panels);
-        Reload();
+        View.Rml = Compose(_overlay.Panels);
+        View.Reload();
+    }
+
+    /// <summary>Ends it at once; nothing of its own closes it.</summary>
+    internal void Close()
+    {
+        Tree?.RemoveOverlay(this);
+        Abandon();
     }
 
     internal static string Compose(IReadOnlyList<DevOverlayPanel> panels)

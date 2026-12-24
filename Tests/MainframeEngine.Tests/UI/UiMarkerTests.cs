@@ -18,7 +18,7 @@ public sealed class UiMarkerTests : IDisposable
         _ui.Servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _ui.Tree.Root.SetSize(new Vector2(800, 600));
         _eye = World.Spawn(At(0, 10), new CameraView { Fov = 60f });
-        _page = World.Spawn(new UiPage(UiMarkerHost.DefaultSource) { AutoFocus = false, ScaleMode = UiScaleMode.Pixels }, new MarkerBoard());
+        _page = World.Spawn(new UiPage(MarkerBoard.DefaultSource) { AutoFocus = false, ScaleMode = UiScaleMode.Pixels }, new MarkerBoard());
     }
 
     private World World => _ui.Tree.World;

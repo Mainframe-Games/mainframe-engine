@@ -3,8 +3,8 @@ using MainframeEngine.UI.Rml;
 namespace MainframeEngine;
 
 /// <summary>
-/// An RmlUi document (<c>.rml</c>) on a layer or a panel, with its data models and elements: what a <see cref="UiDocument"/> node and the
-/// <see cref="Ecs.UiPage"/> of an entity show. It loads lazily, on first element access or by the UI server before the next frame, so data models
+/// An RmlUi document (<c>.rml</c>) on a layer or a panel, with its data models and elements: what the
+/// <see cref="Ecs.UiPage"/> of an entity shows. It loads lazily, on first element access or by the UI server before the next frame, so data models
 /// created before then are there when it binds to them. With hot reload it is loaded again in place; data models and <see cref="UiElement"/>
 /// subscriptions survive. Main thread only.
 /// </summary>
@@ -27,9 +27,6 @@ public sealed class UiView
 
     /// <summary>What it is called in the log.</summary>
     internal string Name { get; set; } = "";
-
-    /// <summary>The node that shows it; null for an entity's.</summary>
-    internal UiDocument? Node { get; init; }
 
     /// <summary>Called each frame before its context updates, whether it could be loaded or not.</summary>
     internal Action? Preparing { get; set; }
@@ -121,7 +118,7 @@ public sealed class UiView
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         var context = _host?.Context ?? throw new InvalidOperationException(
-            $"The UI document '{Name}' has no UI context (a UiDocument goes below a UiLayer or UiPanel3D, in a tree with a UiServer).");
+            $"The UI document '{Name}' has no UI context: it is on no screen or panel of a UiServer.");
         var model = context.CreateDataModel(name);
         _models.Add(model);
         ModelsChanged();

@@ -188,7 +188,7 @@ public sealed class WelcomeBanner : Node
 
 ## Game UI (RmlUi)
 
-3D text and markers: `TextLabel` and `UiMarker3D` translate their text, also when the locale changes, and
+3D text and markers: `TextLabel` and `UiMarker` translate their text, also when the locale changes, and
 `TextLabel` draws characters its font lacks from the faces this section's `FontFallbackTable` names for the current
 locale ([World-space UI](../ui/world-space-ui.md#text-layout-and-fallback-fonts)).
 
@@ -199,7 +199,7 @@ The [game UI](../ui/game-ui.md)'s `UiServer` translates every document through `
 
 1. **Document sources** — `UiFileInterface.DocumentPreprocessor` (set to `ITextTranslator.PrepareDocument` →
    `RmlLocalization.PrepareDocument`) rewrites every `.rml` the file interface serves (documents and templates) and
-   every in-memory `UiDocument.Rml`: it translates the `title` and `placeholder` attributes and `value` of
+   every in-memory `UiView.Rml`: it translates the `title` and `placeholder` attributes and `value` of
    `<input type="submit|button">` (RmlUi never sends attributes to `TranslateString`), and prefixes text nodes inside
    `no-tr` elements with `RmlLocalization.OptOutMarker` (U+FDD0, a Unicode noncharacter).
 2. **Text nodes** — `UiServer.Translator` (`UiTranslator(ReadOnlySpan<byte> utf8, RmlStringSink output)`) calls
@@ -220,7 +220,7 @@ The [game UI](../ui/game-ui.md)'s `UiServer` translates every document through `
    faces, drops the template cache and reloads every loaded document from its source. Data models and `UiElement`
    subscriptions survive the reload; call `Dirty`/`DirtyAll()` on models whose strings come from `Tr` or from
    `Node.Atr` (for example in the document's `OnLocaleChanged`).
-4. **Panel titles** — RmlUi translates `<head><title>`; `UiDocument` writes that already-translated title into the
+4. **Panel titles** — RmlUi translates `<head><title>`; `UiView` writes that already-translated title into the
    `mf-panel` title bar with the opt-out marker, so it is not looked up a second time.
 
 ```csharp
