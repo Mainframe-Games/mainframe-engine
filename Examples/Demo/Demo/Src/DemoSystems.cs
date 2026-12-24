@@ -23,6 +23,8 @@ public static class DemoSystems
         Basic3D.AddSystems(tree.Schedules);
         Sprites2D.AddSystems(tree.Schedules);
         Tiles2D.AddSystems(tree.Schedules);
+        Chase2D.AddSystems(tree.Schedules);
+        Chase3D.AddSystems(tree.Schedules);
         Paths2D.AddSystems(tree.Schedules);
         Paths3D.AddSystems(tree.Schedules);
         Audio2D.AddSystems(tree.Schedules);
