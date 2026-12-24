@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -96,7 +97,7 @@ public sealed class WaterUnderwaterScene(HostOptions host) : RenderTestGame(host
             Position = Control,
             MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoColor = Color.FromArgb(255, 235, 30, 25) },
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime) => _frame = gameTime.FrameCount;

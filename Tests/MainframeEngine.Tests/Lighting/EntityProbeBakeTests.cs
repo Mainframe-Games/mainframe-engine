@@ -1,6 +1,5 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
-using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Physics;
 using MainframeEngine.Trees;
 
@@ -109,6 +108,19 @@ public sealed class EntityProbeBakeTests : IDisposable
             Assert.True(MathF.Abs(a[i] - b[i]) < 0.0001f, $"Coefficient {i}: {b[i]}, of the nodes {a[i]}.");
         Assert.Same(actual.Data, World.Read<LightProbes>(volume).Data.Value);
         nodes.Shutdown();
+    }
+
+    [Fact]
+    public void ABakeBeforeTheFirstFrameSeesTheWorld()
+    {
+        var cancel = TestContext.Current.CancellationToken;
+        Floor();
+        World.Spawn(new LocalTransform(new Vector3(2f, 1f, 0f)), default(GlobalTransform), new MeshInstance(_box));
+        var volume = Volume();
+        World.Add(volume, default(GlobalTransform));
+        var first = Bakes.Bake(volume, cancellation: cancel).Data.Coefficients.ToArray();
+        Tick();
+        Assert.Equal(first, Bakes.Bake(volume, cancellation: cancel).Data.Coefficients.ToArray());
     }
 
     [Fact]

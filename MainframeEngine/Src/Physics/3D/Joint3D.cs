@@ -159,14 +159,35 @@ public abstract class Joint3D : Node3D
         ArgumentNullException.ThrowIfNull(lines);
         if (Record is { HasJoint: true } record)
         {
-            PhysicsSpace3D.JointFrames(record, out var frame, out var anchorB);
-            DrawDebugShape(lines, frame, anchorB, GetDebugValue(record), color);
+            PhysicsSpace3D.JointFrames(record, out var frame, out var anchorB, out var turn);
+            DrawShape(lines, frame, anchorB, turn, color);
             return;
         }
 
         var pose = GlobalTransform;
         pose.Decompose(out var position, out var rotation, out _);
-        DrawDebugShape(lines, Transform3D.FromTrs(position, Quaternion.Normalize(rotation), Vector3.One), GetAnchorB(pose), 0f, color);
+        DrawShape(lines, Transform3D.FromTrs(position, Quaternion.Normalize(rotation), Vector3.One), GetAnchorB(pose), Quaternion.Identity, color);
+    }
+
+    /// <summary>Whether it has a shape in the debug draw: a person placed it.</summary>
+    internal virtual bool HasShape => true;
+
+    private JointAxes3D Axes => this is Generic6DofJoint3D axes ? JointAxes3D.From(axes) : default;
+
+    /// <summary><see cref="JointShapes3D.Draw"/> of this joint.</summary>
+    internal void DrawShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, Quaternion turn, Vector4 color)
+    {
+        if (HasShape)
+            JointShapes3D.Draw(lines, BodyJoint3D.From(this), Axes, frame, anchorB, turn, color);
+    }
+
+    /// <summary><see cref="JointShapes3D.IsStretched"/> of this joint.</summary>
+    internal bool IsStretched(JointRecord3D record, in Transform3D frame, Vector3 anchorB, Quaternion turn)
+    {
+        if (!HasShape)
+            return false;
+        var joint = BodyJoint3D.From(this);
+        return JointShapes3D.IsStretched(joint, Axes, joint.LongestOf(record.AuthoredLength), JointShapes3D.Offset(frame, anchorB), turn);
     }
 
     /// <summary>
@@ -201,7 +222,7 @@ public abstract class Joint3D : Node3D
 
     /// <summary>What the joint holds, limits and drives, for <see cref="JoltBackend3D"/>; every axis comes in free.</summary>
     internal void Describe(JointRecord3D record, ref JoltJointDesc joint) =>
-        BodyJoint3D.From(this).Describe(this is Generic6DofJoint3D axes ? JointAxes3D.From(axes) : default, record.AuthoredLength, ref joint);
+        BodyJoint3D.From(this).Describe(Axes, record.AuthoredLength, ref joint);
 
     /// <summary>The angle (−π…π) about <paramref name="axis"/> of <paramref name="rotation"/>, whatever else it turns.</summary>
     internal static float AngleAbout(Quaternion rotation, Vector3 axis)
@@ -212,50 +233,6 @@ public abstract class Joint3D : Node3D
 
     /// <summary>Where body B is anchored, given the joint's global pose (the joint's origin unless a type says otherwise).</summary>
     internal virtual Vector3 GetAnchorB(in Transform3D pose) => pose.Origin;
-
-    /// <summary>Whether the debug draw shows the joint as overstretched (its anchors more than 5 cm apart).</summary>
-    internal virtual bool IsStretched(JointRecord3D record, Vector3 anchorA, Vector3 anchorB) => Vector3.DistanceSquared(anchorA, anchorB) > 0.05f * 0.05f;
-
-    /// <summary>The value the debug shape marks (a hinge's angle, a slider's position); 0 when there is none.</summary>
-    internal virtual float GetDebugValue(JointRecord3D record) => 0f;
-
-    /// <summary>
-    /// Draws the joint: <paramref name="frame"/> is its frame on body A (world, unscaled), <paramref name="anchorB"/> the
-    /// anchor on body B, <paramref name="value"/> what <see cref="GetDebugValue"/> returned.
-    /// </summary>
-    internal virtual void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
-    {
-        DrawAnchors(lines, frame, anchorB, color);
-    }
-
-    /// <summary>Small crosses at both anchors and the segment between them when they separate.</summary>
-    internal static void DrawAnchors(DebugLines lines, in Transform3D frame, Vector3 anchorB, Vector4 color, float size = 0.06f)
-    {
-        var a = frame.Origin;
-        lines.AddLine(a - Vector3.UnitX * size, a + Vector3.UnitX * size, color);
-        lines.AddLine(a - Vector3.UnitY * size, a + Vector3.UnitY * size, color);
-        lines.AddLine(a - Vector3.UnitZ * size, a + Vector3.UnitZ * size, color);
-        if (Vector3.DistanceSquared(a, anchorB) > 1e-6f)
-        {
-            lines.AddLine(a, anchorB, color);
-            lines.AddSphere(Transform3D.FromTrs(anchorB, Quaternion.Identity, Vector3.One), size * 0.5f, color);
-        }
-    }
-
-    /// <summary>An arc of <paramref name="radius"/> from angle <paramref name="from"/> to <paramref name="to"/> (radians, from +u toward +v).</summary>
-    private protected static void DrawArc(DebugLines lines, in Transform3D frame, Vector3 u, Vector3 v, float radius, float from, float to,
-        Vector4 color)
-    {
-        var segments = Math.Clamp((int)MathF.Ceiling(MathF.Abs(to - from) / (MathF.Tau / 32)), 1, 32);
-        var previous = frame.TransformPoint((u * MathF.Cos(from) + v * MathF.Sin(from)) * radius);
-        for (var i = 1; i <= segments; i++)
-        {
-            var angle = from + (to - from) * i / segments;
-            var next = frame.TransformPoint((u * MathF.Cos(angle) + v * MathF.Sin(angle)) * radius);
-            lines.AddLine(previous, next, color);
-            previous = next;
-        }
-    }
 
     private protected void Live<T>(ref T field, T value)
     {

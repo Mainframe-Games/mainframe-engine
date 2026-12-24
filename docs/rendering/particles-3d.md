@@ -291,7 +291,7 @@ world.Get<ParticleEmitter3D>(fire).Restart();                  // from the start
 - The particles end when the entity is despawned; to let them burn out, clear `Emitting` and despawn it at `LiveCount` 0. A copied entity starts its own.
 - They draw in the world of the tree's root: opaque ones after the nodes' visuals, blended ones after all blended nodes, in the order of the rows.
 - On the 2D canvas it is a [`ParticleEmitter2D`](../2d/sprites-of-entities.md#particles) with a `ParticleEffect2D`.
-- Not for entities: `EmitParticle`.
+- `SceneTree.EmitParticle(entity, …)` starts one particle by hand, as the node's `EmitParticle`: also when the emitter does not emit, and never did.
 
 ## Performance
 

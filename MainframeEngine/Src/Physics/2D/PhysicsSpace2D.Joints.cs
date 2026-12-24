@@ -1,5 +1,6 @@
 using System.Numerics;
 using Box2D.NET;
+using MainframeEngine.Ecs;
 using static Box2D.NET.B2Bodies;
 using static Box2D.NET.B2Joints;
 using static Box2D.NET.B2MathFunction;
@@ -322,10 +323,6 @@ public sealed partial class PhysicsSpace2D
         _brokenJoints.Clear();
     }
 
-    private static readonly Vector4 JointColor = new(1f, 0.75f, 0.2f, 1f);
-    private static readonly Vector4 StretchedJointColor = new(1f, 0.25f, 0.2f, 1f);
-    private static readonly Vector4 InactiveJointColor = new(0.55f, 0.55f, 0.6f, 1f);
-
     private void DrawJointsDebug(DebugLines lines)
     {
         foreach (var joint in _joints)
@@ -333,46 +330,30 @@ public sealed partial class PhysicsSpace2D
             var node = joint.Node;
             if (!node.IsVisibleInTree())
                 continue;
-            if (!joint.HasJoint)
-            {
-                DrawJoint(joint, lines, InactiveJointColor); // pending (edit mode, missing bodies), disabled or broken: greyed
-                continue;
-            }
-
-            var color = node.IsStretched(AnchorDistance(joint)) ? StretchedJointColor : JointColor;
-            DrawJoint(joint, lines, color);
+            DrawJoint(joint, lines);
         }
 
-        Entities?.Joints.DrawDebug(lines, JointColor);
-    }
-
-    private float AnchorDistance(JointRecord2D joint)
-    {
-        JointFrames(joint, out var frame, out var b);
-        return Vector2.Distance(joint.Node.GetAnchorA(frame), b);
+        Entities?.Joints.DrawDebug(lines);
     }
 
     /// <summary>Draws one joint: at its bodies' poses when it exists in Box2D, else at the node (pending, disabled, broken).</summary>
-    internal void DrawJoint(JointRecord2D joint, DebugLines lines, Vector4 color)
+    internal void DrawJoint(JointRecord2D joint, DebugLines lines, Vector4? colored = null)
     {
         var node = joint.Node;
         if (!joint.HasJoint)
         {
-            var pose = node.GlobalTransform;
-            var frame = Transform2D.FromTrs(pose.Origin, pose.Rotation + node.FrameAngle, Vector2.One);
-            var anchor = node.GetAnchorB(pose);
-            DrawAnchors(lines, node.GetAnchorA(frame), anchor, color);
-            node.DrawDebugShape(lines, frame, anchor, 0f, color);
+            DrawLooseJoint(node, lines, colored ?? JointShapes3D.Inactive);
             return;
         }
 
-        JointFrames(joint, out var jointFrame, out var b);
-        DrawAnchors(lines, node.GetAnchorA(jointFrame), b, color);
-        node.DrawDebugShape(lines, jointFrame, b, node.GetDebugValue(joint.Id, PixelsPerMeter), color);
+        JointFrames(joint, out var frame, out var b, out var angle);
+        var set = BodyJoint2D.From(node);
+        var color = colored ?? (JointShapes2D.IsStretched(set, node.Pull, set.Axis.Upper, frame, b) ? JointShapes3D.Stretched : JointShapes3D.Holding);
+        JointShapes2D.Draw(lines, set, node.Pull, frame, b, angle, color);
     }
 
     // The joint's frame on body A (pixels) and its anchor on body B, from the Box2D bodies.
-    private void JointFrames(JointRecord2D joint, out Transform2D frame, out Vector2 anchorB)
+    private void JointFrames(JointRecord2D joint, out Transform2D frame, out Vector2 anchorB, out float angle)
     {
         var xfA = b2Body_GetTransform(b2Joint_GetBodyA(joint.Id));
         var xfB = b2Body_GetTransform(b2Joint_GetBodyB(joint.Id));
@@ -380,6 +361,7 @@ public sealed partial class PhysicsSpace2D
         anchorB = ToNumerics(b2TransformPoint(in xfB, in joint.FrameB.p)) * PixelsPerMeter;
         var rotation = b2MulRot(in xfA.q, in joint.FrameA.q);
         frame = Transform2D.FromTrs(a, b2Rot_GetAngle(rotation), Vector2.One);
+        angle = b2RelativeAngle(rotation, b2MulRot(in xfB.q, in joint.FrameB.q));
     }
 
     /// <summary>Draws a joint that is in no space (outside a tree): at the node.</summary>
@@ -387,15 +369,6 @@ public sealed partial class PhysicsSpace2D
     {
         var pose = node.GlobalTransform;
         var frame = Transform2D.FromTrs(pose.Origin, pose.Rotation + node.FrameAngle, Vector2.One);
-        var anchor = node.GetAnchorB(pose);
-        DrawAnchors(lines, node.GetAnchorA(frame), anchor, color);
-        node.DrawDebugShape(lines, frame, anchor, 0f, color);
-    }
-
-    internal static void DrawAnchors(DebugLines lines, Vector2 a, Vector2 b, Vector4 color)
-    {
-        lines.AddLine2D(Transform2D.Identity, a, b, color);
-        lines.AddCircle2D(Transform2D.Identity, a, 3f, color);
-        lines.AddCircle2D(Transform2D.Identity, b, 3f, color);
+        JointShapes2D.Draw(lines, BodyJoint2D.From(node), node.Pull, frame, node.GetAnchorB(pose), 0f, color);
     }
 }

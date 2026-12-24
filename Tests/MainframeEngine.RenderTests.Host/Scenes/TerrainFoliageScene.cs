@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -139,7 +140,7 @@ public sealed class TerrainFoliageScene(HostOptions host) : RenderTestGame(host)
             LodBias = 1f,
         };
         scene.AddChild(_terrain);
-        Tree.ChangeScene(scene);
+        Show(scene);
         PlaceCamera(0);
     }
 
@@ -154,14 +155,14 @@ public sealed class TerrainFoliageScene(HostOptions host) : RenderTestGame(host)
             var angle = frame % lap / (float)lap * MathF.Tau;
             var x = radius * MathF.Sin(angle);
             var z = radius * MathF.Cos(angle);
-            _camera.Position = new Vector3(x, _terrain.HeightAt(x, z) + 1.7f, z);
+            _camera.Position = new Vector3(x, Shown.Ground(_terrain).HeightAt(x, z) + 1.7f, z);
             var ahead = new Vector3(radius * MathF.Sin(angle + 0.3f), 0, radius * MathF.Cos(angle + 0.3f));
-            _camera.LookAt(new Vector3(ahead.X, _terrain.HeightAt(ahead.X, ahead.Z) + 1.2f, ahead.Z));
+            _camera.LookAt(new Vector3(ahead.X, Shown.Ground(_terrain).HeightAt(ahead.X, ahead.Z) + 1.2f, ahead.Z));
             return;
         }
 
         var eye = new Vector3(4f, 0f, 22f);
-        _camera.Position = eye with { Y = _terrain.HeightAt(eye.X, eye.Z) + 1.7f };
+        _camera.Position = eye with { Y = Shown.Ground(_terrain).HeightAt(eye.X, eye.Z) + 1.7f };
         _camera.LookAt(new Vector3(-2f, 3.5f, -6f));
     }
 
@@ -173,7 +174,7 @@ public sealed class TerrainFoliageScene(HostOptions host) : RenderTestGame(host)
             return;
         }
 
-        if (gameTime.FrameCount != CheckFrame || _terrain.Foliage is not { } foliage)
+        if (gameTime.FrameCount != CheckFrame || Shown.Ground(_terrain).Foliage is not { } foliage)
             return;
         if (foliage.TypeCount != 3)
             Fail($"expected 3 foliage types, got {foliage.TypeCount}");
@@ -186,7 +187,7 @@ public sealed class TerrainFoliageScene(HostOptions host) : RenderTestGame(host)
         var tiles = foliage.GetTilesPerSide(0);
         for (var tz = 0; tz < tiles; tz++)
             for (var tx = 0; tx < tiles; tx++)
-                if (foliage.GetTileNode(0, tx, tz) is { Visible: false })
+                if (foliage.GetTile(0, tx, tz) is { Multimesh: not null, Drawn: 0 })
                     hidden++;
         if (hidden == 0)
             Fail("no grass tile is beyond the cull distance from this view");

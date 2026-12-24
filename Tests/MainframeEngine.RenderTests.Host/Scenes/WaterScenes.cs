@@ -1,7 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>Shared pieces of the ADR 0173 water scenes: a flat water quad with a column depth, probes into captures.</summary>
@@ -167,7 +169,7 @@ public sealed class WaterRefractionScene(HostOptions host) : RenderTestGame(host
             Visible = false,
         };
         scene.AddChild(_water);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -175,7 +177,7 @@ public sealed class WaterRefractionScene(HostOptions host) : RenderTestGame(host
         _frame = gameTime.FrameCount;
         if (Orbit)
         {
-            _water.Visible = true;
+            Shown.Get<MeshInstance>(_water).Visible = true;
             _material.RefractionStrength = 1f;
             var angle = gameTime.FrameCount % 120 / 120f * MathF.Tau;
             _camera.Position = new Vector3(5f * MathF.Sin(angle), 3.2f, 5f * MathF.Cos(angle));
@@ -183,7 +185,7 @@ public sealed class WaterRefractionScene(HostOptions host) : RenderTestGame(host
             return;
         }
 
-        _water.Visible = _frame > BedFrame;
+        Shown.Get<MeshInstance>(_water).Visible = _frame > BedFrame;
         var bent = _frame > StraightFrame;
         _material.RefractionStrength = bent ? 1f : 0f;
         _material.NormalStrength = bent ? 0.5f : 0f;
@@ -276,7 +278,7 @@ public sealed class WaterSsrScene(HostOptions host) : RenderTestGame(host)
     private static readonly Vector3 PillarCentre = new(0.4f, 1f, -4.6f);
     private Camera3D _camera = null!;
     private WaterMaterial3D _material = null!;
-    private SubViewport? _view;
+    private OffscreenView? _view;
     private uint _frame;
 
     private bool Roofed => Host.Count is 3 or 4;
@@ -286,32 +288,22 @@ public sealed class WaterSsrScene(HostOptions host) : RenderTestGame(host)
         if (Host.Count == 1)
             Vulkan.AntiAliasing = AntiAliasing.Taa;
         var scene = new Node3D { Name = nameof(WaterSsrScene) };
-        Node world = scene;
         if (Host.Count == 2)
         {
             var extent = Vulkan.SwapchainExtent;
-            _view = new SubViewport
-            {
-                Name = "View",
-                Width = (int)extent.Width,
-                Height = (int)extent.Height,
-                PostProcessing = true,
-                AntiAliasing = AntiAliasing.Taa,
-            };
-            scene.AddChild(_view);
-            world = _view;
+            _view = new OffscreenView((int)extent.Width, (int)extent.Height) { PostProcessing = true, AntiAliasing = AntiAliasing.Taa };
         }
 
         _camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 1.4f, 3.5f), Fov = 60f, Current = true };
         _camera.LookAt(new Vector3(0f, 0.2f, -3f));
-        world.AddChild(_camera);
-        world.AddChild(Roofed
+        scene.AddChild(_camera);
+        scene.AddChild(Roofed
             ? new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural }, AmbientSource = AmbientSource.Sky, ReflectedLightSource = ReflectedLightSource.Sky }
             : new WorldEnvironment { Name = "Environment", AmbientColor = new Vector3(0.43f, 0.47f, 0.51f) });
         if (Roofed)
         {
             // A roof 1.6 m over the pool's left half (x −4…0), just above the camera, so its underside shows dark.
-            world.AddChild(new MeshInstance3D
+            scene.AddChild(new MeshInstance3D
             {
                 Name = "Roof",
                 Mesh = new BoxMesh { Size = new Vector3(4.4f, 0.2f, 8f) },
@@ -322,8 +314,8 @@ public sealed class WaterSsrScene(HostOptions host) : RenderTestGame(host)
 
 
         var ground = new StandardMaterial3D { ShadingMode = ShadingMode.Unshaded, AlbedoColor = Color.FromArgb(255, 60, 70, 60) };
-        world.AddChild(new MeshInstance3D { Name = "Bed", Mesh = new PlaneMesh { Size = new Vector2(30f, 30f) }, Position = new Vector3(0f, -1f, 0f), MaterialOverride = ground });
-        world.AddChild(new MeshInstance3D
+        scene.AddChild(new MeshInstance3D { Name = "Bed", Mesh = new PlaneMesh { Size = new Vector2(30f, 30f) }, Position = new Vector3(0f, -1f, 0f), MaterialOverride = ground });
+        scene.AddChild(new MeshInstance3D
         {
             Name = "Pillar",
             Mesh = new BoxMesh { Size = new Vector3(0.8f, 3f, 0.8f) },
@@ -343,10 +335,11 @@ public sealed class WaterSsrScene(HostOptions host) : RenderTestGame(host)
             SoftEdgeDistance = 0f,
             CausticsStrength = 0f,
         };
-        world.AddChild(new MeshInstance3D { Name = "Water", Mesh = WaterSceneKit.Quad(-4f, 4f, -4.1f, 3f, 0f, 1f), MaterialOverride = _material });
+        scene.AddChild(new MeshInstance3D { Name = "Water", Mesh = WaterSceneKit.Quad(-4f, 4f, -4.1f, 3f, 0f, 1f), MaterialOverride = _material });
+        LightProbeVolume? volume = null;
         if (Host.Count == 3)
         {
-            var volume = new LightProbeVolume
+            volume = new LightProbeVolume
             {
                 Name = "Probes",
                 Position = new Vector3(0f, 1f, -0.5f),
@@ -355,12 +348,18 @@ public sealed class WaterSsrScene(HostOptions host) : RenderTestGame(host)
                 RaysPerProbe = 128,
                 Bounces = 1,
             };
-            world.AddChild(volume);
-            var bake = volume.Bake(); // before the tree has it: the bake reads the scene's nodes directly
-            Log.Info($"Water probes baked: {bake.Probes} probes in {bake.Elapsed.TotalMilliseconds:0} ms");
+            scene.AddChild(volume);
         }
 
-        Tree.ChangeScene(scene);
+        if (_view is not null)
+            Show(scene, _view);
+        else
+            Show(scene);
+        if (volume is not null)
+        {
+            var bake = World.LightProbeBakes.Bake(Shown[volume]);
+            Log.Info($"Water probes baked: {bake.Probes} probes in {bake.Elapsed.TotalMilliseconds:0} ms");
+        }
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -370,7 +369,7 @@ public sealed class WaterSsrScene(HostOptions host) : RenderTestGame(host)
         if (_view is not null && _frame is OnFrame or OffFrame)
         {
             var ssr = _frame == OnFrame;
-            _view.CaptureImage(capture => Check(capture, ssr));
+            _view.Capture(capture => Check(capture, ssr));
         }
     }
 
@@ -514,10 +513,10 @@ public sealed class WaterFallScene(HostOptions host) : RenderTestGame(host)
             Spray = Host.Count != 2,
         };
         scene.AddChild(_river);
-        Tree.ChangeScene(scene);
-        if (!_river.FitToTerrain(0.35f))
+        Show(scene);
+        if (!World.Rivers.FitToTerrain(Shown[_river], 0.35f))
             Fail("the stream found no terrain to fit to");
-        if (!_river.Carve())
+        if (!World.Rivers.Carve(Shown[_river]))
             Fail("the stream could not carve the terrain");
     }
 
@@ -525,15 +524,15 @@ public sealed class WaterFallScene(HostOptions host) : RenderTestGame(host)
     {
         if (gameTime.FrameCount != CheckFrame)
             return;
-        if (_river.Falls.Count != 1)
-            Fail($"the stream has {_river.Falls.Count} falls, expected 1");
-        else if (!(_river.Falls[0].Drop > 2.5f))
-            Fail($"the fall drops {_river.Falls[0].Drop:0.00} m");
-        if (_river.FallsNode?.Mesh is null)
+        if (Shown.Water(_river).Falls.Count != 1)
+            Fail($"the stream has {Shown.Water(_river).Falls.Count} falls, expected 1");
+        else if (!(Shown.Water(_river).Falls[0].Drop > 2.5f))
+            Fail($"the fall drops {Shown.Water(_river).Falls[0].Drop:0.00} m");
+        if (World.Read<MeshInstance>(World.Rivers.PartsOf(Shown[_river]).Falls).Mesh.Value is null)
             Fail("the fall has no jet");
-        if (_river.SprayNodes.Count != 1)
-            Fail($"the stream has {_river.SprayNodes.Count} spray nodes, expected 1");
-        if (_river.Ribbon?.MaterialOverride is not WaterMaterial3D { RefractionEnabled: true })
+        if (World.Rivers.PartsOf(Shown[_river]).Sprays.Count != 1)
+            Fail($"the stream has {World.Rivers.PartsOf(Shown[_river]).Sprays.Count} spray nodes, expected 1");
+        if (World.Read<MeshInstance>(World.Rivers.PartsOf(Shown[_river]).Ribbon).Material.Value is not WaterMaterial3D { RefractionEnabled: true })
             Fail("the stream does not refract");
     }
 

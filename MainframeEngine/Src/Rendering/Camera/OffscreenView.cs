@@ -93,6 +93,21 @@ namespace MainframeEngine
         /// <param name="onCaptured">Gets RGBA8 pixels, sRGB.</param>
         public void Capture(Action<FrameCapture> onCaptured) => Viewport.CaptureImage(onCaptured);
 
+        /// <summary>
+        /// What is seen at a pixel of the picture: <see cref="PickResult.Entity"/>, of the <see cref="World"/> that it shows. It is read back from the GPU, and there a couple of frames
+        /// later on the main thread. Not in 2D; a miss while the view is not shown.
+        /// </summary>
+        /// <param name="x">From the left.</param>
+        /// <param name="y">From the top.</param>
+        public Task<PickResult> PickAsync(int x, int y) => Viewport.PickAsync(x, y);
+
+        /// <summary>Everything that is seen in a rectangle of the picture, once each and in no order, without what is hidden behind it. Otherwise as <see cref="PickAsync"/>.</summary>
+        /// <param name="x">Its left side.</param>
+        /// <param name="y">Its top.</param>
+        /// <param name="width">Pixels.</param>
+        /// <param name="height">Pixels.</param>
+        public Task<PickResult[]> PickRegionAsync(int x, int y, int width, int height) => Viewport.PickRegionAsync(x, y, width, height);
+
         /// <summary>Whether it is on a 2D canvas, as of the last frame.</summary>
         internal bool Is2D => Viewport.Disable3D;
 

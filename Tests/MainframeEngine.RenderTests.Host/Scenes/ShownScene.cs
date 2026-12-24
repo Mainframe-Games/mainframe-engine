@@ -42,6 +42,19 @@ internal sealed class ShownScene
     /// <summary>Where the entity is, which the physics or a system may have moved.</summary>
     public Transform3D PlaceOf(Node node) => _world.Read<GlobalTransform>(_entities[node]).ToTransform3D();
 
+    /// <summary>The ground of a terrain, also in the frame that it is shown in.</summary>
+    public TerrainGround Ground(Terrain3D node)
+    {
+        if (_world.Terrains.Of(_entities[node]) is { } ground)
+            return ground;
+        _world.PropagateTransforms();
+        _world.Terrains.Sync(_world.Rivers.Tree!.Root.World3D);
+        return _world.Terrains.Of(_entities[node])!;
+    }
+
+    /// <summary>The water of a river, from the frame after it was shown in.</summary>
+    public RiverWater Water(River3D node) => _world.Rivers.Of(_entities[node])!;
+
     /// <summary>Moves the entities as the test has moved their nodes since the last time.</summary>
     public void Follow()
     {
@@ -125,6 +138,14 @@ internal static class SceneNodes
 
     extension(Camera3D camera)
     {
+        /// <summary>Where a point is in a picture of <paramref name="size"/> pixels.</summary>
+        public Vector2 UnprojectPosition(Vector3 point, Vector2 size)
+        {
+            var drawn = camera.SyncRenderCamera(size.X / size.Y);
+            var clip = Vector4.Transform(new Vector4(point, 1f), drawn.ViewMatrix * drawn.ProjectionMatrix);
+            return new Vector2(clip.X / clip.W + 1f, 1f - clip.Y / clip.W) * 0.5f * size;
+        }
+
         /// <summary>The camera as it is drawn with, where the node is now.</summary>
         public PerspectiveCamera SyncRenderCamera(float aspectRatio)
         {

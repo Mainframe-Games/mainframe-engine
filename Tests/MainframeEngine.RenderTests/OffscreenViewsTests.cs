@@ -3,7 +3,7 @@ using MainframeEngine.RenderTests.Host;
 
 namespace MainframeEngine.RenderTests;
 
-/// <summary>Views into a texture that entities have drawn (ADR 0399). Those with a world of their own are compared with nodes in <see cref="EntityLightingTests"/> (<c>viewport-material</c>).</summary>
+/// <summary>Views into a texture that entities have drawn (ADR 0399). At a scale of 1 on every platform: the canvas is in pixels.</summary>
 public class OffscreenViewsTests
 {
     private static string Output(string name) => Path.Combine(RenderTestEnvironment.ArtifactsDirectory, name);
@@ -11,7 +11,7 @@ public class OffscreenViewsTests
     private static PngImage Render(int count, int frame)
     {
         var result = HostRunner.Run("offscreen-views", Output($"offscreen-views-{count}"), "--count", count.ToString(CultureInfo.InvariantCulture),
-            "--capture", frame.ToString(CultureInfo.InvariantCulture), "--hidden");
+            "--capture", frame.ToString(CultureInfo.InvariantCulture), "--scale", "1", "--hidden");
         Gates.AssertValidationClean(result);
         return Png.ReadRgba8(result.Captures.Single().Path);
     }

@@ -49,6 +49,18 @@ public sealed class PathAgentTests
     }
 
     [Fact]
+    public void AnAgentThatIsAttachedStartsFromWhereItIsInItsFirstStep()
+    {
+        using var h = new NavigationHarness(physics: false);
+        Hall(h);
+        var world = h.Tree.World;
+        var group = world.Spawn(new LocalTransform2D(new Vector2(100, 0)));
+        var entity = world.Spawn(new LocalTransform2D(new Vector2(0, 80)), new Parent(group), new PathAgent2D(new Vector2(400, 80)));
+        h.Run(1); // the step is before the transforms of the frame are worked out
+        Assert.Equal(new Vector2(100, 80), h.Navigation.PathOf(Agent(h, entity))!.Points[0]);
+    }
+
+    [Fact]
     public void AMapChangeFindsANewPathUntilTheAgentHasArrived()
     {
         using var h = new NavigationHarness(physics: false);

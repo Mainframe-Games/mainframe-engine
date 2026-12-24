@@ -493,10 +493,6 @@ public sealed partial class PhysicsSpace3D
 
     // ---- debug draw -------------------------------------------------------------------------------------------------
 
-    private static readonly Vector4 JointColor = new(1f, 0.75f, 0.2f, 1f);
-    private static readonly Vector4 StretchedJointColor = new(1f, 0.25f, 0.2f, 1f);
-    private static readonly Vector4 InactiveJointColor = new(0.55f, 0.55f, 0.6f, 1f);
-
     private void DrawJointsDebug(DebugLines lines)
     {
         foreach (var joint in _joints)
@@ -506,23 +502,24 @@ public sealed partial class PhysicsSpace3D
                 continue;
             if (!joint.HasJoint)
             {
-                node.DrawDebug(lines, InactiveJointColor); // pending (edit mode, missing bodies) or broken: greyed
+                node.DrawDebug(lines, JointShapes3D.Inactive); // pending (edit mode, missing bodies) or broken: greyed
                 continue;
             }
 
-            JointFrames(joint, out var frame, out var anchorB);
-            var color = joint.Disabled ? InactiveJointColor : node.IsStretched(joint, frame.Origin, anchorB) ? StretchedJointColor : JointColor;
-            node.DrawDebugShape(lines, frame, anchorB, node.GetDebugValue(joint), color);
+            JointFrames(joint, out var frame, out var anchorB, out var turn);
+            var color = joint.Disabled ? JointShapes3D.Inactive : node.IsStretched(joint, frame, anchorB, turn) ? JointShapes3D.Stretched : JointShapes3D.Holding;
+            node.DrawShape(lines, frame, anchorB, turn, color);
         }
 
-        Entities?.Joints.DrawDebug(lines, JointColor);
+        Entities?.Joints.DrawDebug(lines);
     }
 
-    /// <summary>The joint's frame on body A and its anchor on body B at the bodies' interpolated (rendered) poses.</summary>
-    internal static void JointFrames(JointRecord3D joint, out Transform3D frame, out Vector3 anchorB)
+    /// <summary>The joint's frame on body A and its anchor on body B, and how B is turned against A, at the bodies' interpolated (rendered) poses.</summary>
+    internal static void JointFrames(JointRecord3D joint, out Transform3D frame, out Vector3 anchorB, out Quaternion turn)
     {
         InterpolatedFrame(joint.A, joint.FramePositionA, joint.FrameRotationA, out var positionA, out var rotationA);
-        InterpolatedFrame(joint.B, joint.FramePositionB, joint.FrameRotationB, out anchorB, out _);
+        InterpolatedFrame(joint.B, joint.FramePositionB, joint.FrameRotationB, out anchorB, out var rotationB);
+        turn = JointMath.Relative(rotationA, rotationB);
         frame = Transform3D.FromTrs(positionA, rotationA, Vector3.One);
     }
 

@@ -9,11 +9,6 @@ namespace MainframeEngine;
 [EditorIcon("point", Family = EditorIconFamily.Physics)]
 public class PinJoint3D : Joint3D
 {
-    internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
-    {
-        DrawAnchors(lines, frame, anchorB, color);
-        lines.AddSphere(frame, 0.08f, color);
-    }
 }
 
 /// <summary>
@@ -129,31 +124,6 @@ public class HingeJoint3D : Joint3D
 
     /// <summary>The current angle in radians: body B relative to A about the axis, from the authored pose (0 when inactive).</summary>
     public float GetAngle() => Record is { HasJoint: true } record ? AngleAbout(record.GetRelativeRotation(), Vector3.UnitZ) : 0f;
-
-    private bool HasSpring => SpringEnabled && SpringFrequency > 0f;
-
-    internal override float GetDebugValue(JointRecord3D record) => GetAngle();
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
-    {
-        DrawAnchors(lines, frame, anchorB, color);
-        lines.AddLine(frame, -Vector3.UnitZ * 0.3f, Vector3.UnitZ * 0.3f, color);
-        const float radius = 0.2f;
-        if (UseLimit)
-        {
-            var lower = MathF.Min(LowerAngle, UpperAngle);
-            var upper = MathF.Max(LowerAngle, UpperAngle);
-            DrawArc(lines, frame, Vector3.UnitX, Vector3.UnitY, radius, lower, upper, color);
-            lines.AddLine(frame, Vector3.Zero, new Vector3(MathF.Cos(lower), MathF.Sin(lower), 0) * radius, color);
-            lines.AddLine(frame, Vector3.Zero, new Vector3(MathF.Cos(upper), MathF.Sin(upper), 0) * radius, color);
-        }
-        else
-        {
-            lines.AddCircle(frame, Vector3.Zero, Vector3.UnitX, Vector3.UnitY, radius, color);
-        }
-
-        lines.AddLine(frame, Vector3.Zero, new Vector3(MathF.Cos(value), MathF.Sin(value), 0) * radius * 1.3f, color);
-    }
 }
 
 /// <summary>
@@ -271,27 +241,6 @@ public class SliderJoint3D : Joint3D
         record.GetFrameB(out var b, out _);
         return Vector3.Dot(b - a, Vector3.Transform(Vector3.UnitX, frame));
     }
-
-    private bool HasSpring => SpringEnabled && SpringFrequency > 0f;
-
-    internal override bool IsStretched(JointRecord3D record, Vector3 anchorA, Vector3 anchorB) => false;
-
-    internal override float GetDebugValue(JointRecord3D record) => GetPosition();
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
-    {
-        var lower = UseLimit ? MathF.Min(LowerDistance, UpperDistance) : -0.5f;
-        var upper = UseLimit ? MathF.Max(LowerDistance, UpperDistance) : 0.5f;
-        lines.AddLine(frame, Vector3.UnitX * lower, Vector3.UnitX * upper, color);
-        if (UseLimit)
-        {
-            lines.AddLine(frame, new Vector3(lower, -0.08f, 0), new Vector3(lower, 0.08f, 0), color);
-            lines.AddLine(frame, new Vector3(upper, -0.08f, 0), new Vector3(upper, 0.08f, 0), color);
-        }
-
-        lines.AddBox(Transform3D.FromTrs(frame.TransformPoint(Vector3.UnitX * value), frame.Basis.GetRotation(), Vector3.One),
-            new Vector3(0.04f), color);
-    }
 }
 
 /// <summary>
@@ -337,24 +286,6 @@ public class ConeTwistJoint3D : Joint3D
 
     /// <summary>B's twist about the axis in radians, from the authored pose (0 when inactive).</summary>
     public float GetTwistAngle() => Record is { HasJoint: true } record ? AngleAbout(record.GetRelativeRotation(), Vector3.UnitX) : 0f;
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
-    {
-        DrawAnchors(lines, frame, anchorB, color);
-        const float length = 0.3f;
-        lines.AddLine(frame, Vector3.Zero, Vector3.UnitX * length * 1.3f, color);
-        var swing = MathF.Min(SwingSpan, MathF.PI / 2 - 0.05f);
-        var (sin, cos) = MathF.SinCos(swing);
-        var rim = cos * length;
-        var radius = sin * length;
-        lines.AddCircle(frame, Vector3.UnitX * rim, Vector3.UnitY, Vector3.UnitZ, radius, color);
-        lines.AddLine(frame, Vector3.Zero, new Vector3(rim, radius, 0), color);
-        lines.AddLine(frame, Vector3.Zero, new Vector3(rim, -radius, 0), color);
-        lines.AddLine(frame, Vector3.Zero, new Vector3(rim, 0, radius), color);
-        lines.AddLine(frame, Vector3.Zero, new Vector3(rim, 0, -radius), color);
-        if (TwistSpan < MathF.PI - 1e-3f)
-            DrawArc(lines, frame, Vector3.UnitY, Vector3.UnitZ, length * 0.4f, -TwistSpan, TwistSpan, color);
-    }
 }
 
 /// <summary>
@@ -424,35 +355,6 @@ public class DistanceJoint3D : Joint3D
     public float GetLength() => GetSeparation();
 
     internal override Vector3 GetAnchorB(in Transform3D pose) => pose.TransformPoint(AnchorB);
-
-    private float Maximum(JointRecord3D record) =>
-        MaxLength > 0f ? MaxLength : SpringFrequency > 0f ? float.PositiveInfinity : record.AuthoredLength;
-
-    private bool HasSpring => SpringFrequency > 0f;
-
-    internal override bool IsStretched(JointRecord3D record, Vector3 anchorA, Vector3 anchorB) =>
-        Vector3.Distance(anchorA, anchorB) > Maximum(record) + 0.05f;
-
-    internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
-    {
-        DrawAnchors(lines, frame, anchorB, color);
-        if (SpringFrequency <= 0f || Vector3.DistanceSquared(frame.Origin, anchorB) <= 1e-6f)
-            return; // a rope is the plain segment DrawAnchors drew
-        // A spring is a zigzag along the segment.
-        var axis = anchorB - frame.Origin;
-        var side = Vector3.Cross(axis, MathF.Abs(axis.Y) < 0.9f * axis.Length() ? Vector3.UnitY : Vector3.UnitX);
-        side = Vector3.Normalize(side) * 0.05f;
-        const int turns = 8;
-        var previous = frame.Origin;
-        for (var i = 1; i <= turns; i++)
-        {
-            var next = frame.Origin + axis * ((i - 0.5f) / turns) + (i % 2 == 0 ? side : -side);
-            lines.AddLine(previous, next, color);
-            previous = next;
-        }
-
-        lines.AddLine(previous, anchorB, color);
-    }
 }
 
 /// <summary>
@@ -462,9 +364,4 @@ public class DistanceJoint3D : Joint3D
 [EditorIcon("lock", Family = EditorIconFamily.Physics)]
 public class WeldJoint3D : Joint3D
 {
-    internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
-    {
-        DrawAnchors(lines, frame, anchorB, color);
-        lines.AddBox(frame, new Vector3(0.06f), color);
-    }
 }
