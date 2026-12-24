@@ -19,6 +19,8 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | [`MainframeEngine`](../../MainframeEngine/MainframeEngine.csproj) | class library | The engine. Ships `Assets/**` (compiled `.spv` shaders, assets) to dependants' output; shaders compile during the build (`build/Shaders.targets`). |
 | [`MainframeEngine.Generators`](../../MainframeEngine.Generators/MainframeEngine.Generators.csproj) | Roslyn source generator (netstandard2.0, referenced as an analyzer) | Registers components, systems and the `[Export]` properties of resource types. See [Scene serialization](../assets/scene-serialization.md#source-generator). |
 | [`MainframeEngine.L10n`](../../Tools/MainframeEngine.L10n/MainframeEngine.L10n.csproj) (`mf-l10n`) | exe (build tool) | Localization tooling: RML/scene extraction, `.po` update, pseudo-locale, `.po` → `.mo` compiler run by `build/Localization.targets`. See [Localization](../localization/localization.md). |
+| [`MainframeEngine.Testing`](../../Tools/MainframeEngine.Testing/MainframeEngine.Testing.csproj) | class library (no game ships it) | Scenario files, golden images and their comparison, results; `mfe test` and the render tests use it. See [Scenario tests](../tools/scenario-tests.md). |
+| [`MainframeEngine.DevTools`](../../MainframeEngine.DevTools/MainframeEngine.DevTools.csproj) | class library (Debug builds of games only) | The debug server behind `--debug-port` and `mfe debug`. See [Debug link](../tools/debug-link.md). |
 | [`Examples/Demo`](../../Examples/Demo/) | game project (own solution, not in `MainframeEngine.slnx`) | The Demo: a `GameHost` game with one scene per engine feature. See [Demo](../tools/demo.md). |
 | [`mainframe-engine-showcase`](https://github.com/Mainframe-Games/mainframe-engine-showcase) | separate repository (the engine as a submodule) | The Forest and Neon showcases, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). |
 | [`mainframe-editor`](https://github.com/Mainframe-Games/mainframe-editor) | separate repository (the engine as a submodule) | The editor and its video library, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). It loads game projects' assemblies into collectible contexts and plays them in separate processes over the [editor link](project-and-gamehost.md). |
@@ -276,6 +278,9 @@ updates its entry here.
   host's seed, recording or replay, and the state hash of each tick), `InputState.DeviceRecorder`/`DevicesIgnored` (read by `InputRouter`),
   `MainframeEngine.Generators/UnseededRandomAnalyzer.cs` (MF2001);
   `Src/Ecs/StateHash/` (#421, ADR 0431: `StateHash`, `StateLayout`, `StateDump`, `[NoStateHash]`) and `Tools/MainframeEngine.Cli/ReplayCommands.cs` (`mfe replay bisect`)
+- `Tools/MainframeEngine.Testing/` (#422, ADR 0432: `Scenario`, `ScenarioJudge`, `ScenarioResults`, `GoldenImage`, `ImageComparison`, `PerfBaseline`, `PerfJudge`) and `Tools/MainframeEngine.Cli/TestCommand.cs` and `PerfCommand.cs` (`mfe test`, `mfe perf`, ADR 0433); scenarios of the Demo in `Examples/Demo/Tests/Scenarios`
+- `MainframeEngine.DevTools/` (#423, ADR 0434, `docs/tools/debug-link.md`: `DebugServer`, `DebugMethods`, `EcsMethods`, `EntityJson`), found by name from `MainframeEngine/Src/Debugging/Link/`; `Src/Scene/SceneTree.Hold.cs` (hold and step);
+  `Tools/MainframeEngine.Cli/DebugCommand.cs` and `DebugClient.cs` (`mfe debug`)
 - `MainframeEngine/Src/Project/` — `ProjectSettings` (`project.mfproj`), `UserSettings` (`settings.json`), `GameHost`/`GameSession`, `GameAssemblyLoader`
   (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — game ↔ editor protocol (version 7: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`; entities through `Ecs/WorldInspector.cs`, which the overlay's Entities panel shows too), client and server
 - `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template (a game of systems: `Game.Setup`, a level of entities in `Assets/Scenes`), the `MainframeEngine.Templates` NuGet package
@@ -284,6 +289,7 @@ updates its entry here.
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
   `docs/export/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
 - `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/tools/demo.md`
+- `Examples/Scale/` — the scale scene (#422, `docs/tools/perf-runs.md#the-scale-scene`): a game that is a city of 454,400 pieces and 100,000 pedestrians, timed by `mfe perf`. Standalone like the Demo (`Scale.slnx`)
 - `Examples/UpgradeSample/` — the upgrade sample (issue #430): a small complete game (character controller, spawner, timer,
   pickups, a clip, RmlUi HUD, audio, save). `v1/` is its source on the nodes of 1.x, which no longer builds, with the replay
   (`upgrade/replays`) and the baseline that 1.x recorded (`upgrade/baseline`); `v2/` is the same game of entities and systems,
@@ -293,11 +299,13 @@ updates its entry here.
 - The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
   submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
 - `Tools/MainframeEngine.Upgrade/` — scenes of 1.x (ADR 0403, `docs/assets/entity-scenes.md#from-nodes`): the node types as data without behaviour (`Nodes/`; `NodeTypes` reads them by reflection), `NodeScene` (formats 1 and 2, models),
-  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry) with `ComponentsOfNodes`
+  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry) with `ComponentsOfNodes`;
+  `GameTypes`, `GameNodeType` and `GameSceneParts` for a game's own node classes (#433)
 - `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
   authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/animation/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
   G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/audio/audio.md#placeholder-sounds-mfe-sfx;
-  `Upgrade/`: `mfe upgrade` (`ProjectUpgrade`, `LegacyFileNames`, `ReadinessScan`), docs/upgrade/2.0/files.md, and
+  `Upgrade/`: `mfe upgrade` (`ProjectUpgrade`, `LegacyFileNames`, `ReadinessScan`), docs/upgrade/2.0/files.md,
+  `mfe upgrade --to 2.0` (#433, ADR 0440: `NodeUpgrade`, `GameCode` reads the node classes with Roslyn, `CodeScaffold` writes components and systems), docs/upgrade/2.0/converting.md, and
   `mfe upgrade baseline [--check]` (`BaselineCommand`, `Baseline`: a game's watched values, events and screenshots per
   scene in `upgrade/baseline/`, issue #430, docs/upgrade/2.0/sameness.md#recording-a-baseline))
 - The 2.0 upgrade path (#425, #426, #428, `docs/upgrade/2.0/`): every change a game must make has an `MF2xxx` id with an

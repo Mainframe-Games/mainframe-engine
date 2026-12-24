@@ -35,6 +35,9 @@ public sealed class RunReportFile
 
     public int Seed { get; set; }
 
+    /// <summary>What drew the frames; null without a renderer.</summary>
+    public RunDevice? Device { get; set; }
+
     /// <summary>The <c>--replay-input</c> file against this run; null without one.</summary>
     public RunReplay? Replay { get; set; }
 
@@ -122,6 +125,18 @@ public sealed class RunExit
     public string? File { get; set; }
 
     public int? Line { get; set; }
+}
+
+/// <summary>The GPU of a run.</summary>
+public sealed class RunDevice
+{
+    public string Name { get; set; } = "";
+
+    /// <summary><c>IntegratedGpu</c>, <c>DiscreteGpu</c>, <c>VirtualGpu</c>, <c>Cpu</c> or <c>Other</c>.</summary>
+    public string Type { get; set; } = "";
+
+    /// <summary>The driver's short name, as golden folders have it (<see cref="GpuInfo.DriverTag"/>).</summary>
+    public string Driver { get; set; } = "";
 }
 
 /// <summary>How a replay compares with the state hashes in its file.</summary>

@@ -49,10 +49,21 @@ internal sealed unsafe partial class VulkanRenderer
             _ => "Other",
         };
         _gpu = new GpuInfo(name, p.VendorID, p.DeviceID, type, driverName, driverInfo,
-            GpuInfo.DecodeDriverVersion(p.VendorID, p.DriverVersion, OperatingSystem.IsWindows()), GpuInfo.DecodeApiVersion(p.ApiVersion));
+            GpuInfo.DecodeDriverVersion(p.VendorID, p.DriverVersion, OperatingSystem.IsWindows()), GpuInfo.DecodeApiVersion(p.ApiVersion))
+        {
+            DriverTag = DriverTag(driver.DriverID),
+        };
         Log.Info($"[Vulkan] GPU: {_gpu}");
         CrashContext.Gpu = _gpu;
     }
+
+    // Silk's enum has DriverIDXxx aliases: without the prefix the name is the same whichever one ToString picks.
+    private static string DriverTag(DriverId id) => id switch
+    {
+        DriverId.Moltenvk => "moltenvk",
+        DriverId.MesaLlvmpipe => "lavapipe",
+        _ => id.ToString().Replace("DriverID", "", StringComparison.Ordinal).ToLowerInvariant(),
+    };
 
     // Called while building the device: enables VK_EXT_device_fault (and its feature) when the device has it. Returns the
     // feature struct to chain into VkDeviceCreateInfo.pNext (null when unavailable).

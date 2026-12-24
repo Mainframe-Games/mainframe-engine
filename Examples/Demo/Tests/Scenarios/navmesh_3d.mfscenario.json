@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/navmesh_3d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 20,
+    "Shadow draws": 60,
+    "UI draws": 32,
+    "Triangles": 14000,
+    "Entities": 25
+  }
+}

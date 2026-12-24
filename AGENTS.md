@@ -38,12 +38,14 @@ Run the row that fits while you work. Before the push, run the [gates](#gates) o
 |---|---|---|
 | Any C# | `just build`, then `dotnet test Tests/MainframeEngine.Tests --filter <Name>` | 0 warnings (they are errors), and your tests pass |
 | What a game does when it runs | `just mfe run --project Examples/Demo --scene Assets/Scenes/<x>.mfscene` | exit code 0. It prints errors with frame, file and line, frame times and screenshots: look at those ([run reports](docs/tools/run-reports.md)) |
+| Something that only shows while the game runs | `just mfe run … --debug-port 0 --frames 0 &`, then `just mfe debug --wait 60 run.pause`, `inspect.get`, `inspect.set`, `input.send`, `run.step`, `capture.screenshot`, `run.quit` | you saw what you looked for ([debug link](docs/tools/debug-link.md)) |
+| Something the Demo shows | `just mfe test <scene> --project Examples/Demo` (`--update` when it should change) | exit code 0 ([scenario tests](docs/tools/scenario-tests.md)) |
 | Rendering | `just test-render-filter <Name>` (needs a GPU and a display) | goldens match, no validation message, 0 B per frame |
 | Rendering, and the picture should change | `just golden-update`, and `just goldens-from-ci <run-id>` for lavapipe | you looked at every changed PNG before committing it |
 | A shader or `include/*.slang` | `just shaders`, then the rendering row | `just shaders-check` passes; commit the `.spv` files and `shaders.lock` |
-| Something that must behave as before | record with `--fixed-fps 60 --record-input a.mfinput`, change, then `just mfe run --replay-input a.mfinput --fail-on divergence` | exit code 0; `mfe replay bisect` names what differs ([state hashes](docs/input/input-replay.md#state-hashes)) |
+| Something that must behave as before | `just mfe run --record-input a.mfinput`, change, then `just mfe run --replay-input a.mfinput --fail-on divergence` | exit code 0; `mfe replay bisect` names what differs ([state hashes](docs/input/input-replay.md#state-hashes)) |
 | Code that runs each frame | `just mfe run … --fail-on alloc`, `just bench-allocations <filter>` | 0 B after warm-up |
-| Speed | `just mfe run … --configuration Release`; `just bench` on the quiet benchmark Mac only | p95 within budget, no regression against `baseline.json` |
+| Speed | `just mfe run … --configuration Release`; `just mfe perf city --project Examples/Scale` and `just bench` on the quiet benchmark Mac only | p95 within budget, no regression against `baseline.json` |
 | `GameHost`, the template, packaging, reflection | `just template-smoke`; `just template-smoke-aot` for NativeAOT | the new game builds, exports and runs |
 | Public API | `just pack` | no API break that is not in `CompatibilitySuppressions.xml` (then fill in the PR's upgrade impact) |
 | A file format | `dotnet test Tests/MainframeEngine.Tests --filter FileFormat` | a new version has its upgrade step and a fixture in `Tests/Assets/Formats/<kind>/v<n>` |

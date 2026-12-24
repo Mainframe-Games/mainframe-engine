@@ -35,6 +35,10 @@ It builds the game's `*.Desktop.csproj`, runs it with the flags below and prints
 `--headless` runs without a window, GPU or audio device: faster, and without screenshots or GPU times. `--json` prints the report instead
 of the text. Everything after `++` is the game's own.
 
+`--record-input <file.mfinput>` writes a [recording](../input/input-replay.md) with the state after each tick; `--replay-input <file> --fail-on divergence` then says whether a change left the game the same.
+
+`--frames 0` runs until the game quits by itself or [`mfe debug run.quit`](debug-link.md) tells it to.
+
 `artifacts/run/` (or `--out <dir>`) then has `report.json`, `log.jsonl`, `console.txt` (what the process printed) and `screenshots/`. The next run
 replaces them.
 
@@ -51,6 +55,7 @@ replaces them.
 | `--budget cpu=<ms>,gpu=<ms>` | limits for the p95 frame times. They are in the report; only `--fail-on budget` makes them count |
 | `--timeout <seconds>` | end the run after this much real time, start-up included. A main thread that hangs gets five more seconds |
 | `--log-json <file.jsonl>` | the log as [JSON Lines](#the-json-log); `-` is stdout, and the console log moves to stderr |
+| `--debug-port <n>` | answer [`mfe debug`](debug-link.md) on this port of 127.0.0.1 (0: a free one). Debug builds only |
 
 A condition that could not be measured counts as met, so a run never passes by accident:
 
@@ -95,6 +100,7 @@ A condition that could not be measured counts as met, so a run never passes by a
 | `validation` | whether the layers were on, and their messages counted. Null without a renderer |
 | `allocations` | frames measured, bytes, the worst frame and, with `--fail-on alloc`, the scopes that allocated in it |
 | `screenshots` | `frame` and `path` |
+| `device` | the GPU: `name`, `type` and `driver`, the short name of a [golden folder](scenario-tests.md#goldens). Null without a renderer |
 | `replay` | the `--replay-input` file, how many state hashes were compared, and the first tick that differs. Null without hashes |
 | `checks`, `values` | [what the game added](#checks-and-values) |
 | `counters` | last value and maximum of the profiler's counters (`Draw calls`, `GPU memory used`, a game's own), `Entities`, `Archetypes` |
@@ -114,7 +120,7 @@ RunReport.Value("score", score);
 RunReport.Check("reached the exit", player.Z > 40);
 ```
 
-A check says that something should be true now, so call it when it should hold and not every frame until it does: one failed call fails it. That turns any scene into a test
+[Scenarios](scenario-tests.md) name the checks that must have run. A check says that something should be true now, so call it when it should hold and not every frame until it does: one failed call fails it. That turns any scene into a test
 without a test framework. The calls do nothing in a run that nobody watches and can stay in the game.
 
 ## The JSON log

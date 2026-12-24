@@ -10,6 +10,9 @@ render tests against golden images and allocation gates, and the Demo project ha
 |---|---|
 | [Developer overlay](dev-overlay.md) | The F12 overlay, its panels and screen gizmos |
 | [Run reports](run-reports.md) | `mfe run`, exit codes, the JSON report and log: did a run work, without looking at it |
+| [Scenario tests](scenario-tests.md) | `mfe test`: a game's scenes run and held against checks, counters and golden pictures |
+| [Perf runs](perf-runs.md) | `mfe perf`: frame times against a recorded baseline, and the city of half a million pieces it times |
+| [Debug link](debug-link.md) | `mfe debug`: hold a running game, step it, look at and change its entities, press its inputs |
 | [Frame profiler](profiler.md) | CPU and GPU markers, counters, spikes and trace export |
 | [Gameplay recording](recording.md) | `--record`, recording through ffmpeg and the capture sidecar file |
 | [Crash reporting](crash-reporting.md) | Crash reports for games and how to symbolicate them |
@@ -19,11 +22,16 @@ render tests against golden images and allocation gates, and the Demo project ha
 | [Neon](neon.md) | The Neon showcase, now in the showcase repository |
 | [Docs site](docs-site.md) | How this website is built from the repository's Markdown |
 
+## `mfe`
+
+The command-line tool behind `run`, `test`, `perf`, `debug` and `replay`; `mfe help` lists its commands. In this repository it is `just mfe …`, in a game `.mainframe/mfe …`, which the game's build
+writes ([distribution](../export/distribution-nuget.md#the-command-line-tool)). A new game's `AGENTS.md` says when to use which.
+
 ## Planned
 
 Proposals for work that is not built yet, or that records how a shipped feature was designed.
 
 - [Demo project](../proposals/demo-project.md): the proposal the Demo was built from
 - [Remove ImGui](../proposals/remove-imgui.md): how the overlay and gizmos moved to RmlUi and Vulkan
-- [Agent-first tooling](../proposals/agent-tooling.md): replay hashes, `mfe test` and the debug link for 2.0
+- [Agent-first tooling](../proposals/agent-tooling.md): how the run reports, scenarios, replays and debug link of 2.0 were designed
 - [In-game edit mode](../proposals/in-game-editor.md): the inspector, gizmos and keep/revert review inside a running game

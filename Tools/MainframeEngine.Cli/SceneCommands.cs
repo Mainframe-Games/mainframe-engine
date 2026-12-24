@@ -86,7 +86,7 @@ internal static class SceneCommands
         return 0;
     }
 
-    private static List<string> NodeScenes(string root)
+    internal static List<string> NodeScenes(string root)
     {
         var folder = Path.Combine(root, AssetDatabase.ContentFolder);
         if (!Directory.Exists(folder))

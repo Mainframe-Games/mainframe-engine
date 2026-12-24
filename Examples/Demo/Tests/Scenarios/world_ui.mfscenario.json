@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/world_ui.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 13,
+    "Shadow draws": 31,
+    "UI draws": 65,
+    "Triangles": 11000,
+    "Entities": 29
+  }
+}

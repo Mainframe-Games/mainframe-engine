@@ -244,6 +244,7 @@ does not load), 64 (bad command line), 70 (unhandled exception) or the game's ow
 | `--watch-out <file.jsonl>` · `--watch <file.json>` | write watched values per update and the run's events as JSON Lines; the second names the values (default: every moving physics body). `mfe upgrade baseline` uses them ([Keeping the game the same](../upgrade/2.0/sameness.md#recording-a-baseline)) |
 | `--state-at <tick>` · `--state-out <file.jsonl>` | write every component of every entity before this tick, then quit ([Seeded runs & input replay](../input/input-replay.md#state-hashes)) |
 | `--report <file.json>` · `--fail-on <list>` · `--budget cpu=<ms>,gpu=<ms>` · `--timeout <s>` · `--log-json <file.jsonl>` | say whether the run worked: a JSON report, exit codes with a meaning, a JSON log. `mfe run` passes them ([Run reports](../tools/run-reports.md)) |
+| `--debug-port <n>` | let `mfe debug` hold, step, read and change the running game, on this port of 127.0.0.1 (0: a free one); Debug builds only ([Debug link](../tools/debug-link.md)) |
 | `--dev-overlay` | start with the developer overlay (F12) shown (QA captures) |
 | `--sync-load` | load the start scene synchronously, without the loading screen (as `loading.async: false`; before/after timings) |
 | `--loading-hold <s>` | keep the loading screen up at least this long before the scene enters (QA of its look) |

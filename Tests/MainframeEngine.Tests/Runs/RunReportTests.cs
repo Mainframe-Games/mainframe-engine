@@ -158,7 +158,7 @@ public sealed class RunReportTests : IDisposable
     {
         // 2 is a --fail-on condition here, not mfe's usual usage error.
         using var folder = new TemporaryProject();
-        Assert.Equal(64, MfeCli.Run(["run", "--project", folder.Path, "--frames", "0"], TextWriter.Null, TextWriter.Null));
+        Assert.Equal(64, MfeCli.Run(["run", "--project", folder.Path, "--frames", "x"], TextWriter.Null, TextWriter.Null));
         Assert.Equal(64, MfeCli.Run(["run", "--project", folder.Path, "--bogus", "1"], TextWriter.Null, TextWriter.Null));
         Assert.Equal(0, MfeCli.Run(["run", "help"], TextWriter.Null, TextWriter.Null));
     }

@@ -123,6 +123,22 @@ public static class NodeScene
                 return node;
             }
 
+            if (GameTypes.Current is { } games && games.Find(entry.Type!) is { } game && NodeTypes.Get(game.EngineType) is { } engine)
+            {
+                var node = (Node)engine.CreateInstance();
+                node.GameType = game;
+                foreach (var type in game.Line)
+                {
+                    foreach (var (name, value) in type.Defaults)
+                        Apply(node, JsonSerializer.SerializeToElement(new Dictionary<string, JsonElement> { [name] = value }), engine.Version, $"{source} ({entry.Name})");
+                }
+
+                if (entry.Version < game.Version)
+                    games.Notes.Add($"{source}: '{entry.Name}' is a {game.Name} of version {entry.Version}, and the class is at {game.Version}. Its [SerializedMigration]s are the game's code, which this tool does not run: check the values.");
+                Apply(node, entry.Props, engine.Version, $"{source} ({entry.Name})");
+                return node;
+            }
+
             return entry.Type is "Box3d" or "Quad" ? Shape(entry) : new MissingNode { OriginalType = entry.Type!, RawProperties = entry.Props };
         }
 
@@ -146,8 +162,11 @@ public static class NodeScene
 
         private void Apply(Node node, JsonElement props, int version, string where)
         {
-            if (node is not MissingNode)
-                PropertyApplier.Apply(node, NodeTypes.Of(node), props, version, _resources, where);
+            if (node is MissingNode)
+                return;
+            if (node.GameType is not null)
+                (props, version) = (GameTypes.Take(node, props, document.Resources), NodeTypes.Of(node).Version); // the version is that of the game's class
+            PropertyApplier.Apply(node, NodeTypes.Of(node), props, version, _resources, where);
         }
     }
 }

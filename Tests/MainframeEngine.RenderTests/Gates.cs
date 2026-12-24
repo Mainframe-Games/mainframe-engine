@@ -71,22 +71,7 @@ public static class Gates
             return;
         }
 
-        var expected = Png.ReadRgba8(goldenPath);
-        var actual = Png.ReadRgba8(capture.Path);
-        var comparison = ImageComparison.Compare(expected, actual, channelTolerance);
-        if (ImageComparison.IsMatch(comparison, maxDifferingPercent))
-            return;
-
-        var stem = Path.Combine(Path.GetDirectoryName(capture.Path)!, Path.GetFileNameWithoutExtension(capture.Path));
-        File.Copy(goldenPath, stem + ".expected.png", overwrite: true);
-        if (comparison.DiffImage is not null)
-            Png.WriteRgba8(stem + ".diff.png", actual.Width, actual.Height, comparison.DiffImage);
-
-        Assert.Fail(comparison.SizeMatches
-            ? $"{fileName} differs from the {result.PlatformTag} golden: {comparison.DifferingPixels} pixels " +
-              $"({comparison.DifferingPercent:0.###}% > {maxDifferingPercent}%) exceed ±{channelTolerance}, " +
-              $"max channel delta {comparison.MaxChannelDelta}. See {stem}.diff.png."
-            : $"{fileName} is {actual.Width}x{actual.Height} but the {result.PlatformTag} golden is " +
-              $"{expected.Width}x{expected.Height}.");
+        if (GoldenImage.Compare(goldenPath, capture.Path, channelTolerance, maxDifferingPercent).Failure is { } failure)
+            Assert.Fail($"{fileName} ({result.PlatformTag}): {failure}.");
     }
 }

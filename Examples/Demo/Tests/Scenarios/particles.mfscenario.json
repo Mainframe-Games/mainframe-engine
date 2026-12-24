@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/particles.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 2,
+    "Shadow draws": 9,
+    "UI draws": 43,
+    "Triangles": 26,
+    "Entities": 14
+  }
+}

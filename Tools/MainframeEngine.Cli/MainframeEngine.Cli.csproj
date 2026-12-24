@@ -14,7 +14,14 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\MainframeEngine\MainframeEngine.csproj" />
+    <ProjectReference Include="..\MainframeEngine.Testing\MainframeEngine.Testing.csproj" />
     <ProjectReference Include="..\MainframeEngine.Upgrade\MainframeEngine.Upgrade.csproj" />
+  </ItemGroup>
+
+  <!-- The 2.0 step of `mfe upgrade` reads and rewrites a game's code (docs/upgrade/2.0/converting.md). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
+    <EmbeddedResource Include="Upgrade/GoneTypes.txt" LogicalName="GoneTypes.txt" />
   </ItemGroup>
 
   <ItemGroup>

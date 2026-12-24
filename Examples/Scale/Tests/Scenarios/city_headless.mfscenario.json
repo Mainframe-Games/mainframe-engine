@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "description": "454,400 pieces and 100,000 pedestrians, without a renderer: the systems and transforms.",
+  "scene": "Assets/Scenes/city.mfscene",
+  "frames": 600,
+  "headless": true,
+  "counters": {
+    "Entities": 554403
+  }
+}

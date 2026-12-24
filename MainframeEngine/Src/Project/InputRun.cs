@@ -125,7 +125,7 @@ internal sealed class InputRun : IDisposable
         {
             if (_hash is null || !ReferenceEquals(_hash.World, world))
                 _hash = new StateHash(world);
-            hash = XxHash64.Round(_hash.Compute(), StateHash.OfRandom());
+            hash = Compute(_hash);
         }
 
         if (_recordsHashes)
@@ -149,6 +149,11 @@ internal sealed class InputRun : IDisposable
         StateDump.Write(_tree.World, file);
         Log.Info($"[Input] Wrote the state before tick {tick} to {Path.GetFullPath(path)}.");
     }
+
+    /// <summary>The hash that recordings have for a tick, as text.</summary>
+    internal static string HashOf(StateHash state) => Text(Compute(state));
+
+    private static ulong Compute(StateHash state) => XxHash64.Round(state.Compute(), StateHash.OfRandom());
 
     private static string Text(ulong hash) => hash.ToString("x16", CultureInfo.InvariantCulture);
 

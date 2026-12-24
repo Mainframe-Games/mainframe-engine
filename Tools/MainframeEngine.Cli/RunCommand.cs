@@ -22,9 +22,11 @@ internal static class RunCommand
 
         Options: --project <dir>, --desktop <csproj> (default: the only *.Desktop.csproj in the project), --configuration <name>
         (default Debug; time frames in Release), --no-build, --scene <path>, --frames <n> (default 600), --seed <n> (default 1),
-        --replay-input <file.mfinput> (brings its own scene, seed and update rate), --screenshot-at <frames>, --headless (no window or GPU),
+        --replay-input <file.mfinput> (brings its own scene, seed and update rate), --record-input <file.mfinput>
+        (what is pressed, and the state after each tick, to replay against), --screenshot-at <frames>, --headless (no window or GPU),
         --fail-on <list> (error, warning, validation, alloc, budget, check, divergence, or none; default error,check),
-        --budget cpu=<ms>,gpu=<ms>, --timeout <seconds> (default 120), --out <dir>, --json (print the report).
+        --debug-port <n> (0 takes a free one: mfe debug then talks to the running game), --frames 0 (until the game quits; an hour
+        at most, unless --timeout says otherwise), --budget cpu=<ms>,gpu=<ms>, --timeout <seconds> (default 120), --out <dir>, --json (print the report).
         The game gets an empty user-data folder, so it starts without saves or settings.
 
         Exit codes: 0 ok, 1 the run could not start, 2 a --fail-on condition, 3 a failed check, 4 --timeout, 5 a replay that
@@ -68,9 +70,7 @@ internal static class RunCommand
         var noBuild = command.Flag("--no-build");
         var json = command.Flag("--json");
         var folder = Path.GetFullPath(command.Option("--out") ?? Path.Combine("artifacts", "run"), root);
-        var timeout = command.Option("--timeout") ?? "120";
-        if (!float.TryParse(timeout, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) || !(seconds > 0f) || seconds > 3600f)
-            throw new UsageException("--timeout needs seconds above 0 and at most 3600");
+        var (timeout, seconds) = Timeout(command, without: Endless(command) ? "3600" : "120");
         var gameArgs = GameArguments(command, folder, timeout);
         command.EnsureAllUsed();
         if (command.Positionals.Count > 0)
@@ -87,39 +87,63 @@ internal static class RunCommand
         if (split >= 0)
             gameArgs.AddRange(args[split..]);
 
-        if (!noBuild)
-        {
-            var build = Start(["build", desktop, "-c", configuration, "-nologo", "-v", "q"], root, null, TimeSpan.FromMinutes(30));
-            if (build.ExitCode != 0)
-            {
-                error.WriteLine(build.Output);
-                error.WriteLine($"mfe: {Path.GetFileName(desktop)} did not build.");
-                return BuildFailed;
-            }
-        }
+        if (!noBuild && !Build(root, desktop, configuration, error))
+            return BuildFailed;
+        var report = Play(root, desktop, configuration, gameArgs, folder, seconds);
+        if (json)
+            output.WriteLine(File.ReadAllText(Path.Combine(folder, "report.json")));
+        else
+            Print(report, folder, output);
+        return report.Exit.Code;
+    }
 
+    /// <summary><c>--timeout</c>, as text for the game and as a number.</summary>
+    internal static (string Text, float Seconds) Timeout(CommandLine command, string without = "120")
+    {
+        var text = command.Option("--timeout") ?? without;
+        return float.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) && seconds is > 0f and <= 3600f
+            ? (text, seconds)
+            : throw new UsageException("--timeout needs seconds above 0 and at most 3600");
+    }
+
+    // --frames 0: somebody else ends the run, with mfe debug run.quit.
+    private static bool Endless(CommandLine command) => command.Option("--frames") == "0";
+
+    internal static bool Build(string root, string desktop, string configuration, TextWriter error)
+    {
+        var build = Start(["build", desktop, "-c", configuration, "-nologo", "-v", "q"], root, null, TimeSpan.FromMinutes(30));
+        if (build.ExitCode == 0)
+            return true;
+        error.WriteLine(build.Output);
+        error.WriteLine($"mfe: {Path.GetFileName(desktop)} did not build.");
+        return false;
+    }
+
+    /// <summary>Runs the built game with <see cref="GameArguments"/> of the same folder, and reads its report.</summary>
+    internal static RunReportFile Play(string root, string desktop, string configuration, List<string> gameArgs, string folder, float timeoutSeconds)
+    {
         var reportPath = Path.Combine(folder, "report.json");
         Clear(folder);
         var userData = Directory.CreateTempSubdirectory("mfe-run-user").FullName;
-        var game = Start(["run", "--no-build", "-c", configuration, "--project", desktop, "--", .. gameArgs], root, userData, TimeSpan.FromSeconds(seconds) + KillGrace);
+        var game = Start(["run", "--no-build", "-c", configuration, "--project", desktop, "--", .. gameArgs], root, userData, TimeSpan.FromSeconds(timeoutSeconds) + KillGrace);
         File.WriteAllText(Path.Combine(folder, "console.txt"), game.Output);
         var report = File.Exists(reportPath) ? RunReportFile.Load(reportPath) : WithoutReport(game, gameArgs, reportPath);
         if (report.Exit.Reason != "crash")
             Directory.Delete(userData, recursive: true); // a crash report is in there
-        if (json)
-            output.WriteLine(File.ReadAllText(reportPath));
-        else
-            Print(report, folder, output);
-        return report.Exit.Code;
+        return report;
     }
 
     internal static List<string> GameArguments(CommandLine command, string folder, string timeout)
     {
         List<string> args =
         [
-            "--no-log-file", "--max-frames", command.Option("--frames") ?? "600", "--timeout", timeout,
+            "--no-log-file", "--timeout", timeout,
             "--report", Path.Combine(folder, "report.json"), "--log-json", Path.Combine(folder, "log.jsonl"),
         ];
+        if (!Endless(command))
+            args.AddRange(["--max-frames", command.Option("--frames") ?? "600"]);
+        if (command.Option("--debug-port") is { } port)
+            args.AddRange(["--debug-port", port]);
         args.Add(command.Flag("--headless") ? "--headless" : "--hidden");
         if ((command.Option("--fail-on") ?? "error,check") is var failOn and not "none")
             args.AddRange(["--fail-on", failOn]);
@@ -137,6 +161,8 @@ internal static class RunCommand
             args.AddRange(["--fixed-fps", "60", "--seed", seed ?? "1"]);
         }
 
+        if (command.Option("--record-input") is { } record)
+            args.AddRange(["--record-input", Path.GetFullPath(record)]);
         if (command.Option("--budget") is { } budget)
             args.AddRange(["--budget", budget]);
         if (command.Option("--screenshot-at") is { } frames)
@@ -148,7 +174,7 @@ internal static class RunCommand
     private static void Clear(string folder)
     {
         Directory.CreateDirectory(folder);
-        foreach (var name in (string[])["report.json", "log.jsonl", "console.txt"])
+        foreach (var name in (string[])["report.json", "log.jsonl", "console.txt", DebugClient.FileName])
             File.Delete(Path.Combine(folder, name));
         var screenshots = Path.Combine(folder, "screenshots");
         if (Directory.Exists(screenshots))

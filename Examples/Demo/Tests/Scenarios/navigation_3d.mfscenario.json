@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "scene": "Assets/Scenes/navigation_3d.mfscene",
+  "frames": 60,
+  "screenshots": [60],
+  "counters": {
+    "Draw calls": 16,
+    "Shadow draws": 48,
+    "UI draws": 32,
+    "Triangles": 19000,
+    "Entities": 21
+  }
+}

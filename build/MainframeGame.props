@@ -54,6 +54,30 @@
   </PropertyGroup>
 
   <!--
+    mfe, the engine's command-line tool (run, debug, test, replay: docs/tools/README.md). The package carries it in tools/mfe, a checkout
+    has its project. Every build of the game's executable writes .mainframe/mfe (and mfe.cmd) next to project.mfproj, which start the mfe
+    of the engine version the game is built with:
+      .mainframe/mfe run
+  -->
+  <PropertyGroup>
+    <MainframeCliTool Condition="'$(MainframeCliTool)' == '' and Exists('$(MSBuildThisFileDirectory)../tools/mfe/mfe.dll')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../tools/mfe/mfe.dll'))</MainframeCliTool>
+    <MainframeCliTool Condition="'$(MainframeCliTool)' == '' and Exists('$(MSBuildThisFileDirectory)../Tools/MainframeEngine.Cli/MainframeEngine.Cli.csproj')">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../Tools/MainframeEngine.Cli/MainframeEngine.Cli.csproj'))</MainframeCliTool>
+  </PropertyGroup>
+
+  <Target Name="_MainframeWriteCliLauncher" AfterTargets="Build"
+          Condition="'$(MainframeCliTool)' != '' and '$(MainframeExport)' != 'true' and '$(MainframeProjectFile)' != '' and Exists('$(MainframeProjectFile)') and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(IsTestProject)' != 'true'">
+    <PropertyGroup>
+      <_MainframeLauncher>$([System.IO.Path]::GetDirectoryName('$(MainframeProjectFile)'))/.mainframe/mfe</_MainframeLauncher>
+      <_MainframeLauncherRun Condition="$(MainframeCliTool.EndsWith('.dll'))">dotnet &quot;$(MainframeCliTool)&quot;</_MainframeLauncherRun>
+      <_MainframeLauncherRun Condition="!$(MainframeCliTool.EndsWith('.dll'))">dotnet run --project &quot;$(MainframeCliTool)&quot; -c Release --</_MainframeLauncherRun>
+    </PropertyGroup>
+    <!-- A line feed (%0A) whatever the OS, and a comment at the end for the carriage return that Windows adds: Git Bash runs this one too. -->
+    <WriteLinesToFile File="$(_MainframeLauncher)" Lines="#!/bin/sh%0Aexec $(_MainframeLauncherRun) &quot;$@&quot; #" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_MainframeLauncher).cmd" Lines="@$(_MainframeLauncherRun) %25%2A" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <Exec Command="chmod +x &quot;$(_MainframeLauncher)&quot;" Condition="'$(OS)' != 'Windows_NT'" />
+  </Target>
+
+  <!--
     Surface shaders (docs/shaders/shaders.md#surface-shaders, ADR 0237): mf-shaders and the engine's shader include folder
     (the mainframe.* modules and the includes the generated passes use). The package carries them in tools/mf-shaders and
     mainframe/shaders/include; a checkout has its project and MainframeEngine/Assets/Shaders/include.
@@ -118,6 +142,20 @@
        exports, docs/tools/crash-reporting.md#next-launch-prompt-games). -->
   <ItemGroup Condition="'$(MainframeExport)' == 'true'">
     <RuntimeHostConfigurationOption Include="MainframeEngine.Export" Value="true" Trim="true" />
+  </ItemGroup>
+
+  <!--
+    The debug server (docs/tools/debug-link.md, ADR 0434): Debug builds of the game's executable carry MainframeEngine.DevTools, which answers
+    `mfe debug` when the game is started with a debug port. An export never does, whatever its configuration. MainframeDevTools=true puts it in a
+    Release build too (to look at a game that is too slow in Debug); =false leaves it out of Debug builds. The package has the assembly in
+    mainframe/devtools, a checkout its project.
+  -->
+  <ItemGroup Condition="'$(MainframeExport)' != 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(IsTestProject)' != 'true' and '$(PublishAot)' != 'true'
+                        and ('$(MainframeDevTools)' == 'true' or ('$(MainframeDevTools)' == '' and '$(Configuration)' == 'Debug'))">
+    <Reference Include="MainframeEngine.DevTools" HintPath="$(MSBuildThisFileDirectory)../mainframe/devtools/MainframeEngine.DevTools.dll"
+               Condition="Exists('$(MSBuildThisFileDirectory)../mainframe/devtools/MainframeEngine.DevTools.dll')" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../MainframeEngine.DevTools/MainframeEngine.DevTools.csproj"
+                      Condition="Exists('$(MSBuildThisFileDirectory)../MainframeEngine.DevTools/MainframeEngine.DevTools.csproj')" />
   </ItemGroup>
 
   <!-- An export preset with "profiler": false (mf-export passes MainframeProfilerDisabled=true): the runtimeconfig sets the

@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "description": "The main scene runs for five seconds without an error.",
+  "frames": 300,
+  "headless": true
+}
