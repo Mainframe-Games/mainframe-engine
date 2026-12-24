@@ -29,6 +29,29 @@ public sealed partial class MultiplayerApi
         }
     }
 
+    /// <summary>
+    /// Server: with a size, a client has only the entities that are near something of its own (docs/networking/replication-of-entities.md#only-what-is-near). The world is cut into square cells of this size, on the ground in 3D
+    /// and on the canvas in 2D, and a client has what is in the cells of the entities with its <see cref="Networked.Authority"/> and in the eight around each. 0, the default, gives everything to everyone. Set it before the server starts.
+    /// </summary>
+    public float InterestCellSize
+    {
+        get => _replication.InterestCellSize;
+        set
+        {
+            if (!(value >= 0f) || float.IsInfinity(value))
+                throw new ArgumentOutOfRangeException(nameof(value));
+            if (Mode == MultiplayerMode.Server)
+                throw new InvalidOperationException($"{nameof(InterestCellSize)} is set before the server starts.");
+            _replication.InterestCellSize = value;
+        }
+    }
+
+    /// <summary>Server: whether a client has a networked entity and is told of its changes: always, but for an <see cref="InterestCellSize"/>. For messages about something that not everyone can see.</summary>
+    /// <param name="peer">The client; the server itself sees everything.</param>
+    /// <param name="entity">The entity.</param>
+    public bool IsSeenBy(PeerId peer, Entity entity) =>
+        peer == ServerPeerId || (_peersById.TryGetValue(peer, out var state) && _replication.IsFollowed(state.Entities, entity));
+
     /// <summary>Server: clients that completed the handshake (and are not being disconnected), in join order. Valid until the next frame.</summary>
     public ReadOnlySpan<PeerId> ConnectedPeers => CollectionsMarshal.AsSpan(_readyPeers);
 
@@ -99,11 +122,18 @@ public sealed partial class MultiplayerApi
         }
     }
 
-    // What was despawned, then what was spawned, since the last tick. Every client gets the same bytes.
+    // What was despawned, then what was spawned, since the last tick. Every client gets the same bytes, but for an InterestCellSize.
     private void SendEntityChanges()
     {
         if (_readyPeers.Count == 0)
             return;
+        if (InterestCellSize > 0f)
+        {
+            for (var i = _peers.Count - 1; i >= 0; i--)
+                SendEntityChanges(_peers[i]);
+            return;
+        }
+
         if (_replication.Gone.Length > 0)
         {
             var message = new EntityDespawnsMessage { Entities = _replication };
@@ -113,10 +143,39 @@ public sealed partial class MultiplayerApi
         for (var next = _replication.NewRoots.Length > 0 ? 0 : -1; next >= 0;)
         {
             _spawnWriter.Reset();
-            next = _replication.WriteSpawns(_spawnWriter, all: false, next);
+            next = _replication.WriteSpawns(_spawnWriter, _replication.NewRoots, next);
             var message = new EntitySpawnsMessage { Spawns = _spawnWriter };
             SendReliableToReady(in message);
         }
+    }
+
+    private void SendEntityChanges(PeerState peer)
+    {
+        if (!peer.Ready || peer.Closing)
+            return;
+        var news = peer.Entities;
+        if (news.Gone.Count + news.OutOfSight.Count > 0)
+        {
+            var message = new EntityDespawnsMessage { Entities = _replication, Peer = news };
+            if (!SendReliable(peer.Id, in message))
+                return;
+        }
+
+        SendSpawns(peer.Id, CollectionsMarshal.AsSpan(news.Arrived));
+    }
+
+    private bool SendSpawns(PeerId peer, ReadOnlySpan<int> slots)
+    {
+        for (var next = slots.Length > 0 ? 0 : -1; next >= 0;)
+        {
+            _spawnWriter.Reset();
+            next = _replication.WriteSpawns(_spawnWriter, slots, next);
+            var message = new EntitySpawnsMessage { Spawns = _spawnWriter };
+            if (!SendReliable(peer, in message))
+                return false;
+        }
+
+        return true;
     }
 
     /// <summary>Server: spawns a copy of a registered scene, which every client gets too. A system can as well spawn the scene's <see cref="EntityScene.Prefab"/>.</summary>
@@ -240,7 +299,7 @@ public sealed partial class MultiplayerApi
 
     private void OnServerPeerConnected(PeerId peer)
     {
-        var state = new PeerState(peer, _time) { Entities = _replication.AddPeer() };
+        var state = new PeerState(peer, _time) { Entities = _replication.AddPeer(peer) };
         _peers.Add(state);
         _peersById[peer] = state;
     }
@@ -278,22 +337,17 @@ public sealed partial class MultiplayerApi
         peer.Ready = true;
         peer.LastAckProgress = _time;
         peer.AckedTick = _tick;
-        // Everything as captured so far travels in the spawns.
-        Array.Fill(peer.Entities.Ticks, _tick);
+        // Everything as captured so far travels in the spawns; with an InterestCellSize, what is near does after the next tick.
+        Array.Fill(peer.Entities.Ticks, InterestCellSize > 0f ? uint.MaxValue : _tick);
+        peer.Entities.IsReady = true;
         _readyPeers.Add(peer.Id);
         _bus!.Tick = _tick;
         var welcome = new WelcomeMessage { PeerId = peer.Id, TickRate = (ushort)TickRate, Tick = _tick };
         if (!SendReliable(peer.Id, in welcome))
             return;
 
-        for (var next = _replication.Count > 0 ? 0 : -1; next >= 0;)
-        {
-            _spawnWriter.Reset();
-            next = _replication.WriteSpawns(_spawnWriter, all: true, next);
-            var message = new EntitySpawnsMessage { Spawns = _spawnWriter };
-            if (!SendReliable(peer.Id, in message))
-                return;
-        }
+        if (InterestCellSize <= 0f && !SendSpawns(peer.Id, _replication.AllRoots()))
+            return;
 
         Log.Info($"[Net] {peer.Id} joined");
         PeerJoined?.Invoke(peer.Id);

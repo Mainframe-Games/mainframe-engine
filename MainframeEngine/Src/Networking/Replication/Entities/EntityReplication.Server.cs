@@ -11,6 +11,7 @@ internal sealed partial class EntityReplication
     private readonly Stack<int> _freeSlots = new();
     private readonly List<Entity> _new = [];
     private readonly List<int> _newRoots = [];
+    private readonly List<int> _all = [];
     private readonly List<uint> _gone = [];
     private readonly Dictionary<Entity, int> _levelNumbers = [];
     private World? _capturedWorld;
@@ -27,9 +28,9 @@ internal sealed partial class EntityReplication
     /// <summary>The slots of what was spawned at the last <see cref="Capture"/>: clients are sent these whole.</summary>
     public ReadOnlySpan<int> NewRoots => CollectionsMarshal.AsSpan(_newRoots);
 
-    public EntityAcknowledgements AddPeer()
+    public EntityAcknowledgements AddPeer(PeerId id)
     {
-        var peer = new EntityAcknowledgements();
+        var peer = new EntityAcknowledgements(id);
         peer.EnsureSlots(_entities.Length);
         _peers.Add(peer);
         return peer;
@@ -44,6 +45,9 @@ internal sealed partial class EntityReplication
         _newRoots.Clear();
         _gone.Clear();
         _levelNumbers.Clear();
+        _moved.Clear();
+        _attached.Clear();
+        _places = [];
         (_numberedLevel, _capturedWorld, _networked) = (null, null, null);
         (_levelHash, _since, _structure) = (0, 0, 0);
     }
@@ -67,6 +71,8 @@ internal sealed partial class EntityReplication
     {
         _newRoots.Clear();
         _gone.Clear();
+        foreach (var peer in _peers)
+            peer.ClearNews();
         if (World is not { } world)
             return;
         if (!ReferenceEquals(world, _capturedWorld))
@@ -89,8 +95,12 @@ internal sealed partial class EntityReplication
             return;
         foreach (var component in _components)
             component.Capture(_since, tick);
+        if (InterestCellSize > 0f)
+            UpdateInterest(world, tick);
         _since = world.ChangeTick;
         world.AdvanceChangeTick();
+        if (InterestCellSize > 0f)
+            return;
         foreach (var root in _newRoots)
         {
             Acknowledge(root, tick);
@@ -114,6 +124,7 @@ internal sealed partial class EntityReplication
             if (origin.Kind == Kind.None || (world.IsAlive(_entities[slot]) && world.Has<Networked>(_entities[slot])))
                 continue;
             _gone.Add(IdOf(slot));
+            ForgetInterest(slot);
             if (origin.Kind == Kind.Part)
                 RemovePart(slot);
             foreach (var part in origin.Parts ?? [])
@@ -184,6 +195,9 @@ internal sealed partial class EntityReplication
 
             _origins[root].Parts![networked.Part - 1] = Give(world, entity, new Origin { Kind = Kind.Part, Root = root });
         }
+
+        if (InterestCellSize > 0f)
+            FindAbove(world);
     }
 
     private int Give(World world, Entity entity, in Origin origin)
@@ -199,6 +213,12 @@ internal sealed partial class EntityReplication
         if (++_generations[slot] == 0)
             _generations[slot] = 1;
         Take(slot, entity, origin);
+        if (InterestCellSize > 0f)
+        {
+            foreach (var peer in _peers)
+                Show(peer, slot, Sight.None, uint.MaxValue);
+        }
+
         ref var networked = ref world.Get<Networked>(entity);
         (networked.Slot, networked.Id) = (slot, IdOf(slot));
         return slot;
@@ -279,11 +299,17 @@ internal sealed partial class EntityReplication
 
     // ---- messages ----
 
-    /// <summary>Writes the ids of <see cref="Gone"/>.</summary>
-    public void WriteDespawns(NetBufferWriter writer)
+    /// <summary>Writes the ids of <see cref="Gone"/>; for one client, of those that it had, and of what it only does not see any more.</summary>
+    public void WriteDespawns(NetBufferWriter writer, EntityAcknowledgements? peer)
     {
-        writer.WriteVarUInt32((uint)_gone.Count);
-        foreach (var id in _gone)
+        WriteIds(writer, peer?.Gone ?? _gone);
+        WriteIds(writer, peer?.OutOfSight ?? []);
+    }
+
+    private static void WriteIds(NetBufferWriter writer, List<uint> ids)
+    {
+        writer.WriteVarUInt32((uint)ids.Count);
+        foreach (var id in ids)
         {
             writer.WriteVarUInt32((uint)SlotOf(id));
             writer.Write(GenerationOf(id));
@@ -291,32 +317,48 @@ internal sealed partial class EntityReplication
     }
 
     /// <summary>
-    /// Writes spawns until the message is long enough, from <paramref name="next"/> on; the slots are the new ones, or all for a client that has just joined.
-    /// What something is attached to comes before it.
+    /// Writes the spawns of <paramref name="slots"/> until the message is long enough, from <paramref name="next"/> on. What something is attached to comes before it.
     /// </summary>
     /// <returns>Where the next message starts; -1 after the last.</returns>
-    public int WriteSpawns(NetBufferWriter writer, bool all, int next)
+    public int WriteSpawns(NetBufferWriter writer, ReadOnlySpan<int> slots, int next)
     {
         const int enough = 1024;
         if (next == 0)
-            _walk++;
-        var end = all ? _slotCount : _newRoots.Count;
-        while (next < end && writer.Length < enough)
         {
-            WriteSpawn(writer, all ? next : _newRoots[next]);
+            _walk++;
+            foreach (var slot in slots)
+                _origins[slot].Due = _walk;
+        }
+
+        while (next < slots.Length && writer.Length < enough)
+        {
+            WriteSpawn(writer, slots[next]);
             next++;
         }
 
         writer.Write((byte)Kind.None);
-        return next < end ? next : -1;
+        return next < slots.Length ? next : -1;
+    }
+
+    /// <summary>The slots of everything that is spawned, for a client that has just joined.</summary>
+    public ReadOnlySpan<int> AllRoots()
+    {
+        _all.Clear();
+        for (var slot = 1; slot < _slotCount; slot++)
+        {
+            if (_origins[slot].Kind is not (Kind.None or Kind.Part))
+                _all.Add(slot);
+        }
+
+        return CollectionsMarshal.AsSpan(_all);
     }
 
     private void WriteSpawn(NetBufferWriter writer, int slot)
     {
         ref var origin = ref _origins[slot];
-        if (origin.Kind is Kind.None or Kind.Part || origin.Visited == _walk)
-            return;
-        origin.Visited = _walk;
+        if (origin.Due != _walk)
+            return; // written already, or something that the client has
+        origin.Due = 0;
         var world = World!;
         var parent = origin.Kind == Kind.Level ? default : ParentOf(world, _entities[slot]);
         var parentSlot = !parent.IsNull && world.TryGet<Networked>(parent, out var above) && IsOf(above.Slot, parent) ? above.Slot : 0;

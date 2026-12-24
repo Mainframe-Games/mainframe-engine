@@ -58,7 +58,28 @@ Offline, `IsServer` is true, and the same game runs by itself.
 
 - **Which entity:** `Networked.Id` is the same number on all peers; `api.FindEntity(id)` finds it. It is 0 until the first net tick after the spawn. An id is used again only after 255 others in its place.
 - **Whose:** `Networked.Authority` is the peer it belongs to. Set it on the server; it follows. When that client leaves, its entities are despawned, also those spawned since the last net tick, or are the server's again (`DespawnOwnedOnDisconnect = false`). Entities of the level always stay.
-- **Events on a client:** `NetworkSpawned(entity)` when something is there with its values, and `NetworkDespawned(id)` when it has gone.
+- **Events on a client:** `NetworkSpawned(entity)` when something is there with its values, and `NetworkDespawned(id, isOutOfSight)` when it has gone.
+
+## Only what is near
+
+In a large world a client gets only the entities near its own ([ADR 0414](../../memory/decisions/0414-network-interest-by-cell.md)):
+
+```csharp
+api.InterestCellSize = 100f;                                 // on the server, before it starts
+var tank = api.Spawn(tank, place, authority: peer);          // from here on the peer sees what is around its tank
+```
+
+The world is cut into square cells: X and Z in 3D, whatever the height, and X and Y in 2D. A client has what is in the cells of the entities with its `Authority`, and in the eight around each. With a size of 100 that is everything up to 80 m
+away, and nothing beyond 230 m. Choose it by how far something has to be seen.
+
+- **A client with nothing of its own sees nothing** but what is everywhere. Give someone who only watches an entity to fly around with.
+- **Everywhere:** what has no transform, such as a score, and what has `Networked.Everywhere`, such as the towers on everyone's map.
+- **Out of sight:** the client's copy is despawned, and `NetworkDespawned.IsOutOfSight` tells it from one that is really gone, so that nothing explodes. When it comes near again there is a new copy with the values of that moment, the same `Id`,
+  and a `NetworkSpawned`.
+- **Entities of the level** stay on the client, as they were when last seen, and are brought up to date when they are near again. It hears at once when one is despawned.
+- **What was spawned with a networked `Parent`** comes and goes with it, wherever it is itself.
+- **Messages** still go to everyone they are sent to, and `FindEntity` is null for what a client does not have. `api.IsSeenBy(peer, entity)` tells whom a message about an entity concerns.
+- A border counts a tenth of a cell further out for what is inside already, so nothing flickers there.
 
 ## Messages
 
@@ -122,6 +143,8 @@ flowchart LR
 - **Spawns** go out on the reliable channel in messages of about a kilobyte, parents first, with all values.
 - **[Snapshots](networking.md#delta-snapshots)** have for each entity `slot (varint) · generation (byte) · length (varint) · per component: index (varint), mask (varint), changed fields`, and a slot of 0 at the end.
   A mask of 0 says that the component is gone. What a client acknowledged is kept per entity, so that loss and reordering are harmless. With a `MaxSnapshotBytes`, the next snapshot goes on where the last had to stop.
+- **Interest.** Each root has its cell, looked at only where a transform changed, and each client the set of cells it sees. The two are compared when an entity gets into another cell, or something of the client's does. What a client does not
+  have counts as acknowledged for ever, so a snapshot passes over it like over what stands still.
 - **Blending.** A client keeps the last 16 values of each blended component, and works only on those that are still on their way; what stands still is not written, so nothing downstream takes it for changed. Angles of `LocalTransform2D` take the short way round,
   and values from before a change of `WorldCell` are counted from the new cell.
 - **Agreement.** The replication fingerprint covers the registered scenes, and the names and fields of all replicated components. Peers that differ are refused with `ProtocolMismatch`.
@@ -136,11 +159,15 @@ flowchart LR
 | `EncodeSnapshot` (one client's snapshot) | 13.5 µs | 14.5 µs | 138 µs | 158 µs |
 | `DecodeSnapshot` (a client reads and applies it) | 23.4 µs | 18.9 µs | 198 µs | 248 µs |
 
+With 10,000 entities on 5 km by 5 km that all move, and 64 clients, a net tick takes 0.35 ms with cells of 50 m and 9.8 ms with everything for everyone (`InterestBenchmarks`, on a cloud machine; 0 B).
+A snapshot with nine moving neighbours has a few hundred bytes.
+
 Entities that do not change cost next to nothing: 10,000 are 0.1 µs to capture and 1.4 µs for each client. The goals are ten times what 1,000 nodes cost before.
 
 ## Known issues / limits
 
-- **Everything goes to everyone.** Interest by world cell is a later step ([scaling](../proposals/engine-scaling.md)).
+- **What comes into sight at once is sent at once**, on the reliable channel: a client that jumps into a crowd gets all of it in one tick.
+- **Within sight, all entities count the same**: there is no lower rate for those further away.
 - **An entity that leaves its parent, or gets another, does so on the server only.**
 - **A part of a scene is replicated only in a new copy of it**: a `Networked` that is added below a root later is an entity of its own, without the scene's other components on the clients.
 - **At most 16.7 million** networked entities at a time.
