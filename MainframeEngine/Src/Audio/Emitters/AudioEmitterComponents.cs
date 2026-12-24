@@ -27,8 +27,11 @@ public struct AudioEmitter(ResourceHandle<AudioStream> stream)
     /// <summary>Goes on at the start after the end.</summary>
     public bool Loop;
 
-    /// <summary>Holds the sound without stopping it.</summary>
+    /// <summary>Holds the sound without stopping it. A paused game does too, unless <see cref="PlaysWhilePaused"/>.</summary>
     public bool Paused;
+
+    /// <summary>Goes on while the game is paused, as the sounds of a pause menu do.</summary>
+    public bool PlaysWhilePaused;
 
     /// <summary>Where in the sound it starts, in seconds.</summary>
     public float From;
@@ -83,8 +86,11 @@ public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
     /// <summary>Goes on at the start after the end.</summary>
     public bool Loop;
 
-    /// <summary>Holds the sound without stopping it.</summary>
+    /// <summary>Holds the sound without stopping it. A paused game does too, unless <see cref="PlaysWhilePaused"/>.</summary>
     public bool Paused;
+
+    /// <summary>Goes on while the game is paused, as the sounds of a pause menu do.</summary>
+    public bool PlaysWhilePaused;
 
     /// <summary>Where in the sound it starts, in seconds.</summary>
     public float From;
@@ -156,8 +162,11 @@ public struct AudioEmitter2D(ResourceHandle<AudioStream> stream)
     /// <summary>Goes on at the start after the end.</summary>
     public bool Loop;
 
-    /// <summary>Holds the sound without stopping it.</summary>
+    /// <summary>Holds the sound without stopping it. A paused game does too, unless <see cref="PlaysWhilePaused"/>.</summary>
     public bool Paused;
+
+    /// <summary>Goes on while the game is paused, as the sounds of a pause menu do.</summary>
+    public bool PlaysWhilePaused;
 
     /// <summary>Where in the sound it starts, in seconds.</summary>
     public float From;
