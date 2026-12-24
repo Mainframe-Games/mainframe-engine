@@ -98,7 +98,7 @@ public sealed class NavigationPolygonResourceTests : IDisposable
         var runtime = new DetourMesh3D();
         Assert.True(runtime.Load(loaded, Transform3D.Identity, out var error), error);
         var path = new NavigationPath3D();
-        Assert.Equal(GridPathStatus.Found, runtime.FindPath(new Vector3(-3, 0, -3), new Vector3(3, 0, 3), true, NavigationPathPostprocessing.CorridorFunnel, path, region));
+        Assert.Equal(GridPathStatus.Found, runtime.FindPath(new Vector3(-3, 0, -3), new Vector3(3, 0, 3), true, NavigationPathPostprocessing.CorridorFunnel, path, region.Part));
         Assert.Equal(2, path.Count);
         region.Free();
         loaded.Release();

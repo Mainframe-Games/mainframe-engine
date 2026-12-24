@@ -19,6 +19,10 @@ public sealed class NavigationMap2D
     private readonly List<NavigationObstacle2D> _obstacles = [];
     private readonly List<NavigationRegion2D> _polygonRegions = [];
     private readonly List<NavigationLink2D> _links = [];
+    private readonly List<MapGrid> _grids = []; // in use since the last sync: those of nodes, then of entities
+    private readonly List<MapMesh2D> _meshes = [];
+    private readonly List<MapLink2D> _meshLinks = [];
+    private WalkableEntities2D? _entities;
     private readonly NavMesh2D _mesh = new();
     private AvoidanceSimulation2D? _avoidance;
     private bool _dirty;
@@ -114,7 +118,22 @@ public sealed class NavigationMap2D
 
     internal AvoidanceSimulation2D Avoidance => _avoidance ??= new AvoidanceSimulation2D();
 
-    internal List<NavigationGrid2D> RegionList => _regions;
+    /// <summary>The grids that paths are searched on, of nodes and of entities.</summary>
+    internal List<MapGrid> Grids => _grids;
+
+    /// <summary>The entities that are on this map; null for none.</summary>
+    internal WalkableEntities2D? Entities
+    {
+        get => _entities;
+        set
+        {
+            if (ReferenceEquals(value, _entities))
+                return;
+            _entities = value;
+            if (_meshes.Exists(static part => part.Node is null) || _meshLinks.Exists(static part => part.Node is null) || _grids.Exists(static part => part.Node is null))
+                MarkMeshDirty(); // those of the last ones are to go
+        }
+    }
 
     internal List<NavigationAgent2D> AgentList => _agents;
 
@@ -162,7 +181,18 @@ public sealed class NavigationMap2D
     {
         var links = _mesh.Links;
         for (var i = 0; i < links.Count; i++)
-            if (ReferenceEquals(links[i], link))
+            if (ReferenceEquals(links[i].Node, link))
+                return _mesh.LinkConnected[i];
+        return false;
+    }
+
+    /// <summary>Whether both ends of an entity's <see cref="Ecs.PathLink2D"/> found a polygon at the last sync.</summary>
+    /// <param name="link">The entity.</param>
+    public bool IsLinkConnected(Ecs.Entity link)
+    {
+        var links = _mesh.Links;
+        for (var i = 0; i < links.Count; i++)
+            if (links[i].Entity == link && links[i].Node is null)
                 return _mesh.LinkConnected[i];
         return false;
     }
@@ -215,7 +245,7 @@ public sealed class NavigationMap2D
     {
         if (_agents.Count == 0 && world is null)
             return;
-        var any = world is not null;
+        var any = world is not null && AvoidanceSimulation2D.HasAgents(world);
         for (var i = 0; i < _agents.Count && !any; i++)
             any = _agents[i].VelocitySubmitted;
         if (!any)
@@ -257,11 +287,11 @@ public sealed class NavigationMap2D
             }
         }
 
-        if (!_dirty)
+        var changed = _entities?.Update(out _meshDirty, _meshDirty) ?? false;
+        if (!_dirty && !_meshDirty && !changed)
             return;
         using var scope = NavigationMarkers.Sync.Auto();
         _dirty = false;
-        var changed = false;
         for (var i = 0; i < _pendingRemove.Count; i++)
         {
             var region = _pendingRemove[i];
@@ -282,12 +312,32 @@ public sealed class NavigationMap2D
         if (_meshDirty)
         {
             _meshDirty = false;
-            _mesh.Build(this, _polygonRegions, _links);
+            _meshes.Clear();
+            _meshLinks.Clear();
+            foreach (var region in _polygonRegions)
+                if (region.Describe() is { } mesh)
+                    _meshes.Add(mesh);
+            foreach (var link in _links)
+                if (link.Describe() is { } described)
+                    _meshLinks.Add(described);
+            if (_entities is not null)
+            {
+                _meshes.AddRange(_entities.Meshes);
+                _meshLinks.AddRange(_entities.Links);
+            }
+
+            _mesh.Build(this, _meshes, _meshLinks);
             changed = true;
         }
 
-        if (changed)
-            IterationId++;
+        if (!changed)
+            return;
+        IterationId++;
+        _grids.Clear();
+        foreach (var region in _regions)
+            _grids.Add(region.Part);
+        if (_entities is not null)
+            _grids.AddRange(_entities.Grids);
     }
 
     /// <summary>
@@ -338,16 +388,15 @@ public sealed class NavigationMap2D
                 return result.Status = GridPathStatus.InvalidPoint;
             var meshStatus = (scratch?.Mesh ?? _mesh.Search).FindPath(_mesh, query, result);
             result.CellBuffer[..result.Count].Clear(); // no cells behind navmesh points
+            result.NameOwners();
             return result.Status = meshStatus;
         }
-        var status = QueryGrid(region.LiveGrid, query, result, scratch?.GridFor(region.LiveGrid) ?? region.LiveGrid.Search);
+        var status = QueryGrid(region.Grid, query, result, scratch?.GridFor(region.Grid) ?? region.Grid.Search);
         if (status is GridPathStatus.NotFound or GridPathStatus.InvalidPoint)
             return result.Status = status;
-        var kept = result.Count;
-        var owners = result.OwnerBuffer;
-        for (var i = 0; i < kept; i++)
-            owners[i] = region;
-        result.Region = region;
+        result.PartBuffer[..result.Count].Fill(region);
+        result.NameOwners();
+        result.Region = region.Node as NavigationGrid2D;
         return result.Status = status;
     }
 
@@ -437,12 +486,12 @@ public sealed class NavigationMap2D
             if (bestDistance == 0f)
                 return point;
         }
-        for (var r0 = 0; r0 < _regions.Count; r0++)
+        for (var r0 = 0; r0 < _grids.Count; r0++)
         {
-            var region = _regions[r0];
-            if ((region.NavigationLayers & navigationLayers) == 0)
+            var region = _grids[r0];
+            if ((region.Layers & navigationLayers) == 0)
                 continue;
-            if (!ClosestOnGrid(region.LiveGrid, point, out var centre))
+            if (!ClosestOnGrid(region.Grid, point, out var centre))
                 continue;
             if (centre == point)
                 return point;
@@ -479,14 +528,14 @@ public sealed class NavigationMap2D
         return true;
     }
 
-    internal NavigationGrid2D? FindRegion(Vector2 position, uint layers)
+    internal MapGrid? FindRegion(Vector2 position, uint layers)
     {
-        for (var i = 0; i < _regions.Count; i++)
+        for (var i = 0; i < _grids.Count; i++)
         {
-            var region = _regions[i];
-            if ((region.NavigationLayers & layers) == 0)
+            var region = _grids[i];
+            if ((region.Layers & layers) == 0)
                 continue;
-            var grid = region.LiveGrid;
+            var grid = region.Grid;
             if (grid.IsInBounds(grid.GetPointAt(position)))
                 return region;
         }

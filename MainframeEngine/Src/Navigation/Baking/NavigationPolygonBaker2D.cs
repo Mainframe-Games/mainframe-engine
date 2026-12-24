@@ -15,9 +15,15 @@ namespace MainframeEngine;
 /// </summary>
 public static class NavigationPolygonBaker2D
 {
-    private const int CircleSegments = 24;
-
     internal static (Vector2[] Vertices, int[][] Polygons)? Bake(NavigationRegion2D region, NavigationPolygon polygon, out string? error)
+    {
+        var obstructions = new List<Vector2[]>();
+        ParseSourceGeometry(region, polygon, obstructions);
+        return Build(polygon, obstructions, out error);
+    }
+
+    /// <summary>The mesh of <paramref name="polygon"/>'s outlines without the obstructions.</summary>
+    internal static (Vector2[] Vertices, int[][] Polygons)? Build(NavigationPolygon polygon, List<Vector2[]> obstructions, out string? error)
     {
         error = null;
         var rect = polygon.BakingRect;
@@ -27,8 +33,6 @@ public static class NavigationPolygonBaker2D
             return null;
         }
 
-        var obstructions = new List<Vector2[]>();
-        ParseSourceGeometry(region, polygon, obstructions);
         try
         {
             return NavigationPolygonBuilder.Build(polygon.Outlines, obstructions, polygon.AgentRadius, polygon.CellSize, rect);
@@ -64,7 +68,7 @@ public static class NavigationPolygonBaker2D
         private readonly bool _colliders = polygon.ParsedGeometryType != NavigationParsedGeometryType.MeshInstances;
         private readonly bool _meshes = polygon.ParsedGeometryType != NavigationParsedGeometryType.StaticColliders;
         private readonly uint _mask = polygon.ParsedCollisionMask;
-        private readonly List<Vector2I> _cells = [];
+        private readonly ObstructionOutlines _outlines = new(output);
 
         public void Parse(Node node, bool recurse)
         {
@@ -73,16 +77,16 @@ public static class NavigationPolygonBaker2D
                 case StaticBody2D body when _colliders && (body.CollisionLayer & _mask) != 0:
                     foreach (var child in body.Children)
                         if (child is CollisionShape2D { Disabled: false, Shape: { } shape } collision)
-                            AddShape(shape, toLocal * collision.GlobalTransform);
+                            _outlines.AddShape(shape, toLocal * collision.GlobalTransform);
                     break;
                 case TileMapLayer layer when _colliders:
-                    AddTiles(layer);
+                    _outlines.AddTiles(layer.Map, toLocal * layer.GlobalTransform, _mask);
                     break;
                 case Polygon2D shape when _meshes:
-                    AddPolygon2D(shape);
+                    _outlines.AddPolygon(shape.Polygon, shape.Polygons, shape.InternalVertexCount, shape.Offset, toLocal * shape.GlobalTransform);
                     break;
                 case NavigationObstacle2D { AffectNavigationMesh: true } obstacle when obstacle.VerticesSpan.Length >= 3:
-                    Add(obstacle.VerticesSpan, toLocal * obstacle.GlobalTransform);
+                    _outlines.Add(obstacle.VerticesSpan, toLocal * obstacle.GlobalTransform);
                     break;
             }
 
@@ -90,146 +94,6 @@ public static class NavigationPolygonBaker2D
                 return;
             foreach (var child in node.Children)
                 Parse(child, recurse: true);
-        }
-
-        private void Add(ReadOnlySpan<Vector2> points, in Transform2D transform)
-        {
-            var outline = new Vector2[points.Length];
-            for (var i = 0; i < points.Length; i++)
-                outline[i] = transform.TransformPoint(points[i]);
-            output.Add(outline);
-        }
-
-        private void AddShape(Shape2D shape, in Transform2D transform)
-        {
-            switch (shape)
-            {
-                case RectangleShape2D rectangle:
-                    {
-                        var h = rectangle.Size * 0.5f;
-                        Add([new(-h.X, -h.Y), new(h.X, -h.Y), new(h.X, h.Y), new(-h.X, h.Y)], transform);
-                        break;
-                    }
-                case CircleShape2D circle:
-                    {
-                        Span<Vector2> points = stackalloc Vector2[CircleSegments];
-                        for (var i = 0; i < CircleSegments; i++)
-                        {
-                            var angle = i * (2.0 * Math.PI / CircleSegments);
-                            points[i] = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle)) * circle.Radius;
-                        }
-
-                        Add(points, transform);
-                        break;
-                    }
-                case CapsuleShape2D capsule:
-                    {
-                        // Vertical, like Godot's: two half circles joined by straight sides; Height is the whole length.
-                        const int half = CircleSegments / 2;
-                        Span<Vector2> points = stackalloc Vector2[half * 2 + 2];
-                        var r = capsule.Radius;
-                        var offset = MathF.Max(0f, capsule.Height * 0.5f - r);
-                        var n = 0;
-                        for (var i = 0; i <= half; i++)
-                        {
-                            var angle = i * (Math.PI / half);
-                            points[n++] = new Vector2((float)Math.Cos(angle) * r, (float)Math.Sin(angle) * r + offset);
-                        }
-
-                        for (var i = 0; i <= half; i++)
-                        {
-                            var angle = Math.PI + i * (Math.PI / half);
-                            points[n++] = new Vector2((float)Math.Cos(angle) * r, (float)Math.Sin(angle) * r - offset);
-                        }
-
-                        Add(points[..n], transform);
-                        break;
-                    }
-                case ConvexPolygonShape2D convex when convex.Points.Length >= 3:
-                    Add(convex.Points, transform);
-                    break;
-                case ConcavePolygonShape2D concave when concave.Segments.Length >= 6:
-                    {
-                        // Segment pairs round one closed outline (Godot's reading): every segment's first point.
-                        var segments = concave.Segments;
-                        var points = new Vector2[segments.Length / 2];
-                        for (var i = 0; i < points.Length; i++)
-                            points[i] = segments[i * 2];
-                        Add(points, transform);
-                        break;
-                    }
-            }
-        }
-
-        private void AddTiles(TileMapLayer layer)
-        {
-            if (layer.TileSet is not { } set)
-                return;
-            var transform = toLocal * layer.GlobalTransform;
-            Span<Vector2> points = stackalloc Vector2[TilePolygons.MaxVertices * 4];
-            _cells.Clear();
-            layer.GetUsedCells(_cells);
-            foreach (var coords in _cells)
-            {
-                var cell = layer.GetCell(coords);
-                if (cell.IsEmpty || set.GetTileData(cell) is not { Collision.Count: > 0 } data)
-                    continue;
-                var centre = layer.MapToLocal(coords);
-                foreach (var collision in data.Collision)
-                {
-                    if (collision is null || collision.Points.Length < 3)
-                        continue;
-                    var physics = collision.PhysicsLayer;
-                    var bits = physics >= 0 && physics < set.PhysicsLayers.Count && set.PhysicsLayers[physics] is { } info
-                        ? info.CollisionLayer
-                        : CollisionLayers.Default;
-                    if ((bits & _mask) == 0)
-                        continue;
-                    var source = collision.Points;
-                    var span = source.Length <= points.Length ? points[..source.Length] : new Vector2[source.Length];
-                    for (var i = 0; i < source.Length; i++)
-                        span[i] = centre + TilePolygons.Transform(source[i], cell.FlipH, cell.FlipV, cell.Transpose);
-                    Add(span, transform);
-                }
-            }
-        }
-
-        private void AddPolygon2D(Polygon2D shape)
-        {
-            var points = shape.Polygon;
-            if (points.Length < 3)
-                return;
-            var transform = toLocal * shape.GlobalTransform;
-            var offset = shape.Offset;
-            if (shape.Polygons is { Length: > 0 } polygons)
-            {
-                foreach (var indices in polygons)
-                {
-                    if (indices is not { Length: >= 3 })
-                        continue;
-                    var outline = new Vector2[indices.Length];
-                    var valid = true;
-                    for (var i = 0; i < indices.Length && valid; i++)
-                    {
-                        valid = (uint)indices[i] < (uint)points.Length;
-                        if (valid)
-                            outline[i] = points[indices[i]] + offset;
-                    }
-
-                    if (valid)
-                        Add(outline, transform);
-                }
-
-                return;
-            }
-
-            var count = points.Length - Math.Clamp(shape.InternalVertexCount, 0, points.Length);
-            if (count < 3)
-                return;
-            var ring = new Vector2[count];
-            for (var i = 0; i < count; i++)
-                ring[i] = points[i] + offset;
-            Add(ring, transform);
         }
     }
 }

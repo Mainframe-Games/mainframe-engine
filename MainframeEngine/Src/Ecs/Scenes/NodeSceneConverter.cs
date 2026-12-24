@@ -283,6 +283,7 @@ public static class NodeSceneConverter
             "WaitTime", "OneShot", "Autostart");
         AddPhysics3D();
         AddPhysics2D();
+        AddNavigation();
         Add<Path3D>(static (_, _) => { }, "Curve", "DebugColor");
         Add<Path2D>(static (_, _) => { }, "Curve", "DebugColor");
         Add<PathFollow3D>(
@@ -365,6 +366,7 @@ public static class NodeSceneConverter
         work.Animate();
         work.Reach();
         work.Walk();
+        work.FollowTiles();
         problems = work.Problems;
         numbers = [];
         if (work.Problems.Count > 0)
@@ -500,6 +502,140 @@ public static class NodeSceneConverter
         };
     }
 
+    private static void AddNavigation()
+    {
+        Add<NavigationRegion2D>(
+            static (to, node) => to.Entity(new WalkableArea2D(Handle(node.NavigationPolygon))
+            {
+                Enabled = node.Enabled,
+                Layers = node.NavigationLayers,
+                EnterCost = node.EnterCost,
+                TravelCost = node.TravelCost,
+                ConnectsEdges = node.UseEdgeConnections,
+            }),
+            "NavigationPolygon", "Enabled", "NavigationLayers", "EnterCost", "TravelCost", "UseEdgeConnections");
+        Add<NavigationRegion3D>(
+            static (to, node) => to.Entity(new WalkableArea3D(Handle(node.NavigationMesh)) { Enabled = node.Enabled, Layers = node.NavigationLayers }),
+            "NavigationMesh", "Enabled", "NavigationLayers");
+        Add<NavigationLink2D>(
+            static (to, node) => to.Entity(new PathLink2D(node.StartPosition, node.EndPosition)
+            {
+                Enabled = node.Enabled,
+                Bidirectional = node.Bidirectional,
+                Layers = node.NavigationLayers,
+                EnterCost = node.EnterCost,
+                TravelCost = node.TravelCost,
+            }),
+            "Enabled", "Bidirectional", "NavigationLayers", "StartPosition", "EndPosition", "EnterCost", "TravelCost");
+        Add<NavigationGrid2D>(
+            static (to, node) =>
+            {
+                if (node.Source == NavigationGridSource.TileMapLayer)
+                {
+                    to.FollowTiles(node);
+                    return;
+                }
+
+                to.Entity(new WalkableGrid2D(ResourceHandle.Of(CellsOf(to, node.Data, node.Region, node.BakeOnReady)), node.CellSize)
+                {
+                    DiagonalMode = node.DiagonalMode,
+                    Heuristic = node.Heuristic,
+                    Jumping = node.JumpingEnabled,
+                    Layers = node.NavigationLayers,
+                });
+                Bake(to, node.BakeCollisionMask, node.AgentRadius);
+            },
+            "Region", "CellSize", "DiagonalMode", "Heuristic", "JumpingEnabled", "NavigationLayers", "Data", "Source", "BakeOnReady", "BakeCollisionMask", "AgentRadius",
+            "TileMapLayerPath", "TilePhysicsLayer", "SolidDataLayer", "WeightDataLayer");
+        Add<NavigationGrid3D>(
+            static (to, node) =>
+            {
+                to.Entity(new WalkableGrid3D(ResourceHandle.Of(CellsOf(to, node.Data, node.Region, node.BakeOnReady)), node.CellSize)
+                {
+                    DiagonalMode = node.DiagonalMode,
+                    Heuristic = node.Heuristic,
+                    Jumping = node.JumpingEnabled,
+                    Layers = node.NavigationLayers,
+                });
+                Bake(to, node.BakeCollisionMask, node.AgentRadius, node.AgentHeight, node.AgentMaxClimb);
+            },
+            "Region", "CellSize", "DiagonalMode", "Heuristic", "JumpingEnabled", "NavigationLayers", "Data", "BakeOnReady", "BakeCollisionMask", "AgentRadius", "AgentHeight",
+            "AgentMaxClimb");
+        Add<NavigationAgent2D>(
+            static (to, node) =>
+            {
+                to.Entity(new PathAgent2D(node.TargetPosition)
+                {
+                    Active = node.TargetPosition != Vector2.Zero, // a node stands until it is told where to go
+                    PathDesiredDistance = node.PathDesiredDistance,
+                    TargetDesiredDistance = node.TargetDesiredDistance,
+                    PathMaxDistance = node.PathMaxDistance,
+                    TargetRepathDistance = node.TargetRepathDistance,
+                    Layers = node.NavigationLayers,
+                    Postprocessing = node.PathPostprocessing,
+                });
+                if (!node.AvoidanceEnabled)
+                    return;
+                to.Entity(new AvoidanceAgent2D(node.Radius, node.MaxSpeed)
+                {
+                    NeighborDistance = node.NeighborDistance,
+                    MaxNeighbors = node.MaxNeighbors,
+                    TimeHorizonAgents = node.TimeHorizonAgents,
+                    TimeHorizonObstacles = node.TimeHorizonObstacles,
+                    Priority = node.AvoidancePriority,
+                    Layers = node.AvoidanceLayers,
+                    Mask = node.AvoidanceMask,
+                });
+                to.Entity(default(AvoidanceVelocity2D));
+            },
+            "TargetPosition", "PathDesiredDistance", "TargetDesiredDistance", "PathMaxDistance", "TargetRepathDistance", "NavigationLayers", "PathPostprocessing", "PathMode", "DebugEnabled", "AvoidanceEnabled",
+            "Radius", "MaxSpeed", "NeighborDistance", "MaxNeighbors", "TimeHorizonAgents", "TimeHorizonObstacles", "AvoidancePriority", "AvoidanceLayers", "AvoidanceMask");
+        Add<NavigationAgent3D>(
+            static (to, node) => to.Entity(new PathAgent3D(node.TargetPosition)
+            {
+                Active = node.TargetPosition != Vector3.Zero,
+                PathDesiredDistance = node.PathDesiredDistance,
+                TargetDesiredDistance = node.TargetDesiredDistance,
+                PathMaxDistance = node.PathMaxDistance,
+                TargetRepathDistance = node.TargetRepathDistance,
+                HeightOffset = node.PathHeightOffset,
+                Layers = node.NavigationLayers,
+                Postprocessing = node.PathPostprocessing,
+            }),
+            "TargetPosition", "PathDesiredDistance", "TargetDesiredDistance", "PathMaxDistance", "TargetRepathDistance", "PathHeightOffset", "NavigationLayers", "PathPostprocessing", "DebugEnabled");
+        Add<NavigationObstacle2D>(
+            static (to, node) =>
+            {
+                if (!node.AvoidanceEnabled && !node.AffectNavigationMesh)
+                    return;
+                to.Entity(new AvoidanceObstacle2D(node.Radius)
+                {
+                    Velocity = node.Velocity,
+                    Layers = node.AvoidanceEnabled ? node.AvoidanceLayers : 0u, // for the bake alone
+                    Outline = node.Vertices.Length >= 2 ? ResourceHandle.Of(new NavigationPolygon { Outlines = [node.Vertices] }) : default,
+                    CutsGround = node.AffectNavigationMesh,
+                });
+            },
+            "Radius", "Vertices", "Velocity", "AvoidanceEnabled", "AvoidanceLayers", "AffectNavigationMesh");
+
+        // Only a grid that another bake would come out different for says how.
+        static void Bake(NodeConversion to, uint mask, float radius, float height = 1.5f, float climb = 0.25f)
+        {
+            if (mask != CollisionLayers.Default || radius != 0f || height != 1.5f || climb != 0.25f)
+                to.Entity(new GridBake { Mask = mask, AgentRadius = radius, AgentHeight = height, AgentMaxClimb = climb });
+        }
+
+        // A grid without data is open ground.
+        static NavigationGridData CellsOf(NodeConversion to, NavigationGridData? data, Rect2I region, bool bakes)
+        {
+            if (bakes)
+                to.Problem("bakes when it is ready (BakeOnReady), which grids of entities do not; bake it into its Data, or call GroundBaker.Bake when the level is there");
+            if (data is not null && data.Region != region)
+                to.Problem("has Data of another Region; bake it again");
+            return data ?? new NavigationGridData { Region = region };
+        }
+    }
+
     /// <summary>One scene on its way.</summary>
     internal sealed class Work(World world, Node root)
     {
@@ -509,6 +645,7 @@ public static class NodeSceneConverter
         private readonly List<(TwoBoneIk3D Node, Entity Entity)> _iks = [];
         private readonly List<(AnimationPlayer Player, Entity Entity)> _players = [];
         private readonly List<ProceduralLocomotion3D> _walkers = [];
+        private readonly List<NavigationGrid2D> _tileGrids = [];
         private readonly List<WalkerSettings> _walkerSettings = []; // in use, each once
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
@@ -669,6 +806,9 @@ public static class NodeSceneConverter
 
         public void Walk(ProceduralLocomotion3D node) => _walkers.Add(node);
 
+        /// <summary>Remembers a grid that reads a tile map, which may come later in the scene.</summary>
+        public void FollowTiles(NavigationGrid2D node) => _tileGrids.Add(node);
+
         /// <summary>Gives the bodies their walkers, whose skeletons may come after them in the scene.</summary>
         public void Walk()
         {
@@ -792,6 +932,36 @@ public static class NodeSceneConverter
                 world.Set(entity, component);
             else
                 world.Add(entity, component);
+        }
+
+        /// <summary>Has the grids that read a tile map be on the entity of the map.</summary>
+        public void FollowTiles()
+        {
+            foreach (var grid in _tileGrids)
+            {
+                if (grid.GetNodeOrNull(grid.TileMapLayerPath) is not TileMapLayer layer || !_entities.TryGetValue(layer, out var entity) || !world.Has<TileLayer>(entity))
+                {
+                    Problem(grid, $"its TileMapLayerPath '{grid.TileMapLayerPath}' is no tile map of the scene");
+                    continue;
+                }
+
+                if (world.Has<WalkableTiles2D>(entity))
+                {
+                    Problem(grid, $"another grid reads '{layer.Name}' already, and an entity can have one");
+                    continue;
+                }
+
+                world.Add(entity, new WalkableTiles2D
+                {
+                    PhysicsLayer = grid.TilePhysicsLayer,
+                    SolidData = StringName.Of(grid.SolidDataLayer),
+                    WeightData = StringName.Of(grid.WeightDataLayer),
+                    DiagonalMode = grid.DiagonalMode,
+                    Heuristic = grid.Heuristic,
+                    Jumping = grid.JumpingEnabled,
+                    Layers = grid.NavigationLayers,
+                });
+            }
         }
 
         /// <summary>Gives the players their animators, and what their clips move a part in them.</summary>
@@ -1053,6 +1223,10 @@ public static class NodeSceneConverter
                 case AnimationPlayer when !parent.IsNull && !world.Has<Animator>(parent):
                     _entities[node] = parent; // what its clips are of, which is what a game looks for
                     return parent;
+                case NavigationAgent2D when Has<LocalTransform2D>(parent) && !world.Has<PathAgent2D>(parent):
+                case NavigationAgent3D when Has<LocalTransform>(parent) && !world.Has<PathAgent3D>(parent):
+                    _entities[node] = parent; // which it finds the way for
+                    return parent;
                 case UiDocument { Parent: UiPanel3D { Children.Count: 1 } }:
                     _entities[node] = parent; // which has its page
                     return parent;
@@ -1193,6 +1367,8 @@ public readonly struct NodeConversion
     internal void Ik(TwoBoneIk3D node) => _work.Ik(node, _entity);
 
     internal void Walk(ProceduralLocomotion3D node) => _work.Walk(node);
+
+    internal void FollowTiles(NavigationGrid2D node) => _work.FollowTiles(node);
 
     internal void Animator(AnimationPlayer player) => _work.Animator(player, _entity);
 
