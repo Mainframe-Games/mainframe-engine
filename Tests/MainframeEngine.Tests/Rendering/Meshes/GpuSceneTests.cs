@@ -1,0 +1,137 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace MainframeEngine.Tests.Rendering.Meshes;
+
+/// <summary>#442: which rows of a chunk the GPU draws, and when they have to be uploaded again. What it draws is in the render tests' GpuSceneTests.</summary>
+public sealed class GpuSceneTests : IDisposable
+{
+    private const RenderInstanceFlags Shown = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
+
+    private static readonly RenderSetInfo[] Sets =
+    [
+        new() { Draws = [[]], Casters = [[]], Levels = 1 },
+        new() { Draws = [[]], Casters = [[]], Levels = 1 },
+        new() { Draws = [[]], Casters = [[]], Levels = 1, OneByOne = true }, // blended
+    ];
+
+    private readonly RenderWorld _world = new();
+    private readonly List<MeshInstance3D> _nodes = [];
+    private readonly JobScheduler _jobs = new(0, "GPU scene test");
+    private readonly RenderCulling _culling;
+    private GpuSceneChunk _chunk;
+
+    public GpuSceneTests()
+    {
+        _culling = new RenderCulling(_jobs);
+        _chunk.Reset();
+    }
+
+    public void Dispose() => _jobs.Dispose();
+
+    private void Add(int set, RenderInstanceFlags flags)
+    {
+        var node = new MeshInstance3D();
+        _world.Add(node);
+        _nodes.Add(node);
+        Set(node, set, flags);
+    }
+
+    private void Set(MeshInstance3D node, int set, RenderInstanceFlags flags)
+    {
+        _world.Write(node, Matrix4x4.Identity, new Aabb(-Vector3.One, Vector3.One), new RenderRange { LodBias = 1f, MaxScale = 1f }, 1, moves: false);
+        ref var instance = ref _world.Instance(node);
+        instance.Set = set;
+        instance.Flags = flags;
+    }
+
+    // As the renderer does once for each view; returns whether the chunk's rows changed since the last upload.
+    private bool Update(int setChanges = 0)
+    {
+        _chunk.Changed = false;
+        var tick = _world.BeginShared(_culling);
+        Assert.Equal(1, _world.Rows.Chunks);
+        _chunk.Update(_world.ChunkAt(0), tick, Sets, setChanges);
+        return _chunk.Changed;
+    }
+
+    [Fact]
+    public void RowsAreCountedBySet()
+    {
+        Add(1, Shown);
+        Add(0, Shown);
+        Add(1, Shown | RenderInstanceFlags.CastsShadows | RenderInstanceFlags.HasRange);
+        Add(0, RenderInstanceFlags.Ready); // hidden: nobody's
+        Update();
+
+        Assert.Equal((4, 3, false), (_chunk.Count, _chunk.GpuRows, _chunk.HasCpuRows));
+        Assert.Equal([1, 0], _chunk.Sets.ToArray());
+        Assert.Equal([2, 1], _chunk.RowsOfSets.ToArray());
+    }
+
+    [Theory]
+    [InlineData(0, (int)(RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame))]
+    [InlineData(0, (int)(Shown | RenderInstanceFlags.AsksRange))]
+    [InlineData(0, (int)(Shown | RenderInstanceFlags.Fades))]
+    [InlineData(0, (int)(Shown | RenderInstanceFlags.FacesCamera))]
+    [InlineData(2, (int)(Shown))]
+    public void TheCpuKeepsWhatTheGpuCannotDraw(int set, int flags)
+    {
+        Add(0, Shown);
+        Add(set, (RenderInstanceFlags)flags);
+        Update();
+
+        Assert.Equal((1, true), (_chunk.GpuRows, _chunk.HasCpuRows));
+        Assert.Equal([0], _chunk.Sets.ToArray());
+    }
+
+    [Fact]
+    public void OnlyChangedChunksAreUploadedAgain()
+    {
+        for (var i = 0; i < 10; i++)
+            Add(0, Shown);
+        Assert.True(Update());
+        Assert.False(Update());
+
+        Set(_nodes[3], 1, Shown);
+        Assert.True(Update());
+        Assert.Equal(2, _chunk.SetCount);
+
+        _world.Remove(_nodes[9]);
+        Assert.True(Update());
+        Assert.Equal(9, _chunk.GpuRows);
+    }
+
+    [Fact]
+    public void ASetThatChangesIsReadAgainWithoutAnUpload()
+    {
+        Add(0, Shown);
+        Update();
+        var before = Sets[0];
+        try
+        {
+            Sets[0].OneByOne = true; // its material became see-through
+            Assert.False(Update(setChanges: 1));
+            Assert.Equal((0, true), (_chunk.GpuRows, _chunk.HasCpuRows));
+        }
+        finally
+        {
+            Sets[0] = before;
+        }
+    }
+
+    /// <summary>The offsets that the kernels read at (<c>include/gpu_scene.slang</c>).</summary>
+    [Fact]
+    public void StructsHaveTheShadersLayout()
+    {
+        Assert.Equal(GpuSceneBounds.Size, Unsafe.SizeOf<GpuSceneBounds>());
+        Assert.Equal(GpuSceneModel.Size, Unsafe.SizeOf<GpuSceneModel>());
+        Assert.Equal(GpuSceneMatrix.Size, Unsafe.SizeOf<GpuSceneMatrix>());
+        Assert.Equal((8, 12, 20, 16), (Unsafe.SizeOf<GpuCullGroup>(), Unsafe.SizeOf<GpuCullSet>(), Unsafe.SizeOf<GpuCullBucket>(), Unsafe.SizeOf<GpuCullPush>()));
+        Assert.Equal((96, 112, 128, 160), (Offset(nameof(GpuCullView.Camera)), Offset(nameof(GpuCullView.Origin)), Offset(nameof(GpuCullView.Perspective)),
+            Offset(nameof(GpuCullView.DecalLower))));
+
+        static int Offset(string field) => (int)Marshal.OffsetOf<GpuCullView>(field);
+    }
+}

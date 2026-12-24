@@ -82,6 +82,7 @@ public sealed record HostResult
 
     /// <summary>Mesh draw statistics of the last frame (instances, culled, draw calls).</summary>
     public int MeshInstances { get; init; }
+    public int MeshGpuInstances { get; init; }
     public int MeshDrawCalls { get; init; }
     public int MeshShadowDrawCalls { get; init; }
 

@@ -147,6 +147,9 @@ internal sealed class DecalSelection
         Array.Resize(ref _order, size);
     }
 
+    /// <summary>World bounds of selected decal <paramref name="k"/>'s box.</summary>
+    public ref readonly Aabb BoundsOf(int k) => ref _bounds[k];
+
     /// <summary>Bits of the selected decals whose boxes' world bounds overlap <paramref name="bounds"/>.</summary>
     public uint MaskFor(in Aabb bounds)
     {

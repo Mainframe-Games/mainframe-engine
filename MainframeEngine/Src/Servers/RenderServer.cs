@@ -31,7 +31,7 @@ internal interface IRenderResourceOwner
 public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
 {
     private readonly HashSet<IRenderResourceOwner> _owners = [];
-    private readonly MeshViewDraws _mainDraws = new();
+    private readonly MeshViewDraws _mainDraws = new() { AllowsGpuCulling = true };
     private readonly List<SubViewport> _subViewports = [];
     private readonly HashSet<SubViewport> _subViewportsWithTargets = [];
     private readonly List<(TaskCompletionSource<PickResult> Completion, PickResult Result)> _pickCompletions = [];
@@ -338,6 +338,21 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     } = 1f;
 
     /// <summary>
+    /// The GPU culls the main view's static meshes and picks their levels of detail (#442, docs/rendering/gpu-scene.md), so that the
+    /// CPU's part no longer grows with the number of instances in view. Off by default. Ignored on a device without
+    /// <c>drawIndirectFirstInstance</c>, and while textures stream. Applies from the next frame.
+    /// </summary>
+    public bool GpuCulling
+    {
+        get;
+        set
+        {
+            field = value;
+            _meshes?.GpuCulling = value;
+        }
+    }
+
+    /// <summary>
     /// Texture mip streaming (ADR 0302, docs/rendering/texture-streaming.md; <c>rendering.textureStreaming</c>; off by
     /// default): KTX2 textures with stored mips (their own files, an export's cooked files, the texture cache) and
     /// block-compressed terrain layer arrays load their tail with the scene and stream finer levels as the camera needs
@@ -397,6 +412,9 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>Offscreen views registered (inside a tree).</summary>
     public IReadOnlyList<SubViewport> SubViewports => _subViewports;
 
+    /// <summary>The main view's draws of the frame (tests).</summary>
+    internal MeshViewDraws MainDraws => _mainDraws;
+
     internal MeshRenderer? Meshes
     {
         get
@@ -404,7 +422,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             ObjectDisposedException.ThrowIf(_disposed, this);
             if (_meshes is null && Vulkan is { } vk)
             {
-                _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold, Compute = Compute, Globals = _globals };
+                _meshes = new MeshRenderer(vk, Shadows) { MeshLodThreshold = MeshLodThreshold, GpuCulling = GpuCulling, Compute = Compute, Globals = _globals };
                 _meshes.Streamer.Enabled = TextureStreaming;
                 _meshes.Streamer.BudgetBytes = (ulong)TextureBudgetMB << 20;
             }

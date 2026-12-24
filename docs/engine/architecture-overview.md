@@ -84,6 +84,8 @@ updates its entry here.
   rows on the workers for a view or a shadow pass into batches of a `RenderSet` (mesh + materials,
   `MeshRenderer.Batches.cs`): one `MeshDrawItem` per batch, its instances in `MeshViewDraws.Instances`;
   `InstanceWriter.cs` (#363, ADR 0327) writes them from the columns into the instance buffer on the workers
+- GPU scene (#442, ADR 0410, `docs/rendering/gpu-scene.md`; `RenderServer.GpuCulling`, off by default): `Rendering/Meshes/GpuScene.cs` (the render world's rows in tables on the GPU, changed chunks copied), `GpuCull.cs` (one view's
+  buckets and three compute passes, `Assets/Shaders/Mesh/Scene*.vk.comp.slang` with `include/gpu_scene.slang`), `MeshRenderer.GpuScene.cs`; a new row field or rule in `RenderCulling` needs the same in the kernels; `RENDER_GPU_CULLING=1` runs any render test with it
 - Meshes of entities (#374, ADR 0350, `docs/rendering/render-world.md#entities`): `Rendering/Meshes/MeshComponents.cs` (`MeshInstance`, `VisibilityRange`), `EntityMeshes.cs` (changed chunks of the
   game's world into the render world, on the workers), `MeshRenderer.Entities.cs` (`EntityLook`: mesh and materials that entities share), `EntityMultiMeshes.cs` (`MultiMeshInstance`, ADR 0368), `FacesCamera` (billboards, posed per view in `MeshRenderer.Entities.cs`)
 - A game of systems (#374, ADR 0351, `docs/rendering/camera-and-environment-of-entities.md`): `Rendering/Camera/` (`CameraView`; `IViewCamera`: engine code asks `SceneViewport.ViewCamera`, never `ActiveCamera3D`),
