@@ -28,6 +28,7 @@ public sealed partial class SceneTree
     private Animators? _animators;
     private SpriteAnimators? _spriteAnimators;
     private EntityCamera2D? _camera2D;
+    private DayCycles? _days;
 
     /// <summary>
     /// The ECS world beside the tree. The first use creates it; from then on every <see cref="Node3D"/> and <see cref="Node2D"/>
@@ -83,6 +84,7 @@ public sealed partial class SceneTree
         _world.SetResource(_world.UiPages);
         _world.SetResource(_world.LabelTexts);
         _world.SetResource(_world.SpineFigures);
+        _world.SetResource(_world.MusicPlayers);
         _world.SetResource(Root.World3D.DirectSpaceState);
         _world.SetResource(Root.World2D.DirectSpaceState);
         _world.SetResource(default(SceneView));
@@ -193,6 +195,7 @@ public sealed partial class SceneTree
         if (_world is null)
             return;
         Animate(delta, fixedStep: false);
+        MoveSun(delta);
         if (!Paused && !EditMode)
             _world.Walkers.Process(this, delta);
         RunSchedule(Schedule.PostUpdate, delta);
@@ -242,6 +245,15 @@ public sealed partial class SceneTree
         _camera2D.Update(Paused ? 0f : delta);
     }
 
+    // The sun and the moon of the entities. A game that starts paused has them too.
+    private void MoveSun(float delta)
+    {
+        if (EditMode)
+            return;
+        _days ??= new DayCycles(_world!);
+        _days.Advance(Root.World3D.Environment?.Settings ?? (_world!.HasResource<SceneEnvironment>() ? _world.Resource<SceneEnvironment>() : null), Paused ? 0f : delta);
+    }
+
     // The clouds of an environment that is a resource, which has no node to move them.
     private void DriftClouds(float delta)
     {
@@ -272,7 +284,9 @@ public sealed partial class SceneTree
         _animators = null;
         _spriteAnimators = null;
         _camera2D = null;
+        _days = null;
         _world?.UiPages.Close();
+        _world?.MusicPlayers.Clear();
         _world?.SpineFigures.Clear();
         ReleaseEntityScene();
         _world?.Dispose();

@@ -218,10 +218,12 @@ static void Hits(EventReader<ContactBegan> contacts, Commands commands) { foreac
 
 ### Cost and limits
 
+Joints: [Joints of entities](physics-joints.md#joints-of-entities).
+
 What they cost: only bodies that were awake, and chunks that somebody wrote, are looked at (`Step1kEntityBodies3D`, `Step50kStillEntityBodies3D`, `Walk1kCharacterEntities`,
 `Step1kEntityBodies2D`, `Walk1kCharacterEntities2D`).
 
-Not there yet: the areas and contact signals of nodes do not report entities, joints do not take them, contact events have no point or impulse, and characters do not list each hit, as `GetSlideCollision` does.
+Not there yet: the areas and contact signals of nodes do not report entities, contact events have no point or impulse, and characters do not list each hit, as `GetSlideCollision` does.
 
 ## Servers and spaces
 

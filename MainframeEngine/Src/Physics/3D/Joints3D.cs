@@ -9,8 +9,6 @@ namespace MainframeEngine;
 [EditorIcon("point", Family = EditorIconFamily.Physics)]
 public class PinJoint3D : Joint3D
 {
-    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint) => joint.Linear.Lock();
-
     internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
     {
         DrawAnchors(lines, frame, anchorB, color);
@@ -133,18 +131,6 @@ public class HingeJoint3D : Joint3D
     public float GetAngle() => Record is { HasJoint: true } record ? AngleAbout(record.GetRelativeRotation(), Vector3.UnitZ) : 0f;
 
     private bool HasSpring => SpringEnabled && SpringFrequency > 0f;
-
-    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
-    {
-        joint.MakeHinge();
-        ref var axis = ref joint.Angular[0];
-        if (UseLimit)
-            axis.Limit(LowerAngle, UpperAngle);
-        if (MotorEnabled)
-            axis.Drive(MotorTargetVelocity, MotorMaxTorque);
-        if (HasSpring)
-            axis.Spring(SpringTargetAngle, SpringFrequency, SpringDampingRatio);
-    }
 
     internal override float GetDebugValue(JointRecord3D record) => GetAngle();
 
@@ -288,20 +274,6 @@ public class SliderJoint3D : Joint3D
 
     private bool HasSpring => SpringEnabled && SpringFrequency > 0f;
 
-    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
-    {
-        joint.MakeSlider();
-        if (AllowTwist)
-            joint.Angular[0] = default;
-        ref var axis = ref joint.Linear[0];
-        if (UseLimit)
-            axis.Limit(LowerDistance, UpperDistance);
-        if (MotorEnabled)
-            axis.Drive(MotorTargetVelocity, MotorMaxForce);
-        if (HasSpring)
-            axis.Spring(SpringTargetPosition, SpringFrequency, SpringDampingRatio);
-    }
-
     internal override bool IsStretched(JointRecord3D record, Vector3 anchorA, Vector3 anchorB) => false;
 
     internal override float GetDebugValue(JointRecord3D record) => GetPosition();
@@ -361,18 +333,10 @@ public class ConeTwistJoint3D : Joint3D
     } = MathF.PI;
 
     /// <summary>The angle between A's and B's X axes in radians (0 when inactive).</summary>
-    public float GetSwingAngle()
-    {
-        if (Record is not { HasJoint: true } record)
-            return 0f;
-        var axis = Vector3.Transform(Vector3.UnitX, record.GetRelativeRotation());
-        return MathF.Atan2(MathF.Sqrt(axis.Y * axis.Y + axis.Z * axis.Z), axis.X);
-    }
+    public float GetSwingAngle() => Record is { HasJoint: true } record ? JointMath.Swing(record.GetRelativeRotation()) : 0f;
 
     /// <summary>B's twist about the axis in radians, from the authored pose (0 when inactive).</summary>
     public float GetTwistAngle() => Record is { HasJoint: true } record ? AngleAbout(record.GetRelativeRotation(), Vector3.UnitX) : 0f;
-
-    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint) => joint.MakeCone(SwingSpan, TwistSpan);
 
     internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
     {
@@ -461,16 +425,6 @@ public class DistanceJoint3D : Joint3D
 
     internal override Vector3 GetAnchorB(in Transform3D pose) => pose.TransformPoint(AnchorB);
 
-    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
-    {
-        joint.Flags = JoltJointFlags.Length;
-        ref var axis = ref joint.Linear[0];
-        var max = Maximum(record);
-        axis.Limit(MathF.Min(MinLength, max), max);
-        if (HasSpring)
-            axis.Spring(RestLength > 0f ? RestLength : record.AuthoredLength, SpringFrequency, SpringDampingRatio);
-    }
-
     private float Maximum(JointRecord3D record) =>
         MaxLength > 0f ? MaxLength : SpringFrequency > 0f ? float.PositiveInfinity : record.AuthoredLength;
 
@@ -508,12 +462,6 @@ public class DistanceJoint3D : Joint3D
 [EditorIcon("lock", Family = EditorIconFamily.Physics)]
 public class WeldJoint3D : Joint3D
 {
-    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
-    {
-        joint.Linear.Lock();
-        joint.Angular.Lock();
-    }
-
     internal override void DrawDebugShape(DebugLines lines, in Transform3D frame, Vector3 anchorB, float value, Vector4 color)
     {
         DrawAnchors(lines, frame, anchorB, color);

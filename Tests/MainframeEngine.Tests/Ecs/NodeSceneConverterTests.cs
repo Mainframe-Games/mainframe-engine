@@ -61,6 +61,115 @@ public sealed class NodeSceneConverterTests : IDisposable
     }
 
     [Fact]
+    public void AMultiMeshComesAlongWithItsInstances()
+    {
+        var grass = new MultiMesh { Mesh = new BoxMesh(), InstanceCount = 4, VisibleInstanceCount = 3 };
+        grass.SetInstanceTransform(2, new Transform3D(Basis.Identity, new Vector3(5, 6, 7)));
+        var root = new Node3D { Name = "Field" };
+        root.AddChild(new MultiMeshInstance3D { Name = "Grass", Multimesh = grass, CastShadows = false, LodBias = 2f, VisibilityRangeEnd = 40f });
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var entity = EntityScene.Parse(scene!.ToJson()).Spawn(world)["Grass"];
+        var drawn = world.Read<MultiMeshInstance>(entity);
+        Assert.Equal((false, 2f, true), (drawn.CastsShadows, drawn.LodBias, drawn.Visible));
+        Assert.Equal((4, 3), (drawn.Instances.Value!.InstanceCount, drawn.Instances.Value.VisibleInstanceCount));
+        Assert.Equal(new Vector3(5, 6, 7), drawn.Instances.Value.GetInstanceTransform(2).Origin);
+        Assert.Equal(40f, world.Read<VisibilityRange>(entity).End);
+    }
+
+    [Fact]
+    public void ADayKeepsItsLightsAndTheAmbientLightOfTheEnvironment()
+    {
+        var root = new Node3D { Name = "Island" };
+        var cycle = new DayNightCycle { Name = "Cycle", TimeOfDay = 18f, DayLengthSeconds = 60f };
+        cycle.Sun.ShadowResolution = 512;
+        root.AddChild(cycle);
+        root.AddChild(new ReflectionProbe3D { Name = "Probe", UpdateMode = ReflectionProbeUpdateMode.SunStep });
+        root.AddChild(new AudioListener3D { Name = "Ears", Current = true, Position = new Vector3(1, 2, 3) });
+        root.AddChild(new WorldEnvironment { Name = "Environment", AmbientEnergy = 0.7f, Sky = new Sky { Mode = SkyEnvironmentType.Physical } });
+
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var island = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+        var day = world.Read<DayCycle>(island["Cycle"]);
+        Assert.Equal((18f, 60f, 0.7f, 0L), (day.TimeOfDay, day.DayLengthSeconds, day.DayAmbient, day.SunSteps));
+        Assert.Equal(512, world.Read<DirectionalLightSource>(day.Sun).Shadow.Resolution);
+        Assert.True(world.Read<ReflectionProbe>(island["Probe"]).FollowsSun);
+        Assert.True(world.Read<AudioListener>(island["Ears"]).Enabled);
+        Assert.Equal(new Vector3(1, 2, 3), world.Read<LocalTransform>(island["Ears"]).Translation);
+    }
+
+    [Fact]
+    public void JointsKeepTheirBodiesWhereverTheyAreInTheScene()
+    {
+        var root = new Node3D { Name = "Bridge" };
+        root.AddChild(new HingeJoint3D { Name = "Hinge", NodeB = "../Plank", UseLimit = true, LowerAngleDegrees = -90f, UpperAngleDegrees = 45f, BreakForce = 70f, ExcludeNodesFromCollision = false });
+        root.AddChild(new Generic6DofJoint3D { Name = "Gimbal", NodeA = "../Plank", NodeB = "../Post", AngularYMode = JointAxisMode.Limited, AngularYUpper = 0.5f, LinearZSpringEnabled = true, LinearZSpringFrequency = 3f });
+        foreach (var name in new[] { "Plank", "Post" })
+        {
+            var body = new RigidBody3D { Name = name };
+            body.AddChild(new CollisionShape3D { Name = "Shape", Shape = new BoxShape3D() });
+            root.AddChild(body);
+        }
+
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var bridge = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+        var hinge = world.Read<BodyJoint3D>(bridge["Hinge"]);
+        Assert.Equal((Entity.Null, bridge["Plank"], JointKind3D.Hinge, 70f, true), (hinge.A, hinge.B, hinge.Kind, hinge.BreakForce, hinge.BodiesCollide));
+        Assert.Equal((JointAxisMode.Limited, 45f), (hinge.Axis.Mode, float.RadiansToDegrees(hinge.Axis.Upper)));
+        Assert.False(world.Has<JointAxes3D>(bridge["Hinge"]));
+        var axes = world.Read<JointAxes3D>(bridge["Gimbal"]);
+        Assert.Equal((JointAxisMode.Locked, 0.5f, 3f), (axes.X.Mode, axes.TurnY.Upper, axes.Z.SpringFrequency));
+        Assert.Equal((bridge["Plank"], bridge["Post"]), (world.Read<BodyJoint3D>(bridge["Gimbal"]).A, world.Read<BodyJoint3D>(bridge["Gimbal"]).B));
+
+        root.GetNode<Joint3D>("Hinge").NodeA = "../Plank/Shape";
+        Assert.Null(NodeSceneConverter.Convert(root, out problems));
+        Assert.Contains("NodeA", Assert.Single(problems), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryJointInTwoDimensionsHasItsComponents()
+    {
+        var root = new Node2D { Name = "Cart" };
+        var body = new RigidBody2D { Name = "Body" };
+        body.AddChild(new CollisionShape2D { Name = "Shape", Shape = new RectangleShape2D() });
+        root.AddChild(body);
+        Joint2D[] joints =
+        [
+            new PinJoint2D { Name = "Pin", ConstraintHertz = 12f }, new DampedSpringJoint2D { Name = "Spring", Length = 90f }, new SliderJoint2D { Name = "Slider" },
+            new GrooveJoint2D { Name = "Groove", Length = 60f, InitialOffset = 20f }, new WeldJoint2D { Name = "Weld" }, new WeldJoint2D { Name = "Soft", LinearHertz = 5f },
+            new WheelJoint2D { Name = "Wheel", MotorEnabled = true, MotorTargetVelocity = 8f }, new MotorJoint2D { Name = "Pull", LinearOffset = new Vector2(3, 4) },
+        ];
+        foreach (var joint in joints)
+        {
+            joint.NodeB = "../Body";
+            root.AddChild(joint);
+        }
+
+        var scene = NodeSceneConverter.Convert(root, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var cart = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+        JointKind2D[] kinds = [JointKind2D.Pin, JointKind2D.Spring, JointKind2D.Slider, JointKind2D.Groove, JointKind2D.Weld, JointKind2D.Weld, JointKind2D.Wheel, JointKind2D.Pull];
+        for (var i = 0; i < joints.Length; i++)
+        {
+            var joint = world.Read<BodyJoint2D>(cart[joints[i].Name]);
+            Assert.Equal((kinds[i], cart["Body"], true), (joint.Kind, joint.B, joint.Enabled));
+            Assert.Equal(joints[i].Name.ToString() is "Soft" or "Pull", world.Has<JointPull2D>(cart[joints[i].Name]));
+        }
+
+        Assert.Equal(12f, world.Read<BodyJoint2D>(cart["Pin"]).Stiffness);
+        Assert.Equal(new Vector2(0, 20), world.Read<BodyJoint2D>(cart["Groove"]).AnchorB);
+        Assert.Equal(8f, world.Read<BodyJoint2D>(cart["Wheel"]).Axis.MotorSpeed);
+        Assert.Equal(new Vector2(3, 4), world.Read<JointPull2D>(cart["Pull"]).Offset);
+        Assert.Equal(5f, world.Read<JointPull2D>(cart["Soft"]).Frequency);
+    }
+
+    [Fact]
     public void NodesBecomeEntitiesWithTheirComponents()
     {
         var scene = NodeSceneConverter.Convert(Room(), out var problems);
