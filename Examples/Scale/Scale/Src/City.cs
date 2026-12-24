@@ -53,8 +53,28 @@ internal static class City
 
     public static void Build(World world)
     {
-        if (world.Resource<SceneEntities>().Find("city") is { IsNull: false } entity)
-            Build(world, world.Get<CityPlan>(entity));
+        if (world.Resource<SceneEntities>().Find("city") is not { IsNull: false } entity)
+            return;
+        var plan = world.Get<CityPlan>(entity);
+        if (plan.CellSize > 0f)
+            Stream(world, plan);
+        else
+            Build(world, plan);
+    }
+
+    // As cells in files, made in the first run (docs/engine/world-streaming.md): only what is near the camera is in memory.
+    private static void Stream(World world, CityPlan plan)
+    {
+        var path = $"Assets/Worlds/city_{plan.Blocks}x{plan.BlocksAcross}_{plan.PiecesPerBlock}_{plan.CellSize:0}.mfres";
+        if (!ResourceLoader.Exists(path))
+        {
+            Log.Info($"[Scale] Writing the city to '{path}'.");
+            using var city = new World();
+            Build(city, plan);
+            StreamedCells.Split(city, path, plan.CellSize);
+        }
+
+        world.Spawn(new StreamedWorld(ResourceHandle.Of(ResourceLoader.Load<StreamedCells>(path))));
     }
 
     private static void Build(World world, CityPlan plan)
@@ -62,9 +82,10 @@ internal static class City
         var kit = new Kit();
         var random = new Random(454); // the city is the same in every run
         var half = (plan.Blocks - 1) * BlockSize / 2f;
-        for (var x = 0; x < plan.Blocks; x++)
+        var across = plan.BlocksAcross > 0 ? plan.BlocksAcross : plan.Blocks;
+        for (var x = 0; x < across; x++)
             for (var z = 0; z < plan.Blocks; z++)
-                Block(world, kit, random, new Vector3(x * BlockSize - half, 0f, z * BlockSize - half), plan.PiecesPerBlock);
+                Block(world, kit, random, new Vector3(x * BlockSize - (across - 1) * BlockSize / 2f, 0f, z * BlockSize - half), plan.PiecesPerBlock);
 
         for (var i = 0; i < plan.Pedestrians; i++)
         {

@@ -59,6 +59,7 @@ public sealed partial class SceneTree
         if (_entityScene is not { } scene)
             return;
         World.Resource<SceneEntities>().Despawn(World);
+        World.Streaming.DespawnOrphans();
         World.SetResource(SceneEntities.None);
         if (scene.Environment is { } environment && ReferenceEquals(World.Resource<SceneEnvironment>(), environment))
             World.SetResource<SceneEnvironment>(null!); // no environment, as before the scene; a game's own stays

@@ -24,6 +24,7 @@ public abstract class Resource
     internal Type ReflectedType() => GetType();
 
     private int _referenceCount;
+    private Action<Resource>? _handles;
 
     /// <summary>Optional display name (shown by the editor).</summary>
     [Export]
@@ -70,6 +71,22 @@ public abstract class Resource
 
     /// <summary>The file's resource table (external references taken while loading), released on unload.</summary>
     internal Serialization.ResourceTable? Dependencies { get; set; }
+
+    /// <summary>Says how to take back a <see cref="Ecs.ResourceHandle{T}"/> it was given: one for each type it was asked for as.</summary>
+    internal void AddHandle(Action<Resource> release)
+    {
+        lock (this)
+            _handles += release;
+    }
+
+    /// <summary>Takes back its handles: components that still have one find nothing.</summary>
+    internal void ReleaseHandles()
+    {
+        Action<Resource>? handles;
+        lock (this)
+            (handles, _handles) = (_handles, null);
+        handles?.Invoke(this);
+    }
 
     internal void ClearReferences() => _referenceCount = 0;
 
