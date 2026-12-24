@@ -1262,10 +1262,7 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 - **Render** (`SkinnedTests`): `skinned` (two posed characters with CSM and point shadows, an outline overlay and a
   hand-attached hammer and torch; self-checks the dispatch count, a pick on the raised hand and the torch position;
   golden), `skinned-crowd` (12 characters crossfading: 0 B with the prepass and TAA, and the 120 fps budget).
-- **Demo:** the `animation_3d` scene ([Demo](../tools/demo.md)): a second character on a `RootMotionWalker` body walks half
-  circles and jumps around a closed loop (`Animation3DSceneTests` checks that it closes), and a workshop animated by
-  tracks alone: an `AnimatableBody3D` lift on the physics tick, a door that a method key unlocks (`DoorLatch`), swings
-  open and shut and locks again, a lamp flickering on a cubic value track and a chime on an audio track.
+- **Demo:** the `animation_3d` scene ([Demo](../tools/demo.md)) plays the same clips on [entities](entities.md).
 
 ## Known issues
 

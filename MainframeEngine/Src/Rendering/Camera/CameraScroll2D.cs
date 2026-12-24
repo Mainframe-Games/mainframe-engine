@@ -6,6 +6,9 @@ namespace MainframeEngine;
 /// <summary>Where a 2D camera is on its way to where it should be: Godot's <c>Camera2D::get_camera_transform</c>, of nodes and entities.</summary>
 internal struct CameraScroll2D()
 {
+    /// <summary>How far in front of the canvas a 3D world is seen from.</summary>
+    public const float DefaultDistance = 500f;
+
     private bool _starts = true;
     private Vector2 _position;
 
@@ -29,6 +32,17 @@ internal struct CameraScroll2D()
 
     /// <summary>Takes away what the smoothing has left.</summary>
     public void Arrive() => Smoothed = _position;
+
+    /// <summary>A camera for the 3D world as the canvas has it: along +Z, with Y down.</summary>
+    public static OrthographicCamera NewRenderCamera() => new() { Forward = Vector3.UnitZ, Up = -Vector3.UnitY };
+
+    /// <summary>Has a <see cref="NewRenderCamera"/> show a 3D world where the view is on the canvas, one unit as large as a pixel.</summary>
+    public readonly void Aim(OrthographicCamera camera, Vector2 size, float scale, float distance)
+    {
+        camera.Position = new Vector3(Center, -distance);
+        camera.Size = size;
+        camera.Zoom = scale;
+    }
 
     /// <summary>From the canvas to the view, <paramref name="delta"/> seconds after the last time.</summary>
     /// <param name="view">The settings.</param>

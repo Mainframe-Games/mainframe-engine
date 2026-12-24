@@ -53,5 +53,5 @@ It has every property of the `WorldEnvironment` node: [sky](sky.md), ambient and
 
 ## Known limits
 
-- Only the tree's root viewport is seen through a `CameraView`; sub-viewports need camera nodes. For 2D there is [`CameraView2D`](../2d/sprites-of-entities.md#camera).
+- Only the tree's root viewport is seen through a `CameraView`; sub-viewports need camera nodes. For 2D there is [`CameraView2D`](../2d/sprites-of-entities.md#camera), which shows the 3D world too while no `CameraView` is `Enabled`.
 - A `DayNightCycle` drives the sky of a `WorldEnvironment` node only.

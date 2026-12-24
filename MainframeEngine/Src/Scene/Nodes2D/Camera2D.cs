@@ -30,7 +30,7 @@ public class Camera2D : Node2D, ICurrentCamera
 {
     private const float DefaultLimit = 10000000;
 
-    private readonly OrthographicCamera _camera = new() { Forward = Vector3.UnitZ, Up = -Vector3.UnitY };
+    private readonly OrthographicCamera _camera = CameraScroll2D.NewRenderCamera();
     private bool _current;
     private Vector2 _zoom = Vector2.One;
     private Vector2 _zoomScale = Vector2.One;
@@ -174,7 +174,7 @@ public class Camera2D : Node2D, ICurrentCamera
 
     /// <summary>Distance of the 3D ortho camera behind the z = 0 plane (content must lie within near/far of it).</summary>
     [Export]
-    public float Distance { get; set; } = 500f;
+    public float Distance { get; set; } = CameraScroll2D.DefaultDistance;
 
     public ICamera RenderCamera => _camera;
 
@@ -200,9 +200,7 @@ public class Camera2D : Node2D, ICurrentCamera
     public ICamera SyncRenderCamera(Vector2 viewportSize)
     {
         var visible = GetViewport()?.GetVisibleRect().Size is { X: > 0 } v ? v : viewportSize;
-        _camera.Position = new Vector3(_scroll.Center, -Distance);
-        _camera.Size = visible;
-        _camera.Zoom = _zoomScale.X;
+        _scroll.Aim(_camera, visible, _zoomScale.X, Distance);
         return _camera;
     }
 

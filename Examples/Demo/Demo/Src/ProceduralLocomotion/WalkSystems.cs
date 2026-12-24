@@ -38,11 +38,7 @@ public struct Patrol()
 [Component]
 public struct LooksAtCamera;
 
-/// <summary>On a <see cref="Skeleton"/> that gets a <see cref="Ragdoll"/>, so that hits move the upper body and a big shove knocks the character down.</summary>
-[Component]
-public struct Topples;
-
-/// <summary>The Procedural Walk scene: where its characters go, what makes them fall, and the click that shoves them.</summary>
+/// <summary>The Procedural Walk scene: where its characters go, and the click that shoves them.</summary>
 public static partial class WalkSystems
 {
     /// <summary>In N·s. It staggers a healthy walker and knocks a limping one down.</summary>
@@ -82,28 +78,6 @@ public static partial class WalkSystems
     [With(typeof(LooksAtCamera))]
     private static void Look(ref Walker walker, Res<SceneView> view) =>
         (walker.LooksAt, walker.LookWeight) = (view.Value.Position, view.Value.HasCamera ? 1f : 0f);
-
-    /// <summary>
-    /// Built here, not saved with the scene: the bodies come from trigonometry, whose last digit differs between arm64 and x64, so a saved copy would not match on every
-    /// machine what the scene's builder makes.
-    /// </summary>
-    [System]
-    [With(typeof(Topples))]
-    [Without(typeof(Ragdoll))]
-    private static void GiveRagdoll(Entity entity, in Skeleton skeleton, Commands commands)
-    {
-        if (skeleton.Rig.Value is not { } rig)
-            return;
-        commands.Add(entity, new Ragdoll { DriveStrength = 1f, HoldStrength = 1f });
-        foreach (var body in Ragdoll.BodiesOf(rig, entity))
-        {
-            // The chest is held too, or the drives sag under gravity.
-            var bone = body.Bone.Bone.Value.EndsWith("Spine2", StringComparison.Ordinal) ? body.Bone with { HoldStrength = 0.5f } : body.Bone;
-            // They touch the ground (layer 1). The capsule of the character is on layer 3, so neither pushes the other.
-            var made = commands.Spawn(body.Place, new Body3D(BodyMode.Kinematic) { Layer = CollisionLayers.Layer(2), Mask = CollisionLayers.Layer(1) }, body.Shape, bone);
-            commands.Add(made, new BodyVelocity3D());
-        }
-    }
 
     /// <summary>
     /// Shoves the character that a click lands on, away from the camera. On the chest it staggers or, shoved hard enough, falls and gets up; a leg is hurt, and hurt enough the

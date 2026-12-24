@@ -1,6 +1,7 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Scene;
+using Silk.NET.Vulkan;
 
 namespace MainframeEngine.Tests.Ecs;
 
@@ -225,6 +226,12 @@ public sealed class SpriteTests : IDisposable
             var (expected, actual) = (_tree.Root.CanvasTransform, other.Tree.Root.CanvasTransform);
             Assert.True(Vector2.Distance(expected.X, actual.X) + Vector2.Distance(expected.Y, actual.Y) < 1e-4f && Vector2.Distance(expected.Origin, actual.Origin) < 0.05f,
                 $"frame {frame}: {expected} {actual}");
+
+            // A 3D world without a 3D camera is seen from there too.
+            var extent = new Extent2D((uint)_size.X, (uint)_size.Y);
+            var (seen, seenByEntity) = (RenderServer.GetRenderCamera(_tree.Root, extent)!, RenderServer.GetRenderCamera(other.Tree.Root, extent)!);
+            Assert.Equal(seen.ProjectionMatrix, seenByEntity.ProjectionMatrix);
+            Assert.True(Vector3.Distance(seen.Position, seenByEntity.Position) < 0.05f, $"frame {frame}: {seen.Position} {seenByEntity.Position}");
         }
     }
 
@@ -242,6 +249,7 @@ public sealed class SpriteTests : IDisposable
         world.Despawn(first);
         Step();
         Assert.Equal(Transform2D.Identity, _tree.Root.CanvasTransform);
+        Assert.Null(RenderServer.GetRenderCamera(_tree.Root, new Extent2D(200, 100)));
     }
 
     [Fact]
