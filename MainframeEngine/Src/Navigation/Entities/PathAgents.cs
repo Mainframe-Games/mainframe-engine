@@ -55,6 +55,11 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
     /// <summary>The map's iteration.</summary>
     protected abstract uint MapIteration { get; }
 
+    protected abstract PathAgentState StateOf(in TAgent agent);
+
+    /// <summary>Whether the map's last changes ask for a new path. Every agent asks once per iteration.</summary>
+    protected virtual bool IsOutdated(TPath path, in PathProgress progress, PathAgentState state) => !progress.Done;
+
     protected abstract int CountOf(TPath path);
 
     protected abstract Vector3 PointOf(TPath path, int index);
@@ -148,7 +153,7 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
             ref var progress = ref ProgressOf(ref agents[i]);
             if (!_paths.Meet(progress.Slot, entities[i]))
                 progress = new PathProgress { Slot = _paths.Give(entities[i], _newPath) };
-            if (!progress.HasPath || progress.Goal != TargetOf(agents[i]) || progress.Iteration != MapIteration && !progress.Done)
+            if (!progress.HasPath || progress.Goal != TargetOf(agents[i]) || progress.Iteration != MapIteration && IsOutdated(_paths[progress.Slot], progress, StateOf(agents[i])))
                 due++;
         }
 
@@ -159,7 +164,13 @@ internal abstract class PathAgents<TAgent, TPath> : IJobChunk
     protected Vector3 Follow<TSearch>(ref PathProgress progress, in Limits limits, Vector3 origin, Vector3 target, TPath path, TSearch search, ref PathAgentState state)
         where TSearch : struct, ISearch
     {
-        var find = !progress.HasPath || progress.Iteration != MapIteration && !progress.Done;
+        var find = !progress.HasPath;
+        if (!find && progress.Iteration != MapIteration)
+        {
+            find = IsOutdated(path, progress, state);
+            progress.Iteration = MapIteration;
+        }
+
         if (target != progress.Goal)
         {
             progress.Goal = target;

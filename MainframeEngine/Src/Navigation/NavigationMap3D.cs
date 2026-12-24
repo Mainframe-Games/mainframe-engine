@@ -11,6 +11,10 @@ public sealed class NavigationMap3D
 {
     private readonly List<MapGrid> _grids = []; // in use since the last sync
     private readonly List<MapMesh3D> _meshes = [];
+    private readonly List<DetourMesh3D> _surfaces = []; // of the meshes: tiles share one
+    private readonly List<(uint Iteration, MapChange3D What)> _changes = [];
+    private uint _changesFrom; // the iteration that _changes start after
+    private const int MostChanges = 256;
     private WalkableEntities3D? _entities;
     private bool _partsLeft; // of entities that are no longer on the map
 
@@ -27,8 +31,11 @@ public sealed class NavigationMap3D
     /// <summary>Bumped by every sync that changed something.</summary>
     public uint IterationId { get; private set; }
 
-    /// <summary>The meshes that paths are searched on.</summary>
+    /// <summary>The meshes of the entities.</summary>
     internal List<MapMesh3D> Meshes => _meshes;
+
+    /// <summary>What paths on meshes are searched on: one for each mesh that stands alone, one for all tiles that belong together.</summary>
+    internal List<DetourMesh3D> Surfaces => _surfaces;
 
     /// <summary>The grids that paths are searched on.</summary>
     internal List<MapGrid> Grids => _grids;
@@ -57,15 +64,46 @@ public sealed class NavigationMap3D
         if (!changed)
             return;
         using var scope = NavigationMarkers.Sync.Auto();
-        _partsLeft = false;
         IterationId++;
+        if (_changes.Count > MostChanges)
+        {
+            _changes.Clear();
+            _changesFrom = IterationId - 1;
+        }
+
+        if (_partsLeft)
+            _changes.Add((IterationId, MapChange3D.Everywhere));
+        _partsLeft = false;
         _grids.Clear();
         _meshes.Clear();
-        if (_entities is not null)
+        _surfaces.Clear();
+        if (_entities is null)
+            return;
+        _grids.AddRange(_entities.Grids);
+        _meshes.AddRange(_entities.Meshes);
+        foreach (var mesh in _meshes)
         {
-            _grids.AddRange(_entities.Grids);
-            _meshes.AddRange(_entities.Meshes);
+            if (mesh.IsLoaded && !(mesh.Tiles is not null && _surfaces.Contains(mesh.Runtime)))
+                _surfaces.Add(mesh.Runtime);
         }
+
+        foreach (var change in _entities.Changes)
+            _changes.Add((IterationId, change));
+        _entities.Changes.Clear();
+    }
+
+    /// <summary>Whether a path that was found in <paramref name="iteration"/> may be another one now: ground changed along it, or it did not reach its target. On any thread between syncs.</summary>
+    internal bool HasChangedFor(NavigationPath3D path, uint iteration)
+    {
+        if (path.Status != GridPathStatus.Found || iteration < _changesFrom)
+            return true;
+        for (var i = _changes.Count - 1; i >= 0 && _changes[i].Iteration > iteration; i--)
+        {
+            if (_changes[i].What.Touches(path.Points))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -91,10 +129,10 @@ public sealed class NavigationMap3D
         if (region is null)
         {
             // G3.12: the navigation mesh closest to the start (within its search extents) answers.
-            var mesh = FindMeshRegion(query.Start, query.NavigationLayers, thread);
+            var mesh = FindSurface(query.Start, query.NavigationLayers, thread);
             if (mesh is null)
                 return result.Status = GridPathStatus.InvalidPoint;
-            var meshStatus = mesh.Runtime.FindPath(query.Start, query.Target, query.AllowPartialPath, query.Postprocessing, result, mesh, thread);
+            var meshStatus = mesh.FindPath(query.Start, query.Target, query.AllowPartialPath, query.Postprocessing, result, thread);
             if (meshStatus is GridPathStatus.NotFound or GridPathStatus.InvalidPoint)
                 result.Clear();
             result.MapIteration = IterationId;
@@ -139,10 +177,10 @@ public sealed class NavigationMap3D
             }
         }
 
-        for (var i = 0; i < _meshes.Count; i++)
+        for (var i = 0; i < _surfaces.Count; i++)
         {
-            var mesh = _meshes[i];
-            if ((mesh.Layers & navigationLayers) == 0 || !mesh.Runtime.ClosestPoint(point, out var candidate, out _))
+            var mesh = _surfaces[i];
+            if ((mesh.Layers & navigationLayers) == 0 || !mesh.ClosestPoint(point, out var candidate, out _))
                 continue;
             var d = Vector3.DistanceSquared(candidate, point);
             if (d < bestDistance)
@@ -156,14 +194,14 @@ public sealed class NavigationMap3D
     }
 
     // The navmesh on the layers whose closest point to `position` is nearest (ties: the first).
-    internal MapMesh3D? FindMeshRegion(Vector3 position, uint layers, int thread = 0)
+    private DetourMesh3D? FindSurface(Vector3 position, uint layers, int thread = 0)
     {
-        MapMesh3D? best = null;
+        DetourMesh3D? best = null;
         var bestDistance = float.PositiveInfinity;
-        for (var i = 0; i < _meshes.Count; i++)
+        for (var i = 0; i < _surfaces.Count; i++)
         {
-            var mesh = _meshes[i];
-            if ((mesh.Layers & layers) == 0 || !mesh.Runtime.ClosestPoint(position, out var closest, out _, thread))
+            var mesh = _surfaces[i];
+            if ((mesh.Layers & layers) == 0 || !mesh.ClosestPoint(position, out var closest, out _, thread))
                 continue;
             var d = Vector3.DistanceSquared(closest, position);
             if (d < bestDistance)
@@ -189,5 +227,35 @@ public sealed class NavigationMap3D
         }
 
         return null;
+    }
+}
+
+/// <summary>A square of the map (X and Z) where ground came, went or became another.</summary>
+internal readonly record struct MapChange3D(Vector2 Min, Vector2 Max)
+{
+    private const float Margin = 1f; // a path along the border bends when the neighbour comes
+
+    public static MapChange3D Everywhere => new(new Vector2(float.NegativeInfinity), new Vector2(float.PositiveInfinity));
+
+    /// <summary>Whether some part of the path may be in it.</summary>
+    public bool Touches(ReadOnlySpan<Vector3> path)
+    {
+        if (float.IsInfinity(Min.X))
+            return true;
+        for (var i = 1; i < path.Length; i++)
+        {
+            var (a, b) = (new Vector2(path[i - 1].X, path[i - 1].Z), new Vector2(path[i].X, path[i].Z));
+            var (least, most) = (Vector2.Min(a, b), Vector2.Max(a, b));
+            if (least.X > Max.X + Margin || least.Y > Max.Y + Margin || most.X < Min.X - Margin || most.Y < Min.Y - Margin)
+                continue;
+            // The box of the leg meets the square: it misses it still when all four corners are on one side of it.
+            var across = new Vector2(a.Y - b.Y, b.X - a.X);
+            var middle = MathF.Abs(Vector2.Dot(across, (Min + Max) / 2f - a));
+            var half = (Max - Min) / 2f + new Vector2(Margin);
+            if (middle <= half.X * MathF.Abs(across.X) + half.Y * MathF.Abs(across.Y))
+                return true;
+        }
+
+        return path.Length < 2;
     }
 }

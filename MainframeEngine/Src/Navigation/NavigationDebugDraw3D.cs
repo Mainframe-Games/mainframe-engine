@@ -77,10 +77,10 @@ internal static class NavigationDebugDraw3D
     /// <summary>G3.12: a navmesh region's polygon edges, a few millimetres above them.</summary>
     private static void DrawMesh(DebugLines lines, MapMesh3D region)
     {
-        if (region.Mesh is not { } mesh || !region.Runtime.IsLoaded)
+        if (region.Mesh is not { } mesh || !region.IsLoaded)
             return;
         var color = NavigationDebugColors.Region;
-        var transform = region.Runtime.Placed;
+        var transform = region.Tiles is { } tiles ? tiles.Placed * region.Place : region.Place;
         var vertices = mesh.Vertices;
         var lift = new Vector3(0f, Lift, 0f);
         foreach (var polygon in mesh.Polygons)

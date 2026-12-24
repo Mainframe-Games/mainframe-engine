@@ -159,7 +159,7 @@ updates its entry here.
   `Baking/` (ADR 0367: `GroundBaker` bakes ground from components, without physics; `TileMapWalls` reads tiles); `Avoidance/` (G3.7, ADR 0250: `Orca2D`, an RVO2 port under
   Apache-2.0 with `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`, a job from 384 bodies on, ADR 0335); `Polygons/` (G3.9, ADR 0261:
   `NavigationPolygon`, the Clipper2 bake and own convex `PolygonPartition`, the map's `NavMesh2D` + `NavMeshSearch`: polygon A* and the funnel);
-  `Meshes3D/` (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D`, the only DotRecast callers);
+  `Meshes3D/` (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D`, and `DetourTiles3D` for ground in tiles (#447, ADR 0413), the only DotRecast callers);
   `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` in lanes on the shared job workers, delivered at the next sync); see
   `docs/navigation/navigation.md`
 - `MainframeEngine/Src/Animation/` — `Animation` (transform, value, bezier, method, audio and event tracks; cubic, transitions),

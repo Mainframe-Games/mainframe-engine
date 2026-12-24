@@ -125,7 +125,7 @@ There is no shared spatial index. Each subsystem has its own:
 | Terrain | 2D DDA over chunks, per-chunk min and max |
 | Light probe baking | Cell grid and leaf grid, bake time only |
 | Render culling, decals, lights | None: linear walks of `GeometryList`, `DecalList` and the light lists |
-| Navigation 3D | DotRecast navmesh, not tiled ([Navigation](../navigation/navigation.md) lists tiled meshes for large worlds as not built) |
+| Navigation 3D | DotRecast navmesh, not tiled (built since: [ground in tiles](../navigation/navigation.md#ground-in-tiles)) |
 
 ### World streaming
 
