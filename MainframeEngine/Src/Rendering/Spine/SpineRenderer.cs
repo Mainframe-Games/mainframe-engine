@@ -144,7 +144,7 @@ internal sealed class SpineRenderer : IDisposable, ISpineGeometrySink
 
     /// <summary>
     /// Uploads pre-built vertex data to the GPU and issues main-pass draw commands with the model matrix of the last
-    /// <see cref="BuildVertices"/>. Call <see cref="BuildVertices"/> from <c>OnUpdate</c> before calling this.
+    /// <see cref="BuildVertices"/>. Call <see cref="BuildVertices"/> in the update before calling this.
     /// </summary>
     public void Draw(Matrix4x4 view, Matrix4x4 projection, LightEnvironment lights, Vector3 cameraPosition) =>
         Draw(_modelMatrix, view, projection, lights, cameraPosition);

@@ -157,8 +157,6 @@ public sealed class Game(in EngineOptions options) : Engine(options)
         base.OnLoad();                                      // window, renderer, servers
         Tree.ChangeSceneToFile("Assets/Scenes/Main.mfscene");
     }
-
-    // Optional legacy hooks: OnUpdate, OnShadowPass, OnRenderMainPass.
 }
 ```
 
@@ -176,13 +174,12 @@ new EngineOptions
 ```
 
 The frame loop order is:
-1. `OnUpdate` — game logic (legacy hook)
-2. Scene tree tick — fixed-step `FixedUpdate` + physics, `Update`, deferred calls, `PostUpdate` with the transforms,
+1. Scene tree tick — fixed-step `FixedUpdate` + physics, `Update`, deferred calls, `PostUpdate` with the transforms,
    UI update
-3. Frame preparation — the render server culls, sorts and uploads meshes
-4. Shadow pass — `OnShadowPass`, then the render server's shadow casters; then views into textures and picking passes
-5. Main pass — the render server draws the sky and visuals into the HDR target, then `OnRenderMainPass`
-6. Overlay — tonemap, 2D canvas, screen gizmos, game UI, then the dev overlay on top
+2. Frame preparation — the render server culls, sorts and uploads meshes
+3. Shadow pass — the render server's shadow casters; then views into textures and picking passes
+4. Main pass — the render server draws the sky and visuals into the HDR target
+5. Overlay — tonemap, 2D canvas, screen gizmos, game UI, then the dev overlay on top
 
 See [Engine lifecycle](engine/engine-lifecycle.md).
 

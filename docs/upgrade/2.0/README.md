@@ -31,7 +31,7 @@ Every change a game has to make has an id, `MF2xxx`. The compiler message carrie
 
 | Ids | Severity in 1.3 | Meaning |
 |---|---|---|
-| `MF2001`, `MF2008`, `MF2009` | Warning | The replacement exists in 1.3: switch now |
+| `MF2001`, `MF2008`, `MF2009` | Warning | The replacement exists in 1.3: switch now. 2.0 has no `MF2008` and `MF2009`: what they named is gone, so it is a compile error there |
 | `MF2002`–`MF2007` | Info | The replacement arrives with 2.0: nothing to do yet |
 
 Info diagnostics never fail a build, with warnings as errors too, and a command-line build does not print them. An IDE

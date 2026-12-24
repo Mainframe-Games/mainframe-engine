@@ -176,9 +176,9 @@ public sealed class ShadowStaggeredScene(HostOptions host) : ShadowSceneBase(hos
             Camera.Position += new Vector3(0f, 0f, -WalkSpeed / 60f); // fixed 60 Hz steps: the same path every run
     }
 
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
-        base.OnRenderMainPass(gameTime);
+        base.OnHostMainPass(gameTime);
         if (gameTime.FrameCount < 3 || Shadows is not { } shadows || Host.AllocationMeasuredFrames > 0 && gameTime.FrameCount > 40)
             return;
         _framesChecked++;
@@ -249,9 +249,9 @@ public sealed class FarShadowScene(HostOptions host) : ShadowSceneBase(host)
         scene.AddChild(sun);
     }
 
-    protected override void OnRenderMainPass(in GameTime gameTime)
+    private protected override void OnHostMainPass(in GameTime gameTime)
     {
-        base.OnRenderMainPass(gameTime);
+        base.OnHostMainPass(gameTime);
         if (Shadows is { FarShadowRendered: true })
             _farRenders++;
     }

@@ -183,7 +183,7 @@ public abstract class RenderTestGame : Engine
     protected abstract void LoadScene();
     protected abstract void UpdateScene(in GameTime gameTime);
 
-    protected sealed override void OnUpdate(in GameTime gameTime)
+    private protected sealed override void OnHostUpdate(in GameTime gameTime)
     {
         var frame = gameTime.FrameCount;
 

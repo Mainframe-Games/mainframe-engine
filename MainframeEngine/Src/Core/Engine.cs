@@ -235,9 +235,8 @@ public abstract class Engine : IDisposable
     public Key DevOverlayKey { get; set; } = Key.F12;
 
     // --- M2 scene tree ------------------------------------------------------------------------------
-    // The engine owns a SceneTree and runs it every frame (process after the legacy OnUpdate hook, the
-    // RenderServer draws its root world after the legacy render hooks open each pass). Games may keep
-    // using only the legacy hooks: an empty tree costs nothing.
+    // The engine owns a SceneTree and runs it every frame (the RenderServer draws its
+    // root world). An empty tree costs nothing.
 
     /// <summary>The engine-owned scene tree: the game's <see cref="SceneTree.World"/> and its current scene.</summary>
     public SceneTree Tree { get; }
@@ -266,7 +265,7 @@ public abstract class Engine : IDisposable
     public int LoadedFrameCount => _loadedFrames;
 
     /// <summary>
-    /// CPU time of the last rendered frame, in milliseconds: its update (<see cref="OnUpdate(in GameTime)"/>,
+    /// CPU time of the last rendered frame, in milliseconds: its update (<see cref="OnHostUpdate"/>,
     /// the scene tree tick) and render (draw-list build, shadow/offscreen/main/overlay command recording, submit),
     /// without the time the renderer was blocked on the GPU or the swapchain
     /// (<see cref="IVulkanContext.LastFrameWaitMilliseconds"/>). Unlike the wall-clock frame time it does not depend on
@@ -577,14 +576,11 @@ public abstract class Engine : IDisposable
         _gameTime.FramesPerSecond = _fps.Fps;
         _gameTime.FramesTimeMs = _fps.Ms;
 
-        using (EngineMarkers.OnUpdate.Auto())
+        using (EngineMarkers.HostUpdate.Auto())
         {
             OnHostUpdate(_gameTime);
-#pragma warning disable MF2008 // the engine calls its own legacy hooks until 2.0 removes them
-            OnUpdate(_gameTime);
-#pragma warning restore MF2008
         }
-        _loadingFrame |= Tree.IsLoading; // a load started by the hook (GameHost starts the scene here) makes this a loading frame
+        _loadingFrame |= Tree.IsLoading; // a load started there (GameHost starts the scene here) makes this a loading frame
         if (_discardDelta)
         {
             _discardDelta = false;
@@ -691,7 +687,7 @@ public abstract class Engine : IDisposable
         fixedDelta > 0f ? fixedDelta : discard ? 0f : (float)measured;
 
     /// <summary>
-    /// The tree ticks this frame with a zero delta (call from <see cref="OnUpdate(in GameTime)"/>): for the frame that
+    /// The tree ticks this frame with a zero delta (call from <see cref="OnHostUpdate"/>): for the frame that
     /// starts the game, whose delta is the start-up time (window shown after <see cref="OnLoad"/>). With a fixed delta
     /// (<c>--fixed-fps</c>) the frame keeps it, as every update does (ADR 0135).
     /// </summary>
@@ -750,9 +746,7 @@ public abstract class Engine : IDisposable
             using (EngineMarkers.Shadows.Auto())
             {
                 crumbs?.BeginPassMark(GpuPass.Shadows);
-#pragma warning disable MF2008 // the engine calls its own legacy hooks until 2.0 removes them
-                OnShadowPass(_gameTime);
-#pragma warning restore MF2008
+                OnHostShadowPass(_gameTime);
                 Servers.Render?.RenderShadows(Root); // M2: the scene tree's shadow casters
                 crumbs?.EndPassMark(GpuPass.Shadows);
             }
@@ -782,9 +776,7 @@ public abstract class Engine : IDisposable
                     render.RenderMain(Root); // M2: sky, then the scene tree's visuals
                 }
 
-#pragma warning disable MF2008 // the engine calls its own legacy hooks until 2.0 removes them
-                OnRenderMainPass(_gameTime);
-#pragma warning restore MF2008
+                OnHostMainPass(_gameTime);
             }
         }
         else
@@ -819,7 +811,7 @@ public abstract class Engine : IDisposable
 
     /// <summary>
     /// Copies the frame being built in this iteration (call from
-    /// <see cref="OnUpdate(in GameTime)"/> or a render hook) back to the CPU once it has been rendered;
+    /// <see cref="OnHostUpdate"/> or a render hook) back to the CPU once it has been rendered;
     /// <see cref="OnFrameCaptured"/> receives the pixels. Requires
     /// <see cref="EngineOptions.EnableFrameCapture"/>.
     /// </summary>
@@ -836,32 +828,20 @@ public abstract class Engine : IDisposable
     {
     }
 
-    /// <summary>The host's own per-frame work (GameHost's session, a tool's driver), right before <see cref="OnUpdate"/>.</summary>
+    /// <summary>The host's own per-frame work (GameHost's session, a tool's driver), before the scene tree's tick.</summary>
     private protected virtual void OnHostUpdate(in GameTime gameTime)
     {
     }
 
-    // Legacy per-frame hooks, optional since the scene tree (M2) can drive everything. Obsolete since 1.3 (MF2008): the
-    // engine still calls them until 2.0 removes them.
+    // For the render tests that draw by hand; what a game shows are entities (MF2008).
 
-    /// <summary>Game logic, before the scene tree's tick.</summary>
-    [Obsolete("Engine.OnUpdate is a legacy hook, removed in 2.0: put per-frame logic in a system.",
-        DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
-    protected virtual void OnUpdate(in GameTime gameTime)
+    /// <summary>Shadow recording by hand (no render pass active), before the render server's shadow casters.</summary>
+    private protected virtual void OnHostShadowPass(in GameTime gameTime)
     {
     }
 
-    /// <summary>Depth pre-pass recording (no render pass active), before the scene tree's shadow casters.</summary>
-    [Obsolete("Engine.OnShadowPass is a legacy hook, removed in 2.0: shadow casters are entities with a MeshInstance, which the render server draws.",
-        DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
-    protected virtual void OnShadowPass(in GameTime gameTime)
-    {
-    }
-
-    /// <summary>Main-pass drawing, after the scene tree's sky and visuals.</summary>
-    [Obsolete("Engine.OnRenderMainPass is a legacy hook, removed in 2.0: draw with entities (MeshInstance, ParticleEmitter3D, ...), which the render server draws.",
-        DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
-    protected virtual void OnRenderMainPass(in GameTime gameTime)
+    /// <summary>Main-pass drawing by hand, after what the render server draws.</summary>
+    private protected virtual void OnHostMainPass(in GameTime gameTime)
     {
     }
 
@@ -930,7 +910,7 @@ public abstract class Engine : IDisposable
     /// <summary>
     /// Requests shutdown with <paramref name="exitCode"/> (returned by <see cref="Run"/>). The window
     /// closes at the end of the current iteration's render, so it is safe to call from
-    /// <see cref="OnUpdate(in GameTime)"/> or input handlers.
+    /// <see cref="OnHostUpdate"/> or input handlers.
     /// </summary>
     public void Quit(in ExitCode exitCode)
     {
