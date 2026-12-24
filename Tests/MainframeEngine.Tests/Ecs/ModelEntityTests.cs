@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Scene;
 using MainframeEngine.Tests.TestAssets;
 
@@ -104,7 +105,7 @@ public sealed class ModelEntityTests : IDisposable
         other.Visible = false;
         root.AddChild(other);
 
-        var scene = NodeSceneConverter.Convert(root, out var problems);
+        var scene = NodeTwins.Convert(root, out var problems);
         Assert.Empty(problems);
         scene!.Save(ScenePath);
         var json = File.ReadAllText(Path.Combine(_project, ScenePath));
@@ -177,7 +178,7 @@ public sealed class ModelEntityTests : IDisposable
         var guard = ResourceLoader.Load<PackedScene>(ModelPath).Instantiate<Node3D>();
         root.AddChild(guard);
         guard.RemoveChild(guard.Children.OfType<Skeleton3D>().Single());
-        Assert.Null(NodeSceneConverter.Convert(root, out var problems));
+        Assert.Null(NodeTwins.Convert(root, out var problems));
         Assert.Contains(problems, problem => problem.Contains("taken out", StringComparison.Ordinal));
     }
 }
