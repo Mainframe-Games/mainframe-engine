@@ -71,7 +71,7 @@ public sealed class WalkerCrowdTests
     {
         using var scheduler = new JobScheduler(workers, "Test job worker");
         using var harness = new PhysicsHarness3D();
-        harness.AddStaticBox(new Vector3(0f, 0.1f, 8f), new Vector3(40f, 0.2f, 2f), name: "Kerb");
+        harness.AddStaticBox(new Vector3(0f, 0.1f, 8f), new Vector3(40f, 0.2f, 2f));
         var world = harness.Tree.World;
         world.Walkers.Scheduler = scheduler;
         var crowd = Crowd(harness, 12, i => new Vector3((i * 3f) - 16f, 0f, 0f), new WalkerSettings());

@@ -47,8 +47,8 @@ internal struct ShapeGeometry2D
 }
 
 /// <summary>
-/// Base of 2D collision shape resources (Godot's <c>Shape2D</c>), in pixels. A <see cref="CollisionShape2D"/> child
-/// gives a body its shape; resources are shareable and saved with scenes. The physics server converts to Box2D's metres
+/// Base of 2D collision shape resources (Godot's <c>Shape2D</c>), in pixels. The
+/// <see cref="Ecs.Collider2D"/> of an entity names one; resources are shareable and saved with scenes. The physics server converts to Box2D's metres
 /// with <see cref="PhysicsSettings2D.PixelsPerMeter"/>.
 /// </summary>
 [EditorIcon("shape")]

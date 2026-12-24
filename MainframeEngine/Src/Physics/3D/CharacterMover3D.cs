@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>How a character moves: the settings of a <see cref="CharacterBody3D"/> or <see cref="Ecs.Character3D"/>.</summary>
+/// <summary>How a character moves: the settings of a <see cref="Ecs.Character3D"/>.</summary>
 internal record struct CharacterSettings3D
 {
     public Vector3 Up; // of length 1
@@ -41,7 +41,7 @@ internal readonly record struct MovingShape3D(JoltShape Shape, uint Body, uint M
 
 /// <summary>
 /// Moves a character for one step with collision response: sweeps, slides, steps up, snaps to the floor and rides platforms, as
-/// <see cref="CharacterBody3D"/> describes. It only reads the simulation, so many may run at the same time.
+/// <see cref="Ecs.Character3D"/> describes. It only reads the simulation, so many may run at the same time.
 /// </summary>
 internal ref struct CharacterMover3D
 {
@@ -61,13 +61,6 @@ internal ref struct CharacterMover3D
     public required Quaternion Rotation;
     public required float Delta;
 
-    /// <summary>On the job workers, inside a step: velocities are those of the coming step, and nodes are not asked for anything.</summary>
-    public bool InStep;
-
-    /// <summary>Where the hits go, up to its length; may be empty.</summary>
-    public Span<KinematicCollision3D> Collisions;
-    public int CollisionCount;
-
     /// <summary>Before and after.</summary>
     public Vector3 Position;
     public Vector3 Velocity;
@@ -79,7 +72,6 @@ internal ref struct CharacterMover3D
     public bool Move()
     {
         _start = Position;
-        CollisionCount = 0;
         var wasOnFloor = State.OnFloor;
         var platform = State.Platform.Exists(Backend) ? State.Platform : default;
         State.OnFloor = State.OnWall = State.OnCeiling = false;
@@ -101,7 +93,7 @@ internal ref struct CharacterMover3D
                 // only the motion's collisions set the floor/wall/ceiling state (ADR 0128).
                 if (Vector3.Dot(Velocity, contacts[i].Normal) > 1e-4f)
                     continue;
-                Classify(contacts[i].Normal, contacts[i].Point, contacts[i].Slot, report: pass == 0);
+                Classify(contacts[i].Normal, contacts[i].Point, contacts[i].Slot);
             }
 
             if (!pushed)
@@ -111,7 +103,7 @@ internal ref struct CharacterMover3D
         // Left a moving platform (jumped or walked off it): keep its velocity as PlatformOnLeave says (G13.5).
         if (platform != default && !State.OnFloor)
         {
-            var carried = Backend.Displacement(platform.Slot, Position, Delta, InStep) / Delta;
+            var carried = Backend.Displacement(platform.Slot, Position, Delta) / Delta;
             Velocity += Settings.PlatformOnLeave switch
             {
                 PlatformOnLeave.AddVelocity => carried,
@@ -154,7 +146,7 @@ internal ref struct CharacterMover3D
                 break;
             }
 
-            var kind = Classify(hit.Normal, hit.Position, (int)hit.UserData, report: true);
+            var kind = Classify(hit.Normal, hit.Position, (int)hit.UserData);
             if (kind == SurfaceKind.Floor)
                 floorHit = (int)hit.UserData;
             var remaining = direction * (length - travel);
@@ -175,7 +167,7 @@ internal ref struct CharacterMover3D
             {
                 Position += -up * Math.Clamp(hit.Fraction * snapLength - margin, 0f, snapReach);
                 floorHit = (int)hit.UserData;
-                Classify(hit.Normal, hit.Position, floorHit, report: false);
+                Classify(hit.Normal, hit.Position, floorHit);
             }
         }
 
@@ -191,7 +183,7 @@ internal ref struct CharacterMover3D
         // 5. Ride a moving floor: move by where the platform takes this point in its coming step (exact for turntables).
         if (State.OnFloor && Backend.Carries(State.Floor.Slot, Settings.PlatformFloorLayers))
         {
-            var carry = Backend.Displacement(State.Floor.Slot, Position, Delta, InStep);
+            var carry = Backend.Displacement(State.Floor.Slot, Position, Delta);
             Position += carry;
             State.PlatformVelocity = carry / Delta;
             State.Platform = State.Floor;
@@ -256,7 +248,7 @@ internal ref struct CharacterMover3D
             return -1;
 
         Position = over - up * fall;
-        Classify(normal, top.Position, (int)top.UserData, report: true);
+        Classify(normal, top.Position, (int)top.UserData);
         return (int)top.UserData;
     }
 
@@ -284,7 +276,7 @@ internal ref struct CharacterMover3D
         return true;
     }
 
-    private SurfaceKind Classify(Vector3 normal, Vector3 point, int slot, bool report)
+    private SurfaceKind Classify(Vector3 normal, Vector3 point, int slot)
     {
         SurfaceKind kind;
         if (!IsFloor(normal) && Perched(normal, point, out var perch))
@@ -314,8 +306,6 @@ internal ref struct CharacterMover3D
         if (into < 0)
             Velocity -= normal * into;
 
-        if (report && CollisionCount < Collisions.Length)
-            Collisions[CollisionCount++] = new KinematicCollision3D(point, normal, Backend.NodeOf(slot)) { Entity = Backend.EntityOf(slot) };
         return kind;
     }
 }

@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
@@ -6,7 +7,7 @@ namespace MainframeEngine.Tests.Physics;
 [CollectionDefinition(nameof(SerialBox2D), DisableParallelization = true)]
 public sealed class SerialBox2D;
 
-/// <summary>A headless scene tree with a 2D physics server (100 px/m, 980 px/s² down = +Y: 2D is Y-down), stepped at 60 Hz.</summary>
+/// <summary>A headless tree with a 2D physics server (100 px/m, 980 px/s² down = +Y: 2D is Y-down), stepped at 60 Hz.</summary>
 internal sealed class PhysicsHarness2D : IDisposable
 {
     public const float Step = 1f / 60f;
@@ -17,14 +18,11 @@ internal sealed class PhysicsHarness2D : IDisposable
         var servers = new ServerRegistry();
         servers.Register(Server);
         Tree = new SceneTree(servers);
-        Scene = new Node2D { Name = "Scene" };
-        Tree.ChangeScene(Scene);
     }
 
     public SceneTree Tree { get; }
     public PhysicsServer2D Server { get; }
-    public Node2D Scene { get; }
-    public PhysicsSpace2D Space => Server.Spaces[0];
+    public PhysicsSpace2D Space => Server.Space!;
     public PhysicsDirectSpaceState2D Query => Tree.Root.World2D.DirectSpaceState;
 
     public void Run(int frames, float delta = Step)
@@ -36,70 +34,18 @@ internal sealed class PhysicsHarness2D : IDisposable
 
     public void RunSeconds(float seconds) => Run((int)MathF.Round(seconds / Step));
 
-    public T Add<T>(T node) where T : Node
-    {
-        Scene.AddChild(node);
-        return node;
-    }
-
     /// <summary>A static ground whose top is at <paramref name="y"/> (pixels; the ground extends down, +Y).</summary>
-    public StaticBody2D AddGround(float y = 0, float width = 4000, uint layer = CollisionLayers.Default, uint mask = CollisionLayers.Default)
-    {
-        var ground = new StaticBody2D { Name = "Ground", Position = new Vector2(0, y + 50), CollisionLayer = layer, CollisionMask = mask };
-        ground.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(width, 100) } });
-        return Add(ground);
-    }
+    public Entity AddGround(float y = 0, float width = 4000) => AddStaticBox(new Vector2(0, y + 50), new Vector2(width, 100));
 
-    public RigidBody2D AddBox(Vector2 position, float size = 50, string name = "Box")
-    {
-        var box = new RigidBody2D { Name = name, Position = position };
-        box.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(size) } });
-        return Add(box);
-    }
+    public Entity AddBox(Vector2 position, float size = 50) => Tree.World.Spawn(new LocalTransform2D(position), default(GlobalTransform2D), new Body2D(BodyMode.Dynamic),
+        new Collider2D(new RectangleShape2D { Size = new Vector2(size) }), default(BodyVelocity2D));
 
-    public StaticBody2D AddStaticBox(Vector2 position, Vector2 size, float rotationDegrees = 0, string name = "Wall")
-    {
-        var body = new StaticBody2D { Name = name, Position = position, RotationDegrees = rotationDegrees };
-        body.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = size } });
-        return Add(body);
-    }
-
-    public Area2D AddArea(Vector2 position, Vector2 size, string name = "Area")
-    {
-        var area = new Area2D { Name = name, Position = position };
-        area.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = size } });
-        return Add(area);
-    }
+    public Entity AddStaticBox(Vector2 position, Vector2 size) =>
+        Tree.World.Spawn(new LocalTransform2D(position), new Body2D(BodyMode.Static), new Collider2D(new RectangleShape2D { Size = size }));
 
     public void Dispose()
     {
         Tree.Shutdown();
         Tree.Servers.Dispose();
-    }
-}
-
-internal sealed class WalkerCharacter2D : CharacterBody2D
-{
-    public Vector2 Walk { get; set; }
-    public float Gravity { get; set; } = 980f;
-
-    protected override void OnPhysicsProcess(float delta)
-    {
-        var velocity = Velocity;
-        velocity.X = Walk.X;
-        velocity.Y += Gravity * delta; // Y-down: gravity pulls +Y
-        Velocity = velocity;
-        MoveAndSlide();
-    }
-}
-
-internal sealed class FloaterCharacter2D : CharacterBody2D
-{
-    public Vector2 Walk { get; set; }
-
-    protected override void OnPhysicsProcess(float delta)
-    {
-        Velocity = Walk;
-        MoveAndSlide();
     }
 }

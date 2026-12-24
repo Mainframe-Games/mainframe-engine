@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Moves an entity with collision response, by the rules and defaults of <see cref="CharacterBody3D"/> (docs/physics/physics.md#characters-of-entities). The
+/// Moves an entity with collision response, by the rules and defaults of Godot's <c>CharacterBody3D</c> (docs/physics/physics.md#characters-of-entities). The
 /// entity needs a kinematic <see cref="Body3D"/>, a <see cref="Collider3D"/> with a convex shape and a <see cref="BodyVelocity3D"/>. Systems write the velocity in
 /// <see cref="Schedule.FixedUpdate"/>, gravity included; the step that follows moves the entity by it, takes out of it what goes into a surface, and
 /// says here what the entity touches. <c>default</c> does not work: start from <c>new Character3D()</c>.
@@ -58,6 +58,6 @@ public struct Character3D()
     /// <summary>How fast the floor under it moves; after it left one, how fast that moved then.</summary>
     public readonly Vector3 PlatformVelocity => State.PlatformVelocity;
 
-    /// <summary>The entity it stands on; null when that is a node's body, or nothing.</summary>
+    /// <summary>The entity it stands on; null when on nothing.</summary>
     public Entity Floor { readonly get; internal set; }
 }

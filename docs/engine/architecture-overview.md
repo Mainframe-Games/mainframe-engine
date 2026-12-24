@@ -121,7 +121,7 @@ updates its entry here.
   `vkCmdDrawIndirect` per emitter); see `docs/rendering/particles-3d.md`
 - Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`PathMotion`, `CurveTerrainFit`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
-  `Resources/CurveBaker.cs`; followers in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
+  `Resources/CurveBaker.cs`; followers in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are kinematic bodies that a `Character3D`/`2D` rides; see
   `docs/navigation/paths.md`
 - Terrain (`docs/worlds/terrain.md`): `Scene/Nodes3D/Terrain/` (`TerrainGround`, the terrain itself, and `Entities/Terrains.cs`, which shows it for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
   materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
@@ -173,7 +173,7 @@ updates its entry here.
   spikes, loop, start/end, root, physics; `AnimationCheckReport`, named tolerances)); `Procedural/` (G1g.1:
   `GaitStyle` (built-ins `walk`, `run`, `sneak`, `limp` in code), `GaitCore` (phase clock, foot timing, landing
   prediction; structs), `LocomotionRecorder` (node output → clip for the checks and `mfe anim gait`); G1g.2: `Inertializer` (switches); stairs through `GaitStyle.StepHeight` and
-  `CharacterBody3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `WalkerCore` (the walker itself, in the world through a `WalkerHost`, ADR 0359); `WalkerBatch` (G1g.2d: all walkers updated
+  `Character3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `WalkerCore` (the walker itself, in the world through a `WalkerHost`, ADR 0359); `WalkerBatch` (G1g.2d: all walkers updated
   together: the feet (on Jolt, ADR 0345), then the pose maths and the skeletons' writes (ADR 0333), one job each; the camera for the levels of detail);
   G1g.3: `Balance` (capture point, support), `GetUpMotion` (canonical get-up from face up or down)); `Matching/` (G1g.4a:
   `MotionDatabase` + `.mfmotiondb` frames, `MotionFeatures`, `MotionDatabaseBuilder`; `mfe anim motiondb`; G1g.4b:
@@ -207,18 +207,15 @@ updates its entry here.
 - `MainframeEngine/Src/Recording/` — gameplay recording (ADR 0190): `GameRecorder` (`SceneTree.Recorder`: `Start`/`Stop`/`Mark`/`Keep`/`Skip`),
   an ffmpeg child process for the encode and mux (the engine never links an encoder), a float WAV, and the `.mfcap.json` sidecar
   Cutback reads; fed by the renderer's `IFrameStreamSource` and the audio server's capture tap. See `docs/tools/recording.md`
-- `MainframeEngine/Src/Physics/` — M6 physics: `PhysicsServer3D` (Jolt) / `PhysicsServer2D` (Box2D.NET), spaces, body
-  nodes (`StaticBody*`, `RigidBody*`, `CharacterBody*`, `Area*`), `CollisionShape*`, shape resources, queries; joints
-  (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; the 3D ones
-  on one constraint of the engine's in Jolt's solver, `Native/Jolt/shim/joints.cpp`, ADR 0344; `docs/physics/physics-joints.md`)
-- `MainframeEngine/Src/Physics/3D/Jolt/` — the only code that calls Jolt (ADRs 0313, 0341, 0343, 0344, 0347; large shapes made on the workers when their body enters, ADR 0346): `MfJolt` (the
+- `MainframeEngine/Src/Physics/` — physics: `PhysicsServer3D` (Jolt) / `PhysicsServer2D` (Box2D.NET) with one space each, shape resources, queries (`PhysicsDirectSpaceState*`), what moves a
+  character (`CharacterMover3D`, `CharacterMover2D`), joints' maths and debug draw; `docs/physics/physics.md`
+- `MainframeEngine/Src/Physics/3D/Jolt/` — the only code that calls Jolt (ADRs 0313, 0341, 0343, 0344, 0347; large shapes made on the workers side by side, ADR 0346): `MfJolt` (the
   `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers), `JoltBackend3D` + `JoltShapes` (what `PhysicsSpace3D` runs on); joints in `JoltWorld.Joints.cs`
-- `MainframeEngine/Src/Physics/3D/Entities/` — bodies of entities (#372, ADR 0348): `Body3D`, `Collider3D`, `BodyVelocity3D`, `Character3D` (moved together by `EntityBodies3D.Characters.cs` with `CharacterMover3D`, shared with `CharacterBody3D`); `EntityBodies3D` syncs written chunks into Jolt and awake
+- `MainframeEngine/Src/Physics/3D/Entities/` — bodies of entities (#372, ADR 0348): `Body3D`, `Collider3D`, `BodyVelocity3D`, `Character3D` (moved together by `EntityBodies3D.Characters.cs` with `CharacterMover3D`); `EntityBodies3D` syncs written chunks into Jolt and awake
   bodies out of it; `TransformPropagation` draws them between two steps; `docs/physics/physics.md#bodies-of-entities`
-- `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `CharacterMover2D`
-  is shared with `CharacterBody2D`; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
+- `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
 - Joints of entities (ADR 0369, `docs/physics/physics-joints.md#joints-of-entities`): `Physics/JointComponents.cs` (`JointAxis`, `JointState`, `JointBroke`), `BodyJoint3D`/`BodyJoint2D` and what they hold with in
-  `EntityJoints3D`/`EntityJoints2D`; nodes are described through the same components (`BodyJoint3D.Describe`, `JointMaker2D`)
+  `EntityJoints3D`/`EntityJoints2D`; the 3D ones are one constraint of the engine's in Jolt's solver (`BodyJoint3D.Describe`, `Native/Jolt/shim/joints.cpp`, ADR 0344), the 2D ones Box2D's (`JointMaker2D`)
 - `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body), `TriggerEntered`/`TriggerExited`
   (`Trigger3D`, `Trigger2D`); `EntityPairs` compares steps; `EntityBodies*.Contacts.cs`
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, loader and saver, `AssetDatabase`;

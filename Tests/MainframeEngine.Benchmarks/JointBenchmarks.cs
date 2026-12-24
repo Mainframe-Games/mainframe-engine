@@ -6,7 +6,7 @@ namespace MainframeEngine.Benchmarks;
 
 /// <summary>
 /// Joints at scale (G9, ADR 0211/0212): one fixed step of a 100-link pinned chain swinging from the world, the same chain
-/// on <see cref="Generic6DofJoint3D"/>s acting as pins (G9.10b, ADR 0234: linear axes locked, angular axes free), and one
+/// on <see cref="JointAxes3D"/> acting as pins (G9.10b, ADR 0234: linear axes locked, angular axes free), and one
 /// of 50 simulating ragdolls of 11 parts each (cone-twist and hinge joints) lying on a floor, and 20 skeleton characters
 /// (11 bones, 10 physical bones) simulated passive against active (G9.10c: local drives, pelvis and head holds; two
 /// substeps, as active ragdolls want). On one
@@ -27,14 +27,9 @@ public class JointBenchmarks : IDisposable
     public void Setup()
     {
         _chain = NewTree();
-        _chain.ChangeScene(Chain(static () => new PinJoint3D()));
+        AddChain(_chain.World, JointKind3D.Pin);
         _sixDofChain = NewTree();
-        _sixDofChain.ChangeScene(Chain(static () => new Generic6DofJoint3D
-        {
-            AngularXMode = JointAxisMode.Free,
-            AngularYMode = JointAxisMode.Free,
-            AngularZMode = JointAxisMode.Free,
-        }));
+        AddChain(_sixDofChain.World, JointKind3D.Axes);
 
         _ragdolls = NewTree();
         AddFloor(_ragdolls.World);
@@ -114,33 +109,21 @@ public class JointBenchmarks : IDisposable
         return new Rig { BoneNames = [.. names], BoneParents = [.. parents], BoneRests = [.. rests] };
     }
 
-    // 100 links swinging from the world, joined by what newJoint makes. They pass through each other: a chain that hits itself after a
+    // 100 links swinging from the world. They pass through each other: a chain that hits itself after a
     // thousand steps or so measures contacts, not joints.
-    private static Node3D Chain(Func<Joint3D> newJoint)
+    private static void AddChain(World world, JointKind3D kind)
     {
-        var chain = new Node3D { Name = "Chain" };
-        var link = new SphereShape3D { Radius = 0.1f };
+        var link = new Collider3D(new SphereShape3D { Radius = 0.1f });
+        var last = default(Entity);
         for (var i = 0; i < 100; i++)
         {
-            var body = new RigidBody3D
-            {
-                Name = $"Link{i}",
-                Position = new Vector3((i + 1) * 0.3f, 40, 0),
-                CanSleep = false,
-                CollisionLayer = 0,
-                CollisionMask = 0,
-            };
-            body.AddChild(new CollisionShape3D { Shape = link });
-            chain.AddChild(body);
-            var joint = newJoint();
-            joint.Name = $"Joint{i}";
-            joint.Position = new Vector3(i * 0.3f + (i == 0 ? 0 : 0.15f), 40, 0);
-            joint.NodeA = i == 0 ? default(NodePath) : $"../Link{i - 1}";
-            joint.NodeB = $"../Link{i}";
-            chain.AddChild(joint);
+            var body = world.Spawn(new LocalTransform(new Vector3((i + 1) * 0.3f, 40, 0)), default(GlobalTransform), new Body3D(1f) { CanSleep = false, Layer = 0, Mask = 0 }, link,
+                default(BodyVelocity3D));
+            var joint = world.Spawn(new LocalTransform(new Vector3(i * 0.3f + (i == 0 ? 0 : 0.15f), 40, 0)), new BodyJoint3D(last, body, kind));
+            if (kind == JointKind3D.Axes)
+                world.Add(joint, new JointAxes3D { TurnX = new JointAxis(), TurnY = new JointAxis(), TurnZ = new JointAxis() });
+            last = body;
         }
-
-        return chain;
     }
 
     /// <summary>One frame with one physics step: a 100-link chain of pins.</summary>

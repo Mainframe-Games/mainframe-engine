@@ -3,8 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Several shapes as one, for a body with one <see cref="Ecs.Collider3D"/>: a table of a top and four legs, or the trunks of a grove. Under a body node each part can have a
-/// <see cref="CollisionShape3D"/> of its own instead. Only static and kinematic bodies may have one with a concave part.
+/// Several shapes as one, for a body with one <see cref="Ecs.Collider3D"/>: a table of a top and four legs, or the trunks of a grove. Only static and kinematic bodies may have one with a concave part.
 /// </summary>
 [EditorIcon("shape")]
 public sealed class CompoundShape3D : Shape3D

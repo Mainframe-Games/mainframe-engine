@@ -90,7 +90,6 @@ internal sealed unsafe partial class EntityBodies2D
                 },
                 Rotation = locals[row].Rotation,
                 Delta = _delta,
-                InStep = true,
                 Position = from,
                 Velocity = velocity.Linear,
                 State = character.State,
@@ -100,7 +99,7 @@ internal sealed unsafe partial class EntityBodies2D
             character.Floor = mover.State.OnFloor ? _space.EntityOf(mover.State.Floor) : Entity.Null;
             velocity.Linear = mover.Velocity;
             velocity.Back = from - mover.Position;
-            velocity.BackTurn = BodyRecord2D.AngleBetween(locals[row].Rotation, given.Rotation);
+            velocity.BackTurn = PhysicsSpace2D.AngleBetween(locals[row].Rotation, given.Rotation);
             velocity.Moved = mover.Position != from || velocity.BackTurn != 0f;
             if (mover.Position != from)
                 slice.Column<LocalTransform2D>()[row].Translation = mover.Position;

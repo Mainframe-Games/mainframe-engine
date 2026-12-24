@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// Project settings of the 3D physics server (<see cref="PhysicsServer3D"/>, Jolt). Read when a physics space is
-/// created; set them before nodes enter the tree (<see cref="EngineOptions.Physics3D"/>).
+/// created; set them before the first fixed step (<see cref="EngineOptions.Physics3D"/>).
 /// </summary>
 public sealed class PhysicsSettings3D
 {
@@ -57,7 +57,7 @@ public sealed class PhysicsSettings3D
 }
 
 /// <summary>
-/// Project settings of the 2D physics server (<see cref="PhysicsServer2D"/>, Box2D.NET). 2D nodes work in pixels; the
+/// Project settings of the 2D physics server (<see cref="PhysicsServer2D"/>, Box2D.NET). 2D works in pixels; the
 /// server converts to Box2D's metres with <see cref="PixelsPerMeter"/> at its boundary.
 /// </summary>
 public sealed class PhysicsSettings2D

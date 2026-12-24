@@ -1,4 +1,3 @@
-using System.Numerics;
 using MainframeEngine.Networking;
 using MainframeEngine.Serialization;
 using Silk.NET.Input;
@@ -7,19 +6,16 @@ namespace MainframeEngine.Tests.Scene;
 
 /// <summary>
 /// G7.5: a <see cref="SubViewport"/> with <see cref="SubViewport.Simulation"/> runs its subtree as a game inside an
-/// edit-mode tree (game scripts, physics of its own space only, no input), pauses alone, and catches the exceptions of
+/// edit-mode tree (game scripts, no input), pauses alone, and catches the exceptions of
 /// its game code in <see cref="SceneTree.SimulationFault"/> instead of letting them escape <see cref="SceneTree.Tick"/>.
 /// </summary>
 public sealed class ViewportSimulationTests : IDisposable
 {
     private readonly SceneTree _tree;
-    private readonly PhysicsServer3D _physics = new(new PhysicsSettings3D());
 
     public ViewportSimulationTests()
     {
-        var servers = new ServerRegistry();
-        servers.Register(_physics);
-        _tree = new SceneTree(servers)
+        _tree = new SceneTree
         {
             EditMode = true,
             EditModeScripts = static t => t.Assembly == typeof(ViewportSimulationTests).Assembly, // this assembly is the game
@@ -36,13 +32,6 @@ public sealed class ViewportSimulationTests : IDisposable
     {
         for (var i = 0; i < frames; i++)
             _tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-    }
-
-    private static RigidBody3D Crate(string name)
-    {
-        var body = new RigidBody3D { Name = name, Position = new Vector3(0, 5, 0) };
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = Vector3.One } });
-        return body;
     }
 
     private SubViewport View(ViewportSimulation simulation)
@@ -78,32 +67,6 @@ public sealed class ViewportSimulationTests : IDisposable
 
         view.Free();
         Assert.False(_tree.IsSimulating);
-    }
-
-    [Fact]
-    public void PhysicsStepsOnlyTheRunningSimulationsSpaceAndPausedStopsIt()
-    {
-        var edited = new SubViewport { Name = "Edited" };
-        _tree.Root.AddChild(edited);
-        var authored = Crate("Authored");
-        edited.AddChild(authored);
-        var view = View(ViewportSimulation.Running);
-        var falling = Crate("Falling");
-        view.AddChild(falling);
-        Run(30);
-
-        Assert.Equal(5f, authored.Position.Y); // the edited world never steps
-        Assert.True(falling.Position.Y < 4.5f, $"the simulated crate fell to {falling.Position.Y}");
-
-        view.Simulation = ViewportSimulation.Paused;
-        Assert.Equal(ViewportSimulation.Paused, falling.ResolvedSimulation);
-        var held = falling.Position.Y;
-        Run(20);
-        Assert.Equal(held, falling.Position.Y, 4);
-
-        view.Simulation = ViewportSimulation.Running;
-        Run(10);
-        Assert.True(falling.Position.Y < held);
     }
 
     [Fact]

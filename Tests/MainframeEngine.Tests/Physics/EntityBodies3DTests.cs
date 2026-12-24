@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>#372: <see cref="Body3D"/>s of entities in the simulation, beside the bodies of nodes.</summary>
+/// <summary>#372: <see cref="Body3D"/>s of entities in the simulation.</summary>
 public sealed class EntityBodies3DTests : IDisposable
 {
     private readonly PhysicsHarness3D _h = new();
@@ -35,32 +35,6 @@ public sealed class EntityBodies3DTests : IDisposable
         Assert.True(World.Read<BodyVelocity3D>(box).Sleeping);
         Assert.Equal(PositionOf(box), World.Read<GlobalTransform>(box).Translation);
         Assert.Equal(2, _h.Space.ObjectCount);
-    }
-
-    [Fact]
-    public void ABodyFallsAsANodesDoes()
-    {
-        var node = _h.AddBox(new Vector3(5, 10, 0));
-        var box = Spawn(new Vector3(0, 10, 0));
-
-        for (var i = 0; i < 30; i++)
-        {
-            _h.Run(1);
-            Assert.Equal(node.Position.Y, World.Read<GlobalTransform>(box).Translation.Y, 1e-5f); // both as drawn
-        }
-    }
-
-    [Fact]
-    public void NodesAndEntitiesRestOnEachOther()
-    {
-        _h.AddFloor();
-        var lower = Spawn(new Vector3(0, 0.5f, 0));
-        var upper = _h.AddBox(new Vector3(0, 1.6f, 0));
-
-        _h.RunSeconds(2);
-
-        Assert.InRange(PositionOf(lower).Y, 0.45f, 0.51f);
-        Assert.InRange(upper.Position.Y, 1.42f, 1.51f);
     }
 
     [Fact]
@@ -197,47 +171,25 @@ public sealed class EntityBodies3DTests : IDisposable
     {
         var box = Spawn(new Vector3(0, 5, 0), BodyMode.Static);
         var below = Spawn(new Vector3(0, 2, 0), BodyMode.Static);
-        var node = _h.AddStaticBox(new Vector3(5, 5, 0), Vector3.One);
         _h.Run(1);
 
         Assert.True(_h.Query.RayCast(new Vector3(0, 8, 0), Vector3.Zero, out var hit));
         Assert.Equal(box, hit.Entity);
-        Assert.Null(hit.Collider);
-        Assert.True(_h.Query.RayCast(new Vector3(0, 8, 0), Vector3.Zero, box, out hit));
+        Assert.True(_h.Query.RayCast(new Vector3(0, 8, 0), Vector3.Zero, out hit, exclude: box));
         Assert.Equal(below, hit.Entity);
-        Assert.True(_h.Query.RayCast(new Vector3(5, 8, 0), new Vector3(5, 0, 0), out hit));
-        Assert.Same(node, hit.Collider);
-        Assert.True(hit.Entity.IsNull);
 
         Assert.True(_h.Query.ShapeCast(_box, new Transform3D(Basis.Identity, new Vector3(0, 8, 0)), new Vector3(0, -6, 0), out var cast));
         Assert.Equal(box, cast.Entity);
         var found = new List<Entity>();
         Assert.Equal(1, _h.Query.IntersectShape(_box, new Transform3D(Basis.Identity, new Vector3(0, 5.5f, 0)), found));
         Assert.Equal([box], found);
-        var nodes = new List<CollisionObject3D>();
-        Assert.Equal(0, _h.Query.IntersectShape(_box, new Transform3D(Basis.Identity, new Vector3(0, 5.5f, 0)), nodes));
-    }
-
-    [Fact]
-    public void ACharacterNodeStandsOnAnEntityAndClimbsIt()
-    {
-        SpawnFloor();
-        World.Spawn(new LocalTransform(new Vector3(2, 0.1f, 0)), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(2, 0.2f, 2) }));
-        var walker = new WalkerCharacter3D { Position = new Vector3(0, 1, 0), MaxStepHeight = 0.3f, Walk = new Vector3(2, 0, 0) };
-        walker.AddChild(new CollisionShape3D { Shape = new CapsuleShape3D { Radius = 0.3f, Height = 1.8f } });
-        _h.Add(walker);
-
-        _h.RunSeconds(1);
-
-        Assert.True(walker.IsOnFloor());
-        Assert.InRange(walker.Position.Y, 1.08f, 1.13f);
     }
 
     [Fact]
     public void ImpulsesAddToTheVelocity()
     {
         var box = Spawn(new Vector3(0, 10, 0));
-        Assert.False(_h.Server.FindSpace(_h.Tree.Root.World3D)?.ApplyImpulse(box, Vector3.UnitX) ?? false);
+        Assert.Null(_h.Server.Space); // made in the first step
         _h.Run(1);
         World.Get<BodyVelocity3D>(box).Linear = new Vector3(1, 0, 0);
 
@@ -318,5 +270,46 @@ public sealed class EntityBodies3DTests : IDisposable
         public void Dispose()
         {
         }
+    }
+
+    [Fact]
+    public void AFreeFallFollowsGravity()
+    {
+        var box = Spawn(new Vector3(0, 100, 0));
+        World.Get<Body3D>(box).LinearDamping = 0f;
+        _h.RunSeconds(1);
+        Assert.InRange(World.Read<BodyVelocity3D>(box).Linear.Y, -9.81f * 1.01f, -9.81f * 0.99f);
+        Assert.InRange(PositionOf(box).Y, 100 - 5.1f, 100 - 4.8f); // g t² / 2
+    }
+
+    [Fact]
+    public void TheFirstBodyMakesTheSpaceAndTheServerTakesItAlong()
+    {
+        var tree = new SceneTree();
+        var server = PhysicsServer3D.For(tree);
+        Assert.Same(server, tree.Servers.Get<PhysicsServer3D>());
+        tree.Tick(new GameTime { DeltaTime = PhysicsHarness3D.Step });
+        Assert.Null(server.Space);
+
+        tree.World.Spawn(new LocalTransform(Vector3.Zero), new Body3D(BodyMode.Static), new Collider3D(_box));
+        tree.Tick(new GameTime { DeltaTime = PhysicsHarness3D.Step });
+        Assert.Same(server.Space, tree.Root.World3D.PhysicsSpace);
+        var query = tree.Root.World3D.DirectSpaceState;
+        Assert.True(query.RayCast(new Vector3(0, 5, 0), new Vector3(0, -5, 0), out _));
+
+        server.Dispose();
+        Assert.Null(tree.Root.World3D.PhysicsSpace);
+        Assert.False(query.RayCast(new Vector3(0, 5, 0), new Vector3(0, -5, 0), out _));
+        tree.Shutdown();
+        tree.Servers.Dispose();
+    }
+
+    [Fact]
+    public void AnEditedTreeStepsNoBodies()
+    {
+        _h.Tree.EditMode = true;
+        var box = Spawn(new Vector3(0, 5, 0));
+        _h.Run(10);
+        Assert.Equal(5f, PositionOf(box).Y);
     }
 }

@@ -94,7 +94,6 @@ internal sealed unsafe partial class EntityBodies3D
                 },
                 Rotation = Quaternion.Normalize(locals[row].Rotation),
                 Delta = _delta,
-                InStep = true,
                 Position = from,
                 Velocity = velocity.Linear,
                 State = character.State,

@@ -159,31 +159,6 @@ public sealed class SceneTreeEcsTests
     }
 
     [Fact]
-    public void ANode2DHasAnEntityToo()
-    {
-        var tree = new SceneTree();
-        var parent = new Node2D { Position = new Vector2(10, 0), Rotation = 0.5f, SkewDegrees = 10f };
-        var child = new Node2D { Position = new Vector2(0, 5) };
-        parent.AddChild(child);
-        tree.Root.AddChild(parent);
-        Assert.Same(child, tree.NodeOf(child.Entity));
-        tree.Tick(Frame);
-        Assert.Equal(child.GlobalTransform, tree.World.Read<GlobalTransform2D>(child.Entity).Value);
-
-        tree.World.Get<LocalTransform2D>(parent.Entity).Translation = new Vector2(20, 1);
-        tree.Tick(Frame);
-        Assert.Equal(new Vector2(20, 1), parent.Position);
-        Assert.Equal(child.GlobalTransform, tree.World.Read<GlobalTransform2D>(child.Entity).Value);
-
-        child.Position = new Vector2(1, 1);
-        tree.Tick(Frame);
-        Assert.Equal(child.GlobalTransform, tree.World.Read<GlobalTransform2D>(child.Entity).Value);
-        parent.Free();
-        Assert.Equal(0, tree.World.EntityCount);
-        tree.Shutdown();
-    }
-
-    [Fact]
     public void WhenBothAreWrittenTheNodeCounts()
     {
         var tree = new SceneTree();

@@ -22,8 +22,10 @@ public class LocomotionCrowdBenchmarks
     [GlobalSetup]
     public void SetupEntities()
     {
-        var scene = Floor();
-        _tree.ChangeScene(scene);
+        var servers = new ServerRegistry();
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
+        _tree = new SceneTree(servers);
+        _tree.World.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(200, 1, 200) }));
         var rig = ResourceHandle.Of(ProceduralLocomotionBenchmarks.Humanoid());
         _entities = new Entity[Characters];
         for (var i = 0; i < Characters; i++)
@@ -34,18 +36,6 @@ public class LocomotionCrowdBenchmarks
 
         for (var i = 0; i < 240; i++)
             EntityFrame1k();
-    }
-
-    private Node3D Floor()
-    {
-        var servers = new ServerRegistry();
-        servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
-        _tree = new SceneTree(servers);
-        var scene = new Node3D { Name = "Crowd" };
-        var floor = new StaticBody3D { Name = "Floor", Position = new Vector3(0, -0.5f, 0) };
-        floor.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = new Vector3(200, 1, 200) } });
-        scene.AddChild(floor);
-        return scene;
     }
 
     /// <summary>One frame at a walk (1.3 m/s), a corner every two seconds (#377).</summary>

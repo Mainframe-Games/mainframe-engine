@@ -439,8 +439,7 @@ public sealed class GeneratorTests
     [Fact]
     public void EngineTypesAreRegisteredWithTheirExports()
     {
-        foreach (var name in new[] { "Node", "Node3D", "Node2D",
-                     "Sky", "BoxMesh", "StandardMaterial3D", "Texture2D", "SubViewport", "EntityScene" })
+        foreach (var name in new[] { "Node", "Node3D", "Sky", "BoxMesh", "StandardMaterial3D", "Texture2D", "SubViewport", "EntityScene" })
             Assert.NotNull(TypeRegistry.Get(name));
 
         var node3D = TypeRegistry.Get(typeof(Node3D))!;

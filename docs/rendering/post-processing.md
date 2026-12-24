@@ -690,7 +690,7 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 ## Testing
 
 - **Render tests** (`PostProcessingTests`): prepass parity on ten scenes against their goldens; the self-checked
-  `velocity` scene (rotating camera, a gravity-less `RigidBody3D` crossing: every static pixel against the camera's own
+  `velocity` scene (rotating camera, a body without gravity crossing: every static pixel against the camera's own
   matrices, the body's centre pixel against its own motion); the jitter leaving still pixels still; foliage moving in the
   wind and not without it; `post-copy` (a `BeforeTonemap` test effect writes the scene colour through a pooled history);
   0 B per frame with the prepass, velocity view and jitter (allocation gate). Host flags `--prepass`, `--jitter`,

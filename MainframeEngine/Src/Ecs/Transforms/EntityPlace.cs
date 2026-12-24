@@ -64,7 +64,7 @@ internal static class EntityPlace
     {
         while (!world.Has<Body3D>(entity) && !world.Has<Character3D>(entity) && world.TryGet<Parent>(entity, out var parent))
             entity = parent.Value;
-        return space.RayCast(from, to, entity, out _, mask, hitFromInside: false);
+        return space.RayCast(from, to, out _, mask, entity, hitFromInside: false);
     }
 
     /// <summary>

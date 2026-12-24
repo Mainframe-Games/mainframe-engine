@@ -310,7 +310,7 @@ internal sealed class EntityJoints3D(World world, PhysicsSpace3D space, EntityBo
         switch (held.Set.Kind)
         {
             case JointKind3D.Hinge:
-                state.Value = Joint3D.AngleAbout(JointMath.Relative(turnA, turnB), Vector3.UnitZ);
+                state.Value = JointMath.AngleAbout(JointMath.Relative(turnA, turnB), Vector3.UnitZ);
                 break;
             case JointKind3D.Slider:
                 state.Value = Vector3.Dot(b - a, Vector3.Transform(Vector3.UnitX, turnA));

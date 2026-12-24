@@ -9,7 +9,7 @@ internal readonly struct NodeLink(int slot)
     public readonly int Slot = slot;
 }
 
-/// <summary>A node with a transform that an entity shares: <see cref="Node3D"/> and <see cref="Node2D"/>.</summary>
+/// <summary>A node with a transform that an entity shares: <see cref="Node3D"/>.</summary>
 /// <typeparam name="TLocal">The component with the same transform.</typeparam>
 internal interface ILinkedNode<TLocal>
     where TLocal : unmanaged
@@ -117,7 +117,7 @@ internal sealed class NodeEntities<TLocal>
             if (_world.Has<TLocal>(entity))
                 _world.Set(entity, node.Local);
 
-            // A node keeps its parent while it is in the tree, but a 2D one can become top level.
+            // A node keeps its parent while it is in the tree, but can become top level.
             var parent = node.ParentEntity;
             if (parent.IsNull)
                 _world.Remove<Parent>(entity);

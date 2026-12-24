@@ -3,9 +3,8 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Base of 3D collision shape resources (Godot's <c>Shape3D</c>). A <see cref="CollisionShape3D"/> child gives a body
-/// its shape; the same resource can be shared by many shapes and is saved with the scene (inline) or as a
-/// <c>.mfres</c>. Changing a property rebuilds every body using it at the next physics step.
+/// Base of 3D collision shape resources (Godot's <c>Shape3D</c>). The <see cref="Ecs.Collider3D"/> of an
+/// entity names one; many bodies can share it. It is saved with the scene (inline) or as a <c>.mfres</c>. Changing a property rebuilds every body using it at the next physics step.
 /// </summary>
 [EditorIcon("shape")]
 public abstract class Shape3D : Resource
@@ -226,7 +225,7 @@ public sealed class ConcavePolygonShape3D : Shape3D
 
 /// <summary>
 /// A height field (Godot's <c>HeightMapShape3D</c>): <see cref="MapWidth"/> × <see cref="MapDepth"/> heights on a
-/// 1-unit grid centred on the origin (scale the <see cref="CollisionShape3D"/> to change the cell size). Static and
+/// 1-unit grid centred on the origin (scale the entity to change the cell size). Static and
 /// kinematic bodies only.
 /// </summary>
 [EditorIcon("mountain")]

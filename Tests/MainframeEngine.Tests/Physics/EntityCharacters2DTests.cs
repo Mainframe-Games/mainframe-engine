@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>#373: <see cref="Character2D"/>s move as <see cref="CharacterBody2D"/>s do. Pixels, Y down.</summary>
+/// <summary>#373: <see cref="Character2D"/>s move with collision response. Pixels, Y down.</summary>
 [Collection(nameof(SerialBox2D))]
 public sealed class EntityCharacters2DTests : IDisposable
 {
@@ -24,45 +24,7 @@ public sealed class EntityCharacters2DTests : IDisposable
         return entity;
     }
 
-    private EntityWalker2D AddNode(Vector2 position, Vector2 walk, CharacterMotionMode2D mode = CharacterMotionMode2D.Grounded)
-    {
-        var walker = new EntityWalker2D { Position = position, Walk = walk, MotionMode = mode };
-        walker.AddChild(new CollisionShape2D { Shape = _capsule });
-        return _h.Add(walker);
-    }
-
     private Vector2 PositionOf(Entity entity) => World.Read<LocalTransform2D>(entity).Translation;
-
-    private void Course(float x)
-    {
-        _h.AddStaticBox(new Vector2(x + 400, 0), new Vector2(300, 60), -20, "Ramp");
-        _h.AddStaticBox(new Vector2(x + 700, -20), new Vector2(200, 40), name: "Kerb");
-        _h.AddStaticBox(new Vector2(x + 1000, -100), new Vector2(30, 400), 15, "Wall");
-    }
-
-    [Theory]
-    [InlineData(CharacterMotionMode2D.Grounded)]
-    [InlineData(CharacterMotionMode2D.Floating)]
-    public void ItWalksACourseAsANodeDoes(CharacterMotionMode2D mode)
-    {
-        _h.AddGround(width: 20000);
-        Course(0);
-        var walk = new Vector2(250, mode == CharacterMotionMode2D.Floating ? 40 : 0);
-        var node = AddNode(new Vector2(0, -100), walk, mode);
-        var entity = Spawn(new Vector2(0, -100), walk, mode);
-        node.CollisionLayer = World.Get<Body2D>(entity).Layer = 2; // in the same place, and through each other
-
-        for (var i = 0; i < 300; i++)
-        {
-            _h.Run(1);
-            var drawn = World.Read<GlobalTransform2D>(entity).Value.Origin;
-            Assert.True(Vector2.Distance(node.GlobalPosition, drawn) < 0.01f, $"step {i}: {node.GlobalPosition}, {drawn}");
-            Assert.Equal(node.IsOnFloor(), World.Read<Character2D>(entity).OnFloor);
-            Assert.Equal(node.IsOnWall(), World.Read<Character2D>(entity).OnWall);
-        }
-
-        Assert.True(PositionOf(entity).X > 300f);
-    }
 
     private Entity SpawnBlock(Vector2 position, Shape2D shape) => World.Spawn(new LocalTransform2D(position), new Body2D(BodyMode.Static), new Collider2D(shape));
 
@@ -185,28 +147,6 @@ public sealed class EntityCharacters2DTests : IDisposable
     }
 
     [Fact]
-    public void ACharacterNodeRidesAnEntityAndAnEntityANode()
-    {
-        var platform = World.Spawn(new LocalTransform2D(new Vector2(0, 25)), new Body2D(BodyMode.Kinematic), new Collider2D(new RectangleShape2D { Size = new Vector2(400, 50) }),
-            new BodyVelocity2D(new Vector2(100, 0)));
-        var node = AddNode(new Vector2(50, -60), default);
-        var lift = new RigidBody2D { Position = new Vector2(2000, 25), Freeze = true, FreezeMode = FreezeMode.Kinematic, LinearVelocity = new Vector2(100, 0) };
-        lift.AddChild(new CollisionShape2D { Shape = new RectangleShape2D { Size = new Vector2(400, 50) } });
-        _h.Add(lift);
-        var entity = Spawn(new Vector2(2050, -60), default);
-        _h.Run(30);
-        var first = node.GlobalPosition.X - PositionOf(platform).X;
-        var second = PositionOf(entity).X - lift.GlobalPosition.X;
-
-        _h.Run(60);
-
-        Assert.True(PositionOf(platform).X > 100f);
-        Assert.True(lift.GlobalPosition.X > 2100f);
-        Assert.Equal(first, node.GlobalPosition.X - PositionOf(platform).X, 2f);
-        Assert.Equal(second, PositionOf(entity).X - lift.GlobalPosition.X, 2f);
-    }
-
-    [Fact]
     public void ItIsStoppedByOthersAndANewPlaceIsAJump()
     {
         _h.AddGround();
@@ -243,17 +183,6 @@ public sealed class EntityCharacters2DTests : IDisposable
         {
             PhysicsSpace2D.MeasureLibraryAllocations = false;
         }
-    }
-}
-
-public sealed class EntityWalker2D : CharacterBody2D
-{
-    public Vector2 Walk { get; set; }
-
-    protected override void OnPhysicsProcess(float delta)
-    {
-        Velocity = MotionMode == CharacterMotionMode2D.Floating ? Walk : new Vector2(Walk.X, Velocity.Y + 980f * delta);
-        MoveAndSlide();
     }
 }
 

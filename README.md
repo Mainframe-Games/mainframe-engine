@@ -74,7 +74,7 @@ mobile, and it has GDScript. Mainframe is for people who want Godot's way of mak
 
 - **C# all the way down.** Godot is a C++ engine with C# as one of its scripting languages. Here the engine itself is
   C# (see above), and per-frame code makes no allocations, which a CI gate enforces.
-- **Godot's model, kept.** Nodes, the scene tree, signals, `[Export]`, `MoveAndSlide`, `AStarGrid2D`, `TileSet`
+- **Godot's model, kept.** Nodes, the scene tree, signals, `[Export]`, `AStarGrid2D`, `TileSet`
   and surface shaders with Godot's built-ins (written in Slang) work as you know them, so moving over costs little.
 - **The shipping kit is built in.** Save games with backups and migrations, a drop-in settings menu with rebinding,
   Steam and Steam demo builds, export presets with `mf-export` for CI (content packed into one encrypted `Assets.mfpak`, the game optionally one NativeAOT executable), crash reports, gettext localization, gameplay

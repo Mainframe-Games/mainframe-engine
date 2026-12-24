@@ -44,12 +44,8 @@ public sealed class EditModeTests : IDisposable
     private sealed class CountingStepServer : IFixedStepServer
     {
         public int Steps { get; private set; }
-        public int Before { get; private set; }
-        public int After { get; private set; }
 
         public void FixedStep(float delta) => Steps++;
-        public void BeforeFixedSteps() => Before++;
-        public void AfterFixedSteps(float interpolationFraction) => After++;
         public void Dispose()
         {
         }
@@ -109,11 +105,11 @@ public sealed class EditModeTests : IDisposable
     {
         _tree.EditMode = true;
         Tick();
-        Assert.Equal((0, 0, 0), (_physics.Steps, _physics.Before, _physics.After));
+        Assert.Equal(0, _physics.Steps);
 
         _tree.EditMode = false;
         Tick();
-        Assert.Equal((1, 1, 1), (_physics.Steps, _physics.Before, _physics.After));
+        Assert.Equal(1, _physics.Steps);
     }
 
     [Fact]
