@@ -157,15 +157,31 @@ public sealed class ParticleEmitterTests : IDisposable
     {
         var effect = new ParticleEffect3D
         {
-            Amount = 64, Lifetime = 1.5f, OneShot = true, Explosiveness = 0.3f, Randomness = 0.4f, FixedFps = 60, Interpolate = false, LocalCoords = true,
-            SimulationTarget = ParticleSimulationTarget.Cpu, DrawOrder = GpuParticles3D.DrawOrderEnum.Lifetime,
+            Amount = 64,
+            Lifetime = 1.5f,
+            OneShot = true,
+            Explosiveness = 0.3f,
+            Randomness = 0.4f,
+            FixedFps = 60,
+            Interpolate = false,
+            LocalCoords = true,
+            SimulationTarget = ParticleSimulationTarget.Cpu,
+            DrawOrder = GpuParticles3D.DrawOrderEnum.Lifetime,
             VisibilityAabb = new Aabb(new Vector3(-1f, 0f, -2f), new Vector3(1f, 5f, 2f)),
             DrawPass1 = new QuadMesh { Size = new Vector2(0.5f, 2f) },
             MaterialOverride = new StandardMaterial3D { BlendMode = StandardMaterial3D.BlendModeEnum.Add, VertexColorUseAsAlbedo = true, BillboardMode = BillboardMode.Particles },
             ProcessMaterial = new ParticleProcessMaterial
             {
-                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring, EmissionRingRadius = 3f, EmissionRingInnerRadius = 1f, EmissionRingHeight = 0.25f,
-                Flatness = 0.5f, HueVariationMax = 0.2f, TurbulenceEnabled = true, TurbulenceNoiseSpeed = new Vector3(0f, 1f, 0f), TurbulenceInfluenceMax = 0.4f, ParticleFlagAlignY = true,
+                EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Ring,
+                EmissionRingRadius = 3f,
+                EmissionRingInnerRadius = 1f,
+                EmissionRingHeight = 0.25f,
+                Flatness = 0.5f,
+                HueVariationMax = 0.2f,
+                TurbulenceEnabled = true,
+                TurbulenceNoiseSpeed = new Vector3(0f, 1f, 0f),
+                TurbulenceInfluenceMax = 0.4f,
+                ParticleFlagAlignY = true,
                 ColorInitialRamp = new Gradient { Offsets = [0f, 1f], Colors = [Vector4.One, new Vector4(1f, 0f, 0f, 1f)] },
             },
         };

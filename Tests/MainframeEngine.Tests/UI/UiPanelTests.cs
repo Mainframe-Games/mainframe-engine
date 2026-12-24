@@ -206,7 +206,8 @@ public sealed class UiPanelTests : IDisposable
         var panel = Panel();
         var target = Screen(50, 15);
         var hud = World.Spawn(new UiPage(_ui.Write("UI/hud.rml", UiTestTree.Page("<button action=\"hud\">Hud</button>",
-            $"style=\"position: absolute; left: {target.X - 50}px; top: {target.Y - 15}px; width: 120px; height: 40px;\""))) { ScaleMode = UiScaleMode.Pixels });
+            $"style=\"position: absolute; left: {target.X - 50}px; top: {target.Y - 15}px; width: 120px; height: 40px;\"")))
+        { ScaleMode = UiScaleMode.Pixels });
         _ui.Tick(3);
         var actions = World.ReadEvents<UiAction>();
         Click(target);

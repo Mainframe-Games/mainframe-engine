@@ -80,7 +80,12 @@ public sealed class TextLabelTests : IDisposable
         const float pixel = 0.01f;
         LabelStyle Style(HorizontalAlignment horizontal, VerticalAlignment vertical, Vector2 offset = default) => new()
         {
-            Font = Lato, PixelSize = pixel, OutlineSize = 0, HorizontalAlignment = horizontal, VerticalAlignment = vertical, Offset = offset,
+            Font = Lato,
+            PixelSize = pixel,
+            OutlineSize = 0,
+            HorizontalAlignment = horizontal,
+            VerticalAlignment = vertical,
+            Offset = offset,
         };
 
         var width = Lato.GetStringSize(text, fontSize: 32).X * pixel;
@@ -149,8 +154,13 @@ public sealed class TextLabelTests : IDisposable
     {
         var style = new LabelStyle
         {
-            FontSize = 64, OutlineSize = 14, OutlineColor = new Color(1f, 0.5f, 0.25f, 0.75f), Billboard = BillboardMode.FixedY,
-            NoDepthTest = true, IgnoreExposure = true, VerticalAlignment = VerticalAlignment.Bottom,
+            FontSize = 64,
+            OutlineSize = 14,
+            OutlineColor = new Color(1f, 0.5f, 0.25f, 0.75f),
+            Billboard = BillboardMode.FixedY,
+            NoDepthTest = true,
+            IgnoreExposure = true,
+            VerticalAlignment = VerticalAlignment.Bottom,
         };
         using var world = new World();
         world.Spawn(At(0f), new TextLabel("Dusty Nell", ResourceHandle.Of(style)));
