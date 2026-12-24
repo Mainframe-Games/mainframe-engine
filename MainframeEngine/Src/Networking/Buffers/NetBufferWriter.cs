@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace MainframeEngine.Networking;
@@ -156,6 +157,8 @@ public sealed class NetBufferWriter : IBufferWriter<byte>, IDisposable
     {
         if (value < 0x80)
             Write((byte)value);
+        else if (value < 0x4000)
+            Write((ushort)((value & 0x7F) | 0x80 | (value >> 7 << 8))); // both bytes at once: what numbers of entities are
         else
             WriteLongVarUInt64(value);
     }
@@ -270,6 +273,12 @@ public sealed class NetBufferWriter : IBufferWriter<byte>, IDisposable
     public void Write(in Vector3 value)
     {
         var span = Reserve(12);
+        if (BitConverter.IsLittleEndian)
+        {
+            MemoryMarshal.Write(span, in value); // in one go
+            return;
+        }
+
         BinaryPrimitives.WriteSingleLittleEndian(span, value.X);
         BinaryPrimitives.WriteSingleLittleEndian(span[4..], value.Y);
         BinaryPrimitives.WriteSingleLittleEndian(span[8..], value.Z);
@@ -279,6 +288,12 @@ public sealed class NetBufferWriter : IBufferWriter<byte>, IDisposable
     public void Write(in Quaternion value)
     {
         var span = Reserve(16);
+        if (BitConverter.IsLittleEndian)
+        {
+            MemoryMarshal.Write(span, in value);
+            return;
+        }
+
         BinaryPrimitives.WriteSingleLittleEndian(span, value.X);
         BinaryPrimitives.WriteSingleLittleEndian(span[4..], value.Y);
         BinaryPrimitives.WriteSingleLittleEndian(span[8..], value.Z);

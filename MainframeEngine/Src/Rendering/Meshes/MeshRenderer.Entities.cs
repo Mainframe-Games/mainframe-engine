@@ -100,7 +100,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         look.ResolvedChainGeneration = Material.ChainGeneration;
         _surfaceMaterials.Clear();
         for (var s = 0; s < gpu.Surfaces.Length; s++)
-            _surfaceMaterials.Add(material ?? mesh.GetSurfaceMaterial(s) ?? StandardMaterial3D.Default);
+            _surfaceMaterials.Add(material is SurfaceMaterials each ? each.Of(mesh, s) : material ?? mesh.GetSurfaceMaterial(s) ?? StandardMaterial3D.Default);
         var (materials, extras) = AcquireMaterials(overlay, mesh.Ground); // before the old ones go, so that shared ones stay
         ReleaseSets(look);
         ReleaseMaterials(look.Materials, look.Extras);
@@ -151,7 +151,10 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
             if (SyncMultiMesh(ref look.GpuMulti, look.Multi!, look.Gpu!, item.Model, item.ObjectId, origin) is not { } multi)
                 continue;
             var bounds = multi.WorldBounds;
-            var inRange = GeometryInstance3D.IsInVisibilityRange(System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center), item.Range.Begin, item.Range.End);
+            var range = look.Multi!.Range;
+            var inRange = GeometryInstance3D.IsInVisibilityRange(System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center), item.Range.Begin, item.Range.End)
+                && range?.IsDrawn(pass.Lens.CameraPosition, item.Model, bounds) != false;
+            var hasShadowRange = range?.HasShadowRange == true;
             PrepareMaterials(look.Materials, look.Extras, CurrentFrame);
             var drawn = new InstanceLook
             {
@@ -159,7 +162,10 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
                 ObjectId = item.ObjectId,
                 Materials = look.Materials,
                 Extras = look.Extras,
-                CasterPasses = pass.Lens.CollectCasters && item.Given.CastsShadows ? CasterPasses(item.Given.ShadowCasterLod, inRange) : (byte)0,
+                CasterPasses = pass.Lens.CollectCasters && item.Given.CastsShadows
+                    ? CasterPasses(item.Given.ShadowCasterLod, hasShadowRange ? range!.Casts(pass.Lens.CameraPosition, item.Model, bounds) : inRange)
+                    : (byte)0,
+                ShadowRange = hasShadowRange,
             };
             AddInstance(pass, drawn, look.Gpu!, item.Model, bounds, multi, IsMirrored(item.Model), inRange, new System.Numerics.Vector2(1f, 0f), LodSelection.MaxScale(item.Model), item.Given.LodBias);
         }
