@@ -24,7 +24,7 @@ public static class NodeSceneConverter
     private static readonly string[] s_rigid = [.. s_body, "Freeze", "FreezeMode", "Mass", "GravityScale", "LinearDamp", "AngularDamp", "Ccd", "CanSleep", "ContactMonitor", "AxisLocks", "LinearVelocity", "AngularVelocity"];
     private static readonly string[] s_character =
         [.. s_layers, "Velocity", "UpDirection", "FloorMaxAngleDegrees", "FloorSnapLength", "FloorStopOnSlope", "MaxSlides", "SafeMargin", "PlatformOnLeave", "PlatformFloorLayers"];
-    private static readonly string[] s_sound = ["Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority", "MaxDistance", "PanningStrength"];
+    private static readonly string[] s_sound = ["Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority", "MaxDistance", "PanningStrength", "ProcessMode"];
 
     private static readonly string[] s_document = ["Source", "Visible", "Modal", "AutoFocus"];
 
@@ -250,8 +250,9 @@ public static class NodeSceneConverter
                 VolumeDb = node.VolumeDb,
                 PitchScale = node.PitchScale,
                 Priority = node.Priority,
+                PlaysWhilePaused = PlaysWhilePaused(to, node),
             }),
-            "Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority");
+            "Stream", "Bus", "VolumeDb", "PitchScale", "Autoplay", "Loop", "Priority", "ProcessMode");
         Add<AudioPlayer3D>(
             static (to, node) => to.Entity(new AudioEmitter3D(Handle(node.Stream))
             {
@@ -268,6 +269,7 @@ public static class NodeSceneConverter
                 LowPassAtMaxDistance = node.LowPassAtMaxDistance,
                 PanningStrength = node.PanningStrength,
                 DopplerTracking = node.DopplerTracking,
+                PlaysWhilePaused = PlaysWhilePaused(to, node),
             }),
             [.. s_sound, "AttenuationModel", "UnitSize", "RolloffFactor", "LowPassAtMaxDistance", "DopplerTracking"]);
         Add<AudioPlayer2D>(
@@ -282,6 +284,7 @@ public static class NodeSceneConverter
                 MaxDistance = node.MaxDistance,
                 Attenuation = node.Attenuation,
                 PanningStrength = node.PanningStrength,
+                PlaysWhilePaused = PlaysWhilePaused(to, node),
             }),
             [.. s_sound, "Attenuation"]);
         Add<AudioListener3D>(static (to, node) => to.Entity(new AudioListener { Enabled = node.Current }), "Current");
@@ -293,8 +296,9 @@ public static class NodeSceneConverter
                 Playing = node.Autoplay,
                 StartSection = node.StartSection,
                 ScheduleAhead = node.ScheduleAhead,
+                PlaysWhilePaused = PlaysWhilePaused(to, node),
             }),
-            "Music", "Bus", "VolumeDb", "Autoplay", "StartSection", "ScheduleAhead");
+            "Music", "Bus", "VolumeDb", "Autoplay", "StartSection", "ScheduleAhead", "ProcessMode");
         Add<CanvasLayer>(static (_, _) => { }, "Layer", "Visible", "Offset", "RotationDegrees", "Scale"); // which what is on it takes
         Add<Sprite2D>(
             static (to, node) => to.Drawn(Sprite.From(node) with { Color = to.Modulate, Visible = to.Visible }),
@@ -443,6 +447,14 @@ public static class NodeSceneConverter
         }
 
         return weights;
+    }
+
+    // Only sounds have a mode of their own; that of a node above them is reported there, because it says something about all that is below.
+    private static bool PlaysWhilePaused(NodeConversion to, Node node)
+    {
+        if (node.ProcessMode is ProcessMode.WhenPaused or ProcessMode.Disabled)
+            to.Problem($"has ProcessMode.{node.ProcessMode}, which sounds of entities do not; have a system set Paused");
+        return node.ProcessMode == ProcessMode.Always;
     }
 
     // A document becomes a page on the layer it is on.

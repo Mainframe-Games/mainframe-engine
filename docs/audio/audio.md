@@ -162,7 +162,8 @@ world.Get<AudioEmitter3D>(bell).Playing = false;   // stops
 - **`Playing`** starts and stops the sound, and is true from the constructor on. The server clears it when the sound has ended or lost its voice,
   which takes the place of `Finished`.
 - **The `AudioServer`** goes through the emitters once a frame, so there is no system to add. Emitters that are silent cost a look at their row.
-- The sound stops with its entity. A copy of one that plays starts its own. Emitters hold while the tree is paused.
+- The sound stops with its entity. A copy of one that plays starts its own. Emitters hold while the tree is paused, except those with
+  `PlaysWhilePaused` (the sounds of a pause menu; `MusicPlayer` has it too).
 - **A sound from nowhere**, such as wind, a voice-over or a menu's click, is an `AudioEmitter`. It needs no place and is heard equally on both sides, as an `AudioPlayer` is:
   `world.Spawn(new AudioEmitter(wind) { Bus = "Ambience", Loop = true })`.
 

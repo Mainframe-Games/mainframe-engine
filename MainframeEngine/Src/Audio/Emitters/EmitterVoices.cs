@@ -38,7 +38,10 @@ internal abstract class EmitterVoices<T>
     protected EmitterVoices() => _stop = Stop;
 
     /// <summary>What every kind of emitter has.</summary>
-    protected readonly record struct Sound(ResourceHandle<AudioStream> Stream, AudioBusName Bus, float From, int Priority, bool Loop, bool Paused);
+    protected readonly record struct Sound(ResourceHandle<AudioStream> Stream, AudioBusName Bus, float From, int Priority, bool Loop, bool Paused, bool PlaysWhilePaused)
+    {
+        public bool RunsWhile(bool gamePaused) => !Paused && (!gamePaused || PlaysWhilePaused);
+    }
 
     protected virtual bool IsPositional => true;
 
@@ -92,7 +95,7 @@ internal abstract class EmitterVoices<T>
             var voice = _voices[index];
             if (server.IsCurrent(voice.Handle))
             {
-                voice.Active = !paused && !SoundOf(emitter).Paused;
+                voice.Active = SoundOf(emitter).RunsWhile(paused);
                 voice.Params = Place(server, emitter, view, row, ref voice.Track);
                 return;
             }
@@ -120,7 +123,7 @@ internal abstract class EmitterVoices<T>
             return 0;
         var index = _voices.Give(entity, static () => new EmitterVoice());
         var voice = _voices[index];
-        voice.Active = !paused && !sound.Paused;
+        voice.Active = sound.RunsWhile(paused);
         voice.Track = VoiceTrack.None;
         voice.Params = Place(server, emitter, view, row, ref voice.Track);
         voice.Handle = server.PlayForOwner(voice, stream, sound.Bus.Value, sound.Priority, sound.From, sound.Loop, IsPositional, voice.Params);
@@ -152,7 +155,7 @@ internal sealed class EmitterVoicesAnywhere : EmitterVoices<AudioEmitter>
 
     protected override bool IsIdle(in AudioEmitter emitter) => !emitter.Playing && emitter.Voice == 0;
 
-    protected override Sound SoundOf(in AudioEmitter e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused);
+    protected override Sound SoundOf(in AudioEmitter e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused);
 
     protected override (bool Playing, bool Restart, int Voice) StateOf(in AudioEmitter emitter) => (emitter.Playing, emitter.Restart, emitter.Voice);
 
@@ -175,7 +178,7 @@ internal sealed class EmitterVoices3D : EmitterVoices<AudioEmitter3D>
 
     protected override bool IsIdle(in AudioEmitter3D emitter) => !emitter.Playing && emitter.Voice == 0;
 
-    protected override Sound SoundOf(in AudioEmitter3D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused);
+    protected override Sound SoundOf(in AudioEmitter3D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused);
 
     protected override (bool Playing, bool Restart, int Voice) StateOf(in AudioEmitter3D emitter) => (emitter.Playing, emitter.Restart, emitter.Voice);
 
@@ -194,7 +197,7 @@ internal sealed class EmitterVoices2D : EmitterVoices<AudioEmitter2D>
 
     protected override bool IsIdle(in AudioEmitter2D emitter) => !emitter.Playing && emitter.Voice == 0;
 
-    protected override Sound SoundOf(in AudioEmitter2D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused);
+    protected override Sound SoundOf(in AudioEmitter2D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused);
 
     protected override (bool Playing, bool Restart, int Voice) StateOf(in AudioEmitter2D emitter) => (emitter.Playing, emitter.Restart, emitter.Voice);
 
