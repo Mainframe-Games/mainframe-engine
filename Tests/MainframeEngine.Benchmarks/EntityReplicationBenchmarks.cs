@@ -73,7 +73,7 @@ public class EntityReplicationBenchmarks : IDisposable
         _clientTick = _tick;
         Move(_tick);
         Array.Fill(_peer.Entities.Ticks, _tick - 1); // every entity changed since its last acknowledgement
-        _upToDate = _server.Replication.AddPeer();
+        _upToDate = _server.Replication.AddPeer(new PeerId(99));
         Array.Fill(_upToDate.Ticks, uint.MaxValue);
         _server.Bus!.Tick = _tick;
         _packet = _server.Bus.Encode(new SnapshotMessage { Api = _server, Peer = _peer }, out _).ToArray();

@@ -154,7 +154,7 @@ There is no shared spatial index. Each subsystem has its own:
 - Server-authoritative replication (M5): generated `[Replicated]` delta snapshots, 30 Hz tick, interpolation and bounded
   extrapolation, `[Rpc]`, ENet, loopback, Steam relay. 0 B in steady state. 1,000 changed nodes cost 11 µs to capture,
   16 µs to encode and 25 µs to decode.
-- Known limits: no prediction or lag compensation, no quantization, and interest management is "everything to everyone".
+- Known limits: no prediction or lag compensation, no quantization, and interest management is "everything to everyone" (since built by cell: [Only what is near](../networking/replication-of-entities.md#only-what-is-near)).
   `MessageBus` is single-threaded.
 
 ## Designs for the gaps

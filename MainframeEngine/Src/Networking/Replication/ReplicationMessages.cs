@@ -103,9 +103,10 @@ internal struct EntitySpawnsMessage : INetworkTransferable
 internal struct EntityDespawnsMessage : INetworkTransferable
 {
     public EntityReplication? Entities;
+    public EntityAcknowledgements? Peer; // null: what all of them get
     public NetBufferReader? Reader;
 
-    public readonly void NetworkWrite(NetBufferWriter writer) => Entities!.WriteDespawns(writer);
+    public readonly void NetworkWrite(NetBufferWriter writer) => Entities!.WriteDespawns(writer, Peer);
 
     public void NetworkRead(NetBufferReader reader) => Reader = reader;
 }

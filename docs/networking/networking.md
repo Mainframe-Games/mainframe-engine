@@ -390,8 +390,8 @@ ENet natives are our own builds, not the package's. See [Native libraries](../ex
 ## Known issues / limits
 
 - **No prediction or lag compensation.** Clients see the server's state about `InterpolationDelay` in the past;
-  a client's own input goes through an RPC and comes back in a snapshot (one round trip). Interest management is
-  "everything to everyone".
+  a client's own input goes through an RPC and comes back in a snapshot (one round trip). For large worlds see
+  [Only what is near](replication-of-entities.md#only-what-is-near).
 - **Snapshot size.** Without a budget a snapshot with every one of 1000 boxes changing is ~32 KB, fragmented
   (unreliably) by ENet; losing a fragment loses the snapshot (later ones carry the changes again). Set
   `MaxSnapshotBytes` to spread such bursts. No quantization or compression yet.
