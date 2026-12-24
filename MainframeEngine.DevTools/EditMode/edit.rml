@@ -7,6 +7,8 @@
 </style>
 </head>
 <body class="edit" data-model="edit">
+<div id="badge" data-if="!open && unsaved > 0">{{unsaved}} unsaved {{unsaved == 1 ? 'change' : 'changes'}} from edit mode</div>
+<div id="tools" data-if="open">
 <div id="toolbar">
   <span class="mode">EDIT</span>
   <button id="play" class="tool" data-class-on="playing" data-event-click="play()">{{playing ? 'Pause' : 'Play'}}</button>
@@ -31,6 +33,8 @@
   <button id="axes" class="tool" data-event-click="axes()">{{own ? 'Own' : 'World'}}</button>
   <button id="snap" class="tool" data-class-on="snaps" data-event-click="snap()">Snap</button>
   <button id="signs" class="tool" data-class-on="icons" data-event-click="signs()">Icons</button>
+  <span class="gap"></span>
+  <button id="review" class="tool wide" data-class-on="reviewing" data-event-click="review()">Changes: {{unsaved}}</button>
 </div>
 <div id="hierarchy">
   <div class="title"><span>Entities</span><span class="count">{{count}}</span></div>
@@ -49,7 +53,7 @@
   </div>
   <div class="more" data-if="left > 0">and {{left}} more: filter to find them</div>
 </div>
-<div id="inspector" data-if="inspects">
+<div id="inspector" data-if="inspects && !reviewing">
   <div class="title"><span>Components</span><button id="add" class="tool" data-event-click="add()">Add</button></div>
   <div class="problem" data-if="problem != ''">{{problem}}</div>
   <div id="fields">
@@ -68,5 +72,30 @@
   </div>
 </div>
 <div id="selection" data-if="selection != ''">{{selection}}</div>
+<div id="message" data-if="!reviewing && message != ''">{{message}}</div>
+<div id="changes" data-if="reviewing">
+  <div class="title"><span>Unsaved changes</span><span class="count">{{unsaved}}</span></div>
+  <div class="hint" data-if="quitting">The game is closing. Keep or revert these first; Not now closes it and lists them in a file.</div>
+  <div class="problem" data-if="message != ''">{{message}}</div>
+  <div id="changed">
+    <div class="change" data-for="c, i : changes" data-event-click="pick(i)">
+      <div class="check" data-class-on="c.kept">{{c.kept ? 'keep' : 'revert'}}</div>
+      <div class="owner">{{c.owner}}</div>
+      <div class="what">{{c.what}}</div>
+      <div class="values">{{c.values}}</div>
+      <div class="moved" data-if="c.moved">game moved on</div>
+    </div>
+    <div class="hint" data-if="unlisted > 0">and {{unlisted}} more</div>
+    <div class="hint" data-if="unsaved == 0">Nothing was changed.</div>
+  </div>
+  <div class="buttons">
+    <button id="keep" class="tool wide" data-event-click="keep()">Keep selected</button>
+    <button id="keepall" class="tool wide" data-event-click="keepall()">Keep all</button>
+    <button id="revertall" class="tool wide" data-event-click="revertall()">Revert all</button>
+    <span class="gap"></span>
+    <button id="notnow" class="tool wide" data-event-click="review()">Not now</button>
+  </div>
+</div>
+</div>
 </body>
 </rml>

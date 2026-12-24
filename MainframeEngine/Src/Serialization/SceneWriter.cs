@@ -50,12 +50,15 @@ internal sealed partial class SceneWriter : SerializationContext
         return key;
     }
 
-    private string UniqueKey(string typeName, string seed)
+    private string UniqueKey(string typeName, string seed) => KeyFor(typeName, seed, _usedKeys.Contains);
+
+    /// <summary>A key for a new resource that no other has.</summary>
+    internal static string KeyFor(string typeName, string seed, Predicate<string> isUsed)
     {
         for (var attempt = 0; ; attempt++)
         {
             var key = $"{typeName}_{Hash5(attempt == 0 ? seed : $"{seed}#{attempt}")}";
-            if (!_usedKeys.Contains(key))
+            if (!isUsed(key))
                 return key;
         }
     }

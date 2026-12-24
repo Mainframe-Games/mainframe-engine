@@ -16,6 +16,9 @@ internal sealed class ResourceTable(Dictionary<string, JsonElement> entries, str
 
     public string Source => source;
 
+    /// <summary>What was made of its entries, by key.</summary>
+    public IReadOnlyDictionary<string, Resource> Resolved => _resolved;
+
     /// <summary>In a scene of entities: finds one by what the file calls it.</summary>
     public Func<string, Entity>? Entities { get; init; }
 

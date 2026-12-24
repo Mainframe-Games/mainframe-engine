@@ -19,6 +19,8 @@ Built on the entities of 2.0, not on nodes ([ADR 0450](../../memory/decisions/04
 - A colour opens to rows for hue, saturation, value and hex digits, not to a picker square: they drag and type like every other number.
 - Text and numbers are typed into plain elements that `Inspector` keeps the text of, not into RmlUi inputs, so all of it is tested without a document.
 - The handles are written anew on entities and tested through `EditMode` with real mouse events, not ported from the old editor. Icons are drawn as lines, so there are no SVG files. The render test looks for their colours and has no golden image.
+- Keeping (IE4) puts the changed values into the source file as JSON, and hot reload (#431) brings the game in line ([ADR 0451](../../memory/decisions/0451-kept-edits-are-put-into-the-source-file.md)). The list says "keep" or "revert" on each row; there is no
+  separate Changes panel. The patch file names entities, not the source file and line that made them. The tests are `ChangeReviewTests`.
 - Keys W, E and R are for flying only while the right mouse button is held, so they are free for the gizmos (IE3).
 
 ## Summary and recommendation
@@ -302,7 +304,7 @@ public abstract class InspectorField
 - [x] **IE2 (#412): inspector.** `IInspectorSource`, node source, the field templates (number scrub, vector, colour picker,
   enum, bool, string, resource), Make unique, undo/redo.
 - [x] **IE3 (#413): gizmos.** Port `TransformGizmo` and its tests; local/world; snapping; light/camera/audio icons.
-- [ ] **IE4 (#414): save or revert.** Copy, paste and delete of objects, Changes panel, unsaved badge, the review list (keep selected, keep all, revert
+- [x] **IE4 (#414): save or revert.** Copy, paste and delete of objects, Changes panel, unsaved badge, the review list (keep selected, keep all, revert
   all) on demand and on quit, write-back to `.mfscene` and `.mfres` files, and the `.mfedits.json` patch for
   code-built objects.
 - [x] **IE5 (#415): ECS.** Facade "Components" section once ECS phase 2 lands; `EntityInspectorSource`, entity list and
