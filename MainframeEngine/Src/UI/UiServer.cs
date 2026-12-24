@@ -247,6 +247,38 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         }
     }
 
+    /// <summary>
+    /// While a tool is over the game, its layer: the screens below it are neither drawn nor given input, and what has the focus on them loses it. The panels in
+    /// the world are drawn, but get no input either. Null for none.
+    /// </summary>
+    internal int? ToolLayer
+    {
+        get;
+        set
+        {
+            if (field == value)
+                return;
+            field = value;
+            _uiMouseButtons = _gameMouseButtons = _panelMouseButtons = 0; // what is held is not released where it was pressed
+            Array.Clear(_uiKeys);
+            _hoverScreen = null;
+            if (_hoverPanel is { } panel)
+                LeavePanel(panel);
+            _hoverPanel = null;
+            PanelInFocus = null;
+            foreach (var screen in _screens)
+            {
+                if (screen.Context is not { IsDisposed: false } context)
+                    continue;
+                context.ProcessMouseLeave();
+                if (!IsShown(screen) && HasElementFocus(context.FocusElement))
+                    context.FocusElement.Blur();
+            }
+        }
+    }
+
+    private bool IsShown(UiScreen screen) => screen.Visible && !(screen.Layer < ToolLayer);
+
     /// <summary>UI time in seconds (animations, transitions), advanced by the frame delta.</summary>
     public double Time => _system.Time;
 
@@ -715,7 +747,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         for (var i = 0; i < _screens.Count; i++)
         {
             var screen = _screens[i];
-            if (!screen.Visible || screen.Context is not { } context)
+            if (!IsShown(screen) || screen.Context is not { } context)
                 continue;
             var size = ScreenSize(screen);
             context.SetDimensions((int)size.X, (int)size.Y);
@@ -762,7 +794,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         for (var i = 0; i < _screens.Count; i++)
         {
             var screen = _screens[i];
-            if (!screen.Visible || screen.Context is not { } context)
+            if (!IsShown(screen) || screen.Context is not { } context)
                 continue;
             vulkanRenderer?.SetRegion(screen.Region);
             context.Render();
@@ -1035,7 +1067,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         for (var i = _screens.Count - 1; i >= 0; i--)
         {
             var screen = _screens[i];
-            if (!screen.Visible || screen.Context is not { } context)
+            if (!IsShown(screen) || screen.Context is not { } context)
                 continue;
             var (lx, ly) = (x, y);
             if (screen.Region is { } region)
@@ -1209,7 +1241,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         for (var i = _screens.Count - 1; i >= 0; i--)
         {
             var screen = _screens[i];
-            if (!screen.Visible || screen.Context is not { } context)
+            if (!IsShown(screen) || screen.Context is not { } context)
                 continue;
 
             if (IsDirection(key) && !HasElementFocus(context.FocusElement))
@@ -1250,7 +1282,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         for (var i = _screens.Count - 1; i >= 0; i--)
         {
             var screen = _screens[i];
-            if (!screen.Visible || screen.Context is not { } context)
+            if (!IsShown(screen) || screen.Context is not { } context)
                 continue;
             if (context.ProcessTextInput(text) || screen.HasModalView)
                 return true;
@@ -1268,7 +1300,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         for (var i = _screens.Count - 1; i >= 0; i--)
         {
             var screen = _screens[i];
-            if (!screen.Visible || screen.Context is not { } context)
+            if (!IsShown(screen) || screen.Context is not { } context)
                 continue;
             if (pointer && screen.Region is not null && !screen.HasPointer)
                 continue; // the mouse is outside the layer's region

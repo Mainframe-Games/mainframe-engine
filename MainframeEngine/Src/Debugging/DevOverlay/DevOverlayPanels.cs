@@ -66,6 +66,11 @@ internal static class DevOverlayPanels
         };
     }
 
+    /// <summary>The button that opens edit mode, in builds that have it.</summary>
+    public static void AddEditMode(DevOverlay overlay, Action toggle) => overlay.AddPanel("edit-mode", "Edit mode", """
+        <div class="dev-row"><span>Fly around, look at and select what is in the scene</span><button class="dev-button" data-event-click="toggle()">Open or close (F9)</button></div>
+        """, panel => panel.Model!.Event("toggle", toggle));
+
     private static void AddRenderer(DevOverlay overlay, DevOverlaySources sources)
     {
         var stats = new RendererStats(sources);
