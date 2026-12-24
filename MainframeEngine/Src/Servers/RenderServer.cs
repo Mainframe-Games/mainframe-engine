@@ -1570,7 +1570,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             return camera3D.SyncRenderCamera(aspect);
         if (viewport.ActiveCamera2D is { } camera2D)
             return camera2D.SyncRenderCamera(new Vector2(extent.Width, extent.Height));
-        return null;
+        return viewport.EntityCamera2D?.SyncRenderCamera();
     }
 
     // Visuals that entered the tree before the server existed (or while it was absent) get resources lazily.

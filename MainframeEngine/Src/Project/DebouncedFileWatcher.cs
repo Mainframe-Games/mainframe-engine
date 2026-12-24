@@ -75,14 +75,22 @@ public sealed class DebouncedFileWatcher : IDisposable
     private readonly Debouncer _debouncer;
     private readonly System.Threading.Timer _timer;
     private readonly TimeSpan _poll;
+    private readonly Func<DateTime> _now;
     private int _disposed;
 
     /// <param name="directory">The folder to watch (recursively when <paramref name="recursive"/>).</param>
     /// <param name="filter">A file pattern (<c>*.dll</c>); <c>*</c> for everything.</param>
     /// <param name="delay">Quiet time before <see cref="Changed"/> fires (default 300 ms).</param>
     public DebouncedFileWatcher(string directory, string filter = "*", bool recursive = true, TimeSpan? delay = null)
+        : this(directory, filter, recursive, delay, static () => DateTime.UtcNow)
+    {
+    }
+
+    /// <summary>With a clock of its own, for tests: on a busy machine the events of one burst can come further apart than the delay.</summary>
+    internal DebouncedFileWatcher(string directory, string filter, bool recursive, TimeSpan? delay, Func<DateTime> now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+        _now = now;
         System.IO.Directory.CreateDirectory(directory);
         _debouncer = new Debouncer(delay ?? TimeSpan.FromMilliseconds(300));
         _poll = TimeSpan.FromMilliseconds(Math.Clamp(_debouncer.Delay.TotalMilliseconds / 4, 10, 100));
@@ -102,6 +110,9 @@ public sealed class DebouncedFileWatcher : IDisposable
 
     /// <summary>The watched folder.</summary>
     public string Directory => _watcher.Path;
+
+    /// <summary>Whether changes wait for the quiet time to pass, for tests.</summary>
+    internal bool HasPending => _debouncer.HasPending;
 
     /// <summary>Raised on a timer thread with the paths changed in one burst. Marshal to your main thread.</summary>
     public event Action<IReadOnlyList<string>>? Changed;
@@ -133,7 +144,7 @@ public sealed class DebouncedFileWatcher : IDisposable
     {
         if (Volatile.Read(ref _disposed) != 0)
             return;
-        _debouncer.Notify(path, DateTime.UtcNow);
+        _debouncer.Notify(path, _now());
         try
         {
             _timer.Change(_poll, Timeout.InfiniteTimeSpan);
@@ -156,7 +167,7 @@ public sealed class DebouncedFileWatcher : IDisposable
 
         try
         {
-            if (_debouncer.TryFlush(DateTime.UtcNow, out var paths))
+            if (_debouncer.TryFlush(_now(), out var paths))
             {
                 try
                 {

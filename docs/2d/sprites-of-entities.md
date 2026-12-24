@@ -107,6 +107,7 @@ world.SetResource(new SceneEnvironment { Canvas = new CanvasProfile { Modulate =
 
 `CameraView2D` has what `Camera2D` has: zoom, offset, limits, smoothing, margins to move in. Give it to the player, or to an entity of its own that a system moves. The one with the highest `Priority` that is `Enabled` is seen, and a
 change of camera is a cut. A `Camera2D` in the tree goes before all of them.
+Without a camera for 3D, the 3D world is seen through it too, as through a `Camera2D`: along +Z, one unit as large as a pixel, with Y down.
 
 `CanvasView` is the world resource that says what is seen. It is from the frame before:
 

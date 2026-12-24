@@ -90,13 +90,27 @@ private static void Step(EventReader<ClipEvent> events, Commands commands)
 }
 ```
 
+**Root motion** moves a body in the fixed step that the animator went on in:
+
+```csharp
+world.Get<Animator>(guard) = new Animator(clips, "walk") { RootBone = "Hips", FixedStep = true }; // with a Character3D
+
+[System(Schedule.FixedUpdate)]
+private static void Go(ref LocalTransform place, ref BodyVelocity3D velocity, in Animator animator, Res<ScheduleTime> time)
+{
+    var motion = Vector3.Transform(animator.RootPosition, place.Rotation) / time.Value.Delta;
+    velocity.Linear = motion with { Y = velocity.Linear.Y - 9.81f * time.Value.Delta };
+    place.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, animator.RootYaw);
+}
+```
+
 **Tracks without a bone** move an entity with an `AnimationTarget`: the lid of a chest, the wheels of a cart. It names the animator's entity and the track's path, and the clip writes its `LocalTransform`.
 
 ```csharp
 world.Spawn(new LocalTransform(Vector3.Zero), default(GlobalTransform), new Parent(chest), new AnimationTarget(chest, "Lid"));
 ```
 
-Value, bezier, method and audio tracks need a node to set things on, so an animator leaves them out and says so once. Have a system read `ClipEvent` or `Position` instead.
+Value, bezier, method and audio tracks need a node to set things on, so an animator leaves them out and says so once. Have a system read `ClipEvent` or `Position` instead: in the workshop of the [Demo's](../tools/demo.md) `animation_3d`, events unlock the door, dim the lamp and ring the chime.
 
 A library can hold others: with one named `moves` in `AnimationLibrary.Libraries`, its clip `roll` is `moves/roll`.
 
