@@ -1,5 +1,7 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
+using Silk.NET.Vulkan;
 
 namespace Demo.Tests;
 
@@ -12,9 +14,12 @@ public sealed class SpineSceneTests : IDisposable
 
     public SpineSceneTests()
     {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
+        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false, HeadlessViewport = new Vector2(1280, 720) }));
         _tree = new SceneTree(_servers);
-        _tree.ChangeScene(SpineScene.Build());
+        _tree.Root.SetSize(new Vector2(1280, 720));
+        DemoSystems.AddTo(_tree);
+        _tree.Show(DemoScenes.ById("spine")!);
+        Tick();
     }
 
     public void Dispose()
@@ -23,119 +28,81 @@ public sealed class SpineSceneTests : IDisposable
         _servers.Dispose();
     }
 
-    private Node Scene => _tree.CurrentScene!;
+    private World World => _tree.World;
 
-    private SpinePanel Panel => Scene.GetNode<SpinePanel>("Ui/Panel");
+    private Entity this[string id] => World.Resource<SceneEntities>()[id];
 
-    private Camera2D Camera2D => Scene.GetNode<Camera2D>("Camera2D");
+    private SpineModel Model => World.Read<SpineFigure>(this["spineBoy"]).Model.Value!;
 
-    private Node3D Pivot => Scene.GetNode<Node3D>("Pivot");
+    private LocalTransform Place => World.Read<LocalTransform>(this["spineBoy"]);
 
-    private SpineNode Spine => Scene.GetNode<SpineNode>("Pivot/SpineBoy");
-
-    private MeshInstance3D Backdrop => Scene.GetNode<MeshInstance3D>("Backdrop");
+    private bool SeenIn3D => RenderServer.GetRenderCamera(_tree.Root, new Extent2D(1280, 720)) is PerspectiveCamera;
 
     private void Tick() => TestTime.Tick(_tree, ref _frame);
 
-    [Fact]
-    public void TheSceneStartsUnderTheCamera3D()
+    private void Choose<T>(string name, T value)
     {
+        World.Resource<UiPages>()[this["panel"]].Set(name, value);
         Tick();
-        var viewport = _tree.Root;
-        Assert.NotNull(viewport.ActiveCamera3D);
-        Assert.True(viewport.ActiveCamera3D!.Current);
-        Assert.False(Camera2D.Current);
-        Assert.Equal(Vector3.Zero, Pivot.RotationDegrees);
-        Assert.Equal(SpinePanel.Scale3D, Spine.SpineScale);
-        Assert.True(Backdrop.Visible);
+    }
+
+    private void AssertIn3D()
+    {
+        Assert.True(SeenIn3D);
+        Assert.Equal(new LocalTransform(Vector3.Zero), Place);
+        Assert.Equal(SpineSystems.Scale3D, Model.Scale);
+        Assert.Equal(SpineSystems.Sun3D, World.Read<LocalTransform>(this["sun"]).Rotation);
+        Assert.True(World.Read<MeshInstance>(this["wall"]).Visible);
     }
 
     [Fact]
-    public void The2DModeHandsTheViewportToTheCamera2DAndTurnsTheSkeletonOver()
-    {
-        Tick();
-        Panel.Mode2D = true;
-        Tick();
-
-        var viewport = _tree.Root;
-        Assert.Null(viewport.ActiveCamera3D);
-        Assert.Same(Camera2D, viewport.ActiveCamera2D);
-        Assert.True(Camera2D.Current);
-        Assert.Equal(new Vector3(180, 0, 0), Pivot.RotationDegrees);
-        Assert.Equal(SpinePanel.Scale2D, Spine.SpineScale);
-        Assert.Equal(SpinePanel.SunRotation2D, Scene.GetNode<DirectionalLight3D>("Sun").RotationDegrees);
-        Assert.False(Backdrop.Visible);
-    }
+    public void TheSceneStartsIn3D() => AssertIn3D();
 
     [Fact]
-    public void TogglingBackRestoresTheCamera3D()
+    public void The2DModeSeesHimWithThe2DCameraAndTurnsHimOver()
     {
-        Tick();
-        Panel.Mode2D = true;
-        Tick();
-        Panel.Mode2D = false;
-        Tick();
+        Choose("mode2d", true);
+        Assert.IsType<OrthographicCamera>(RenderServer.GetRenderCamera(_tree.Root, new Extent2D(1280, 720)));
+        Assert.Equal(SpineSystems.Place2D, Place);
+        Assert.Equal(SpineSystems.Scale2D, Model.Scale);
+        Assert.Equal(SpineSystems.Sun2D, World.Read<LocalTransform>(this["sun"]).Rotation);
+        Assert.False(World.Read<MeshInstance>(this["wall"]).Visible);
 
-        var viewport = _tree.Root;
-        var camera3d = Scene.GetNode<Camera3D>("Camera3D");
-        Assert.Same(camera3d, viewport.ActiveCamera3D);
-        Assert.True(camera3d.Current);
-        Assert.False(Camera2D.Current);
-        Assert.Equal(Vector3.Zero, Pivot.RotationDegrees);
-        Assert.Equal(SpinePanel.Scale3D, Spine.SpineScale);
-        Assert.Equal(SpinePanel.SunRotation3D, Scene.GetNode<DirectionalLight3D>("Sun").RotationDegrees);
-        Assert.True(Backdrop.Visible);
+        Choose("mode2d", false);
+        AssertIn3D();
     }
 
     [Fact]
     public void ChoosingAnAnimationPlaysIt()
     {
-        Tick();
-        Panel.Animation = "run";
-        Assert.Equal("run", Spine.CurrentAnimation?.Name);
+        Choose("animation", "run");
+        Assert.Equal("run", World.Resource<SpineFigures>().StateOf(this["spineBoy"])!.GetTrack(0).Animation.Name);
     }
 
     [Fact]
     public void TheShadowIsShapedUnlessTurnedOff()
     {
-        Tick();
-        Assert.True(Panel.ShapedShadow);
-        Assert.Equal(SpineNode.DefaultShadowAlphaThreshold, Spine.ShadowAlphaThreshold);
-        Panel.ShapedShadow = false;
-        Assert.Equal(0f, Spine.ShadowAlphaThreshold);
+        Assert.Equal(SpineNode.DefaultShadowAlphaThreshold, Model.ShadowAlphaThreshold);
+        Choose("shaped", false);
+        Assert.Equal(0f, Model.ShadowAlphaThreshold);
     }
 
     [Fact]
-    public void ABillboardTurnsSpineBoyBackOnlyIn3D()
+    public void ABillboardTurnsHimBackOnlyIn3D()
     {
-        Tick();
-        Panel.TurnedAway = true;
-        Panel.Billboard = "fixed_y";
-        Assert.Equal(new Vector3(0, SpinePanel.TurnedAwayYaw, 0), Spine.RotationDegrees);
-        Assert.Equal(BillboardMode.FixedY, Spine.Billboard);
+        Choose("turned", true);
+        Choose("billboard", "fixed_y");
+        Assert.Equal(SpineSystems.Away, Place.Rotation);
+        Assert.Equal(BillboardMode.FixedY, Model.Billboard);
 
-        Panel.Mode2D = true; // the pivot turns the skeleton over: no billboard, no turn
-        Tick();
-        Assert.Equal(BillboardMode.Disabled, Spine.Billboard);
-        Assert.Equal(Vector3.Zero, Spine.RotationDegrees);
+        Choose("mode2d", true); // he is turned over: no billboard, no turn
+        Assert.Equal(BillboardMode.Disabled, Model.Billboard);
+        Assert.Equal(SpineSystems.Place2D, Place);
 
-        Panel.Mode2D = false;
-        Tick();
-        Assert.Equal(BillboardMode.FixedY, Spine.Billboard);
-        Assert.Equal(new Vector3(0, SpinePanel.TurnedAwayYaw, 0), Spine.RotationDegrees);
-        Panel.Billboard = "enabled";
-        Assert.Equal(BillboardMode.Enabled, Spine.Billboard);
-    }
-
-    [Fact]
-    public void LeavingTheSceneIn2DModeFreesTheDetachedCamera3D()
-    {
-        Tick();
-        var camera3d = Scene.GetNode<Camera3D>("Camera3D");
-        Panel.Mode2D = true;
-        Tick();
-        _tree.ChangeScene(new Node3D { Name = "other" });
-        Tick();
-        Assert.True(camera3d.IsFreed);
+        Choose("mode2d", false);
+        Assert.Equal(BillboardMode.FixedY, Model.Billboard);
+        Assert.Equal(SpineSystems.Away, Place.Rotation);
+        Choose("billboard", "enabled");
+        Assert.Equal(BillboardMode.Enabled, Model.Billboard);
     }
 }

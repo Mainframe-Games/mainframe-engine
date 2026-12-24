@@ -1,46 +1,32 @@
-using Color = System.Drawing.Color;
-using System.Drawing;
 using System.Numerics;
 using MainframeEngine;
-using static Demo.DemoBuild;
+using MainframeEngine.Ecs;
+using static Demo.EntityBuild;
+using Color = System.Drawing.Color;
 
 namespace Demo;
 
 /// <summary>
-/// SpineBoy drawn through the 3D pipeline, lit and shadow-casting (onto a backdrop wall behind him), seen by a Camera3D
-/// or (the panel's toggle) a Camera2D. Both cameras live in the scene; <see cref="SpinePanel"/> switches between them.
+/// SpineBoy (<see cref="SpineFigure"/>) drawn through the 3D pipeline, lit and casting a shadow onto a wall behind him, seen by a <see cref="CameraView"/> or, with the panel's
+/// switch, a <see cref="CameraView2D"/>. <see cref="SpineSystems"/> has what the controls do.
 /// </summary>
 public static class SpineScene
 {
-    public static Node Build()
+    public static EntityScene Build()
     {
-        var root = new Node3D { Name = "spine" };
-        var camera3d = Add(root, root, new Camera3D { Name = "Camera3D", Current = true, Position = new Vector3(0, 1.5f, 7) });
-        // Looking at (0, 1.3f, 0), as literal angles: LookAt's float result differs between x64 and arm64.
-        camera3d.RotationDegrees = new Vector3(-1.6365775f, 0, 0);
-        Add(root, root, new Camera2D { Name = "Camera2D", Current = false, Enabled = false });
-        Add(root, root, new WorldEnvironment { Name = "Environment", Sky = new Sky { Mode = SkyEnvironmentType.Procedural } });
-        Add(root, root, new DirectionalLight3D { Name = "Sun", Energy = 1.2f, CastsShadows = true, RotationDegrees = SpinePanel.SunRotation3D });
-        Add(root, root, new MeshInstance3D
+        using var world = new World();
+        var boy = new SpineModel { Folder = "Assets/Models/Spine/SpineBoy", Scale = SpineSystems.Scale3D };
+        var ids = new Dictionary<string, Entity>
         {
-            Name = "Floor",
-            Mesh = new PlaneMesh { Size = new Vector2(30, 30) },
-            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(78, 90, 112) }
-        });
-        // The flat skeleton's floor shadow hides behind it from the camera; the wall catches it where it shows.
-        Add(root, root, new MeshInstance3D
-        {
-            Name = "Backdrop",
-            Mesh = new BoxMesh { Size = new Vector3(14, 6, 0.2f) },
-            Position = new Vector3(0, 3, SpinePanel.BackdropZ),
-            MaterialOverride = new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = Color.FromArgb(196, 202, 214) }
-        });
-
-        var pivot = Add(root, root, new Node3D { Name = "Pivot" });
-        Add(root, pivot, new SpineNode { Name = "SpineBoy", Folder = "Assets/Models/Spine/SpineBoy", Animation = "walk", SpineScale = SpinePanel.Scale3D });
-
-        var ui = Add(root, root, new UiLayer { Name = "Ui", Layer = 10 });
-        Add(root, ui, new SpinePanel { Name = "Panel" });
-        return root;
+            ["camera"] = world.Spawn(new LocalTransform(new(0, 1.5f, 7), Turn(-1.6365775f, 0)), new CameraView(), new SpineStage()),
+            ["camera2D"] = world.Spawn(new LocalTransform2D(Vector2.Zero), new CameraView2D { Enabled = false }, new SpineStage()),
+            ["sun"] = world.Spawn(new LocalTransform(default, SpineSystems.Sun3D), new DirectionalLightSource { Energy = 1.2f }, new SpineStage()),
+            ["floor"] = world.Spawn(new LocalTransform(Vector3.Zero), Plain(new PlaneMesh { Size = new Vector2(30, 30) }, Color.FromArgb(78, 90, 112))),
+            // The shadow of a flat skeleton on the floor hides behind it. The wall catches it where it shows.
+            ["wall"] = world.Spawn(new LocalTransform(new(0, 3, -1.2f)), Plain(new BoxMesh { Size = new Vector3(14, 6, 0.2f) }, Color.FromArgb(196, 202, 214)), new SpineStage()),
+            ["spineBoy"] = world.Spawn(new LocalTransform(Vector3.Zero), new SpineFigure(ResourceHandle.Of(boy), "walk"), new SpineStage()),
+            ["panel"] = world.Spawn(new UiPage("Assets/Spine/panel.rml") { Layer = 10, AutoFocus = false }, new SpinePanel()),
+        };
+        return EntityScene.FromWorld(world, ids, PlainSky());
     }
 }
