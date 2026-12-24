@@ -447,9 +447,14 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         for (var c = slice.FirstChunk; c < slice.FirstChunk + slice.ChunkCount; c++)
         {
             ref readonly var shared = ref _world!.Shared(c, _tick, _sets, _setChanges);
-            if (_scene is not null && AddForGpu(slice, map, c, shared, lens, ref casterBounds))
-                continue;
-            if (!shared.ByRow)
+            var onCpu = default(ReadOnlySpan<int>); // the rows the GPU leaves
+            if (_scene is not null)
+            {
+                onCpu = AddForGpu(slice, map, c, shared, lens, ref casterBounds);
+                if (onCpu.IsEmpty)
+                    continue;
+            }
+            else if (!shared.ByRow)
             {
                 if (shared.Drawn == 0)
                     continue;
@@ -491,8 +496,11 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
             var instances = Rows.InstancesOf(c);
             var allBounds = Rows.BoundsOf(c);
             var ranges = Rows.RangesOf(c);
-            for (var i = 0; i < instances.Length; i++)
+            var collects = lens.CollectCasters && _scene is null; // AddForGpu did, for the whole chunk
+            var count = _scene is null ? instances.Length : onCpu.Length;
+            for (var n = 0; n < count; n++)
             {
+                var i = _scene is null ? n : onCpu[n];
                 ref readonly var instance = ref instances[i];
                 var flags = instance.Flags;
                 if ((flags & Drawn) != Drawn)
@@ -521,7 +529,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 }
 
                 ref readonly var set = ref _sets[instance.Set];
-                if (lens.CollectCasters && (flags & RenderInstanceFlags.CastsShadows) != 0 && set.Casters.Length > 0
+                if (collects && (flags & RenderInstanceFlags.CastsShadows) != 0 && set.Casters.Length > 0
                     && MeshRenderer.CasterPasses(instance.CasterLod, inRange) != 0)
                 {
                     slice.Casters += set.Casters.Length;
@@ -548,8 +556,6 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                     continue;
                 }
 
-                if (_scene is not null && GpuScene.Draws(flags, set))
-                    continue;
                 Count(slice, map, instance.Set, set.Draws, set.Levels, c << 16 | i, set.Levels > 1 ? lens.AllowedError(bounds, range) : 0f);
             }
         }
@@ -577,15 +583,13 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 continue;
             }
 
-            if (_scene is not null && GpuScene.Draws(instance.Flags, set))
-                continue;
             Count(slice, map, instance.Set, set.Draws, set.Levels, chunk << 16 | i, set.Levels > 1 ? lens.AllowedError(bounds[i].World, ranges[i]) : 0f);
         }
     }
 
-    // Leaves a chunk's rows to the GPU when it is in view. True when that is all of them; the CPU then only says what casts, and for the chunk
-    // as a whole: a caster out of its range counts too.
-    private bool AddForGpu(Slice slice, SetMap map, int chunk, in RenderChunk shared, in CullLens lens, ref Aabb casterBounds)
+    // Leaves a chunk's rows to the GPU when it is in view, and returns those that the CPU has to test. What casts is said for the chunk as a whole:
+    // a caster out of its range counts too.
+    private ReadOnlySpan<int> AddForGpu(Slice slice, SetMap map, int chunk, scoped in RenderChunk shared, scoped in CullLens lens, scoped ref Aabb casterBounds)
     {
         ref readonly var known = ref _scene!.Update(chunk, _tick, _sets, _setChanges);
         var beyond = IsBeyond(shared, lens.CameraPosition);
@@ -593,13 +597,11 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         if (known.Drawn.Total > 0 && inView)
             ListForGpu(slice, map, chunk, known.Drawn);
 
-        if (known.HasCpuRows)
-            return false;
-        slice.Instances += shared.Drawn;
+        slice.Instances += known.Drawn.Total;
         if (beyond)
-            slice.OutOfRange += shared.Drawn;
+            slice.OutOfRange += known.Drawn.Total;
         else if (!inView)
-            slice.Culled += shared.Drawn;
+            slice.Culled += known.Drawn.Total;
         if (lens.CollectCasters && shared.Casters > 0 && (!beyond || shared.ByRow)) // by row: one casts from beyond its range
         {
             slice.Casters += shared.Casters;
@@ -608,7 +610,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 Touch(slice, map, set);
         }
 
-        return true;
+        return known.OnCpu.Rows;
     }
 
     private static void ListForGpu(Slice slice, SetMap map, int chunk, in GpuSetRows rows)
@@ -636,12 +638,14 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
             if (shared.Casters == 0 || !frustum.Intersects(shared.CasterBounds)
                 || _lightRange > 0f && !MeshRenderer.SphereIntersects(shared.CasterBounds, _lightPosition, _lightRange))
                 continue;
+            var onCpu = default(ReadOnlySpan<int>);
             if (_scene is not null)
             {
                 ref readonly var known = ref _scene.Update(c, _tick, _sets, _setChanges);
                 if (known.Casting.Total > 0)
                     ListForGpu(slice, map, c, known.Casting);
-                if (!known.HasCpuCasters)
+                onCpu = known.CastingOnCpu.Rows;
+                if (onCpu.IsEmpty)
                     continue;
             }
 
@@ -649,14 +653,14 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
             var allBounds = Rows.BoundsOf(c);
             var ranges = Rows.RangesOf(c);
             const RenderInstanceFlags casts = Drawn | RenderInstanceFlags.CastsShadows;
-            for (var i = 0; i < instances.Length; i++)
+            var count = _scene is null ? instances.Length : onCpu.Length;
+            for (var n = 0; n < count; n++)
             {
+                var i = _scene is null ? n : onCpu[n];
                 ref readonly var instance = ref instances[i];
                 var flags = instance.Flags;
                 if ((flags & (casts | RenderInstanceFlags.FacesCamera)) != casts)
                     continue; // one that faces the camera is in the view's own list of casters
-                if (_scene is not null && GpuScene.Casts(flags))
-                    continue;
                 ref readonly var bounds = ref allBounds[i].World;
                 if (_lightRange > 0f && !MeshRenderer.SphereIntersects(bounds, _lightPosition, _lightRange))
                     continue;
