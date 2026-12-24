@@ -76,7 +76,7 @@ public sealed class PropertyBag
 
     /// <summary>
     /// Sets an inline resource of type <paramref name="typeName"/> holding <paramref name="properties"/> (a migration that
-    /// moves properties into a new sub-resource, e.g. <see cref="WorldEnvironment"/>'s post-processing into a
+    /// moves properties into a new sub-resource, e.g. <see cref="SceneEnvironment"/>'s post-processing into a
     /// <see cref="PostProcessProfile"/>). Stored as <c>{"type": …, "props": {…}}</c>, which the resource codec reads as a
     /// new inline resource of the file (its <c>{"res": …}</c> references resolve against the file's table); the next save
     /// writes it into the resources table like any other.

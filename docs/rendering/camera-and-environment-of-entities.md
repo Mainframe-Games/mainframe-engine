@@ -1,6 +1,6 @@
 # Camera and environment of entities
 
-A game of [systems](../engine/ecs.md#systems) needs no `Camera3D` and no `WorldEnvironment`: the camera is a component and the environment a resource of the tree's
+A game of [systems](../engine/ecs.md#systems) needs no nodes for what it shows: the camera is a component and the environment a resource of the tree's
 [ECS world](../engine/ecs.md#in-a-scene-tree) ([ADR 0351](../../memory/decisions/0351-a-game-of-systems.md)).
 
 ## Camera
@@ -48,8 +48,7 @@ static void Storm(ResMut<SceneEnvironment> environment, Res<ScheduleTime> time) 
     environment.Value.WindStrength += 0.1f * time.Value.Delta;
 ```
 
-It has every property of the `WorldEnvironment` node: [sky](sky.md), ambient and reflected light, wind, [fog](lighting.md) and [post-processing](post-processing.md). The node has a
-`SceneEnvironment` of its own, `Settings`, and one in the root's world comes before the resource. Its clouds drift while the game runs and stand still while it is paused.
+It has the [sky](sky.md), ambient and reflected light, wind, [fog](lighting.md) and [post-processing](post-processing.md). Its clouds drift while the game runs and stand still while it is paused.
 
 ## Views into a texture
 
@@ -100,4 +99,3 @@ view, `Capture` it and make a `Texture2D.FromPixels`.
 - In another look at the game's world, the levels of terrain and ocean are those for the window's camera.
 - A view can be drawn for one entity at a time; a second one waits until the first is gone.
 - Only the window and the entity of a `RendersTo` see through a `CameraView`; `SubViewport` nodes need camera nodes. For 2D there is [`CameraView2D`](../2d/sprites-of-entities.md#camera), which shows the 3D world too while no `CameraView` is `Enabled`.
-- A `DayNightCycle` drives the sky of a `WorldEnvironment` node only. For the resource there is [`DayCycle`](lights-of-entities.md#day-and-night).

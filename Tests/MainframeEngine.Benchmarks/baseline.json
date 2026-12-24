@@ -514,18 +514,8 @@
       "AllocatedBytes": 0
     },
     {
-      "Name": "PathBenchmarks.Tick1000Followers",
-      "MeanNs": 48591.562,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "PathBenchmarks.Tick10kFollowerEntities",
       "MeanNs": 168750,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "PathBenchmarks.Tick10kFollowers",
-      "MeanNs": 456490,
       "AllocatedBytes": 0
     },
     {
@@ -736,11 +726,6 @@
     {
       "Name": "UiBenchmarks.Update500Idle",
       "MeanNs": 8020.752,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "WorldUiBenchmarks.Label3DRebuild",
-      "MeanNs": 1.19,
       "AllocatedBytes": 0
     },
     {

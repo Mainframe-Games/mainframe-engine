@@ -101,7 +101,7 @@ public struct FrameData
     public float MipScale;
 
     /// <summary>
-    /// <see cref="WorldEnvironment.FogAerialPerspective"/>: 0 = the fog's own colour, 1 = the sky's radiance in the view
+    /// <see cref="SceneEnvironment.FogAerialPerspective"/>: 0 = the fog's own colour, 1 = the sky's radiance in the view
     /// direction (<c>fogLight</c> in <c>fog.slang</c>).
     /// </summary>
     public float FogAerial;
@@ -277,7 +277,7 @@ public struct ReflectionProbeRows
 /// <summary>
 /// The wind, fog and cloud parts of <see cref="FrameData"/>, packed for the shaders (see <c>include/frame.slang</c>).
 /// Default: no wind, no fog, no clouds. <c>FogStartHeight</c> is the volumetric fog's start height while the view runs it
-/// (#310, <see cref="WorldEnvironment.VolumetricFogStartHeight"/>), <see cref="float.MaxValue"/> otherwise.
+/// (#310, <see cref="SceneEnvironment.VolumetricFogStartHeight"/>), <see cref="float.MaxValue"/> otherwise.
 /// </summary>
 public readonly record struct FrameEnvironment(Vector4 Wind, Vector4 WindParams, Vector4 FogColor, Vector4 FogParams,
     float FogAerial = 0f, CloudFrameData Clouds = default, float FogStartHeight = float.MaxValue);

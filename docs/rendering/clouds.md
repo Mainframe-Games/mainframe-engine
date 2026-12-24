@@ -26,10 +26,10 @@ var sky = new Sky
     CloudCoverage = 0.35f,      // 0 clear … 1 overcast
     CloudBaseHeight = 1500f,    // world Y of the layer's bottom (m)
     CloudThickness = 1500f,     // m
-    CloudWindSpeed = 12f,       // m/s along WorldEnvironment.WindDirection (XZ)
+    CloudWindSpeed = 12f,       // m/s along SceneEnvironment.WindDirection (XZ)
 };
-scene.AddChild(new WorldEnvironment { Sky = sky, AmbientSource = AmbientSource.Sky });
-scene.AddChild(new DayNightCycle { TimeOfDay = 16f, DayLengthSeconds = 24f * 60f });
+world.SetResource(new SceneEnvironment { Sky = sky, AmbientSource = AmbientSource.Sky });
+world.Spawn(new DayCycle(sun, moon) { TimeOfDay = 16f, DayLengthSeconds = 24f * 60f });
 
 // A storm rolls in.
 sky.CloudCoverage = MathF.Min(1f, sky.CloudCoverage + delta * 0.1f);
@@ -45,10 +45,10 @@ Every setting is a flat export on `Sky`, in the "Clouds" group beside "Night":
 | `CloudBaseHeight` | 1500 m | The world Y of the layer's bottom (the scene's Y, not `AltitudeMeters`). |
 | `CloudThickness` | 1500 m | The layer's depth. The Layer tier draws a sheet at its middle. |
 | `CloudScale` | 4000 m | The size of the field's features. The field repeats every 8 × `CloudScale` (32 km at the default). |
-| `CloudWindSpeed` | 10 m/s | How fast the layer drifts along `WorldEnvironment.WindDirection`, projected onto XZ. |
+| `CloudWindSpeed` | 10 m/s | How fast the layer drifts along `SceneEnvironment.WindDirection`, projected onto XZ. |
 | `CloudShadowStrength` | 1 | How much the clouds shadow directional lights (0: no shadows; the clouds still draw). |
-| `CloudOffset` | runtime | The integrated drift (XZ, m). `WorldEnvironment.OnProcess` adds `direction × CloudWindSpeed × delta`, so it pauses with the tree, follows `TimeScale`, and a speed change never makes it jump. Tests and cutscenes set it. |
-| `CloudMoonIlluminance` | 0 | The moon's illuminance on the clouds (linear RGB). A `DayNightCycle` sets it from its moon (`MoonColor`, linear, × the moon light's energy), so the clouds are lit by the cycle's stylized moon. |
+| `CloudOffset` | runtime | The integrated drift (XZ, m). The scene tree adds `direction × CloudWindSpeed × delta`, so it pauses with the tree, follows `TimeScale`, and a speed change never makes it jump. Tests and cutscenes set it. |
+| `CloudMoonIlluminance` | 0 | The moon's illuminance on the clouds (linear RGB). A `DayCycle` sets it from its moon (`MoonColor`, linear, × the moon light's energy), so the clouds are lit by the cycle's stylized moon. |
 
 `Sky.CloudsActive` is true when the clouds draw: enabled, physical, coverage and density above 0.
 
@@ -95,7 +95,7 @@ session keeps float precision; the field is unchanged by the wrap.
 ### Frame data
 
 `FrameData` (`include/frame.slang`, std140) carries six cloud rows after the terrain macro rows (720 → 816 bytes),
-packed by `WorldEnvironment.CloudFrameData` and all zero without clouds (`cloudsActive()` is then false and every cloud
+packed by `SceneEnvironment.CloudFrameData` and all zero without clouds (`cloudsActive()` is then false and every cloud
 function returns before its tap):
 
 | Row | Contents |
@@ -141,7 +141,7 @@ geometry); the ground keeps its cloud shadows.
 
 `VolumetricCloudsEffect` (`Rendering/Post/VolumetricClouds.cs`) is a `BeforeTonemap` post effect, order
 `PostEffectOrder.VolumetricClouds` = 40, before the volumetric fog (50): the clouds are far, the fog near. It runs when
-the view's world has active clouds and `RenderServer.CloudQuality` is `Volumetric` (`WorldEnvironment.VolumetricCloudSettings`),
+the view's world has active clouds and `RenderServer.CloudQuality` is `Volumetric` (`SceneEnvironment.VolumetricCloudSettings`),
 in the main view and in sub-viewports with post processing. The sky shader then skips its layer (`cloudSun.w` = 1).
 The capture keeps drawing the Layer tier: it is cheap, and the ambient light it gives is close enough.
 
@@ -269,7 +269,7 @@ and 0.69–0.76 ms (mean 0.74) after.
   critical point on a grid: the noise's mean slope at the points of the scale grid and the half grid over half its mean
   slope anywhere, where value noise gave 0.003, `NoCriticalPointSitsOnAGrid`, issue #299), the
   `Sky` exports' round trip, the packed rows (off and on other sky types), the capture key's quantization, the
-  `DayNightCycle`'s moon, the wind integration, the `cloudQuality` setting, which tier runs.
+  `DayCycle`'s moon, the wind integration, the `cloudQuality` setting, which tier runs.
 - **Render tests** (`Tests/MainframeEngine.RenderTests/CloudTests.cs`; the `clouds` scene in the Layer tier,
   `clouds-volumetric` in the Volumetric tier, 22 variants each): noon, sunset and night goldens per tier with colour
   checks (noon clouds brighter and whiter than the sky, sunset's R/B over 1.5 × noon's, moonlit clouds above the clear
@@ -308,7 +308,7 @@ The proposal was `docs/design/future/volumetric-clouds.md` (PR #266). What chang
   remap had a hard edge at low coverage and grew the clouds' edges with the coverage.
 - **Six frame rows (816 bytes), not four (784).** The sun's and the moon's directions ride with their illuminance, so
   the march and the sky light the clouds without the lights block.
-- **The moon's light is `Sky.CloudMoonIlluminance`,** which the `DayNightCycle` sets, not "the world's second
+- **The moon's light is `Sky.CloudMoonIlluminance`,** which the `DayCycle` sets, not "the world's second
   directional light", which a scene could have for other reasons.
 - **The capture writes per-slot camera blocks** when the cloud rows change, instead of one write at construction.
 - **The march has no `R16F` cloud depth:** the temporal pass reprojects at a fixed 4 km. It first reused the fog's

@@ -21,6 +21,7 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
     private readonly List<(GeometryInstance3D Node, Node3D Parent)> _outside = [];
     private readonly MeshViewDraws _fromColumns = new();
     private readonly MeshViewDraws _fromNodes = new();
+    private readonly Texture2D _picture = Texture2D.FromPixels(1, 1, [255, 255, 255, 255]);
     private Mesh[] _meshes = [];
     private ArrayMesh _changing = null!;
     private StandardMaterial3D[] _materials = [];
@@ -40,9 +41,6 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
         _camera = new Camera3D { Name = "Camera", Position = new Vector3(0, 6f, 14f), Far = 80f };
         _camera.LookAt(Vector3.Zero);
         scene.AddChild(_camera);
-        var sun = new DirectionalLight3D { Name = "Sun", Position = new Vector3(0, 10, 0) };
-        sun.LookAt(new Vector3(3, 0, 2));
-        scene.AddChild(sun);
 
         _materials =
         [
@@ -70,7 +68,7 @@ public sealed class RenderExtractionScene(HostOptions host) : RenderTestGame(hos
             GeometryInstance3D node = (i % 10) switch
             {
                 7 => new GameMesh { Mesh = _meshes[i % _meshes.Length] },
-                8 => new Label3D { Text = $"{i}", Billboard = BillboardMode.Enabled },
+                8 => new Sprite3D { Texture = _picture, Billboard = BillboardMode.Enabled },
                 9 => new MultiMeshInstance3D { Multimesh = Several() },
                 _ => new MeshInstance3D { Mesh = _meshes[i % _meshes.Length] },
             };

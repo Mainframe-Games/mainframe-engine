@@ -2,12 +2,12 @@ using System.Numerics;
 
 namespace MainframeEngine;
 
-/// <summary>One particle of a <see cref="GpuParticles3D"/> or <see cref="GpuParticles2D"/> (ADRs 0206, 0303).</summary>
+/// <summary>One particle of a <see cref="Ecs.ParticleEmitter3D"/> or <see cref="GpuParticles2D"/> (ADRs 0206, 0303).</summary>
 internal struct Particle3D
 {
     public bool Alive;
 
-    /// <summary>Emitted by <see cref="GpuParticles3D.EmitParticle"/>: lives its own <see cref="Life"/> even while its slot is not emitting.</summary>
+    /// <summary>Emitted by <see cref="SceneTree.EmitParticle"/>: lives its own <see cref="Life"/> even while its slot is not emitting.</summary>
     public bool Manual;
 
     public float Age;
@@ -17,7 +17,7 @@ internal struct Particle3D
 
     public Vector3 Position;
 
-    /// <summary>The position before the last step (<see cref="GpuParticles3D.Interpolate"/>).</summary>
+    /// <summary>The position before the last step (<see cref="ParticleEffect3D.Interpolate"/>).</summary>
     public Vector3 PreviousPosition;
 
     public Vector3 Velocity;
@@ -35,7 +35,7 @@ internal struct Particle3D
     public Vector4 Color;
 }
 
-/// <summary>What a <see cref="ParticleSimulation3D"/> step needs from its emitter (copied from the node's exports).</summary>
+/// <summary>What a <see cref="ParticleSimulation3D"/> step needs from its emitter (its effect and its place).</summary>
 internal struct ParticleEmitterSettings
 {
     public int Amount;
@@ -61,7 +61,7 @@ internal struct ParticleEmitterSettings
 
 /// <summary>
 /// The particle specification on the CPU (ADRs 0206, 0303): the <see cref="ParticleSimulationTarget.Cpu"/> target of
-/// <see cref="GpuParticles3D"/> and <see cref="GpuParticles2D"/> (<see cref="ParticleEmitterSettings.Planar"/>), and the
+/// <see cref="Ecs.ParticleEmitter3D"/> and <see cref="GpuParticles2D"/> (<see cref="ParticleEmitterSettings.Planar"/>), and the
 /// reference the GPU kernels follow. <c>Amount</c> slots, slot <c>i</c> restarting every lifetime at phase <c>lifetime × (i +
 /// randomness × hash(i, cycle)) / amount × (1 − explosiveness)</c> (Godot's schedule), emitting only while
 /// <see cref="Emitting"/>. Arrays are reallocated only when the amount changes; steps allocate nothing.
@@ -111,7 +111,7 @@ internal sealed class ParticleSimulation3D
 
     /// <summary>
     /// Advances <paramref name="dt"/> seconds. Returns true when a one-shot emitter's last particle has just ended (it stops
-    /// emitting; the node raises <c>Finished</c>).
+    /// emitting; the emitter says so).
     /// </summary>
     public bool Step(in ParticleEmitterSettings settings, float dt)
     {
@@ -177,7 +177,7 @@ internal sealed class ParticleSimulation3D
     /// emitter uses local coordinates), scale (the length of the transform's X axis), velocity and colour.
     /// </summary>
     public void EmitManual(in ParticleEmitterSettings settings, in Transform3D transform, Vector3 velocity, Vector4 color,
-        GpuParticles3D.EmitFlags flags)
+        ParticleEmitFlags flags)
     {
         if (settings.Amount <= 0 || settings.Lifetime <= 0f || settings.Material is not { } m)
             return;
@@ -208,13 +208,13 @@ internal sealed class ParticleSimulation3D
         p.Manual = true;
         if (p.Life <= 0f)
             p.Life = settings.Lifetime;
-        if ((flags & GpuParticles3D.EmitFlags.Position) != 0)
+        if ((flags & ParticleEmitFlags.Position) != 0)
             p.Position = p.PreviousPosition = transform.Origin;
-        if ((flags & GpuParticles3D.EmitFlags.RotationScale) != 0)
+        if ((flags & ParticleEmitFlags.RotationScale) != 0)
             p.Scale = transform.Basis.X.Length();
-        if ((flags & GpuParticles3D.EmitFlags.Velocity) != 0)
+        if ((flags & ParticleEmitFlags.Velocity) != 0)
             p.Velocity = velocity;
-        if ((flags & GpuParticles3D.EmitFlags.Color) != 0)
+        if ((flags & ParticleEmitFlags.Color) != 0)
             p.Color = color;
     }
 

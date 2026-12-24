@@ -54,7 +54,7 @@ tonemap alone.
 | `SceneColorCopy` | `CopyToSceneColor`'s fullscreen copy into the HDR scene colour |
 | `TemporalJitter` | Halton (2, 3): `Halton`, `SampleIndex`, `PixelOffset`, `NdcOffset`, `Apply(projection, jitter)` |
 | `IPostProcessHost` | the renderer's side the render server drives (`PostEffects`, `BeginPostFrame`, `BeginPrepass`/`EndPrepass`, `RecordAfterPrepass`) |
-| `VolumetricFogEffect` | volumetric fog (ADR 0171): half-resolution march through the sun's cascades, temporal reprojection, depth-aware composite ([Volumetric fog](#volumetric-fog)); `VolumetricFogSettings` is its packed `WorldEnvironment` settings |
+| `VolumetricFogEffect` | volumetric fog (ADR 0171): half-resolution march through the sun's cascades, temporal reprojection, depth-aware composite ([Volumetric fog](#volumetric-fog)); `VolumetricFogSettings` is its packed `SceneEnvironment` settings |
 | `TaaEffect`, `TaaSharpenEffect` | TAA's resolve (TAAU while upscaling) and RCAS sharpen (also FSR 1's second half) ([TAA](#taa), ADR 0166, ADR 0174); `TaaParams` is the resolve's push block |
 | `SpatialUpscaleEffect` | ADR 0174: the bilinear or FSR 1 (EASU) upscale to the output resolution while upscaling without TAA, and the fallback on a frame TAAU skipped |
 | `RenderScaling`, `Scaling3DMode` | public (ADR 0174): the render size for a scale, the Halton cycle length, the mip bias; `Bilinear`, `Fsr`, `Taau` |
@@ -225,7 +225,7 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
 - **Glass** (ADR 0305, #293): blended `StandardMaterial3D`s with `OutputDepthAndVelocity` (the default) write their
   depth and velocity just before TAA resolves (see [Glass](#taa) below), not in the prepass: the effects before TAA
   still see what is behind them.
-- **In-world text**: batched `Label3D`s (unshaded; `Text3DRenderer`) write their depth and velocity in the same pass as
+- **In-world text**: `TextLabel`s (unshaded; `Text3DRenderer`) write their depth and velocity in the same pass as
   glass, just before TAA resolves (see [Labels](#taa) below). Shadow-casting cutout labels are meshes the prepass draws.
 - Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces such as blended `Sprite3D`s,
   lit blended labels and transparent `UiPanel3D`s, water, particles) shows the velocity of what is behind it;
@@ -341,7 +341,7 @@ scene pass, so `MeshRenderer` records a view's draws only in the frame that prep
 geometry prepares nothing, and the view then still held the last frame's draws, whose meshes and materials a scene change
 had freed (the Demo crashed in `BindMesh` leaving Basic 3D; `LeavingAGlassSceneForOneWithoutGeometryDrawsNoFreedGlass`).
 
-**Labels (their own depth and velocity).** Batched `Label3D`s draw last in the scene pass, blended, outside the prepass,
+**Labels (their own depth and velocity).** `TextLabel`s draw last in the scene pass, blended, outside the prepass,
 so TAA reprojected text by the motion of what was behind it: a name tag above a walking character, or a still tag while
 the camera follows it, moves against its background, its history was fetched from the wrong place and clipped, and the
 text smeared (`taa-label`: 1 % of the glyph interiors stayed white under a still camera, 15 % under a following one). In
@@ -524,7 +524,7 @@ al. 2016, structured like Intel's XeGTAO) at `PostEffectOrder.Ssao` in `AfterPre
 
 `VolumetricFogEffect` ([ADR 0171](../../memory/decisions/0171-volumetric-fog.md), G8e.3): fog lit by the sun through its
 shadow maps, so shafts fall through gaps in the canopy whether or not the sun is on screen. Its settings are the world's
-(`WorldEnvironment.VolumetricFog*`, Godot's names, with the fog; [Color pipeline → Volumetric fog](color-pipeline.md#volumetric-fog-adr-0171)),
+(`SceneEnvironment.VolumetricFog*`, Godot's names, with the fog; [Color pipeline → Volumetric fog](color-pipeline.md#volumetric-fog-adr-0171)),
 packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTonemap` effect at
 `PostEffectOrder.VolumetricFog` (50, before TAA), `Needs = None`: it reads the scene pass's depth, so no prepass.
 
@@ -542,7 +542,7 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
 - **The sun** is the directional light with the cascades (`dirCodes` = 1), else the first, unshadowed; a view without
   shadow maps (`lights.counts.w`) is lit everywhere. Beyond the last cascade the far shadow (ADR 0167) shadows it.
 - **The analytic fog** starts at the length in a view that runs the march (`fogColor.a` = 1 + start;
-  `WorldEnvironment.GetFrameEnvironment`), so the air is counted once. With a start height (#310,
+  `SceneEnvironment.GetFrameEnvironment`), so the air is counted once. With a start height (#310,
   `frame.fogStartHeight`, the old `upscalePad1` slot: `FrameData` keeps its size; `float.MaxValue` without one)
   `fog.slang`'s `fogAmount` leaves out the march's stretch of each ray, `[entry, entry + length)`, and integrates the air
   before and after it; the particles' additive fade uses the same function. The `volumetric-fog-high` render scene
@@ -606,7 +606,7 @@ velocity and AO need the view's `PostProcessing`.
 
 ## Settings
 
-Effects read their switches from `PostEffectSettings`: the world's `PostProcessSettings` (`WorldEnvironment.PostProcessSettings`:
+Effects read their switches from `PostEffectSettings`: the world's `PostProcessSettings` (`SceneEnvironment.PostProcessSettings`:
 its `PostProcessProfile` with the lens, [The profile](#the-profile)), the project's `AntiAliasing`
 (`rendering.antiAliasing`: `None`, `Fxaa`, `Taa`) and `TaaSharpness` (`rendering.taaSharpness`), and the renderer's debug
 view. `RenderServer.ForceDepthPrepass` and `MAINFRAME_DEPTH_PREPASS` force the prepass. `PostEffectSettings.PostTonemap`
@@ -618,25 +618,24 @@ ignores the SSAO settings (`PostProcessSettings.WithoutSsao`): SSAO alone does n
 `Resource` with Godot's property names in export groups: **Tonemap** (`Tonemapper`, `TonemapExposure`, `TonemapWhite`),
 **Auto Exposure**, **Glow** (with `GlowQuality`, `GlowMode`/`GlowPhysicalIntensity`: the threshold-free bloom, [ADR 0295](../../memory/decisions/0295-physical-glow-mode.md), and `GlowMap`/`GlowMapStrength`: lens dirt, ADR 0277), **Light Shafts**, **SSAO**, **Adjustments** (brightness, contrast,
 saturation, `AdjustmentColorCorrection` LUT, its strength and `AdjustmentColorCorrectionSpace`: display or scene-log,
-[colour-pipeline](color-pipeline.md#colour-grading-luts), #307). `WorldEnvironment.PostProcess` references it, from a
+[colour-pipeline](color-pipeline.md#colour-grading-luts), #307). `SceneEnvironment.PostProcess` references it, from a
 `.mfres` shared by scenes or inline; null is the engine default (its own tonemap, no effects).
 
 ```csharp
 var look = new PostProcessProfile { SsaoEnabled = true, GlowEnabled = true, Tonemapper = Tonemapper.Agx };
 ResourceSaver.Save(look, "Assets/PostProcess/look.mfres"); // optional: share it
-root.AddChild(new WorldEnvironment { PostProcess = look, CameraAttributes = new CameraAttributesPractical { VignetteIntensity = 0.2f } });
+world.SetResource(new SceneEnvironment { PostProcess = look, CameraAttributes = new CameraAttributesPractical { VignetteIntensity = 0.2f } });
 ```
 
-- **The split (Godot's).** Sky, ambient and reflected light, fog and wind stay on `WorldEnvironment`; the lens (depth of
-  field, vignette, grain, aberration) is `CameraAttributesPractical` on `WorldEnvironment.CameraAttributes`, replaced by
-  the current camera's `Camera3D.Attributes`. `WorldEnvironment.PostProcessSettings` is profile + environment lens; the
-  render server applies the camera's lens on top. Contact shadows are the sun's (`DirectionalLight3D.ContactShadows`),
+- **The split (Godot's).** Sky, ambient and reflected light, fog and wind stay on `SceneEnvironment`; the lens (depth of
+  field, vignette, grain, aberration) is `CameraAttributesPractical` on `SceneEnvironment.CameraAttributes`, replaced by
+  the current camera's `Camera3D.Attributes`. `SceneEnvironment.PostProcessSettings` is profile + environment lens; the
+  render server applies the camera's lens on top. Contact shadows are the sun's (`DirectionalLightSource.ContactShadows`),
   anti-aliasing the project's (`rendering.antiAliasing`) or the sub-viewport's.
 - **Packed and live.** Every setter updates the profile's `Settings` (`PostProcessSettings`, the internal struct the
   effects read) and raises `Resource.Changed` when the value changed; each frame copies the struct (0 B). An edit applies
   on the next frame. `PostProcessProfile.FromSettings(settings)` builds a profile from a struct.
-- **Old scenes.** `WorldEnvironment` is version 2: version-1 entries with post keys load them into an inline profile
-  ([Scene serialization → Versioning](../assets/scene-serialization.md#versioning)).
+- **Old scenes.** `mfe scene upgrade` puts the post keys of a 1.x `WorldEnvironment` of version 1 into an inline profile.
 
 ## Sub-viewports
 
@@ -657,7 +656,7 @@ writes opaque images). The editor's scene view is the user ([Editor → Viewport
   `FrameContext.PostView` = the view, so SSAO and contact shadows bind for it), the view's camera and lights, the prepass
   and `AfterPrepass`, the scene pass (loading the prepass depth), the object-ID pass, then `BeforeTonemap`, the tonemap
   and `AfterTonemap`. `PostEffectContext.JitterIndex` and `LightShaftsSun` are the view's.
-- **Debug visuals after post.** In a post-processed view `Grid3D` (`VisualInstance3D.DrawsAfterPost`), `DebugLines`,
+- **Debug visuals after post.** In a post-processed view the `ReferenceGrid`, `DebugLines`,
   `OverlayLines` and the gizmo lists (`Gizmos`, `OverlayGizmos`: [Gizmos](gizmos.md)) are not drawn in the scene pass: an overlay pass (`SubViewportPost.OverlayRenderPass`: the LDR image
   loaded, the scene depth read-only) draws them after the effects with pipeline variants whose fragment shaders write
   display values (specialization constant 0 of `SceneGrid` and `DebugLines`; the alpha is raised towards its sRGB
@@ -680,7 +679,7 @@ writes opaque images). The editor's scene view is the user ([Editor → Viewport
 ## Game-defined effects (later)
 
 The shape is ready for a Godot `CompositorEffect`-like hook: a public `PostEffect` base (stage, order, enable rule,
-create/resize/record), a `Compositor` resource on `WorldEnvironment` (or `Camera3D`) listing effect instances, and the
+create/resize/record), a `Compositor` resource on `SceneEnvironment` (or `Camera3D`) listing effect instances, and the
 render server adding them to the view's stack when the world changes. What stays internal until then: the Vulkan
 handles in `PostEffectContext` (M11's encoder API would replace them with backend-neutral targets and passes), and the
 pipeline helpers. Game effects would get the same `SceneTextures`, pool and camera.
@@ -751,7 +750,7 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 - Sub-viewports without `PostProcessing` have no post effects, prepass or velocity. Hidden editor tabs keep their post state (TAA history, pool).
 - What the prepass does not draw has no velocity of its own (see above). Water, falls and spray mark themselves reactive
   for TAA and transparent `StandardMaterial3D`s mark their presence; particles (G6.3) and Spine do not yet, so they may
-  smear under TAA when they animate. Batched `Label3D`s write their own depth and velocity; blended `Sprite3D`s, lit
+  smear under TAA when they animate. `TextLabel`s write their own depth and velocity; blended `Sprite3D`s, lit
   (`Shaded`) blended labels and transparent `UiPanel3D`s do not, and a `NoDepthTest` label seen through nearer geometry
   is reprojected with that geometry. Glass edges are still reprojected by the motion of what is behind them, so they
   can lag a little while the camera moves.

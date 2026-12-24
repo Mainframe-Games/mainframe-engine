@@ -24,7 +24,7 @@ public sealed class DecalTests : IDisposable
         var decals = new EntityDecals(_tree.World);
         decals.Gather(_tree.Root.World3D);
         var selection = new DecalSelection();
-        selection.Select([], frustum ?? LookingDownZ(), camera ?? new Vector3(0, 0, 10), null, decals.Rows);
+        selection.Select(decals.Rows, frustum ?? LookingDownZ(), camera ?? new Vector3(0, 0, 10), null);
         return selection;
     }
 
@@ -52,10 +52,10 @@ public sealed class DecalTests : IDisposable
     public void DistanceFadeRampsOverItsLength()
     {
         var decal = new DecalSettings { DistanceFadeEnabled = true, DistanceFadeBegin = 10f, DistanceFadeLength = 4f };
-        Assert.Equal(1f, Decal.DistanceFadeOf(decal, 5f));
-        Assert.Equal(0.5f, Decal.DistanceFadeOf(decal, 12f), 5);
-        Assert.Equal(0f, Decal.DistanceFadeOf(decal, 20f));
-        Assert.Equal(1f, Decal.DistanceFadeOf(new DecalSettings(), 1e6f));
+        Assert.Equal(1f, decal.DistanceFadeAt(5f));
+        Assert.Equal(0.5f, decal.DistanceFadeAt(12f), 5);
+        Assert.Equal(0f, decal.DistanceFadeAt(20f));
+        Assert.Equal(1f, new DecalSettings().DistanceFadeAt(1e6f));
     }
 
     [Fact]

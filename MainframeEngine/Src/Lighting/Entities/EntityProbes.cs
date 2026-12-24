@@ -3,7 +3,7 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
-/// <summary>A reflection probe as its atlas sees it: a <see cref="ReflectionProbe3D"/>, or an entity's.</summary>
+/// <summary>A reflection probe as its atlas sees it.</summary>
 internal interface IReflectionProbe
 {
     Vector3 Center { get; }

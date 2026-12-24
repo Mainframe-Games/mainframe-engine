@@ -19,7 +19,7 @@ can also read Silk's `InputContext` directly.
 | `Camera2D` (node) | [Scene/Nodes2D/Camera2D.cs](../../MainframeEngine/Src/Scene/Nodes2D/Camera2D.cs) |
 | `InputEvent*`, `InputRouter` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) |
 | `InputMap`, `InputAction`, `InputBinding` | [Scene/Input/InputMap.cs](../../MainframeEngine/Src/Scene/Input/InputMap.cs), rebinding in [InputMap.Rebinding.cs](../../MainframeEngine/Src/Scene/Input/InputMap.Rebinding.cs), names in [InputBindingNames.cs](../../MainframeEngine/Src/Scene/Input/InputBindingNames.cs) |
-| `InputRebinder` (node) | [Scene/Input/InputRebinder.cs](../../MainframeEngine/Src/Scene/Input/InputRebinder.cs) |
+| `InputRebinding` | [Scene/Input/InputRebinding.cs](../../MainframeEngine/Src/Scene/Input/InputRebinding.cs) |
 
 All math is `System.Numerics`: right-handed, row vectors. Projections produce depth in **[0, 1]**.
 
@@ -178,23 +178,23 @@ rebinding](../proposals/save-and-settings.md#key-rebinding).
   are in the engine's `Assets/UI/settings/settings.pot` (`just l10n-engine`), which games merge into their catalog
   with `mf-l10n extract --include` ([Localization](../localization/localization.md)).
 
-**`InputRebinder`** is the "press a key" capture node. `Begin(InputDeviceClass)` arms it and `Captured(InputBinding)`,
-`Cleared` or `Cancelled` ends it; the menu then calls `Rebind`. It runs its `OnInput` before the game UI
-(`InputBeforeUi`, [ADR 0138](../../memory/decisions/0138-input-before-ui.md)) and handles every event it takes, so
-neither RmlUi nor the game reacts to the key being bound. It processes while the tree is paused (`ProcessMode.Always`).
+**`InputRebinding`** captures "press a key". It is a resource of the tree's world ([example](../engine/ecs.md#input)). `Begin(InputDeviceClass)` arms it, and
+`TryTake(out result, out binding)` says once how it ended: `Captured`, `Cleared` or `Cancelled`; the menu then calls `Rebind`. It sees the input before the game UI
+([ADR 0138](../../memory/decisions/0138-input-before-ui.md)) and handles every event it takes, so
+neither RmlUi nor the game reacts to the key being bound. It works while the tree is paused.
 
 - Capture starts on the next frame. Inputs held when `Begin` runs (the click or button press that opened it) are
   ignored until released, and their release goes on to the UI, which saw the press: clicking "Interact" never binds
   Mouse Left. Key repeats are ignored.
 - Keyboard capture takes keys and mouse buttons; gamepad capture takes pad buttons and axis directions past
-  `AxisThreshold` (0.6, the UI's press threshold), the strongest direction winning, and a trigger becomes
+  0.6 (the UI's press threshold), the strongest direction winning, and a trigger becomes
   `axis:RightTrigger+`. Captured gamepad bindings match any pad. Inputs of the other class are swallowed and ignored.
 - `ReservedInputs` never bind: Escape and gamepad Back cancel, Backspace and Delete clear, F8 (RmlUi debugger) and
   F12 (dev overlay) pass through untouched. Games add their own (they pass through too) or remove one to make it
   bindable.
 - `TimeoutSeconds` (default 5; 0 waits forever) cancels a capture that got nothing.
 - While capturing, key, button, axis, wheel and text events are handled (mouse motion is not); afterwards the
-  captured input's repeats and release are handled too. `OnInput` allocates nothing (the allocation gate covers it).
+  captured input's repeats and release are handled too. Capturing allocates nothing (the allocation gate covers it).
 
 ### Demo controls
 

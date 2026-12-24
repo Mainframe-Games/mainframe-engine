@@ -294,6 +294,16 @@ public sealed partial class RayCast3D : Node3D
     [Export] public bool HitFromInside { get; set; }
 }
 
+/// <summary>When a <c>ReflectionProbe3D</c> of a 1.x scene captured again.</summary>
+public enum ReflectionProbeUpdateMode
+{
+    /// <summary>When it entered the tree.</summary>
+    Once,
+
+    /// <summary>Also when its day and night cycle stepped the sun.</summary>
+    SunStep,
+}
+
 /// <summary>A <c>ReflectionProbe3D</c> of a 1.x scene.</summary>
 public sealed partial class ReflectionProbe3D : Node3D
 {
@@ -569,7 +579,7 @@ public sealed partial class GpuParticles3D : VisualInstance3D
     [Export] public ParticleSimulationTarget SimulationTarget { get; set; }
     [Export] public Mesh? DrawPass1 { get; set; }
     [Export] public Material? MaterialOverride { get; set; }
-    [Export] public MainframeEngine.GpuParticles3D.DrawOrderEnum DrawOrder { get; set; } = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth;
+    [Export] public ParticleDrawOrder DrawOrder { get; set; } = ParticleDrawOrder.ViewDepth;
     [Export] public int Amount { get; set; } = 8;
     [Export] public float AmountRatio { get; set; } = 1f;
     [Export] public float Lifetime { get; set; } = 1f;

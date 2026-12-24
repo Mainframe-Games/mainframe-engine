@@ -71,7 +71,7 @@ IEC 61966-2-1 curves.
   (or `RendererDebugWindow`).
 - **Ambient default:** `LightEnvironment.DefaultAmbientColor` is sRGB (0.22, 0.22, 0.25) — linear
   ≈ 0.04, which after ACES' toe lights unlit surfaces like the old gamma-space (0.08, 0.08, 0.10) did.
-  `WorldEnvironment.AmbientColor` defaults to the same value.
+  `SceneEnvironment.AmbientColor` defaults to the same value.
 - The pass reads the scene with `texelFetch` at `gl_FragCoord` (one texel per pixel, no filtering),
   viewport not flipped (the scene image already has +Y up).
 
@@ -137,7 +137,7 @@ target will be another.
   average (≤ 16 anywhere) and frame 60 is within 0.5 of frame 30 (converged). `--count 2` swings the camera ±12°: 0 B
   per frame (allocation gate).
 - `volumetric-fog-night` render scene (#486, `WithAnalyticLightTheNightHazeMatchesTheAnalyticFog`, golden at frame 30):
-  670 m up, 48° down, a start height of 450 m, a `DayNightCycle` an hour after sunset. Over an opaque ground the march
+  670 m up, 48° down, a start height of 450 m, a `DayCycle` an hour after sunset. Over an opaque ground the march
   with `VolumetricFogAnalyticLight` 1 is within 1.5 levels of the analytic fog alone (0.09 on moltenvk) and the march
   without it more than 10 away (28, black); over an `Ocean` (the golden) it is within 2 levels (8 at most) of the analytic
   fog alone, over a bed 40 m down and over one 400 m down (`--count 200`): the march ends at the water's surface.
@@ -157,7 +157,7 @@ target will be another.
 - Unit tests: transfer curves, ACES properties, default-exposure and sky-ground calibration, swapchain choice;
   auto-exposure blend and clamps, the anti-aliasing setting's defaults and `project.mfproj` round trip; light-shaft
   defaults, sample clamp and per-pass step/decay, the sun's screen position and fade (behind, at 90°, the off-screen
-  sweep, orthographic cameras) and the `WorldEnvironment` round trip (`LightShaftsTests`).
+  sweep, orthographic cameras) and the `SceneEnvironment` round trip (`LightShaftsTests`).
 - Goldens (`moltenvk`) re-recorded for M3 and reviewed: no clipping where lights overlap, coloured
   lights stay saturated, shadows keep the ambient tint.
 
@@ -182,7 +182,7 @@ target will be another.
 
 ## Godot tonemap and glow (ADR 0124)
 
-A `WorldEnvironment`'s `PostProcessProfile` (`WorldEnvironment.PostProcess`, ADR 0169; [Post-processing → The
+A `SceneEnvironment`'s `PostProcessProfile` (`SceneEnvironment.PostProcess`, ADR 0169; [Post-processing → The
 profile](post-processing.md#the-profile)) can ask for Godot 4.7's tonemap and glow (`Tonemapper = GodotAces`, `TonemapExposure`,
 `TonemapWhite`; `GlowEnabled`, `GlowLevel1..7`, `GlowNormalized`, `GlowIntensity`, `GlowStrength`, `GlowMix`,
 `GlowBloom`, `GlowBlendMode`, `GlowHdrThreshold/Scale/LuminanceCap`, all with Godot's defaults). The render server copies
@@ -284,7 +284,7 @@ exposure metering and glow thresholds do not flicker with the jitter. The colour
 `PostProcessProfile.LightShaftsEnabled` (default off) streaks the sky around the sun through the gaps between leaves,
 trunks and anything else that wrote depth: Mitchell's radial blur from GPU Gems 3 ch. 13, as fragment passes
 ([`LightShafts`](../../MainframeEngine/Src/Rendering/Post/LightShafts.cs)). The sun is the world's **first
-`DirectionalLight3D`** (the physical sky's sun too); the render server projects its direction with the root camera
+`DirectionalLightSource`** (the physical sky's sun too); the render server projects its direction with the root camera
 each frame into `IVulkanContext.LightShaftsSun` (`LightShaftsSun.Compute`: scene-image UV, 0,0 top-left, and a fade).
 
 | Pass | Target | Shader |
@@ -319,7 +319,7 @@ set in flight is rewritten. Colour grading is ADR 0168's (below).
 
 ## Volumetric fog (ADR 0171)
 
-`WorldEnvironment.VolumetricFogEnabled` (default off) fills the air within `VolumetricFogLength` (64 m) of the camera
+`SceneEnvironment.VolumetricFogEnabled` (default off) fills the air within `VolumetricFogLength` (64 m) of the camera
 with fog lit by the sun **through its shadow maps** ([ADR 0171](../../memory/decisions/0171-volumetric-fog.md), G8e.3):
 shafts fall through every gap in the canopy whether the sun is on screen or not, and the shaded air stays clear. The
 effect and its passes: [Post-processing → Volumetric fog](post-processing.md#volumetric-fog).
@@ -476,7 +476,7 @@ dirt on the lens lights up only where bright light blooms. The map is the post t
 texture and strength 0 without one), in the main view and in post-processed sub-viewports; `glowMapStrength` ends the
 push block (76 bytes). Render test `glow-map` (a black-and-white map masks the glow beside the emitter on its black half).
 
-**Lens: `CameraAttributesPractical`** on `WorldEnvironment.CameraAttributes` or `Camera3D.Attributes` (the root view's
+**Lens: `CameraAttributesPractical`** on `SceneEnvironment.CameraAttributes` or `Camera3D.Attributes` (the root view's
 current camera's replaces the environment's, as a whole). Depth of field with Godot's names and defaults
 (`DofBlurFarEnabled`, `DofBlurFarDistance` 10, `DofBlurFarTransition` 5, `DofBlurNearEnabled`, `DofBlurNearDistance` 2,
 `DofBlurNearTransition` 1, `DofBlurAmount` 0.1) and engine film effects (`DofQuality` 16/32 taps, `VignetteIntensity`,

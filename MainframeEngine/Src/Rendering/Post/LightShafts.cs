@@ -8,7 +8,7 @@ namespace MainframeEngine;
 /// 1,1 bottom-right; outside [0, 1] when the sun is off-screen) and <see cref="Fade"/>, 1 while the sun is on screen,
 /// falling to 0 as it moves more than <see cref="OffscreenMargin"/> past an edge, and 0 behind the camera. The render
 /// server sets it each frame (<see cref="IVulkanContext.LightShaftsSun"/>) from the tree's root camera and the world's
-/// first <see cref="DirectionalLight3D"/>.
+/// first <see cref="Ecs.DirectionalLightSource"/>.
 /// </summary>
 public readonly record struct LightShaftsSun(Vector2 ScreenUv, float Fade)
 {

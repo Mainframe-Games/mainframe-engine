@@ -206,7 +206,7 @@ public static class CloudField
 
 /// <summary>
 /// The cloud rows of <see cref="FrameData"/> (ADR 0297, <c>include/frame.slang</c>), packed by
-/// <see cref="WorldEnvironment.GetFrameEnvironment"/>. All zero when the world has no clouds: every cloud function then
+/// <see cref="SceneEnvironment.GetFrameEnvironment"/>. All zero when the world has no clouds: every cloud function then
 /// returns before its noise.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]

@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// The path a <see cref="DayNightCycle"/>'s sun takes over one day (#261, ADR 0300): what a relightable probe bake
+/// The path a <see cref="Ecs.DayCycle"/>'s sun takes over one day (#261, ADR 0300): what a relightable probe bake
 /// precomputes the sun's visibility along. <see cref="Keys"/> key hours spread evenly between sunrise and sunset; the
 /// visibility at any hour is the linear blend of the two keys around it, and 0 while the sun is down.
 /// </summary>
@@ -11,9 +11,6 @@ public readonly record struct ProbeSunPath(float Latitude, int DayOfYear, float 
 {
     /// <summary>Key hours along the path.</summary>
     public const int Keys = 16;
-
-    /// <summary>The path of <paramref name="cycle"/>'s sun (its latitude, day of the year and north).</summary>
-    public static ProbeSunPath Of(DayNightCycle cycle) => new(cycle.Latitude, cycle.DayOfYear, cycle.NorthDegrees);
 
     /// <summary>
     /// Sunrise and sunset in hours (the sun's elevation crosses 0°), found to a minute. Polar day: 0 and 24; polar night:

@@ -53,8 +53,7 @@ public sealed partial class SceneTree
     public Node? NodeOf(Entity entity) => _entities3D?.NodeOf(entity) ?? _entities2D?.NodeOf(entity);
 
     /// <summary>
-    /// Copies the live particles of an entity's <see cref="ParticleEmitter3D"/> into <paramref name="destination"/> (up to its length), as
-    /// <see cref="GpuParticles3D.GetParticles"/> does for a node's. Returns how many; 0 for an entity without particles.
+    /// Copies the live particles of an entity's <see cref="ParticleEmitter3D"/> into <paramref name="destination"/> (up to its length). Returns how many; 0 for an entity without particles.
     /// </summary>
     /// <param name="entity">The entity.</param>
     /// <param name="destination">Where they go.</param>
@@ -65,7 +64,7 @@ public sealed partial class SceneTree
         : _particles?.GetParticles(entity, destination) ?? 0;
 
     /// <summary>
-    /// Starts one particle of an entity's <see cref="ParticleEmitter3D"/> now, as <see cref="GpuParticles3D.EmitParticle"/> does for a node's: random like the others, and then with
+    /// Starts one particle of an entity's <see cref="ParticleEmitter3D"/> now: random like the others, and then with
     /// what <paramref name="flags"/> say. It lives one lifetime of the effect in a free slot, also while the emitter does not emit. Without a free slot the oldest particle makes room on
     /// the CPU, and nothing is started on the GPU.
     /// </summary>
@@ -74,7 +73,7 @@ public sealed partial class SceneTree
     /// <param name="velocity">In metres per second.</param>
     /// <param name="color">Instead of the material's.</param>
     /// <param name="flags">What of these to use.</param>
-    public void EmitParticle(Entity entity, in Transform3D transform, Vector3 velocity, Color color, GpuParticles3D.EmitFlags flags)
+    public void EmitParticle(Entity entity, in Transform3D transform, Vector3 velocity, Color color, ParticleEmitFlags flags)
     {
         if (_world is not null)
             Particles(_world).EmitParticle(entity, transform, velocity, color, flags);
@@ -314,7 +313,7 @@ public sealed partial class SceneTree
         if (EditMode)
             return;
         _days ??= new DayCycles(_world!);
-        _days.Advance(Root.World3D.Environment?.Settings ?? (_world!.HasResource<SceneEnvironment>() ? _world.Resource<SceneEnvironment>() : null), Paused ? 0f : delta);
+        _days.Advance(_world!.HasResource<SceneEnvironment>() ? _world.Resource<SceneEnvironment>() : null, Paused ? 0f : delta);
     }
 
     // The clouds of an environment that is a resource, which has no node to move them.

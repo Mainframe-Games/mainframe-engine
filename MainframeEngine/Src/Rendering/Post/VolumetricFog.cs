@@ -4,10 +4,10 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// The volumetric fog of a view's world (ADR 0171; <see cref="WorldEnvironment"/>'s <c>VolumetricFog*</c> exports, Godot's
+/// The volumetric fog of a view's world (ADR 0171; <see cref="SceneEnvironment"/>'s <c>VolumetricFog*</c> exports, Godot's
 /// names), packed for <see cref="VolumetricFogEffect"/>: colours linear, values clamped. <see cref="Height"/> and
-/// <see cref="HeightDensity"/> are the height fog's (<see cref="WorldEnvironment.FogHeight"/>,
-/// <see cref="WorldEnvironment.FogHeightDensity"/>): the volumetric density has the same shape.
+/// <see cref="HeightDensity"/> are the height fog's (<see cref="SceneEnvironment.FogHeight"/>,
+/// <see cref="SceneEnvironment.FogHeightDensity"/>): the volumetric density has the same shape.
 /// </summary>
 internal readonly record struct VolumetricFogSettings(
     bool Enabled,
@@ -33,14 +33,14 @@ internal readonly record struct VolumetricFogSettings(
     public VolumetricFogQuality Quality { get; init; } = VolumetricFogQuality.High;
 
     /// <summary>
-    /// The world height the march starts below (#310, <see cref="WorldEnvironment.VolumetricFogStartHeight"/>); null: at
+    /// The world height the march starts below (#310, <see cref="SceneEnvironment.VolumetricFogStartHeight"/>); null: at
     /// the camera.
     /// </summary>
     public float? StartHeight { get; init; }
 
     /// <summary>
     /// How much of the analytic fog's light (its colour per direction, without the sun scatter) each step adds (#486,
-    /// <see cref="WorldEnvironment.VolumetricFogAnalyticLight"/>): 0..1, 0 without the analytic fog.
+    /// <see cref="SceneEnvironment.VolumetricFogAnalyticLight"/>): 0..1, 0 without the analytic fog.
     /// </summary>
     public float AnalyticLight { get; init; }
 
@@ -59,7 +59,7 @@ internal readonly record struct VolumetricFogSettings(
 /// <summary>
 /// Volumetric fog lit by the sun through its shadow maps (ADR 0171, G8e.3): a <see cref="PostStage.BeforeTonemap"/>
 /// effect, first in the stage (before TAA, which then smooths it with the scene), enabled by
-/// <see cref="WorldEnvironment.VolumetricFogEnabled"/>. Three fullscreen raster passes, after the scene pass, from the
+/// <see cref="SceneEnvironment.VolumetricFogEnabled"/>. Three fullscreen raster passes, after the scene pass, from the
 /// scene depth (no prepass needed):
 /// <list type="number">
 /// <item><c>Post/VolumetricFogMarch</c> at half resolution (quarter at <see cref="VolumetricFogQuality.Medium"/>, ADR
@@ -80,7 +80,7 @@ internal readonly record struct VolumetricFogSettings(
 /// </list>
 /// The march binds the view's frame set (set 0: camera, lights, sky irradiance) and the shadow set (set 1), so it reads
 /// exactly what the lit shaders read. Beyond the length the analytic fog takes over (<c>applyFog</c> starts there:
-/// <see cref="WorldEnvironment.GetFrameEnvironment"/>). Each quality has its own march and history targets and sets
+/// <see cref="SceneEnvironment.GetFrameEnvironment"/>). Each quality has its own march and history targets and sets
 /// (made the first time it is used), so switching tiers starts a new history. Allocates nothing per frame.
 /// </summary>
 internal sealed unsafe class VolumetricFogEffect() : PostEffect("volumetric fog", PostStage.BeforeTonemap, PostEffectOrder.VolumetricFog)

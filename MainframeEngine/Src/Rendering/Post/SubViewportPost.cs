@@ -9,7 +9,7 @@ namespace MainframeEngine;
 /// luminance are this view's), a target pool, a depth prepass on the view's HDR target, the post tonemap pass and the
 /// <see cref="PostStage.AfterTonemap"/> ping-pong, the last of which writes the view's LDR image (the
 /// <see cref="SubViewport.ColorTarget"/> the UI shows) instead of the swapchain. Then the overlay pass draws the debug
-/// visuals (<see cref="Grid3D"/>, debug and overlay lines) into that image after the effects, against the scene depth.
+/// visuals (<see cref="Ecs.ReferenceGrid"/>, debug and overlay lines) into that image after the effects, against the scene depth.
 /// </summary>
 /// <remarks>
 /// <para>The main view's equivalent lives in <c>VulkanRenderer.Presentation</c>; this class repeats its tonemap step for a

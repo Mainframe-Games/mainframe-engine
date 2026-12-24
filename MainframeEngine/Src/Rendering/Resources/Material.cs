@@ -40,8 +40,8 @@ public enum ShadingMode : byte
     /// <summary>
     /// Physically based (ADR 0150): Cook-Torrance GGX + Lambert with <see cref="StandardMaterial3D.Metallic"/>,
     /// <see cref="StandardMaterial3D.Roughness"/> and <see cref="StandardMaterial3D.AmbientOcclusion"/>; ambient and
-    /// reflections from the sky's image-based lighting (<see cref="WorldEnvironment.AmbientSource"/>,
-    /// <see cref="WorldEnvironment.ReflectedLightSource"/>). Godot's per-pixel shading.
+    /// reflections from the sky's image-based lighting (<see cref="SceneEnvironment.AmbientSource"/>,
+    /// <see cref="SceneEnvironment.ReflectedLightSource"/>). Godot's per-pixel shading.
     /// </summary>
     Pbr,
 }
@@ -399,7 +399,7 @@ public sealed class StandardMaterial3D : Material
 
     /// <summary>
     /// How a blended surface combines with what is behind it (Godot's <c>blend_mode</c>): <see cref="BlendModeEnum.Mix"/>
-    /// (alpha blending) or <see cref="BlendModeEnum.Add"/> (fire, sparks, glows). Honoured by <see cref="GpuParticles3D"/>
+    /// (alpha blending) or <see cref="BlendModeEnum.Add"/> (fire, sparks, glows). Honoured by <see cref="Ecs.ParticleEmitter3D"/>
     /// draw passes (ADR 0206); mesh surfaces always mix for now.
     /// </summary>
     [Export]
@@ -446,7 +446,7 @@ public sealed class StandardMaterial3D : Material
     }
 
     /// <summary>
-    /// How a <see cref="GpuParticles3D"/> draw pass turns each particle toward the camera (Godot's <c>billboard_mode</c>;
+    /// How a <see cref="Ecs.ParticleEmitter3D"/> draw pass turns each particle toward the camera (Godot's <c>billboard_mode</c>;
     /// ADR 0206): <see cref="MainframeEngine.BillboardMode.Particles"/> faces it and keeps the particle's angle, or, with
     /// <see cref="ParticleProcessMaterial.ParticleFlagAlignY"/>, stretches along the velocity. Mesh surfaces ignore it
     /// (<see cref="Sprite3D.Billboard"/> billboards whole sprites).

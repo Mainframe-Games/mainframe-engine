@@ -3,9 +3,9 @@ namespace MainframeEngine;
 /// <summary>
 /// A world's post-processing look as a resource (ADR 0169): tonemap, auto exposure, glow, light shafts, SSAO and the colour
 /// adjustments with their LUT — the screen-space half of Godot's <c>Environment</c>, which a
-/// <see cref="WorldEnvironment"/> references through <see cref="WorldEnvironment.PostProcess"/>. Save it as a
+/// <see cref="SceneEnvironment"/> references through <see cref="SceneEnvironment.PostProcess"/>. Save it as a
 /// <c>.mfres</c> to share one look between scenes and tweak it in the editor, or keep it inline in a scene. Sky, ambient
-/// and reflected light, fog and wind stay on the <see cref="WorldEnvironment"/>; the lens (depth of field, vignette,
+/// and reflected light, fog and wind stay on the <see cref="SceneEnvironment"/>; the lens (depth of field, vignette,
 /// grain, aberration) stays on <see cref="CameraAttributesPractical"/>, as in Godot.
 /// </summary>
 /// <remarks>
@@ -382,7 +382,7 @@ public class PostProcessProfile : Resource
     // ── Light shafts ─────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Screen-space light shafts (ADR 0160): the sky around the sun, the world's first <see cref="DirectionalLight3D"/>,
+    /// Screen-space light shafts (ADR 0160): the sky around the sun, the world's first <see cref="Ecs.DirectionalLightSource"/>,
     /// streaked towards it where leaves, trunks and buildings leave gaps.
     /// </summary>
     [ExportGroup("Light Shafts")]
@@ -597,8 +597,8 @@ public class PostProcessProfile : Resource
     }
 
     /// <summary>
-    /// The names of the <see cref="WorldEnvironment"/> properties a scene saved before ADR 0169 held, which load into an
-    /// inline profile (<see cref="WorldEnvironment"/>'s version 1 → 2 migration): exactly this type's exported members.
+    /// The names of the <see cref="SceneEnvironment"/> properties a scene saved before ADR 0169 held, which load into an
+    /// inline profile (<see cref="SceneEnvironment"/>'s version 1 → 2 migration): exactly this type's exported members.
     /// </summary>
     internal static readonly string[] MovedPropertyNames =
     [

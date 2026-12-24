@@ -1,4 +1,4 @@
-# Paths (`Path3D`, `PathFollow3D`, `Path2D`, `PathFollow2D`, moving platforms)
+# Paths (curves, followers, moving platforms)
 
 **Status:** G13 is complete. The 3D nodes shipped first
 ([ADR 0215](../../memory/decisions/0215-path3d-and-pathfollow3d-first-slice.md)), then 2D paths and the 2D curve tool
@@ -6,7 +6,7 @@
 closest-point grid and the Forest's rails ([ADR 0243](../../memory/decisions/0243-moving-platforms-and-the-3d-curve-tool.md)).
 This doc replaces the proposal; "Changes from the proposal" at the end lists where the build differs.
 
-Every moving-along-a-line feature (camera rails, patrols, lifts, conveyors, traffic) uses these nodes instead of
+Every moving-along-a-line feature (camera rails, patrols, lifts, conveyors, traffic) uses these followers instead of
 hand-written splines. Out of scope: mesh generation along a path (a [`River`](../worlds/water.md#rivers) is the one ribbon generator), a 1D value
 `Curve` (G6.3), spline types other than cubic Bézier (Catmull-Rom input becomes Bézier through `SetSmoothPoints`),
 navigation along paths (`AStar3D` covers waypoint graphs) and network prediction of followers beyond replicating
@@ -17,26 +17,24 @@ navigation along paths (`AStar3D` covers waypoint graphs) and network prediction
 | Type | File | Role |
 |---|---|---|
 | `Curve3D` | `MainframeEngine/Src/Resources/Curve3D.cs` | Bézier resource baked to equal arc length; `Closed`, tangents, up vectors |
-| `Path3D` | `MainframeEngine/Src/Scene/Nodes3D/Paths/Path3D.cs` | Holds a `Curve3D` (local space); re-places its followers when it changes |
-| `PathFollow3D` | `MainframeEngine/Src/Scene/Nodes3D/Paths/PathFollow3D.cs` | Places itself and its children on the parent path at `Progress` metres |
 | `Curve2D` | `MainframeEngine/Src/Resources/Curve2D.cs` | 2D Bézier resource in pixels (Godot's API), same bake |
-| `Path2D`, `PathFollow2D` | `MainframeEngine/Src/Scene/Nodes2D/Paths/` | The same in 2D |
-| `PathFollower3D`, `PathFollower2D`, `PathFollowers` | `MainframeEngine/Src/Ecs/Paths/PathFollowers.cs` | Followers that are ECS entities, and their systems |
+| `Path2D`, `PathFollow2D` | `MainframeEngine/Src/Scene/Nodes2D/Paths/` | The nodes in 2D: a path, and a follower that places itself and its children |
+| `PathFollower3D`, `PathFollower2D`, `PathFollowers` | `MainframeEngine/Src/Ecs/Paths/PathFollowers.cs` | Followers of a curve, in 3D and 2D, and their systems |
 | `CurveBaker` (internal) | `MainframeEngine/Src/Resources/CurveBaker.cs` | The bake both curves share: adaptive subdivision, equal-arc resampling, tangents |
 | `PathMotion` (internal) | `MainframeEngine/Src/Scene/Nodes3D/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
 | `AnimatableBody3D`, `AnimatableBody2D` | `MainframeEngine/Src/Physics/3D/CollisionObject3D.cs`, `…/2D/CollisionObject2D.cs` | Kinematic bodies moved by their node; carry characters |
 | `CurveTerrainFit` | `MainframeEngine/Src/Scene/Nodes3D/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `Rivers.FitToTerrain`) |
 | `CurveEditor`, `CurveEditing`, `ICurveTarget` (`Curve2DTarget`, `Curve3DTarget`) | [`MainframeEngine.Editor/Src/Viewport/Curves/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport/Curves) (editor repo) | The editor's curve tool, 2D and 3D |
 
-A follower must be a direct child of a `Path3D` (Godot). Anything under the follower rides along:
+A follower is an entity with the curve. Its children ride along:
 
 ```csharp
+PathFollowers.AddSystems(tree.Schedules); // once
 var lane = new Curve3D { UpVectorEnabled = true };
 lane.SetSmoothPoints([new(0, 40, 0), new(200, 45, 0), new(200, 40, 200), new(0, 50, 200)], closed: true);
-var path = new Path3D { Curve = lane };
-var car = new PathFollow3D { Speed = 18, RotationMode = PathRotationMode.Oriented };
-car.AddChild(carMesh);
-path.AddChild(car);
+var car = world.Spawn(LocalTransform.Identity, default(GlobalTransform),
+    new PathFollower3D(ResourceHandle.Of(lane), speed: 18f) { RotationMode = PathRotationMode.Oriented });
+world.Spawn(LocalTransform.Identity, default(GlobalTransform), new Parent(car), new MeshInstance(body));
 ```
 
 ## `Curve3D` additions
@@ -80,34 +78,42 @@ Godot's `Curve2D` in pixels: `AddPoint`, `Get/SetPointPosition/In/Out`, `RemoveP
 (position, in, out); no tilt. It bakes through `CurveBaker` with z = 0, so it is as deterministic as `Curve3D`
 (`Curve2DTests.FixedCurveBakesToACommittedHash`).
 
-## `PathFollow3D`
+## `PathFollower3D`
 
-| Property | Default | Meaning |
+([ADR 0336](../../memory/decisions/0336-path-followers-and-resource-handles.md))
+
+| Field | Default | Meaning |
 |---|---|---|
+| `Curve` | | A `ResourceHandle` of the curve; it stays in memory until `ResourceHandle.Release(curve)`, and followers of a released curve stand still |
 | `Progress` | 0 | Metres along the curve; wraps when `Loop` (or the curve is closed), else clamps |
-| `ProgressRatio` | — | `Progress / length` (not saved) |
-| `HOffset`, `VOffset` | 0 | Offsets along the follower's local X and Y |
+| `Speed` | 0 | Metres per second |
+| `Offset` | 0 | Offsets along the follower's local X and Y |
 | `RotationMode` | `XYZ` | `None` (position only), `Y` (yaw), `XY` (yaw + pitch), `XYZ` (+ tilt), `Oriented` (baked up vectors + tilt; needs `UpVectorEnabled`, else as `XYZ`) |
-| `CubicInterp` | true | Catmull-Rom between baked points |
+| `Cubic` | true | Catmull-Rom between baked points |
 | `Loop` | true | Wrap past the ends |
-| `TiltEnabled` | true | Roll with the curve's tilt |
-| `Speed` | 0 | Extension: metres per second, advanced by itself |
-| `PingPong` | false | Extension: with `Speed` and no `Loop`, turn back at the ends |
-| `ProcessCallback` | `Idle` | Extension: advance in `OnProcess` or `OnPhysicsProcess` (for bodies under the follower) |
+| `PingPong` | false | Without `Loop`, turn back at the ends |
+| `Tilt` | true | Roll with the curve's tilt |
+| `FixedStep` | false | Move in `FixedUpdate`, before physics steps, instead of in `Update` |
 
-Signals: `Looped` (speed movement wrapped) and `EndReached` (stopped at an end, or turned there with `PingPong`).
+`Event` is the outcome of the last step: `Looped`, `EndReached` (stopped at an end, or turned there with `PingPong`):
 
+```csharp
+[System(Schedule.Update), After(typeof(PathFollowers), "Follow3D")]
+static void Arrive(in PathFollower3D follower, ref Train train) =>
+    train.Arrived |= follower.Event == PathStepEvent.EndReached;
+```
+
+- The curve is relative to the entity's `Parent`, or to the world without one.
 - Forward is `-Z`, the engine's forward, so Godot's `use_model_front` does not exist. The follower's scale is kept.
-- The follower writes its transform when a property changes, when it enters the tree and when its path's curve
-  changes. It processes only while `Speed ≠ 0`, and only in the chosen callback.
-- No allocation per frame (`PathFollowerTests.FollowingAllocatesNothing`).
+- `PathFollower2D` is the same along a `Curve2D`, in pixels, with `Rotates` instead of the rotation modes.
+- No allocation per frame.
 
 ## `Path2D` and `PathFollow2D`
 
-`Path2D : Node2D` holds a `Curve2D` (local space) exactly as `Path3D` holds a `Curve3D`: `Curve`, `DebugColor`,
+`Path2D : Node2D` holds a `Curve2D` (local space) `Curve`, `DebugColor`,
 `CurveChanged`, and it re-places its `PathFollow2D` children when the curve changes. `PathFollow2D` has Godot's
 `Progress` (pixels), `ProgressRatio`, `HOffset`, `VOffset`, `Rotates` (default on: `+X` along the curve),
-`CubicInterp` and `Loop`, and the same extensions as `PathFollow3D`: `Speed` (pixels per second), `PingPong`,
+`CubicInterp` and `Loop`, and the extensions `Speed` (pixels per second), `PingPong`,
 `ProcessCallback`, `Looped` and `EndReached`. As in Godot, with `Rotates` the offsets are along and across the curve;
 without it they are along the path's own X and Y. A follower that is not a child of a `Path2D` warns once and stays
 put. No allocation per frame (`PathFollowerTests.FollowingAllocatesNothing`).
@@ -118,37 +124,12 @@ offset) and steer the walker toward it. The walker joins the route from wherever
 Demo's `Guard2D` and `Guard3D` are this recipe; with G3's agents the carrot becomes
 `PathAgent2D.Target`.
 
-## Followers as entities
-
-A follower can be an entity of the tree's [ECS world](../engine/ecs.md#in-a-scene-tree) instead of a node
-([ADR 0336](../../memory/decisions/0336-path-followers-and-resource-handles.md)). It goes to the same places, bit for bit:
-
-```csharp
-PathFollowers.AddSystems(tree.Schedules);                    // once
-var rail = ResourceHandle.Of(curve);                         // the curve, as a component can hold it
-world.Spawn(LocalTransform.Identity, default(GlobalTransform), new Parent(track),
-    new PathFollower3D(rail, speed: 18f) { RotationMode = PathRotationMode.Oriented });
-
-[System(Schedule.Update), After(typeof(PathFollowers), "Follow3D")]
-static void Arrive(in PathFollower3D follower, ref Train train) =>
-    train.Arrived |= follower.Event == PathStepEvent.EndReached;
-```
-
-- The curve is relative to the entity's `Parent`, or to the world without one.
-- `PathFollower3D` has the node's properties and defaults. What the node signals is `Event`, the outcome of the last step.
-- They move once a frame, in `Schedule.Update`. With `FixedStep` they move in `FixedUpdate`, before physics steps, which is for moving platforms: a kinematic
-  `Body3D` with a follower carries the characters on it.
-- A curve with a handle stays in memory until `ResourceHandle.Release(curve)`; followers of a released curve stand still.
-
 ## Uses
 
-- **Camera rails:** `Path3D` (closed, `UpVectorEnabled`) → `PathFollow3D` (`Oriented`, `Speed`) → `Camera3D`, or a
+- **Camera rails:** a closed `Curve3D` with `UpVectorEnabled`, a `PathFollower3D` (`Oriented`, `Speed`) on the entity of the `CameraView`, or a
   camera that looks ahead along the curve. The Forest's fly-over and benchmark fly `Curve3D` rails (below).
-- **Tweens and keyframes:** `Progress` and `ProgressRatio` are plain floats. `Tween.TweenMethod` with a cached
-  `Action<float>` moves a follower without boxing (`TweenProperty` boxes each step until G1.7); G1a's value tracks bind
-  `ProgressRatio` like any float.
-- **Moving platforms:** `Path*` → `PathFollow*` (`Speed`, `PingPong`, `ProcessCallback = Physics`) → `AnimatableBody*`
-  → mesh and collision shape.
+- **Tweens and keyframes:** `Progress` is a plain float: a system writes it, or a value track of an [`Animator`](../animation/entities.md#values).
+- **Moving platforms:** a `PathFollower3D` with `FixedStep` on a kinematic `Body3D` with its colliders; it carries the characters on it.
 - **Networking:** followers are a pure function of the curve and `Progress`; replicate `Progress` and clients reproduce
   the pose exactly (curves bake identically on every CPU). `Speed`-driven followers in the physics callback agree after
   the same number of steps.
@@ -180,7 +161,7 @@ sideways ferry, a turntable rider keeps its radius within 1 cm over 10 s, each `
 
 ## Editor
 
-Every `Path3D` in an edited scene draws its baked curve in the viewport: depth-tested in `DebugColor`, or on top in the
+Every path in an edited scene draws its baked curve in the viewport: depth-tested in its colour, or on top in the
 selection colour when selected (`ViewportController.DrawPath`), and every `Path2D` in a 2D tab the same way
 (`DrawPath2D`). A path made with Add Node starts with an inline curve (`NewNodeDefaults`: a `Curve2D`, or a `Curve3D`
 with `UpVectorEnabled`).
@@ -204,12 +185,12 @@ map's bar slot) and `CurveEditor` takes the view's clicks:
 Moves snap to the toolbar's translate step when Snap is on. Every gesture is one undo step (`SetCurvePointsAction`:
 the whole point array before and after, applied as copies so later in-place edits never reach the history); Esc or a
 right click during a drag puts the curve back. The tool works on an `ICurveTarget` (points and handles in local 3D
-coordinates, 2D with z = 0, plus the node's transform), so the 3D curve tool (G13.6) adds a `Path3D` target rather
+coordinates, 2D with z = 0, plus the node's transform), so the 3D curve tool (G13.6) adds a target for `Curve3D` rather
 than a second tool.
 
 ![A new Path2D in the Demo's Paths 2D scene: a closed, smoothed curve with points and tangent handles under the curve bar](../images/editor-path2d.png)
 
-**The curve tool (3D, G13.6).** With a `Path3D` selected in a 3D view the same bar and gestures edit its `Curve3D`
+**The curve tool (3D, G13.6).** With a 3D path selected in a 3D view the same bar and gestures edit its `Curve3D`
 through a `Curve3DTarget`. Points and handles are hit on screen; a drag moves in the plane through the grabbed point
 facing the camera, and Alt+drag on a point moves it only up and down (Alt elsewhere still orbits). New points go level
 with the last point (or the path), or onto the terrain. Moves snap to the translate step on all three axes. The bar

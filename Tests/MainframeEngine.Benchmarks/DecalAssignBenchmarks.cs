@@ -15,7 +15,7 @@ public class DecalAssignBenchmarks
 
     private readonly Aabb[] _bounds = new Aabb[Instances];
     private readonly DecalSelection _selection = new();
-    private List<Decal> _decals = [];
+    private readonly List<EntityDecal> _decals = [];
     private Frustum _frustum;
     private readonly SceneTree _tree = new();
     private Query _places = null!;
@@ -24,13 +24,12 @@ public class DecalAssignBenchmarks
     [GlobalSetup]
     public void Setup()
     {
-        var root = new Node3D { Name = "Root" };
         var texture = Texture2D.FromPixels(1, 1, [255, 255, 255, 255]);
+        var decal = new DecalSettings { TextureAlbedo = texture };
         for (var i = 0; i < 64; i++)
         {
-            var decal = new Decal { TextureAlbedo = texture, Size = new Vector3(6, 4, 6), Position = new Vector3(i % 8 * 12 - 48, 0, i / 8 * 12 - 48) };
-            root.AddChild(decal);
-            _decals.Add(decal);
+            var box = DecalSelection.BoxOf(new Vector3(6, 4, 6), Matrix4x4.CreateTranslation(i % 8 * 12 - 48, 0, i / 8 * 12 - 48));
+            _decals.Add(new EntityDecal { Settings = decal, Box = box, Bounds = DecalSelection.BoundsOf(box), Modulate = Vector4.One });
         }
 
         var unit = new Aabb(new Vector3(-0.5f), new Vector3(0.5f));
@@ -40,7 +39,7 @@ public class DecalAssignBenchmarks
         _frustum = new Frustum(view * Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 0.1f, 500f));
         Assign32x10k();
 
-        var settings = ResourceHandle.Of(new DecalSettings { TextureAlbedo = texture });
+        var settings = ResourceHandle.Of(decal);
         for (var i = 0; i < 5000; i++)
         {
             var place = new LocalTransform(new Vector3(i % 100, 0, i / 100));

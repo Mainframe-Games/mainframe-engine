@@ -24,17 +24,8 @@ internal static class NodeTwins
                 twin.AddToGroup(group.Name);
         }
 
-        if (node is DayNightCycle cycle && twin is MainframeEngine.Upgrade.DayNightCycle day) // which makes its lights itself
-        {
-            Copy(cycle.Sun, day.Sun);
-            Copy(cycle.Moon, day.Moon);
-        }
-        else
-        {
-            foreach (var child in node.Children)
-                twin.AddChild(Of(child));
-        }
-
+        foreach (var child in node.Children)
+            twin.AddChild(Of(child));
         Copy(node, twin);
         return twin;
     }

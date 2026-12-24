@@ -108,7 +108,7 @@ flowchart TD
 Five features of the primary directional light ([ADR 0167](../../memory/decisions/0167-shadow-quality-staggered-pcss-contact-far.md)),
 all off by default, so existing scenes and goldens do not change. The Forest turns them all on.
 
-| `DirectionalLight3D` | Default | Forest | What it does |
+| `DirectionalLightSource` | Default | Forest | What it does |
 |---|---|---|---|
 | `ShadowCacheMode` | `Off` | `Staggered` | [Staggered cascades](#staggered-cascades) |
 | `ShadowCoarseCascades` | 0 | 0 (2 before ADR 0179) | the last N cascades draw [coarse casters](#coarse-casters) |
@@ -514,7 +514,7 @@ an `AngularDistance` without the `Pcss` filter, and `ContactShadows` while `Shad
 cap is logged once per light (`Light.LoggedShadowCaps`), also when it comes from a default (a default sun's 4 cascades
 under `Medium`); per-kind size clamps (cube faces, cascade layers) are not quality caps and are not logged.
 
-Per-light settings live on `Light`, exported on `Light3D` and saved in scenes when they differ from the defaults:
+Per-light settings live on `Light`, set from the `Shadow` of a light component (and the fields of `DirectionalLightSource`):
 
 | Setting | Lights | Default | Range |
 |---|---|---|---|

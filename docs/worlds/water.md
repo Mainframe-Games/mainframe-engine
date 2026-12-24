@@ -165,7 +165,7 @@ a carved channel is lost on re-carve.
 > The editor and its panels know the scenes of 1.x: a `River3D` below is that node. See [Editor phase-out](../proposals/editor-phase-out.md).
 
 G8c.4 ([ADR 0272](../../memory/decisions/0272-river-editing-on-the-curve-tool.md)): a `River3D` selected alone in a 3D tab is
-edited by the [curve tool](../navigation/paths.md#editor) like a `Path3D` — the curve bar, points, mirrored tangent handles, Add,
+edited by the [curve tool](../navigation/paths.md#editor) like a path — the curve bar, points, mirrored tangent handles, Add,
 Insert, Delete, Fit to Ground, snap — with what rivers add:
 
 ![A carved stream in the editor: its points, the selected point's bank and depth handles, every cross-section, the curve bar with ground snap at −0.3 m and the River3D inspector's Carve, Re-carve, Uncarve and Fit to ground buttons](../images/editor-river.png)
@@ -484,7 +484,7 @@ float h = world.Resource<WaterQueries>().SurfaceHeightAt(boat);
 | Waves | `WaveHeight` (0; 1.5 m) | significant wave height Hs (4 × the height's standard deviation); 0 = no waves |
 | Waves | `WaveLength` (60 m) | the longest of the 12 waves; each next one is 0.72 × as long (60 m down to 1.6 m) |
 | Waves | `WaveChoppiness` (0.6) | Gerstner steepness of the sum, 0 round to 1 sharp (never looping) |
-| Waves | `WaveSpread` (60°) | spread of the wave directions around `WorldEnvironment.WindDirection` |
+| Waves | `WaveSpread` (60°) | spread of the wave directions around `SceneEnvironment.WindDirection` |
 | Waves | `WindResponse` (0) | 0: the wind sets the direction only; 1: height × `WindStrength` |
 | Waves | `WaveDisplacement` (off; on) | displace the vertices too (`Water.vk.vert`), meant for the grid of an `Ocean` |
 | Surface | `AntiTiling` (off; on) | hex-tile both ripple layers |
@@ -679,7 +679,7 @@ and unbent, which must show the bed straight behind, 30 rippled and bent, which 
 beside the pool stays), `water-ssr` (a red pillar beyond a dark mirror pool: its mirror image is red with SSR and not
 without; again under TAA, and in a post-processed sub-viewport with TAA), `water-fall` (a stream over a 4 m cliff: one
 fall, its jet and spray, refracting water with caustics), `water-underwater` (#486: yellow bubbles from a blended
-`GpuParticles3D`, a glass box that sorts after the water and an opaque box, all 0.6 m under a clear pool, show through
+`ParticleEmitter3D`, a glass box that sorts after the water and an opaque box, all 0.6 m under a clear pool, show through
 it; pixel checks, golden, and the same probes with the water hidden), 0 B per frame with TAA for `water-refraction`
 (orbiting) and `water-fall`.
 

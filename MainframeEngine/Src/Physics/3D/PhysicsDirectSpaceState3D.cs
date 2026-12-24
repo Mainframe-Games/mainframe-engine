@@ -48,7 +48,7 @@ public sealed class PhysicsDirectSpaceState3D
     /// Casts a ray from <paramref name="from"/> to <paramref name="to"/> against bodies whose layer is in
     /// <paramref name="collisionMask"/>, skipping <paramref name="exclude"/>. Returns the closest hit. A convex shape
     /// containing <paramref name="from"/> is hit at fraction 0 with a zero normal, or skipped when
-    /// <paramref name="hitFromInside"/> is false (Godot's default for <c>intersect_ray</c> and <see cref="RayCast3D"/>).
+    /// <paramref name="hitFromInside"/> is false (Godot's default for <c>intersect_ray</c> and <see cref="PhysicsDirectSpaceState3D"/>).
     /// </summary>
     public bool RayCast(Vector3 from, Vector3 to, out RayHit3D hit, uint collisionMask = CollisionLayers.All, CollisionObject3D? exclude = null,
         bool hitFromInside = true) => RayCast(from, to, out hit, collisionMask, JoltBackend3D.IdOf(exclude?.Record), hitFromInside);

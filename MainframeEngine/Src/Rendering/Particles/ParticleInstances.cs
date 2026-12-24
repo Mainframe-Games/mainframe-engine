@@ -25,13 +25,13 @@ internal static class ParticleInstances
 {
     /// <summary>
     /// Writes the live particles into <paramref name="destination"/> in <paramref name="order"/> (back to front from
-    /// <paramref name="cameraPosition"/> along <paramref name="cameraForward"/> for <see cref="GpuParticles3D.DrawOrderEnum.ViewDepth"/>),
+    /// <paramref name="cameraPosition"/> along <paramref name="cameraForward"/> for <see cref="ParticleDrawOrder.ViewDepth"/>),
     /// drawn <paramref name="interpolation"/> of the way from their previous step to their current one, with the material's
     /// scale curve and colour ramp (<paramref name="tables"/>) at age / life. <paramref name="indices"/> and <paramref name="keys"/> are scratch arrays
     /// at least as long as the particles. Returns the particles written. Allocation-free.
     /// </summary>
     public static int Write(ReadOnlySpan<Particle3D> particles, ParticleCurveTables tables, float lifetime, float interpolation,
-        GpuParticles3D.DrawOrderEnum order, in Matrix4x4 toWorld, Vector3 cameraPosition, Vector3 cameraForward,
+        ParticleDrawOrder order, in Matrix4x4 toWorld, Vector3 cameraPosition, Vector3 cameraForward,
         Span<int> indices, Span<float> keys, Span<ParticleInstance> destination)
     {
         var count = 0;
@@ -44,14 +44,14 @@ internal static class ParticleInstances
             indices[count] = i;
             switch (order)
             {
-                case GpuParticles3D.DrawOrderEnum.ViewDepth:
+                case ParticleDrawOrder.ViewDepth:
                     var world = Vector3.Transform(Vector3.Lerp(p.PreviousPosition, p.Position, t), toWorld);
                     keys[count] = -Vector3.Dot(world - cameraPosition, cameraForward); // farthest first
                     break;
-                case GpuParticles3D.DrawOrderEnum.Lifetime:
+                case ParticleDrawOrder.Lifetime:
                     keys[count] = Remaining(p, lifetime); // the oldest (least left) first, the youngest on top
                     break;
-                case GpuParticles3D.DrawOrderEnum.ReverseLifetime:
+                case ParticleDrawOrder.ReverseLifetime:
                     keys[count] = -Remaining(p, lifetime);
                     break;
             }
@@ -59,7 +59,7 @@ internal static class ParticleInstances
             count++;
         }
 
-        if (order != GpuParticles3D.DrawOrderEnum.Index && count > 1)
+        if (order != ParticleDrawOrder.Index && count > 1)
             keys[..count].Sort(indices[..count]);
 
         for (var k = 0; k < count; k++)

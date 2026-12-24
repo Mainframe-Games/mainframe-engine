@@ -140,7 +140,7 @@ public enum GlowBlendMode
 
 /// <summary>
 /// The tonemap, glow, auto exposure, light shafts and screen-space ambient occlusion of a world (Godot 4.7's <c>Environment</c> tonemap and glow properties, ADR 0124), set on its
-/// <see cref="WorldEnvironment"/> and applied by the renderer's tonemap pass. <see cref="Default"/> is the engine's
+/// <see cref="SceneEnvironment"/> and applied by the renderer's tonemap pass. <see cref="Default"/> is the engine's
 /// behaviour before ADR 0124: its own curve and no glow.
 /// </summary>
 public readonly record struct PostProcessSettings
@@ -375,7 +375,7 @@ public readonly record struct PostProcessSettings
     public float AutoExposureHighlightWhite { get; init; } = 2f;
 
     /// <summary>
-    /// Screen-space light shafts (ADR 0160): sky pixels around the sun (the world's first <see cref="DirectionalLight3D"/>),
+    /// Screen-space light shafts (ADR 0160): sky pixels around the sun (the world's first <see cref="Ecs.DirectionalLightSource"/>),
     /// blurred radially towards its screen position and added to the HDR scene before the tonemap, alongside glow. They
     /// need the sun on screen or near it, and fade out as it leaves.
     /// </summary>
