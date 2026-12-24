@@ -71,7 +71,7 @@ public sealed class UiScalingMathTests
     public void LayersUseTheProjectScaleUnlessTheyOverrideIt()
     {
         var size = new Vector2(2560, 1440);
-        var layer = new UiLayer();
+        var layer = new UiScreen();
         Assert.Equal(UiScaleMode.Project, layer.ScaleMode); // the default
         Assert.Equal(2f, layer.ComputeDpRatio(size, 2f)); // outside a tree: constant pixel size = the content scale
         Assert.Equal(4f / 3f, layer.ComputeDpRatio(size, 2f, Height1080), 5);
@@ -90,7 +90,7 @@ public sealed class UiScalingMathTests
     public void ThePlayersScaleMultipliesEveryScaledMode()
     {
         var size = new Vector2(2560, 1440);
-        var layer = new UiLayer();
+        var layer = new UiScreen();
         Assert.Equal(4f / 3f * 1.5f, layer.ComputeDpRatio(size, 2f, Height1080, 1.5f), 5); // Project
         layer.ScaleMode = UiScaleMode.Dpi;
         Assert.Equal(3f, layer.ComputeDpRatio(size, 2f, Height1080, 1.5f));
@@ -122,8 +122,8 @@ public sealed class UiScalingServerTests
     public void LayersFollowTheServerScaleAndRelayoutWhenItChanges()
     {
         using var ui = new UiTestTree(new UiServerOptions { Scaling = UiScaling.ScaleWithScreenSize }, viewport: new Vector2(2560, 1440));
-        var doc = new UiDocument { Name = "Scaled", Source = BoxPage(ui) };
-        var layer = ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Scaled", Source = BoxPage(ui) };
+        var layer = ui.AddScreen(0, doc);
         ui.Tick(2);
 
         Assert.Equal(4f / 3f, layer.Context!.DensityIndependentPixelRatio, 5);
@@ -147,8 +147,8 @@ public sealed class UiScalingServerTests
         // A resize reaches the layer as a new layout size (here its region, which the framebuffer stands in for
         // headless): the dp ratio and the layout follow on the next frame.
         using var ui = new UiTestTree(new UiServerOptions { Scaling = UiScaling.ScaleWithScreenSize }, viewport: new Vector2(3840, 2160));
-        var doc = new UiDocument { Name = "Scaled", Source = BoxPage(ui) };
-        var layer = ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Scaled", Source = BoxPage(ui) };
+        var layer = ui.AddScreen(0, doc);
         ui.Tick(2);
         Assert.Equal(2f, layer.Context!.DensityIndependentPixelRatio);
         Assert.Equal(400f, doc.GetElementById("box")!.Bounds.Width, 2);
@@ -163,8 +163,8 @@ public sealed class UiScalingServerTests
     public void ExplicitLayerModesAndTheDevOverlayLayer()
     {
         using var ui = new UiTestTree(new UiServerOptions { Scaling = UiScaling.ScaleWithScreenSize, ContentScale = 2f }, viewport: new Vector2(3840, 2160));
-        var project = ui.AddLayer(0);
-        var dpi = ui.AddLayer(1);
+        var project = ui.AddScreen(0);
+        var dpi = ui.AddScreen(1);
         dpi.ScaleMode = UiScaleMode.Dpi;
         var overlay = new DevOverlay(ui.Tree) { Visible = true }; // an RmlUi layer of its own, in Project mode
         ui.Servers.Register(overlay);
@@ -172,7 +172,7 @@ public sealed class UiScalingServerTests
 
         Assert.Equal(2f, project.Context!.DensityIndependentPixelRatio); // 2160 / 1080
         Assert.Equal(2f, dpi.Context!.DensityIndependentPixelRatio); // the content scale
-        var overlayLayer = ui.Server.Layers.Single(l => l.Name == "DevOverlay");
+        var overlayLayer = ui.Server.Screens.Single(l => l.Name == "DevOverlay");
         Assert.Equal(UiScaleMode.Project, overlayLayer.ScaleMode);
 
         ui.Server.Scaling = UiScaling.ScaleWithScreenSize with { ReferenceResolution = new Vector2(1280, 720) };
@@ -186,16 +186,16 @@ public sealed class UiScalingServerTests
     public void TheUserScaleRelayoutsGameLayersButNotTheDevOverlay()
     {
         using var ui = new UiTestTree(new UiServerOptions { Scaling = UiScaling.ScaleWithScreenSize, ContentScale = 2f }, viewport: new Vector2(1920, 1080));
-        var doc = new UiDocument { Name = "Scaled", Source = BoxPage(ui) };
-        var project = ui.AddLayer(0, doc);
-        var dpi = ui.AddLayer(1);
+        var doc = new UiView { Name = "Scaled", Source = BoxPage(ui) };
+        var project = ui.AddScreen(0, doc);
+        var dpi = ui.AddScreen(1);
         dpi.ScaleMode = UiScaleMode.Dpi;
-        var pixels = ui.AddLayer(2);
+        var pixels = ui.AddScreen(2);
         pixels.ScaleMode = UiScaleMode.Pixels;
         var overlay = new DevOverlay(ui.Tree) { Visible = true };
         ui.Servers.Register(overlay);
         ui.Tick(2);
-        var overlayLayer = ui.Server.Layers.Single(l => l.Name == "DevOverlay");
+        var overlayLayer = ui.Server.Screens.Single(l => l.Name == "DevOverlay");
         Assert.Equal(1f, ui.Server.UserScale);
         Assert.Equal(1f, project.Context!.DensityIndependentPixelRatio);
 
@@ -223,8 +223,8 @@ public sealed class UiScalingServerTests
         // RmlUi contexts are laid out in pixels and the mouse arrives in pixels: scaling moves the elements, and the
         // mouse finds them where they are drawn.
         using var ui = new UiTestTree(new UiServerOptions { Scaling = UiScaling.ScaleWithScreenSize }, viewport: new Vector2(3840, 2160));
-        var doc = new UiDocument { Name = "Scaled", Source = BoxPage(ui) };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Scaled", Source = BoxPage(ui) };
+        ui.AddScreen(0, doc);
         ui.Tick(2);
         var clicks = 0;
         doc.GetElementById("box")!.Click += _ => clicks++;
@@ -244,8 +244,8 @@ public sealed class UiScalingServerTests
     {
         using var ui = new UiTestTree(new UiServerOptions { Scaling = UiScaling.ScaleWithScreenSize with { MatchWidthOrHeight = 0.5f, MinScale = 0.5f } },
             viewport: new Vector2(2560, 1080));
-        var doc = new UiDocument { Name = "Scaled", Source = BoxPage(ui) };
-        ui.AddLayer(0, doc);
+        var doc = new UiView { Name = "Scaled", Source = BoxPage(ui) };
+        ui.AddScreen(0, doc);
         ui.Tick(30);
         Assert.Equal(0, AllocationGate.SmallestWindow(() => ui.Tick(200)));
     }

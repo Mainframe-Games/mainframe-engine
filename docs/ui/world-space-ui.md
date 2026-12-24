@@ -248,12 +248,12 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 
 ## Testing
 
-- Unit: `Camera3DRayTests` (frustum helpers), `TextLayoutTests` (newlines, wrap modes equal to `Label2D`'s, fallback glyphs
-  sharing the atlas, Latin text unchanged by fallbacks), `Label3DTests` (lines, alignment, autowrap, uppercase,
+- Unit: `SceneViewTests` (rays and where a point is seen), `TextLayoutTests` (newlines, wrap modes equal to `Label2D`'s, fallback glyphs
+  sharing the atlas, Latin text unchanged by fallbacks), `TextLabelTests` (lines, alignment, autowrap, uppercase,
   `FixedSize` scale, alpha cut; which labels are batched, outline glyphs first and around the text, glyph runs rebuilt only
   on change, the lit label's mesh and materials), `UiMarkerTests` (projection, fade, scale, edge clamp and angle behind
-  the camera, physics occlusion with the own body excluded, sort, signals, element mode, the fast path, 0 B over 100
-  markers), `UiPanel3DTests` (documents and model names per panel, `TryRayToPixel` on rotated and scaled quads and through
+  the camera, physics occlusion with the own body excluded, sort, events, element mode, the fast path, 0 B over 100
+  markers), `UiPanelTests` (documents and model names per panel, `TryRayToPixel` on rotated and scaled quads and through
   a bent mesh's UVs, mouse clicks and focus, layers first, text and Escape, the crosshair's click action, manual pointers
   with capture past the edge, line of sight, `UpdateMode`/distance/frustum gating, at most 8 renders per frame, emission
   with `IgnoreExposure`, 0 B with a panel updating), `PostExposureTests` (the effective exposure with and without auto

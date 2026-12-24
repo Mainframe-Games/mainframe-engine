@@ -100,7 +100,7 @@ Signals: `Looped` (speed movement wrapped) and `EndReached` (stopped at an end, 
 - Forward is `-Z`, the engine's forward, so Godot's `use_model_front` does not exist. The follower's scale is kept.
 - The follower writes its transform when a property changes, when it enters the tree and when its path's curve
   changes. It processes only while `Speed ≠ 0`, and only in the chosen callback.
-- No allocation per frame (`PathFollow3DTests.FollowingAllocatesNothing`).
+- No allocation per frame (`PathFollowerTests.FollowingAllocatesNothing`).
 
 ## `Path2D` and `PathFollow2D`
 
@@ -110,7 +110,7 @@ Signals: `Looped` (speed movement wrapped) and `EndReached` (stopped at an end, 
 `CubicInterp` and `Loop`, and the same extensions as `PathFollow3D`: `Speed` (pixels per second), `PingPong`,
 `ProcessCallback`, `Looped` and `EndReached`. As in Godot, with `Rotates` the offsets are along and across the curve;
 without it they are along the path's own X and Y. A follower that is not a child of a `Path2D` warns once and stays
-put. No allocation per frame (`PathFollow2DTests.FollowingAllocatesNothing`).
+put. No allocation per frame (`PathFollowerTests.FollowingAllocatesNothing`).
 
 A patrol is a follower used as a "carrot": put its `Progress` a little past the walker's closest offset
 (`curve.GetClosestOffset(path.ToLocal(walker.GlobalPosition)) + lookAhead`, or the hinted query near last frame's
@@ -244,10 +244,10 @@ Ground, is one `SetCurvePointsAction`.
 ## Tests
 
 `Tests/MainframeEngine.Tests/Paths/`: `PathCurveTests` (closed seam, `WrapOffset`, smooth points, tangent continuity,
-up vectors on a loop and at a closed seam, `Reverse`, serialization, 0 B), `PathFollow3DTests` (placement, loop and
+up vectors on a loop and at a closed seam, `Reverse`, serialization, 0 B), `PathFollowerTests` (placement, loop and
 clamp, offsets, every rotation mode, tilt, `Speed` with loop, stop and ping-pong, the physics callback, curve changes,
 serialization, 0 B with 16 followers), `Curve2DTests` (Godot's API, closed curves, tangents and rotation, smooth points,
-`Reverse`, closest points, serialization, a committed bake hash, 0 B), `PathFollow2DTests` (the same follower cases
+`Reverse`, closest points, serialization, a committed bake hash, 0 B), `PathFollowerTests` too (the same follower cases
 in 2D), `PathFollowerTests` (#369: entities against nodes in every rotation mode, a curve changed under 5,000 followers, released
 handles, 0 B), `ClosestPointTests` (grid against scan, hinted, 0 B) and `MovingPlatformTests`. The editor's
 `Curves/CurveEditorTests` and `CurveEditor3DTests` cover each gesture and command with its undo and redo, insert

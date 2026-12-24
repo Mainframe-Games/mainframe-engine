@@ -143,21 +143,6 @@ public sealed class Curve2DTests
     }
 
     [Fact]
-    public void RoundTripsThroughAScene()
-    {
-        var curve = Square(closed: true);
-        curve.BakeInterval = 2.5f;
-        var root = new Node2D { Name = "Root" };
-        var path = new Path2D { Name = "Path", Curve = curve };
-        root.AddChild(path);
-        path.Owner = root;
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetNode<Path2D>("Path").Curve!;
-        Assert.True(copy.Closed);
-        Assert.Equal(2.5f, copy.BakeInterval);
-        Assert.Equal(curve.Points, copy.Points);
-    }
-
-    [Fact]
     public void SamplingAllocatesNothing()
     {
         var curve = new Curve2D();

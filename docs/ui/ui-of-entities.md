@@ -150,7 +150,7 @@ var terminal = world.Spawn(place, new UiPage("Assets/UI/terminal.rml"), new UiPa
 
 ## Tests
 
-`UiPageTests.cs`: values, rows, actions, layers, input, modal pages, pausing, and 0 B a frame. `EntityMarkerTests.cs`, `EntityPanelTests.cs`: markers and panels. The documents are drawn by the same code as those of nodes, which the UI render tests cover; `AConvertedSceneLooksTheSame` compares markers and panels with those of nodes, pixel by pixel.
+`UiPageTests.cs`: values, rows, actions, layers, input, modal pages, pausing, and 0 B a frame. `UiMarkerTests.cs`, `UiPanelTests.cs`: markers and panels. The documents are drawn by the same code as those of nodes, which the UI render tests cover; `AConvertedSceneLooksTheSame` compares markers and panels with those of nodes, pixel by pixel.
 
 ## Known limits
 

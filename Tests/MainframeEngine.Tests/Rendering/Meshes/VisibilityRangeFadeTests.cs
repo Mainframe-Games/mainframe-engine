@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
@@ -42,35 +43,42 @@ public sealed class VisibilityRangeFadeTests
     }
 
     [Fact]
-    public void SelfDrawsUntilTheFarEdgeOfTheBandAndDisabledIgnoresTheMargins()
+    public void ARangeWithMarginsDrawsUntilTheFarEdgeOfTheBand()
     {
-        var node = new MeshInstance3D { VisibilityRangeBegin = 20f, VisibilityRangeEnd = 100f, VisibilityRangeBeginMargin = 5f, VisibilityRangeEndMargin = 10f };
-        Assert.False(node.IsInVisibilityRange(new Vector3(0f, 0f, 105f), Box)); // Disabled: the plain range
-        Assert.False(node.IsInVisibilityRange(new Vector3(0f, 0f, 17f), Box));
-        Assert.Equal(new Vector2(1f, 0f), node.GetVisibilityFade(new Vector3(0f, 0f, 100f), Box));
+        var range = new VisibilityRange(20f, 100f);
+        Assert.False(Draws(range, 105f)); // without margins: the plain range
+        Assert.False(Draws(range, 17f));
+        Assert.False(range.Fades);
+        Assert.Equal(new Vector2(1f, 0f), range.FadeAt(100f));
 
-        node.VisibilityRangeFadeMode = VisibilityRangeFadeMode.Self;
-        Assert.True(node.IsInVisibilityRange(new Vector3(0f, 0f, 105f), Box));
-        Assert.False(node.IsInVisibilityRange(new Vector3(0f, 0f, 110f), Box)); // gone from end + margin
-        Assert.True(node.IsInVisibilityRange(new Vector3(0f, 0f, 15f), Box)); // drawn from begin − margin
-        Assert.False(node.IsInVisibilityRange(new Vector3(0f, 0f, 14.9f), Box));
-        Assert.Equal(new Vector2(1f, 0.5f), node.GetVisibilityFade(new Vector3(0f, 0f, 100f), Box));
-        Assert.Equal(new Vector2(0.5f, 0f), node.GetVisibilityFade(new Vector3(0f, 0f, 20f), Box));
-        Assert.Equal(new Vector2(1f, 0f), node.GetVisibilityFade(new Vector3(0f, 0f, 50f), Box));
-
-        node.VisibilityRangeEndMargin = node.VisibilityRangeBeginMargin = 0f; // no band: no fade, the plain range
-        Assert.Equal(new Vector2(1f, 0f), node.GetVisibilityFade(new Vector3(0f, 0f, 99f), Box));
-        Assert.False(node.IsInVisibilityRange(new Vector3(0f, 0f, 100f), Box));
-        node.Free();
+        range.BeginMargin = 5f;
+        range.EndMargin = 10f;
+        Assert.True(range.Fades);
+        Assert.True(Draws(range, 105f));
+        Assert.False(Draws(range, 110f)); // gone from end + margin
+        Assert.True(Draws(range, 15f)); // drawn from begin − margin
+        Assert.False(Draws(range, 14.9f));
+        Assert.Equal(new Vector2(1f, 0.5f), range.FadeAt(100f));
+        Assert.Equal(new Vector2(0.5f, 0f), range.FadeAt(20f));
+        Assert.Equal(new Vector2(1f, 0f), range.FadeAt(50f));
+        var row = range.ToRenderRange();
+        Assert.Equal((25f, 90f), (row.WholeBegin, row.WholeEnd)); // in between nothing dithers
     }
 
     [Fact]
     public void ABeginMarginWiderThanTheBeginOpensTheNearBound()
     {
-        var node = new MeshInstance3D { VisibilityRangeBegin = 4f, VisibilityRangeBeginMargin = 6f, VisibilityRangeFadeMode = VisibilityRangeFadeMode.Self };
-        Assert.True(node.IsInVisibilityRange(Vector3.Zero, Box));
-        Assert.Equal(new Vector2(0.5f, 0f), node.GetVisibilityFade(new Vector3(0f, 0f, 4f), Box));
-        node.Free();
+        var range = new VisibilityRange(4f, 0f) { BeginMargin = 6f };
+        Assert.True(Draws(range, 0f));
+        Assert.True(Draws(range, 1e6f));
+        Assert.Equal(new Vector2(0.5f, 0f), range.FadeAt(4f));
+    }
+
+    // As the culling asks.
+    private static bool Draws(in VisibilityRange range, float distance)
+    {
+        var row = range.ToRenderRange();
+        return GeometryInstance3D.IsInVisibilityRange(distance, row.Begin, row.End);
     }
 
     [Fact]

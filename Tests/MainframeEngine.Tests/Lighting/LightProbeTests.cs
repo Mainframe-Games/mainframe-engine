@@ -1,4 +1,6 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.Trees;
 
 namespace MainframeEngine.Tests.Lighting;
 
@@ -293,23 +295,25 @@ public class LightProbeTests
     }
 
     [Fact]
-    public void GIModeDefaultsToStatic() => Assert.Equal(GIMode.Static, new MeshInstance3D().GIMode);
+    public void GIModeDefaultsToStatic() => Assert.Equal(GIMode.Static, new MeshInstance().GIMode);
 
     // ── Proxies and hashing ──────────────────────────────────────────────────────────────────────────────────────
 
-    private static Terrain3D RollingTerrain()
+    // Its corner is at (-16, 0, -16) in the tests that place it.
+    private static readonly Vector3 TerrainCorner = new(-16f, 0f, -16f);
+
+    private static TerrainData RollingTerrain()
     {
         var data = new TerrainData { SizeMeters = 32, VertexSpacing = 0.5f, ChunkMeters = 8, HeightMin = -8f, HeightMax = 24f };
-        var terrain = new Terrain3D { Data = data, Position = new Vector3(-16f, 0f, -16f) };
         data.EnsureLoaded();
-        terrain.SetHeightsFrom((x, z) => 2f + 1.5f * MathF.Sin(x * 0.4f) * MathF.Cos(z * 0.3f) + 0.2f * MathF.Sin(x * 3.1f + z * 1.7f));
-        return terrain;
+        data.SetHeightsFrom((x, z) => 2f + 1.5f * MathF.Sin(x * 0.4f) * MathF.Cos(z * 0.3f) + 0.2f * MathF.Sin(x * 3.1f + z * 1.7f));
+        return data;
     }
 
     [Fact]
     public void TheHeightfieldPyramidMatchesEveryQuadTested()
     {
-        var data = RollingTerrain().Data!;
+        var data = RollingTerrain();
         var grid = data.Grid;
         var heights = data.BedHeights.ToArray();
         var field = new ProbeHeightfield(grid, heights);
@@ -344,7 +348,7 @@ public class LightProbeTests
         ProbeBakeSceneBuilder Fill(bool fingerprint, float x)
         {
             var builder = new ProbeBakeSceneBuilder(fingerprint) { SunDirection = Vector3.UnitY, SunRadiance = Vector3.One };
-            builder.AddTerrain(RollingTerrain());
+            builder.AddTerrain(RollingTerrain(), TerrainCorner, null);
             builder.AddTreeInstance(tree, null, null, Transform3D.FromTrs(new Vector3(x, 2f, 1f), Quaternion.Identity, Vector3.One));
             builder.AddMesh(new BoxMesh { Size = Vector3.One }, null, Transform3D.Identity);
             return builder;
@@ -360,28 +364,29 @@ public class LightProbeTests
     [Fact]
     public async Task ACapturedSceneReplaysOnAnotherThreadIntoTheSameBakeScene()
     {
-        // ADR 0238: the background bake reads the nodes on the main thread and builds its scene on its task.
-        var root = new Node3D { Name = "Root" };
-        var terrain = RollingTerrain();
-        root.AddChild(terrain);
-        var box = new MeshInstance3D { Mesh = new BoxMesh { Size = Vector3.One }, Position = new Vector3(2f, 3f, 1f) };
-        root.AddChild(box);
-        root.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50f, 30f, 0f) });
-        root.AddChild(new Tree3D { Preset = "Bush 1", Seed = 2, Position = new Vector3(-3f, 2f, 0f) });
+        // ADR 0238: the background bake reads the world on the main thread and builds its scene on its task.
+        using var world = new ProbeWorld();
+        world.Terrain(RollingTerrain(), TerrainCorner);
+        var box = world.Mesh(new BoxMesh { Size = Vector3.One }, new Vector3(2f, 3f, 1f));
+        world.World.Spawn(new LocalTransform(Vector3.Zero, Quaternion.CreateFromYawPitchRoll(0.5f, -0.9f, 0f)), new DirectionalLightSource());
+        world.World.Spawn(new LocalTransform(new Vector3(-3f, 2f, 0f)), new TreeInstance(ResourceHandle.Of(new TreeSpecies { Preset = "Bush 1", Seeds = [2] })));
+        world.World.PropagateTransforms();
 
         var direct = new ProbeBakeSceneBuilder();
-        direct.AddTerrain(terrain);
-        direct.AddTree(root);
+        direct.AddWorld(world.World, default);
         var expected = direct.Build();
-        var inputs = ProbeBakeSceneBuilder.Capture(root, terrain);
+        Assert.True(expected.HasTerrain);
+        Assert.Equal(2, expected.InstanceCount);
+        var inputs = world.Capture();
 
         // A snapshot: what changes after the capture is not in it.
-        box.Position = new Vector3(5f, 3f, 1f);
+        world.World.Get<LocalTransform>(box).Translation = new Vector3(5f, 3f, 1f);
         var replayed = await Task.Run(() => inputs.Replay().Build(), TestContext.Current.CancellationToken);
 
         Assert.Equal(expected.ContentHash, replayed.ContentHash);
         Assert.Equal(expected.Describe(), replayed.Describe());
         Assert.Equal(expected.ContentHash, inputs.Replay(fingerprintOnly: true).Fingerprint());
+        Assert.NotEqual(expected.ContentHash, world.Capture().Replay(fingerprintOnly: true).Fingerprint());
     }
 
     [Fact]
@@ -425,11 +430,16 @@ public class LightProbeTests
     [Fact]
     public void TheOcclusionTintIsLinearAndWhiteByDefault()
     {
-        var volume = new LightProbeVolume();
-        Assert.Equal(1f, volume.SkyOcclusion);
-        Assert.Equal(Vector3.One, volume.OcclusionTintLinear);
-        volume.OcclusionTint = System.Drawing.Color.FromArgb(255, 188, 128, 0);
-        var tint = volume.OcclusionTintLinear;
+        using var world = new ProbeWorld();
+        var volume = world.Volume(Vector3.Zero, new Vector3(2f), new LightProbeBakeSettings { ProbeSpacing = new Vector3(2f), RaysPerProbe = 16, Bounces = 0 });
+        world.Bake(volume);
+        world.Tick();
+        var shown = world.Tree.Root.World3D.EntityProbes!;
+        Assert.Equal((1f, 1f, Vector3.One), (shown.Energy, shown.SkyOcclusion, shown.OcclusionTintLinear));
+
+        world.World.Get<LightProbes>(volume).OcclusionTint = new Color(188 / 255f, 128 / 255f, 0f);
+        world.Tick();
+        var tint = shown.OcclusionTintLinear;
         Assert.Equal(ColorSpace.SrgbToLinear(188 / 255f), tint.X, 5);
         Assert.Equal(ColorSpace.SrgbToLinear(128 / 255f), tint.Y, 5);
         Assert.Equal(0f, tint.Z);
@@ -443,74 +453,56 @@ public class LightProbeTests
     }
 
     [Fact]
-    public void ABackgroundBakeLandsOnTheNextProcess()
+    public void ABackgroundBakeLandsInALaterFrame()
     {
-        var tree = new SceneTree { EditMode = true }; // the volume is a tool: it bakes in the editor too
-        var root = new Node3D { Name = "Scene" };
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(20f, 20f) }, Position = new Vector3(0f, -3f, 0f) });
-        var volume = new LightProbeVolume { Size = new Vector3(4f), ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 1 };
-        root.AddChild(volume);
-        tree.Root.AddChild(root);
-        var baked = 0;
-        volume.Baked += () => baked++;
-        volume.BakeInBackground();
-        for (var i = 0; i < 2000 && volume.Data is null; i++)
-        {
-            Thread.Sleep(2);
-            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        }
-
-        Assert.NotNull(volume.Data);
-        Assert.Equal(1, baked);
-        Assert.False(volume.IsBaking);
-        tree.Shutdown();
+        using var world = new ProbeWorld();
+        using var baked = world.World.ReadEvents<LightProbesBaked>();
+        world.Floor(20f, -3f);
+        var volume = world.Volume(Vector3.Zero, new Vector3(4f), new LightProbeBakeSettings { ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 1 });
+        world.Bakes.BakeInBackground(volume);
+        Assert.False(world.World.Has<LightProbes>(volume));
+        world.TickUntil(() => world.World.Has<LightProbes>(volume));
+        Assert.Equal([new LightProbesBaked(volume)], baked.Read().ToArray());
+        Assert.False(world.Bakes.IsBaking(volume));
+        Assert.Equal((1f, null), (world.Bakes.ProgressOf(volume), world.Bakes.ErrorOf(volume)));
     }
 
     [Fact]
-    public void TheVolumeKnowsWhenItsBakeIsCurrent()
+    public void AVolumeKnowsWhenItsBakeIsCurrent()
     {
-        var root = new Node3D { Name = "Root" };
-        var volume = new LightProbeVolume { Size = new Vector3(4f), ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 0 };
-        var floor = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(20f, 20f) }, Position = new Vector3(0f, -3f, 0f) };
-        root.AddChild(floor);
-        root.AddChild(volume);
-        Assert.False(volume.IsBakeCurrent());
-        var result = volume.Bake(cancellation: TestContext.Current.CancellationToken);
-        Assert.Same(result.Data, volume.Data);
+        using var world = new ProbeWorld();
+        var floor = world.Floor(20f, -3f);
+        var volume = world.Volume(Vector3.Zero, new Vector3(4f), new LightProbeBakeSettings { ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 0 });
+        Assert.False(world.Bakes.IsCurrent(volume));
+        var result = world.Bakes.Bake(volume, cancellation: TestContext.Current.CancellationToken);
+        Assert.Same(result.Data, world.World.Read<LightProbes>(volume).Data.Value);
         Assert.Equal(27, result.Probes);
-        Assert.True(volume.IsBakeCurrent());
-        floor.Position = new Vector3(0f, -2f, 0f);
-        Assert.False(volume.IsBakeCurrent());
+        Assert.True(world.Bakes.IsCurrent(volume));
+        world.World.Get<LocalTransform>(floor).Translation = new Vector3(0f, -2f, 0f);
+        world.Tick();
+        Assert.False(world.Bakes.IsCurrent(volume));
     }
 
     // ── Ground height function (#261 phase 1) ────────────────────────────────────────────────────────────────────
 
-    private static T Add<T>(Node root, T node) where T : Node
+    private static LightProbeBakeSettings Following(Func<float, float, float>? ground = null) => new()
     {
-        root.AddChild(node);
-        return node;
-    }
+        Layout = ProbeLayout.TerrainFollowing,
+        ProbeSpacing = new Vector3(4f, 0f, 4f),
+        LayerHeights = [0.5f, 2f],
+        RaysPerProbe = 16,
+        Bounces = 0,
+        GroundHeight = ground,
+    };
 
-    private static LightProbeVolume FollowingVolume(string name, Node root) =>
-        Add(root, new LightProbeVolume
-        {
-            Name = name,
-            Layout = ProbeLayout.TerrainFollowing,
-            Position = new Vector3(0f, 1f, 0f),
-            Size = new Vector3(8f, 0f, 8f),
-            ProbeSpacing = new Vector3(4f, 0f, 4f),
-            LayerHeights = [0.5f, 2f],
-            RaysPerProbe = 16,
-            Bounces = 0,
-        });
+    // 3 × 3 columns around (0, 1, 0).
+    private static Entity FollowingVolume(ProbeWorld world, LightProbeBakeSettings settings) => world.Volume(new Vector3(0f, 1f, 0f), new Vector3(8f, 0f, 8f), settings);
 
     [Fact]
     public void AGroundHeightFunctionPlacesTerrainFollowingColumns()
     {
-        var root = new Node3D { Name = "Root" };
-        var volume = FollowingVolume("Following", root);
-        volume.GroundHeight = (x, z) => 0.1f * x + 3f;
-        var data = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+        using var world = new ProbeWorld();
+        var data = world.Bake(FollowingVolume(world, Following((x, z) => 0.1f * x + 3f)));
         var grid = data.Grid;
         Assert.Equal(9, grid.ColumnCount);
         for (var z = 0; z < grid.CountZ; z++)
@@ -529,107 +521,91 @@ public class LightProbeTests
     [Fact]
     public void TheGroundHeightFunctionWinsOverATerrain()
     {
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(RollingTerrain());
-        var volume = FollowingVolume("OverTerrain", root);
-        volume.GroundHeight = (_, _) => 50f;
-        var data = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
-        foreach (var g in data.Ground)
+        using var world = new ProbeWorld();
+        world.Terrain(RollingTerrain(), TerrainCorner);
+        foreach (var g in world.Bake(FollowingVolume(world, Following((_, _) => 50f))).Ground)
             Assert.Equal(50f, g);
     }
 
     [Fact]
     public void ChangingTheGroundHeightMakesTheBakeStale()
     {
-        var root = new Node3D { Name = "Root" };
-        var volume = FollowingVolume("Stale", root);
-        volume.GroundHeight = (x, z) => 0.05f * z;
-        volume.Bake(cancellation: TestContext.Current.CancellationToken);
-        Assert.True(volume.IsBakeCurrent());
-        volume.GroundHeight = (x, z) => 0.05f * z + 1f;
-        Assert.False(volume.IsBakeCurrent());
+        using var world = new ProbeWorld();
+        var settings = Following((x, z) => 0.05f * z);
+        var volume = FollowingVolume(world, settings);
+        world.Bake(volume);
+        Assert.True(world.Bakes.IsCurrent(volume));
+        settings.GroundHeight = (x, z) => 0.05f * z + 1f;
+        Assert.False(world.Bakes.IsCurrent(volume));
     }
 
     [Fact]
     public void TheGroundHeightIsSampledOnTheMainThread()
     {
-        var tree = new SceneTree { EditMode = true };
-        var root = new Node3D { Name = "Scene" };
-        var volume = FollowingVolume("Threads", root);
+        using var world = new ProbeWorld();
         var main = Environment.CurrentManagedThreadId;
         var threads = new System.Collections.Concurrent.ConcurrentBag<int>();
-        volume.GroundHeight = (x, z) =>
+        var volume = FollowingVolume(world, Following((x, z) =>
         {
             threads.Add(Environment.CurrentManagedThreadId);
             return x * 0.01f;
-        };
-        tree.Root.AddChild(root);
-        volume.BakeInBackground();
-        for (var i = 0; i < 2000 && volume.Data is null; i++)
-        {
-            Thread.Sleep(2);
-            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        }
-
-        Assert.NotNull(volume.Data);
-        Assert.True(volume.IsBakeCurrent());
+        }));
+        world.Bakes.BakeInBackground(volume);
+        world.TickUntil(() => world.World.Has<LightProbes>(volume));
+        Assert.True(world.Bakes.IsCurrent(volume));
         Assert.NotEmpty(threads);
         Assert.All(threads, t => Assert.Equal(main, t));
-        tree.Shutdown();
     }
 
     [Fact]
     public void TerrainFollowingWithoutGroundWarnsOnce()
     {
-        var root = new Node3D { Name = "Root" };
-        var volume = FollowingVolume("NoGround-" + Guid.NewGuid().ToString("N"), root);
+        using var world = new ProbeWorld();
+        var volume = FollowingVolume(world, Following());
         var sink = new MemoryLogSink { Levels = Log.Level.Warning };
         Log.AddSink(sink);
         LightProbeData data;
         try
         {
-            volume.Bake(cancellation: TestContext.Current.CancellationToken);
-            data = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+            world.Bake(volume);
+            data = world.Bake(volume);
         }
         finally
         {
             Log.RemoveSink(sink);
         }
 
-        Assert.Single(sink.Snapshot(), e => e.Message.Contains(volume.Name, StringComparison.Ordinal) && e.Message.Contains("no ground", StringComparison.Ordinal));
+        // Other tests may log at the same time, but none of them bakes without ground.
+        Assert.Single(sink.Snapshot(), e => e.Message.Contains($"'entity {volume}'", StringComparison.Ordinal) && e.Message.Contains("no ground", StringComparison.Ordinal));
         foreach (var g in data.Ground)
-            Assert.Equal(1f, g); // the node's height, as before
+            Assert.Equal(1f, g); // the height of the volume
     }
 
     [Fact]
     public void ABoxLayoutIgnoresTheGroundHeight()
     {
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(20f, 20f) }, Position = new Vector3(0f, -3f, 0f) });
-        var volume = Add(root, new LightProbeVolume { Size = new Vector3(4f), ProbeSpacing = new Vector3(2f), RaysPerProbe = 16, Bounces = 0 });
-        var plain = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
-        volume.GroundHeight = (_, _) => throw new InvalidOperationException("A box layout must not sample the ground.");
-        var withFunction = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
-        Assert.Equal(plain.BakeHash, withFunction.BakeHash);
-        Assert.Equal(plain.Coefficients.ToArray(), withFunction.Coefficients.ToArray());
+        using var world = new ProbeWorld();
+        world.Floor(20f, -3f);
+        var settings = new LightProbeBakeSettings { ProbeSpacing = new Vector3(2f), RaysPerProbe = 16, Bounces = 0 };
+        var volume = world.Volume(Vector3.Zero, new Vector3(4f), settings);
+        var plain = world.Bake(volume);
+        var (hash, coefficients) = (plain.BakeHash, plain.Coefficients.ToArray());
+        settings.GroundHeight = (_, _) => throw new InvalidOperationException("A box layout must not sample the ground.");
+        var withFunction = world.Bake(volume);
+        Assert.Equal(hash, withFunction.BakeHash);
+        Assert.Equal(coefficients, withFunction.Coefficients.ToArray());
     }
 
     [Fact]
     public void TerrainFollowingColumnsStandOnARaisedTerrain()
     {
-        // The terrain's heights are relative to its node: 1.5 m of ground on a terrain at y = 20 is at 21.5.
-        var tree = new SceneTree { EditMode = true };
-        var root = new Node3D { Name = "Scene" };
+        // The terrain's heights are relative to its entity: 1.5 m of ground on a terrain at y = 20 is at 21.5.
+        using var world = new ProbeWorld();
         var data = TerrainData.Create(TerrainProfile.Realistic, 16, 1f, 16);
         data.SetHeightsFrom(static (_, _) => 1.5f);
-        Add(root, new Terrain3D { Name = "Terrain", Data = data, Position = new Vector3(-8f, 20f, -8f) });
-        var volume = FollowingVolume("Probes", root);
-        tree.Root.AddChild(root);
-
-        var scene = ProbeBakeSceneBuilder.Capture(root).Replay().Build();
-        Assert.Equal(21.5f, scene.GroundAt(1f, 2f)!.Value, 0.01f);
-        var baked = volume.Bake(cancellation: TestContext.Current.CancellationToken).Data;
+        world.Terrain(data, new Vector3(-8f, 20f, -8f));
+        Assert.Equal(21.5f, world.Capture().Replay().Build().GroundAt(1f, 2f)!.Value, 0.01f);
+        var baked = world.Bake(FollowingVolume(world, Following()));
         Assert.All(baked.Ground.ToArray(), static g => Assert.Equal(21.5f, g, 0.01f));
-        tree.Shutdown();
     }
 }

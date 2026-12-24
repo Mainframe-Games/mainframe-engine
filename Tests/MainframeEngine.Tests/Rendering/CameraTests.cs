@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering;
 
@@ -196,17 +197,12 @@ public class CameraTests
     }
 
     [Fact]
-    public void Node3DModelMatrixAppliesScaleRotationThenTranslation()
+    public void ALocalTransformAppliesScaleRotationThenTranslation()
     {
-        var node = new Node3D
-        {
-            Position = new Vector3(10, 0, 0),
-            RotationDegrees = new Vector3(0, 90, 0),
-            Scale = new Vector3(2, 2, 2),
-        };
+        var place = new LocalTransform(new Vector3(10, 0, 0), Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.PI / 2f), new Vector3(2f));
 
         // (1,0,0) → scale (2,0,0) → rotate 90° about Y (right-handed: +X → −Z) → translate.
-        var world = Vector3.Transform(Vector3.UnitX, node.ModelMatrix);
+        var world = Vector3.Transform(Vector3.UnitX, GlobalTransform.From(place).ToTransform3D().ToMatrix4x4());
 
         Assert.Equal(10f, world.X, Epsilon);
         Assert.Equal(0f, world.Y, Epsilon);

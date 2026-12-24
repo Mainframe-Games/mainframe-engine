@@ -35,38 +35,6 @@ public sealed class WorldTests : IDisposable
     }
 
     [Fact]
-    public void LightNodesDriveTheirLightsFromTheTransform()
-    {
-        var lights = _tree.Root.World3D.Lights;
-        var rig = new Node3D { Position = new Vector3(0, 10, 0) };
-        var sun = new DirectionalLight3D { Color = new Vector3(1, 0, 0), Energy = 2 };
-        var lamp = new OmniLight3D { Position = new Vector3(1, 0, 0), Range = 3 };
-        var spot = new SpotLight3D { InnerConeAngle = 5, OuterConeAngle = 9 };
-        rig.AddChild(sun);
-        rig.AddChild(lamp);
-        rig.AddChild(spot);
-        _tree.Root.AddChild(rig);
-
-        Assert.Equal(3, lights.Count);
-        var dir = (DirectionalLight)sun.Light;
-        Assert.Equal(new Vector3(1, 0, 0), dir.Color);
-        Assert.Equal(2, dir.Intensity);
-        Assert.Equal(new Vector3(0, 0, -1), dir.Direction);
-        Assert.Equal(new Vector3(1, 10, 0), ((PointLight)lamp.Light).Position);
-        Assert.Equal(3, ((PointLight)lamp.Light).Range);
-
-        // Moving the parent is synced to the light after process, once.
-        rig.RotationDegrees = new Vector3(-90, 0, 0); // -Z now points down
-        _tree.Tick(default);
-        Assert.True(Vector3.Distance(new Vector3(0, -1, 0), dir.Direction) < 1e-5f);
-        Assert.True(Vector3.Distance(new Vector3(1, 10, 0), ((PointLight)lamp.Light).Position) < 1e-5f);
-
-        _tree.Root.RemoveChild(rig);
-        Assert.Equal(0, lights.Count);
-        rig.Free();
-    }
-
-    [Fact]
     public void TheFirstOrCurrentCameraIsActive()
     {
         var viewport = _tree.Root;
@@ -117,68 +85,6 @@ public sealed class WorldTests : IDisposable
         var extent = new Extent2D(1920, 1080);
         Assert.Same(math, RenderServer.GetRenderCamera(_tree.Root, extent));
         Assert.Equal(1920f / 1080f, math.AspectRatio, 5);
-    }
-
-    [Fact]
-    public void HiddenLightsAreNotInTheWorldsLights()
-    {
-        var lights = _tree.Root.World3D.Lights;
-        var sun = new DirectionalLight3D { Visible = false };
-        var lamp = new OmniLight3D();
-        _tree.Root.AddChild(sun);
-        _tree.Root.AddChild(lamp);
-        Assert.Empty(lights.DirectionalLights);
-        Assert.Single(lights.PointLights);
-
-        sun.Visible = true;
-        Assert.Single(lights.DirectionalLights);
-        sun.Visible = true;
-        Assert.Single(lights.DirectionalLights);
-
-        lamp.Visible = false;
-        Assert.Empty(lights.PointLights);
-        lamp.Visible = true;
-        Assert.Single(lights.PointLights);
-
-        _tree.Root.RemoveChild(lamp);
-        Assert.Empty(lights.PointLights);
-        lamp.Free();
-    }
-
-    [Fact]
-    public void HidingAnAncestorSwitchesItsLightsOff()
-    {
-        var lights = _tree.Root.World3D.Lights;
-        var group = new Node3D();
-        var middle = new Node3D();
-        var spot = new SpotLight3D();
-        group.AddChild(middle);
-        middle.AddChild(spot);
-        _tree.Root.AddChild(group);
-        Assert.Single(lights.SpotLights);
-
-        group.Visible = false;
-        Assert.Empty(lights.SpotLights);
-
-        spot.Visible = false;
-        group.Visible = true;
-        Assert.Empty(lights.SpotLights); // still hidden itself
-
-        spot.Visible = true;
-        Assert.Single(lights.SpotLights);
-    }
-
-    [Fact]
-    public void WorldEnvironmentSetsTheAmbientLight()
-    {
-        var lights = _tree.Root.World3D.Lights;
-        var env = new WorldEnvironment { AmbientColor = new Vector3(0.5f, 0.4f, 0.3f), Sky = new Sky() };
-        _tree.Root.AddChild(env);
-        Assert.Same(env, _tree.Root.World3D.Environment);
-        Assert.Equal(new Vector3(0.5f, 0.4f, 0.3f), lights.AmbientColor);
-
-        env.AmbientColor = Vector3.One;
-        Assert.Equal(Vector3.One, lights.AmbientColor);
     }
 
     [Fact]

@@ -61,7 +61,7 @@ public sealed class LoadingScreenTests
         try
         {
             var path = Path.Combine(folder, "Level.mfscene");
-            File.WriteAllBytes(path, SceneSaver.ToJson(new Node3D { Name = "Level" }));
+            WriteLevel(path);
             using var ui = new UiTestTree();
             var load = ui.Tree.ChangeSceneToFileAsync(path);
             var screen = LoadingScreen.Show(ui.Tree, load, title: "Loaded");
@@ -76,7 +76,7 @@ public sealed class LoadingScreenTests
             }
 
             Assert.True(load.IsDone);
-            Assert.Equal("Level", ui.Tree.CurrentScene!.Name);
+            Assert.False(ui.Tree.World.Resource<SceneEntities>().Find("door").IsNull);
             Assert.False(ui.Tree.IsLoading);
         }
         finally
@@ -84,6 +84,15 @@ public sealed class LoadingScreenTests
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    // A scene with one entity, called door.
+    private static void WriteLevel(string path)
+    {
+        using var level = new World();
+        var door = level.Spawn(LocalTransform.Identity);
+        File.WriteAllBytes(path, EntityScene.FromWorld(level, new Dictionary<string, Entity> { ["door"] = door }).ToJson());
+    }
+
     [Fact]
     public void ASystemGoesToASceneOfEntitiesBehindTheProjectsScreen()
     {
@@ -91,12 +100,7 @@ public sealed class LoadingScreenTests
         try
         {
             var path = Path.Combine(folder, "Level.mfscene");
-            using (var level = new World())
-            {
-                var door = level.Spawn(LocalTransform.Identity);
-                File.WriteAllBytes(path, EntityScene.FromWorld(level, new Dictionary<string, Entity> { ["door"] = door }).ToJson());
-            }
-
+            WriteLevel(path);
             using var ui = new UiTestTree();
             ui.Tree.LoadingScreenLook = (null, "The Game");
             var world = ui.Tree.World;
