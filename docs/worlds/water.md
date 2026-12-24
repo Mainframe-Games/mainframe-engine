@@ -419,6 +419,38 @@ var scale = WaterQueries.WadeSpeedScale(water.ImmersionAt(GlobalPosition));
 target = wish * (WalkSpeed * scale) + water.FlowAt(GlobalPosition) * FlowPush;   // FlowPush ≈ 0.3
 ```
 
+## Water of entities
+
+A river, a sea and spray can each be an entity ([ADR 0395](../../memory/decisions/0395-water-of-entities.md)): a `LocalTransform` with a `River`, an `Ocean` or a `SprayCards`. The fields are the properties of the nodes, and they look the same.
+
+```csharp
+public static void Setup(GameSetup game)
+{
+    var world = game.World;
+    world.Spawn(new LocalTransform(corner), new Terrain(ResourceHandle.Of(data)));
+    var stream = world.Spawn(new LocalTransform(Vector3.Zero), new River(ResourceHandle.Of(curve)));
+    world.Resource<Rivers>().FitToTerrain(stream);
+    world.Resource<Rivers>().Carve(stream);
+    world.Spawn(new LocalTransform(new Vector3(0, -2, 0)), new Ocean());
+}
+
+[System(Schedule.FixedUpdate)]
+private static void Float(ref BodyVelocity3D velocity, in LocalTransform place, in Buoyant buoyant, Res<WaterQueries> water, Res<FixedTime> time)
+{
+    if (water.Value.IsUnderwater(place.Translation))
+        velocity.Linear.Y += buoyant.Lift * time.Value.Delta;
+}
+```
+
+- **`Res<WaterQueries>`** has the [queries](#water-queries) over all water of the world: rivers, seas and ponds, of entities and of nodes. Systems on any thread may ask.
+- **`Res<Rivers>`** knows single rivers. `Of(entity)` is a `RiverWater`, with the length, the falls, the speed and the height along it. It is null until the start of the frame after the river was spawned, as for
+  [terrains](terrain.md#terrains-of-entities).
+- **`Carve`, `Uncarve` and `FitToTerrain`** are for the setup of a game or for a system that takes the `World`, and work on what was spawned just before. The terrain is the one under the river's start, or the one that is passed. `River.CarveId` is saved with the scene, so a carved river can be
+  carved again.
+- **The curve is shared**: a change to it shows in every river that has it, in the same frame.
+- **What draws them** (ribbon, falls, spray, the grid of the sea) is attached to the entity by the engine and is not part of a saved scene. `Visible = false` hides it, and the queries still answer.
+- **`mfe scene upgrade`** converts `River3D`, `Ocean3D` and `SprayCards3D`.
+
 ## Open ocean
 
 G8c.10–G8c.11, [ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md), asked for by
@@ -624,6 +656,7 @@ move their goldens), and an `OceanWaves` benchmark in `baseline.json`.
 
 ## Tests
 
+- Entities: `EntityWaterTests` (answers, curve edits, carving, falls and spray, the grid of the sea, conversion, 0 B frames), and the scenes `water`, `water-fall` and `ocean` in `EntityLightingTests`, which give the picture of the nodes but for some glints of the sun.
 `Tests/MainframeEngine.Tests/Water/`: `Curve3DTests` (Bézier values, a quarter circle's length within 0.1 %, clamped
 sampling, closest offset, width/depth/tilt interpolation, rotation, a scene round trip, `Changed` on every setter, 0 B
 sampling, the committed bake hash), `RiverBuilderTests` (section count, UVs, normals and winding, bank order, the downhill

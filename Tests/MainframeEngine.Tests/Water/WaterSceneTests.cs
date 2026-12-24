@@ -127,7 +127,7 @@ public sealed class WaterSceneTests
     }
 
     // A river over a 4 m step: flat to the lip, a drop, flat from the foot (handles flat at both, as the Forest's).
-    private static Curve3D StepCurve(float drop = 4f)
+    internal static Curve3D StepCurve(float drop = 4f)
     {
         var curve = new Curve3D();
         float[] zs = [0f, -10f, -14f, -26f];
