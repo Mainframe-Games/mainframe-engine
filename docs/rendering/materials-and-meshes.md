@@ -696,14 +696,11 @@ then gets the shadow maps for its own world and camera (the editor's view). Up t
 
 ## Compatibility
 
-`Box3d` and `Quad` were removed. `RemovedNodeTypes` upgrades their scene entries when a scene loads:
+`Box3d` and `Quad` were removed. `mfe scene upgrade` turns them into meshes of entities:
 
-- `Box3d` becomes a `MeshInstance3D` with a `BoxMesh` and a `StandardMaterial3D` with its `Color`.
-- `Quad` becomes a `MeshInstance3D` with a back-facing `QuadMesh` (`FlipFaces`, which matches the old −Z quad)
+- `Box3d` becomes a `MeshInstance` with a `BoxMesh` and a `StandardMaterial3D` with its `Color`.
+- `Quad` becomes a `MeshInstance` with a back-facing `QuadMesh` (`FlipFaces`, which matches the old −Z quad)
   and a material with `CullMode.Disabled`.
-
-The remaining properties (transform, `CastShadows`, …) apply as usual, and saving writes the new types. Games can
-register upgrades for their own retired types.
 
 ## Performance
 

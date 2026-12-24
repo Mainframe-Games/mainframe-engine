@@ -42,7 +42,7 @@ private static void KeepOnTheGround(ref LocalTransform place, in Sheep sheep, Re
 - **When**: a terrain is there from the start of the frame after it was spawned, before the first step of physics, and one spawned in `Update` from the end of that phase. Until then `Of` gives null. An edit shows in the same frame, and its collision is there in the next step.
 - **Its chunks, water and plants are entities** attached to it, made and despawned by the engine. They are not part of a saved scene. `Visible = false` hides them, and the ground stays solid.
 - **Terrains of one size that stand edge to edge** are [neighbours](#tiles-several-terrains-one-material) by themselves.
-- **Objects**: `ScatterObjectType.Prefabs` are the variants as `EntityScene`s, each with one entity that has no parent; without any, the models in `Scenes` are used. That entity gets a `ScatteredObject` with the id and the terrain. Objects are not attached to the terrain,
+- **Objects**: `ScatterObjectType.Scenes` are the variants, models or scenes, each with one entity that has no parent. That entity gets a `ScatteredObject` with the id and the terrain. Objects are not attached to the terrain,
   so one with a dynamic body moves freely. `Terrains.ObjectOf(terrain, id)` finds one, and `Of(terrain).Data.RemoveObject(id)` takes it away.
 - **Scenes**: saving writes the layers beside the scene ([below](#layers-and-files)), and a scene that loads behind a loading screen builds the ground on the loading thread.
 - **From 1.x**: `mfe scene upgrade` turns a `Terrain3D` into one.
@@ -371,8 +371,7 @@ object, so a game can remove one (a felled tree) and remember that in its save.
 | `ScatterObjectType` | Default | |
 |---|---|---|
 | `Name` | "" | the stable key games look the type up by (`TerrainData.ObjectTypeIndex(name)`) |
-| `Prefabs` | none | the variants, an `EntityScene` each: a hash of its id picks an object's |
-| `Scenes` | none | the variants as models or scenes of nodes; used without `Prefabs` |
+| `Scenes` | none | the variants, models or scenes (`EntityScene`): a hash of its id picks an object's |
 | `SpacingMeters` | 4 | the Scatter brush's grid: at most one instance of the type per cell |
 | `Jitter` | 0.4 | offset within the cell, a fraction of the spacing (at most 0.45, so each instance stays in its cell) |
 | `RandomYaw`, `ScaleMin`/`ScaleMax` | on, 0.9/1.1 | for new instances |

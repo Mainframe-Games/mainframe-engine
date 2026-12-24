@@ -3,7 +3,7 @@
 ## Purpose
 
 A `.mfscene` file with `"format": 3` holds entities and their components: a level, or one thing to spawn many of. It loads as an `EntityScene`, which is a
-[prefab](../engine/ecs.md#prefabs) with names for its entities. Files with a lower format hold [nodes](scene-serialization.md), and both kinds load side by side
+[prefab](../engine/ecs.md#prefabs) with names for its entities. Files with a lower format hold the nodes of 1.x: they do not load, and the error says to [convert them](#from-nodes)
 ([ADR 0354](../../memory/decisions/0354-scenes-of-entities.md)).
 
 ```json
@@ -54,21 +54,21 @@ private static void Play(EventReader<UiAction> actions, ResMut<NextScene> next)
 }
 ```
 
-One scene is current, of entities or of nodes, and `NextScene` or `SceneTree.ChangeSceneToFile` puts another in its place ([ADR 0380](../../memory/decisions/0380-one-current-scene-of-nodes-or-entities.md)).
+One scene is current, and `NextScene` or `SceneTree.ChangeSceneToFile` puts another in its place ([ADR 0380](../../memory/decisions/0380-one-current-scene-of-nodes-or-entities.md)).
 It happens between the callbacks of a frame, and the last change counts.
 
 - The entities of the old scene are despawned with everything attached to them. What systems spawned beside them stays, such as a player who goes from level to level: attach to an entity of the scene what should go with it, or give it the tag `WithScene`. The tag is for what
   moves by itself, such as a crate that falls: a body that is attached goes where its parent goes.
 - An `environment` goes with its scene. One that the game set as the world's `SceneEnvironment` itself stays.
 - `Res<SceneEntities>` has the entities of the new scene, and its file as `Path`. `Find` gives none, and no error, for a name that this scene does not have, so systems can run in every scene.
-- `SceneTree.CurrentScenePath` is the file. `CurrentScene` is a node, so it is null in a scene of entities.
+- `SceneTree.CurrentScenePath` is the file.
 - The file is read at once, and the game stands still meanwhile. `new NextScene { Path = …, WithLoadingScreen = true }` reads it on a worker behind the project's
   [loading screen](../ui/game-ui.md#loading-screen-adr-0183), and `SceneTree.ChangeSceneToFileAsync` does without one. The old scene goes on until the new one is ready, and for good if that cannot be read.
 - A project's start scene loads that way too. The [setup](../engine/project-and-gamehost.md#a-game-of-systems) of the game runs once its entities are there, before the first system.
 
 ## Models
 
-A model file (`.glb`, `.gltf`, `.fbx`, `.obj`, `.dae`) loads as an `EntityScene` too, made from the same import as the model of nodes
+A model file (`.glb`, `.gltf`, `.fbx`, `.obj`, `.dae`) loads as an `EntityScene` too, made from what the importer reads
 ([ADR 0357](../../memory/decisions/0357-models-stay-references.md), [ADR 0402](../../memory/decisions/0402-models-are-read-into-parts.md)):
 
 ```csharp
@@ -89,7 +89,7 @@ In a scene file a model stands like a scene: `"scene": { "res": "guard" }`, with
 | `format` | 3 |
 | `uid` | the stable name of the file, as in every scene |
 | `componentVersions` | the versions of the component types that are not at version 1 |
-| `resources` | what the components refer to with `{ "res": key }`: written here, or a file by `ref` (UID) and `path`, as in [scenes of nodes](scene-serialization.md#file-format) |
+| `resources` | what the components refer to with `{ "res": key }`: written here, or a file by `ref` (UID) and `path`, as in [resources](scene-serialization.md#file-format) |
 | `environment` | a `SceneEnvironment`, which spawning makes the world's |
 | `entities` | the list |
 
@@ -182,12 +182,10 @@ and what is in a `SubViewport` is spawned into the world of an [`OffscreenView`]
 The `mfgame` template has a level and a prefab in this format, which `build/template-smoke.sh` runs from the folder, from an encrypted pack and as NativeAOT.
 
 `Tests/MainframeEngine.Tests/Ecs/EntitySceneTests.cs`: spawning, saving and loading again, every engine component at its defaults, scenes in scenes, versions, errors, a game's main scene.
-`ComponentGeneratorTests.cs`: fields and MFG017. `NodeSceneConverterTests.cs`: the converter and the command. `Upgrade/NodeSceneTests.cs`: scenes of nodes read as data. `ModelEntityTests.cs`: models, alone and in files. The render tests `EntityLightingTests.AConvertedSceneLooksTheSame`
-draw a scene as nodes, and again converted, written and loaded.
+`ComponentGeneratorTests.cs`: fields and MFG017. `NodeSceneConverterTests.cs`: the converter and the command. `Upgrade/NodeSceneTests.cs`: scenes of nodes read as data. `ModelEntityTests.cs`: models, alone and in files.
 
 ## Known limits
 
 - `mfe upgrade` leaves these files alone: old component versions are brought along when a game loads them.
-- A main scene of entities is read in one go, without the loading screen.
 - A model that changes on disk is new to those who load it after that, not to what is spawned.
 - Reloading a scene from the editor replaces the entities of the scene. What systems made is left.

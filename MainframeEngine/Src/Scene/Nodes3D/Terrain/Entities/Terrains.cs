@@ -607,12 +607,8 @@ public sealed class Terrains
             terrains._spawned = true;
         }
 
-        private static Prefab? VariantOf(ScatterObjectType type, int id)
-        {
-            if (type.Prefabs is { Length: > 0 } prefabs)
-                return prefabs[(int)(TerrainGround.VariantHash(id) % (uint)prefabs.Length)]?.Prefab;
-            return type.Scenes is { Length: > 0 } scenes ? scenes[(int)(TerrainGround.VariantHash(id) % (uint)scenes.Length)]?.Entities.Prefab : null;
-        }
+        private static Prefab? VariantOf(ScatterObjectType type, int id) =>
+            type.Scenes is { Length: > 0 } scenes ? scenes[(int)(TerrainGround.VariantHash(id) % (uint)scenes.Length)]?.Prefab : null;
 
         private void Place(Entity root, ScatterObjectType type, in TerrainObject o)
         {

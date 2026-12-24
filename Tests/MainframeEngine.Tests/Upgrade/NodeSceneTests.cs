@@ -96,6 +96,44 @@ public sealed class NodeSceneTests : IDisposable
         Assert.StartsWith("Mill/Lamp/Sign (Door): a type of the game", problems[1], StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("""[ { "name": "R", "type": "Node3D", "parent": "." } ]""", "the first node is the root")]
+    [InlineData("""[ { "name": "R", "type": "Node3D" }, { "name": "A", "type": "Node3D" } ]""", "node 'A' has no \"parent\"")]
+    [InlineData("""[ { "name": "R", "type": "Node3D" }, { "name": "A", "type": "Node3D", "parent": "Missing" } ]""", "parent 'Missing' of 'A'")]
+    [InlineData("""[ { "name": "R", "type": "Node3D" }, { "name": "A", "type": "Node3D", "parent": "." }, { "name": "A", "type": "Node3D", "parent": "." } ]""", "two nodes are named 'A'")]
+    [InlineData("""[ { "name": "R", "type": "Node3D" }, { "name": "A", "type": "Node3D", "parent": "." }, { "name": "X", "type": "Node3D", "parent": "A/Inner" } ]""", "parent 'A/Inner' of 'X'")]
+    [InlineData("""[]""", "must be a non-empty array")]
+    public void InvalidNodeListsAreReported(string nodes, string message)
+    {
+        var json = Encoding.UTF8.GetBytes($$"""{ "format": 2, "nodes": {{nodes}} }""");
+        var e = Assert.Throws<InvalidDataException>(() => NodeScene.Parse(json));
+        Assert.Contains(message, e.Message, StringComparison.Ordinal);
+    }
+
+    // The scenes that a terrain scatters are in its resource, and are not converted yet when the level is.
+    [Fact]
+    public void AResourceMayReferToASceneOfNodes()
+    {
+        Write("rock.mfscene", """{ "format": 2, "uid": "scn_cccccccccccc", "nodes": [ { "name": "Rock", "type": "MeshInstance3D" } ] }""");
+        Write("level.mfscene", """
+            {
+              "format": 2,
+              "resources": {
+                "Rock": { "ref": "scn_cccccccccccc", "path": "Assets/rock.mfscene" },
+                "Type": { "type": "ScatterObjectType", "props": { "Name": "rock", "Scenes": [ { "res": "Rock" } ] } },
+                "Data": { "type": "TerrainData", "props": { "ObjectTypes": [ { "res": "Type" } ] } }
+              },
+              "nodes": [ { "name": "Level", "type": "Node3D" }, { "name": "Ground", "parent": ".", "type": "Terrain3D", "props": { "Data": { "res": "Data" } } } ]
+            }
+            """);
+        AssetDatabase.Current.Refresh(createMissingMeta: false);
+        var ground = NodeScene.Load("Assets/level.mfscene").GetNodeOrNull<Terrain3D>("Ground")!;
+        var rock = ground.Data!.ObjectTypes[0].Scenes[0];
+        Assert.Equal(("scn_cccccccccccc", "Assets/rock.mfscene", 1), (rock.Uid, rock.ResourcePath, rock.Prefab.Count));
+        ResourceLoader.ClearCache();
+        Assert.Throws<InvalidDataException>(() => ResourceLoader.Load<EntityScene>("Assets/rock.mfscene")); // only for the upgrade
+    }
+
     // A scene written before ADR 0169: post-processing on the environment itself, with a LUT reference and the lens.
     [Fact]
     public void AnOldEnvironmentsPostProcessingMovesIntoAProfile()

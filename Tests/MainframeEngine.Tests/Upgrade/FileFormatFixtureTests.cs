@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using MainframeEngine.Serialization;
 using MainframeEngine.Tests.Scene;
 using MainframeEngine.Tests.TestAssets;
+using MainframeEngine.Upgrade;
 
 namespace MainframeEngine.Tests.Upgrade;
 
@@ -125,7 +126,7 @@ public sealed class FileFormatFixtureTests
     {
         var format = FileFormats.Scene;
         for (var version = 1; version < format.Current; version++)
-            Assert.Equal(Resaved(File.ReadAllBytes(FixturePath(format, version))), Resaved(Upgraded(format, version)));
+            AssertSame(NodeScene.Parse(File.ReadAllBytes(FixturePath(format, version))), NodeScene.Parse(Upgraded(format, version)));
     }
 
     [Fact]
@@ -175,17 +176,14 @@ public sealed class FileFormatFixtureTests
         }
     }
 
-    // What the engine saves after loading the file, with the resource keys replaced by their order in the table
-    // (a format 1 file's numbered keys are re-keyed by the loader, kept by the upgrade).
-    private static string Resaved(byte[] scene)
+    private static void AssertSame(MainframeEngine.Upgrade.Node expected, MainframeEngine.Upgrade.Node actual)
     {
-        var root = PackedScene.Parse(scene).Instantiate();
-        var json = Encoding.UTF8.GetString(SceneSaver.ToJson(root, "scn_f0f0a1000001"));
-        root.Free();
-        var index = 0;
-        foreach (var key in SceneJson.Parse(Encoding.UTF8.GetBytes(json)).GetProperty("resources").EnumerateObject().Select(static p => p.Name).ToArray())
-            json = json.Replace($"\"{key}\"", $"\"#{index++}\"", StringComparison.Ordinal);
-        return json;
+        Assert.Equal((expected.Name, expected.GetType()), (actual.Name, actual.GetType()));
+        Assert.Equal(expected.Groups, actual.Groups);
+        Assert.All(NodeTypes.Of(expected).Properties, property => Assert.True(property.ValueEquals(expected, actual), $"{expected.Name}.{property.Name}"));
+        Assert.Equal(expected.Children.Count, actual.Children.Count);
+        for (var i = 0; i < expected.Children.Count; i++)
+            AssertSame(expected.Children[i], actual.Children[i]);
     }
 
     private static string WithoutPackKey(string json) =>

@@ -152,7 +152,7 @@ by UID and path, reference-counted.
 | Importer | Extensions | Result | Settings type |
 |---|---|---|---|
 | `TextureImporter` (`texture`) | `.png .jpg .jpeg .tga .bmp` | `Texture2D` (pixels decoded on first use) | `TextureImportSettings` |
-| `ModelImporter` (`model`) | `.gltf .glb .fbx .obj .dae` | imported `PackedScene` (`IsImported`) | `ModelImportSettings` |
+| `ModelImporter` (`model`) | `.gltf .glb .fbx .obj .dae` | an `EntityScene` | `ModelImportSettings` |
 
 Games can `AssetImporters.Register` their own importers.
 
@@ -252,10 +252,9 @@ empty name (`"LeftToes": ""`) unmaps a bone. It is written only when set, and no
 on demand, so the setting never changes what imports (ADR 0281).
 
 The importer reads a model into parts that are neither nodes nor entities (`ModelPart`, [ADR 0402](../../memory/decisions/0402-models-are-read-into-parts.md)); its
-[entities](entity-scenes.md#models) and its nodes are both made from those. `PackedScene.Instantiate()` makes new nodes each time. Meshes, materials
-and textures are shared, and every node is owned by the instance root, as for scene files. A
-scene that instances a model stores only the model's UID and path and the instance's overrides, never mesh data
-(see [Scene serialization](scene-serialization.md#file-format)).
+[entities](entity-scenes.md#models) are made from those, new ones with each `Spawn`. Meshes, materials and textures are shared. A
+scene with a model in it stores only the model's UID and path and what is different on its entities, never mesh data
+(see [the file](entity-scenes.md#the-file)).
 
 ### Import cache
 

@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using DrawingColor = System.Drawing.Color;
 
 namespace MainframeEngine.Tests.Animation;
@@ -363,21 +364,20 @@ public sealed class ValueTrackTests
     }
 
     [Fact]
-    public void AnimationsRoundTripThroughAResourceFile()
+    public void AnimationsRoundTripThroughAScene()
     {
         var animation = new MainframeEngine.Animation { ResourceName = "all", Length = 3f, LoopMode = AnimationLoopMode.PingPong };
         animation.AddTrack(Value("Tint", 4, [0f, 1f], [1, 0, 0, 1, 0, 0, 1, 1], AnimationInterpolation.Cubic));
         animation.AddTrack(new BezierTrack { Path = "Lamp", Property = "Energy", Times = [0f, 1f], Values = [0f, 1f], InHandles = [new(-0.1f, 0f), new(-0.2f, 0.5f)], OutHandles = [new(0.2f, 0f), Vector2.Zero] });
         animation.AddTrack(Methods([1f], ["Flash"], ["[2, \"blue\"]"]));
         animation.AddTrack(new Position3DTrack { Path = "Lamp", Times = [0f, 1f], Values = [Vector3.Zero, Vector3.One], Transitions = [0.5f, 1f], LoopWrap = false });
-        var root = new Node3D { Name = "Root" };
-        var player = new AnimationPlayer { Name = "Player" };
         var library = new AnimationLibrary();
         library.Animations.Add(animation);
-        player.AddAnimationLibrary("", library);
-        root.AddChild(player);
-        player.Owner = root;
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetNode<AnimationPlayer>("Player").GetAnimation("all")!;
+        using var world = new World();
+        world.Spawn(new Animator(ResourceHandle.Of(library), "all"));
+        using var other = new World();
+        var loaded = EntityScene.Parse(EntityScene.FromWorld(world).ToJson()).Spawn(other);
+        var copy = other.Read<Animator>(loaded.All[0]).Library.Value!.Get("all")!;
         Assert.Equal(4, copy.Tracks.Count);
         var value = Assert.IsType<ValueTrack>(copy.Tracks[0]);
         Assert.Equal(AnimationInterpolation.Cubic, value.Interpolation);

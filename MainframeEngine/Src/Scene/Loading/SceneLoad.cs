@@ -8,29 +8,25 @@ public enum SceneLoadStage
     /// <summary>Worker: reading the scene file (<see cref="ResourceLoader"/>, with its external resources).</summary>
     Loading,
 
-    /// <summary>Worker: instantiating the <see cref="PackedScene"/> outside the tree.</summary>
-    Instantiating,
-
-    /// <summary>Worker: the scene's <see cref="ISceneLoadable"/> nodes run <see cref="ISceneLoadable.LoadInBackground"/>.</summary>
+    /// <summary>Worker: building the meshes of its terrain, trees and forests.</summary>
     Preparing,
 
     /// <summary>Worker: the images of the textures created so far finish decoding (<see cref="ImagePrefetch"/>).</summary>
     Decoding,
 
-    /// <summary>Main thread: the scene replaces the current one (its nodes' <see cref="Node.OnReady"/> run).</summary>
+    /// <summary>Main thread: the scene replaces the current one (its entities are spawned).</summary>
     Entering,
 
     /// <summary>
     /// Main thread: the scene runs and renders behind the loading screen — its first frames create the GPU resources and
-    /// pipelines — until <see cref="SceneLoadOptions.WarmUpFrames"/> have passed and every loadable reports loaded
-    /// (<see cref="ISceneLoadable.PollLoaded"/>).
+    /// pipelines — until <see cref="SceneLoadOptions.WarmUpFrames"/> have passed.
     /// </summary>
     WarmingUp,
 
     /// <summary>The scene is current and loaded.</summary>
     Done,
 
-    /// <summary>The load threw (<see cref="SceneLoad.Error"/>); the current scene was left as it was, or is the half-entered new one when <see cref="Node.OnReady"/> threw.</summary>
+    /// <summary>The load threw (<see cref="SceneLoad.Error"/>); the current scene was left as it was.</summary>
     Failed,
 
     /// <summary>Cancelled (<see cref="SceneLoad.Cancel"/>, another scene change, or the tree shut down) before it completed.</summary>
@@ -64,37 +60,32 @@ public sealed record SceneLoadOptions
 
 /// <summary>
 /// An asynchronous scene change (<see cref="SceneTree.ChangeSceneToFileAsync"/>, ADR 0183), Godot's
-/// <c>load_threaded_request</c> + <c>change_scene_to_packed</c> in one: a worker thread reads the scene, instantiates it
-/// outside the tree, lets its <see cref="ISceneLoadable"/> nodes do their heavy work (<see cref="ISceneLoadable.LoadInBackground"/>)
-/// and decodes the images of the textures it created; then, on the main thread, the scene replaces the current one and runs
-/// a few frames behind the loading screen until its loadables report loaded. Meanwhile the main loop keeps running:
+/// <c>load_threaded_request</c> + <c>change_scene_to_packed</c> in one: a worker thread reads the scene, builds the meshes of
+/// its terrain, trees and forests, and decodes the images of the textures it created; then, on the main thread, the scene replaces
+/// the current one and runs a few frames behind the loading screen. Meanwhile the main loop keeps running:
 /// window events, audio and the loading screen (<see cref="LoadingScreen"/>) never stall on the load.
 /// </summary>
 /// <remarks>
 /// The tree advances the load at the start of every <see cref="SceneTree.Tick"/>. <see cref="Progress"/> combines the
-/// stages with fixed weights (the loadables' share by <see cref="ISceneLoadable.LoadWeight"/>) and never goes back.
+/// stages with fixed weights and never goes back.
 /// Nothing here allocates per frame once the load is done; while it runs it may.
 /// </remarks>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The cancellation source has no timer; nothing to dispose.")]
 public sealed class SceneLoad
 {
-    // Stage weights of the progress bar (sum 1): the loadables' background work dominates heavy scenes.
-    private const float LoadingWeight = 0.06f, InstantiatingWeight = 0.04f, PreparingWeight = 0.55f, DecodingWeight = 0.12f,
+    // Stage weights of the progress bar (sum 1): terrain and trees dominate heavy scenes.
+    private const float LoadingWeight = 0.1f, PreparingWeight = 0.55f, DecodingWeight = 0.12f,
         EnteringWeight = 0.05f, WarmingUpWeight = 0.18f;
 
+    private const int PreparingSteps = 3;
+
     private readonly SceneTree _tree;
-    private readonly Action<Node, PackedScene>? _enter;
-    private readonly bool _editMode;
-    private readonly Func<Type, bool>? _isScript;
     private readonly CancellationTokenSource _cancel = new();
     private readonly Stopwatch _watch = new();
-    private readonly List<(ISceneLoadable Node, SceneLoadProgress Progress)> _background = [];
-    private readonly List<(ISceneLoadable Node, SceneLoadProgress Progress)> _warming = [];
     private Task? _worker;
     private volatile int _stage;
-    private PackedScene? _packed;
-    private Node? _root;
-    private EntityScene? _entities; // instead of the two above
+    private volatile int _prepared; // of the PreparingSteps
+    private EntityScene? _scene; // from the worker, until it enters
     private bool _entered;
     private volatile ImagePrefetch? _prefetch;
     private int _warmFrames;
@@ -104,29 +95,15 @@ public sealed class SceneLoad
     private bool _completedRaised;
     private bool _pacing;
 
-    internal SceneLoad(SceneTree tree, string pathOrUid, SceneLoadOptions options, Action<Node, PackedScene>? enter = null)
+    internal SceneLoad(SceneTree tree, string pathOrUid, SceneLoadOptions options)
     {
         _tree = tree;
-        _enter = enter;
-        // Read on the main thread now: the worker must not ask the tree. In edit mode the loadables the tree would not run
-        // (game code that is not [Tool]) are skipped, and the others are told (SceneLoadProgress.EditMode).
-        _editMode = tree.EditMode;
-        _isScript = tree.EditMode ? tree.EditModeScripts : null;
         Path = pathOrUid;
         Options = options;
     }
 
     /// <summary>The scene's path or UID.</summary>
     public string Path { get; }
-
-    /// <summary>
-    /// True for a scene change (<see cref="SceneTree.ChangeSceneToFileAsync"/>); false for a scene the caller places itself
-    /// (<see cref="SceneTree.InstantiateSceneAsync"/>: an editor tab).
-    /// </summary>
-    public bool ChangesScene => _enter is null;
-
-    /// <summary>True when the tree was in <see cref="SceneTree.EditMode"/> when the load started (the editor).</summary>
-    public bool EditMode => _editMode;
 
     public SceneLoadOptions Options { get; }
 
@@ -141,21 +118,17 @@ public sealed class SceneLoad
     /// <summary>Why the load failed (null otherwise).</summary>
     public Exception? Error { get; private set; }
 
-    /// <summary>The new scene's root once it entered the tree (<see cref="SceneLoadStage.Entering"/> on), else null; always null for a scene of entities.</summary>
-    public Node? Scene { get; private set; }
-
     /// <summary>Overall progress, 0–1, monotonic (updated by the main thread each frame).</summary>
     public float Progress => Stage == SceneLoadStage.Done ? 1f : _progress;
 
     /// <summary>
-    /// What the load is doing, for the loading screen: the newest stage label of the loadable at work ("Growing trees"),
-    /// else the stage's own ("Loading", "Decoding textures", "Preparing shaders"). Updated by the main thread each frame.
+    /// What the load is doing, for the loading screen ("Loading", "Decoding textures", "Preparing shaders"). Updated by the main
+    /// thread each frame.
     /// </summary>
     public string StageText => _stageText;
 
     /// <summary>
-    /// A detail line for the stage, or null: the textures decoded so far ("112 / 274 textures"), the loader at work among
-    /// several ("2 / 3"), the warm-up frame. Updated by the main thread each frame.
+    /// A detail line for the stage, or null: the textures decoded so far ("112 / 274 textures"), the warm-up frame. Updated by the main thread each frame.
     /// </summary>
     public string? StageDetail => _stageDetail;
 
@@ -169,8 +142,7 @@ public sealed class SceneLoad
     public event Action<SceneLoad>? Completed;
 
     /// <summary>
-    /// Cancels the load: the worker stops at its next check (<see cref="SceneLoadProgress.CancellationToken"/>), the
-    /// instantiated scene is freed and the current scene stays. A load that already entered the tree only stops waiting
+    /// Cancels the load: the worker stops at its next check, what it loaded is released and the current scene stays. A load that already entered the tree only stops waiting
     /// (the scene stays current). No effect once completed.
     /// </summary>
     public void Cancel()
@@ -211,42 +183,15 @@ public sealed class SceneLoad
         var token = _cancel.Token;
         _prefetch?.CollectOnCurrentFlow(); // the textures this flow (and the tasks it starts) creates decode ahead
         SetStage(SceneLoadStage.Loading);
-        if (ChangesScene && ResourceLoader.IsEntityScene(Path))
-        {
-            _entities = ResourceLoader.Load<EntityScene>(Path); // reading it makes the prefab, meshes and materials: there is nothing left to instantiate
-            SetStage(SceneLoadStage.Preparing);
-            Ecs.Terrains.Prepare(_entities.Prefab, token);
-            Ecs.TreeInstances.Prepare(_entities.Prefab, token);
-            Ecs.Forests.Prepare(_entities.Prefab, token);
-            Decode(token);
-            return;
-        }
-
-        _packed = ResourceLoader.Load<PackedScene>(Path);
+        var scene = _scene = ResourceLoader.Load<EntityScene>(Path); // reading it makes the prefab, meshes and materials
         token.ThrowIfCancellationRequested();
 
-        SetStage(SceneLoadStage.Instantiating);
-        using (EngineMarkers.Instantiate.Auto())
-            _root = _packed.Instantiate();
-        token.ThrowIfCancellationRequested();
-
-        using var prepareScope = EngineMarkers.PrepareLoadables.Auto();
         SetStage(SceneLoadStage.Preparing);
-        var loadables = new List<ISceneLoadable>();
-        CollectLoadables(_root, loadables, _isScript);
-        lock (_background)
-            foreach (var loadable in loadables)
-                _background.Add((loadable, new SceneLoadProgress(token, Weight(loadable), _editMode)));
-        for (var i = 0; i < loadables.Count; i++)
-        {
-            SceneLoadProgress progress;
-            lock (_background)
-                progress = _background[i].Progress;
-            loadables[i].LoadInBackground(progress);
-            progress.Report(1f);
-            token.ThrowIfCancellationRequested();
-        }
-
+        Ecs.Terrains.Prepare(scene.Prefab, token);
+        _prepared = 1;
+        Ecs.TreeInstances.Prepare(scene.Prefab, token);
+        _prepared = 2;
+        Ecs.Forests.Prepare(scene.Prefab, token);
         Decode(token);
     }
 
@@ -258,22 +203,6 @@ public sealed class SceneLoad
     }
 
     private void SetStage(SceneLoadStage stage) => _stage = (int)stage;
-
-    private static float Weight(ISceneLoadable loadable) => float.IsFinite(loadable.LoadWeight) ? Math.Max(0f, loadable.LoadWeight) : 1f;
-
-    /// <summary>
-    /// The loadable nodes under <paramref name="root"/> (itself included), depth-first in tree order. With
-    /// <paramref name="isScript"/> (edit mode) a node whose type it calls a script and that is not <see cref="Node.IsTool"/>
-    /// is left out, as the tree skips its own callbacks (<see cref="SceneTree.EditModeScripts"/>).
-    /// </summary>
-    internal static void CollectLoadables(Node root, List<ISceneLoadable> into, Func<Type, bool>? isScript = null)
-    {
-        if (root is ISceneLoadable loadable && (isScript is null || root.IsTool || !isScript(root.GetType())))
-            into.Add(loadable);
-        var children = root.Children;
-        for (var i = 0; i < children.Count; i++)
-            CollectLoadables(children[i], into, isScript);
-    }
 
     // ── Main thread ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -329,36 +258,19 @@ public sealed class SceneLoad
             return;
         }
 
-        // Warming up: count the frames rendered since the scene entered and poll its loadables.
+        // Warming up: count the frames rendered since the scene entered.
         _warmFrames++;
-        var loaded = true;
-        foreach (var (node, progress) in _warming)
-        {
-            if (progress.Fraction >= 1f)
-                continue;
-            if (node.PollLoaded(progress))
-                progress.Report(1f);
-            else
-                loaded = false;
-        }
-
         var paced = !_pacing || (_prefetch is not { HasPendingWork: true } && SceneLoadPacing.DeferredLastFrame == 0);
-        if (loaded && _warmFrames >= Options.WarmUpFrames && paced)
+        if (_warmFrames >= Options.WarmUpFrames && paced)
             Complete(SceneLoadStage.Done, null);
     }
 
     private void Enter()
     {
         SetStage(SceneLoadStage.Entering);
-        if (_entities is { } entities)
-        {
-            _entities = null;
-            _tree.EnterLoadedScene(entities);
-        }
-        else
-        {
-            EnterNodes();
-        }
+        var scene = _scene!;
+        _scene = null;
+        _tree.EnterLoadedScene(scene);
 
         // PaceWarmUp: textures the scene's first frames use that no load prepared (process-wide caches made them earlier)
         // decode on the pool too, and new GPU resources spread over frames; the warm-up waits for both.
@@ -372,25 +284,6 @@ public sealed class SceneLoad
         SetStage(SceneLoadStage.WarmingUp);
         _entered = true;
         Log.Info($"[Scene] '{Path}' entered the tree after {_watch.Elapsed.TotalSeconds:0.00} s; warming up.");
-    }
-
-    private void EnterNodes()
-    {
-        var root = _root!;
-        var packed = _packed!;
-        _root = null;
-        _packed = null;
-        Scene = root;
-        if (_enter is { } enter)
-            enter(root, packed); // the caller places the scene and owns the PackedScene from here
-        else
-            _tree.EnterLoadedScene(root, packed);
-
-        // The loadables in the tree now (OnReady may have added some), polled until they report loaded.
-        var loadables = new List<ISceneLoadable>();
-        CollectLoadables(root, loadables, _isScript);
-        foreach (var loadable in loadables)
-            _warming.Add((loadable, new SceneLoadProgress(_cancel.Token, Weight(loadable), _editMode)));
     }
 
     private void Complete(SceneLoadStage stage, Exception? error)
@@ -421,28 +314,13 @@ public sealed class SceneLoad
         Completed?.Invoke(this);
     }
 
-    // A failed or cancelled load frees what its worker built, once the worker has stopped.
+    // A failed or cancelled load releases what its worker loaded, once the worker has stopped.
     private void ReleaseCancelled()
     {
         if (Stage == SceneLoadStage.Done || _worker is { IsCompleted: false })
             return;
-        if (_root is { } root)
-        {
-            _root = null;
-            root.Free();
-        }
-
-        if (_packed is { } packed)
-        {
-            _packed = null;
-            packed.Release();
-        }
-
-        if (_entities is { } entities)
-        {
-            _entities = null;
-            entities.Release();
-        }
+        _scene?.Release();
+        _scene = null;
     }
 
     /// <summary>True when the worker has stopped (or never started): nothing is left to release.</summary>
@@ -475,47 +353,24 @@ public sealed class SceneLoad
                 value = 0f;
                 text = "Loading";
                 break;
-            case SceneLoadStage.Instantiating:
-                value = LoadingWeight;
-                text = "Building the scene";
-                break;
             case SceneLoadStage.Preparing:
+                value = LoadingWeight + PreparingWeight * _prepared / PreparingSteps;
+                text = "Preparing the world";
+                break;
             case SceneLoadStage.Decoding:
-                {
-                    float fraction;
-                    string? label;
-                    lock (_background)
-                        (fraction, label) = Combine(_background);
-                    value = LoadingWeight + InstantiatingWeight + PreparingWeight * (stage == SceneLoadStage.Decoding ? 1f : fraction);
-                    if (stage == SceneLoadStage.Decoding)
-                    {
-                        value += DecodingWeight * (_prefetch?.Fraction ?? 1f);
-                        text = _prefetch is { Count: > 0 } prefetch ? $"Decoding textures ({prefetch.Completed}/{prefetch.Count})" : "Decoding textures";
-                        detail = _prefetch is { Count: > 0 } decoding ? $"{decoding.Completed} / {decoding.Count} textures" : null;
-                    }
-                    else
-                    {
-                        text = label ?? "Preparing the world";
-                        lock (_background)
-                            detail = _background.Count > 1 ? $"{Math.Min(_background.Count, _background.Count(b => b.Progress.Fraction >= 1f) + 1)} / {_background.Count}" : null;
-                    }
-
-                    break;
-                }
+                value = LoadingWeight + PreparingWeight + DecodingWeight * (_prefetch?.Fraction ?? 1f);
+                text = _prefetch is { Count: > 0 } prefetch ? $"Decoding textures ({prefetch.Completed}/{prefetch.Count})" : "Decoding textures";
+                detail = _prefetch is { Count: > 0 } decoding ? $"{decoding.Completed} / {decoding.Count} textures" : null;
+                break;
             case SceneLoadStage.Entering:
                 value = 1f - EnteringWeight - WarmingUpWeight;
                 text = "Entering the world";
                 break;
             case SceneLoadStage.WarmingUp:
                 {
-                    var (fraction, label) = Combine(_warming);
                     var frames = Options.WarmUpFrames <= 0 ? 1f : Math.Min(1f, _warmFrames / (float)Options.WarmUpFrames);
-                    var weights = 1f;
-                    foreach (var (_, progress) in _warming)
-                        weights += progress.Weight;
-                    var warm = (frames + fraction * (weights - 1f)) / weights;
-                    value = 1f - WarmingUpWeight + WarmingUpWeight * warm;
-                    text = label ?? "Preparing shaders";
+                    value = 1f - WarmingUpWeight + WarmingUpWeight * frames;
+                    text = "Preparing shaders";
                     detail = _pacing && _prefetch is { HasPendingWork: true } late ? $"{late.Completed} / {late.Count} textures"
                         : _pacing && SceneLoadPacing.DeferredLastFrame > 0 ? $"{SceneLoadPacing.DeferredLastFrame} objects to upload"
                         : $"Frame {_warmFrames}";
@@ -534,28 +389,5 @@ public sealed class SceneLoad
         _progress = Math.Max(_progress, Math.Clamp(value, 0f, 1f));
         _stageText = text;
         _stageDetail = detail;
-    }
-
-    // The weighted fraction of a list of reporters (1 when empty) and the newest stage label among those still working.
-    private static (float Fraction, string? Label) Combine(List<(ISceneLoadable Node, SceneLoadProgress Progress)> list)
-    {
-        if (list.Count == 0)
-            return (1f, null);
-        float total = 0f, done = 0f;
-        string? label = null;
-        long newest = long.MinValue;
-        foreach (var (_, progress) in list)
-        {
-            var fraction = progress.Fraction;
-            total += progress.Weight;
-            done += progress.Weight * fraction;
-            if (fraction < 1f && progress.Stage is { } stage && progress.ReportedAt >= newest)
-            {
-                newest = progress.ReportedAt;
-                label = stage;
-            }
-        }
-
-        return (total <= 0f ? 1f : done / total, label);
     }
 }

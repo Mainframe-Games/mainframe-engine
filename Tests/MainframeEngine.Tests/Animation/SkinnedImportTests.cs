@@ -37,11 +37,8 @@ public sealed class SkinnedImportTests : IDisposable
         }
     }
 
-    private static Node3D Instantiate()
-    {
-        var scene = ResourceLoader.Load<PackedScene>(ModelPath);
-        return scene.Instantiate<Node3D>();
-    }
+    private static Node3D Instantiate() => (Node3D)ModelImporter.ImportNodes(
+        ModelPath, ModelImportSettings.FromMeta(AssetDatabase.Current.ReadOrCreateMeta(AssetDatabase.Current.ToAbsolutePath(ModelPath), create: false)));
 
     [Fact]
     public void TheCommittedCharacterMatchesTheGenerator()

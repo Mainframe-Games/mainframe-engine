@@ -4,7 +4,7 @@ using MainframeEngine.Serialization;
 namespace MainframeEngine;
 
 /// <summary>
-/// Loads <c>.mfscene</c> (<see cref="PackedScene"/>) and <c>.mfres</c> files by path or UID and caches them by
+/// Loads <c>.mfscene</c> (<see cref="EntityScene"/>) and <c>.mfres</c> files by path or UID and caches them by
 /// UID, so every user shares one instance (Godot's <c>ResourceLoader</c>). Each <see cref="Load{T}"/> adds a
 /// reference; <see cref="Resource.Release"/> drops it and the last release evicts the resource.
 /// </summary>
@@ -21,25 +21,16 @@ public static partial class ResourceLoader
     [ThreadStatic]
     private static HashSet<string>? _loading;
 
+    /// <summary>What reads a <c>.mfscene</c> of nodes, by its path in the project: the upgrade tool, for the scenes that what it converts refers to. Null: such a file is an error.</summary>
+    [ThreadStatic]
+    internal static Func<string, EntityScene>? NodeSceneReader;
+
     /// <summary>Loads (or returns the cached) resource at <paramref name="pathOrUid"/> and adds a reference.</summary>
     public static T Load<T>(string pathOrUid) where T : Resource
     {
         var resource = Load(pathOrUid);
         if (resource is T typed)
             return typed;
-        if (typeof(T) == typeof(EntityScene) && resource is PackedScene { IsImported: true } model)
-        {
-            try
-            {
-                return (T)(Resource)model.Entities; // which is released through the model
-            }
-            catch
-            {
-                model.Release();
-                throw;
-            }
-        }
-
         resource.Release();
         throw new InvalidCastException($"'{pathOrUid}' is a {resource.GetType().Name}, not a {typeof(T).Name}.");
     }
@@ -73,16 +64,6 @@ public static partial class ResourceLoader
         return path is not null && (ContentFiles.Exists(assets.ToAbsolutePath(path)) || Texture2D.IsCookedSource(assets.ToAbsolutePath(path)));
     }
 
-    /// <summary>Whether <paramref name="pathOrUid"/> is a scene of entities (<see cref="EntityScene"/>). False also when there is no such file.</summary>
-    internal static bool IsEntityScene(string pathOrUid)
-    {
-        var assets = AssetDatabase.Current;
-        if ((AssetUid.IsUid(pathOrUid) ? assets.GetPath(pathOrUid) : pathOrUid) is not { } path || !FileExtensions.Matches(path, SceneFormat.SceneExtension))
-            return false;
-        var fullPath = assets.ToAbsolutePath(path);
-        return ContentFiles.Exists(fullPath) && EntityScene.IsEntityScene(ContentFiles.ReadAllBytes(fullPath));
-    }
-
     /// <summary>True if the resource with <paramref name="uid"/> is cached.</summary>
     public static bool IsCached(string uid)
     {
@@ -112,27 +93,18 @@ public static partial class ResourceLoader
 
     /// <summary>
     /// Forgets everything cached that refers to types from <paramref name="assembly"/> before a game assembly is
-    /// unloaded: resources of its types (and resources whose inline sub-resources are of its types) are evicted and
-    /// unloaded, and cached scenes drop inline-resource tables that hold its types. Free every node of the assembly's
-    /// types first. Returns the number of evicted resources.
+    /// unloaded: resources of its types, resources whose inline sub-resources are of its types, and every scene (which may
+    /// hold its components) are evicted and unloaded. Returns the number of evicted resources.
     /// </summary>
     public static int ReleaseTypesOf(System.Reflection.Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         List<Resource> evicted = [];
-        List<PackedScene> scenes = [];
         lock (Gate)
         {
             foreach (var (key, resource) in Cache.ToArray())
             {
-                if (resource is PackedScene scene)
-                {
-                    if (!scenes.Contains(scene))
-                        scenes.Add(scene);
-                    continue;
-                }
-
-                if (resource is not EntityScene && resource.GetType().Assembly != assembly && resource.Dependencies?.References(assembly) != true)
+                if (resource is not EntityScene { Model: null } && resource.GetType().Assembly != assembly && resource.Dependencies?.References(assembly) != true)
                     continue;
                 Cache.Remove(key);
                 if (!evicted.Contains(resource))
@@ -146,49 +118,22 @@ public static partial class ResourceLoader
             Unload(resource);
         }
 
-        foreach (var scene in scenes)
-            scene.ForgetResourcesOf(assembly);
         return evicted.Count;
     }
 
     /// <summary>
-    /// Re-reads every cached <see cref="PackedScene"/> from its file, so the next <see cref="PackedScene.Instantiate"/>
-    /// uses what is on disk now (a running game reloading a scene the editor just saved). Live instances are unaffected.
-    /// Returns how many scenes were refreshed; scenes whose file is gone or unreadable keep their content (logged).
+    /// Forgets every cached scene, so the next load reads what is on disk now (a running game reloading a scene that was just saved). All of them, since a scene holds copies of
+    /// the scenes in it. What was spawned from them stays. Models are kept. Returns how many scenes were forgotten.
     /// </summary>
     public static int RefreshCachedScenes()
     {
-        PackedScene[] scenes;
         lock (Gate)
         {
-            // Scenes of entities hold copies of the scenes in them, so they are all read again when they are next loaded.
-            foreach (var (key, _) in Cache.Where(static pair => pair.Value is EntityScene).ToArray())
+            var stale = Cache.Where(static pair => pair.Value is EntityScene { Model: null }).ToArray();
+            foreach (var (key, _) in stale)
                 Cache.Remove(key);
-            scenes =
-            [
-                .. Cache.Values.OfType<PackedScene>()
-                    .Where(s => s.ResourcePath?.EndsWith(SceneFormat.SceneExtension, StringComparison.OrdinalIgnoreCase) == true)
-                    .Distinct(),
-            ]; // imported models are PackedScenes too, but are not .mfscene files
+            return stale.Select(static pair => pair.Value).Distinct().Count();
         }
-
-        var assets = AssetDatabase.Current;
-        var refreshed = 0;
-        foreach (var scene in scenes)
-        {
-            var fullPath = assets.ToAbsolutePath(scene.ResourcePath!);
-            try
-            {
-                scene.SetContent(ContentFiles.ReadAllBytes(fullPath), assets.ToProjectPath(fullPath));
-                refreshed++;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException)
-            {
-                Log.Warning($"[Resources] Could not refresh '{scene.ResourcePath}': {e.Message}");
-            }
-        }
-
-        return refreshed;
     }
 
     /// <summary>
@@ -290,8 +235,6 @@ public static partial class ResourceLoader
     // thread's Load can neither lose a reference nor evict a resource that Load has just handed out.
     internal static void Release(Resource resource)
     {
-        if (resource is EntityScene { Model: { } model })
-            resource = model; // it lives as long as the model does
         lock (Gate)
         {
             if (resource.DropReference() > 0)
@@ -330,14 +273,9 @@ public static partial class ResourceLoader
         var bytes = ContentFiles.ReadAllBytes(fullPath);
         if (FileExtensions.Matches(fullPath, SceneFormat.SceneExtension))
         {
-            if (EntityScene.IsEntityScene(bytes))
-            {
-                var entities = new EntityScene { ResourcePath = pathKey };
-                entities.SetContent(bytes, pathKey);
-                return entities;
-            }
-
-            var scene = new PackedScene { ResourcePath = pathKey };
+            if (NodeSceneReader is { } reader && !EntityScene.IsEntityScene(bytes))
+                return reader(pathKey);
+            var scene = new EntityScene { ResourcePath = pathKey };
             scene.SetContent(bytes, pathKey);
             return scene;
         }
@@ -384,7 +322,7 @@ public static partial class ResourceLoader
         var version = root.TryGetProperty("v", out var v) ? v.GetInt32() : 1;
         var props = root.TryGetProperty("props", out var p) ? p : default;
 
-        var table = new ResourceTable(SceneDocument.ParseResourceTable(root, pathKey), pathKey, keepKeys: format >= 2);
+        var table = new ResourceTable(SceneFormat.ParseResourceTable(root, pathKey), pathKey, keepKeys: format >= 2);
         Resource resource;
         var info = TypeRegistry.Get(typeName);
         if (info is { IsResource: true, IsAbstract: false })

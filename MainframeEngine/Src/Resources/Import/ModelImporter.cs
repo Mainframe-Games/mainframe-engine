@@ -360,17 +360,17 @@ public sealed record ModelImportSettings
 }
 
 /// <summary>
-/// Models (glTF/GLB, FBX, OBJ, Collada) → a <see cref="PackedScene"/> of <see cref="Node3D"/>s and
-/// <see cref="MeshInstance3D"/>s through Assimp (Silk.NET.Assimp; ADR "Assimp for import"). Each Assimp node becomes
-/// a node with its transform; its meshes become one <see cref="ArrayMesh"/> with a surface per mesh (shared when
+/// Models (glTF/GLB, FBX, OBJ, Collada) → an <see cref="EntityScene"/> of entities
+/// with <see cref="Ecs.MeshInstance"/>s through Assimp (Silk.NET.Assimp; ADR "Assimp for import"). Each Assimp node becomes
+/// an entity with its transform; its meshes become one <see cref="ArrayMesh"/> with a surface per mesh (shared when
 /// several nodes use the same meshes); materials become <see cref="StandardMaterial3D"/>s (base colour/diffuse,
 /// normal and emissive textures, alpha mode and cutoff, double-sided) and textures load through
 /// <see cref="ResourceLoader"/> (their own <c>.mfmeta</c> settings apply) or from the file's embedded images.
 /// </summary>
 /// <remarks>
 /// <para>Imports are cached in memory (<see cref="CacheCount"/>) by path, file size, modification time and settings,
-/// so instancing a model again, or reloading it after the loader released it, does not re-run Assimp. Each
-/// <see cref="PackedScene.Instantiate"/> clones the imported template; meshes, materials and textures are shared.</para>
+/// so loading a model again after the loader released it does not re-run Assimp. Everything spawned from it shares its
+/// meshes, materials and textures.</para>
 /// <para>Colours in model files are linear (glTF); they are converted to the engine's sRGB-authored material
 /// colours. Not imported yet: cameras, lights, morph targets, PBR metallic/roughness (Blinn-Phong for now).</para>
 /// <para>It reads a model into <see cref="ModelPart"/>s, which entities and nodes are made from (ADR 0402). As nodes, bones (ADR 0208) become one <see cref="Skeleton3D"/> (at the armature node), skinned meshes
@@ -410,7 +410,7 @@ public sealed unsafe class ModelImporter : IAssetImporter
     public Resource Import(string fullPath, string projectPath, AssetMeta? meta)
     {
         var settings = ModelImportSettings.FromMeta(meta, projectPath);
-        return PackedScene.FromModel(Read(fullPath, projectPath, settings));
+        return EntityScene.FromModel(Read(fullPath, projectPath, settings));
     }
 
     /// <summary>Drops every cached import (the engine does at shutdown with <see cref="ResourceLoader.ClearCache"/>).</summary>

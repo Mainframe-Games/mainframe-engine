@@ -7,7 +7,7 @@ internal static class ModelNodes
     /// <exception cref="InvalidDataException">It is not a model.</exception>
     public static Node Load(string path)
     {
-        var root = Make(ResourceLoader.Load<PackedScene>(path).Model ?? throw new InvalidDataException($"'{path}' is not a model."), null);
+        var root = Make(ResourceLoader.Load<EntityScene>(path).Model ?? throw new InvalidDataException($"'{path}' is not a model."), null);
         root.SceneFilePath = path;
         return root;
     }

@@ -37,7 +37,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | `Rendering/Meshes/` | `MeshRenderer` (batching), `PipelineStateCache`, `DrawList`, `Aabb`/`Frustum`, picking, sub-viewport compositor | [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `Resources/Import/` | `AssetImporters`, `TextureImporter`, `ModelImporter` (Assimp) | [Asset pipeline](../assets/asset-pipeline.md) |
 | `Servers/` | `IServer`, `ServerRegistry`, `RenderServer` | [Scene graph & nodes](scene-graph-and-nodes.md#servers-and-render-nodes) |
-| `Resources/` | `Resource`, `PackedScene`, `ResourceLoader`, `SceneSaver`/`ResourceSaver`, `AssetDatabase`, `AssetUid` | [Scene serialization](../assets/scene-serialization.md) |
+| `Resources/` | `Resource`, `ResourceLoader`, `ResourceSaver`, `AssetDatabase`, `AssetUid` | [Scene serialization](../assets/scene-serialization.md) |
 | `Serialization/` | attributes, `TypeRegistry`, `NodeTypeInfo`, codecs, scene reader/writer | [Scene serialization](../assets/scene-serialization.md) |
 | `Rendering/Vulkan/` | `VulkanRenderer`, `IVulkanContext`, `VulkanLoaderBootstrap` | [Vulkan renderer](../rendering/vulkan-renderer.md) |
 | `Rendering/Shadows/` | `ShadowSystem` | [Shadow system](../rendering/shadow-system.md) |
@@ -153,7 +153,7 @@ updates its entry here.
   `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (the `Timer` node for an entity); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Ecs/Scenes/` — scenes of entities (#375, ADR 0354, `docs/assets/entity-scenes.md`): `EntityScene` (`.mfscene` format 3, a `Prefab` with names; `SceneEntities`; the tag `WithScene`: spawned beside a scene and despawned with it), `EntitySceneReader`,
   `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults);
-  models load as `EntityScene`s made from the importer's `ModelPart`s (`Resources/Import/ModelPart.cs`, ADR 0402; `PackedScene.Entities`, ADR 0357) and stay references in files (`SceneInstance`)
+  models load as `EntityScene`s made from the importer's `ModelPart`s (`Resources/Import/ModelPart.cs`, ADR 0402; `EntityScene.FromModel`, ADR 0357) and stay references in files (`SceneInstance`)
 - `MainframeEngine/Src/Navigation/` — ground, paths and avoidance of entities ([ADRs 0227/0228](../../memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`; `NavigationServer2D`/`NavigationServer3D` with one map per world, synced after each fixed
   step; `Entities/` (ADRs 0337 and 0366: `WalkableArea2D`/`3D`, `WalkableGrid2D`/`3D` with a `NavigationGridData`, `WalkableTiles2D`, `PathLink2D`, compared with the map's
@@ -225,7 +225,7 @@ updates its entry here.
   `EntityJoints3D`/`EntityJoints2D`; nodes are described through the same components (`BodyJoint3D.Describe`, `JointMaker2D`)
 - `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body), `TriggerEntered`/`TriggerExited`
   (`Trigger3D`, `Trigger2D`); `EntityPairs` compares steps; `EntityBodies*.Contacts.cs`
-- `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
+- `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, loader and saver, `AssetDatabase`;
   `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)
 - `MainframeEngine.Steamworks/` — the only code that touches Facepunch.Steamworks: `Src/` built twice under one assembly
@@ -399,8 +399,8 @@ flowchart LR
 | Window | `Engine` ctor | `Engine.Dispose` |
 | `SceneTree` (root viewport, `World3D` with its `LightEnvironment`) | `Engine` ctor | `Engine.OnClose` (`Tree.Shutdown()` frees every node) |
 | Input context, `VulkanRenderer`, servers (`RenderServer` → `ShadowSystem`, `DebugLinesRenderer`; `PhysicsServer3D/2D` → one space per world) | `Engine.OnLoad` | `Engine.OnClose` (servers after the tree, before the renderer) |
-| Nodes and their GPU objects (shapes, Spine, sky, grid) | the game / `PackedScene.Instantiate` (GPU objects: the render server on enter) | `Free`/`QueueFree`, else the tree shutdown; orphans by the render server |
-| Loaded resources (`PackedScene`, `.mfres`) | `ResourceLoader.Load` | last `Release()`, else `ResourceLoader.ClearCache()` in `Engine.OnClose` |
+| Nodes and their GPU objects (shapes, Spine, sky, grid) | the game (GPU objects: the render server on enter) | `Free`/`QueueFree`, else the tree shutdown; orphans by the render server |
+| Loaded resources (`EntityScene`, `.mfres`) | `ResourceLoader.Load` | last `Release()`, else `ResourceLoader.ClearCache()` in `Engine.OnClose` |
 
 ## Related docs
 

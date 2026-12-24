@@ -303,34 +303,6 @@ public sealed class AnimationPlayerTests
     }
 
     [Fact]
-    public void TheNewTypesRoundTripThroughAScene()
-    {
-        var rig = BuildRig();
-        rig.Skeleton.AddChild(new MeshInstance3D { Name = "Body", Skin = new Skin(), Mesh = SkinnedQuad() });
-        Own(rig.Root, rig.Root);
-        var json = SceneSaver.ToJson(rig.Root);
-        var copy = (Node3D)PackedScene.Parse(json).Instantiate();
-
-        var skeleton = copy.GetNode<Skeleton3D>("Skeleton");
-        Assert.Equal(["Root", "Arm", "Hand"], skeleton.BoneNames);
-        Assert.Equal([-1, 0, 1], skeleton.BoneParents);
-        Assert.Equal(new Vector3(0, 1, 0), skeleton.GetBoneRest(1).Origin);
-        Assert.Equal("Hand", copy.GetNode<BoneAttachment3D>("Skeleton/HandAttachment").BoneName);
-        var body = copy.GetNode<MeshInstance3D>("Skeleton/Body");
-        Assert.True(body.Mesh!.GetSurface(0).IsSkinned);
-        Assert.Equal([0, 1, 0, 0, 1, 2, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0], body.Mesh.GetSurface(0).Joints[..16]);
-        var player = copy.GetNode<AnimationPlayer>("AnimationPlayer");
-        Assert.Equal(AnimationCallbackMode.Manual, player.CallbackModeProcess);
-        var run = player.GetAnimation("run")!;
-        Assert.Equal(AnimationLoopMode.Linear, run.LoopMode);
-        Assert.Equal([("Step", 0.25f), ("Step", 0.75f)], run.GetEvents().ToArray());
-        Assert.Equal(Quarter, Assert.IsType<Rotation3DTrack>(run.Tracks[0]).Values[1]);
-        Assert.Equal(SceneSaver.ToJson(rig.Root), SceneSaver.ToJson(copy)); // byte-identical re-save
-        rig.Root.Dispose();
-        copy.Dispose();
-    }
-
-    [Fact]
     public void AStaticSurfaceOfASkinnedMeshIsNotDeformed()
     {
         var mesh = SkinnedQuad();

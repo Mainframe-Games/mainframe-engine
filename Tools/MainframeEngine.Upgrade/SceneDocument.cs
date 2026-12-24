@@ -1,60 +1,7 @@
 using System.Text.Json;
+using MainframeEngine.Serialization;
 
-namespace MainframeEngine.Serialization;
-
-/// <summary>File-level constants of <c>.mfscene</c> / <c>.mfres</c> files.</summary>
-public static class SceneFormat
-{
-    /// <summary>
-    /// Current file format number. Files with a higher number are rejected; older ones still load. Format 2 lists the
-    /// nodes flat (<c>"nodes"</c>, each with its <c>"parent"</c> path) and keys inline resources by stable ids
-    /// (<c>"StandardMaterial3D_k3x9a"</c>); format 1 nested <c>"children"</c> under <c>"root"</c> and numbered the
-    /// resources <c>"1"</c>, <c>"2"</c>… in discovery order (re-keyed on the next save).
-    /// </summary>
-    public const int Current = 2;
-
-    public const string SceneExtension = FileExtensions.Scene;
-    public const string ResourceExtension = FileExtensions.Resource;
-
-    internal static JsonElement UpgradeFile(JsonElement root, int format, string source)
-    {
-        if (format == EntityScene.Format)
-            throw new InvalidDataException($"'{source}' is a scene of entities, not of nodes: load it as an EntityScene.");
-        if (format > Current)
-            throw new InvalidDataException($"'{source}' has format {format}; this engine reads up to {Current}. Update the engine.");
-        if (format < 1)
-            throw new InvalidDataException($"'{source}' has an invalid format number {format}.");
-        // Formats 1 and 2 differ in layout only; SceneDocument.Parse reads both.
-        return root;
-    }
-
-    /// <summary>
-    /// Lays out JSON in the scene file style: two-space indent, one member per line, short arrays of scalars on one
-    /// line (<c>[0, 1.5, 0]</c>). Tools that rewrite scene or resource files use it to keep their diffs minimal.
-    /// </summary>
-    public static byte[] FormatJson(ReadOnlySpan<byte> json) => SceneJsonLayout.Format(json);
-
-    internal static readonly JsonDocumentOptions ReadOptions = new()
-    {
-        CommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
-    // Scene and resource files are written compact, then laid out by SceneJsonLayout (its "\n" on every OS keeps a
-    // save on Windows byte-identical to one on macOS/Linux).
-    internal static readonly JsonWriterOptions CompactWriteOptions = new()
-    {
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-
-    // Other committed JSON (project.mfproj): "\n" on every OS (the default is Environment.NewLine).
-    internal static readonly JsonWriterOptions WriteOptions = new()
-    {
-        Indented = true,
-        NewLine = "\n",
-        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-    };
-}
+namespace MainframeEngine.Upgrade;
 
 /// <summary>One node of a parsed scene file (a type entry or a nested scene instance).</summary>
 internal sealed class NodeEntry
@@ -75,7 +22,7 @@ internal sealed class NodeEntry
     public bool IsInstance { get; init; }
 }
 
-internal readonly record struct ConnectionEntry(string From, string Signal, string To, string Method, ConnectFlags Flags);
+internal readonly record struct ConnectionEntry(string From, string Signal, string To, string Method);
 
 /// <summary>A parsed <c>.mfscene</c> file.</summary>
 internal sealed class SceneDocument
@@ -110,12 +57,9 @@ internal sealed class SceneDocument
         {
             foreach (var c in conns.EnumerateArray())
             {
-                var flags = ConnectFlags.Persist;
-                if (c.TryGetProperty("flags", out var fl))
-                    flags |= Enum.Parse<ConnectFlags>(fl.GetString()!);
                 connections.Add(new ConnectionEntry(
                     Required(c, "from", source), Required(c, "signal", source),
-                    Required(c, "to", source), Required(c, "method", source), flags));
+                    Required(c, "to", source), Required(c, "method", source)));
             }
         }
 
@@ -123,22 +67,10 @@ internal sealed class SceneDocument
         {
             Format = format,
             Uid = root.TryGetProperty("uid", out var uid) ? uid.GetString() : null,
-            Resources = ParseResourceTable(root, source),
+            Resources = SceneFormat.ParseResourceTable(root, source),
             Root = rootEntry,
             Connections = connections,
         };
-    }
-
-    internal static Dictionary<string, JsonElement> ParseResourceTable(JsonElement file, string source)
-    {
-        var table = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-        if (!file.TryGetProperty("resources", out var resources))
-            return table;
-        if (resources.ValueKind != JsonValueKind.Object)
-            throw new InvalidDataException($"'{source}': \"resources\" must be an object.");
-        foreach (var r in resources.EnumerateObject())
-            table[r.Name] = r.Value;
-        return table;
     }
 
     /// <summary>

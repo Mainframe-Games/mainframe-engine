@@ -289,8 +289,8 @@ return GameHost.Run(args, static game =>
 }, typeof(PlayerSystems).Assembly);
 ```
 
-`GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`. With a scene of nodes, it starts after the setup.
-With a [scene of entities](../assets/entity-scenes.md), the setup waits until it is loaded and finds them in the world: `game.World.Resource<SceneEntities>()["player"]`.
+`GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`.
+With a [scene](../assets/entity-scenes.md), the setup waits until it is loaded and finds them in the world: `game.World.Resource<SceneEntities>()["player"]`.
 Systems read the input and quit through [resources of the world](ecs.md#in-a-scene-tree).
 
 What the setup makes is there for the whole game: the scenes change beside it. So this is the place for what used to be an autoload, such as a score, the music or a
@@ -306,10 +306,10 @@ staying black and unresponsive (macOS's beachball) until the scene is ready. On 
 
 ```mermaid
 flowchart LR
-    W["worker: ResourceLoader.Load + Instantiate (outside the tree)"] --> P["ISceneLoadable.LoadInBackground (worker)"]
+    W["worker: ResourceLoader.Load"] --> P["worker: meshes of terrain, trees and forests"]
     P --> D["ImagePrefetch: decode images, build coverage mips (thread pool)"]
-    D --> E["main: the scene replaces the current one (OnReady)"]
-    E --> U["main: warm-up frames behind the screen (GPU resources, pipelines; PollLoaded)"]
+    D --> E["main: the scene replaces the current one (entities, then the setup)"]
+    E --> U["main: warm-up frames behind the screen (GPU resources, pipelines)"]
     U --> F["Done: the screen fades out and closes"]
 ```
 
@@ -731,8 +731,8 @@ loader.Load();                    // the rebuilt dll; re-instantiate the scenes
   `LastUnloadedContext` stays alive when something leaked.
 - Keep game objects out of long-lived locals of the code that unloads (Debug builds extend temporaries to the end of
   the method): touch them in separate methods.
-- While a type is missing, scenes load it as `MissingNode`/`MissingResource` with its data and save it back
-  byte-identically; the reloaded assembly restores the real type.
+- While a type is missing, a resource of it loads as a `MissingResource` with its data and is saved back
+  byte-identically; the reloaded assembly restores the real type. A scene with a component that is missing does not load.
 - `DebouncedFileWatcher` (a `FileSystemWatcher` + `Debouncer`) raises one `Changed` batch per burst of file changes —
   for the editor's "rebuild needed" badge (sources) and reload trigger (build output).
 
@@ -798,7 +798,7 @@ Unit suites in [Tests/MainframeEngine.Tests/Project](../../Tests/MainframeEngine
 | `SceneLoadTests`, `LoadingScreenTests`, `ImagePrefetchTests` (ADR 0183) | see [Scene serialization → Asynchronous loading](../assets/scene-serialization.md#asynchronous-loading-adr-0183); the `loading-screen` render golden (moltenvk, lavapipe) |
 | `ProjectServersTests`, `ProjectLocalizationTests` | a project file's gravity moves a body at its tick rate, `maxStepsPerFrame` reaches the tree, the referenced bus layout is the one the audio server mixes with; `defaultLocale` + fallbacks drive `Tr`, `--locale` overrides |
 | `GameUnloadLeakTests` | a game type with `[Export(Translatable)]` re-translated on a locale switch, and a game HUD (`UiDocument` data model, data event, element listener, a raw model never disposed) — with forgotten `Tr`/`SceneTree.LocaleChanged` subscriptions — unload and are **collected** with no UI frame in between |
-| `GameAssemblyLoaderTests`, `DebouncerTests` | Roslyn-compiled game assemblies: load → tick → save/load scenes with inline game resources → unload → **collected** → rebuild in place → reload with values kept; `MissingNode` round trip while unloaded; leak detection; private dependencies; build-output discovery; debounce and the real watcher |
+| `GameAssemblyLoaderTests`, `DebouncerTests` | Roslyn-compiled game assemblies: load → tick → save/load scenes with inline game resources → unload → **collected** → rebuild in place → reload with values kept; `MissingResource` round trip while unloaded; leak detection; private dependencies; build-output discovery; debounce and the real watcher |
 | `ProfilerCommandLineTests`, `ProfilerLinkTests` ([Profiling/](../../Tests/MainframeEngine.Tests/Profiling/)) | the `--profile*` flags record from the first frame, a headless run writes its trace after `--profile-frames` and quits; profiler messages and commands round-trip, an oversized frame keeps its shallowest depths, a slow link drops frames without the game waiting, a session streams between `ProfilerStart` and `ProfilerStop` |
 
 ## Known issues
@@ -806,7 +806,7 @@ Unit suites in [Tests/MainframeEngine.Tests/Project](../../Tests/MainframeEngine
 - Shadow quality cannot switch between `Off` and the other levels after visuals exist (no shadow system to create
   or drop at run time); `Low`/`Medium`/`High` switch at any time.
 - The template's sample scene has a fixed UID (unique within each game, the same across games).
-- Game-registered `RemovedNodeTypes` upgrades and `Codecs.Register` codecs are not removed on unload.
+- Game-registered `Codecs.Register` codecs are not removed on unload.
 - The editor link has no authentication (loopback only).
 
 ## Related docs
