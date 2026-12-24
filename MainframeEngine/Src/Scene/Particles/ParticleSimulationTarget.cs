@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// Where a <see cref="GpuParticles3D"/> simulates (Niagara's sim target; ADR 0303). Both follow one specification: the same
+/// Where a <see cref="Ecs.ParticleEmitter3D"/> simulates (Niagara's sim target; ADR 0303). Both follow one specification: the same
 /// seed gives the same particles on either.
 /// </summary>
 public enum ParticleSimulationTarget
@@ -12,13 +12,13 @@ public enum ParticleSimulationTarget
     Gpu,
 
     /// <summary>
-    /// On the CPU, for emitters whose particles gameplay reads (<see cref="GpuParticles3D.GetParticles"/>); also simulated
+    /// On the CPU, for emitters whose particles gameplay reads (<see cref="SceneTree.GetParticles"/>); also simulated
     /// under <see cref="HeadlessHost"/>. Costs CPU time per particle: keep these emitters small.
     /// </summary>
     Cpu,
 }
 
-/// <summary>One live particle as <see cref="GpuParticles3D.GetParticles"/> reports it.</summary>
+/// <summary>One live particle as <see cref="SceneTree.GetParticles"/> reports it.</summary>
 /// <param name="Position">World space.</param>
 /// <param name="Velocity">World space, units per second.</param>
 /// <param name="Age">Seconds since it started.</param>

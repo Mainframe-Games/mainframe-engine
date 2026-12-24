@@ -188,8 +188,8 @@ public sealed class WelcomeBanner : Node
 
 ## Game UI (RmlUi)
 
-3D text and markers: `Label3D` and `UiMarker3D` translate their text with `Atr` on ready and on locale change, and
-`Label3D` draws characters its font lacks from the faces this section's `FontFallbackTable` names for the current
+3D text and markers: `TextLabel` and `UiMarker3D` translate their text, also when the locale changes, and
+`TextLabel` draws characters its font lacks from the faces this section's `FontFallbackTable` names for the current
 locale ([World-space UI](../ui/world-space-ui.md#text-layout-and-fallback-fonts)).
 
 

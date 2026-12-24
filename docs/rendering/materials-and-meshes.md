@@ -138,7 +138,7 @@ colour in the engine, colours are authored in sRGB and converted to linear when 
 | Transparency | `Transparency`: `Opaque`, `Cutout` (discard below `AlphaCutoff`), `Blend` (straight alpha, back to front, no depth write in the scene pass, casts no shadow; with TAA it writes its depth and motion vectors just before the resolve unless `OutputDepthAndVelocity` is off, ADR 0305); `NoDepthTest` (Godot's `no_depth_test`: drawn in the transparent pass with no depth test or writes; the object-ID pass still depth-tests it; ADR 0200) |
 | Rendering | `ShadingMode` (`BlinnPhong`, `Unshaded`, `Pbr`), `CullMode` (`Back`, `Front`, `Disabled`), `DoubleSided` (cull nothing, back faces lit with the flipped normal), `RenderPriority` (transparent order) |
 | UV | `UvScale`, `UvOffset` |
-| Particles (ADR 0206) | `BlendMode` (`Mix`, `Add`), `VertexColorUseAsAlbedo`, `BillboardMode` (`Disabled`, `Enabled`, `FixedY`, `Particles`): honoured by [`GpuParticles3D`](particles-3d.md) draw passes only; mesh surfaces always mix and are not billboarded |
+| Particles (ADR 0206) | `BlendMode` (`Mix`, `Add`), `VertexColorUseAsAlbedo`, `BillboardMode` (`Disabled`, `Enabled`, `FixedY`, `Particles`): honoured by [`ParticleEmitter3D`](particles-3d.md) draw passes only; mesh surfaces always mix and are not billboarded |
 
 Each property setter bumps `Material.Version`. On the next frame the renderer:
 
@@ -182,7 +182,7 @@ A built-in material for leaves, grass and bark, following the `OutlineMaterial3D
 | ADR 0172: bark | `MossCoverage` (0), `MossColor`, `MossPatchSize`; `DetailScale` (0 = off), `DetailStrength`: the normal map again at a finer tiling (UDN) |
 | ADR 0172: levels | `InstanceVisibility`, `InstanceVisibilityBegin`/`End`/`Margin`: a per-instance visibility range (instanced tree levels) |
 
-- **Wind** (`include/wind.slang`, `windOffset`): the world's wind from `WorldEnvironment` (`frame.wind`,
+- **Wind** (`include/wind.slang`, `windOffset`): the world's wind from `SceneEnvironment` (`frame.wind`,
   `frame.windParams`) and the time `frame.clip.z`. `Engine` sets `FrameContext.Time` to the summed tree deltas,
   wrapped every hour, so `--fixed-fps` runs are deterministic (frame N is N / 60 s in the render tests).
   - **Flutter**, a port of Ez Tree's leaf shader: `0.5 sin(ωt + o) + 0.3 sin(2ωt + 1.3o) + 0.2 sin(5ωt + 1.5o)`, with
@@ -192,7 +192,7 @@ A built-in material for leaves, grass and bark, following the `OutlineMaterial3D
   - **Branch bend** (not in Ez Tree): a lean downwind of up to `kBranchBend` = 0.35 m × `Custom0.x²`, oscillating
     slowly (0.37 ω) with the phase `Custom0.z`.
   - **Gusts** (G8e.5, [ADR 0278](../../memory/decisions/0278-gusts-on-the-simple-wind.md)): with
-    `WorldEnvironment.WindGusts` > 0 (`frame.windParams.w`; 0 by default) the strength is scaled by
+    `SceneEnvironment.WindGusts` > 0 (`frame.windParams.w`; 0 by default) the strength is scaled by
     `1 + WindGusts · windGust(worldPos)`, the slow simplex field (features of about 60 m) rolling downwind that the
     hierarchical trees gust with (± 40 % at their instance origin), so grass and the treetops gust together. The Forest
     uses 0.4.
@@ -761,7 +761,7 @@ Measured on an Apple M5 with MoltenVK:
 `MeshSurface.Lods` holds coarser levels (`MeshLod`: index-only or with their own geometry) appended after the surfaces in
 `MeshGpu`'s buffers; `MeshRenderer.Prepare` picks one per instance and view by projected error
 (`GeometryInstance3D.LodBias`, `rendering.meshLodThreshold`), shadows use the same level, and authored `<name>_LODn`
-nodes merge on import. `Decal` nodes project albedo, normal, ORM and emission onto opaque `StandardMaterial3D` and
+nodes merge on import. [Decals](rendering-features.md#decals) project albedo, normal, ORM and emission onto opaque `StandardMaterial3D` and
 terrain surfaces before lighting: each view keeps the 32 nearest decals in a UBO and atlas at set 0 bindings 8 and 9, and
 every instance carries a mask of the decals its bounds touch. Both are documented in
 [Rendering features](rendering-features.md#levels-of-detail-g64). Render tests: `lod`, `decals`.

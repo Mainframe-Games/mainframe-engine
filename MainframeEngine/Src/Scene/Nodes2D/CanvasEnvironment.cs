@@ -6,7 +6,7 @@ namespace MainframeEngine;
 /// Post-processing for its viewport's 2D canvas (ADR 0185): glow, colour adjustments, lift/gamma/gain, tint, vignette,
 /// chromatic aberration and film grain over the canvas layers up to <see cref="MaxLayer"/>; higher layers draw on top
 /// untouched, and the game UI is never affected. Godot does this with a <c>WorldEnvironment</c> whose environment uses the
-/// Canvas background mode; the engine's <see cref="WorldEnvironment"/> is 3D-only (its <see cref="PostProcessProfile"/>
+/// Canvas background mode; the engine's <see cref="SceneEnvironment"/> is 3D-only (its <see cref="PostProcessProfile"/>
 /// runs on the HDR scene), so a 2D scene gets this node with the same groups. Only the root viewport's first
 /// <see cref="CanvasEnvironment"/> is used; its properties are read every frame, so they can be animated.
 /// </summary>

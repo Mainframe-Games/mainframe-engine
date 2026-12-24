@@ -7,7 +7,7 @@ their shapes. All of these are drawn by the engine's **gizmo draw list**: lines 
 anti-aliased edges, solid shaded shapes, and icons rasterised from SVG. Collision shapes, selection boxes, paths and
 navigation stay [debug lines](#debug-lines-on-surfaces) (1 pixel). Games draw their own guides, grids and footprints
 through the same list as [world lines](#world-lines-for-games). The editor grid is the analytic style of
-[`Grid3D`](scene-grid.md#analytic-style). The dev overlay's screen gizmos (light and axis markers in a game window) are
+[`ReferenceGrid`](scene-grid.md#analytic-style). The dev overlay's screen gizmos (light and axis markers in a game window) are
 something else: [Developer overlay → Screen gizmos](../tools/dev-overlay.md#screen-gizmos).
 
 ## Key types
@@ -66,7 +66,7 @@ lines.Polyline(roadGuide, guideColour, 3f, LineWidthUnit.Pixels);
   `lineDepth` in `Gizmo.vk.frag`), whole down to about 3.6°; a line more than about 7 % of the view depth behind a
   surface stays hidden. Lines lying flat in a surface (decal-like ribbons) are not done.
 - **Exposure**: `ignoreExposure: true` divides the line's linear colour by the view's effective exposure (manual × the
-  world's × auto, as `Label3D.IgnoreExposure` does, ADR 0257; a push constant from `RenderServer.DrawLines`), so the
+  world's × auto, as `LabelStyle.IgnoreExposure` does, ADR 0257; a push constant from `RenderServer.DrawLines`), so the
   tonemap shows the authored colour at noon and at night and glow does not pick it up. After post (ADR 0169) colours
   are display values and exposure does not apply.
 - **2D** (a canvas): a width in metres is in the list's own units, scaled by the canvas transform.
@@ -119,8 +119,7 @@ when selected. Clicking within the icon's radius selects the node.
 
 Their shapes are depth-tested gizmo lines 1.5 pt wide in the accent colour: a directional light's arrow, a spot light's
 cone (to its range when selected), an omni light's or audio player's range when selected (three faint great circles
-and the sphere's outline as the camera sees it), a camera's frustum with a solid "up" triangle. `Marker3D` keeps its
-axis cross (debug lines).
+and the sphere's outline as the camera sees it), a camera's frustum with a solid "up" triangle.
 
 ## Debug lines on surfaces
 

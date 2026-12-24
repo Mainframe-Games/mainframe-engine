@@ -96,7 +96,7 @@ Every runtime **content** read moved to it. That means `ResourceLoader`, `AssetD
 and the canvas `Shader`, `UiFileInterface` and `RmlContentFileInterface` (RmlUi already reads through a managed
 `Stream`, fonts included), `Tr`/`TranslationSet`/`FontFallbackTable`, `AudioStream`/`AudioDecoder` (streaming needs
 seekable streams), `MusicManifest`/`AdaptiveMusic`, `SpineFolder`/`SpineTextureLoader`, `SkyEnvironment`, `TerrainData`,
-`LightProbeData`, `TreeMaterials`, `Label3D` and `ProjectSettings` loading.
+`LightProbeData`, `TreeMaterials`, `TextLabel` and `ProjectSettings` loading.
 
 - **Assimp.** `ModelImporter` imports at run time with `ImportFileExWithProperties(fullPath, …, (FileIO*)null, …)`. It
   gets an `aiFileIO` bridge over `ContentFiles` streams (`AssimpContentIO`, used only when the model lies under a

@@ -35,7 +35,7 @@ public sealed class FileFormatFixtureTests
         var root = Read(path);
         Assert.Equal(version < format.Current, FileFormats.Upgrade(format, root, path));
         if (format.HasTypeVersions)
-            FileFormats.UpgradeTypes(root);
+            FileFormats.UpgradeTypes(root, static name => TypeRegistry.Get(name) ?? NodeTypes.Get(name), log: null);
         return FileFormats.Write(format, root);
     }
 

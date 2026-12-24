@@ -32,7 +32,7 @@ public sealed class Label3DBatchScene(HostOptions host) : ShadowSceneBase(host)
         scene.AddChild(new MeshInstance3D { Name = "Floor", Mesh = new PlaneMesh { Size = new Vector2(60, 60) }, MaterialOverride = Plain(70, 76, 84) });
         scene.AddChild(Sun(new Vector3(0.3f, -0.8f, -0.5f)));
 
-        var lato = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(MainframeEngine.Label3D.DefaultFontPath)));
+        var lato = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve(LabelStyle.DefaultFontPath)));
         var mono = Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve("Assets/UI/fonts/RobotoMono-Regular.ttf")));
         int[] sizes = [24, 32, 48];
         for (var row = 0; row < Rows; row++)

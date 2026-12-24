@@ -98,7 +98,7 @@ public class ParticleBenchmarks
         for (var i = 0; i < _simulations.Length; i++)
         {
             written += ParticleInstances.Write(_simulations[i].Particles, _simulations[i].Tables, _settings[i].Lifetime, 0.5f,
-                GpuParticles3D.DrawOrderEnum.ViewDepth, Matrix4x4.Identity, camera, forward, _order, _keys, _instances);
+                ParticleDrawOrder.ViewDepth, Matrix4x4.Identity, camera, forward, _order, _keys, _instances);
         }
 
         return written;

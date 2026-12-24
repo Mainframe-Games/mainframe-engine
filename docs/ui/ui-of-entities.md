@@ -154,7 +154,6 @@ var terminal = world.Spawn(place, new UiPage("Assets/UI/terminal.rml"), new UiPa
 
 ## Known limits
 
-- Capturing a key for a rebinding menu of a game's own needs an `InputRebinder` node.
 - A panel has one document, and no code can move its pointer (`PanelInputMode.Manual`). A marker has a row and does not move an element of another page.
 - There are no events for a marker that comes into view or a panel that is pointed at.
 - A page covers the window; `Region` exists on a `UiLayer` only.

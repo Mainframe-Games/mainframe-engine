@@ -3,23 +3,26 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Captures the scene around an entity for the surfaces in its box to reflect: what <see cref="ReflectionProbe3D"/> is for a node
+/// Captures the scene around an entity for the surfaces in its box to reflect
 /// (docs/rendering/lights-of-entities.md#probes). With a <see cref="LocalTransform"/> it belongs to the world of the tree's root, and captures once when it
 /// appears and again on <see cref="Update"/>.
 /// </summary>
 [Component]
 public struct ReflectionProbe()
 {
-    /// <inheritdoc cref="ReflectionProbe3D.Extents"/>
+    /// <summary>Half the size of the box the probe applies to, centred on the node (metres).</summary>
     public Vector3 Extents = new(10f);
 
-    /// <inheritdoc cref="ReflectionProbe3D.BoxProjection"/>
+    /// <summary>
+    /// Parallax-correct the reflections against the box (Lagarde's box projection): right for a room or a street whose walls
+    /// are the box. Off, the capture is treated as infinitely far (right for distant surroundings).
+    /// </summary>
     public bool BoxProjection;
 
-    /// <inheritdoc cref="ReflectionProbe3D.BlendDistance"/>
+    /// <summary>How far inside the box's edge the probe fades to the sky (metres; 0: a hard edge).</summary>
     public float BlendDistance = 1f;
 
-    /// <inheritdoc cref="ReflectionProbe3D.Intensity"/>
+    /// <summary>Multiplies the captured light.</summary>
     public float Intensity = 1f;
 
     /// <summary>Captures again whenever the sun of the <see cref="DayCycle"/> has moved a step.</summary>
@@ -33,21 +36,6 @@ public struct ReflectionProbe()
 
     /// <summary>Captures the scene again; a capture that is being made ends first.</summary>
     public void Update() => Updating = true;
-
-    /// <summary>The settings of <paramref name="node"/>.</summary>
-    /// <param name="node">The node.</param>
-    public static ReflectionProbe From(ReflectionProbe3D node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return new ReflectionProbe
-        {
-            Extents = node.Extents,
-            BoxProjection = node.BoxProjection,
-            BlendDistance = node.BlendDistance,
-            Intensity = node.Intensity,
-            FollowsSun = node.UpdateMode == ReflectionProbeUpdateMode.SunStep,
-        };
-    }
 }
 
 /// <summary>

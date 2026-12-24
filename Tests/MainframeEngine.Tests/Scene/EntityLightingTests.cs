@@ -77,7 +77,6 @@ public sealed class EntityLightingTests : IDisposable
         var probe = _tree.World.Spawn(new LocalTransform(new Vector3(1, 2, 3)), new ReflectionProbe { Extents = new Vector3(4), BoxProjection = true });
         Tick();
         var entry = Assert.Single(world3D.ReflectionProbeList);
-        Assert.Empty(world3D.ReflectionProbes); // the nodes
         Assert.Equal((new Vector3(1, 2, 3), new Vector3(4), true, true), (entry.Center, entry.Extents, entry.BoxProjection, entry.CapturePending));
 
         (entry.CapturePending, entry.CaptureCount) = (false, 1); // as the renderer does

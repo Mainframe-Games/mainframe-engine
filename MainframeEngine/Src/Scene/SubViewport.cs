@@ -135,10 +135,10 @@ public class SubViewport : SceneViewport
     public bool ObjectIds { get; set; }
 
     /// <summary>
-    /// Run the post-processing of the view's world (ADR 0169): its <see cref="WorldEnvironment.PostProcess"/> profile and
+    /// Run the post-processing of the view's world (ADR 0169): its <see cref="SceneEnvironment.PostProcess"/> profile and
     /// lens — SSAO, auto exposure, glow, light shafts, depth of field, the tonemap curve, the colour grade, film effects —
     /// and <see cref="AntiAliasing"/>, with the view's own effect instances and histories. Debug visuals (the
-    /// <see cref="Grid3D"/>, <see cref="SceneViewport.DebugLines"/>, <see cref="SceneViewport.OverlayLines"/>) are drawn
+    /// <see cref="Ecs.ReferenceGrid"/>, <see cref="SceneViewport.DebugLines"/>, <see cref="SceneViewport.OverlayLines"/>) are drawn
     /// after the effects, neither graded nor blurred. Off by default: the view gets the engine tonemap alone. Ignored with
     /// <see cref="TransparentBg"/> (the post chain writes opaque images). The editor's scene view turns it on.
     /// </summary>

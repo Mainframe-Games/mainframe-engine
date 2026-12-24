@@ -47,7 +47,7 @@ public sealed class AnimatorValueTests : IDisposable
             Value("Lamp", "Position", 3, [0f, 1f], 0f, 0f, 0f, 1f, 2f, 3f), Value("Lamp", "RotationDegrees:y", 1, [0f, 1f], 0f, 360f), Value("Lamp", "RotationDegrees:x", 1, [0f, 1f], 10f, 20f));
         Clip("dim", 1f, AnimationLoopMode.PingPong, new BezierTrack { Path = "Lamp", Property = "Energy", Times = [0f, 1f], Values = [0f, 3f], OutHandles = [new Vector2(0.3f, 0f)], InHandles = [default, new Vector2(-0.3f, 0f)] },
             Value("Lamp", "Range", 1, [0f, 1f], 2f, 4f));
-        var light = new OmniLight3D { Name = "Lamp", Energy = 7f, Range = 9f, Position = new Vector3(1f, 2f, 3f) };
+        var light = new LampNode { Name = "Lamp", Energy = 7f, Range = 9f, Position = new Vector3(1f, 2f, 3f) };
         var root = new Node3D();
         root.AddChild(light);
         var player = new AnimationPlayer { CallbackModeProcess = AnimationCallbackMode.Manual };
@@ -206,4 +206,12 @@ public sealed class AnimatorValueTests : IDisposable
         foreach (var chunk in world.Query<OmniLightSource>())
             Assert.False(chunk.HasChanged<OmniLightSource>(since));
     }
+}
+
+/// <summary>A node with the values of a lamp, for an <see cref="AnimationPlayer"/> to set.</summary>
+public sealed partial class LampNode : Node3D
+{
+    [Export] public float Energy { get; set; } = 1f;
+    [Export] public float Range { get; set; } = 5f;
+    [Export] public Vector3 Color { get; set; } = Vector3.One;
 }

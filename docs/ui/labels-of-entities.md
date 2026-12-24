@@ -3,7 +3,8 @@
 ## Purpose
 
 Text without a node, in the 3D world and on the [2D canvas](../2d/sprites-of-entities.md#text): a sign, a name over a head, the damage of a hit. An entity with a `TextLabel` and a place shows it, thousands of them in a few draws.
-([ADR 0361](../../memory/decisions/0361-labels-markers-and-panels-of-entities.md); the settings are those of [`Label3D`](world-space-ui.md))
+([ADR 0361](../../memory/decisions/0361-labels-markers-and-panels-of-entities.md))
+[World-space UI](world-space-ui.md) has the layout, the fonts and the renderer.
 
 ```csharp
 var sign = ResourceHandle.Of(new LabelStyle { FontSize = 48, OutlineSize = 8, Billboard = BillboardMode.Enabled });
@@ -40,9 +41,9 @@ label. It lays them out again only when the text, the style or the locale is ano
 
 ## Tests
 
-`TextLabelTests.cs`: the same glyphs and look as the node, texts from systems, the locale, copies, 0 B a frame for 1,000 labels. `EntityLightingTests` compares the picture with the nodes', pixel by pixel.
+`TextLabelTests.cs`: glyphs and look, texts from systems, the locale, copies, 0 B a frame for 1,000 labels.
 
 ## Known limits
 
-- No light falls on them and they cast no shadow, which a `Label3D` with `Shaded` or `AlphaCut` can have.
+- No light falls on them and they cast no shadow, which a `Label3D` of 1.x could with `Shaded` or `AlphaCut`.
 - `ShadowColor` is for the canvas only.

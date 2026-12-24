@@ -3,7 +3,7 @@ using System.Numerics;
 namespace MainframeEngine.Ecs;
 
 /// <summary>
-/// Keeps an entity on a curve: what <see cref="PathFollow3D"/> is for a node, with the same rules. <see cref="PathFollowers"/>
+/// Keeps an entity on a curve. <see cref="PathFollowers"/>
 /// advances <see cref="Progress"/> and writes the <see cref="LocalTransform"/>, so the curve is relative to the entity's
 /// <see cref="Parent"/>, or to the world. See docs/navigation/paths.md#followers-as-entities. <c>default</c> has no curve: start from the constructor.
 /// </summary>

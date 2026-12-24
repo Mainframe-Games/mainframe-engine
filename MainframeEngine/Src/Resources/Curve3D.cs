@@ -9,7 +9,7 @@ namespace MainframeEngine;
 /// equal arc length (<see cref="BakeInterval"/>) for sampling by distance (<see cref="SampleBaked"/>) and closest-point
 /// queries (<see cref="GetClosestOffset"/>). A <see cref="Closed"/> curve adds the segment from the last point back to
 /// the first; the bake also keeps a unit tangent per baked point and, with <see cref="UpVectorEnabled"/>, a
-/// rotation-minimising up vector (ADR 0215), which <see cref="PathFollow3D"/> uses.
+/// rotation-minimising up vector (ADR 0215), which <see cref="Ecs.PathFollower3D"/> uses.
 /// </summary>
 /// <remarks>
 /// <para>Storage is one exported float array, <see cref="FloatsPerPoint"/> floats per point (position, in, out, tilt,

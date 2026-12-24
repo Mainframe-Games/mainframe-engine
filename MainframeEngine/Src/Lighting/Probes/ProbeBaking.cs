@@ -152,7 +152,7 @@ internal sealed class ProbeBaking(IProbeBakeOwner owner)
         if (!_warnedNoCycle)
         {
             _warnedNoCycle = true;
-            Log.Warning($"[Probes] '{owner.Name}': Relight is on but the scene has no DayNightCycle or DayCycle; the volume bakes and stays static.");
+            Log.Warning($"[Probes] '{owner.Name}': Relight is on but the scene has no DayCycle; the volume bakes and stays static.");
         }
 
         return null;

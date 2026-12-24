@@ -9,7 +9,7 @@ fixed-step physics process, process, deferred calls and frees, transform sync, i
 signals. Nodes are thin front-ends to engine **servers** (rendering now; physics and UI later):
 the node holds editable state, the server holds GPU/physics objects.
 
-Names follow Godot (`Node3D`, `Camera3D`, `OmniLight3D`, `WorldEnvironment`, `QueueFree`, `NodePath`,
+Names follow Godot (`Node3D`, `Camera3D`, `QueueFree`, `NodePath`,
 …) with two exceptions recorded in the [Godot-names ADR](../../memory/decisions/0010-godot-node-names.md):
 the root is `SceneViewport` (not `Viewport`, which the renderer uses unqualified for
 `Silk.NET.Vulkan.Viewport`) and lifecycle methods use the engine's `On*` prefix.
@@ -58,19 +58,12 @@ classDiagram
     Node <|-- Node3D
     Node <|-- Node2D
     Node <|-- SceneViewport
-    Node <|-- WorldEnvironment
-    Node <|-- Timer
     Node3D <|-- VisualInstance3D
     Node3D <|-- Camera3D
-    Node3D <|-- Light3D
-    Light3D <|-- DirectionalLight3D
-    Light3D <|-- OmniLight3D
-    Light3D <|-- SpotLight3D
     VisualInstance3D <|-- GeometryInstance3D
     GeometryInstance3D <|-- MeshInstance3D
     GeometryInstance3D <|-- Sprite3D
     SceneViewport <|-- SubViewport
-    VisualInstance3D <|-- Grid3D
     Node2D <|-- Camera2D
 ```
 
@@ -82,9 +75,9 @@ classDiagram
 | `SceneTree`, `SceneTreeTimer` | [Scene/SceneTree.cs](../../MainframeEngine/Src/Scene/SceneTree.cs) | frame loop, process lists, groups, deferred queue, `NodeId` registry |
 | `SceneViewport`, `World3D`, `World2D` | [Scene/](../../MainframeEngine/Src/Scene/) | root viewport, render scenario |
 | `Node3D`, `Node2D`, `Transform3D`, `Basis`, `Transform2D`, `EulerAngles` | [Scene/](../../MainframeEngine/Src/Scene/) | cached, dirty-flagged transforms |
-| `NodePath`, `NodeId`, `ProcessMode`, `Timer` | [Scene/](../../MainframeEngine/Src/Scene/) | |
+| `NodePath`, `NodeId`, `ProcessMode` | [Scene/](../../MainframeEngine/Src/Scene/) | |
 | `InputEvent*`, `InputRouter` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) | SDL/Silk input → tree |
-| `VisualInstance3D`, `Camera3D`, `Light3D` (+3), `WorldEnvironment`, `Sky`, `Grid3D` | [Scene/Nodes3D/](../../MainframeEngine/Src/Scene/Nodes3D/) | render front-ends |
+| `VisualInstance3D`, `Camera3D` | [Scene/Nodes3D/](../../MainframeEngine/Src/Scene/Nodes3D/) | render front-ends |
 | `Camera2D` | [Scene/Nodes2D/](../../MainframeEngine/Src/Scene/Nodes2D/) | |
 | `IServer`, `ServerRegistry`, `RenderServer` | [Servers/](../../MainframeEngine/Src/Servers/) | |
 | `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D` | [Scene/Nodes3D/GeometryInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/GeometryInstance3D.cs) | batched mesh drawables — see [Materials & meshes](../rendering/materials-and-meshes.md) |
@@ -215,7 +208,7 @@ and the backlog beyond `MaxPhysicsStepsPerFrame`), as Godot does, so a stall rea
 - `CallDeferred(Action)` and the allocation-free `CallDeferred(Action<object?>, state)` (on nodes inside a
   tree, or on `SceneTree`) run at step 3.
 - `SceneTree.CreateTimer(seconds)` returns a one-shot `SceneTreeTimer` (`Timeout` event);
-  the `Timer` node (`WaitTime`, `OneShot`, `Autostart`, `ProcessCallback`) is the saveable kind.
+  an entity counts with a [`Countdown`](ecs.md#countdowns).
 - `SceneTree.ChangeScene(Node | EntityScene)` / `ChangeSceneToFile(pathOrUid)` replace the current scene. Outside a tick
   and outside input dispatch (start-up, tools) the swap is immediate. During a tick or a `PushInput` (UI clicks run there,
   outside the tick) it waits for Godot's scene change flush: after the frame's process callbacks and deferred calls,
@@ -326,7 +319,7 @@ them in reverse order after the tree is freed.
   on them (SSAO), when an enabled effect needs them or `ForceDepthPrepass` is set
   ([Post-processing](../rendering/post-processing.md)); `DebugView` shows the motion vectors.
 - `RenderMain(viewport)` — writes the frame's shared set 0 (`IVulkanContext.Frame.Begin(camera, World3D.Lights)`:
-  camera + lights, once per frame), then the `WorldEnvironment`'s sky, visuals with a negative `RenderPriority`,
+  camera + lights, once per frame), then the sky of the `SceneEnvironment`, visuals with a negative `RenderPriority`,
   the opaque mesh batches, the other visuals by `RenderPriority` then tree-entry order, and the transparent mesh
   batches back to front, all into the HDR scene target ([Color pipeline](../rendering/color-pipeline.md)).
 - `PickAsync(x, y)` / `RequestPick` + `TryGetPickResult` — GPU picking ([Materials & meshes](../rendering/materials-and-meshes.md#picking-object-ids));
@@ -335,7 +328,7 @@ them in reverse order after the tree is freed.
 - It tracks every GPU resource owner it created, so nodes removed but never freed are still released at
   shutdown.
 
-**Render node front-ends**:
+**Render node front-ends** ([lights](../rendering/lights-of-entities.md), the [environment](../rendering/camera-and-environment-of-entities.md#environment), labels, particles and paths are entities only):
 
 | Node | Wraps | Notes |
 |---|---|---|
@@ -344,13 +337,9 @@ them in reverse order after the tree is freed.
 | `MultiMeshInstance3D` (`GeometryInstance3D`) | `MeshRenderer`, `MultiMeshGpu` | `Multimesh`: every instance of a `MultiMesh` as one render item, from a persistent instance buffer (ADR 0151, [MultiMesh](../rendering/materials-and-meshes.md#multimesh-adr-0151)) |
 | `SubViewport` | its own `World3D`, offscreen targets | rendered before the main pass; picking; shown in the UI as an `engine://` image |
 | `Skeleton3D`, `BoneAttachment3D`; skinned `MeshInstance3D` | `MeshRenderer`, `MeshSkinner` | bones as data (names, parents, rests; poses at run time); a skinned mesh (`Skeleton`, `Skin`) is pre-skinned by a compute pass each frame and then drawn like any mesh; an attachment follows a bone. `AnimationPlayer` (a plain `Node`) plays their clips ([Animation and skinning](../animation/animation.md), ADR 0207) |
-| `Path3D`, `PathFollow3D` | `Curve3D` | a curve in the scene; followers place themselves (and their children) at `Progress` metres with a rotation mode, optionally moving at `Speed` ([Paths](../navigation/paths.md), ADR 0215) |
-| `Path2D`, `PathFollow2D` | `Curve2D` | the same in 2D, in pixels; followers turn `+X` along the curve when `Rotates` ([Paths](../navigation/paths.md), ADR 0242) |
-| `Grid3D` | `SceneGrid3d` | debug/editor grid: no shadows, `RenderPriority` -100 |
+| `Path2D`, `PathFollow2D` | `Curve2D` | a curve in the scene, in pixels; followers place themselves (and their children) at `Progress` and turn `+X` along the curve when `Rotates` ([Paths](../navigation/paths.md), ADR 0242) |
 | `Camera3D` | `PerspectiveCamera` | `Current`, `Fov`, `Near`, `Far`; looks along `-Z`; `RenderCamera` is the synced math camera |
 | `Camera2D` | `OrthographicCamera` | `Current`, `Zoom`, `Distance` |
-| `DirectionalLight3D`, `OmniLight3D`, `SpotLight3D` | `DirectionalLight`, `PointLight`, `SpotLight` | `Color`, `Energy`, `Range`, cone angles; direction = global `-Z`; registered in `World3D.Lights` |
-| `WorldEnvironment` | `SkyEnvironment` | `Sky` resource (procedural / panoramic / cubemap + colors), `AmbientColor` |
 
 The pre-M2 math cameras are now `PerspectiveCamera` / `OrthographicCamera` (`ICamera`), still usable
 without a tree.

@@ -58,7 +58,7 @@ public class Camera3D : Node3D, ICurrentCamera, IViewCamera
 
     /// <summary>
     /// This camera's lens (Godot's <c>Camera3D.attributes</c>, ADR 0168): depth of field and film effects, replacing the
-    /// world's <see cref="WorldEnvironment.CameraAttributes"/> while this is the root view's current camera.
+    /// world's <see cref="SceneEnvironment.CameraAttributes"/> while this is the root view's current camera.
     /// </summary>
     [Export]
     public CameraAttributesPractical? Attributes { get; set; }

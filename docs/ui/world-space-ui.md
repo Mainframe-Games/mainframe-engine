@@ -12,13 +12,13 @@ proposal moved here (its changes are in [Changes from the proposal](#changes-fro
 order, panels and post),
 [ADR 0258](../../memory/decisions/0258-batched-label3d-renderer.md) (the batched text renderer)
 
-Text and UI in the 3D world: `Label3D` for signs and tags drawn in the scene, `UiMarker3D` for nameplates, health bars,
+Text and UI in the 3D world: `TextLabel` for signs and tags drawn in the scene, `UiMarker3D` for nameplates, health bars,
 prompts and waypoints drawn on the HUD at a 3D point, `UiPanel3D` for terminals and in-world menus (a whole RmlUi context
 on a quad, clicked with the mouse, a crosshair or code), and the camera helpers they use.
 
-Entities have the same three as components: [labels](labels-of-entities.md), [markers](ui-of-entities.md#markers) and [panels](ui-of-entities.md#panels).
+The last two exist as components too: [markers](ui-of-entities.md#markers) and [panels](ui-of-entities.md#panels).
 
-| | `Label3D` | `UiMarker3D` | `UiPanel3D` |
+| | `TextLabel` | `UiMarker3D` | `UiPanel3D` |
 |---|---|---|---|
 | Drawn | in the scene pass, batched (HDR, tonemapped, fog) | after the tonemap, on a screen `UiLayer` (exact colours) | in the scene, from the panel's own texture |
 | Hidden by walls | depth test (`NoDepthTest` turns it off) | physics occlusion (optional) | depth test |
@@ -48,39 +48,35 @@ Entities have the same three as components: [labels](labels-of-entities.md), [ma
   rasterised into the primary font's atlas pages; kerning applies only between glyphs of one face; lines keep the
   primary font's ascent and descent. `Font.Layout`/`MeasureLine` also take an extra list searched after `Fallbacks`.
 - `TextLayout.BreakLines` (internal) breaks text at `\n`/`\r\n` and wraps inside a width with Godot's `AutowrapMode`
-  (`Arbitrary`, `Word`, `WordSmart`; greedy, spaces at a break dropped). `Label2D` and `Label3D` share it; `Label2D`'s
+  (`Arbitrary`, `Word`, `WordSmart`; greedy, spaces at a break dropped). `Label2D` and `TextLabel` share it; `Label2D`'s
   output is unchanged.
 - `LocaleFallbackFonts` (internal) loads the faces the project's `FontFallbackTable` (`Assets/locale/fonts.mfres`) names for
-  `Tr.LocaleChain`, the same table the game UI loads into RmlUi ([Localization](../localization/localization.md)). `Label3D` uses them when
+  `Tr.LocaleChain`, the same table the game UI loads into RmlUi ([Localization](../localization/localization.md)). A label uses them when
   its font lacks a glyph, so CJK text shows once the project lists a CJK face.
 
-## Label3D
+## Labels
 
-Godot's `Label3D`: glyph quads laid out from the font's atlas, rebuilt only when the text, a property or the locale
-changes, and drawn by the batched text renderer (below; lit labels by the mesh batcher). Options: `Text` (translated with `Atr`),
-`Font` (null = the engine's Lato Latin), `FontSize`, `PixelSize`, `Modulate`, `OutlineSize`, `OutlineModulate`,
+An entity with a [`TextLabel`](labels-of-entities.md) and a place: glyph quads laid out from the font's atlas, rebuilt only when the text, a setting or the locale
+changes, and drawn by the batched text renderer (below). Its text is translated with `Tr`. The `LabelStyle`, which many share, has the names of Godot's `Label3D`:
+`Font` (null = the engine's Lato Latin), `FontSize`, `PixelSize`, `OutlineSize`, `OutlineColor`,
 `OutlineRenderPriority`, `TextRenderPriority`, `HorizontalAlignment`, `VerticalAlignment`, `Offset`, `Width` (500 px),
-`Autowrap`, `LineSpacing`, `Uppercase`, `Billboard`, `FixedSize`, `NoDepthTest`, `Shaded`, `DoubleSided`, `AlphaCut`
-(`Disabled` blends, `Discard` is a depth-writing cutout), `IgnoreExposure` (below). `GetLines()` returns the laid-out
-lines and `GetAabb()` the local bounds.
+`Autowrap`, `LineSpacing`, `Uppercase`, `Billboard`, `FixedSize`, `NoDepthTest`, `DoubleSided`, `AlphaCut`
+(`Disabled` blends, `Discard` is a depth-writing cutout), `IgnoreExposure` (below).
 
-- **Lines.** The block is as wide as its widest line (or `Width` when wrapping) and is aligned around the node; each line
+- **Lines.** The block is as wide as its widest line (or `Width` when wrapping) and is aligned around the entity; each line
   aligns inside the block.
 - **`FixedSize`.** The renderer scales the model matrix per view (`Billboard.FixedSize`, after the billboard) so one
-  label pixel covers one framebuffer pixel at any distance. Like the billboard, it is CPU-side: the colour pass, picking
-  and (for mesh labels) casters all see the same quad.
+  label pixel covers one framebuffer pixel at any distance. Like the billboard, it is CPU-side: the colour pass and picking see the same quad.
 - **Picking and the editor.** Labels pick through the object-ID pass (the batched renderer draws their quads with the
   label's id; cutouts discard their holes) and draw in the scene view.
 
 ### Batched text renderer
 
 ADR 0258. `Text3DRenderer` (`Src/Rendering/Text/`, one per render server beside the mesh batcher, like the particle
-renderer) draws every **unshaded** label of a world. A lit (`Shaded`) label, and an `AlphaCut = Discard` cutout that casts
-shadows, stay an `ArrayMesh` on the mesh batcher (ADR 0251), so lighting and cutout shadows keep working;
-`Label3D.IsBatchedText` says which path a label takes.
+renderer) draws the labels of a world.
 
-- **Glyph runs.** A batched label keeps a run of glyph quads in label space (outline glyphs first), rebuilt only when it
-  changes. `World3D` lists its labels. Before the frame records (`RenderServer.PrepareFrame`) the renderer syncs the runs
+- **Glyph runs.** A label keeps a run of glyph quads in label space (outline glyphs first), rebuilt only when it
+  changes. Before the frame records (`RenderServer.PrepareFrame`) the renderer syncs the runs
   and gives each atlas page a slot: pages sit in **groups of eight**, one descriptor set per group (a sampler and eight
   images), so glyphs of different pages and fonts share a draw. Pages whose pixels changed re-upload through
   `TextureGpu`.
@@ -100,8 +96,7 @@ shadows, stay an `ArrayMesh` on the mesh batcher (ADR 0251), so lighting and cut
   their depth and their own velocity (`DrawDepthAndVelocity`, `Text/Text3DVelocity.vk.{vert,frag}`), from the pose the
   main view gave each label last frame. A tag that moves against its background (above a walking character, or still
   while the camera follows it) then stays sharp instead of smearing. Blended text writes where its alpha is at least
-  0.25, cutouts at their 0.5. A `NoDepthTest` label seen through nearer geometry writes nothing there. Lit blended
-  labels (meshes) and sub-viewports are not covered. Details:
+  0.25, cutouts at their 0.5. A `NoDepthTest` label seen through nearer geometry writes nothing there. Sub-viewports are not covered. Details:
   [Post-processing → TAA](../rendering/post-processing.md#taa).
 - **Counters.** `RenderServer.Text3DStats`: labels drawn and culled, glyphs, colour, object-ID and velocity draws,
   resident pages.
@@ -109,7 +104,7 @@ shadows, stay an `ArrayMesh` on the mesh batcher (ADR 0251), so lighting and cut
 
 ### Ignoring exposure
 
-ADR 0257. `Label3D.IgnoreExposure` and `UiPanel3D.IgnoreExposure` (off by default) divide the surface's colour by the
+ADR 0257. `LabelStyle.IgnoreExposure` and `UiPanel3D.IgnoreExposure` (off by default) divide the surface's colour by the
 view's **effective exposure**: the frame's exposure (the project's, or a Godot tonemapper's), times auto exposure's
 `scale / adapted luminance` while the post tonemap runs it. A sign or terminal then keeps its authored brightness while
 the camera adapts; the tonemap (ACES) still applies, so the colour is not exact (markers stay the tool for exact colours).
@@ -117,8 +112,8 @@ the camera adapts; the tonemap (ACES) still applies, so the colour is not exact 
 - Auto exposure copies its 1 × 1 adapted luminance into a per-frame-slot readback buffer, so the CPU knows it a couple of
   frames late (`RenderServer.MainViewExposure`). During a fast adaptation an `IgnoreExposure` surface trails the scene by
   those frames.
-- A batched label multiplies its record's colours by `1 / exposure`. An unshaded panel's emission energy becomes
-  `Brightness / exposure`, rewritten only when it moves by more than 0.5 %. Lit labels and panels ignore the flag.
+- A label multiplies its record's colours by `1 / exposure`. An unshaded panel's emission energy becomes
+  `Brightness / exposure`, rewritten only when it moves by more than 0.5 %. Lit panels ignore the flag.
 
 ## Markers
 
@@ -221,7 +216,6 @@ panels, then game nodes.
 
 ## Editor
 
-- `Label3D` (`letter-t`) draws and picks in the scene view.
 - `UiMarker3D` and `UiMarkerHost` use the `map-pin` icon. A marker shows a map-pin scene badge at its point
   (`WorldOffset` above the node) with a dashed line to the node; the badge picks and box-selects. Markers are not drawn
   in the editor (screen layers of an edited scene are inert).
@@ -284,8 +278,8 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 
 ## Changes from the proposal
 
-- **`Label3D` options.** `TextLayout` breaks lines into strings rather than writing `GlyphQuad`s into a caller span
-  (layout runs only when a label changes); `Font.Draw` keeps its single-line path, and `Label2D` and `Label3D` share the
+- **Label options.** `TextLayout` breaks lines into strings rather than writing `GlyphQuad`s into a caller span
+  (layout runs only when a label changes); `Font.Draw` keeps its single-line path, and `Label2D` and labels in the world share the
   breaking (ADR 0251). `AlphaCut` reuses `SpriteAlphaCut`; `TextRenderPriority` is the text's material priority (Godot's
   `render_priority`, since `VisualInstance3D.RenderPriority` is node order). `VisibilityRangeEnd` is
   `GeometryInstance3D`'s (no 10 % fade). There is no `Fog` toggle: labels always fog.
@@ -332,7 +326,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 ## Decided questions
 
 1. **Text technique:** coverage bitmaps at `FontSize`, Godot's default for non-MSDF fonts (ADR 0251).
-2. **Exposure:** an opt-in `IgnoreExposure` on `Label3D` and unshaded `UiPanel3D`, off by default; ACES still applies
+2. **Exposure:** an opt-in `IgnoreExposure` on labels and unshaded `UiPanel3D`, off by default; ACES still applies
    (owner, ADR 0257).
 3. **Marker positioning:** measured; data-bound `transform` on content refresh plus `SetProperty` from C# on other frames
    (ADR 0254).

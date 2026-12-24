@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// <summary>
 /// Places itself, and so its children, on its parent <see cref="Path2D"/>'s curve at <see cref="Progress"/> pixels
 /// (Godot's <c>PathFollow2D</c>, G13). With <see cref="Rotates"/>, <c>+X</c> points along the curve. Extensions, as
-/// <see cref="PathFollow3D"/>: <see cref="Speed"/> (move without code), <see cref="PingPong"/>,
+/// <see cref="Ecs.PathFollower3D"/>: <see cref="Speed"/> (move without code), <see cref="PingPong"/>,
 /// <see cref="ProcessCallback"/> and the <see cref="Looped"/> and <see cref="EndReached"/> signals. The scale is kept;
 /// placing allocates nothing.
 /// </summary>

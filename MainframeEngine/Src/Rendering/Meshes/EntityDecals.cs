@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine.Ecs
 {
     /// <summary>
-    /// Projects a decal along the local <c>-Y</c> axis of an entity: what <see cref="Decal"/> is for a node, with the textures and fades in a
+    /// Projects a decal along the local <c>-Y</c> axis of an entity, with the textures and fades in a
     /// <see cref="DecalSettings"/> that many entities share (docs/rendering/lights-of-entities.md#decals). With a
     /// <see cref="LocalTransform"/> it is drawn in the world of the tree's root.
     /// </summary>
@@ -15,7 +15,7 @@ namespace MainframeEngine.Ecs
         /// <summary>The textures and fades.</summary>
         public ResourceHandle<DecalSettings> Settings = settings;
 
-        /// <inheritdoc cref="Decal.Size"/>
+        /// <summary>The projection box in local units: X and Z span the texture, Y is the projection depth (Godot's <c>size</c>).</summary>
         public Vector3 Size = new(2f);
 
         /// <summary>Tints the albedo and emission and scales the coverage (alpha); sRGB.</summary>
@@ -74,12 +74,12 @@ namespace MainframeEngine
                     if (!ReferenceEquals(settings, last) && !Settings.Contains(settings))
                         Settings.Add(settings);
                     last = settings;
-                    var box = Decal.BoxOf(projector.Size, EntityPlace.Model(chunk, i, world3D.OriginCell));
+                    var box = DecalSelection.BoxOf(projector.Size, EntityPlace.Model(chunk, i, world3D.OriginCell));
                     Rows.Add(new EntityDecal
                     {
                         Settings = settings,
                         Box = box,
-                        Bounds = Decal.BoundsOf(box),
+                        Bounds = DecalSelection.BoundsOf(box),
                         Modulate = new Vector4(projector.Modulate.R, projector.Modulate.G, projector.Modulate.B, projector.Modulate.A),
                     });
                 }

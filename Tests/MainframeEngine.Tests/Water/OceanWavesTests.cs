@@ -13,8 +13,8 @@ public sealed partial class OceanWavesTests
     [Fact]
     public void OceanWavesMatchSignificantHeight()
     {
-        var waves = OceanWaves.From(new WaterMaterial3D { WaveHeight = 1.5f, WindResponse = 1f },
-            new WorldEnvironment { WindStrength = 1f });
+        var waves = OceanWaves.Under(new WaterMaterial3D { WaveHeight = 1.5f, WindResponse = 1f },
+            new SceneEnvironment { WindStrength = 1f });
         double sum = 0, squares = 0;
         const int samples = 10_000;
         var random = new Random(7);

@@ -22,7 +22,7 @@ public sealed class AnimationPlayerTests
         public required AnimationPlayer Player;
         public required BoneAttachment3D Hand;
         public required MeshInstance3D Tool;
-        public required OmniLight3D Torch;
+        public required Node3D Torch;
         public readonly List<string> Events = [];
         public readonly List<string> Finished = [];
         public readonly List<(string, string)> Changed = [];
@@ -39,7 +39,7 @@ public sealed class AnimationPlayerTests
         root.AddChild(skeleton);
         var hand = new BoneAttachment3D { Name = "HandAttachment", BoneName = "Hand" };
         var tool = new MeshInstance3D { Name = "Tool", Mesh = new BoxMesh { Size = new Vector3(0.1f) }, Position = new Vector3(0.2f, 0, 0) };
-        var torch = new OmniLight3D { Name = "Torch" };
+        var torch = new Node3D { Name = "Torch" };
         hand.AddChild(tool);
         hand.AddChild(torch);
         skeleton.AddChild(hand);

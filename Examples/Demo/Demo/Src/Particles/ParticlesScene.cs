@@ -163,7 +163,7 @@ public static class ParticlesScene
         Amount = 24,
         Lifetime = 3f,
         Preprocess = 4f,
-        DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+        DrawOrder = ParticleDrawOrder.ViewDepth,
         MaterialOverride = new StandardMaterial3D
         {
             ShadingMode = ShadingMode.BlinnPhong,
@@ -199,7 +199,7 @@ public static class ParticlesScene
         Amount = 3000,
         Lifetime = 0.8f,
         Preprocess = 1f,
-        DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+        DrawOrder = ParticleDrawOrder.ViewDepth,
         VisibilityAabb = new Aabb(new Vector3(-7, -10, -7), new Vector3(7, 2, 7)),
         DrawPass1 = new QuadMesh { Size = new Vector2(0.012f, 0.35f) },
         MaterialOverride = new StandardMaterial3D

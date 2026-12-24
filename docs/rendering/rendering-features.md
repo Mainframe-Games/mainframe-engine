@@ -16,7 +16,7 @@ decals are documented here in full; the other parts have their own pages.
 | G6.5 Decals | ✅ ADR 0246 | [below](#decals-g65) |
 | G6.6 SSAO (GTAO) | ✅ ADR 0165 | [Post-processing → SSAO](post-processing.md#ssao) |
 | Screen-space reflections (water and opaque PBR, Hi-Z; issue #259) | ✅ ADR 0299 | [Screen-space reflections](screen-space-reflections.md) |
-| Reflection probes (`ReflectionProbe3D`, box projection, relit on a sun step; issue #308) | ✅ ADR 0307 | [Reflection probes](reflection-probes.md) |
+| Reflection probes (`ReflectionProbe`, box projection, relit on a sun step; issue #308) | ✅ ADR 0307 | [Reflection probes](reflection-probes.md) |
 
 ## Binding budget
 
@@ -192,22 +192,20 @@ Forward decals, as Godot's Mobile renderer: the opaque fragment shaders apply th
 lighting, so a decal changes albedo, normal, ORM and emission and is then lit like the surface. No pass, depth read or
 render-target change.
 
-### `Decal` node
+### Decals
 
-`Decal : Node3D` (Godot's names and defaults; `sticker` icon) projects along its local −Y through a box of `Size` (default
-2 × 2 × 2):
+An entity with a `DecalProjector` and a place projects along its local −Y through a box of `Size` (default 2 × 2 × 2;
+[Lights, decals and probes of entities](lights-of-entities.md#decals)). `Modulate` is an sRGB tint of albedo and emission, whose alpha scales the coverage. The rest is in the
+`DecalSettings`, which many share (Godot's names and defaults):
 
 | Property | Default | Effect |
 |---|---|---|
 | `TextureAlbedo`, `TextureNormal`, `TextureOrm`, `TextureEmission` | null | The maps (a decal without any is skipped) |
 | `EmissionEnergy` | 1 | Scales the emission |
-| `Modulate` | white | sRGB tint of albedo and emission; alpha scales the coverage |
 | `AlbedoMix` | 1 | How much the albedo replaces the surface's |
 | `NormalFade` | 0 | Fades on surfaces turned away from the projection axis |
 | `UpperFade`, `LowerFade` | 0.3 | Fade curves towards the box's top and bottom faces |
 | `DistanceFadeEnabled`, `DistanceFadeBegin`, `DistanceFadeLength` | false, 40, 10 | Fades out with camera distance |
-
-`World3D.Decals` lists a world's decals. `Decal.BoxMatrix` and `WorldBounds` give the projection box.
 
 ### Per view
 
@@ -328,8 +326,8 @@ subsurface and sheen.
 - **Imported roughness without a factor** comes from the Blinn-Phong shininess (√(2 / (n + 2))) instead of 1.
 - **Sky defaults:** `RadianceSize` defaults to 128 (Godot's is 256) so existing PBR goldens keep matching; the process
   modes are `Automatic` (throttled re-bake) and `RealTime`, without Godot's high-quality incremental mode.
-- **`Decal` is a `Node3D`**, not a `VisualInstance3D` (it draws nothing itself, so it carries no `CastShadows` or render
-  priority).
+- **A decal draws nothing itself**, so it has no `CastShadows` and no render
+  priority.
 - **Decals reach terrain too** (`TerrainSplatMaterial3D`), not only `StandardMaterial3D` surfaces; `MultiMesh` instances
   get none (their instance data is uploaded once, not per frame).
 - **`DecalGpu` is 192 bytes** (it carries the box's X and Y axes for the normal frame), not 176.

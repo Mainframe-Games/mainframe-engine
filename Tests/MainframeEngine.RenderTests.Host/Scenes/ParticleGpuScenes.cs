@@ -4,8 +4,8 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
 using MainframeEngine.Upgrade;
-using DrawOrderEnum = MainframeEngine.GpuParticles3D.DrawOrderEnum;
-using EmitFlags = MainframeEngine.GpuParticles3D.EmitFlags;
+using DrawOrderEnum = MainframeEngine.ParticleDrawOrder;
+using EmitFlags = MainframeEngine.ParticleEmitFlags;
 
 /// <summary>What a <see cref="ParticleGpuScene"/> checks (ADR 0303, GPU particles phases 2 and 3).</summary>
 public enum ParticleGpuCheck

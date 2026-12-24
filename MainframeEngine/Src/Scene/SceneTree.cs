@@ -241,7 +241,7 @@ public sealed partial class SceneTree
     /// <summary>
     /// How fast game time runs against real time (Godot's <c>Engine.time_scale</c>; default 1). It multiplies the delta
     /// given to <see cref="Node.OnProcess"/> and <see cref="Node.OnPhysicsProcess"/>, the physics servers' step, the tree's
-    /// timers (<see cref="CreateTimer"/>, <see cref="Timer"/>) and tweens. The number of physics steps per real second
+    /// timers (<see cref="CreateTimer"/>, <see cref="Ecs.Countdown"/>) and tweens. The number of physics steps per real second
     /// stays <see cref="PhysicsTicksPerSecond"/>, so at 8 each step simulates 8 times as long (as in Godot, less precise).
     /// Audio is not scaled. 0 freezes game time.
     /// </summary>

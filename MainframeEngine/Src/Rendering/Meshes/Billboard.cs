@@ -74,7 +74,7 @@ internal static class Billboard
 
     /// <summary>
     /// <paramref name="model"/> scaled about its origin so that a mesh built at <paramref name="pixelSize"/> world units
-    /// per pixel covers one framebuffer pixel per mesh pixel in this view (<see cref="Label3D.FixedSize"/>):
+    /// per pixel covers one framebuffer pixel per mesh pixel in this view (<see cref="LabelStyle.FixedSize"/>):
     /// <paramref name="pixelScale"/> is <see cref="LodSelection.PixelScale"/> (pixels per world unit at depth 1, or at any
     /// depth for an orthographic view).
     /// </summary>

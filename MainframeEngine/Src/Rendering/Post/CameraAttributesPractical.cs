@@ -3,9 +3,9 @@ namespace MainframeEngine;
 /// <summary>
 /// A camera's lens (Godot's <c>CameraAttributesPractical</c>, ADR 0168): bokeh depth of field with Godot's names and
 /// defaults, plus the engine's film effects (vignette, grain, chromatic aberration). Set it on
-/// <see cref="WorldEnvironment.CameraAttributes"/> for the world, or on <see cref="Camera3D.Attributes"/> for one camera;
+/// <see cref="SceneEnvironment.CameraAttributes"/> for the world, or on <see cref="Camera3D.Attributes"/> for one camera;
 /// the current camera's wins. Only the tree's root view is post-processed. Everything is off by default; auto exposure
-/// stays on <see cref="WorldEnvironment"/> (proposal G8e, open question 6).
+/// stays on <see cref="SceneEnvironment"/> (proposal G8e, open question 6).
 /// </summary>
 [EditorIcon("camera")]
 public class CameraAttributesPractical : Resource

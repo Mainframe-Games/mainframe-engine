@@ -245,7 +245,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         return running.Driver.GetParticles(destination, running.Effect.LocalCoords ? running.Settings.Emitter : Matrix4x4.Identity, running.Effect.Lifetime);
     }
 
-    public void EmitParticle(Entity entity, in Transform3D transform, Vector3 velocity, Color color, GpuParticles3D.EmitFlags flags)
+    public void EmitParticle(Entity entity, in Transform3D transform, Vector3 velocity, Color color, ParticleEmitFlags flags)
     {
         if (!_world.IsAlive(entity) || !_world.Has<ParticleEmitter3D>(entity))
             return;
@@ -261,7 +261,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         _byHand.Add(request);
     }
 
-    private readonly record struct ByHand(Entity Entity, Transform3D Transform, Vector3 Velocity, Vector4 Color, GpuParticles3D.EmitFlags Flags);
+    private readonly record struct ByHand(Entity Entity, Transform3D Transform, Vector3 Velocity, Vector4 Color, ParticleEmitFlags Flags);
 
     private void EmitWaiting()
     {
