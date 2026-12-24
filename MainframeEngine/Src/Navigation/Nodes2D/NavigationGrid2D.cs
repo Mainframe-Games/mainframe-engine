@@ -14,13 +14,12 @@ namespace MainframeEngine;
 [EditorIcon("grid-3x3", Family = EditorIconFamily.Space2D)]
 public class NavigationGrid2D : Node2D
 {
-    private readonly AStarGrid2D _grid = new();
+    private readonly AStarGrid2D _grid;
     private Rect2I _region = new(0, 0, 32, 32);
     private Vector2 _cellSize = new(32, 32);
     private GridDiagonalMode _diagonalMode = GridDiagonalMode.OnlyIfNoObstacles;
     private GridHeuristic _heuristic = GridHeuristic.Octile;
     private bool _jumping;
-    private uint _layers = 1;
     private NavigationGridSource _source = NavigationGridSource.Physics;
     private NavigationGridData? _data;
     private NodePath _tileMapLayerPath;
@@ -35,6 +34,12 @@ public class NavigationGrid2D : Node2D
     private INavigationGridBaker? _attached;
     private bool _warnedTransform;
     private bool _warnedData;
+
+    public NavigationGrid2D()
+    {
+        Part = new MapGrid { Node = this, Grid = new AStarGrid2D() };
+        _grid = Part.Grid;
+    }
 
     /// <summary>The cells, in cell coordinates (cell (0, 0) starts at the node's position).</summary>
     [Export]
@@ -114,12 +119,12 @@ public class NavigationGrid2D : Node2D
     [Export(Flags = true)]
     public uint NavigationLayers
     {
-        get => _layers;
+        get => Part.Layers;
         set
         {
-            if (value == _layers)
+            if (value == Part.Layers)
                 return;
-            _layers = value;
+            Part.Layers = value;
             MarkSettings(); // which queries use the region changes: agents repath
         }
     }
@@ -224,6 +229,9 @@ public class NavigationGrid2D : Node2D
     public NavigationMap2D? Map => _map;
 
     internal AStarGrid2D LiveGrid => _grid;
+
+    /// <summary>The grid as the map has it.</summary>
+    internal MapGrid Part { get; }
 
     /// <summary>Makes <paramref name="cell"/> solid or walkable in the live grid (not <see cref="Data"/>); applied at the next sync.</summary>
     public void SetCellSolid(Vector2I cell, bool solid)

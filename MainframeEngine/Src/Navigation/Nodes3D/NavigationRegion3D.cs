@@ -13,11 +13,10 @@ namespace MainframeEngine;
 public class NavigationRegion3D : Node3D
 {
     private NavigationMesh? _mesh;
-    private bool _enabled = true;
-    private uint _layers = 1;
     private NavigationMap3D? _map;
-    private bool _warnedLoad;
     private bool _settingsChanged; // Enabled or the layers: which queries use the region
+
+    public NavigationRegion3D() => Part = new MapMesh3D { Node = this };
 
     /// <summary>The navigation mesh (region-local metres).</summary>
     [Export]
@@ -41,12 +40,12 @@ public class NavigationRegion3D : Node3D
     [Export]
     public bool Enabled
     {
-        get => _enabled;
+        get => Part.Enabled;
         set
         {
-            if (value == _enabled)
+            if (value == Part.Enabled)
                 return;
-            _enabled = value;
+            Part.Enabled = value;
             _settingsChanged = true;
             _map?.MarkDirty();
         }
@@ -56,12 +55,12 @@ public class NavigationRegion3D : Node3D
     [Export(Flags = true)]
     public uint NavigationLayers
     {
-        get => _layers;
+        get => Part.Layers;
         set
         {
-            if (value == _layers)
+            if (value == Part.Layers)
                 return;
-            _layers = value;
+            Part.Layers = value;
             _settingsChanged = true;
             _map?.MarkDirty();
         }
@@ -78,7 +77,8 @@ public class NavigationRegion3D : Node3D
     /// <summary>How long the last bake took (milliseconds).</summary>
     public double LastBakeMilliseconds { get; private set; }
 
-    internal DetourMesh3D Runtime { get; } = new();
+    /// <summary>The region as the map has it.</summary>
+    internal MapMesh3D Part { get; }
 
     /// <summary>Bakes the navigation mesh from the scene (created when missing). Returns false (and logs) on failure.</summary>
     public bool Bake()
@@ -137,38 +137,12 @@ public class NavigationRegion3D : Node3D
         base.OnExitTree();
     }
 
-    // The map's sync: reload the tile when the mesh changed, re-place it when the node moved. Returns whether anything changed.
+    // The map's sync: returns whether anything changed.
     internal bool ApplyPending()
     {
-        var transform = GlobalTransform;
         var changed = _settingsChanged;
         _settingsChanged = false;
-        if (_mesh is null || !_mesh.IsBaked)
-        {
-            changed |= Runtime.IsLoaded;
-            Runtime.Unload();
-            Runtime.Place(transform);
-            return changed;
-        }
-
-        if (Runtime.Version != _mesh.Version)
-        {
-            if (!Runtime.Load(_mesh, transform, out var error) && !_warnedLoad)
-            {
-                _warnedLoad = true;
-                Log.Warning($"[Navigation] '{Name}' ignores its navigation mesh ({error}). Bake again.");
-            }
-
-            return true;
-        }
-
-        if (Runtime.Placed != transform)
-        {
-            Runtime.Place(transform);
-            return true;
-        }
-
-        return changed;
+        return Part.Apply(_mesh, GlobalTransform) | changed;
     }
 
     private void OnMeshChanged() => _map?.MarkDirty();

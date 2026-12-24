@@ -26,10 +26,10 @@ internal static class NavigationDebugDraw3D
     {
         if (all)
         {
-            var regions = map.RegionList;
+            var regions = map.Grids;
             for (var i = 0; i < regions.Count; i++)
                 DrawGrid(lines, regions[i]);
-            var meshes = map.MeshRegionList;
+            var meshes = map.Meshes;
             for (var i = 0; i < meshes.Count; i++)
                 DrawMesh(lines, meshes[i]);
         }
@@ -40,13 +40,13 @@ internal static class NavigationDebugDraw3D
                 DrawAgent(lines, agents[i]);
     }
 
-    private static void DrawGrid(DebugLines lines, NavigationGrid3D region)
+    private static void DrawGrid(DebugLines lines, MapGrid region)
     {
-        var grid = region.LiveGrid;
+        var grid = region.Grid;
         var r = grid.Region;
         if (grid.IsDirty || r.Size.X <= 0 || r.Size.Y <= 0)
             return;
-        var y = region.PlacedHeight + Lift;
+        var y = region.Height + Lift;
         var cell = grid.CellSize;
         var origin = grid.Offset;
         Vector3 At(float x, float z) => new(origin.X + x * cell.X, y, origin.Y + z * cell.Y);
@@ -78,9 +78,9 @@ internal static class NavigationDebugDraw3D
     }
 
     /// <summary>G3.12: a navmesh region's polygons (edges, faded while disabled), a few millimetres above them.</summary>
-    private static void DrawMesh(DebugLines lines, NavigationRegion3D region)
+    private static void DrawMesh(DebugLines lines, MapMesh3D region)
     {
-        if (region.NavigationMesh is not { } mesh || !region.Runtime.IsLoaded)
+        if (region.Mesh is not { } mesh || !region.Runtime.IsLoaded)
             return;
         var color = NavigationDebugColors.Region;
         if (!region.Enabled)

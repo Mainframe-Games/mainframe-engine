@@ -63,7 +63,7 @@ public struct AvoidanceVelocity2D
 }
 
 /// <summary>
-/// A round thing agents keep clear of, which does not make way itself: a vehicle, a boulder. Needs a
+/// Something agents keep clear of, which does not make way itself: a vehicle, a boulder, with an <see cref="Outline"/> also a wall. Needs a
 /// <see cref="LocalTransform2D"/>. It is not in the way of paths.
 /// </summary>
 /// <param name="radius">Its size, in pixels.</param>
@@ -75,6 +75,12 @@ public struct AvoidanceObstacle2D(float radius)
 
     /// <summary>How it moves, in pixels per second, so that agents make way in time.</summary>
     public Vector2 Velocity;
+
+    /// <summary>Its shape, with or without a radius: the outlines of the resource, which turn and scale with the entity. Two points are a wall. Agents do not foresee how it moves.</summary>
+    public ResourceHandle<NavigationPolygon> Outline;
+
+    /// <summary>Whether <see cref="GroundBaker"/> cuts the <see cref="Outline"/> out of a <see cref="WalkableArea2D"/>.</summary>
+    public bool CutsGround;
 
     /// <summary>The avoidance layers it is on.</summary>
     public uint Layers = 1;

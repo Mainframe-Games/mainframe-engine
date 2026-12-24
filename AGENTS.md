@@ -205,7 +205,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `Baking/GridPhysicsBaker3D` (G3.11, ADR 0263: grids on the XZ plane, the 2D grid code shared); `Meshes3D/`
   (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D` — the only DotRecast callers) with
   `Nodes3D/NavigationRegion3D`; `Entities/` (#369, ADR 0337: `PathAgent2D`/`PathAgent3D`, moved on by the servers after the sync as a job,
-  paths in slots; `PathOf(agent)`); see
+  paths in slots; `PathOf(agent)`; ADR 0366: ground of entities, `WalkableArea2D`/`3D`, `WalkableGrid2D`/`3D`, `WalkableTiles2D`, `PathLink2D`, compared with the map's parts
+  (`MapParts.cs`, which nodes fill too) before each sync by `WalkableEntities`; ADR 0367: `Baking/GroundBaker.cs` bakes it from components, without physics); see
   `docs/navigation/navigation.md`
 - `MainframeEngine/Src/Animation/` — `Animation` (transform, value, bezier, method, audio and event tracks; cubic, transitions),
   `AnimationLibrary`, `AnimationPlayer` (ADRs 0207, 0244), `SkeletonPoser` + `SkeletonPoseQueue` (#366, ADR 0332: a player asks for a

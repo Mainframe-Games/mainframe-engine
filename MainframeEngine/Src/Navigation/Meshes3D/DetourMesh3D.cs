@@ -106,7 +106,7 @@ internal sealed class DetourMesh3D
     /// crossing of every polygon edge.
     /// </summary>
     public GridPathStatus FindPath(Vector3 start, Vector3 target, bool allowPartial, NavigationPathPostprocessing post,
-        NavigationPath3D result, Node owner, int thread = 0)
+        NavigationPath3D result, MapPart owner, int thread = 0)
     {
         if (!ClosestPoint(start, out _, out var startPoly, thread))
             return GridPathStatus.InvalidPoint;
