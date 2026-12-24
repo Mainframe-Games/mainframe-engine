@@ -205,6 +205,33 @@ public sealed class TransformHandlesTests : IDisposable
     }
 
     [Fact]
+    public void ABoxThatIsDraggedStaysWithTheMouse()
+    {
+        var entity = Show(World.Spawn(new LocalTransform(new Vector3(1, 2, 3))));
+        Tap(Key.R);
+        Drag(Spot(entity, new Vector3(1f, 0, 0)), Spot(entity, new Vector3(1.6f, 0, 0)), release: false);
+        Assert.Equal(1.6f, _mode.Handles.Reaches(0), 0.01f);
+        Assert.Equal(1f, _mode.Handles.Reaches(1));
+        Button(false, Spot(entity, new Vector3(1.6f, 0, 0)));
+        Assert.Equal(1f, _mode.Handles.Reaches(0));
+
+        var middle = Spot(entity, Vector3.Zero);
+        Drag(middle, middle + new Vector2(Length / 2f, 0), release: false);
+        Assert.Equal(1.5f, _mode.Handles.Reaches(1), 0.01f);
+    }
+
+    [Fact]
+    public void KeysWithCtrlLeaveTheHandlesAlone()
+    {
+        Show(World.Spawn(new LocalTransform(Vector3.Zero)));
+        _mode.HandleInput(new InputEventKey { Key = Key.ControlLeft, Pressed = true });
+        _mode.HandleInput(new InputEventKey { Key = Key.ShiftLeft, Pressed = true });
+        Tap(Key.E); // closes edit mode, one level up
+        Tap(Key.R);
+        Assert.Equal(HandleMode.Move, _mode.Handles.Mode);
+    }
+
+    [Fact]
     public void OwnAxesTurnWithTheEntity()
     {
         var entity = Show(World.Spawn(new LocalTransform(Vector3.Zero, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 4f))));
