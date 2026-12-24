@@ -10,6 +10,7 @@ internal static class EngineMarkers
     public static readonly ProfilerMarker StateHash = Cpu("State hash", ProfilerCategory.Script);
     public static readonly ProfilerMarker TreeTick = Cpu("Tree.Tick");
     public static readonly ProfilerMarker SceneLoad = Cpu("Scene load", ProfilerCategory.Loading);
+    public static readonly ProfilerMarker Streaming = Cpu("Streaming", ProfilerCategory.Loading);
     public static readonly ProfilerMarker PhysicsStep = Cpu("Physics step", ProfilerCategory.Physics);
     public static readonly ProfilerMarker Process = Cpu("Process", ProfilerCategory.Script);
     public static readonly ProfilerMarker Deferred = Cpu("Deferred");

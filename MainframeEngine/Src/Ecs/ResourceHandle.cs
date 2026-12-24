@@ -92,6 +92,7 @@ internal static class ResourceTable<T>
         public readonly int Generation = generation;
     }
 
+    private static readonly Action<Resource> s_remove = static resource => Remove((T)resource);
     private static readonly Lock s_lock = new();
     private static readonly Dictionary<T, int> s_indices = new(ReferenceEqualityComparer.Instance);
     private static readonly Stack<int> s_free = new();
@@ -124,7 +125,18 @@ internal static class ResourceTable<T>
 
             Volatile.Write(ref s_entries[index], new Entry(value, ++s_generation));
             s_indices.Add(value, index);
+            value.AddHandle(s_remove);
             return new ResourceHandle<T>(index, s_generation);
+        }
+    }
+
+    /// <summary>How many have a handle.</summary>
+    public static int Count
+    {
+        get
+        {
+            lock (s_lock)
+                return s_indices.Count;
         }
     }
 

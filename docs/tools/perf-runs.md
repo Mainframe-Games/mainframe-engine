@@ -60,6 +60,9 @@ entity of its own. The camera flies along a street and sees 1.5 km of it. The nu
 just mfe perf --project Examples/Scale
 ```
 
+`Assets/Scenes/streamed_city.mfscene` flies through a longer city in cells. It is not a scenario, because a fixed frame time loads the cells on the main thread:
+[World streaming](../engine/world-streaming.md#measured) says how to run it.
+
 CI runs `city_headless` as a test, so the city keeps building.
 
 ## How it works

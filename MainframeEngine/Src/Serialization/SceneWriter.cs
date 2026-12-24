@@ -13,6 +13,10 @@ internal sealed partial class SceneWriter : SerializationContext
     private static readonly JsonWriterOptions DiscoveryOptions = new() { SkipValidation = true };
 
     private readonly List<Resource> _resources = [];
+
+    /// <summary>What was written, or referred to.</summary>
+    internal IReadOnlyList<Resource> Resources => _resources;
+
     private readonly Dictionary<Resource, string> _keys = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<string> _usedKeys = new(StringComparer.Ordinal);
     private readonly AssetDatabase _assets = AssetDatabase.Current;

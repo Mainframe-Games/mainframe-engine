@@ -39,6 +39,7 @@ public sealed unsafe partial class World : IDisposable
     private Hierarchy? _hierarchy;
     private TransformPropagation? _transforms;
     private Skeletons? _skeletons;
+    private WorldStreaming? _streaming;
     private bool _disposed;
 
     /// <summary>An empty world.</summary>
@@ -132,6 +133,9 @@ public sealed unsafe partial class World : IDisposable
 
     /// <inheritdoc cref="Nearby"/>
     internal NearbyEntities2D Nearby2D { get; } = new();
+
+    /// <summary>The cells of its <see cref="StreamedWorld"/>s.</summary>
+    internal WorldStreaming Streaming => _streaming ??= new WorldStreaming(this);
 
     /// <summary>The walkers of the <see cref="Walker"/> entities.</summary>
     internal Walkers Walkers => field ??= new Walkers(this);
