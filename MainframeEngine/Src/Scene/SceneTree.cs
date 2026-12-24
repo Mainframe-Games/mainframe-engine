@@ -492,6 +492,7 @@ public sealed partial class SceneTree
         _inTick = true;
         try
         {
+            _world?.Terrains.Sync(Root.World3D); // there before the first step of physics
             var step = 1.0 / PhysicsTicksPerSecond;
             var clamped = Math.Clamp(gameTime.DeltaTime, 0f, MaxFrameDelta);
             var dropped = (double)gameTime.DeltaTime - clamped;
@@ -559,7 +560,7 @@ public sealed partial class SceneTree
                 FlushTransformNotifications();
                 RunSchedule(Ecs.Schedule.Extract, processTime.DeltaTime);
                 MoveCanvas(processTime.DeltaTime);
-                GatherLighting();
+                GatherLighting(processTime.DeltaTime);
                 ProcessParticles(processTime.DeltaTime);
             }
 

@@ -165,6 +165,8 @@ repo's `just forest` runs `Forest Demo.app`).
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
   `Resources/CurveBaker.cs`; followers as entities in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
   `docs/navigation/paths.md`
+- Terrain (`docs/worlds/terrain.md`): `Scene/Nodes3D/Terrain/` (`TerrainGround`, the terrain without a node or an entity, with a host that shows it: `Terrain3D`, or `Entities/Terrains.cs` for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
+  materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
 - Water (G8c, `docs/worlds/water.md`): `Scene/Nodes3D/Water/` (`River3D` with its builder and carver,
   `WaterQueries`; `Ocean3D`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298),
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`

@@ -149,6 +149,7 @@ public sealed class EntityScene : Resource
         var assets = AssetDatabase.Current;
         var full = assets.ToAbsolutePath(path);
         var projectPath = assets.ToProjectPath(full);
+        Terrains.Save(Prefab, projectPath);
         var uid = Uid ?? ResourceSaver.ExistingUid(full, projectPath) ?? AssetUid.Generate(AssetUid.ScenePrefix);
         ResourceSaver.WriteAtomically(full, ToJson(uid));
         assets.Register(uid, projectPath);

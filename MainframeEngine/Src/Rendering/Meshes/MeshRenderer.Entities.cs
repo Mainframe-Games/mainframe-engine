@@ -101,7 +101,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         _surfaceMaterials.Clear();
         for (var s = 0; s < gpu.Surfaces.Length; s++)
             _surfaceMaterials.Add(material ?? mesh.GetSurfaceMaterial(s) ?? StandardMaterial3D.Default);
-        var (materials, extras) = AcquireMaterials(overlay, null); // before the old ones go, so that shared ones stay
+        var (materials, extras) = AcquireMaterials(overlay, mesh.Ground); // before the old ones go, so that shared ones stay
         ReleaseSets(look);
         ReleaseMaterials(look.Materials, look.Extras);
         (look.Materials, look.Extras) = (materials, extras);
