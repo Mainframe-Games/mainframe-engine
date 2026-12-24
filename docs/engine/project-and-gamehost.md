@@ -352,7 +352,7 @@ Debug engine builds (`UiServerOptions.DefaultHotReload`) hot-reload the game's `
 their `[AssemblyMetadata("MainframeContentSource", …)]` folders (`UiServerOptions.SourceDirectoriesOf`) into the UI's
 source directories, so saving a document in the project's `Assets/` reloads it in the running game. The `mfgame`
 template's `MyGame.csproj` records its sibling `Assets/` folder under that key in Debug builds only; Release builds and
-installed games load from the output folder. An explicit `EngineOptions.Ui` (tests, engine subclasses) is left alone.
+installed games load from the output folder. The other files of the game are watched in the same folders ([Hot reload](../assets/hot-reload.md)). An explicit `EngineOptions.Ui` (tests, engine subclasses) is left alone.
 
 ## User settings
 

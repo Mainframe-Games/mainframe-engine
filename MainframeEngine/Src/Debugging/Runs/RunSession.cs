@@ -197,6 +197,7 @@ internal sealed class RunSession : ILogSink
         {
             report.Log = new RunLog { ErrorCount = _errors, WarningCount = _warnings, Errors = [.. _report.Log.Errors], Warnings = [.. _report.Log.Warnings] };
             report.Screenshots = [.. _report.Screenshots];
+            report.Reloads = [.. _report.Reloads];
             report.Checks = [.. _report.Checks];
             report.Values = new Dictionary<string, double>(_report.Values);
             return report.ToJson();
@@ -226,6 +227,12 @@ internal sealed class RunSession : ILogSink
     {
         lock (_gate)
             _report.Screenshots.Add(new RunScreenshot { Frame = frame, Path = Path.GetFullPath(path) });
+    }
+
+    public void AddReload(string path)
+    {
+        lock (_gate)
+            _report.Reloads.Add(new RunReload { Frame = _frame, Tick = Math.Max(0, Tick), Path = path });
     }
 
     public void Check(string name, bool passed)

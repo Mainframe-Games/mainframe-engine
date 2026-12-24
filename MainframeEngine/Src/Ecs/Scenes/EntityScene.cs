@@ -59,7 +59,40 @@ public sealed class EntityScene : Resource
         world.Spawn(Prefab, entities);
         if (Environment is { } environment)
             world.SetResource(environment);
-        return new SceneEntities(this, entities, Order, Ids);
+        var spawned = new SceneEntities(this, entities, Order, Ids);
+        Spawned?.Invoke(world, spawned);
+        return spawned;
+    }
+
+    /// <summary>Raised by <see cref="Spawn"/>: hot reload (MainframeEngine.DevTools) follows what stands in the world.</summary>
+    internal static event Action<World, SceneEntities>? Spawned;
+
+    /// <summary>The scene as it is now, for when this one is given the content of a changed file (<see cref="Become"/>).</summary>
+    internal EntityScene Before() => new()
+    {
+        ResourcePath = ResourcePath,
+        _prefab = _prefab,
+        Environment = Environment,
+        Ids = Ids,
+        Order = Order,
+        Instances = Instances,
+        Model = Model,
+        ModelNumbers = ModelNumbers,
+    };
+
+    /// <summary>
+    /// Takes the content of <paramref name="scene"/>, its file read again: whoever has this one spawns the new version from now on. The environment stays the object it is, since the
+    /// world may show it; the caller changes it.
+    /// </summary>
+    internal void Become(EntityScene scene)
+    {
+        (_prefab, Ids, Order, Instances) = (scene._prefab, scene.Ids, scene.Order, scene.Instances);
+        (Model, ModelNumbers) = (scene.Model, scene.ModelNumbers);
+        if (Environment is null || scene.Environment is null)
+            Environment = scene.Environment;
+        var before = Dependencies;
+        Dependencies = scene.Dependencies;
+        before?.ReleaseExternal();
     }
 
     /// <summary>A scene with everything that is in <paramref name="world"/>.</summary>
@@ -247,9 +280,9 @@ internal sealed record SceneInstance(EntityScene Scene, string? Id, int[] Number
 /// <summary>The entities that <see cref="EntityScene.Spawn"/> made.</summary>
 public sealed class SceneEntities
 {
-    private readonly Entity[] _entities; // in the order of the file
-    private readonly Entity[] _numbered; // by number in the prefab, as the names have them
-    private readonly Dictionary<string, int> _ids;
+    private Entity[] _entities; // in the order of the file
+    private Entity[] _numbered; // by number in the prefab, as the names have them
+    private Dictionary<string, int> _ids;
     private Dictionary<Entity, string>? _names; // once somebody asks
 
     internal SceneEntities(EntityScene? scene, Entity[] numbered, int[] order, Dictionary<string, int> ids)
@@ -273,6 +306,15 @@ public sealed class SceneEntities
     public string? Path => Scene?.ResourcePath;
 
     internal Entity[] Numbered => _numbered;
+
+    /// <summary>The scene has other content now (<see cref="EntityScene.Become"/>), and these are its entities.</summary>
+    internal void Update(Entity[] numbered)
+    {
+        _numbered = numbered;
+        _entities = Array.ConvertAll(Scene!.Order, number => numbered[number]);
+        _ids = Scene.Ids;
+        _names = null;
+    }
 
     /// <summary>All of them, in the order of the file. Some may have been despawned since.</summary>
     public ReadOnlySpan<Entity> All => _entities;
