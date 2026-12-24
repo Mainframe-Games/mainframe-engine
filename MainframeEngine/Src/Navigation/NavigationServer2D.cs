@@ -153,6 +153,8 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
             {
                 using var scope = NavigationMarkers.DebugDraw.Auto();
                 NavigationDebugDraw.Draw(map, viewport, DebugDrawEnabled);
+                if (DebugDrawEnabled && ReferenceEquals(viewport, Tree?.Root) && Tree.WorldOrNull is { } entities)
+                    NavigationDebugDraw.DrawEntities(entities, this, viewport.DebugLines);
             }
         }
     }

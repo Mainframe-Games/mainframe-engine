@@ -68,6 +68,9 @@ public sealed class SystemGeneratorTests
 
                 [System]
                 static void Chase(ref Velocity velocity, in Position position, Lookup<Position> positions, LookupMut<Clock> clocks) { }
+
+                [System]
+                static void Build(World world, EventReader<Velocity> events, Commands commands) { }
             }
 
             public partial struct Other
@@ -108,7 +111,9 @@ public sealed class SystemGeneratorTests
     [InlineData("public static partial class S { [System] static void Run(ref Name n) { } }", "MFG014", "its field 'Text' is a string")]
     [InlineData("public static partial class S { [System] static void Run(ref Position p, in Frozen f) { } }", "MFG014", "[With(typeof(Frozen))]")]
     [InlineData("public static partial class S { [System] static void Run(Position p) { } }", "MFG014", "ref T")]
-    [InlineData("public static partial class S { [System] static void Run(ref Position p, World world) { } }", "MFG014", "cannot take")]
+    [InlineData("public static partial class S { [System] static void Run(ref Position p, World world) { } }", "MFG013", "takes the World")]
+    [InlineData("public static partial class S { [System] static void Run(World world, Lookup<Position> l) { } }", "MFG013", "takes the World")]
+    [InlineData("public static partial class S { [System] static void Run(ref Position p, string s) { } }", "MFG014", "cannot take")]
     [InlineData("public static partial class S { [System] static void Run(out Position p) { p = default; } }", "MFG014", "out parameter")]
     public void MethodsThatCannotBeSystemsAreReported(string body, string id, string says)
     {

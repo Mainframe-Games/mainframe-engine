@@ -43,8 +43,7 @@ public sealed class DemoNavLayer : UiLayer
             return;
         _cleaned = scene.Id;
         // Every scene's info panel (DemoScenes).
-        tree.CurrentScene?.GetNodeOrNull<UiDocument>("Ui/Panel")?.Hide();
-        if (scene.Entities is not null && tree.World.Resource<SceneEntities>().Find("panel") is { IsNull: false } panel)
+        if (tree.World.Resource<SceneEntities>().Find("panel") is { IsNull: false } panel)
             tree.World.Get<UiPage>(panel).Visible = false;
     }
 }

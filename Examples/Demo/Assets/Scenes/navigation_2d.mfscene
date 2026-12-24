@@ -1,62 +1,293 @@
 {
-  "format": 2,
+  "format": 3,
   "uid": "scn_cc3c25efb26c",
   "resources": {
-    "RectangleShape2D_s41nc": {
+    "DemoShape_xgd63": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [1800, 1000],
+        "Color": [0.05, 0.07, 0.12, 1],
+        "ColorBottom": [0.08, 0.1, 0.17, 1]
+      }
+    },
+    "DemoShape_05csl": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [832, 480],
+        "Color": [0.13, 0.16, 0.22, 1],
+        "ColorBottom": [0.11, 0.13, 0.19, 1],
+        "Outline": [0.3, 0.36, 0.48, 1],
+        "OutlineWidth": 3
+      }
+    },
+    "DemoShape_9ydwf": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [128, 96],
+        "Color": [0.42, 0.3, 0.18, 1],
+        "ColorBottom": [0.336, 0.24000001, 0.14400001, 1]
+      }
+    },
+    "DemoShape_l3yeg": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [128, 96],
+        "Color": [0.42, 0.3, 0.18, 1],
+        "ColorBottom": [0.336, 0.24000001, 0.14400001, 1]
+      }
+    },
+    "DemoShape_go4jt": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [128, 96],
+        "Color": [0.42, 0.3, 0.18, 1],
+        "ColorBottom": [0.336, 0.24000001, 0.14400001, 1]
+      }
+    },
+    "NavigationPolygon_7ruj4": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-16, -144],
+            [16, -144],
+            [16, 144],
+            [-16, 144]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_y5lqd": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [32, 288]
       }
     },
-    "RectangleShape2D_0c14n": {
+    "DemoShape_t7077": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [32, 288],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationPolygon_or8eb": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-16, -64],
+            [16, -64],
+            [16, 64],
+            [-16, 64]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_uqf1w": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [32, 128]
       }
     },
-    "RectangleShape2D_qf22y": {
+    "DemoShape_vcmuk": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [32, 128],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationPolygon_m07q6": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-16, -144],
+            [16, -144],
+            [16, 144],
+            [-16, 144]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_6ufgj": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [32, 288]
       }
     },
-    "RectangleShape2D_eth5d": {
+    "DemoShape_we465": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [32, 288],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationPolygon_nu4ax": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-64, -16],
+            [64, -16],
+            [64, 16],
+            [-64, 16]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_czg62": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [128, 32]
       }
     },
-    "RectangleShape2D_nqx2k": {
+    "DemoShape_s9dgm": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [128, 32],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationPolygon_i25dw": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-16, -112],
+            [16, -112],
+            [16, 112],
+            [-16, 112]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_un1qp": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [32, 224]
       }
     },
-    "RectangleShape2D_ri1aj": {
+    "DemoShape_u8a5j": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [32, 224],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationPolygon_eqmg7": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-80, -16],
+            [80, -16],
+            [80, 16],
+            [-80, 16]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_gu05s": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [160, 32]
       }
     },
-    "RectangleShape2D_6e7dq": {
+    "DemoShape_i5djk": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [160, 32],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationPolygon_2umc2": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-16, -144],
+            [16, -144],
+            [16, 144],
+            [-16, 144]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_i14sf": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [32, 288]
       }
     },
-    "RectangleShape2D_pu5bp": {
+    "DemoShape_lhu8h": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [32, 288],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationPolygon_lo7z1": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-48, -16],
+            [48, -16],
+            [48, 16],
+            [-48, 16]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_1nhqu": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [96, 32]
       }
     },
-    "RectangleShape2D_32kds": {
+    "DemoShape_5zbru": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [96, 32],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationPolygon_lhuco": {
+      "type": "NavigationPolygon",
+      "props": {
+        "Outlines": [
+          [
+            [-48, -16],
+            [48, -16],
+            [48, 16],
+            [-48, 16]
+          ]
+        ]
+      }
+    },
+    "RectangleShape2D_4s84d": {
       "type": "RectangleShape2D",
       "props": {
         "Size": [96, 32]
       }
     },
-    "NavigationGridData_oto75": {
+    "DemoShape_zd4nf": {
+      "type": "DemoShape",
+      "props": {
+        "Size": [96, 32],
+        "Color": [0.39, 0.45, 0.55, 1],
+        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
+      }
+    },
+    "NavigationGridData_zvewi": {
       "type": "NavigationGridData",
       "props": {
         "Region": [0, 0, 26, 15],
@@ -67,525 +298,9 @@
         "WeightedCount": 36
       }
     },
-    "CircleShape2D_i52t4": {
-      "type": "CircleShape2D",
+    "DemoShape_ty294": {
+      "type": "DemoShape",
       "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_53rh3": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_xzsve": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_3hvld": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_292x8": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_mp8kr": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_9qq2m": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_bijdh": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_2h7tc": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_wi8bz": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_6q27v": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    },
-    "CircleShape2D_j2fz0": {
-      "type": "CircleShape2D",
-      "props": {
-        "Radius": 9
-      }
-    }
-  },
-  "nodes": [
-    {
-      "name": "navigation_2d",
-      "type": "Node2D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera2D",
-      "props": {
-        "Position": [-120, 0],
-        "Current": true
-      }
-    },
-    {
-      "name": "Backdrop",
-      "parent": ".",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [1800, 1000],
-        "Color": [0.05, 0.07, 0.12, 1],
-        "ColorBottom": [0.08, 0.1, 0.17, 1]
-      }
-    },
-    {
-      "name": "Floor",
-      "parent": ".",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [832, 480],
-        "Color": [0.13, 0.16, 0.22, 1],
-        "ColorBottom": [0.11, 0.13, 0.19, 1],
-        "Outline": [0.3, 0.36, 0.48, 1],
-        "OutlineWidth": 3
-      }
-    },
-    {
-      "name": "Mud",
-      "parent": ".",
-      "type": "Node2D"
-    },
-    {
-      "name": "Mud0",
-      "parent": "Mud",
-      "type": "DemoShape2D",
-      "props": {
-        "Position": [-160, 96],
-        "Size": [128, 96],
-        "Color": [0.42, 0.3, 0.18, 1],
-        "ColorBottom": [0.336, 0.24000001, 0.14400001, 1]
-      }
-    },
-    {
-      "name": "Mud1",
-      "parent": "Mud",
-      "type": "DemoShape2D",
-      "props": {
-        "Position": [160, -128],
-        "Size": [128, 96],
-        "Color": [0.42, 0.3, 0.18, 1],
-        "ColorBottom": [0.336, 0.24000001, 0.14400001, 1]
-      }
-    },
-    {
-      "name": "Mud2",
-      "parent": "Mud",
-      "type": "DemoShape2D",
-      "props": {
-        "Position": [0, 160],
-        "Size": [128, 96],
-        "Color": [0.42, 0.3, 0.18, 1],
-        "ColorBottom": [0.336, 0.24000001, 0.14400001, 1]
-      }
-    },
-    {
-      "name": "Walls",
-      "parent": ".",
-      "type": "Node2D"
-    },
-    {
-      "name": "Wall0",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [-240, -96]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall0",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_s41nc" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall0",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-16, -144],
-          [16, -144],
-          [16, 144],
-          [-16, 144]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall0",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [32, 288],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Wall1",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [-240, 176]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall1",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_0c14n" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall1",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-16, -64],
-          [16, -64],
-          [16, 64],
-          [-16, 64]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall1",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [32, 128],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Wall2",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [-80, 32]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall2",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_qf22y" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall2",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-16, -144],
-          [16, -144],
-          [16, 144],
-          [-16, 144]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall2",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [32, 288],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Wall3",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [0, -96]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall3",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_eth5d" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall3",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-64, -16],
-          [64, -16],
-          [64, 16],
-          [-64, 16]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall3",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [128, 32],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Wall4",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [80, -128]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall4",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_nqx2k" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall4",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-16, -112],
-          [16, -112],
-          [16, 112],
-          [-16, 112]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall4",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [32, 224],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Wall5",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [144, 64]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall5",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_ri1aj" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall5",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-80, -16],
-          [80, -16],
-          [80, 16],
-          [-80, 16]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall5",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [160, 32],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Wall6",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [240, 0]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall6",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_6e7dq" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall6",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-16, -144],
-          [16, -144],
-          [16, 144],
-          [-16, 144]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall6",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [32, 288],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Wall7",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [304, 128]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall7",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_pu5bp" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall7",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-48, -16],
-          [48, -16],
-          [48, 16],
-          [-48, 16]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall7",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [96, 32],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Wall8",
-      "parent": "Walls",
-      "type": "StaticBody2D",
-      "props": {
-        "Position": [-336, -32]
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Walls/Wall8",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "RectangleShape2D_32kds" }
-      }
-    },
-    {
-      "name": "Obstacle",
-      "parent": "Walls/Wall8",
-      "type": "NavigationObstacle2D",
-      "props": {
-        "Vertices": [
-          [-48, -16],
-          [48, -16],
-          [48, 16],
-          [-48, 16]
-        ]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Walls/Wall8",
-      "type": "DemoShape2D",
-      "props": {
-        "Size": [96, 32],
-        "Color": [0.39, 0.45, 0.55, 1],
-        "ColorBottom": [0.2925, 0.33749998, 0.41250002, 1]
-      }
-    },
-    {
-      "name": "Grid",
-      "parent": ".",
-      "type": "NavigationGrid2D",
-      "props": {
-        "Position": [-416, -240],
-        "Region": [0, 0, 26, 15],
-        "Data": { "res": "NavigationGridData_oto75" }
-      }
-    },
-    {
-      "name": "Target",
-      "parent": ".",
-      "type": "DemoShape2D",
-      "props": {
-        "Position": [336, 0],
         "Kind": "Circle",
         "Radius": 9,
         "Color": [1, 0.45, 0.85, 0.9],
@@ -593,32 +308,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Chasers",
-      "parent": ".",
-      "type": "Node2D"
-    },
-    {
-      "name": "Chaser0",
-      "parent": "Chasers",
-      "type": "NavChaser",
+    "CircleShape2D_s87q5": {
+      "type": "CircleShape2D",
       "props": {
-        "Position": [-368, -192],
-        "CollisionLayer": 2
+        "Radius": 9
       }
     },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser0",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_i52t4" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser0",
-      "type": "DemoShape2D",
+    "DemoShape_c34qz": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -627,40 +324,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser0",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_ajfws": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser1",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-336, -192],
-        "CollisionLayer": 2,
-        "Hue": 0.083333336
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser1",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_53rh3" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser1",
-      "type": "DemoShape2D",
+    "DemoShape_a1b4k": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -669,40 +340,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser1",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_kx9wb": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser2",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-304, -192],
-        "CollisionLayer": 2,
-        "Hue": 0.16666667
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser2",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_xzsve" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser2",
-      "type": "DemoShape2D",
+    "DemoShape_0425h": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -711,40 +356,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser2",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_lr66q": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser3",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-368, -153.6],
-        "CollisionLayer": 2,
-        "Hue": 0.25
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser3",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_3hvld" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser3",
-      "type": "DemoShape2D",
+    "DemoShape_72azy": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -753,40 +372,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser3",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_n86kp": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser4",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-336, -153.6],
-        "CollisionLayer": 2,
-        "Hue": 0.33333334
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser4",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_292x8" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser4",
-      "type": "DemoShape2D",
+    "DemoShape_5mikv": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -795,40 +388,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser4",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_9l3hk": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser5",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-304, -153.6],
-        "CollisionLayer": 2,
-        "Hue": 0.41666666
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser5",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_mp8kr" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser5",
-      "type": "DemoShape2D",
+    "DemoShape_5qgm0": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -837,40 +404,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser5",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_5f1o7": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser6",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-368, -115.2],
-        "CollisionLayer": 2,
-        "Hue": 0.5
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser6",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_9qq2m" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser6",
-      "type": "DemoShape2D",
+    "DemoShape_0fkmx": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -879,40 +420,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser6",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_g3bvy": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser7",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-336, -115.2],
-        "CollisionLayer": 2,
-        "Hue": 0.5833333
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser7",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_bijdh" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser7",
-      "type": "DemoShape2D",
+    "DemoShape_czwrm": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -921,40 +436,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser7",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_lllc5": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser8",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-304, -115.2],
-        "CollisionLayer": 2,
-        "Hue": 0.6666667
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser8",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_2h7tc" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser8",
-      "type": "DemoShape2D",
+    "DemoShape_5x0ar": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -963,40 +452,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser8",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_i6eno": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser9",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-368, -76.79999],
-        "CollisionLayer": 2,
-        "Hue": 0.75
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser9",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_wi8bz" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser9",
-      "type": "DemoShape2D",
+    "DemoShape_3a65o": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -1005,40 +468,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser9",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_wiuas": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser10",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-336, -76.79999],
-        "CollisionLayer": 2,
-        "Hue": 0.8333333
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser10",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_6q27v" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser10",
-      "type": "DemoShape2D",
+    "DemoShape_j1wjg": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -1047,40 +484,14 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser10",
-      "type": "NavigationAgent2D",
+    "CircleShape2D_fur3p": {
+      "type": "CircleShape2D",
       "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
+        "Radius": 9
       }
     },
-    {
-      "name": "Chaser11",
-      "parent": "Chasers",
-      "type": "NavChaser",
-      "props": {
-        "Position": [-304, -76.79999],
-        "CollisionLayer": 2,
-        "Hue": 0.9166667
-      }
-    },
-    {
-      "name": "Shape",
-      "parent": "Chasers/Chaser11",
-      "type": "CollisionShape2D",
-      "props": {
-        "Shape": { "res": "CircleShape2D_j2fz0" }
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Chasers/Chaser11",
-      "type": "DemoShape2D",
+    "DemoShape_nu4cz": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 9,
@@ -1089,33 +500,8 @@
         "OutlineWidth": 2
       }
     },
-    {
-      "name": "Agent",
-      "parent": "Chasers/Chaser11",
-      "type": "NavigationAgent2D",
-      "props": {
-        "PathDesiredDistance": 14,
-        "AvoidanceEnabled": true,
-        "NeighborDistance": 96,
-        "MaxNeighbors": 8,
-        "MaxSpeed": 150
-      }
-    },
-    {
-      "name": "Boulder",
-      "parent": ".",
-      "type": "NavPatrol",
-      "props": {
-        "Position": [144, -201.6],
-        "Radius": 14,
-        "PointA": [144, -201.6],
-        "PointB": [144, 22.399994]
-      }
-    },
-    {
-      "name": "Visual",
-      "parent": "Boulder",
-      "type": "DemoShape2D",
+    "DemoShape_vvzmu": {
+      "type": "DemoShape",
       "props": {
         "Kind": "Circle",
         "Radius": 14,
@@ -1123,24 +509,777 @@
         "Outline": [0, 0, 0, 0.45],
         "OutlineWidth": 2
       }
-    },
+    }
+  },
+  "entities": [
     {
-      "name": "Controller",
-      "parent": ".",
-      "type": "NavigationDemo2D"
-    },
-    {
-      "name": "Ui",
-      "parent": ".",
-      "type": "UiLayer",
-      "props": {
-        "Layer": 10
+      "id": "camera",
+      "components": {
+        "CameraView2D": {},
+        "LocalTransform2D": {
+          "Translation": [-120, 0]
+        }
       }
     },
     {
-      "name": "Panel",
-      "parent": "Ui",
-      "type": "Navigation2DPanel"
+      "id": "backdrop",
+      "components": {
+        "DrawOrder": {},
+        "Drawing": {
+          "Picture": { "res": "DemoShape_xgd63" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "floor",
+      "components": {
+        "DrawOrder": {
+          "Z": 1
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_05csl" }
+        },
+        "LocalTransform2D": {}
+      }
+    },
+    {
+      "id": "mud0",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_9ydwf" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-160, 96]
+        }
+      }
+    },
+    {
+      "id": "mud1",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_l3yeg" }
+        },
+        "LocalTransform2D": {
+          "Translation": [160, -128]
+        }
+      }
+    },
+    {
+      "id": "mud2",
+      "components": {
+        "DrawOrder": {
+          "Z": 2
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_go4jt" }
+        },
+        "LocalTransform2D": {
+          "Translation": [0, 160]
+        }
+      }
+    },
+    {
+      "id": "wall0",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_7ruj4" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_y5lqd" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_t7077" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-240, -96]
+        }
+      }
+    },
+    {
+      "id": "wall1",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_or8eb" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_uqf1w" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_vcmuk" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-240, 176]
+        }
+      }
+    },
+    {
+      "id": "wall2",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_m07q6" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_6ufgj" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_we465" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-80, 32]
+        }
+      }
+    },
+    {
+      "id": "wall3",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_nu4ax" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_czg62" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_s9dgm" }
+        },
+        "LocalTransform2D": {
+          "Translation": [0, -96]
+        }
+      }
+    },
+    {
+      "id": "wall4",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_i25dw" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_un1qp" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_u8a5j" }
+        },
+        "LocalTransform2D": {
+          "Translation": [80, -128]
+        }
+      }
+    },
+    {
+      "id": "wall5",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_eqmg7" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_gu05s" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_i5djk" }
+        },
+        "LocalTransform2D": {
+          "Translation": [144, 64]
+        }
+      }
+    },
+    {
+      "id": "wall6",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_2umc2" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_i14sf" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_lhu8h" }
+        },
+        "LocalTransform2D": {
+          "Translation": [240, 0]
+        }
+      }
+    },
+    {
+      "id": "wall7",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_lo7z1" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_1nhqu" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_5zbru" }
+        },
+        "LocalTransform2D": {
+          "Translation": [304, 128]
+        }
+      }
+    },
+    {
+      "id": "wall8",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Outline": { "res": "NavigationPolygon_lhuco" }
+        },
+        "Body2D": {
+          "Mode": "Static"
+        },
+        "Collider2D": {
+          "Shape": { "res": "RectangleShape2D_4s84d" }
+        },
+        "DrawOrder": {
+          "Z": 3
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_zd4nf" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-336, -32]
+        }
+      }
+    },
+    {
+      "id": "grid",
+      "components": {
+        "LocalTransform2D": {
+          "Translation": [-416, -240]
+        },
+        "MazeWalls": {},
+        "WalkableGrid2D": {
+          "Cells": { "res": "NavigationGridData_zvewi" }
+        }
+      }
+    },
+    {
+      "id": "target",
+      "components": {
+        "ChaseTarget": {},
+        "DrawOrder": {
+          "Z": 4
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_ty294" }
+        },
+        "LocalTransform2D": {
+          "Translation": [336, 0]
+        }
+      }
+    },
+    {
+      "id": "chaser0",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {},
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_s87q5" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_c34qz" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-368, -192]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser1",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [40, 0]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_ajfws" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_a1b4k" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-336, -192]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser2",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [12.3607, 38.0423]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_kx9wb" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_0425h" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-304, -192]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser3",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [-32.3607, 23.5114]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_lr66q" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_72azy" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-368, -153.6]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser4",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [-32.3607, -23.5114]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_n86kp" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_5mikv" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-336, -153.6]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser5",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [12.3607, -38.0423]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_9l3hk" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_5qgm0" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-304, -153.6]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser6",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [60.6218, 35]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_5f1o7" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_0fkmx" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-368, -115.2]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser7",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [-0, 70]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_g3bvy" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_czwrm" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-336, -115.2]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser8",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [-60.6218, 35]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_lllc5" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_5x0ar" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-304, -115.2]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser9",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [-60.6218, -35]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_i6eno" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_3a65o" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-368, -76.79999]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser10",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [0, -70]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_wiuas" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_j1wjg" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-336, -76.79999]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "chaser11",
+      "components": {
+        "AvoidanceAgent2D": {
+          "MaxSpeed": 150,
+          "NeighborDistance": 96,
+          "MaxNeighbors": 8
+        },
+        "AvoidanceVelocity2D": {},
+        "Body2D": {
+          "Layer": 2,
+          "Mode": "Kinematic"
+        },
+        "BodyVelocity2D": {},
+        "Character2D": {},
+        "Chaser2D": {
+          "Spot": [60.6218, -35]
+        },
+        "Collider2D": {
+          "Shape": { "res": "CircleShape2D_fur3p" }
+        },
+        "DrawOrder": {
+          "Z": 5
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_nu4cz" }
+        },
+        "LocalTransform2D": {
+          "Translation": [-304, -76.79999]
+        },
+        "PathAgent2D": {
+          "Target": [336, 0],
+          "PathDesiredDistance": 14
+        }
+      }
+    },
+    {
+      "id": "boulder",
+      "components": {
+        "AvoidanceObstacle2D": {
+          "Radius": 14
+        },
+        "DrawOrder": {
+          "Z": 6
+        },
+        "Drawing": {
+          "Picture": { "res": "DemoShape_vvzmu" }
+        },
+        "LocalTransform2D": {
+          "Translation": [144, -201.6]
+        },
+        "Rolling": {
+          "A": [144, -201.6],
+          "B": [144, 22.399994],
+          "Speed": 60
+        }
+      }
+    },
+    {
+      "id": "panel",
+      "components": {
+        "UiPage": {
+          "Source": "Assets/Navigation/panel.rml",
+          "Layer": 10,
+          "AutoFocus": false
+        }
+      }
     }
   ]
 }

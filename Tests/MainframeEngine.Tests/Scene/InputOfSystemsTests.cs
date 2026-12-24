@@ -51,7 +51,7 @@ public sealed class InputOfSystemsTests : IDisposable
     private string Seen()
     {
         _harness.Run(1);
-        var seen = string.Join(" ", _picked.Inputs.Select(it => (it.Pressed ? "+" : "-") + it.Action.Value));
+        var seen = string.Join(" ", _picked.Inputs.Select(it => (it.Pressed ? "+" : "-") + it.Action.Value + (it.ByMouse ? "*" : "")));
         _picked.Inputs.Clear();
         return seen;
     }
@@ -82,11 +82,11 @@ public sealed class InputOfSystemsTests : IDisposable
     public void ActionsComeOnceWithTheirPressAndTheirRelease()
     {
         Click(new Vector2(3f, 4f));
-        Assert.Equal("+fire +aim", Seen());
+        Assert.Equal("+fire* +aim*", Seen()); // the star is for the mouse
         Press(Key.F); // held already
         Press(Key.G);
         Click(default, pressed: false);
-        Assert.Equal("-aim", Seen());
+        Assert.Equal("-aim*", Seen());
         Press(Key.F, pressed: false);
         Assert.Equal("-fire", Seen());
         Assert.Equal("", Seen());

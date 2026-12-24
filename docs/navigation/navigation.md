@@ -130,7 +130,7 @@ foreach (var point in path.Points) { /* ... */ }
   (outline and cross), weighted cells (dashed), and each agent's path, next path position and target, in
   `NavigationDebugColors` (static, settable). Culled to the view (the editor camera or the current `Camera2D`); a view
   of more than 32 768 cells of one grid draws its outline only. Allocation-free. An agent with `DebugEnabled` draws its
-  path while the server's draw is off. In a 2D game (a root viewport without a 3D camera) debug lines draw over the
+  path while the server's draw is off. Agents and obstacles of entities are drawn as those of nodes, in the tree's root. In a 2D game (a root viewport without a 3D camera) debug lines draw over the
   canvas ([Canvas](../2d/canvas.md#debug-lines)).
 
 ## `NavigationGrid2D` and `NavigationGridData`

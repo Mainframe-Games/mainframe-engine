@@ -1,17 +1,14 @@
 using System.Numerics;
 using MainframeEngine;
-using static Demo.DemoBuild;
+using MainframeEngine.Ecs;
+using static Demo.EntityBuild;
 
 namespace Demo;
 
 /// <summary>
-/// Navigation Mesh 2D (G3.9): a hall of slanted walls and round pillars on a <see cref="NavigationRegion2D"/> whose
-/// <see cref="NavigationPolygon"/> is baked from them (a baking rectangle minus the static bodies, 12 px of agent radius),
-/// a pond carved by a <see cref="NavigationObstacle2D"/> with <see cref="NavigationObstacle2D.AffectNavigationMesh"/>, and
-/// a river the chasers cross by two ferries — <see cref="NavigationLink2D"/>s to a second region on the far bank. The
-/// chasers follow funnel paths to the clicked point, avoid each other (G3.7) and hop across a link when their agents raise
-/// <see cref="NavigationAgent2D.LinkReached"/>. The panel re-bakes, carves the pond or not, and switches the debug draw
-/// and avoidance.
+/// Navigation Mesh 2D: a hall of slanted walls and round pillars on a <see cref="WalkableArea2D"/>, whose <see cref="NavigationPolygon"/> is baked from what is attached to it
+/// (a rectangle minus the static bodies and the pond, 12 px of agent radius), and a river that the <see cref="Chaser2D"/>s cross by two ferries, <see cref="PathLink2D"/>s to
+/// a second area on the far bank. The panel bakes again, cuts the pond out or not, and switches the debug draw and avoidance. <see cref="Chase2D"/> has what moves.
 /// </summary>
 public static class NavigationMesh2DScene
 {
@@ -50,30 +47,30 @@ public static class NavigationMesh2DScene
     private static readonly Vector4 WallColor = new(0.39f, 0.45f, 0.55f, 1);
     private static readonly Vector4 WaterColor = new(0.12f, 0.32f, 0.55f, 1);
 
-    public static Node Build()
+    public static EntityScene Build()
     {
-        var root = new Node2D { Name = "navmesh_2d" };
-        Add(root, root, new Camera2D { Name = "Camera", Current = true, Position = new Vector2(-120, 0) });
-        Add(root, root, new DemoShape2D
+        using var world = new World();
+        var ids = new Dictionary<string, Entity>
         {
-            Name = "Backdrop",
-            Kind = DemoShapeKind.Rect,
-            Size = new Vector2(1800, 1000),
-            Color = new Vector4(0.05f, 0.07f, 0.12f, 1),
-            ColorBottom = new Vector4(0.08f, 0.1f, 0.17f, 1),
-        });
-        Add(root, root, new DemoShape2D
-        {
-            Name = "FloorShape",
-            Kind = DemoShapeKind.Rect,
-            Size = Floor.Size,
-            Color = new Vector4(0.13f, 0.16f, 0.22f, 1),
-            ColorBottom = new Vector4(0.11f, 0.13f, 0.19f, 1),
-            Outline = new Vector4(0.3f, 0.36f, 0.48f, 1),
-            OutlineWidth = 3f,
-        });
-        // The level's outer walls (outside the baking rectangles: nothing to carve) keep pushed chasers in.
-        var bounds = Add(root, root, new Node2D { Name = "Bounds" });
+            ["camera"] = world.Spawn(new LocalTransform2D(new Vector2(-120, 0)), new CameraView2D()),
+            ["backdrop"] = world.Spawn(
+                new LocalTransform2D(),
+                Drawn(new DemoShape { Size = new Vector2(1800, 1000), Color = new Vector4(0.05f, 0.07f, 0.12f, 1), ColorBottom = new Vector4(0.08f, 0.1f, 0.17f, 1) }),
+                new DrawOrder(0)),
+            ["floor"] = world.Spawn(
+                new LocalTransform2D(),
+                Drawn(new DemoShape
+                {
+                    Size = Floor.Size,
+                    Color = new Vector4(0.13f, 0.16f, 0.22f, 1),
+                    ColorBottom = new Vector4(0.11f, 0.13f, 0.19f, 1),
+                    Outline = new Vector4(0.3f, 0.36f, 0.48f, 1),
+                    OutlineWidth = 3f,
+                }),
+                new DrawOrder(1)),
+        };
+
+        // Around the level, where nothing is baked: they keep pushed chasers in.
         (Vector2 Centre, Vector2 Size)[] sides =
         [
             (new(0, Floor.Position.Y - 20), new(Floor.Size.X + 80, 40)),
@@ -82,161 +79,80 @@ public static class NavigationMesh2DScene
             (new(Floor.End.X + 20, 0), new(40, Floor.Size.Y)),
         ];
         for (var i = 0; i < sides.Length; i++)
-        {
-            var side = Add(root, bounds, new StaticBody2D { Name = $"Side{i}", Position = sides[i].Centre });
-            Add(root, side, new CollisionShape2D { Name = "Shape", Shape = new RectangleShape2D { Size = sides[i].Size } });
-        }
+            ids[$"side{i}"] = world.Spawn(new LocalTransform2D(sides[i].Centre), new Body2D(BodyMode.Static), new Collider2D(new RectangleShape2D { Size = sides[i].Size }));
 
-        // The river blocks walking (a static body; no region parses it) and avoidance keeps the crowds at the landings off it.
-        var river = Add(root, root, new StaticBody2D { Name = "River", Position = River.Position + River.Size * 0.5f });
-        Add(root, river, new CollisionShape2D { Name = "Shape", Shape = new RectangleShape2D { Size = River.Size } });
-        var half = River.Size * 0.5f;
-        Add(root, river, new NavigationObstacle2D
-        {
-            Name = "Obstacle",
-            Vertices = [new(-half.X, -half.Y), new(half.X, -half.Y), new(half.X, half.Y), new(-half.X, half.Y)],
-        });
-        Add(root, river, new DemoShape2D
-        {
-            Name = "Visual",
-            Kind = DemoShapeKind.Rect,
-            Size = River.Size,
-            Color = WaterColor,
-            ColorBottom = WaterColor * new Vector4(0.7f, 0.7f, 0.8f, 1),
-        });
+        // The river is in the way of bodies, belongs to neither area, and avoidance keeps the crowds at the landings off it.
+        ids["river"] = world.Spawn(
+            new LocalTransform2D(River.Position + River.Size * 0.5f),
+            new Body2D(BodyMode.Static),
+            new Collider2D(new RectangleShape2D { Size = River.Size }),
+            new AvoidanceObstacle2D { Outline = ResourceHandle.Of(Navigation2DScene.Outline(River.Size)) });
+        world.Add(ids["river"], Drawn(new DemoShape { Size = River.Size, Color = WaterColor, ColorBottom = WaterColor * new Vector4(0.7f, 0.7f, 0.8f, 1) }));
+        world.Add(ids["river"], new DrawOrder(2));
 
-        // The hall: everything left of the river, its walls, pillars and pond as children (what the bake parses).
-        var hall = Add(root, root, new NavigationRegion2D
-        {
-            Name = "Hall",
-            NavigationPolygon = new NavigationPolygon
-            {
-                BakingRect = new Rect2(Floor.Position, new Vector2(River.Position.X - Floor.Position.X, Floor.Size.Y)),
-                AgentRadius = AgentRadius,
-            },
-        });
+        // All that is left of the river. What is attached is baked into it.
+        var hall = Ground("hall", new Rect2(Floor.Position, new Vector2(River.Position.X - Floor.Position.X, Floor.Size.Y)));
         for (var i = 0; i < Walls.Length; i++)
         {
             var (centre, size, rotation) = Walls[i];
-            var body = Add(root, hall, new StaticBody2D { Name = $"Wall{i}", Position = centre, Rotation = rotation });
-            Add(root, body, new CollisionShape2D { Name = "Shape", Shape = new RectangleShape2D { Size = size } });
-            Add(root, body, new DemoShape2D
+            Solid($"wall{i}", hall, new LocalTransform2D(centre, rotation), new RectangleShape2D { Size = size }, new DemoShape
             {
-                Name = "Visual",
-                Kind = DemoShapeKind.Rect,
                 Size = size,
                 Color = WallColor,
                 ColorBottom = WallColor * new Vector4(0.75f, 0.75f, 0.75f, 1),
             });
         }
 
-        AddPillar(root, hall, "Pillar0", Pillars[0]);
-        AddPillar(root, hall, "Pillar1", Pillars[1]);
+        Pillar("pillar0", hall, Pillars[0]);
+        Pillar("pillar1", hall, Pillars[1]);
+        Vector2[] shore = [new(-50, -10), new(-20, -42), new(30, -36), new(52, 0), new(28, 38), new(-30, 34)];
+        ids["pond"] = world.Spawn(
+            new LocalTransform2D(new Vector2(-330, 150)),
+            new Parent(hall),
+            new AvoidanceObstacle2D { Outline = ResourceHandle.Of(new NavigationPolygon { Outlines = [shore] }), CutsGround = true, Layers = 0 }, // nobody steers clear of it
+            new Pond());
+        world.Add(ids["pond"], Drawn(new DemoShape { Kind = DemoShapeKind.Polygon, Points = shore, Color = WaterColor }));
+        world.Add(ids["pond"], new DrawOrder(3));
 
-        var pond = Add(root, hall, new NavigationObstacle2D
-        {
-            Name = "Pond",
-            Position = new Vector2(-330, 150),
-            AffectNavigationMesh = true,
-            AvoidanceEnabled = false,
-            Vertices = [new(-50, -10), new(-20, -42), new(30, -36), new(52, 0), new(28, 38), new(-30, 34)],
-        });
-        Add(root, pond, new DemoShape2D { Name = "Visual", Kind = DemoShapeKind.Polygon, Points = pond.Vertices, Color = WaterColor });
-
-        // The far bank: its own region, joined to the hall only by the ferries.
-        var bank = Add(root, root, new NavigationRegion2D
-        {
-            Name = "Bank",
-            NavigationPolygon = new NavigationPolygon
-            {
-                BakingRect = new Rect2(River.End.X, Floor.Position.Y, Floor.End.X - River.End.X, Floor.Size.Y),
-                AgentRadius = AgentRadius,
-            },
-        });
-        AddPillar(root, bank, "Rock", Pillars[2]);
-
+        // The far bank: joined to the hall only by the ferries.
+        var bank = Ground("bank", new Rect2(River.End.X, Floor.Position.Y, Floor.End.X - River.End.X, Floor.Size.Y));
+        Pillar("rock", bank, Pillars[2]);
         for (var i = 0; i < Ferries.Length; i++)
         {
             var (start, end) = Ferries[i];
-            Add(root, root, new NavigationLink2D { Name = $"Ferry{i}", StartPosition = start, EndPosition = end });
-            Add(root, root, new DemoShape2D
+            var middle = (start + end) * 0.5f;
+            var deck = new DemoShape { Size = new Vector2(end.X - start.X, 18), Color = new Vector4(0.55f, 0.42f, 0.28f, 1), Outline = new Vector4(0, 0, 0, 0.35f), OutlineWidth = 2f };
+            ids[$"ferry{i}"] = world.Spawn(new LocalTransform2D(middle), new PathLink2D(start - middle, end - middle), Drawn(deck), new DrawOrder(3));
+        }
+
+        foreach (var ground in (ReadOnlySpan<Entity>)[hall, bank])
+        {
+            if (!GroundBaker.Bake(world, ground, out var error))
+                throw new InvalidOperationException(error);
+        }
+
+        Chase2D.SpawnChasers(world, ids, new Vector2(370, 120), ChaserCount, static i => new Vector2(-385 + i % 2 * 36, -200 + i / 2 * 40), 32f, 56f);
+        ids["panel"] = world.Spawn(Panel("Assets/Navigation/navmesh_panel.rml"));
+        return EntityScene.FromWorld(world, ids);
+
+        Entity Ground(string id, Rect2 floor) =>
+            ids[id] = world.Spawn(new LocalTransform2D(), new WalkableArea2D(ResourceHandle.Of(new NavigationPolygon { BakingRect = floor, AgentRadius = AgentRadius })));
+
+        void Pillar(string id, Entity ground, (Vector2 Centre, float Radius) pillar) =>
+            Solid(id, ground, new LocalTransform2D(pillar.Centre), new CircleShape2D { Radius = pillar.Radius }, new DemoShape
             {
-                Name = $"FerryDeck{i}",
-                Kind = DemoShapeKind.Rect,
-                Position = (start + end) * 0.5f,
-                Size = new Vector2(end.X - start.X, 18),
-                Color = new Vector4(0.55f, 0.42f, 0.28f, 1),
+                Kind = DemoShapeKind.Circle,
+                Radius = pillar.Radius,
+                Color = WallColor,
                 Outline = new Vector4(0, 0, 0, 0.35f),
                 OutlineWidth = 2f,
             });
+
+        void Solid(string id, Entity ground, LocalTransform2D place, Shape2D shape, DemoShape look)
+        {
+            ids[id] = world.Spawn(place, new Parent(ground), new Body2D(BodyMode.Static), new Collider2D(shape));
+            world.Add(ids[id], Drawn(look));
+            world.Add(ids[id], new DrawOrder(3));
         }
-
-        hall.Bake();
-        bank.Bake();
-
-        Add(root, root, new DemoShape2D
-        {
-            Name = "Target",
-            Kind = DemoShapeKind.Circle,
-            Radius = 9f,
-            Position = new Vector2(370, 120),
-            Color = new Vector4(1f, 0.45f, 0.85f, 0.9f),
-            Outline = new Vector4(1, 1, 1, 0.8f),
-            OutlineWidth = 2f,
-        });
-
-        var chasers = Add(root, root, new Node2D { Name = "Chasers" });
-        for (var i = 0; i < ChaserCount; i++)
-        {
-            var chaser = Add(root, chasers, new NavChaser
-            {
-                Name = $"Chaser{i}",
-                Position = new Vector2(-385 + i % 2 * 36, -200 + i / 2 * 40),
-                Hue = i / (float)ChaserCount,
-                CollisionLayer = 2,
-                CollisionMask = 1,
-            });
-            Add(root, chaser, new CollisionShape2D { Name = "Shape", Shape = new CircleShape2D { Radius = 9f } });
-            Add(root, chaser, new DemoShape2D
-            {
-                Name = "Visual",
-                Kind = DemoShapeKind.Circle,
-                Radius = 9f,
-                Color = NavChaser.ColorFor(i / (float)ChaserCount),
-                Outline = new Vector4(0, 0, 0, 0.4f),
-                OutlineWidth = 2f,
-            });
-            Add(root, chaser, new NavigationAgent2D
-            {
-                Name = "Agent",
-                PathDesiredDistance = 14f,
-                TargetDesiredDistance = 10f,
-                AvoidanceEnabled = true,
-                Radius = 10f,
-                MaxSpeed = 150f,
-                NeighborDistance = 96f,
-                MaxNeighbors = 8,
-            });
-        }
-
-        Add(root, root, new NavigationMeshDemo2D { Name = "Controller" });
-        var ui = Add(root, root, new UiLayer { Name = "Ui", Layer = 10 });
-        Add(root, ui, new NavigationMesh2DPanel { Name = "Panel" });
-        return root;
-    }
-
-    private static void AddPillar(Node root, Node parent, string name, (Vector2 Centre, float Radius) pillar)
-    {
-        var body = Add(root, parent, new StaticBody2D { Name = name, Position = pillar.Centre });
-        Add(root, body, new CollisionShape2D { Name = "Shape", Shape = new CircleShape2D { Radius = pillar.Radius } });
-        Add(root, body, new DemoShape2D
-        {
-            Name = "Visual",
-            Kind = DemoShapeKind.Circle,
-            Radius = pillar.Radius,
-            Color = WallColor,
-            Outline = new Vector4(0, 0, 0, 0.35f),
-            OutlineWidth = 2f,
-        });
     }
 }

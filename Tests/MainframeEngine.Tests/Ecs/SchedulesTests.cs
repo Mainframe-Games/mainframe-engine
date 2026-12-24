@@ -141,6 +141,33 @@ internal struct SimChaser
     public Entity Target;
 }
 
+internal static partial class WholeWorldSystems
+{
+    [System]
+    private static void Ask(Res<SimCount> count, EventWriter<SimSpawner> asked, Commands commands)
+    {
+        commands.Spawn(new SimLife());
+        if (count.Value.Value == 0)
+            asked.Send(new SimSpawner { PerFrame = 3 });
+    }
+
+    [System]
+    private static void Build(World world, EventReader<SimSpawner> asked, ResMut<SimCount> count, Commands commands)
+    {
+        foreach (ref readonly var it in asked)
+        {
+            for (var i = 0; i < it.PerFrame; i++)
+                world.Spawn(new SimLife());
+            commands.Spawn(new SimLife());
+        }
+
+        count.Value.Value = world.Query<SimLife>().EntityCount;
+    }
+
+    [System]
+    private static void Count(ref SimLife life) => life.Frames++;
+}
+
 internal static partial class LookupSystems
 {
     [System]
@@ -232,6 +259,41 @@ public sealed class SchedulesTests
 
         const string Systems = "MainframeEngine.Tests.Ecs.LookupSystems."; // neither lookup runs beside a system that writes what it looks up
         Assert.Equal($"{Systems}Chase\n{Systems}Drag\n{Systems}Live <- {Systems}Drag\n{Systems}Move <- {Systems}Chase\n", schedules.Describe(Schedule.Update));
+    }
+
+    [Fact]
+    public void ASystemThatTakesTheWorldRunsAloneAndChangesIt()
+    {
+        using var world = new World();
+        using var jobs = new JobScheduler(2, "Test job worker");
+        var schedules = new Schedules(world, jobs);
+        WholeWorldSystems.AddSystems(schedules);
+        world.SetResource(default(SimCount));
+
+        schedules.Run(Schedule.Update);
+        Assert.Equal(4, world.Resource<SimCount>().Value); // what Ask spawned is there already, its own command not yet
+        foreach (var chunk in world.Query<SimLife>())
+        {
+            foreach (ref readonly var life in chunk.ReadColumn<SimLife>())
+                Assert.Equal(1, life.Frames);
+        }
+
+        schedules.Run(Schedule.Update); // the event is read once
+        Assert.Equal(6, world.Resource<SimCount>().Value);
+
+        const string Systems = "MainframeEngine.Tests.Ecs.WholeWorldSystems.";
+        Assert.Equal($"{Systems}Ask\n-- sync\n{Systems}Build\n-- sync\n{Systems}Count\n", schedules.Describe(Schedule.Update));
+
+        void Window()
+        {
+            for (var frame = 0; frame < 100; frame++)
+                schedules.Run(Schedule.PostUpdate);
+        }
+
+        schedules.Add(new Idle());
+        Window();
+        Assert.Equal(0, AllocationGate.SmallestWindow(Window, elsewhere: () => jobs.WorkerAllocatedBytes));
+        Assert.Throws<InvalidOperationException>(() => schedules.Add(new Greedy()));
     }
 
     [Fact]
@@ -581,6 +643,30 @@ public sealed class SchedulesTests
         public override Schedule Schedule => Schedule.Update;
 
         protected override void Describe(SystemAccess access) => access.RunsAfter(after);
+
+        protected override void Execute(ChunkView chunk)
+        {
+        }
+    }
+
+    private sealed class Idle : EcsSystem
+    {
+        public override string Name => "idle";
+
+        public override Schedule Schedule => Schedule.PostUpdate;
+
+        protected override void Describe(SystemAccess access) => access.WholeWorld();
+
+        protected override void Execute(ChunkView chunk) => _ = World.EntityCount;
+    }
+
+    private sealed class Greedy : EcsSystem
+    {
+        public override string Name => "greedy";
+
+        public override Schedule Schedule => Schedule.Update;
+
+        protected override void Describe(SystemAccess access) => access.WholeWorld().Write<SimLife>();
 
         protected override void Execute(ChunkView chunk)
         {
