@@ -1,8 +1,9 @@
 using MainframeEngine.Serialization;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Rendering;
 
-/// <summary>ADR 0124: Godot 4.7's tonemap and glow settings on WorldEnvironment.</summary>
+/// <summary>ADR 0124: Godot 4.7's tonemap and glow settings on SceneEnvironment.</summary>
 public sealed class PostProcessSettingsTests
 {
     [Fact]
@@ -116,12 +117,10 @@ public sealed class PostProcessSettingsTests
     private static (uint, uint) Size(Silk.NET.Vulkan.Extent2D e) => (e.Width, e.Height);
 
     [Fact]
-    public void WorldEnvironmentExportsRoundTripThroughScenes()
+    public void TheEnvironmentRoundTripsThroughAScene()
     {
-        var root = new Node3D { Name = "Root" };
-        var env = new WorldEnvironment
+        var env = new SceneEnvironment
         {
-            Name = "Environment",
             PostProcess = new PostProcessProfile
             {
                 Tonemapper = Tonemapper.GodotAces,
@@ -133,10 +132,8 @@ public sealed class PostProcessSettingsTests
                 GlowLevel5 = 0.25f,
             },
         };
-        root.AddChild(env);
-        env.Owner = root;
 
-        var copy = (WorldEnvironment)PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetChild(0);
+        var copy = SavedEnvironment.Copy(env);
         Assert.Equal(env.PostProcessSettings, copy.PostProcessSettings);
         Assert.Equal(Tonemapper.GodotAces, copy.PostProcessSettings.Tonemapper);
         Assert.Equal(0.25f, copy.PostProcess!.GlowLevel5);

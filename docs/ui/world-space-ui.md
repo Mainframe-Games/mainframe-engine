@@ -248,8 +248,8 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 
 ## Testing
 
-- Unit: `Camera3DRayTests` (frustum helpers), `TextLayoutTests` (newlines, wrap modes equal to `Label2D`'s, fallback glyphs
-  sharing the atlas, Latin text unchanged by fallbacks), `Label3DTests` (lines, alignment, autowrap, uppercase,
+- Unit: `SceneViewTests` (rays and where a point is seen), `TextLayoutTests` (newlines, wrap modes equal to `Label2D`'s, fallback glyphs
+  sharing the atlas, Latin text unchanged by fallbacks), `TextLabelTests` (lines, alignment, autowrap, uppercase,
   `FixedSize` scale, alpha cut; which labels are batched, outline glyphs first and around the text, glyph runs rebuilt only
   on change, the lit label's mesh and materials), `UiMarkerTests` (projection, fade, scale, edge clamp and angle behind
   the camera, physics occlusion with the own body excluded, sort, events, element mode, the fast path, 0 B over 100

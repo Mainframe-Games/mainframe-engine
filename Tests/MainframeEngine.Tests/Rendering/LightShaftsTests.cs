@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Serialization;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Rendering;
 
@@ -28,7 +29,7 @@ public sealed class LightShaftsTests
         Assert.Equal(16, s.LightShaftsSamples);
         Assert.NotEqual(PostProcessSettings.Default, s with { LightShaftsEnabled = true }); // turns the post pass on
 
-        var env = new WorldEnvironment();
+        var env = new SceneEnvironment();
         Assert.Null(env.PostProcess);
         Assert.False(new PostProcessProfile().LightShaftsEnabled);
         Assert.Equal(PostProcessSettings.Default, env.PostProcessSettings);
@@ -133,12 +134,10 @@ public sealed class LightShaftsTests
     }
 
     [Fact]
-    public void WorldEnvironmentExportsRoundTripThroughScenes()
+    public void TheEnvironmentRoundTripsThroughAScene()
     {
-        var root = new Node3D { Name = "Root" };
-        var env = new WorldEnvironment
+        var env = new SceneEnvironment
         {
-            Name = "Environment",
             PostProcess = new PostProcessProfile
             {
                 LightShaftsEnabled = true,
@@ -148,10 +147,8 @@ public sealed class LightShaftsTests
                 LightShaftsSamples = 24,
             },
         };
-        root.AddChild(env);
-        env.Owner = root;
 
-        var copy = (WorldEnvironment)PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetChild(0);
+        var copy = SavedEnvironment.Copy(env);
         Assert.Equal(env.PostProcessSettings, copy.PostProcessSettings);
         Assert.True(copy.PostProcessSettings.LightShaftsEnabled);
         Assert.Equal(2.5f, copy.PostProcess!.LightShaftsIntensity);

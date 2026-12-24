@@ -1,11 +1,12 @@
 using System.Numerics;
 using MainframeEngine.Serialization;
 using Silk.NET.Vulkan;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Rendering;
 
 /// <summary>
-/// ADR 0171: the volumetric fog's settings on <see cref="WorldEnvironment"/> (Godot's names and defaults), their packing,
+/// ADR 0171: the volumetric fog's settings on <see cref="SceneEnvironment"/> (Godot's names and defaults), their packing,
 /// the analytic fog's start distance, the effect's stage and enable rule, the phase function, the step spacing, the
 /// noise volume and the march's push block.
 /// </summary>
@@ -14,7 +15,7 @@ public sealed class VolumetricFogTests
     [Fact]
     public void DefaultsAreOffWithGodotsValues()
     {
-        var env = new WorldEnvironment();
+        var env = new SceneEnvironment();
         Assert.False(env.VolumetricFogEnabled);
         Assert.Equal(0.05f, env.VolumetricFogDensity);
         Assert.Equal(Vector3.One, env.VolumetricFogAlbedo);
@@ -36,7 +37,7 @@ public sealed class VolumetricFogTests
     [Fact]
     public void TheSettingsPackLinearColoursAndTheFogsHeightProfile()
     {
-        var env = new WorldEnvironment
+        var env = new SceneEnvironment
         {
             VolumetricFogEnabled = true,
             VolumetricFogDensity = 0.02f,
@@ -64,7 +65,7 @@ public sealed class VolumetricFogTests
     [Fact]
     public void TheAnalyticFogStartsWhereTheMarchEndsOnlyInAViewThatRunsIt()
     {
-        var env = new WorldEnvironment { FogEnabled = true, VolumetricFogLength = 48f };
+        var env = new SceneEnvironment { FogEnabled = true, VolumetricFogLength = 48f };
         Assert.Equal(1f, env.FrameEnvironment.FogColor.W);
         Assert.Equal(1f, env.GetFrameEnvironment(volumetricFog: true).FogColor.W); // volumetric fog off: from the camera
 
@@ -80,7 +81,7 @@ public sealed class VolumetricFogTests
     public void TheStartHeightIsOffByDefaultAndPacksForTheMarchAndTheFrame()
     {
         // #310: a strategy camera's march starts where its rays drop below the start height.
-        var env = new WorldEnvironment { FogEnabled = true, VolumetricFogEnabled = true, VolumetricFogLength = 300f };
+        var env = new SceneEnvironment { FogEnabled = true, VolumetricFogEnabled = true, VolumetricFogLength = 300f };
         Assert.False(env.VolumetricFogStartHeightEnabled);
         Assert.Equal(100f, env.VolumetricFogStartHeight);
         Assert.Null(env.VolumetricFogSettings.StartHeight);
@@ -119,7 +120,7 @@ public sealed class VolumetricFogTests
 
         var off = PostEffectSettings.Default;
         Assert.False(effect.IsEnabled(off));
-        var env = new WorldEnvironment { VolumetricFogEnabled = true };
+        var env = new SceneEnvironment { VolumetricFogEnabled = true };
         Assert.True(effect.IsEnabled(off with { VolumetricFog = env.VolumetricFogSettings }));
         Assert.False(off.PostTonemap); // it composites into the scene colour: the engine tonemap is enough
     }
@@ -215,7 +216,7 @@ public sealed class VolumetricFogTests
         Assert.Equal(96, System.Runtime.CompilerServices.Unsafe.SizeOf<VolumetricFogEffect.MarchPush>());
         Assert.True(System.Runtime.CompilerServices.Unsafe.SizeOf<VolumetricFogEffect.TemporalPush>() <= FrameContext.PushConstantSize);
 
-        var env = new WorldEnvironment
+        var env = new SceneEnvironment
         {
             VolumetricFogEnabled = true,
             VolumetricFogDensity = 0.04f,
@@ -267,12 +268,10 @@ public sealed class VolumetricFogTests
     }
 
     [Fact]
-    public void WorldEnvironmentExportsRoundTripThroughScenes()
+    public void TheEnvironmentRoundTripsThroughAScene()
     {
-        var root = new Node3D { Name = "Root" };
-        var env = new WorldEnvironment
+        var env = new SceneEnvironment
         {
-            Name = "Environment",
             VolumetricFogEnabled = true,
             VolumetricFogDensity = 0.02f,
             VolumetricFogAlbedo = new Vector3(0.9f, 0.95f, 1f),
@@ -292,18 +291,13 @@ public sealed class VolumetricFogTests
             FogEnabled = true,
             VolumetricFogAnalyticLight = 0.5f,
         };
-        root.AddChild(env);
-        env.Owner = root;
 
-        var copy = (WorldEnvironment)PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate().GetChild(0);
+        var copy = SavedEnvironment.Copy(env);
         Assert.Equal(env.VolumetricFogSettings, copy.VolumetricFogSettings);
         Assert.Equal(env.VolumetricFogEmissionEnergy, copy.VolumetricFogEmissionEnergy);
 
         // Defaults are not written: scenes without volumetric fog do not change.
-        var plain = new Node3D { Name = "Root" };
-        var plainEnv = new WorldEnvironment { Name = "Environment" };
-        plain.AddChild(plainEnv);
-        plainEnv.Owner = plain;
-        Assert.DoesNotContain("VolumetricFog", System.Text.Encoding.UTF8.GetString(SceneSaver.ToJson(plain)), StringComparison.Ordinal);
+        var plainEnv = new SceneEnvironment();
+        Assert.DoesNotContain("VolumetricFog", SavedEnvironment.ToJson(plainEnv), StringComparison.Ordinal);
     }
 }

@@ -1,5 +1,7 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
+using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Rendering;
 
@@ -335,7 +337,7 @@ public sealed class CinematicPostTests
     [Fact]
     public void TheCamerasLensReplacesTheEnvironments()
     {
-        var environment = new WorldEnvironment { CameraAttributes = new CameraAttributesPractical { VignetteIntensity = 0.1f } };
+        var environment = new SceneEnvironment { CameraAttributes = new CameraAttributesPractical { VignetteIntensity = 0.1f } };
         Assert.Equal(0.1f, environment.PostProcessSettings.VignetteIntensity);
         var lens = new CameraAttributesPractical { DofBlurFarEnabled = true, FilmGrainIntensity = 0.02f };
         Assert.True(lens.ApplyTo(environment.PostProcessSettings).DofEnabled);
@@ -346,10 +348,8 @@ public sealed class CinematicPostTests
     [Fact]
     public void CinematicExportsRoundTripThroughScenes()
     {
-        var root = new Node3D { Name = "Root" };
-        var environment = new WorldEnvironment
+        var environment = new SceneEnvironment
         {
-            Name = "Env",
             PostProcess = new PostProcessProfile
             {
                 Tonemapper = Tonemapper.Agx,
@@ -363,17 +363,20 @@ public sealed class CinematicPostTests
             },
             CameraAttributes = new CameraAttributesPractical { DofBlurFarEnabled = true, DofBlurFarDistance = 30f, DofQuality = DepthOfFieldQuality.High, VignetteIntensity = 0.2f, FilmGrainIntensity = 0.015f },
         };
-        root.AddChild(environment);
-        environment.Owner = root;
-        var camera = new Camera3D { Name = "Camera", Attributes = new CameraAttributesPractical { ChromaticAberrationIntensity = 1.5f } };
-        root.AddChild(camera);
-        camera.Owner = root;
-
-        var copy = PackedScene.Parse(SceneSaver.ToJson(root)).Instantiate();
-        var env = (WorldEnvironment)copy.GetChild(0);
+        var env = SavedEnvironment.Copy(environment);
         Assert.Equal(environment.PostProcessSettings, env.PostProcessSettings);
         Assert.Equal(30f, env.CameraAttributes!.DofBlurFarDistance);
-        Assert.Equal(1.5f, ((Camera3D)copy.GetChild(1)).Attributes!.ChromaticAberrationIntensity);
+    }
+
+    [Fact]
+    public void ACamerasLensRoundTripsThroughAScene()
+    {
+        using var world = new World();
+        var lens = new CameraAttributesPractical { ChromaticAberrationIntensity = 1.5f };
+        world.Spawn(LocalTransform.Identity, new CameraView { Attributes = ResourceHandle.Of(lens) });
+        using var copy = new World();
+        var camera = Assert.Single(EntityScene.Parse(EntityScene.FromWorld(world).ToJson()).Spawn(copy).All.ToArray());
+        Assert.Equal(1.5f, copy.Read<CameraView>(camera).Attributes.Value!.ChromaticAberrationIntensity);
     }
 
     // ── Scene-log LUT (#307) ─────────────────────────────────────────────────

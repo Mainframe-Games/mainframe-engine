@@ -74,21 +74,6 @@ public sealed class MultiMeshTests
         Assert.Equal(new Aabb(new Vector3(-1f), new Vector3(1f)), multimesh.GetAabb());
     }
 
-    [Fact]
-    public void TheNodeDrawsNothingWithoutInstances()
-    {
-        var box = new BoxMesh();
-        var node = new MultiMeshInstance3D();
-        Assert.Null(node.GetRenderMesh());
-        node.Multimesh = new MultiMesh { Mesh = box };
-        Assert.Null(node.GetRenderMesh()); // no instances
-        node.Multimesh.InstanceCount = 2;
-        Assert.Same(box, node.GetRenderMesh());
-        node.Multimesh.VisibleInstanceCount = 0;
-        Assert.Null(node.GetRenderMesh());
-        node.Free();
-    }
-
     [Theory]
     [InlineData(5f, 0f, 0f, true)]
     [InlineData(5f, 10f, 0f, false)] // nearer than begin
@@ -100,17 +85,4 @@ public sealed class MultiMeshTests
     [InlineData(25f, 10f, 20f, false)]
     public void VisibilityRangesAreHalfOpenAndZeroIsUnbounded(float distance, float begin, float end, bool visible) =>
         Assert.Equal(visible, GeometryInstance3D.IsInVisibilityRange(distance, begin, end));
-
-    [Fact]
-    public void VisibilityRangeMeasuresToTheCentreOfTheWorldBounds()
-    {
-        var node = new MeshInstance3D { VisibilityRangeBegin = 10f, VisibilityRangeEnd = 20f };
-        var bounds = new Aabb(new Vector3(14, -1, -1), new Vector3(16, 1, 1)); // centre (15, 0, 0)
-        Assert.True(node.IsInVisibilityRange(Vector3.Zero, bounds));
-        Assert.False(node.IsInVisibilityRange(new Vector3(10, 0, 0), bounds)); // 5 m
-        Assert.False(node.IsInVisibilityRange(new Vector3(-6, 0, 0), bounds)); // 21 m
-        node.VisibilityRangeBegin = node.VisibilityRangeEnd = 0f;
-        Assert.True(node.IsInVisibilityRange(new Vector3(1e5f, 0, 0), bounds));
-        node.Free();
-    }
 }
