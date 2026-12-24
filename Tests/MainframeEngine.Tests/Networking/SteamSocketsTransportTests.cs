@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
 using MainframeEngine.Networking;
 
 namespace MainframeEngine.Tests.Networking;
@@ -426,7 +427,7 @@ public sealed class SteamSocketsTransportTests
         using var network = new FakeSteamNetwork();
         var serverTree = NetHarness.CreateTree();
         using var server = MultiplayerApi.Attach(serverTree);
-        server.RegisterScene(NetHarness.BoxScene, NetHarness.BoxUid);
+        server.RegisterScene(NetHarness.TankScene, NetHarness.TankUid);
         Assert.True(SteamSocketsTransport.TryListen(network.Account(HostId), 0, 8, out var host));
         server.StartServer(host);
 
@@ -434,7 +435,7 @@ public sealed class SteamSocketsTransportTests
         selector.Register(new SteamSocketsTransportFactory(network.Account(ClientId)));
         var clientTree = NetHarness.CreateTree();
         using var client = MultiplayerApi.Attach(clientTree);
-        client.RegisterScene(NetHarness.BoxScene, NetHarness.BoxUid);
+        client.RegisterScene(NetHarness.TankScene, NetHarness.TankUid);
         Assert.True(client.TryConnect($"steam:{HostId};enet:203.0.113.5:7777", selector));
 
         var time = new GameTime { DeltaTime = NetHarness.FrameTime };
@@ -445,10 +446,14 @@ public sealed class SteamSocketsTransportTests
         }
 
         Assert.True(client.IsConnected);
-        var box = server.Spawn<NetBox>(NetHarness.BoxScene);
-        serverTree.Tick(time);
-        clientTree.Tick(time);
-        Assert.NotNull(client.FindNode(box.NetworkId));
+        var tank = server.Spawn(NetHarness.TankScene, LocalTransform.Identity);
+        for (var frame = 0; frame < 3; frame++) // a net tick is two
+        {
+            serverTree.Tick(time);
+            clientTree.Tick(time);
+        }
+
+        Assert.False(client.FindEntity(serverTree.World.Read<Networked>(tank).Id).IsNull);
 
         client.Stop();
         server.Stop();

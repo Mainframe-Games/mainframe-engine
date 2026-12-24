@@ -175,11 +175,11 @@ public sealed class TreeImpostorTests
     }
 
     [Fact]
-    public void ScatterAddsAnImpostorLevelAndPerInstanceRanges()
+    public void AForestAddsAnImpostorLevelAndPerInstanceRanges()
     {
-        var scatter = new TreeScatter
+        var species = new TreeSpecies { Preset = "Aspen Small", Seeds = [271] };
+        var settings = new MainframeEngine.Ecs.Forest
         {
-            Species = [new TreeSpecies { Preset = "Aspen Small", Seeds = [271] }],
             Lod1Distance = 20f,
             Lod2Distance = 40f,
             ImpostorDistance = 70f,
@@ -189,78 +189,65 @@ public sealed class TreeImpostorTests
             LodSelection = TreeLodSelection.PerInstance,
             LodFadeMargin = 2f,
             Collision = false,
-        };
-        scatter.SetPlacements([new TreePlacement(Vector3.Zero, 0f, 1f, 0), new TreePlacement(new Vector3(10f, 0f, 3f), 1f, 1f, 0)]);
-        scatter.Rebuild();
-        try
-        {
-            Assert.Equal(4, scatter.Batches.Count);
-            var impostor = Assert.Single(scatter.Batches, b => b.IsImpostor);
-            Assert.Equal(3, impostor.Lod);
-            Assert.All(scatter.Batches, b => Assert.True(b.HasImpostorLevel));
-            Assert.Equal((0f, 20f), scatter.LevelRange(0, 4, impostor: true));
-            Assert.Equal((40f, 70f), scatter.LevelRange(2, 4, impostor: true));
-            Assert.Equal((70f, 300f), scatter.LevelRange(3, 4, impostor: true));
+        }.Settings;
+        var stand = new TreeStand();
+        stand.Build([species], TreeScatter.Pack([new TreePlacement(Vector3.Zero, 0f, 1f, 0), new TreePlacement(new Vector3(10f, 0f, 3f), 1f, 1f, 0)]), settings);
 
-            var material = Assert.IsType<ImpostorMaterial3D>(impostor.GetRenderMaterial(impostor.Multimesh!.Mesh!, 0));
-            Assert.True(material.InstanceVisibility);
-            Assert.Equal((70f, 300f, 2f), (material.InstanceVisibilityBegin, material.InstanceVisibilityEnd, material.InstanceVisibilityMargin));
-            var lod1 = scatter.Batches.Single(b => b.Lod == 1);
-            var leaves = Assert.IsType<FoliageMaterial3D>(lod1.GetRenderMaterial(lod1.Multimesh!.Mesh!, 1));
-            Assert.Equal((true, 20f, 40f), (leaves.InstanceVisibility, leaves.InstanceVisibilityBegin, leaves.InstanceVisibilityEnd));
-            Assert.Equal(AlphaMode.Cutout, ((FoliageMaterial3D)lod1.GetRenderMaterial(lod1.Multimesh!.Mesh!, 0)).RenderState.Alpha); // bark dithers its bands
+        Assert.Equal(4, stand.Batches.Count);
+        var impostor = Assert.Single(stand.Batches, b => b.IsImpostor);
+        Assert.Equal(3, impostor.Lod);
+        Assert.All(stand.Batches, b => Assert.True(b.HasImpostorLevel));
+        Assert.Equal((0f, 20f), settings.LevelRange(0, 4, impostor: true));
+        Assert.Equal((40f, 70f), settings.LevelRange(2, 4, impostor: true));
+        Assert.Equal((70f, 300f), settings.LevelRange(3, 4, impostor: true));
 
-            // A batch draws while one of its trees is in its level's range ± the margin (exactly, per tree).
-            var lod0 = scatter.Batches.Single(b => b.Lod == 0);
-            Assert.NotNull(lod1.Batch.Origins);
-            var box = lod1.CustomAabb!.Value;
-            Assert.True(lod0.IsInVisibilityRange(new Vector3(0f, 0f, -5f), box));
-            Assert.False(lod1.IsInVisibilityRange(new Vector3(0f, 0f, -5f), box)); // both trees nearer than 18 m
-            Assert.True(lod1.IsInVisibilityRange(new Vector3(0f, 0f, -19f), box)); // the band: both levels
-            Assert.True(lod0.IsInVisibilityRange(new Vector3(0f, 0f, -19f), box));
-            Assert.False(lod0.IsInVisibilityRange(new Vector3(0f, 0f, -30f), box));
-            Assert.True(impostor.IsInVisibilityRange(new Vector3(0f, 0f, -80f), box));
-            Assert.False(impostor.IsInVisibilityRange(new Vector3(0f, 0f, -60f), box));
+        var material = Assert.IsType<ImpostorMaterial3D>(new SurfaceMaterials(impostor.Bark, impostor.Leaves).Of(impostor.Trees.Mesh!, 0));
+        Assert.True(material.InstanceVisibility);
+        Assert.Equal((70f, 300f, 2f), (material.InstanceVisibilityBegin, material.InstanceVisibilityEnd, material.InstanceVisibilityMargin));
+        var lod1 = stand.Batches.Single(b => b.Lod == 1);
+        var leaves = Assert.IsType<FoliageMaterial3D>(lod1.Leaves);
+        Assert.Equal((true, 20f, 40f), (leaves.InstanceVisibility, leaves.InstanceVisibilityBegin, leaves.InstanceVisibilityEnd));
+        Assert.Equal(AlphaMode.Cutout, Assert.IsType<FoliageMaterial3D>(lod1.Bark).RenderState.Alpha); // bark dithers its bands
 
-            // A prewarm clears the node's range: the batch draws (so its material and pipelines exist before play).
-            var (begin, end) = (lod0.VisibilityRangeBegin, lod0.VisibilityRangeEnd);
-            lod0.VisibilityRangeBegin = 0f;
-            lod0.VisibilityRangeEnd = 0f;
-            Assert.True(lod0.IsInVisibilityRange(new Vector3(0f, 0f, -30f), box));
-            (lod0.VisibilityRangeBegin, lod0.VisibilityRangeEnd) = (begin, end);
-            Assert.False(lod0.IsInVisibilityRange(new Vector3(0f, 0f, -30f), box));
+        // A batch draws while one of its trees is in its level's range ± the margin (exactly, per tree).
+        var lod0 = stand.Batches.Single(b => b.Lod == 0);
+        Assert.NotNull(lod1.Origins);
+        static bool Drawn(TreeBatch batch, float z) => batch.IsDrawn(new Vector3(0f, 0f, z), Matrix4x4.Identity, batch.Bounds);
+        static bool Casts(TreeBatch batch, float z) => batch.Casts(new Vector3(0f, 0f, z), Matrix4x4.Identity, batch.Bounds);
+        Assert.True(Drawn(lod0, -5f));
+        Assert.False(Drawn(lod1, -5f)); // both trees nearer than 18 m
+        Assert.True(Drawn(lod1, -19f)); // the band: both levels
+        Assert.True(Drawn(lod0, -19f));
+        Assert.False(Drawn(lod0, -30f));
+        Assert.True(Drawn(impostor, -80f));
+        Assert.False(Drawn(impostor, -60f));
 
-            // ADR 0179: without a coarse shadow level every level casts where it is drawn.
-            Assert.All(scatter.Batches, b => Assert.False(b.HasShadowRange));
-            Assert.Equal((-1f, -1f), (material.InstanceShadowBegin, material.InstanceShadowEnd));
+        // ADR 0179: without a coarse shadow level every level casts where it is drawn.
+        Assert.All(stand.Batches, b => Assert.False(b.HasShadowRange));
+        Assert.Equal((-1f, -1f), (material.InstanceShadowBegin, material.InstanceShadowEnd));
 
-            // The impostor as the coarse shadow level takes over in the fine passes where level 1 (ShadowMaxLod) stops
-            // casting, 40 m, not where it is drawn (70 m): the trees between them keep a shadow.
-            scatter.ShadowCoarseLod = 3;
-            Assert.Equal(40f, scatter.ShadowHandOff(4, impostor: true));
-            Assert.Equal((40f, 0f), (material.InstanceShadowBegin, material.InstanceShadowEnd)); // from 40 m, unbounded
-            Assert.Equal((-1f, -1f), (leaves.InstanceShadowBegin, leaves.InstanceShadowEnd));
-            Assert.True(impostor.HasShadowRange);
-            Assert.False(lod1.HasShadowRange);
-            Assert.True(impostor.IsInShadowRange(new Vector3(0f, 0f, -45f), box));  // both trees ≥ 40 m away
-            Assert.False(impostor.IsInShadowRange(new Vector3(0f, 0f, -30f), box)); // both nearer: level 0/1 casts
-            Assert.True(impostor.IsInShadowRange(new Vector3(0f, 0f, -500f), box)); // past its visibility range too
-            Assert.Equal(MeshRenderer.FinePasses | MeshRenderer.CoarsePasses, MeshRenderer.CasterPasses(impostor.ShadowCasterLod, true));
+        // The impostor as the coarse shadow level takes over in the fine passes where level 1 (ShadowMaxLod) stops
+        // casting, 40 m, not where it is drawn (70 m): the trees between them keep a shadow.
+        settings = settings with { ShadowCoarseLod = 3 };
+        Assert.True(stand.Apply(settings));
+        Assert.Equal(40f, settings.ShadowHandOff(4, impostor: true));
+        Assert.Equal((40f, 0f), (material.InstanceShadowBegin, material.InstanceShadowEnd)); // from 40 m, unbounded
+        Assert.Equal((-1f, -1f), (leaves.InstanceShadowBegin, leaves.InstanceShadowEnd));
+        Assert.True(impostor.HasShadowRange);
+        Assert.False(lod1.HasShadowRange);
+        Assert.True(Casts(impostor, -45f));  // both trees ≥ 40 m away
+        Assert.False(Casts(impostor, -30f)); // both nearer: level 0/1 casts
+        Assert.True(Casts(impostor, -500f)); // past its visibility range too
+        Assert.Equal(MeshRenderer.FinePasses | MeshRenderer.CoarsePasses, MeshRenderer.CasterPasses(impostor.CasterLod, true));
 
-            // It follows ShadowMaxLod: level 2 casting hands off at the impostor's own begin, level 0 only at 20 m.
-            scatter.ShadowMaxLod = 2;
-            Assert.Equal(70f, material.InstanceShadowBegin);
-            scatter.ShadowMaxLod = 0;
-            Assert.Equal(20f, material.InstanceShadowBegin);
-            Assert.Equal(20f, scatter.ShadowHandOff(4, impostor: true));
+        // It follows ShadowMaxLod: level 2 casting hands off at the impostor's own begin, level 0 only at 20 m.
+        Assert.True(stand.Apply(settings with { ShadowMaxLod = 2 }));
+        Assert.Equal(70f, material.InstanceShadowBegin);
+        Assert.True(stand.Apply(settings with { ShadowMaxLod = 0 }));
+        Assert.Equal(20f, material.InstanceShadowBegin);
 
-            scatter.ShadowCoarseLod = -1;
-            Assert.Equal(-1f, material.InstanceShadowBegin);
-            Assert.False(impostor.HasShadowRange);
-        }
-        finally
-        {
-            scatter.Free();
-        }
+        Assert.True(stand.Apply(settings with { ShadowCoarseLod = -1 }));
+        Assert.Equal(-1f, material.InstanceShadowBegin);
+        Assert.False(impostor.HasShadowRange);
     }
 }

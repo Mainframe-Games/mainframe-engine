@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Terrain;
@@ -116,11 +117,10 @@ public sealed class TerrainMacroTextureTests : IDisposable
     public void TheTerrainBakesWhenBuiltAndAgainAfterEditsPause()
     {
         var data = Sloped();
-        var terrain = _h.Add(new Terrain3D
+        var terrain = _h.AddTerrain(data, out var entity, look: new MainframeEngine.Ecs.Terrain
         {
-            Data = data,
-            Material = new StandardMaterial3D { AlbedoColor = Color.Gray },
-            MacroTextureEnabled = true,
+            Material = ResourceHandle.Of<Material>(new StandardMaterial3D { AlbedoColor = Color.Gray }),
+            MacroTexture = true,
             MacroTextureResolution = 64,
         });
         Assert.Null(terrain.MacroTexture); // the build bakes on a worker thread
@@ -136,33 +136,35 @@ public sealed class TerrainMacroTextureTests : IDisposable
         var first = terrain.MacroTexture;
         Assert.NotNull(first);
         Assert.False(terrain.IsBakingMacroTexture);
-        Assert.Same(terrain, _h.Tree.Root.World3D.MacroTerrain);
+        Assert.Same(terrain, _h.Tree.Root.World3D.MacroGround);
 
-        terrain.SetHeightsFrom((_, _) => 5f);
+        data.SetHeightsFrom((_, _) => 5f);
         _h.Run(10); // still editing: not yet
         Assert.Same(first, terrain.MacroTexture);
         _h.RunSeconds(0.6f);
         Assert.NotSame(first, terrain.MacroTexture);
         Assert.Equal(5f, terrain.MacroTexture!.HeightAt(10f, 10f), 0.01f);
 
-        terrain.MacroTextureEnabled = false;
+        _h.Tree.World.Get<MainframeEngine.Ecs.Terrain>(entity).MacroTexture = false;
+        _h.Run(1);
         Assert.Null(terrain.MacroTexture);
-        Assert.Null(_h.Tree.Root.World3D.MacroTerrain);
-        terrain.MacroTextureEnabled = true;
+        Assert.Null(_h.Tree.Root.World3D.MacroGround);
+        _h.Tree.World.Get<MainframeEngine.Ecs.Terrain>(entity).MacroTexture = true;
+        _h.Run(1);
         Assert.NotNull(terrain.MacroTexture);
 
-        terrain.Free();
+        _h.Tree.World.Despawn(entity);
         _h.Run(1);
-        Assert.Null(_h.Tree.Root.World3D.MacroTerrain);
+        Assert.Null(_h.Tree.Root.World3D.MacroGround);
     }
 
     [Fact]
     public void ATerrainWithoutTheMacroTextureBakesNothing()
     {
-        var terrain = _h.Add(new Terrain3D { Data = Sloped() });
+        var terrain = _h.AddTerrain(Sloped());
         Assert.False(terrain.MacroTextureEnabled);
         Assert.Null(terrain.MacroTexture);
-        Assert.Null(_h.Tree.Root.World3D.MacroTerrain);
+        Assert.Null(_h.Tree.Root.World3D.MacroGround);
     }
 
     [Fact]
