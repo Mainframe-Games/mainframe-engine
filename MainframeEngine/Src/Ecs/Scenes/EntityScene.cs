@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
@@ -90,11 +91,45 @@ public sealed class EntityScene : Resource
         ArgumentNullException.ThrowIfNull(world);
         var scene = new EntityScene { Environment = environment };
         scene._prefab = Prefab.Capture(world, out numbers);
+        scene.MarkNetworked(0);
         scene.AddInstances(instances, numbers);
         scene.Order = [.. numbers.OrderBy(static pair => pair.Key.Index).Select(static pair => pair.Value)];
         foreach (var (id, entity) in ids ?? new Dictionary<string, Entity>())
             scene.Ids.Add(id, numbers.TryGetValue(entity, out var number) ? number : throw new ArgumentException($"'{id}' is not alive in the world.", nameof(ids)));
         return scene;
+    }
+
+    /// <summary>Tells its networked entities that they are of the scene that peers know by <paramref name="hash"/>, and which of its they are.</summary>
+    /// <param name="hash">0 for none: a level's are found by their number in it.</param>
+    /// <returns>Their numbers in the prefab, the root's first.</returns>
+    /// <exception cref="ArgumentException">There is a hash, and the root is not networked.</exception>
+    internal int[] MarkNetworked(uint hash)
+    {
+        var numbers = new List<int>();
+        foreach (var part in Prefab.Parts)
+        {
+            if (Array.IndexOf(part.Ids, ComponentType<Networked>.Id) >= 0)
+                numbers.AddRange(Enumerable.Range(part.First, part.Count));
+        }
+
+        if (hash != 0)
+        {
+            if (!numbers.Remove(Prefab.Root))
+                throw new ArgumentException($"The root of '{ResourcePath}' has no Networked component, so the scene cannot be spawned on other peers.");
+            numbers.Sort();
+            numbers.Insert(0, Prefab.Root);
+        }
+
+        foreach (var part in Prefab.Parts)
+        {
+            if (Array.IndexOf(part.Ids, ComponentType<Networked>.Id) is not (>= 0 and var column))
+                continue;
+            var rows = MemoryMarshal.Cast<byte, Networked>(part.Columns[column]);
+            for (var row = 0; row < rows.Length; row++)
+                (rows[row].Slot, rows[row].Id, rows[row].Scene, rows[row].Part) = (0, 0, hash, hash == 0 ? 0 : numbers.IndexOf(part.First + row));
+        }
+
+        return [.. numbers];
     }
 
     /// <summary>The scene as a file.</summary>
@@ -175,6 +210,7 @@ public sealed class EntityScene : Resource
         Uid = root.TryGetProperty("uid", out var uid) ? uid.GetString() : null;
         Environment = reader.Environment;
         _prefab = Prefab.Capture(world, out var numbers);
+        MarkNetworked(0); // those of a scene in it are of this one now
         Order = [.. reader.Entities.Select(entity => numbers[entity])];
         Ids = reader.Ids.ToDictionary(static pair => pair.Key, pair => numbers[pair.Value], StringComparer.Ordinal);
         Instances = [];
