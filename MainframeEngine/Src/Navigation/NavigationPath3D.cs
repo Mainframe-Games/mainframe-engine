@@ -57,16 +57,14 @@ public sealed class NavigationPath3D
 
     internal NavigationPath2D Flat => _flat;
 
-    // G3.12: a navmesh path's points, written by the caller (no cells; every owner the area).
-    internal Span<Vector3> MeshPoints(int count, MapPart owner)
+    // G3.12: a navmesh path's points, written by the caller, who also writes the parts of the flat path and names them (no cells).
+    internal Span<Vector3> MeshPoints(int count)
     {
         if (count > _points.Length)
             Array.Resize(ref _points, Math.Max(count, _points.Length * 2));
         _flat.EnsureCapacity(count);
         _flat.CellBuffer[..count].Clear();
-        _flat.PartBuffer[..count].Fill(owner);
         _flat.SetCount(count);
-        _flat.NameOwners();
         _count = count;
         return _points.AsSpan(0, count);
     }

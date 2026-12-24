@@ -33,6 +33,8 @@ internal sealed class PathAgents2D : PathAgents<PathAgent2D, NavigationPath2D>
 
     protected override Vector3 TargetOf(in PathAgent2D agent) => new(agent.Target, 0f);
 
+    protected override PathAgentState StateOf(in PathAgent2D agent) => agent.State;
+
     protected override uint MapIteration => _map!.IterationId;
 
     protected override int CountOf(NavigationPath2D path) => path.Count;
