@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Lighting;
 
@@ -21,15 +22,15 @@ public class ProbeRelightTests
 
     // ── The scene ────────────────────────────────────────────────────────────────────────────────────────────────
 
-    private static WorldEnvironment Environment() => new()
+    private static SceneEnvironment Environment() => new()
     {
         Sky = new Sky { Mode = SkyEnvironmentType.Physical },
         AmbientSource = AmbientSource.Sky,
         AmbientEnergy = 1f,
     };
 
-    // What a DayNightCycle gives the bake at `hours`: the direction, and the sun through the atmosphere.
-    private static (Vector3 Direction, Vector3 Radiance) Sun(WorldEnvironment environment, float hours)
+    // What a day and night cycle gives the bake at `hours`: the direction, and the sun through the atmosphere.
+    private static (Vector3 Direction, Vector3 Radiance) Sun(SceneEnvironment environment, float hours)
     {
         var direction = Path.SunDirection(hours);
         return (direction, Illuminance * environment.Sky!.PhysicalSettings.SunTransmittance(direction));
@@ -54,14 +55,14 @@ public class ProbeRelightTests
     }
 
     // The floor (64 × 64 m), the white wall along x at z = −6 (6 m high), the red wall along z at x = 6.
-    private static ProbeBakeSceneBuilder Scene(WorldEnvironment environment, float hours)
+    private static ProbeBakeSceneBuilder Scene(SceneEnvironment environment, float hours)
     {
         var (direction, radiance) = Sun(environment, hours);
         var builder = new ProbeBakeSceneBuilder
         {
             SunDirection = direction,
             SunRadiance = radiance,
-            Sky = ProbeBakeSceneBuilder.SkyFrom(environment.Settings, direction, radiance),
+            Sky = ProbeBakeSceneBuilder.SkyFrom(environment, direction, radiance),
         };
         AddQuad(builder, new(-32, 0, -32), new(-32, 0, 32), new(32, 0, 32), new(32, 0, -32), Vector3.UnitY, new Vector3(0.5f));
         AddBlock(builder, new Vector3(0f, 3f, -6f), new Vector3(10f, 3f, 0.2f), new Vector3(0.9f));
@@ -78,15 +79,15 @@ public class ProbeRelightTests
         RelightRays = 32,
     };
 
-    private static LightProbeData Bake(WorldEnvironment environment, float hours, bool relight) =>
+    private static LightProbeData Bake(SceneEnvironment environment, float hours, bool relight) =>
         ProbeBaker.Bake(Scene(environment, hours).Build(excludeLighting: relight), Grid, Settings(relight), null,
             TestContext.Current.CancellationToken).Data;
 
     // Steps the relighter to `hours` and runs it until it is idle (every bounce settled).
-    private static void Settle(ProbeRelighter relighter, WorldEnvironment environment, float hours, Vector3? radiance = null)
+    private static void Settle(ProbeRelighter relighter, SceneEnvironment environment, float hours, Vector3? radiance = null)
     {
         var (direction, sun) = Sun(environment, hours);
-        relighter.Step(hours, direction, radiance ?? sun, environment.Settings, environment.AmbientEnergy);
+        relighter.Step(hours, direction, radiance ?? sun, environment, environment.AmbientEnergy);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         while (watch.Elapsed.TotalSeconds < 60)
         {
@@ -156,79 +157,75 @@ public class ProbeRelightTests
         Assert.NotEqual(Convert.ToHexString(scene.ContentHash), Convert.ToHexString(Scene(environment, 17f).Build().ContentHash));
     }
 
-    private static (Node3D Root, DayNightCycle Cycle, LightProbeVolume Volume) VolumeScene(bool relight, string name = "Probes")
+    private static LightProbeBakeSettings VolumeSettings(bool relight) => new() { ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 1, Relight = relight, RelightRays = 8 };
+
+    // A floor under a volume, and a day that stands at noon.
+    private static (Entity Day, Entity Volume) AddVolumeScene(ProbeWorld world, bool relight)
     {
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(20f, 20f) }, Position = new Vector3(0f, -3f, 0f) });
-        var cycle = new DayNightCycle { Name = "Cycle", TimeOfDay = 12f, Latitude = Latitude, DayOfYear = Day };
-        root.AddChild(cycle);
-        cycle.Apply();
-        var volume = new LightProbeVolume { Name = name, Size = new Vector3(4f), ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 1, Relight = relight, RelightRays = 8 };
-        root.AddChild(volume);
-        return (root, cycle, volume);
+        world.Floor(20f, -3f);
+        var day = world.Day(12f, Latitude, Day);
+        var volume = world.Volume(Vector3.Zero, new Vector3(4f), VolumeSettings(relight));
+        world.Tick();
+        return (day, volume);
     }
 
-    [Fact]
-    public void TheTimeOfDayIsNotPartOfARelightableHash()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyTheHashOfAStaticBakeHoldsTheTimeOfDay(bool relight)
     {
-        var (_, cycle, volume) = VolumeScene(relight: true);
-        volume.Bake(cancellation: TestContext.Current.CancellationToken);
-        Assert.NotNull(volume.Data!.Relight);
-        Assert.True(volume.IsBakeCurrent());
-        cycle.TimeOfDay = 17f;
-        cycle.Apply();
-        Assert.True(volume.IsBakeCurrent());
-
-        // A static volume under the same cycle goes stale as the sun moves.
-        var (_, staticCycle, staticVolume) = VolumeScene(relight: false);
-        staticVolume.Bake(cancellation: TestContext.Current.CancellationToken);
-        staticCycle.TimeOfDay = 17f;
-        staticCycle.Apply();
-        Assert.False(staticVolume.IsBakeCurrent());
+        using var world = new ProbeWorld();
+        var (day, volume) = AddVolumeScene(world, relight);
+        Assert.Equal(relight, world.Bake(volume).Relight is not null);
+        Assert.True(world.Bakes.IsCurrent(volume));
+        world.World.Get<DayCycle>(day).TimeOfDay = 17f;
+        world.Tick();
+        Assert.Equal(relight, world.Bakes.IsCurrent(volume));
     }
 
     [Fact]
     public void ANewSunPathMakesARelightableBakeStale()
     {
-        foreach (var change in new Action<DayNightCycle>[] { c => c.Latitude = 10f, c => c.DayOfYear = 80, c => c.NorthDegrees = 30f })
+        using var world = new ProbeWorld();
+        var (day, volume) = AddVolumeScene(world, relight: true);
+        var data = world.Bake(volume);
+        var old = world.World.Read<DayCycle>(day);
+        foreach (var (latitude, dayOfYear, north) in new[] { (10f, Day, 0f), (Latitude, 80, 0f), (Latitude, Day, 30f) })
         {
-            var (_, cycle, volume) = VolumeScene(relight: true);
-            volume.Bake(cancellation: TestContext.Current.CancellationToken);
-            Assert.True(volume.IsBakeCurrent());
-            change(cycle);
-            Assert.False(volume.IsBakeCurrent());
+            Assert.True(world.Bakes.IsCurrent(volume));
+            ref var cycle = ref world.World.Get<DayCycle>(day);
+            (cycle.Latitude, cycle.DayOfYear, cycle.NorthDegrees) = (latitude, dayOfYear, north);
+            Assert.False(world.Bakes.IsCurrent(volume));
+            cycle = old;
         }
 
         // Relight data read from a file is not kept: a relightable volume needs its bake in memory.
-        var (_, _, reloaded) = VolumeScene(relight: true);
-        reloaded.Bake(cancellation: TestContext.Current.CancellationToken);
-        reloaded.Data!.Relight = null;
-        Assert.False(reloaded.IsBakeCurrent());
+        data.Relight = null;
+        Assert.False(world.Bakes.IsCurrent(volume));
     }
 
     [Fact]
-    public void RelightWithoutACycleWarnsAndStaysStatic()
+    public void RelightWithoutADayWarnsOnceAndStaysStatic()
     {
-        var name = "NoCycle-" + Guid.NewGuid().ToString("N");
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(20f, 20f) }, Position = new Vector3(0f, -3f, 0f) });
-        var volume = new LightProbeVolume { Name = name, Size = new Vector3(4f), ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 1, Relight = true };
-        root.AddChild(volume);
+        using var world = new ProbeWorld();
+        world.Floor(20f, -3f);
+        var volume = world.Volume(Vector3.Zero, new Vector3(4f), VolumeSettings(relight: true));
         var sink = new MemoryLogSink { Levels = Log.Level.Warning };
         Log.AddSink(sink);
+        LightProbeData data;
         try
         {
-            volume.Bake(cancellation: TestContext.Current.CancellationToken);
-            Assert.True(volume.IsBakeCurrent());
+            data = world.Bake(volume);
+            Assert.True(world.Bakes.IsCurrent(volume));
         }
         finally
         {
             Log.RemoveSink(sink);
         }
 
-        Assert.Single(sink.Snapshot(), e => e.Message.Contains(name, StringComparison.Ordinal) && e.Message.Contains("no DayNightCycle", StringComparison.Ordinal));
-        Assert.Null(volume.Data!.Relight);
-        Assert.Null(volume.ResolveSettings().SunPath);
+        Assert.Single(sink.Snapshot(), e => e.Message.Contains($"'entity {volume}'", StringComparison.Ordinal) && e.Message.Contains("DayCycle", StringComparison.Ordinal));
+        Assert.Null(data.Relight);
+        Assert.Null(world.Bakes.BakingOf(volume).ResolveSettings().SunPath);
     }
 
     // The key closest to `hours`.
@@ -413,7 +410,7 @@ public class ProbeRelightTests
         var hours = new List<float>();
         var (d15, s15) = Sun(environment, 15f);
         var (d16, s16) = Sun(environment, 16f);
-        relighter.Step(15f, d15, s15, environment.Settings, 1f);
+        relighter.Step(15f, d15, s15, environment, 1f);
         for (var i = 0; i < 4; i++)
         {
             relighter.Frame();
@@ -423,8 +420,8 @@ public class ProbeRelightTests
 
         Assert.Equal(15f, relighter.Hour);
         var sweeps = relighter.SweepsCompleted;
-        relighter.Step(15.5f, d15, s15, environment.Settings, 1f);
-        relighter.Step(16f, d16, s16, environment.Settings, 1f); // both before the sweep moves on: only the newest is taken
+        relighter.Step(15.5f, d15, s15, environment, 1f);
+        relighter.Step(16f, d16, s16, environment, 1f); // both before the sweep moves on: only the newest is taken
         for (var i = 0; i < 200 && !relighter.IsIdle; i++)
         {
             relighter.Frame();
@@ -531,55 +528,36 @@ public class ProbeRelightTests
     [Fact]
     public void WithoutRelightASunStepChangesNothing()
     {
-        var tree = new SceneTree();
-        var (root, cycle, volume) = VolumeScene(relight: false);
-        volume.Bake(cancellation: TestContext.Current.CancellationToken);
-        var before = volume.Data!.Coefficients.ToArray();
-        tree.Root.AddChild(root);
-        cycle.DayLengthSeconds = 1f; // a day a second: a step every frame
-        var steps = cycle.SunSteps;
+        using var world = new ProbeWorld();
+        var (day, volume) = AddVolumeScene(world, relight: false);
+        var data = world.Bake(volume);
+        var before = data.Coefficients.ToArray();
+        world.World.Get<DayCycle>(day).DayLengthSeconds = 1f; // a day a second: a step every frame
+        var steps = world.World.Read<DayCycle>(day).SunSteps;
         for (var i = 0; i < 30; i++)
-            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        Assert.True(cycle.SunSteps > steps);
-        Assert.Null(volume.Relighter);
-        Assert.Equal(before, volume.Data!.Coefficients.ToArray());
-        tree.Shutdown();
+            world.Tick();
+        Assert.True(world.World.Read<DayCycle>(day).SunSteps > steps);
+        Assert.Null(world.Bakes.BakingOf(volume).Relighter);
+        Assert.Equal(before, data.Coefficients.ToArray());
     }
 
     [Fact]
-    public void ARelightableVolumeFollowsTheCycleInTheTree()
+    public void ARelightableVolumeFollowsTheDay()
     {
-        var tree = new SceneTree();
-        var (root, cycle, volume) = VolumeScene(relight: true);
-        volume.BakeWhenStale = true;
-        tree.Root.AddChild(root);
-        tree.Tick(new GameTime { DeltaTime = 1f / 60f }); // the stale check starts the background bake
-        // The small bake can finish inside that tick, which then applies it and clears the pending task.
-        if (volume.PendingBake is { } bake)
-            Assert.True(SpinWait.SpinUntil(() => bake.IsCompleted, TimeSpan.FromMinutes(5))); // a hang guard, not a budget
+        using var world = new ProbeWorld();
+        var (day, volume) = AddVolumeScene(world, relight: true);
+        world.World.Get<LightProbeBake>(volume).WhenStale = true;
+        var baking = world.Bakes.BakingOf(volume);
+        world.TickUntil(() => baking.Relighter is { IsIdle: true }); // baked in the background, then lit
+        var data = world.World.Read<LightProbes>(volume).Data.Value!;
+        var noon = data.Coefficients.ToArray();
+        world.Bakes.TakeDirtySlices(volume, out _, out _, out _);
+        world.World.Get<DayCycle>(day).TimeOfDay = 17f;
+        world.TickUntil(() => baking.Relighter is { Hour: 17f, IsIdle: true });
 
-        // Each frame waits for the relighter's jobs before the tick, so progress counts frames, not time.
-        void Tick()
-        {
-            volume.Relighter?.Complete();
-            tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-        }
-
-        for (var i = 0; i < 1000 && (volume.Relighter is null || !volume.Relighter.IsIdle); i++)
-            Tick();
-
-        Assert.NotNull(volume.Relighter);
-        Assert.True(volume.Relighter!.IsIdle);
-        var noon = volume.Data!.Coefficients.ToArray();
-        cycle.TimeOfDay = 17f;
-        for (var i = 0; i < 1000 && (volume.Relighter.Hour != 17f || !volume.Relighter.IsIdle); i++)
-            Tick();
-
-        Assert.Equal(17f, volume.Relighter.Hour);
-        Assert.NotEqual(noon, volume.Data.Coefficients.ToArray());
-        Assert.True(volume.TakeDirtySlices(out var z0, out var z1, out var visibility));
+        Assert.NotEqual(noon, data.Coefficients.ToArray());
+        Assert.True(world.Bakes.TakeDirtySlices(volume, out var z0, out var z1, out var visibility));
         Assert.False(visibility); // the relight changes only the bounce
-        Assert.Equal((0, volume.Data.CountZ), (z0, z1));
-        tree.Shutdown();
+        Assert.Equal((0, data.CountZ), (z0, z1));
     }
 }

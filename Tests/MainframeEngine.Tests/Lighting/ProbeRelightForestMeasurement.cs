@@ -24,12 +24,12 @@ public sealed class ProbeRelightForestMeasurement(ITestOutputHelper output)
             [0.3f, 1.2f, 2.5f, 4.5f, 7.5f, 12f, 18f, 27f]);
         var settings = new ProbeBakeSettings { RaysPerProbe = 192, Bounces = 2 };
 
-        var environment = new WorldEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical }, AmbientEnergy = 1f };
+        var environment = new SceneEnvironment { Sky = new Sky { Mode = SkyEnvironmentType.Physical }, AmbientEnergy = 1f };
         var noon = Path.SunDirection(12f);
         var radiance = 3f * environment.Sky.PhysicalSettings.SunTransmittance(noon);
         builder.SunDirection = noon;
         builder.SunRadiance = radiance;
-        builder.Sky = ProbeBakeSceneBuilder.SkyFrom(environment.Settings, noon, radiance);
+        builder.Sky = ProbeBakeSceneBuilder.SkyFrom(environment, noon, radiance);
 
         var watch = Stopwatch.StartNew();
         ProbeBaker.Bake(builder.Build(), grid, settings, null, cancel);
@@ -48,7 +48,7 @@ public sealed class ProbeRelightForestMeasurement(ITestOutputHelper output)
         Span<Vector3> sky = stackalloc Vector3[9];
         var evening = Path.SunDirection(17f);
         var eveningRadiance = 3f * environment.Sky.PhysicalSettings.SunTransmittance(evening);
-        ProbeBakeSceneBuilder.SkyInto(environment.Settings, 1f, evening, eveningRadiance, sky);
+        ProbeBakeSceneBuilder.SkyInto(environment, 1f, evening, eveningRadiance, sky);
         single.SetLighting(17f, evening, eveningRadiance, sky);
         single.RelightSlices(0, 4); // warm up
         watch.Restart();
@@ -60,7 +60,7 @@ public sealed class ProbeRelightForestMeasurement(ITestOutputHelper output)
         var workers = Math.Max(1, Environment.ProcessorCount - 1);
         using var jobs = new JobScheduler(workers, "Relight measurement");
         var relighter = new ProbeRelighter(relight, data, jobs);
-        relighter.Step(17f, evening, eveningRadiance, environment.Settings, 1f);
+        relighter.Step(17f, evening, eveningRadiance, environment, 1f);
         var frames = 0;
         double mainMs = 0, mainWorst = 0, jobMs = 0, jobWorst = 0;
         var frame = new Stopwatch();
@@ -95,12 +95,11 @@ public sealed class ProbeRelightForestMeasurement(ITestOutputHelper output)
     private static ProbeBakeSceneBuilder ForestShapedScene()
     {
         var data = new TerrainData { SizeMeters = 320, VertexSpacing = 1f, ChunkMeters = 32, HeightMin = -16f, HeightMax = 48f };
-        var terrain = new Terrain3D { Data = data };
         data.EnsureLoaded();
         float Height(float x, float z) => 8f + 6f * MathF.Sin(x * 0.02f) * MathF.Cos(z * 0.017f) + 1.5f * MathF.Sin(x * 0.11f + z * 0.07f);
-        terrain.SetHeightsFrom(Height);
+        data.SetHeightsFrom(Height);
         var builder = new ProbeBakeSceneBuilder();
-        builder.AddTerrain(terrain);
+        builder.AddTerrain(data, Vector3.Zero, null);
 
         string[] species = ["Pine Large", "Pine Medium", "Spruce Medium", "Aspen Large", "Ash Medium", "Beech Medium"];
         var trees = Array.ConvertAll(species, s => TreeMesh.Generate(TreePresets.Load(s), 7, TreeStyle.Realistic));

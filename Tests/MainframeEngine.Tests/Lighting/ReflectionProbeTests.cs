@@ -2,65 +2,9 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Lighting;
 
-/// <summary>ADR 0307: reflection probes without a GPU (registration, updates, packing, the capture cameras).</summary>
+/// <summary>ADR 0307: reflection probes without a GPU (packing, the capture cameras). When an entity's probe captures is in <c>EntityLightingTests</c> and <c>DayCycleTests</c>.</summary>
 public sealed class ReflectionProbeTests
 {
-    [Fact]
-    public void AProbeRegistersWithItsWorldAndQueuesACapture()
-    {
-        var tree = new SceneTree();
-        var scene = new Node3D { Name = "Scene" };
-        var probe = new ReflectionProbe3D { Position = new Vector3(1f, 2f, 3f), Extents = new Vector3(2f, 1f, 4f) };
-        scene.AddChild(probe);
-        tree.ChangeScene(scene);
-
-        var world = probe.GetWorld3D()!;
-        Assert.Same(probe, Assert.Single(world.ReflectionProbes));
-        Assert.True(probe.CapturePending);
-        Assert.Equal(new Aabb(new Vector3(-1f, 1f, -1f), new Vector3(3f, 3f, 7f)), probe.WorldBounds);
-
-        probe.CapturePending = false;
-        probe.Update();
-        Assert.True(probe.CapturePending);
-
-        scene.RemoveChild(probe);
-        Assert.Empty(world.ReflectionProbes);
-        tree.Shutdown();
-    }
-
-    [Fact]
-    public void SunStepModeQueuesACaptureOnlyWhenTheSunSteps()
-    {
-        var tree = new SceneTree();
-        var scene = new Node3D { Name = "Scene" };
-        var cycle = new DayNightCycle();
-        var probe = new ReflectionProbe3D { UpdateMode = ReflectionProbeUpdateMode.SunStep };
-        scene.AddChild(cycle);
-        scene.AddChild(probe);
-        tree.ChangeScene(scene);
-        cycle.TimeOfDay = 8f;
-        cycle.Apply();
-
-        probe.PollSunStep(); // records the current step
-        probe.CapturePending = false;
-        probe.PollSunStep();
-        Assert.False(probe.CapturePending); // no step
-
-        cycle.TimeOfDay = 10f;
-        cycle.Apply();
-        probe.PollSunStep();
-        Assert.True(probe.CapturePending);
-
-        // Once: the step is ignored.
-        probe.UpdateMode = ReflectionProbeUpdateMode.Once;
-        probe.CapturePending = false;
-        cycle.TimeOfDay = 12f;
-        cycle.Apply();
-        probe.PollSunStep();
-        Assert.False(probe.CapturePending);
-        tree.Shutdown();
-    }
-
     [Fact]
     public void PackingPutsSmallerBoxesFirstAndMarksBoxProjection()
     {

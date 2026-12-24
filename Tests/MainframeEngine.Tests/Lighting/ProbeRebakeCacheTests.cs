@@ -1,10 +1,11 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Trees;
 
 namespace MainframeEngine.Tests.Lighting;
 
 /// <summary>
-/// #485: a re-bake keeps the nodes' inputs, the proxies and the scene between captures
+/// #485: a re-bake keeps the inputs of the entities, the proxies and the scene between captures
 /// (<see cref="ProbeBakeSceneBuilder.SceneCache"/>). Its probes must be those of a capture that reads everything again,
 /// bit for bit, after any change of the scene; and a capture in a large unchanged scene reads only what changed.
 /// </summary>
@@ -51,219 +52,196 @@ public class ProbeRebakeCacheTests
     public void ACachedCaptureRebakesTheProbesOfAFreshOneAfterEveryKindOfChange()
     {
         var cancel = TestContext.Current.CancellationToken;
-        var tree = new SceneTree { EditMode = true };
-        var root = new Node3D { Name = "Scene" };
+        using var probes = new ProbeWorld();
+        var world = probes.World;
         var data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f, 16);
         data.SetHeightsFrom(static (x, z) => 0.3f * MathF.Sin(x * 0.3f) * MathF.Cos(z * 0.2f));
-        var terrain = new Terrain3D { Name = "Terrain", Data = data, Position = new Vector3(-32f, 0f, -32f) };
-        root.AddChild(terrain);
-        var sun = new DirectionalLight3D { Name = "Sun", RotationDegrees = new Vector3(-50f, 30f, 0f) };
-        root.AddChild(sun);
-        var props = new Node3D { Name = "Props" };
+        probes.Terrain(data, new Vector3(-32f, 0f, -32f));
+        var sun = world.Spawn(new LocalTransform(Vector3.Zero, Quaternion.CreateFromYawPitchRoll(0.5f, -0.9f, 0f)), new DirectionalLightSource());
+        var props = world.Spawn(LocalTransform.Identity);
         var box = new BoxMesh { Size = new Vector3(1f, 2f, 1f) };
         for (var i = 0; i < 4; i++)
-            props.AddChild(new MeshInstance3D { Mesh = box, Position = new Vector3(-4f + i * 3f, 1f, -4f) });
-        root.AddChild(props);
+            world.Add(probes.Mesh(box, new Vector3(-4f + i * 3f, 1f, -4f)), new Parent(props));
         var rows = Rows(new BoxMesh { Size = new Vector3(0.5f, 1f, 0.5f) }, 16);
-        var crops = new MultiMeshInstance3D { Name = "Crops", Multimesh = rows, Position = new Vector3(-5f, 0f, 2f) };
-        root.AddChild(crops);
-        var forest = new TreeScatter { Name = "Forest", Species = [Bush(1, 2), Bush(3), null!] };
-        forest.SetPlacements([.. Placements(9), new TreePlacement(new Vector3(2f, 0f, -2f), 0f, 1f, 2)]); // the last one has no species yet
-        root.AddChild(forest);
-        var single = new Tree3D { Name = "Tree", Preset = "Bush 2", Style = TreeStyle.LowPoly, Seed = 5, Position = new Vector3(4f, 0f, 4f) };
-        root.AddChild(single);
-        tree.Root.AddChild(root);
+        var crops = world.Spawn(new LocalTransform(new Vector3(-5f, 0f, 2f)), new MultiMeshInstance(ResourceHandle.Of(rows)));
+        // The last tree has no species yet.
+        var placements = new TreePlacements([Bush(1, 2), Bush(3), null!], [.. Placements(9), new TreePlacement(new Vector3(2f, 0f, -2f), 0f, 1f, 2)]);
+        var forest = world.Spawn(LocalTransform.Identity, new Forest(ResourceHandle.Of(placements)));
+        var species = Bush(5, 6);
+        var single = world.Spawn(new LocalTransform(new Vector3(4f, 0f, 4f)), new TreeInstance(ResourceHandle.Of(species)));
 
         var cache = new ProbeBakeSceneBuilder.SceneCache();
-        var first = ProbeBakeSceneBuilder.Capture(root).Replay().Build();
-        Assert.True(first.InstanceCount >= 4 + 16 + 9 + 1);
+        var first = probes.Capture().Replay().Build();
+        Assert.Equal(4 + 16 + 9 + 1, first.InstanceCount);
         var a = ProbeBaker.Bake(first, Grid, Settings, null, cancel).Data;
         var b = ProbeBaker.Bake(first, Grid, Settings, null, cancel).Data;
         Assert.True(a.Coefficients.SequenceEqual(b.Coefficients));
 
         // After each change: one re-bake from a capture with the cache, one from a capture that reads everything.
-        void Check(string change, int? nodesRead = null)
+        void Check(string change, int read, int? instances = null)
         {
-            var kept = ProbeBakeSceneBuilder.Capture(root, cache: cache).Build();
-            var fresh = ProbeBakeSceneBuilder.Capture(root).Replay().Build();
+            var kept = probes.Capture(cache: cache).Build();
+            var fresh = probes.Capture().Replay().Build();
             Assert.Equal(fresh.InstanceCount, kept.InstanceCount);
-            if (nodesRead is { } expected)
-                Assert.True(expected == cache.NodesRead, $"{change}: {cache.NodesRead} nodes read, not {expected}");
+            Assert.True(read == cache.NodesRead, $"{change}: {cache.NodesRead} entities read, not {read}");
+            if (instances is { } expected)
+                Assert.Equal(expected, kept.InstanceCount);
             RebakeAll(a, kept);
             RebakeAll(b, fresh);
             Assert.True(a.Coefficients.SequenceEqual(b.Coefficients), change);
         }
 
-        Check("the first capture", nodesRead: 4 + 1 + 1 + 1);
-        var nodes = cache.NodeCount;
+        ref LocalTransform Place(Entity entity) => ref world.Get<LocalTransform>(entity);
+
+        Check("the first capture", read: 4 + 1 + 1 + 1);
+        var entities = cache.NodeCount;
         // Nothing changed: the scene is the last one.
-        var scene = ProbeBakeSceneBuilder.Capture(root, cache: cache).Build();
-        Assert.Same(scene, ProbeBakeSceneBuilder.Capture(root, cache: cache).Build());
+        var scene = probes.Capture(cache: cache).Build();
+        Assert.Same(scene, probes.Capture(cache: cache).Build());
         Assert.Equal((0, 0, 1), (cache.NodesRead, cache.InstancesRead, cache.SceneBuilds));
         var (meshBuilds, treeBuilds) = (cache.MeshBuilds, cache.TreeBuilds);
 
-        var tower = new MeshInstance3D { Name = "Tower", Mesh = new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, Position = new Vector3(1f, 2f, 0f) };
-        root.AddChild(tower);
-        Check("a node added", nodesRead: 1);
-        Assert.Equal((meshBuilds + 1, treeBuilds, nodes + 1, 1), (cache.MeshBuilds, cache.TreeBuilds, cache.NodeCount, cache.BranchBuilds));
-        tower.Position = new Vector3(-1f, 2f, 1f);
-        Check("a node moved", nodesRead: 1);
+        var tower = probes.Mesh(new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, new Vector3(1f, 2f, 0f));
+        Check("an entity added", read: 1, instances: 31);
+        Assert.Equal((meshBuilds + 1, treeBuilds, entities + 1, 1), (cache.MeshBuilds, cache.TreeBuilds, cache.NodeCount, cache.BranchBuilds));
+        Place(tower).Translation = new Vector3(-1f, 2f, 1f);
+        Check("an entity moved", read: 1);
         Assert.Equal(meshBuilds + 1, cache.MeshBuilds);
-        tower.Visible = false;
-        Check("a node hidden", nodesRead: 0);
-        Assert.Equal(nodes, cache.NodeCount);
-        tower.Visible = true;
-        Check("a node shown", nodesRead: 1);
-        tower.Mesh = new BoxMesh { Size = new Vector3(3f, 3f, 3f) };
-        Check("a mesh swapped", nodesRead: 1);
-        ((BoxMesh)tower.Mesh).Size = new Vector3(1f, 5f, 1f);
-        Check("a mesh edited", nodesRead: 1);
+        world.Add(tower, new VisibilityRange(0f, 100f));
+        Check("an entity in another place in memory", read: 0, instances: 31);
+        world.Get<MeshInstance>(tower).Visible = false;
+        Check("an entity hidden", read: 0, instances: 30);
+        Assert.Equal(entities, cache.NodeCount);
+        world.Get<MeshInstance>(tower).Visible = true;
+        Check("an entity shown", read: 1);
+        var mesh = new BoxMesh { Size = new Vector3(3f, 3f, 3f) };
+        world.Get<MeshInstance>(tower).Mesh = ResourceHandle.Of<Mesh>(mesh);
+        Check("a mesh swapped", read: 1);
+        mesh.Size = new Vector3(1f, 5f, 1f);
+        Check("a mesh edited", read: 1);
         var red = new StandardMaterial3D { AlbedoColor = System.Drawing.Color.Red };
-        tower.MaterialOverride = red;
-        Check("a material swapped", nodesRead: 1);
+        world.Get<MeshInstance>(tower).Material = ResourceHandle.Of<Material>(red);
+        Check("a material swapped", read: 1);
         red.AlbedoColor = System.Drawing.Color.White;
-        Check("a material edited", nodesRead: 1);
+        Check("a material edited", read: 1);
         red.Transparency = AlphaMode.Blend;
-        Check("a material made transparent", nodesRead: 1);
-        tower.MaterialOverride = null;
-        tower.GIMode = GIMode.Dynamic;
-        Check("a node no longer static", nodesRead: 0);
-        tower.GIMode = GIMode.Static;
-        Check("a node static again", nodesRead: 1);
-        root.RemoveChild(tower);
-        Check("a node removed", nodesRead: 0);
-        Assert.Equal(nodes, cache.NodeCount);
+        Check("a material made transparent", read: 1);
+        world.Get<MeshInstance>(tower).Material = default;
+        world.Get<MeshInstance>(tower).GIMode = GIMode.Dynamic;
+        Check("an entity no longer static", read: 0, instances: 30);
+        world.Get<MeshInstance>(tower).GIMode = GIMode.Static;
+        Check("an entity static again", read: 1, instances: 31);
+        world.Despawn(tower);
+        Check("an entity gone", read: 0, instances: 30);
+        Assert.Equal(entities, cache.NodeCount);
+        var next = probes.Mesh(mesh, new Vector3(-1f, 2f, 1f));
+        Check("another in its place", read: 1, instances: 31);
+        world.Despawn(next);
 
         box.Size = new Vector3(1.5f, 1f, 1.5f);
-        Check("a shared mesh edited", nodesRead: 4);
-        props.Position = new Vector3(0f, 0f, 1f);
-        Check("a parent moved", nodesRead: 4);
-        props.Visible = false;
-        Check("a parent hidden", nodesRead: 0);
-        props.Visible = true;
-        Check("a parent shown", nodesRead: 4);
+        Check("a shared mesh edited", read: 4);
+        Place(props).Translation = new Vector3(0f, 0f, 1f);
+        Check("a parent moved", read: 4);
 
         rows.SetInstanceTransform(3, Transform3D.FromTrs(new Vector3(4f, 1f, 1f), Quaternion.Identity, new Vector3(3f)));
-        Check("a multimesh instance moved", nodesRead: 1);
+        Check("a copy of a multimesh moved", read: 1);
         rows.VisibleInstanceCount = 5;
-        Check("fewer multimesh instances drawn", nodesRead: 1);
-        crops.Position = new Vector3(-4f, 0f, 3f);
-        Check("a multimesh node moved", nodesRead: 1);
-        crops.Multimesh = Rows(box, 6);
-        Check("a multimesh swapped", nodesRead: 1);
+        Check("fewer copies drawn", read: 1, instances: 30 - 11);
+        Place(crops).Translation = new Vector3(-4f, 0f, 3f);
+        Check("a multimesh moved", read: 1);
+        world.Get<MultiMeshInstance>(crops).Instances = ResourceHandle.Of(Rows(box, 6));
+        Check("a multimesh swapped", read: 1, instances: 20);
 
-        forest.SetPlacements(Placements(6));
-        Check("a scatter's placements edited", nodesRead: 1);
+        placements.Set(Placements(6));
+        Check("the placements of a forest edited", read: 1, instances: 17);
         Assert.Equal(2, cache.BranchBuilds);
-        forest.Species[1] = Bush(8);
-        Check("a scatter's species replaced in place", nodesRead: 1);
-        forest.Species[2] = Bush(4);
-        Check("a scatter's missing species set in place", nodesRead: 1);
-        forest.Species[0].Seeds = [1, 9];
-        Check("a species' seeds changed", nodesRead: 1);
-        forest.Position = new Vector3(1f, 0f, 0f);
-        Check("a scatter moved", nodesRead: 1);
-        single.Position = new Vector3(3f, 0f, 2f);
-        Check("a tree moved", nodesRead: 1);
-        single.Seed = 6;
-        Check("a tree regenerated");
+        placements.Species[1] = Bush(8);
+        Check("a species of a forest replaced in place", read: 1);
+        placements.Species[2] = Bush(4);
+        Check("a missing species of a forest set in place", read: 1);
+        placements.Species[0].Seeds = [1, 9];
+        Check("the seeds of a species changed", read: 1);
+        Place(forest).Translation = new Vector3(1f, 0f, 0f);
+        Check("a forest moved", read: 1);
+        Place(single).Translation = new Vector3(3f, 0f, 2f);
+        Check("a tree moved", read: 1);
+        species.Seeds = [7];
+        Check("a tree grown from another seed", read: 1);
+        world.Get<TreeInstance>(single).Visible = false;
+        world.Get<Forest>(forest).Visible = false;
+        Check("the trees hidden", read: 0, instances: 10);
 
         var builds = cache.Terrain.Builds;
         data.SetHeights(new Rect2I(30, 30, 3, 3), [2f, 2f, 2f, 2f, 3f, 2f, 2f, 2f, 2f]);
-        Check("the terrain edited", nodesRead: 0);
+        Check("the terrain edited", read: 0);
         Assert.Equal(builds + 1, cache.Terrain.Builds);
-        sun.RotationDegrees = new Vector3(-30f, 120f, 0f);
-        Check("the sun turned", nodesRead: 0);
+        Place(sun).Rotation = Quaternion.CreateFromYawPitchRoll(2f, -0.5f, 0f);
+        Check("the sun turned", read: 0);
         Assert.Equal(builds + 1, cache.Terrain.Builds);
-        tree.Shutdown();
     }
 
-    // A scene whose instance counts scale with nothing but the two arguments: the nodes stay the same.
-    private static (SceneTree Tree, Node3D Root, MeshInstance3D Prop) Large(int scatter, int multimesh)
+    // A scene whose instance counts scale with nothing but the two arguments: the entities stay the same.
+    private static Entity AddLarge(ProbeWorld probes, int trees, int multimesh)
     {
-        var tree = new SceneTree { EditMode = true };
-        var root = new Node3D { Name = "Scene" };
-        var forest = new TreeScatter { Name = "Forest", Species = [Bush(1, 2), Bush(3)] };
-        forest.SetPlacements(Placements(scatter, 8f));
-        root.AddChild(forest);
+        probes.World.Spawn(LocalTransform.Identity, new Forest(ResourceHandle.Of(new TreePlacements([Bush(1, 2), Bush(3)], Placements(trees, 8f)))));
         var crop = new BoxMesh { Size = new Vector3(0.5f, 1f, 0.5f) };
         for (var m = 0; m < 4; m++)
-            root.AddChild(new MultiMeshInstance3D { Multimesh = Rows(crop, multimesh), Position = new Vector3(m * 100f, 0f, 200f) });
+            probes.World.Spawn(new LocalTransform(new Vector3(m * 100f, 0f, 200f)), new MultiMeshInstance(ResourceHandle.Of(Rows(crop, multimesh))));
         var box = new BoxMesh { Size = new Vector3(1f, 2f, 1f) };
-        MeshInstance3D prop = null!;
+        Entity prop = default;
         for (var i = 0; i < 200; i++)
-            root.AddChild(prop = new MeshInstance3D { Mesh = i % 2 == 0 ? box : new BoxMesh { Size = new Vector3(2f, 1f + i, 2f) }, Position = new Vector3(i * 3f, 1f, -50f) });
-        tree.Root.AddChild(root);
-        return (tree, root, prop);
+            prop = probes.Mesh(i % 2 == 0 ? box : new BoxMesh { Size = new Vector3(2f, 1f + i, 2f) }, new Vector3(i * 3f, 1f, -50f));
+        return prop;
     }
 
     [Theory]
     [InlineData(500, 250)]
     [InlineData(4000, 2000)]
-    public void ACaptureOfAnUnchangedSceneReadsNoInstanceWhateverTheirCount(int scatter, int multimesh)
+    public void ACaptureOfAnUnchangedSceneReadsNoInstanceWhateverTheirCount(int trees, int multimesh)
     {
-        var (tree, root, prop) = Large(scatter, multimesh);
+        using var probes = new ProbeWorld();
+        var prop = AddLarge(probes, trees, multimesh);
         var cache = new ProbeBakeSceneBuilder.SceneCache();
-        var scene = ProbeBakeSceneBuilder.Capture(root, cache: cache).Build();
-        Assert.Equal((205, scatter + 4 * multimesh + 200), (cache.NodesRead, cache.InstancesRead));
-        Assert.Equal(scatter + 4 * multimesh + 200, scene.InstanceCount);
+        var scene = probes.Capture(cache: cache).Build();
+        Assert.Equal((205, trees + 4 * multimesh + 200), (cache.NodesRead, cache.InstancesRead));
+        Assert.Equal(trees + 4 * multimesh + 200, scene.InstanceCount);
         Assert.Equal((102, 3, 1, 1), (cache.MeshBuilds, cache.TreeBuilds, cache.SceneBuilds, cache.BranchBuilds));
 
-        // Nothing changed: no node's inputs are read, and the main thread allocates the same few kilobytes (the list of
+        // Nothing changed: no entity's inputs are read, and the main thread allocates the same few kilobytes (the list of
         // 205 inputs and the recorder) whether the scene has 1 700 instances or 12 200. Reading them all again takes a
         // megabyte of steps.
         ProbeBakeInputs? inputs = null;
-        var bytes = AllocationGate.SmallestWindow(() => inputs = ProbeBakeSceneBuilder.Capture(root, cache: cache));
+        var bytes = AllocationGate.SmallestWindow(() => inputs = probes.Capture(cache: cache));
         Assert.Equal((0, 0), (cache.NodesRead, cache.InstancesRead));
         Assert.InRange(bytes, 1, 16 * 1024);
         Assert.Same(scene, inputs!.Build());
 
-        // One prop moved: one node and one instance are read; no proxy and no branch BVH is built again.
-        prop.Position += new Vector3(0f, 0f, 5f);
-        var moved = ProbeBakeSceneBuilder.Capture(root, cache: cache).Build();
+        // One prop moved: one entity and one instance are read; no proxy and no branch BVH is built again.
+        probes.World.Get<LocalTransform>(prop).Translation.Z += 5f;
+        var moved = probes.Capture(cache: cache).Build();
         Assert.NotSame(scene, moved);
         Assert.Same(scene.Branches, moved.Branches);
         Assert.Equal((1, 1), (cache.NodesRead, cache.InstancesRead));
         Assert.Equal((102, 3, 2, 1), (cache.MeshBuilds, cache.TreeBuilds, cache.SceneBuilds, cache.BranchBuilds));
-        tree.Shutdown();
     }
 
     [Fact]
     public void RepeatedInvalidatesKeepTheSceneAndReadOnlyTheNewBuilding()
     {
-        var (tree, root, _) = Large(64, 32);
-        var volume = new LightProbeVolume
-        {
-            Position = new Vector3(0f, 2.5f, 0f),
-            Size = new Vector3(8f, 4f, 8f),
-            ProbeSpacing = new Vector3(2f),
-            RaysPerProbe = 32,
-            Bounces = 1,
-        };
-        root.AddChild(volume);
-        volume.Bake(cancellation: TestContext.Current.CancellationToken);
-
-        void Rebake()
-        {
-            volume.Invalidate(new Aabb(new Vector3(-1f, 0f, -1f), new Vector3(1f, 2f, 1f)));
-            for (var i = 0; i < 20_000 && volume.IsRebaking; i++)
-            {
-                Thread.Sleep(1);
-                tree.Tick(new GameTime { DeltaTime = 1f / 60f });
-            }
-
-            Assert.False(volume.IsRebaking);
-        }
-
+        using var probes = new ProbeWorld();
+        AddLarge(probes, 64, 32);
+        var volume = probes.Volume(new Vector3(0f, 2.5f, 0f), new Vector3(8f, 4f, 8f), new LightProbeBakeSettings { ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 1 });
+        probes.Bake(volume);
+        var region = new Aabb(new Vector3(-1f, 0f, -1f), new Vector3(1f, 2f, 1f));
         for (var i = 0; i < 3; i++)
-            Rebake();
-        var cache = volume.RebakeCache!;
-        Assert.Equal(3, volume.Rebaker!.WorkSetsCompleted);
+            probes.Rebake(volume, region);
+        var baking = probes.Bakes.BakingOf(volume);
+        var cache = baking.RebakeCache!;
+        Assert.Equal(3, baking.Rebaker!.WorkSetsCompleted);
         Assert.Equal((0, 1, 1), (cache.NodesRead, cache.SceneBuilds, cache.BranchBuilds));
         var meshes = cache.MeshBuilds;
-        root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, Position = new Vector3(0f, 2f, 0f) });
-        Rebake();
+        probes.Mesh(new BoxMesh { Size = new Vector3(2f, 4f, 2f) }, new Vector3(0f, 2f, 0f));
+        probes.Rebake(volume, region);
         Assert.Equal((1, 1, 2, 1, meshes + 1), (cache.NodesRead, cache.InstancesRead, cache.SceneBuilds, cache.BranchBuilds, cache.MeshBuilds));
-        tree.Shutdown();
     }
 }
