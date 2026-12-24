@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.Numerics;
 using MainframeEngine.Ecs;
 using MainframeEngine.Serialization;
@@ -35,7 +34,7 @@ internal sealed class ModelPart(ModelPartKind kind, string name)
     public ModelPartKind Kind { get; } = kind;
 
     /// <summary>Its name: no two under the same part have the same, and none has a character that a <see cref="NodePath"/> does not allow.</summary>
-    public string Name { get; private set; } = Sanitize(name);
+    public string Name { get; private set; } = NodeNames.Sanitize(name);
 
     public ModelPart? Parent { get; private set; }
 
@@ -65,9 +64,9 @@ internal sealed class ModelPart(ModelPartKind kind, string name)
 
     public void Add(ModelPart child)
     {
-        child.Name = Unique(child.Name, child);
         child.Parent = this;
         _children.Add(child);
+        child.Rename(child.Name);
     }
 
     public void Remove(ModelPart child)
@@ -76,11 +75,8 @@ internal sealed class ModelPart(ModelPartKind kind, string name)
         child.Parent = null;
     }
 
-    public void Rename(string to)
-    {
-        to = Sanitize(to);
-        Name = Parent?.Unique(to, this) ?? to;
-    }
+    public void Rename(string to) =>
+        Name = NodeNames.Unique(NodeNames.Sanitize(to), Kind.ToString(), Parent?._children.Where(other => other != this).Select(static other => other.Name));
 
     /// <summary>The path of a part under this one, as the tracks of a clip have it; null for one that is not.</summary>
     public string? PathTo(ModelPart part)
@@ -221,27 +217,5 @@ internal sealed class ModelPart(ModelPartKind kind, string name)
         }
 
         return at;
-    }
-
-    private static string Sanitize(string name) => name is "." or ".."
-        ? "_"
-        : string.Create(name.Length, name, static (span, source) =>
-        {
-            for (var i = 0; i < source.Length; i++)
-                span[i] = source[i] is '/' or ':' or '@' or '%' or '"' ? '_' : source[i];
-        });
-
-    // "Box" -> "Box2", "Box2" -> "Box3".
-    private string Unique(string name, ModelPart part)
-    {
-        if (!Taken(name))
-            return name;
-        var stem = name.TrimEnd("0123456789".ToCharArray());
-        var next = stem.Length < name.Length && int.TryParse(name.AsSpan(stem.Length), out var number) && number < int.MaxValue ? number + 1 : 2;
-        while (Taken(stem + next.ToString(CultureInfo.InvariantCulture)))
-            next++;
-        return stem + next.ToString(CultureInfo.InvariantCulture);
-
-        bool Taken(string candidate) => _children.Exists(other => other != part && other.Name == candidate);
     }
 }

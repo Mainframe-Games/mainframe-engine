@@ -133,7 +133,7 @@ internal sealed class EntityTwins
         {
             if (child is not (Node3D or Node2D or WorldEnvironment))
                 continue; // the test game's own
-            var scene = NodeSceneConverter.Convert(child, out var problems) ?? throw new InvalidOperationException(string.Join('\n', problems));
+            var scene = NodeTwins.Convert(child, out var problems) ?? throw new InvalidOperationException(string.Join('\n', problems));
             (asFile ? EntityScene.Parse(scene.ToJson(), child.Name) : scene).Spawn(tree.World);
             child.Parent!.RemoveChild(child); // the scene may still hold it
         }

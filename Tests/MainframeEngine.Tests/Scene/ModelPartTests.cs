@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Scene;
@@ -16,7 +17,7 @@ public sealed class ModelPartTests
     public void AFileGivesTheEntitiesThatItsNodesConvertTo(string path)
     {
         var settings = new ModelImportSettings { Scale = 0.5f };
-        var converted = NodeSceneConverter.Convert(ModelImporter.ImportNodes(path, settings), out var problems);
+        var converted = NodeTwins.Convert(ModelImporter.ImportNodes(path, settings), out var problems);
 
         Assert.Empty(problems);
         Assert.Equal(Describe(converted!), Describe(ModelImporter.ImportEntities(path, settings)));
@@ -27,7 +28,7 @@ public sealed class ModelPartTests
     {
         var scene = Cart().ToEntities(out var numbers);
         var made = new Dictionary<Node, ModelPart>();
-        var converted = NodeSceneConverter.Convert(Cart().ToNodes(made), out var problems);
+        var converted = NodeTwins.Convert(Cart().ToNodes(made), out var problems);
 
         Assert.Empty(problems);
         Assert.Equal(Describe(converted!), Describe(scene));

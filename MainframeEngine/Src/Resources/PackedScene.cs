@@ -66,14 +66,11 @@ public sealed class PackedScene : Resource
         }
     }
 
-    /// <summary>The nodes of a model, and their entities' numbers in the prefab of <see cref="Entities"/>.</summary>
-    internal (Node Template, Dictionary<Node, int> Numbers) EntityNodes()
-    {
-        _ = Entities;
-        var made = new Dictionary<Node, ModelPart>();
-        var template = _model!.ToNodes(made);
-        return (template, made.ToDictionary(static pair => pair.Key, pair => _numbers[pair.Value]));
-    }
+    /// <summary>What a model was read as; null for a scene.</summary>
+    internal ModelPart? Model => _model;
+
+    /// <summary>The parts of a model by the numbers that their entities have in the prefab of <see cref="Entities"/>, which was asked for before.</summary>
+    internal IReadOnlyDictionary<ModelPart, int> Numbers => _numbers;
 
     /// <summary>A scene of what an importer read.</summary>
     internal static PackedScene FromModel(ModelPart model) => new() { _model = model };

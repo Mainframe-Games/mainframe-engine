@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Scene;
 
 namespace MainframeEngine.Tests.Ecs;
@@ -105,7 +106,7 @@ public sealed class CanvasBonesTests : IDisposable
         strip.AddBone("A", _strip.BoneWeights[0]);
         _tree.ChangeScene(root);
         var expected = Drawn();
-        var scene = NodeSceneConverter.Convert(root, out var problems);
+        var scene = NodeTwins.Convert(root, out var problems);
         Assert.Empty(problems);
         root.Visible = false;
         scene!.Spawn(World);

@@ -2,12 +2,15 @@ using System.Numerics;
 using System.Text;
 using MainframeEngine.Cli;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Serialization;
 using MainframeEngine.Tests.Animation.Humanoid;
 using MainframeEngine.Tests.Scene;
 using MainframeEngine.Tests.TestAssets;
 
 namespace MainframeEngine.Tests.Ecs;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>Scenes of nodes turned into scenes of entities, and <c>mfe scene upgrade</c> (docs/assets/entity-scenes.md#from-nodes).</summary>
 [Collection(nameof(SerialResources))]
@@ -45,20 +48,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         return root;
     }
 
-    private static void Own(Node root, Node node)
-    {
-        foreach (var child in node.Children)
-        {
-            child.Owner = root;
-            Own(root, child);
-        }
-    }
-
-    private static string Save(Node root, string path)
-    {
-        Own(root, root);
-        return SceneSaver.Save(root, path);
-    }
+    private void Write(string path, string json) => File.WriteAllText(Path.Combine(_project, path), json);
 
     [Fact]
     public void AMultiMeshComesAlongWithItsInstances()
@@ -106,7 +96,7 @@ public sealed class NodeSceneConverterTests : IDisposable
     {
         var root = new Node3D { Name = "Bridge" };
         root.AddChild(new HingeJoint3D { Name = "Hinge", NodeB = "../Plank", UseLimit = true, LowerAngleDegrees = -90f, UpperAngleDegrees = 45f, BreakForce = 70f, ExcludeNodesFromCollision = false });
-        root.AddChild(new Generic6DofJoint3D { Name = "Gimbal", NodeA = "../Plank", NodeB = "../Post", AngularYMode = JointAxisMode.Limited, AngularYUpper = 0.5f, LinearZSpringEnabled = true, LinearZSpringFrequency = 3f });
+        root.AddChild(new Generic6DofJoint3D { Name = "Gimbal", NodeA = "../Plank", NodeB = "../Post", AngularYMode = JointAxisMode.Limited, AngularYUpperDegrees = 45f, LinearZSpringEnabled = true, LinearZSpringFrequency = 3f });
         foreach (var name in new[] { "Plank", "Post" })
         {
             var body = new RigidBody3D { Name = name };
@@ -123,10 +113,10 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Equal((JointAxisMode.Limited, 45f), (hinge.Axis.Mode, float.RadiansToDegrees(hinge.Axis.Upper)));
         Assert.False(world.Has<JointAxes3D>(bridge["Hinge"]));
         var axes = world.Read<JointAxes3D>(bridge["Gimbal"]);
-        Assert.Equal((JointAxisMode.Locked, 0.5f, 3f), (axes.X.Mode, axes.TurnY.Upper, axes.Z.SpringFrequency));
+        Assert.Equal((JointAxisMode.Locked, float.DegreesToRadians(45f), 3f), (axes.X.Mode, axes.TurnY.Upper, axes.Z.SpringFrequency));
         Assert.Equal((bridge["Plank"], bridge["Post"]), (world.Read<BodyJoint3D>(bridge["Gimbal"]).A, world.Read<BodyJoint3D>(bridge["Gimbal"]).B));
 
-        root.GetNode<Joint3D>("Hinge").NodeA = "../Plank/Shape";
+        root.GetNodeOrNull<Joint3D>("Hinge")!.NodeA = "../Plank/Shape";
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
         Assert.Contains("NodeA", Assert.Single(problems), StringComparison.Ordinal);
     }
@@ -222,13 +212,13 @@ public sealed class NodeSceneConverterTests : IDisposable
     {
         var root = new Node3D { Name = "Root" };
         root.AddChild(new RayCast3D { Name = "Sign" });
-        root.AddChild(new CounterNode { Name = "Count" });
+        root.AddChild(new MissingNode { Name = "Count", OriginalType = "CounterNode" });
         root.AddChild(new OmniLight3D { Name = "Off", Visible = false });
         root.AddChild(new MeshInstance3D { Name = "Wall", Mesh = new BoxMesh(), ProcessPriority = 3 });
         root.AddChild(new Timer { Name = "Fuse" });
         var body = new StaticBody3D { Name = "Body" };
         body.AddChild(new CollisionShape3D { Name = "A", Shape = new BoxShape3D() });
-        body.AddToGroup("walls", persistent: true);
+        body.AddToGroup("walls");
         root.AddChild(body);
         var flat = new StaticBody2D { Name = "Flat" };
         flat.AddChild(new CollisionShape2D { Name = "A", Shape = new CircleShape2D(), Disabled = true });
@@ -238,7 +228,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         string[] expected =
         [
             "Sign (RayCast3D): is no thing of its own",
-            "Count (CounterNode): there are no components",
+            "Count (CounterNode): a type of the game",
             "Off (OmniLight3D): is hidden",
             "Wall (MeshInstance3D): ProcessPriority has no place",
             "Fuse (Timer): a timer without Autostart",
@@ -289,14 +279,31 @@ public sealed class NodeSceneConverterTests : IDisposable
     public void TheCommandConvertsAProjectOrNothing()
     {
         File.WriteAllText(Path.Combine(_project, ProjectSettings.FileName), """{ "format": 9, "name": "Old" }""");
-        var uid = Save(Room(), "Assets/room.mfscene");
-        var house = new Node3D { Name = "House" };
-        house.AddChild(ResourceLoader.Load<PackedScene>("Assets/room.mfscene").Instantiate());
-        house.GetChild(0).Owner = house;
-        SceneSaver.Save(house, "Assets/house.mfscene");
-        var sign = new Node3D { Name = "Street" };
-        sign.AddChild(new RayCast3D { Name = "Sign" });
-        Save(sign, "Assets/street.mfscene");
+        const string uid = "scn_0123456789ab";
+        Write("Assets/room.mfscene", $$"""
+            {
+              "format": 2, "uid": "{{uid}}",
+              "resources": { "Ball": { "type": "SphereShape3D", "props": { "Radius": 0.25 } } },
+              "nodes": [
+                { "name": "Room", "type": "Node3D", "props": { "Position": [10, 0, 0] } },
+                { "name": "Ball", "parent": ".", "type": "RigidBody3D", "props": { "Mass": 7 } },
+                { "name": "Shape", "parent": "Ball", "type": "CollisionShape3D", "props": { "Shape": { "res": "Ball" } } }
+              ]
+            }
+            """);
+        Write("Assets/house.mfscene", $$"""
+            {
+              "format": 2, "uid": "scn_1123456789ab",
+              "nodes": [
+                { "name": "House", "type": "Node3D" },
+                { "name": "Room", "parent": ".", "instance": "{{uid}}", "path": "Assets/room.mfscene" }
+              ]
+            }
+            """);
+        Write("Assets/street.mfscene", """
+            { "format": 2, "nodes": [ { "name": "Street", "type": "Node3D" }, { "name": "Sign", "parent": ".", "type": "RayCast3D" } ] }
+            """);
+        AssetDatabase.Current.Refresh(createMissingMeta: false);
         var room = File.ReadAllBytes(Path.Combine(_project, "Assets/room.mfscene"));
 
         var all = Mfe("scene", "upgrade");
@@ -325,9 +332,13 @@ public sealed class NodeSceneConverterTests : IDisposable
     public void ACharacterKeepsItsBones()
     {
         var root = new Node3D { Name = "Hero" };
-        var skeleton = new Skeleton3D { Name = "Bones" };
-        skeleton.AddBone("Hip", -1, new Transform3D(Basis.Identity, Vector3.UnitY));
-        skeleton.AddBone("Hand", 0, new Transform3D(Basis.Identity, Vector3.UnitX));
+        var skeleton = new Skeleton3D
+        {
+            Name = "Bones",
+            BoneNames = ["Hip", "Hand"],
+            BoneParents = [-1, 0],
+            BoneRests = [new Transform3D(Basis.Identity, Vector3.UnitY), new Transform3D(Basis.Identity, Vector3.UnitX)],
+        };
         var mesh = new ArrayMesh();
         mesh.AddSurface(new MeshSurface
         {
@@ -357,7 +368,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Equal(new Vector3(1f, 1f, 0f), world.Read<GlobalTransform>(hero["Torch"]).Translation);
 
         root.RemoveChild(skeleton);
-        root.GetNode<MeshInstance3D>("Body").Skeleton = "../Bones"; // gone: a mesh at its bind pose, as the node
+        root.GetNodeOrNull<MeshInstance3D>("Body")!.Skeleton = "../Bones"; // gone: a mesh at its bind pose, as the node
         Assert.NotNull(NodeSceneConverter.Convert(root, out _));
     }
 
@@ -365,8 +376,7 @@ public sealed class NodeSceneConverterTests : IDisposable
     public void AnIkKeepsItsBonesAndItsTarget()
     {
         var root = new Node3D { Name = "Hero" };
-        var skeleton = new Skeleton3D { Name = "Bones" };
-        skeleton.AddBone("Hip", -1, Transform3D.Identity);
+        var skeleton = new Skeleton3D { Name = "Bones", BoneNames = ["Hip"], BoneParents = [-1], BoneRests = [Transform3D.Identity] };
         root.AddChild(skeleton);
         skeleton.AddChild(new TwoBoneIk3D { Name = "Leg", RootBone = "Hip", MiddleBone = "Knee", EndBone = "Foot", Target = "../../Step", Influence = 0.5f, UseTargetRotation = true });
         root.AddChild(new Node3D { Name = "Step" });
@@ -378,7 +388,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Equal((hero["Bones"], hero["Step"], true, 0.5f, true), (leg.Skeleton, leg.Target, leg.Pole.IsNull, leg.Influence, leg.TurnsEnd));
         Assert.Equal(("Hip", "Knee", "Foot"), (leg.RootBone.Value, leg.MiddleBone.Value, leg.EndBone.Value));
 
-        skeleton.GetNode<TwoBoneIk3D>("Leg").Pole = "../../Nowhere";
+        skeleton.GetNodeOrNull<TwoBoneIk3D>("Leg")!.Pole = "../../Nowhere";
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
         Assert.Contains("Pole", Assert.Single(problems), StringComparison.Ordinal);
     }
@@ -420,7 +430,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         var gate = world.Read<UiMarker>(level["Gate"]);
         Assert.Equal(("Gate", "North", Vector3.Zero, false), (gate.Text.Value, gate.Subtext.Value, gate.Offset, gate.Visible));
         Assert.Equal(("waypoint", 0f), (gate.Style.Value!.Kind, gate.Style.Value.MaxDistance));
-        Assert.Equal((3, UiMarkerHost.DefaultSource), (world.Read<UiPage>(level["Markers"]).Layer, world.Read<UiPage>(level["Markers"]).Source.Value));
+        Assert.Equal((3, new UiMarkerHost().Source), (world.Read<UiPage>(level["Markers"]).Layer, world.Read<UiPage>(level["Markers"]).Source.Value));
         Assert.Equal(4, world.Read<MarkerBoard>(level["Markers"]).OcclusionRaysPerFrame);
     }
 
@@ -455,7 +465,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         {
             var body = new CharacterBody3D { Name = name };
             body.AddChild(new ProceduralLocomotion3D { Name = "Legs", Skeleton = "../Skeleton", Style = "sneak", DriveBody = false, Mass = 50f, BlendTime = name == "Cat" ? 0.25f : 0.4f });
-            var skeleton = SyntheticHumanoid.Build(RigFamily.Mixamo);
+            var skeleton = NodeTwins.Of(SyntheticHumanoid.Build(RigFamily.Mixamo));
             skeleton.Name = "Skeleton";
             body.AddChild(skeleton);
             root.AddChild(body);
@@ -475,12 +485,12 @@ public sealed class NodeSceneConverterTests : IDisposable
 
         foreach (var name in new[] { "Ann", "Bob" })
         {
-            var simulator = PhysicalBoneSimulator3D.Build(root.GetNode<Skeleton3D>($"{name}/Skeleton"));
+            var simulator = NodeTwins.Of(MainframeEngine.PhysicalBoneSimulator3D.Build(SyntheticHumanoid.Build(RigFamily.Mixamo)));
             simulator.Name = "Fall";
-            root.GetNode($"{name}/Skeleton").AddChild(simulator);
+            root.GetNodeOrNull($"{name}/Skeleton")!.AddChild(simulator);
         }
 
-        (root.GetNode<ProceduralLocomotion3D>("Ann/Legs").Simulator, root.GetNode<ProceduralLocomotion3D>("Ann/Legs").ReactionTime) = ("../Skeleton/Fall", 0.5f);
+        (root.GetNodeOrNull<ProceduralLocomotion3D>("Ann/Legs")!.Simulator, root.GetNodeOrNull<ProceduralLocomotion3D>("Ann/Legs")!.ReactionTime) = ("../Skeleton/Fall", 0.5f);
         scene = NodeSceneConverter.Convert(root, out problems);
         Assert.Empty(problems);
         using var after = new World();
@@ -490,8 +500,8 @@ public sealed class NodeSceneConverterTests : IDisposable
         Assert.Equal((true, 0.5f), (ann.UsesRagdoll, ann.ReactionTime));
         Assert.False(bob.UsesRagdoll); // the node knew nothing of it
 
-        root.GetNode<ProceduralLocomotion3D>("Ann/Legs").Simulator = "../Skeleton/Ragdoll";
-        root.GetNode<ProceduralLocomotion3D>("Bob/Legs").Skeleton = "../Bones";
+        root.GetNodeOrNull<ProceduralLocomotion3D>("Ann/Legs")!.Simulator = "../Skeleton/Ragdoll";
+        root.GetNodeOrNull<ProceduralLocomotion3D>("Bob/Legs")!.Skeleton = "../Bones";
         Assert.Null(NodeSceneConverter.Convert(root, out problems));
         Assert.Equal(2, problems.Count);
         Assert.Contains("Simulator", problems[0], StringComparison.Ordinal);
@@ -502,7 +512,7 @@ public sealed class NodeSceneConverterTests : IDisposable
     public void ARobotOfNodesBecomesJointsOfItsWalker()
     {
         var root = new Node3D { Name = "Moth" };
-        var parts = NodeRobot.Build();
+        var parts = NodeTwins.Of(NodeRobot.Build());
         root.AddChild(parts);
         var legs = new ProceduralLocomotion3D { Name = "Legs", JointsRoot = $"../{parts.Name}", LegEndOffset = NodeRobot.LegEnd };
         root.AddChild(legs);
@@ -533,8 +543,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         var root = new Node3D { Name = "Hero" };
         var player = new AnimationPlayer { Name = "Player", Autoplay = "open", SpeedScale = 2f, PlaybackDefaultBlendTime = 0.2f, RootMotionTrack = "Bones", CallbackModeProcess = AnimationCallbackMode.Physics };
         root.AddChild(player); // before what it moves
-        var skeleton = new Skeleton3D { Name = "Bones" };
-        skeleton.AddBone("Hip", -1, Transform3D.Identity);
+        var skeleton = new Skeleton3D { Name = "Bones", BoneNames = ["Hip"], BoneParents = [-1], BoneRests = [Transform3D.Identity] };
         root.AddChild(skeleton);
         root.AddChild(new Node3D { Name = "Lid" });
         var open = new MainframeEngine.Animation { Length = 1f };
@@ -542,10 +551,9 @@ public sealed class NodeSceneConverterTests : IDisposable
         open.AddTrack(new Position3DTrack { Path = "Lid", Times = [0, 1], Values = [Vector3.Zero, Vector3.UnitX] });
         var library = new AnimationLibrary();
         library.Add("open", open);
-        player.AddAnimationLibrary("", library);
-        var moves = new AnimationLibrary();
+        var moves = new AnimationLibrary { ResourceName = "moves" };
         moves.Add("roll", new MainframeEngine.Animation { Length = 1f });
-        player.AddAnimationLibrary("moves", moves);
+        player.Libraries = [library, moves];
 
         var scene = NodeSceneConverter.Convert(root, out var problems);
         Assert.Empty(problems);

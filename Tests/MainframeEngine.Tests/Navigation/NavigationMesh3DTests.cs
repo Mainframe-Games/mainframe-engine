@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 
 namespace MainframeEngine.Tests.Navigation;
 
@@ -122,7 +123,7 @@ public sealed class NavigationMesh3DTests : IDisposable
         foreach (var body in region.Children.OfType<StaticBody3D>())
             body.GetChild(0).Name = "Shape";
         Run(2);
-        var scene = NodeSceneConverter.Convert(_scene, out var problems);
+        var scene = NodeTwins.Convert(_scene, out var problems);
         Assert.Empty(problems);
         using var world = new World();
         var ids = EntityScene.Parse(scene!.ToJson()).Spawn(world);

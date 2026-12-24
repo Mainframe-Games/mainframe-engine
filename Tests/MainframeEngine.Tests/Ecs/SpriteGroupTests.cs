@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Scene;
 
 namespace MainframeEngine.Tests.Ecs;
@@ -160,7 +161,7 @@ public sealed class SpriteGroupTests : IDisposable
         root.AddChild(group);
         root.AddChild(window);
         window.AddChild(inside);
-        var scene = NodeSceneConverter.Convert(root, out var problems);
+        var scene = NodeTwins.Convert(root, out var problems);
         Assert.Empty(problems);
         using var world = new World();
         var entities = scene!.Spawn(world);

@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Terrain;
@@ -198,7 +199,7 @@ public sealed class EntityTerrainTests : IDisposable
     {
         var root = new Node3D { Name = "Level" };
         root.AddChild(new Terrain3D { Name = "Ground", Data = Hills(32), Position = new Vector3(4, 0, 0), LodBias = 2f, MacroTextureResolution = 512 });
-        var scene = NodeSceneConverter.Convert(root, out var problems);
+        var scene = NodeTwins.Convert(root, out var problems);
         Assert.Empty(problems);
         scene!.Spawn(World);
         _h.Run(1);

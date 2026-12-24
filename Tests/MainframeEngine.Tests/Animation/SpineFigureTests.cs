@@ -212,15 +212,14 @@ public sealed class SpineFigureTests : IDisposable
     [Fact]
     public void ASceneOfNodesKeepsItsFigure()
     {
-        var node = new SpineNode { Name = "Boy", Folder = s_folder, SpineScale = 0.005f, Billboard = BillboardMode.FixedY, CastShadows = false, Visible = false };
-        var scene = NodeSceneConverter.Convert(node, out var problems);
+        var node = new MainframeEngine.Upgrade.SpineNode { Name = "Boy", Folder = s_folder, SpineScale = 0.005f, Billboard = BillboardMode.FixedY, CastShadows = false, Visible = false };
+        var scene = MainframeEngine.Upgrade.NodeSceneConverter.Convert(node, out var problems);
         Assert.Empty(problems);
         using var world = new World();
         var figure = world.Read<SpineFigure>(EntityScene.Parse(scene!.ToJson(), "Boy").Spawn(world)["Boy"]);
         var model = figure.Model.Value!;
         Assert.Equal((s_folder, 0.005f, BillboardMode.FixedY, false), (model.Folder, model.Scale, model.Billboard, model.CastsShadows));
-        Assert.Equal((node.CurrentAnimation!.Name, false, true), (figure.Clip.Value, figure.Visible, figure.Loops)); // the node plays its first one
-        node.Free();
+        Assert.Equal((SpineExport.Load(s_folder).Data!.Animations.Items[0].Name, false, true), (figure.Clip.Value, figure.Visible, figure.Loops)); // the node plays its first one
     }
 
     // On the 2D canvas

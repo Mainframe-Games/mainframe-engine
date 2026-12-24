@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using static MainframeEngine.Tests.Navigation.NavigationMeshQueryTests;
 using static MainframeEngine.Tests.Navigation.NavigationPolygonBuilderTests;
 
@@ -266,7 +267,7 @@ public sealed class WalkableEntityTests
         body.AddChild(new CollisionShape2D { Name = "Shape", Shape = new CircleShape2D() });
         body.AddChild(new NavigationAgent2D { Name = "Agent", PathDesiredDistance = 5f, AvoidanceEnabled = true, Radius = 12f, MaxSpeed = 90f });
         root.AddChild(body);
-        var scene = NodeSceneConverter.Convert(root, out var problems);
+        var scene = NodeTwins.Convert(root, out var problems);
         Assert.Empty(problems);
         using var world = new World();
         var ids = EntityScene.Parse(scene!.ToJson()).Spawn(world);

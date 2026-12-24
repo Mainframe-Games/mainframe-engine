@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 
 namespace MainframeEngine.Tests.Physics;
 
@@ -178,7 +179,7 @@ public sealed class EntityRagdollTests : IDisposable
         elbow.Mass = 2f;
         node.AddChild(simulator);
 
-        var scene = NodeSceneConverter.Convert(node, out var problems);
+        var scene = NodeTwins.Convert(node, out var problems);
         Assert.Empty(problems);
         var entities = scene!.Spawn(World);
         other.Add(node);

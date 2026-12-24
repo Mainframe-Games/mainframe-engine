@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Navigation;
@@ -33,7 +34,7 @@ public sealed class GroundBakerTests
 
     private static World Convert(Node root, out SceneEntities ids)
     {
-        var scene = NodeSceneConverter.Convert(root, out var problems);
+        var scene = NodeTwins.Convert(root, out var problems);
         Assert.Empty(problems);
         var world = new World();
         ids = EntityScene.Parse(scene!.ToJson()).Spawn(world);
@@ -171,13 +172,13 @@ public sealed class GroundBakerTests
         root.AddChild(new TileMapLayer { Name = "Tiles", TileSet = TileMapNavigationTests.MakeTileSet() });
         using (var world = new World())
         {
-            var ids = NodeSceneConverter.Convert(root, out _)!.Spawn(world);
+            var ids = NodeTwins.Convert(root, out _)!.Spawn(world);
             var tiles = world.Read<WalkableTiles2D>(ids["Tiles"]);
             Assert.Equal((1, "solid", "weight", 2u), (tiles.PhysicsLayer, tiles.SolidData.Value, tiles.WeightData.Value, tiles.Layers));
         }
 
         root.GetNode<NavigationGrid2D>("Grid").TileMapLayerPath = "../Nowhere";
-        Assert.Null(NodeSceneConverter.Convert(root, out var problems));
+        Assert.Null(NodeTwins.Convert(root, out var problems));
         Assert.Contains("Nowhere", Assert.Single(problems));
         root.Free();
     }
