@@ -24,7 +24,7 @@
         #count { position: absolute; left: 24dp; top: 250dp; width: 460dp; height: 40dp; }
     </style>
 </head>
-<body data-model="panel">
+<body data-model="page">
     <div id="header">Terminal</div>
     <div id="clip"><div class="stripe a"></div><div class="stripe b"></div></div>
     <div id="blur"></div>

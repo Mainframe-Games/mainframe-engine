@@ -100,6 +100,7 @@ internal sealed class ParticleEmitterDriver
         if (start)
         {
             Restart(active: false, default);
+            Emitting = emitting;
         }
         else if (Emitting != emitting)
         {
@@ -130,7 +131,9 @@ internal sealed class ParticleEmitterDriver
         if (RestartPending)
         {
             RestartPending = false;
+            var emitting = Emitting; // an entity's emitter can start only to have particles emitted by hand
             Simulation.Restart(settings);
+            Emitting = emitting;
         }
 
         var finished = false;
@@ -195,7 +198,6 @@ internal sealed class ParticleEmitterDriver
         {
             RestartPending = false;
             GpuClock = 0;
-            Simulation.Emitting = true;
             gpu.Epoch++;
             gpu.PendingFlags |= GpuParticlePush.Clear | GpuParticlePush.Reconfigure;
         }

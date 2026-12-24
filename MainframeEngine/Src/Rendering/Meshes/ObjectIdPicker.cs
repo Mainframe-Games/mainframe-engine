@@ -52,13 +52,13 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
     private readonly record struct PendingPick(ulong Handle, int X, int Y, TaskCompletionSource<PickResult>? Completion);
 
     // A rectangle request (box selection, G7.4): its pixels are copied into a transient readback buffer of its own.
-    private readonly record struct PendingRegion(ulong Handle, int X, int Y, int Width, int Height);
+    private readonly record struct PendingRegion(ulong Handle, int X, int Y, int Width, int Height, TaskCompletionSource<PickResult[]>? Completion);
 
     private readonly List<PendingRegion> _regionsQueued = [];
     private readonly (PendingRegion Request, GpuBuffer? Buffer, int Count)[] _regionInFlight = new (PendingRegion, GpuBuffer?, int)[Slots];
     private readonly ulong[] _regionFrame = new ulong[Slots];
-    private readonly List<ulong> _regionMisses = [];
-    private readonly Dictionary<ulong, Node[]> _completedRegions = [];
+    private readonly List<PendingRegion> _regionMisses = [];
+    private readonly Dictionary<ulong, PickResult[]> _completedRegions = [];
     private readonly HashSet<uint> _regionIds = [];
 
     public ObjectIdPicker(IVulkanContext ctx, string name)
@@ -84,27 +84,26 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
     {
         _misses.AddRange(_queued);
         _queued.Clear();
-        foreach (var region in _regionsQueued)
-            _regionMisses.Add(region.Handle);
+        _regionMisses.AddRange(_regionsQueued);
         _regionsQueued.Clear();
     }
 
     /// <summary>
-    /// Queues a rectangle (view pixels, origin top-left): the distinct nodes whose ids it shows, read back like a point
+    /// Queues a rectangle (view pixels, origin top-left): the distinct nodes and entities whose ids it shows, read back like a point
     /// pick, through one transient buffer of width × height ids released once read. One region is copied per frame slot.
     /// </summary>
-    public PickHandle RequestRegion(int x, int y, int width, int height)
+    public PickHandle RequestRegion(int x, int y, int width, int height, TaskCompletionSource<PickResult[]>? completion = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var handle = _nextHandle++;
-        _regionsQueued.Add(new PendingRegion(handle, x, y, Math.Max(0, width), Math.Max(0, height)));
+        _regionsQueued.Add(new PendingRegion(handle, x, y, Math.Max(0, width), Math.Max(0, height), completion));
         return new PickHandle(handle);
     }
 
     /// <summary>What the ID pass wrote <paramref name="id"/> for, among what is still there.</summary>
-    internal static PickResult ResultOf(uint id, SceneTree? tree) => (id & EntityMeshes.ObjectIdBit) == 0
+    internal static PickResult ResultOf(uint id, SceneTree? tree, World? world) => (id & EntityMeshes.ObjectIdBit) == 0
         ? new PickResult(id, tree?.Find(new NodeId(id)))
-        : new PickResult(id, null) { Entity = tree?.WorldOrNull?.EntityAt((int)(id & ~EntityMeshes.ObjectIdBit)) ?? default };
+        : new PickResult(id, null) { Entity = world?.EntityAt((int)(id & ~EntityMeshes.ObjectIdBit)) ?? default };
 
     /// <summary>Appends the nodes of a finished region request to <paramref name="nodes"/> (true once per handle).</summary>
     public bool TryTakeRegion(PickHandle handle, List<Node> nodes)
@@ -112,7 +111,12 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
         ArgumentNullException.ThrowIfNull(nodes);
         if (!_completedRegions.Remove(handle.Value, out var found))
             return false;
-        nodes.AddRange(found);
+        foreach (var result in found)
+        {
+            if (result.Node is { } node)
+                nodes.Add(node);
+        }
+
         return true;
     }
 
@@ -164,7 +168,7 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
         var y1 = Math.Clamp((int)MathF.Ceiling((request.Y + request.Height) * _coordinateScale), 0, (int)extent.Height);
         if (x1 <= x0 || y1 <= y0)
         {
-            _regionMisses.Add(request.Handle); // outside the view: nothing
+            _regionMisses.Add(request); // outside the view: nothing
             return;
         }
 
@@ -188,11 +192,11 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
         _ctx.Vk.CmdPipelineBarrier(cb, PipelineStageFlags.TransferBit, PipelineStageFlags.HostBit, 0, 1, &barrier, 0, null, 0, null);
     }
 
-    // Region results: the distinct ids of each finished rectangle resolved to nodes (a one-off scan on the frame it lands).
-    private void CollectRegions(SceneTree? tree, ulong completedFrame)
+    // Region results: the distinct ids of each finished rectangle resolved to nodes and entities (a one-off scan on the frame it lands).
+    private void CollectRegions(SceneTree? tree, World? world, ulong completedFrame, List<Action> finished)
     {
         foreach (var miss in _regionMisses)
-            _completedRegions[miss] = [];
+            Finish(miss, []);
         _regionMisses.Clear();
         for (var slot = 0; slot < Slots; slot++)
         {
@@ -204,11 +208,11 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
             foreach (var id in ids)
                 if (id != 0)
                     _regionIds.Add(id);
-            var nodes = new List<Node>(_regionIds.Count);
+            var results = new List<PickResult>(_regionIds.Count);
             foreach (var id in _regionIds)
-                if (tree?.Find(new NodeId(id)) is { } node)
-                    nodes.Add(node);
-            _completedRegions[request.Handle] = [.. nodes];
+                if (ResultOf(id, tree, world) is { } result && (result.Node is not null || !result.Entity.IsNull))
+                    results.Add(result);
+            Finish(request, [.. results]);
             buffer.Dispose(); // handed to the deletion queue
             _regionInFlight[slot] = default;
         }
@@ -216,6 +220,14 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
         // Region results nobody takes are dropped after a while.
         if (_completedRegions.Count > MaxCompletedKept)
             _completedRegions.Clear();
+
+        void Finish(PendingRegion request, PickResult[] results)
+        {
+            if (request.Completion is { } completion)
+                finished.Add(() => completion.TrySetResult(results));
+            else
+                _completedRegions[request.Handle] = results;
+        }
     }
 
     private float _coordinateScale = 1f;
@@ -272,11 +284,11 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
 
     /// <summary>
     /// Resolves the requests whose frames have finished (<see cref="DeletionQueue.CompletedFrame"/>) through
-    /// <paramref name="tree"/>. Polled results are stored; awaited ones are appended to <paramref name="completions"/>
+    /// <paramref name="tree"/> and <paramref name="world"/>. Polled results are stored; awaited ones are appended to <paramref name="completions"/>
     /// for the caller to complete once it is done iterating (continuations run inline). Allocation-free when nothing
     /// is in flight.
     /// </summary>
-    public void Collect(SceneTree? tree, List<(TaskCompletionSource<PickResult> Completion, PickResult Result)> completions)
+    public void Collect(SceneTree? tree, World? world, List<(TaskCompletionSource<PickResult> Completion, PickResult Result)> completions, List<Action> regions)
     {
         ArgumentNullException.ThrowIfNull(completions);
         if (!HasInFlight)
@@ -291,7 +303,7 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
 
         _misses.Clear();
         var completedFrame = _ctx.Deletions.CompletedFrame;
-        CollectRegions(tree, completedFrame);
+        CollectRegions(tree, world, completedFrame, regions);
         for (var slot = 0; slot < Slots; slot++)
         {
             var batch = _inFlight[slot];
@@ -302,7 +314,7 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
             for (var i = 0; i < batch.Count; i++)
             {
                 var id = ids[i];
-                var result = id == 0 ? PickResult.Miss : ResultOf(id, tree);
+                var result = id == 0 ? PickResult.Miss : ResultOf(id, tree, world);
                 var request = batch[i];
                 if (request.Completion is { } completion)
                     completions.Add((completion, result));
@@ -331,6 +343,12 @@ internal sealed unsafe class ObjectIdPicker : IDisposable
             request.Completion?.TrySetCanceled();
         foreach (var request in _misses)
             request.Completion?.TrySetCanceled();
+        foreach (var region in _regionsQueued)
+            region.Completion?.TrySetCanceled();
+        foreach (var region in _regionMisses)
+            region.Completion?.TrySetCanceled();
+        foreach (var (region, _, _) in _regionInFlight)
+            region.Completion?.TrySetCanceled();
         foreach (var batch in _inFlight)
             foreach (var request in batch)
                 request.Completion?.TrySetCanceled();

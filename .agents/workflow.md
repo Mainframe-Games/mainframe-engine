@@ -35,7 +35,7 @@ Commands that must pass before shipping. Rendering changes need a GPU and a disp
 
 When a proposal in `docs/proposals/` ships, move its content into the current-state doc in its engine area's folder (`docs/<area>/`, listed in the area's `README.md`), add a "Changes from the proposal" section, repoint links, and put the tick of its `docs/milestones.md` row in the PR description's State changes ([State sync](#state-sync)).
 
-Update the `docs/<area>/` doc for any subsystem a change touches, and `AGENTS.md` when the project structure changes. `docs-site/` is generated from `docs/`.
+Update the `docs/<area>/` doc for any subsystem a change touches, the structure map in `docs/engine/architecture-overview.md` when code is added or moves, and `AGENTS.md` when a rule or a way to verify changes. `docs-site/` is generated from `docs/`.
 
 `memory/context/progress-log.md` is history. Work writes no log: the per-work logs that were in `memory/logs/` are in the git history.
 

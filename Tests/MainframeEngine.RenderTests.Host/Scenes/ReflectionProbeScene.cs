@@ -1,7 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -68,7 +70,7 @@ public sealed class ReflectionProbeScene(HostOptions host) : RenderTestGame(host
             scene.AddChild(_probe);
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     private static StandardMaterial3D Flat(Color color) => new() { ShadingMode = ShadingMode.Unshaded, AlbedoColor = color };
@@ -78,19 +80,20 @@ public sealed class ReflectionProbeScene(HostOptions host) : RenderTestGame(host
         var frame = gameTime.FrameCount;
         if (_probe is null)
             return;
-        if (frame == 9 && _probe.CaptureCount < 1)
-            Fail($"the probe has not captured after 9 frames (captures: {_probe.CaptureCount})");
+        ref var probe = ref Shown.Get<ReflectionProbe>(_probe);
+        if (frame == 9 && probe.CaptureCount < 1)
+            Fail($"the probe has not captured after 9 frames (captures: {probe.CaptureCount})");
         if (Host.Count == 2 && frame == UpdateFrame)
         {
-            _rightWall.MaterialOverride = Flat(Color.FromArgb(255, 40, 60, 240));
-            _capturesAtUpdate = _probe.CaptureCount;
-            _probe.Update();
+            Shown.Get<MeshInstance>(_rightWall).Material = ResourceHandle.Of<Material>(Flat(Color.FromArgb(255, 40, 60, 240)));
+            _capturesAtUpdate = probe.CaptureCount;
+            probe.Update();
         }
 
-        if (Host.Count == 2 && frame == UpdateFrame + 9 && _probe.CaptureCount != _capturesAtUpdate + 1)
-            Fail($"Update() did not re-capture within 9 frames (captures {_probe.CaptureCount}, {_capturesAtUpdate} before)");
+        if (Host.Count == 2 && frame == UpdateFrame + 9 && probe.CaptureCount != _capturesAtUpdate + 1)
+            Fail($"Update() did not re-capture within 9 frames (captures {probe.CaptureCount}, {_capturesAtUpdate} before)");
         if (Host.Count == 3)
-            _probe.Update();
+            probe.Update();
     }
 
     protected override void OnFrameCaptured(FrameCapture capture)

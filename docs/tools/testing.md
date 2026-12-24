@@ -20,7 +20,7 @@ The editor's tests (unit, UI, video, QA scripts, render smoke runs and their gol
 | [`Examples/Demo/Demo.Tests`](../../Examples/Demo/Demo.Tests/) | xUnit v3 tests of the Demo game (own solution, not in `MainframeEngine.slnx`): scene files vs their builders, nav, every scene's panels; run by `build/demo-smoke.sh` and CI's `template` job, see [Demo](demo.md#tests-and-ci) | CI (`template` job), locally (`dotnet test Examples/Demo/Demo.Tests`) |
 | [`Tests/Content`](../../Tests/Assets/) | Shared test assets (not a project): the showcase fixture scene, glTF test model, SpineBoy, sky, ambience, logo, a Spanish catalog; linked into the test projects' output | — |
 | [`Tests/MainframeEngine.Benchmarks`](../../Tests/MainframeEngine.Benchmarks/) | BenchmarkDotNet, `MemoryDiagnoser` | locally (`just bench`) |
-| [`Tests/MainframeEngine.CrashTests.Fixture`](../../Tests/MainframeEngine.CrashTests.Fixture/) | A `GameHost` game that crashes on purpose (`++ crash=managed\|ready\|thread\|task\|failfast\|stackoverflow\|native`), headless | launched by `MainframeEngine.Tests` (`Crash/CrashProcessTests`): real crashes never take the test run down ([Crash reporting](crash-reporting.md#tests)) |
+| [`Tests/MainframeEngine.CrashTests.Fixture`](../../Tests/MainframeEngine.CrashTests.Fixture/) | A `GameHost` game that crashes on purpose (`++ crash=managed\|ready\|thread\|task\|failfast\|stackoverflow\|native`, and `error\|check\|hang\|quit` for [run reports](run-reports.md)), headless | launched by `MainframeEngine.Tests` (`Crash/CrashProcessTests`, `Runs/RunReportProcessTests`): real crashes never take the test run down ([Crash reporting](crash-reporting.md#tests)) |
 
 The test projects run through VSTest (`Microsoft.NET.Test.Sdk` + `xunit.runner.visualstudio`, with
 `UseMicrosoftTestingPlatformRunner=false`) so `coverlet.collector` works; `just coverage` writes
@@ -182,10 +182,11 @@ sequenceDiagram
   output folder; the runner launches it with `DOTNET_HOST_PATH`.
 - **Deterministic frames.** `EngineOptions.FixedDeltaTime` gives every update the same delta, so frame
   *N* always shows the same pose. `CapturesAreDeterministicAcrossRuns` checks two runs are bit-identical.
-- **Scenes** (in the host). Most are described with the 1.x node types of `Tools/MainframeEngine.Upgrade`, which are data, and shown as the
+- **Scenes** (in the host). They are described with the 1.x node types of `Tools/MainframeEngine.Upgrade`, which are data, and shown as the
   entities that `mfe scene upgrade` makes of them (`RenderTestGame.Show`, `ShownScene`): the scene class moves the data nodes and `ShownScene`
   writes their places to the entities, and `Shown.Get<T>(node)` is a component of a node's entity. A scene whose nodes have no counterpart
-  fails (`LeftBehind`). The others are still trees of engine nodes:
+  fails (`LeftBehind`). What a node drew in `OnDraw` is a `Drawn` with a `CanvasDrawing`, a sub-viewport an `OffscreenView` (`Show(root, view)`), and a
+  document without a file `ShowDocument(rml)`. Only `render-extraction` is still a tree of engine nodes:
   `lit-shapes` (procedural sky, grid, floor quad,
   two boxes, one shadow-casting directional light), `multi-light` (same geometry, directional + spot +
   point shadow casters; self-checks that every shadow sub-pass's ring slot holds its own matrix),

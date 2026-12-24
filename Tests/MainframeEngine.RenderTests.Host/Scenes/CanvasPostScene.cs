@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// The 2D canvas's post-processing (ADR 0185): a <see cref="CanvasEnvironment"/> grades the root canvas (adjustments,
 /// lift/gamma/gain, tint, vignette) and adds glow around a bright disc; a <see cref="CanvasLayer"/> above the max layer
@@ -65,15 +67,15 @@ public sealed class CanvasPostScene(HostOptions host) : RenderTestGame(host)
             VignetteSoftness = s.VignetteSoftness,
             VignetteColor = s.VignetteColor,
         });
-        root.AddChild(new Swatch { Name = "Swatch", Position = new Vector2(40, 40), Size = new Vector2(80, 60), Color = SwatchColor });
-        root.AddChild(new Swatch { Name = "Green", Position = new Vector2(150, 180), Size = new Vector2(60, 50), Color = new Vector4(0.2f, 0.7f, 0.3f, 1f) });
-        root.AddChild(new Disc { Name = "Bright", Position = new Vector2(300, 135), Radius = 12, Color = new Vector4(1f, 1f, 0.9f, 1f) });
-        root.AddChild(new Disc { Name = "Ember", Position = new Vector2(380, 70), Radius = 6, Color = new Vector4(1f, 0.55f, 0.2f, 1f) });
+        root.AddChild(Swatch("Swatch", new Vector2(40, 40), new Vector2(80, 60), SwatchColor));
+        root.AddChild(Swatch("Green", new Vector2(150, 180), new Vector2(60, 50), new Vector4(0.2f, 0.7f, 0.3f, 1f)));
+        root.AddChild(Disc("Bright", new Vector2(300, 135), 12, new Vector4(1f, 1f, 0.9f, 1f)));
+        root.AddChild(Disc("Ember", new Vector2(380, 70), 6, new Vector4(1f, 0.55f, 0.2f, 1f)));
 
         var hud = new CanvasLayer { Name = "Hud", Layer = 1 };
-        hud.AddChild(new Swatch { Name = "HudSwatch", Position = new Vector2(420, 220), Size = new Vector2(40, 40), Color = HudColor });
+        hud.AddChild(Swatch("HudSwatch", new Vector2(420, 220), new Vector2(40, 40), HudColor));
         root.AddChild(hud);
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -84,20 +86,19 @@ public sealed class CanvasPostScene(HostOptions host) : RenderTestGame(host)
     {
     }
 
-    private sealed class Swatch : Node2D
+    /// <summary>A filled rectangle with its top-left corner at its place.</summary>
+    internal static Drawn Swatch(string name, Vector2 at, Vector2 size, Vector4 color)
     {
-        public Vector2 Size { get; set; }
-        public Vector4 Color { get; set; }
-
-        protected override void OnDraw() => DrawRect(new Rect2(Vector2.Zero, Size), Color);
+        var node = Drawn.Of(name, d => d.DrawRect(new Rect2(Vector2.Zero, size), color));
+        node.Position = at;
+        return node;
     }
 
-    private sealed class Disc : Node2D
+    private static Drawn Disc(string name, Vector2 at, float radius, Vector4 color)
     {
-        public float Radius { get; set; }
-        public Vector4 Color { get; set; }
-
-        protected override void OnDraw() => DrawCircle(Vector2.Zero, Radius, Color);
+        var node = Drawn.Of(name, d => d.DrawCircle(Vector2.Zero, radius, color));
+        node.Position = at;
+        return node;
     }
 }
 
@@ -121,7 +122,7 @@ public sealed class CanvasManyLightsScene(HostOptions host) : RenderTestGame(hos
         Root.ContentScaleSize = new Vector2(480, 270);
 
         var root = new Node2D { Name = "Canvas" };
-        root.AddChild(new Floor { Name = "Floor" });
+        root.AddChild(CanvasPostScene.Swatch("Floor", Vector2.Zero, new Vector2(480, 270), new Vector4(0.8f, 0.8f, 0.8f, 1f)));
         root.AddChild(new CanvasModulate { Name = "Night", Color = new Vector4(0.15f, 0.15f, 0.2f, 1f) });
         var radial = CanvasScene.Radial();
         var square = Texture2D.FromPixels(4, 4, Enumerable.Repeat((byte)255, 4 * 4 * 4).ToArray());
@@ -142,7 +143,7 @@ public sealed class CanvasManyLightsScene(HostOptions host) : RenderTestGame(hos
             });
         }
 
-        Tree.ChangeScene(root);
+        Show(root);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -151,10 +152,5 @@ public sealed class CanvasManyLightsScene(HostOptions host) : RenderTestGame(hos
 
     protected override void DisposeScene()
     {
-    }
-
-    private sealed class Floor : Node2D
-    {
-        protected override void OnDraw() => DrawRect(new Rect2(0, 0, 480, 270), new Vector4(0.8f, 0.8f, 0.8f, 1f));
     }
 }

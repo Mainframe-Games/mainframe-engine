@@ -2,6 +2,7 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -56,7 +57,6 @@ public sealed class TerrainBlendScene(HostOptions host) : RenderTestGame(host)
             MacroTextureResolution = 512, // 12.5 cm over 64 m, as the Forest's 2048² over 256 m
         };
         scene.AddChild(_terrain);
-        _terrain.RebakeMacroTexture(); // now, not on the worker thread: the captured frames are deterministic
 
         // Two rows of flattened spheres sunk 0.35 m: blended (near, z = 10) and plain (far, z = 2).
         var blended = Rock(1f);
@@ -68,7 +68,8 @@ public sealed class TerrainBlendScene(HostOptions host) : RenderTestGame(host)
             scene.AddChild(Boulder($"Plain{i}", x, 2f, plain));
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
+        Shown.Ground(_terrain).RebakeMacroTexture(); // now, not on the worker thread: the captured frames are deterministic
     }
 
     private static StandardMaterial3D Rock(float blend) => new()
@@ -111,17 +112,17 @@ public sealed class TerrainBlendScene(HostOptions host) : RenderTestGame(host)
 
         if (gameTime.FrameCount != CheckFrame)
             return;
-        if (_terrain.MacroTexture is not { } macro)
+        if (Shown.Ground(_terrain).MacroTexture is not { } macro)
         {
             Fail("the terrain baked no macro texture");
             return;
         }
 
-        if (!ReferenceEquals(_terrain.GetWorld3D()?.MacroTerrain, _terrain))
+        if (!ReferenceEquals(Tree.Root.World3D.MacroGround, Shown.Ground(_terrain)))
             Fail("the world's macro terrain is not the terrain");
         foreach (var (x, z) in new[] { (10f, 12f), (31.3f, 40.2f), (50f, 20f) })
         {
-            var expected = _terrain.HeightAt(x - 32f, z - 32f);
+            var expected = Shown.Ground(_terrain).HeightAt(x - 32f, z - 32f);
             var actual = macro.HeightAt(x, z);
             if (MathF.Abs(actual - expected) > 0.05f)
                 Fail($"macro height at ({x}, {z}) is {actual:0.000} m, the terrain's {expected:0.000} m");

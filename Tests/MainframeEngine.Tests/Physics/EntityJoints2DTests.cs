@@ -104,6 +104,31 @@ public sealed class EntityJoints2DTests : IDisposable
     }
 
     [Fact]
+    public void TheDebugDrawShowsLimitsAndGreysAJointThatBroke()
+    {
+        var ball = Spawn(new Vector2(100, 0));
+        World.Get<Body2D>(ball).GravityScale = 0f;
+        var joint = Join(Vector2.Zero, new BodyJoint2D(default, ball) { Axis = JointAxis.Between(-0.5f, 0.5f) });
+        _h.Server.DebugDrawJoints = true;
+        var lines = _h.Tree.Root.DebugLines;
+        _h.Run(1);
+        var limited = lines.LineCount;
+        Assert.All(lines.Vertices.ToArray(), v => Assert.Equal(JointShapes3D.Holding, v.Color));
+
+        World.Get<BodyJoint2D>(joint).Broken = true;
+        lines.Clear();
+        _h.Run(1);
+        Assert.Equal(limited, lines.LineCount);
+        Assert.All(lines.Vertices.ToArray(), v => Assert.Equal(JointShapes3D.Inactive, v.Color));
+
+        World.Get<BodyJoint2D>(joint).Broken = false;
+        lines.Clear();
+        World.Get<BodyJoint2D>(joint).Axis = new JointAxis();
+        _h.Run(1);
+        Assert.NotEqual(limited, lines.LineCount); // no arc
+    }
+
+    [Fact]
     public void ALoadBreaksAJointOnce()
     {
         var events = World.ReadEvents<JointBroke>();

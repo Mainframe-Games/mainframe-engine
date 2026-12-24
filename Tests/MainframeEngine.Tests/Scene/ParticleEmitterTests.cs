@@ -39,6 +39,29 @@ public sealed class ParticleEmitterTests : IDisposable
             _tree.Tick(new GameTime { DeltaTime = Step });
     }
 
+    [Fact]
+    public void AParticleByHandLivesOneLifetimeAlsoWithoutEmitting()
+    {
+        var entity = Spawn(Effect());
+        _tree.World.Get<ParticleEmitter3D>(entity).Emitting = false;
+        Run(2);
+        var states = new ParticleState[8];
+        var place = new Transform3D(Basis.Identity, new Vector3(1, 2, 3));
+        for (var round = 0; round < 2; round++) // before it ever ran, and after
+        {
+            _tree.EmitParticle(entity, place, Vector3.Zero, Colors.White, GpuParticles3D.EmitFlags.Position);
+            Run(2);
+            Assert.Equal(1, _tree.GetParticles(entity, states));
+            Assert.True(Vector3.Distance(place.Origin, states[0].Position) < 0.3f, $"{states[0].Position}");
+            Run(40);
+            Assert.Equal(0, Read(entity).LiveCount);
+        }
+
+        _tree.World.Despawn(entity);
+        _tree.EmitParticle(entity, place, Vector3.Zero, Colors.White, GpuParticles3D.EmitFlags.Position);
+        Run(1);
+    }
+
     [Theory]
     [InlineData(false, 30, true)]
     [InlineData(true, 0, false)]

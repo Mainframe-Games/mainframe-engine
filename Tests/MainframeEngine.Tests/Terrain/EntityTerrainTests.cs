@@ -1,6 +1,5 @@
 using System.Numerics;
 using MainframeEngine.Ecs;
-using MainframeEngine.RenderTests.Host;
 using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Terrain;

@@ -1,7 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -53,7 +55,7 @@ public sealed class TerrainSplatLayersScene(HostOptions host) : RenderTestGame(h
         scene.AddChild(_east);
         if (_west.Data!.SplatImageCount != 3 || _east.Data!.SplatImageCount != 2)
             Fail($"splat maps: west {_west.Data.SplatImageCount} (expected 3), east {_east.Data!.SplatImageCount} (expected 2)");
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     private static Terrain3D Terrain(string name, float x, int[] strips)
@@ -90,8 +92,7 @@ public sealed class TerrainSplatLayersScene(HostOptions host) : RenderTestGame(h
     private void Check(FrameCapture capture, Terrain3D terrain, int strip, int layer)
     {
         var world = terrain.Position + new Vector3(strip * 8f + 4f, 0f, Size / 2f);
-        var viewport = GetViewportSize();
-        var p = _camera.UnprojectPosition(world) / viewport * new Vector2(capture.Width, capture.Height);
+        var p = _camera.UnprojectPosition(world, new Vector2(capture.Width, capture.Height));
         var i = ((int)p.Y * capture.Width + (int)p.X) * 4;
         int r = capture.Pixels[i], g = capture.Pixels[i + 1], b = capture.Pixels[i + 2];
         const int margin = 30;
@@ -106,8 +107,6 @@ public sealed class TerrainSplatLayersScene(HostOptions host) : RenderTestGame(h
         if (!ok)
             Fail($"{terrain.Name} strip {strip} (layer {layer}) at pixel ({(int)p.X}, {(int)p.Y}) is ({r}, {g}, {b})");
     }
-
-    private Vector2 GetViewportSize() => _camera.GetViewport()?.Size ?? Vector2.One;
 
     protected override void DisposeScene()
     {

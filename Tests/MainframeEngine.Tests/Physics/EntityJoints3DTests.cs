@@ -106,6 +106,31 @@ public sealed class EntityJoints3DTests : IDisposable
     }
 
     [Fact]
+    public void TheDebugDrawShowsLimitsAndGreysAJointThatBroke()
+    {
+        var ball = Spawn(new Vector3(1, 0, 0));
+        World.Get<Body3D>(ball).GravityScale = 0f;
+        var joint = Join(Vector3.Zero, new BodyJoint3D(default, ball, JointKind3D.Hinge) { Axis = JointAxis.Between(-0.5f, 0.5f) });
+        _h.Server.DebugDrawJoints = true;
+        var lines = _h.Tree.Root.DebugLines;
+        _h.Run(1);
+        var limited = lines.LineCount;
+        Assert.All(lines.Vertices.ToArray(), v => Assert.Equal(JointShapes3D.Holding, v.Color));
+
+        World.Get<BodyJoint3D>(joint).Broken = true;
+        lines.Clear();
+        _h.Run(1);
+        Assert.Equal(limited, lines.LineCount);
+        Assert.All(lines.Vertices.ToArray(), v => Assert.Equal(JointShapes3D.Inactive, v.Color));
+
+        World.Get<BodyJoint3D>(joint).Broken = false;
+        lines.Clear();
+        World.Get<BodyJoint3D>(joint).Axis = new JointAxis();
+        _h.Run(1);
+        Assert.NotEqual(limited, lines.LineCount); // no arc
+    }
+
+    [Fact]
     public void AJointToTheWorldHoldsWhereItIs()
     {
         var ball = Spawn(new Vector3(1, 5, 0));

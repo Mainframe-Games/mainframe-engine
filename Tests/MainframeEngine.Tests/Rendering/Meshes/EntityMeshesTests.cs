@@ -337,14 +337,14 @@ public sealed class EntityMeshesTests : IDisposable
     {
         var tree = new SceneTree(new ServerRegistry());
         var entity = tree.World.Spawn(new LocalTransform(Vector3.Zero), new MeshInstance(ResourceHandle.Of<Mesh>(_box)));
-        var pick = ObjectIdPicker.ResultOf(EntityMeshes.ObjectIdBit | (uint)entity.Index, tree);
+        var pick = ObjectIdPicker.ResultOf(EntityMeshes.ObjectIdBit | (uint)entity.Index, tree, tree.World);
         Assert.True(pick.Hit);
         Assert.Equal(entity, pick.Entity);
         Assert.Null(pick.Node);
 
         tree.World.Despawn(entity);
-        Assert.Equal(Entity.Null, ObjectIdPicker.ResultOf(EntityMeshes.ObjectIdBit | (uint)entity.Index, tree).Entity);
-        Assert.Same(tree.Root, ObjectIdPicker.ResultOf((uint)(ulong)tree.Root.Id, tree).Node);
+        Assert.Equal(Entity.Null, ObjectIdPicker.ResultOf(EntityMeshes.ObjectIdBit | (uint)entity.Index, tree, tree.World).Entity);
+        Assert.Same(tree.Root, ObjectIdPicker.ResultOf((uint)(ulong)tree.Root.Id, tree, null).Node);
         tree.Shutdown();
     }
 

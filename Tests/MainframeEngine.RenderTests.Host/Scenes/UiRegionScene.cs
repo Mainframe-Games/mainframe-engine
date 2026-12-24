@@ -4,7 +4,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 
 /// <summary>
 /// The effects document (clip masks, transforms, filters, gradients) in a layer limited to a rectangle of the window
-/// (<see cref="UiLayer.Region"/>, as the editor's UI preview uses it), over a full-window layer: the document is laid
+/// (<see cref="UiScreen.Region"/>, as the editor's UI preview uses it), over a full-window layer: the document is laid
 /// out at the region's size, drawn at its origin and clipped to it — its right column is cut off.
 /// </summary>
 public sealed class UiRegionScene(HostOptions host) : RenderTestGame(host)
@@ -15,18 +15,14 @@ public sealed class UiRegionScene(HostOptions host) : RenderTestGame(host)
         </style></head><body></body></rml>
         """;
 
-    private UiLayer _region = null!;
+    private UiScreen _region = null!;
 
     protected override void LoadScene()
     {
-        var root = new Node { Name = "Root" };
-        var back = new UiLayer { Name = "Back", Layer = 0 };
-        back.AddChild(new UiDocument { Name = "Backdrop", Rml = Backdrop, AutoFocus = false });
-        _region = new UiLayer { Name = "Region", Layer = 1 };
-        _region.AddChild(new UiDocument { Name = "Document", Source = "Assets/UI/effects.rml", AutoFocus = false });
-        root.AddChild(back);
-        root.AddChild(_region);
-        Tree.ChangeScene(root);
+        ShowDocument(Backdrop);
+        _region = new UiScreen { Name = "Region", Layer = 1 };
+        Servers.Get<UiServer>()!.AddScreen(_region);
+        new UiView { Name = "Document", Source = "Assets/UI/effects.rml", AutoFocus = false }.Attach(_region);
         PlaceRegion();
     }
 
