@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The avoidance step of one <see cref="NavigationMap2D"/> (G3.7): gathers the entities that avoid (<see cref="AvoidanceAgent2D"/>)
-/// and are avoided (<see cref="AvoidanceObstacle2D"/>), finds each agent's neighbours through a uniform hash grid and its obstacle
+/// and are avoided (<see cref="AvoidanceObstacle2D"/>), finds each agent's neighbours through a <see cref="SpatialGrid"/> and its obstacle
 /// edges through per-polygon bounds, and runs <see cref="Orca2D"/> on the job workers for every agent that wants to move. Every
 /// buffer is owned here and only grows, so a steady crowd allocates nothing. Deterministic on any number of workers: bodies are
 /// numbered in the order they are gathered (agents, then radius obstacles), neighbours sort by distance
@@ -31,8 +31,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         public uint Layers;
         public uint Mask;
         public int MaxNeighbors;
-        public bool Avoids;     // an agent; an obstacle does not
-        public int Cell;        // hash bucket
+        public bool Avoids; // an agent; an obstacle does not
     }
 
     private struct Polygon
@@ -49,12 +48,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
     private Polygon[] _polygons = new Polygon[4];
     private int _polygonCount;
 
-    private int[] _bucketStart = new int[17];
-    private int[] _bucketItems = new int[16];
-    private int[] _bucketCursor = new int[16];
-    private int _bucketMask;
-    private float _cellSize = 32f;
-
+    private readonly SpatialGrid _grid = new();
     private Vector2[] _safe = new Vector2[16]; // the result of each body that avoids
     private Scratch[] _scratch = [];           // by thread index
     private float _delta;
@@ -66,26 +60,21 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
     private sealed class Scratch
     {
         public OrcaNeighbor[] Neighbors = new OrcaNeighbor[16];
-        public float[] NeighborDistance = new float[16];
-        public int[] NeighborIndex = new int[16];
+        public SpatialHit[] Nearest = new SpatialHit[16];
         public int[] Edges = new int[16];
         public float[] EdgeDistance = new float[16];
         public OrcaLine[] Lines = new OrcaLine[32];
         public OrcaLine[] Projected = new OrcaLine[32];
-        public int[] BucketSeen = new int[16]; // the stamp of the last neighbour search that read the bucket
-        public int Stamp;
 
         // Before the job, so that a thread that joins in late has nothing to allocate.
-        public void Fit(int neighbors, int vertices, int buckets)
+        public void Fit(int neighbors, int vertices)
         {
             Grow(ref Neighbors, neighbors);
-            Grow(ref NeighborDistance, neighbors);
-            Grow(ref NeighborIndex, neighbors);
+            Grow(ref Nearest, neighbors);
             Grow(ref Edges, vertices);
             Grow(ref EdgeDistance, vertices);
             Grow(ref Lines, neighbors + vertices);
             Grow(ref Projected, neighbors + vertices);
-            Grow(ref BucketSeen, buckets); // stamps only increase: old and new entries are all below the next one
         }
     }
 
@@ -118,7 +107,7 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
         for (var i = 0; i < _count; i++)
             neighbors = Math.Max(neighbors, _bodies[i].MaxNeighbors);
         foreach (var scratch in _scratch)
-            scratch.Fit(Math.Min(neighbors, _count), _vertexCount, _bucketMask + 1);
+            scratch.Fit(Math.Min(neighbors, _count), _vertexCount);
 
         var chunks = (_count + BodiesPerChunk - 1) / BodiesPerChunk;
         if (_count >= BodiesForJobs)
@@ -280,132 +269,50 @@ internal sealed class AvoidanceSimulation2D : IJobChunk
 
     private static float Determinant(Transform2D t) => t.X.X * t.Y.Y - t.X.Y * t.Y.X;
 
-    // Counting sort of the bodies into hash buckets of square cells (4 × the largest radius, at least 8 px).
+    // Cells of 4 × the largest radius, at least 8 px.
     private void BuildGrid()
     {
         var maxRadius = 0f;
-        for (var i = 0; i < _count; i++)
-            maxRadius = MathF.Max(maxRadius, _bodies[i].Radius);
-        _cellSize = MathF.Max(8f, maxRadius * 4f);
-
-        var buckets = 16;
-        while (buckets < _count * 2)
-            buckets <<= 1;
-        _bucketMask = buckets - 1;
-        Grow(ref _bucketStart, buckets + 1);
-        Grow(ref _bucketItems, _count);
-        Array.Clear(_bucketStart, 0, buckets + 1);
+        _grid.Begin(_count);
+        var items = _grid.Items;
+        var ids = _grid.Ids;
         for (var i = 0; i < _count; i++)
         {
-            ref var e = ref _bodies[i];
-            e.Cell = Bucket(CellOf(e.Position.X), CellOf(e.Position.Y));
-            _bucketStart[e.Cell + 1]++;
+            ref readonly var body = ref _bodies[i];
+            maxRadius = MathF.Max(maxRadius, body.Radius);
+            items[i] = new SpatialItem { Position = new Vector3(body.Position, 0f), Layers = body.Layers };
+            ids[i] = (ulong)i;
         }
 
-        for (var b = 0; b < buckets; b++)
-            _bucketStart[b + 1] += _bucketStart[b];
-        // Fill in number order (stable).
-        Grow(ref _bucketCursor, buckets);
-        Array.Copy(_bucketStart, _bucketCursor, buckets);
-        for (var i = 0; i < _count; i++)
-            _bucketItems[_bucketCursor[_bodies[i].Cell]++] = i;
+        _grid.Build(MathF.Max(8f, maxRadius * 4f), Scheduler);
     }
-
-    private int CellOf(float v)
-    {
-        var c = MathF.Floor(v / _cellSize);
-        return c < int.MinValue / 4 ? int.MinValue / 4 : c > int.MaxValue / 4 ? int.MaxValue / 4 : (int)c;
-    }
-
-    private int Bucket(int cx, int cy) => (int)(((uint)cx * 92837111u ^ (uint)cy * 689287499u) & (uint)_bucketMask);
 
     // RVO2's agent neighbours: within NeighborDistance (centre to centre), the MaxNeighbors nearest, nearest first; ties
-    // by body number. Rings of cells outwards until a ring is farther than the (shrinking) range.
+    // by body number.
     private int FindNeighbors(int self, Scratch scratch)
     {
         ref readonly var me = ref _bodies[self];
-        var max = me.MaxNeighbors;
+        var max = Math.Min(me.MaxNeighbors, scratch.Nearest.Length);
         if (max == 0 || me.NeighborDistance <= 0f)
             return 0;
-        if (++scratch.Stamp == int.MaxValue)
-        {
-            Array.Clear(scratch.BucketSeen);
-            scratch.Stamp = 1;
-        }
-
-        var (seen, stamp) = (scratch.BucketSeen, scratch.Stamp);
-
-        var count = 0;
-        var rangeSq = me.NeighborDistance * me.NeighborDistance;
-        int cx = CellOf(me.Position.X), cy = CellOf(me.Position.Y);
-        var maxRing = (int)MathF.Min(1024f, MathF.Ceiling(me.NeighborDistance / _cellSize) + 1f);
-        for (var ring = 0; ring <= maxRing; ring++)
-        {
-            var near = (ring - 1) * _cellSize;
-            if (ring > 1 && near * near > rangeSq)
-                break;
-            for (var y = cy - ring; y <= cy + ring; y++)
-            {
-                var edgeRow = y == cy - ring || y == cy + ring;
-                var stepX = edgeRow || ring == 0 ? 1 : 2 * ring;
-                for (var x = cx - ring; x <= cx + ring; x += stepX)
-                {
-                    var bucket = Bucket(x, y);
-                    if (seen[bucket] == stamp)
-                        continue; // another cell hashed to this bucket: its bodies were read
-                    seen[bucket] = stamp;
-                    for (var k = _bucketStart[bucket]; k < _bucketStart[bucket + 1]; k++)
-                        Consider(self, _bucketItems[k], scratch, ref count, max, ref rangeSq);
-                }
-            }
-        }
-
-        // The neighbour structs, nearest first.
+        var range = MathF.BitDecrement(me.NeighborDistance * me.NeighborDistance); // closer than, not as far as
+        var count = _grid.Nearest(new Vector3(me.Position, 0f), range, me.Mask, new Others(_bodies, self), scratch.Nearest.AsSpan(0, max));
         for (var i = 0; i < count; i++)
-            scratch.Neighbors[i] = NeighborOf(self, scratch.NeighborIndex[i]);
+            scratch.Neighbors[i] = NeighborOf(self, (int)scratch.Nearest[i].Id);
         return count;
     }
 
-    private void Consider(int self, int other, Scratch scratch, ref int count, int max, ref float rangeSq)
+    // Not itself, nor a lower-priority agent it does not make way for.
+    private readonly struct Others(Body[] bodies, int self) : ISpatialFilter
     {
-        if (other == self)
-            return;
-        var (distances, indices) = (scratch.NeighborDistance, scratch.NeighborIndex);
-        ref readonly var me = ref _bodies[self];
-        ref readonly var e = ref _bodies[other];
-        if ((me.Mask & e.Layers) == 0 || e.Avoids && e.Priority < me.Priority)
-            return; // not on the mask, or a lower-priority agent this one does not make way for
-        var distSq = Orca2D.AbsSq(e.Position - me.Position);
-        int i;
-        if (count < max)
+        public bool Takes(ulong id)
         {
-            if (distSq >= me.NeighborDistance * me.NeighborDistance)
-                return;
-            i = count++;
+            if ((int)id == self)
+                return false;
+            ref readonly var other = ref bodies[id];
+            return !(other.Avoids && other.Priority < bodies[self].Priority);
         }
-        else
-        {
-            if (!Before(distSq, other, distances[max - 1], indices[max - 1]))
-                return; // full, and no nearer than the farthest kept
-            i = max - 1;
-        }
-
-        while (i > 0 && Before(distSq, other, distances[i - 1], indices[i - 1]))
-        {
-            distances[i] = distances[i - 1];
-            indices[i] = indices[i - 1];
-            i--;
-        }
-
-        distances[i] = distSq;
-        indices[i] = other;
-        if (count == max)
-            rangeSq = distances[max - 1];
     }
-
-    // Nearer, or as near with a lower number.
-    private static bool Before(float distSq, int index, float otherDistSq, int otherIndex) =>
-        distSq < otherDistSq || distSq == otherDistSq && index < otherIndex;
 
     private OrcaNeighbor NeighborOf(int self, int other)
     {

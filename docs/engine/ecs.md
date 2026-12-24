@@ -413,6 +413,7 @@ The world has these resources from the start:
 | `InputState` | `Res`: the [input actions](project-and-gamehost.md#input-actions). "Just pressed" is true for one frame in `Update` and for one step in `FixedUpdate`. `ResMut` to set the `MouseMode` |
 | `SceneView`, `CanvasView` | `Res`: the ray, or the place on the canvas, [under the mouse](#input), and where the camera is |
 | `PhysicsDirectSpaceState3D`, `PhysicsDirectSpaceState2D` | `ResMut`: [rays and other queries](../physics/physics.md#queries) against the bodies of the tree's root |
+| `NearbyEntities`, `NearbyEntities2D` | `Res`: [which entities are near a place](nearby-entities.md) |
 | `SettingsScreen` | `ResMut`: `Open` shows the engine's settings menu, and tells whether it is open ([the settings menu](../ui/ui-of-entities.md#the-settings-menu)) |
 | `ServerRegistry` | `ResMut`: the engine's servers, for what has no resource of its own, such as the volume of a bus: `servers.Value.Get<AudioServer>()`, null without one |
 | `GamePause` | `ResMut`: `Paused` stops `FixedUpdate` and `Update`, not `PostUpdate` ([a pause menu](../ui/ui-of-entities.md#a-pause-menu)) |
