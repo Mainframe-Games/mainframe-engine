@@ -17,7 +17,7 @@ internal abstract class PendingChange(string owner, string what, string values)
 
     public string What => what;
 
-    /// <summary>"0.5 → 0.9".</summary>
+    /// <summary>"0.5 » 0.9".</summary>
     public string Values => values;
 
     /// <summary>The game has changed it again since: a revert takes that back too.</summary>
@@ -57,7 +57,7 @@ internal abstract class PendingChange(string owner, string what, string values)
                 case ValueChange { Slot: PropertySlot property } it:
                     var known = rows.OfType<PendingProperty>().FirstOrDefault(row => ReferenceEquals(row.Slot.Resource, property.Resource) && row.Slot.Name == property.Name);
                     rows.Remove(known!);
-                    rows.Add(new PendingProperty(property, known is null ? it.Before : known.Before, it.After));
+                    rows.Add(new PendingProperty(property, known is null ? it.Before : known.Before, it.After, it.SeenOn));
                     break;
                 case ValueChange { Place: { } place } it when ComponentField.Of(it.Slot) is { } field:
                     Fold(rows, field, it, place);
@@ -152,10 +152,10 @@ internal abstract class PendingChange(string owner, string what, string values)
     };
 
     // A struct within says only which it is; its fields are too many for a row.
-    protected static string Compare(World? world, object? before, object? after)
+    protected static string Compare(World? world, Slot slot, object? before, object? after)
     {
-        var (from, to) = (Show(world, before), Show(world, after));
-        return from == to ? "changed" : $"{from} \u2192 {to}";
+        var (from, to) = Colors.Is(slot) && before is not null && after is not null ? (Colors.Show(before), Colors.Show(after)) : (Show(world, before), Show(world, after));
+        return from == to ? "changed" : $"{from} \u00bb {to}"; // the fonts of the engine have no arrow
     }
 }
 
@@ -176,7 +176,7 @@ internal sealed record ComponentField(World World, Entity Entity, ComponentSchem
 
 /// <summary>A field of a component has another value.</summary>
 internal sealed class PendingValue(ComponentField edited, Slot slot, object? before, object? after, FilePlace place)
-    : PendingChange(place.Path, $"{edited.Schema.Name}.{edited.Info.Name}", Compare(edited.World, before, after))
+    : PendingChange(place.Path, $"{edited.Schema.Name}.{edited.Info.Name}", Compare(edited.World, slot, before, after))
 {
     public ComponentField Field => edited;
 
@@ -200,8 +200,15 @@ internal sealed class PendingValue(ComponentField edited, Slot slot, object? bef
 }
 
 /// <summary>A property of a resource has another value.</summary>
-internal sealed class PendingProperty(PropertySlot slot, object? before, object? after)
-    : PendingChange(slot.Resource.ResourcePath is { Length: > 0 } path ? Path.GetFileName(path) : slot.Resource.GetType().Name, slot.Name, Compare(null, before, after))
+/// <param name="slot">The property.</param>
+/// <param name="before">What it was.</param>
+/// <param name="after">What it is.</param>
+/// <param name="seenOn">The entity on which it was changed: what a resource without a file of its own is called by.</param>
+internal sealed class PendingProperty(PropertySlot slot, object? before, object? after, string? seenOn)
+    : PendingChange(
+        slot.Resource.ResourcePath is { Length: > 0 } path ? Path.GetFileName(path) : seenOn ?? slot.Resource.GetType().Name,
+        slot.Resource.ResourcePath is { Length: > 0 } || seenOn is null ? slot.Name : $"{slot.Resource.GetType().Name}.{slot.Name}",
+        Compare(null, slot, before, after))
 {
     public PropertySlot Slot => slot;
 

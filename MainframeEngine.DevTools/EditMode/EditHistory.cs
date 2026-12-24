@@ -23,6 +23,9 @@ internal sealed class ValueChange(Slot slot, object? before, object? after, File
 {
     public FilePlace? Place => place;
 
+    /// <summary>The entity on which it was changed, for a resource: many of those have no name of their own.</summary>
+    public string? SeenOn { get; init; }
+
     public Slot Slot => slot;
 
     public object? Before => before;
