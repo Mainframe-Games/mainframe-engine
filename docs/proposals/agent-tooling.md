@@ -259,7 +259,7 @@ The main risk is building tooling nobody's agents use; tying each step to the EC
 **Decisions for the owner**
 
 - [ ] Approve the six pieces and the A0 to A4 order tied to the ECS phases.
-- [ ] Slim the engine `AGENTS.md` to about 150 lines and move the structure map to `architecture-overview.md`.
+- [x] Slim the engine `AGENTS.md` to about 150 lines and move the structure map to `architecture-overview.md`.
 - [ ] Merge the in-game editor and debug server into one Debug-only `MainframeEngine.DevTools` assembly.
 - [ ] Self-hosted M5 runner for timing gates, or keep timings as a local step whose JSON is pasted into the PR.
 - [x] Decided: 2.0 ships after ECS phase 7 (node tree deleted) and A4.
