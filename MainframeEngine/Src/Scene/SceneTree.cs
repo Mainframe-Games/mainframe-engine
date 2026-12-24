@@ -344,6 +344,7 @@ public sealed partial class SceneTree
         if (!paused && delta > 0f)
         {
             Animate(delta, fixedStep: true);
+            SortNearby();
             RunSchedule(Ecs.Schedule.FixedUpdate, delta);
             _world?.Walkers.Drive(this, delta);
             var fixedServers = Servers.FixedStepServers;
