@@ -17,6 +17,16 @@ internal sealed class RunFrames
     private readonly List<Stretch> _stretches = new(8);
     private bool _loaded;
 
+    /// <summary>The timings of the last frames of <paramref name="snapshot"/>, as the report's JSON; null without any.</summary>
+    public static string? SummarizeLast(ProfilerSnapshot snapshot, int count)
+    {
+        if (snapshot.FrameCount == 0)
+            return null;
+        var frames = new RunFrames();
+        frames.Update(loading: false, snapshot.GetFrame(Math.Max(0, snapshot.FrameCount - count)).Number, 1);
+        return frames.Summarize(snapshot) is { } timings ? System.Text.Json.JsonSerializer.Serialize(timings, RunReportJsonContext.Default.RunTimings) : null;
+    }
+
     /// <summary>Once per update, with the profiler's number of the frame that is running and the run's.</summary>
     public void Update(bool loading, long number, long frame)
     {
