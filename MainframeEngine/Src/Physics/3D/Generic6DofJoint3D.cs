@@ -684,33 +684,4 @@ public class Generic6DofJoint3D : Joint3D
             }
         }
     }
-
-    internal override void Describe(JointRecord3D record, ref JoltJointDesc joint)
-    {
-        Describe(ref joint.Linear[0], LinearXMode, LinearXLower, LinearXUpper, LinearXMotorEnabled, LinearXMotorTargetVelocity,
-            LinearXMotorMaxForce, LinearXSpringEnabled, LinearXSpringTarget, LinearXSpringFrequency, LinearXSpringDampingRatio);
-        Describe(ref joint.Linear[1], LinearYMode, LinearYLower, LinearYUpper, LinearYMotorEnabled, LinearYMotorTargetVelocity,
-            LinearYMotorMaxForce, LinearYSpringEnabled, LinearYSpringTarget, LinearYSpringFrequency, LinearYSpringDampingRatio);
-        Describe(ref joint.Linear[2], LinearZMode, LinearZLower, LinearZUpper, LinearZMotorEnabled, LinearZMotorTargetVelocity,
-            LinearZMotorMaxForce, LinearZSpringEnabled, LinearZSpringTarget, LinearZSpringFrequency, LinearZSpringDampingRatio);
-        Describe(ref joint.Angular[0], AngularXMode, AngularXLower, AngularXUpper, AngularXMotorEnabled, AngularXMotorTargetVelocity,
-            AngularXMotorMaxTorque, AngularXSpringEnabled, AngularXSpringTarget, AngularXSpringFrequency, AngularXSpringDampingRatio);
-        Describe(ref joint.Angular[1], AngularYMode, AngularYLower, AngularYUpper, AngularYMotorEnabled, AngularYMotorTargetVelocity,
-            AngularYMotorMaxTorque, AngularYSpringEnabled, AngularYSpringTarget, AngularYSpringFrequency, AngularYSpringDampingRatio);
-        Describe(ref joint.Angular[2], AngularZMode, AngularZLower, AngularZUpper, AngularZMotorEnabled, AngularZMotorTargetVelocity,
-            AngularZMotorMaxTorque, AngularZSpringEnabled, AngularZSpringTarget, AngularZSpringFrequency, AngularZSpringDampingRatio);
-    }
-
-    private static void Describe(ref JoltJointAxis axis, JointAxisMode mode, float lower, float upper, bool motor, float velocity, float max, bool spring,
-        float target, float frequency, float dampingRatio)
-    {
-        if (mode == JointAxisMode.Locked)
-            axis.Lock();
-        else if (mode == JointAxisMode.Limited)
-            axis.Limit(lower, upper);
-        if (motor)
-            axis.Drive(velocity, max);
-        if (spring && frequency > 0f)
-            axis.Spring(target, frequency, dampingRatio);
-    }
 }

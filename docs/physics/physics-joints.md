@@ -1,6 +1,6 @@
 # Physics joints and ragdolls
 
-This page is about nodes. A skeleton without nodes has a [`Ragdoll`](../animation/entities.md#ragdolls).
+This page is about nodes, but for [joints of entities](#joints-of-entities). A skeleton without nodes has a [`Ragdoll`](../animation/entities.md#ragdolls).
 
 The current state of G9 ([milestones](../milestones.md#physics-and-paths-)): joint nodes over Jolt (3D) and Box2D
 (2D) with limits, motors, springs and breaking; their debug draw and editor gizmo; rigid-part ragdolls
@@ -26,6 +26,9 @@ Rebuild and Swap A/B](../images/editor-joints.png)
 | [`Native/Jolt/shim/joints.cpp`](../../Native/Jolt/shim/joints.cpp), [`Physics/3D/Jolt/JoltWorld.Joints.cs`](../../MainframeEngine/Src/Physics/3D/Jolt/JoltWorld.Joints.cs) | The one constraint behind all of them, and the pull of an active ragdoll ([below](#the-constraint)) |
 | [`Physics/3D/PhysicsSpace3D.Joints.cs`](../../MainframeEngine/Src/Physics/3D/PhysicsSpace3D.Joints.cs) | `JointRecord3D`, creation and re-creation, exclusion, breaking, debug draw |
 | [`Physics/2D/Joints2D.cs`](../../MainframeEngine/Src/Physics/2D/Joints2D.cs), [`PhysicsSpace2D.Joints.cs`](../../MainframeEngine/Src/Physics/2D/PhysicsSpace2D.Joints.cs) | `Joint2D`, the six 2D types, `JointRecord2D` |
+| [`Physics/JointComponents.cs`](../../MainframeEngine/Src/Physics/JointComponents.cs), [`3D/Entities/JointComponents3D.cs`](../../MainframeEngine/Src/Physics/3D/Entities/JointComponents3D.cs), [`2D/Entities/JointComponents2D.cs`](../../MainframeEngine/Src/Physics/2D/Entities/JointComponents2D.cs) | The components of entities, and what a joint of either kind is in Jolt |
+| [`3D/Entities/EntityJoints3D.cs`](../../MainframeEngine/Src/Physics/3D/Entities/EntityJoints3D.cs), [`2D/Entities/EntityJoints2D.cs`](../../MainframeEngine/Src/Physics/2D/Entities/EntityJoints2D.cs) | Joining before a step, breaking and `JointState` after it |
+| [`2D/JointMaker2D.cs`](../../MainframeEngine/Src/Physics/2D/JointMaker2D.cs) | Makes and changes Box2D's joints, for nodes and entities |
 | [`Physics/Ragdoll/`](../../MainframeEngine/Src/Physics/Ragdoll/) | `Ragdoll3D`, `PhysicalBone3D`, `PhysicalBoneSimulator3D`, `BoneDrive3D` (active ragdolls' internal drive nodes) |
 | [`Editor/Src/Inspector/JointInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/JointInspector.cs), [`Skeleton3DInspector.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Inspector/Skeleton3DInspector.cs) | Rebuild, Swap A/B; Create physical skeleton |
 | [`Editor/Src/Viewport/Handles/JointHandles.cs`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Viewport/Handles/JointHandles.cs) | The limit handles (G9.7): `JointFrame`, the shared angle and drawing math, a provider per joint type |
@@ -108,6 +111,46 @@ the Generic6DofJoint3D inspector](../images/editor-6dof-handles.png)
 - **Debug draw:** the frame's three axes, a track with ticks per limited linear axis, and an arc with its ends and the
   current angle per limited angular axis (about X from Y towards Z, about Y from Z towards X, about Z from X towards Y).
   Red when a locked or limited axis is more than 5 cm or 5° past what it allows.
+
+## Joints of entities
+
+[Bodies of entities](physics.md#bodies-of-entities) are joined by a `BodyJoint3D` or `BodyJoint2D` ([ADR 0369](../../memory/decisions/0369-a-joint-is-an-entity-of-its-own.md)). It is
+on an entity of its own, whose place is the anchor and the axes, as with a node:
+
+```csharp
+// A door on its post: 0 to 90 degrees, with a closer.
+world.Spawn(new LocalTransform(hingeAt, uprightZ), new BodyJoint3D(post, door, JointKind3D.Hinge)
+{
+    Axis = JointAxis.Between(0f, MathF.PI / 2f).WithSpring(frequency: 1f, damping: 1f),
+    BreakForce = 5000f,
+});
+```
+
+`default` for a body is the world. `Kind` says how it holds them, and `Axis` what the one way they can move is like:
+
+| Kind | `Axis` is | Node |
+|---|---|---|
+| `Pin` | In 2D the angle; nothing in 3D | `PinJoint3D`, `PinJoint2D` |
+| `Hinge` | The angle about Z | `HingeJoint3D` |
+| `Slider` | The way along X (`SliderTurns`: and turning about it) | `SliderJoint3D`, `SliderJoint2D` |
+| `Cone` | Nothing: `Swing` and `Twist` are its limits, in radians | `ConeTwistJoint3D` |
+| `Distance`, in 2D `Spring` | The length to `AnchorB`, a rope without a spring and an elastic band with one | `DistanceJoint3D`, `DampedSpringJoint2D` |
+| `Weld` | Nothing. In 2D a `JointPull2D` beside it makes it give way | `WeldJoint3D`, `WeldJoint2D` |
+| `Axes` | Nothing: a `JointAxes3D` beside it has a `JointAxis` for each of the six | `Generic6DofJoint3D` |
+| `Groove` (2D) | `Upper` is the length of the groove along Y, `AnchorB` where the body starts in it | `GrooveJoint2D` |
+| `Wheel` (2D) | The suspension along X; its motor turns the wheel | `WheelJoint2D` |
+| `Pull` (2D) | Nothing: a `JointPull2D` beside it is what pulls | `MotorJoint2D` |
+
+- **When.** It is made before the first step that has both bodies, and in 3D one of them dynamic. The place of the joint counts then, in the bodies as they are. Afterwards it moves with
+  them, wherever the entity goes. A new `A`, `B` or `AnchorB` takes the place again.
+- **Changes** count at the next step, and wake the bodies. `Enabled = false` lets go; `true` pulls the bodies back to where they were joined.
+- **Breaking.** Over `BreakForce` or `BreakTorque` it lets go, `Broken` is set and a `JointBroke` event is sent. Set `Broken` to false to join them again where they are now.
+- **`JointState`** beside it has what the methods of the node gave: whether it holds, its angle or length, the force and torque of the last step. Without one, nothing is measured.
+- **Its end.** It lets go when its entity is despawned, or a body of it. A joint without a body waits for another one. To have it go with a body, give it that body as `Parent`.
+- **Its bodies** pass through each other unless `BodiesCollide`.
+- A `Prefab` or a scene holds joints with their bodies, and each copy joins its own.
+
+What each does is the code of the nodes (`BodyJoint3D.Describe`, `JointMaker2D`), so both behave alike. The joints of a `Ragdoll` are part of it, not entities.
 
 ## In the space
 
@@ -353,6 +396,8 @@ On an M5, one thread (`JointBenchmarks`): a chain of 100 pins 104 µs, 100 six-D
   `PhysicalBonesTests`, `DebugDrawTests` (`DebugDrawJoints`, the motor joint's target), and allocation
   gates (`JointAllocationTests`: 370 3D joints, 50 of them 6-DOF; the 2D gate has one joint of each type, the motor joint's offset changed
   every frame).
+- **Entities**: `EntityJoints3DTests` and `EntityJoints2DTests` run every kind beside its node for 90 steps with a hit, and compare the places; then waiting, breaking and joining again,
+  letting go, live changes, despawned and changed bodies, prefabs, and 0 B a step.
 - **Editor** (`JointEditorTests`, the 6-DOF handles in `JointHandleTests`): warnings, body-only pickers, Swap A/B undo, Rebuild, Create physical skeleton as one
   undo step. `JointHandleTests`: every type's provider and handle positions, angles from the ray (and the edge-on
   fallback), snapping, clamping, lower ≤ upper, hollow handles that turn a limit on, the ±180° stop, the physical bone's

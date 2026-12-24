@@ -335,6 +335,14 @@ public class LightEnvironment
         }
     }
 
+    /// <summary>Makes a light that was added the first of its kind, which is the one of a physical sky's sun.</summary>
+    internal void PutFirst(DirectionalLight light)
+    {
+        if (ReferenceEquals(DirectionalLights[0], light) || !DirectionalLights.Remove(light))
+            return;
+        DirectionalLights.Insert(0, light);
+    }
+
     /// <summary>Removes a light added with <see cref="AddLight"/>; returns false if it was not present.</summary>
     public bool RemoveLight(Light light) => light switch
     {
