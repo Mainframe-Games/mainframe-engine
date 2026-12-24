@@ -43,6 +43,7 @@ public sealed class Rivers
         var given = _world.Read<River>(river);
         if (!RiverChannel.Carve(it.Water, ground, given.CarveId.ToString(), given.BankWidth, given.ShoreLift, out var done))
             return false;
+        LastCarve = new RiverCarve(_world, river, ground.Data, done, given.CarveId, StringName.Of(done.Id));
         _world.Get<River>(river).CarveId = StringName.Of(done.Id);
         return true;
     }
@@ -52,8 +53,12 @@ public sealed class Rivers
     /// <param name="terrain">The entity with the <see cref="Terrain"/>; <c>default</c> for the one under the river's start.</param>
     public bool Uncarve(Entity river, Entity terrain = default)
     {
-        if (Find(river, terrain) is not var (_, ground) || !RiverChannel.Uncarve(ground, _world.Read<River>(river).CarveId.ToString(), out _))
+        if (Find(river, terrain) is not var (_, ground))
             return false;
+        var id = _world.Read<River>(river).CarveId;
+        if (!RiverChannel.Uncarve(ground, id.ToString(), out var done))
+            return false;
+        LastCarve = new RiverCarve(_world, river, ground.Data, done, id, default);
         _world.Get<River>(river).CarveId = default;
         return true;
     }
@@ -64,6 +69,9 @@ public sealed class Rivers
     /// <param name="terrain">The entity with the <see cref="Terrain"/>; <c>default</c> for the one under the river's start.</param>
     public bool FitToTerrain(Entity river, float depthBelow = 0.3f, Entity terrain = default) =>
         Find(river, terrain) is var (it, ground) && it.Water.Curve is { PointCount: > 0 } curve && CurveTerrainFit.Fit(curve, it.Water.Place, ground, -depthBelow);
+
+    /// <summary>What the last <see cref="Carve"/> or <see cref="Uncarve"/> changed, for the undo history of an editor. Null before the first.</summary>
+    public RiverCarve? LastCarve { get; private set; }
 
     /// <summary>What a river is drawn with, for tests.</summary>
     internal (Entity Ribbon, Entity Falls, IReadOnlyList<Entity> Sprays) PartsOf(Entity entity)
@@ -233,5 +241,46 @@ public sealed class Rivers
             else
                 world.Get<MeshInstance>(part) = look;
         }
+    }
+}
+
+/// <summary>One <see cref="Rivers.Carve"/> or <see cref="Rivers.Uncarve"/> that can be undone: the heights, what the terrain keeps of the ground as it was, and the <see cref="River.CarveId"/>.</summary>
+public sealed class RiverCarve
+{
+    private readonly World _world;
+    private readonly Entity _river;
+    private readonly TerrainData _data;
+    private readonly CarveResult _done;
+    private readonly StringName _before;
+    private readonly StringName _after;
+
+    internal RiverCarve(World world, Entity river, TerrainData data, in CarveResult done, StringName before, StringName after)
+    {
+        (_world, _river, _data) = (world, river, data);
+        (_done, _before, _after) = (done, before, after);
+    }
+
+    /// <summary>The heights it wrote; null when it was part of an edit that was already open.</summary>
+    public TerrainEditRecord? Edit => _done.Edit;
+
+    /// <summary>Puts everything back as it was. The river may be gone by then.</summary>
+    public void Undo()
+    {
+        Edit?.Undo();
+        Apply(_done.Before, _before);
+    }
+
+    /// <summary>Does it again.</summary>
+    public void Redo()
+    {
+        Edit?.Redo();
+        Apply(_done.After, _after);
+    }
+
+    private void Apply(TerrainCarveRecord? record, StringName id)
+    {
+        _data.SetCarveRecord(_done.Id, record);
+        if (_world.IsAlive(_river) && _world.Has<River>(_river))
+            _world.Get<River>(_river).CarveId = id;
     }
 }

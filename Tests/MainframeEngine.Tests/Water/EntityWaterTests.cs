@@ -23,19 +23,16 @@ public sealed class EntityWaterTests : IDisposable
     private Entity Spawn(Curve3D curve, Vector3 at) => World.Spawn(new LocalTransform(at), new River(ResourceHandle.Of(curve)));
 
     [Fact]
-    public void ARiverAnswersLikeTheNodeAndFollowsItsCurveAndPlace()
+    public void ARiverAnswersAndFollowsItsCurveAndPlace()
     {
         var at = new Vector3(16, 1.8f, 28);
-        var node = _h.Add(new River3D { Curve = Straight(), Position = at });
-        Assert.True(node.TrySample(new Vector3(16.5f, 0, 15), out var expected));
-        node.Free();
-
         var curve = Straight();
         var river = Spawn(curve, at);
         Assert.Null(Rivers.Of(river));
         _h.Run(1);
         Assert.True(Water.TrySample(new Vector3(16.5f, 0, 15), out var sample));
-        Assert.Equal(expected, sample);
+        Assert.Equal((1.8f, 0.5625f), (sample.SurfaceHeight, sample.ColumnDepth));
+        Assert.True(sample.Flow.Z < 0f); // the bed is a parabola: 0.6 m deep in the middle
         Assert.Equal(24f, Rivers.Of(river)!.Length, 1);
         var (ribbon, falls, _) = Rivers.PartsOf(river);
         Assert.IsType<WaterMaterial3D>(World.Get<MeshInstance>(ribbon).Material.Value);
@@ -107,18 +104,14 @@ public sealed class EntityWaterTests : IDisposable
         var sea = World.Spawn(new LocalTransform(new Vector3(0, 2, 0)), new Ocean());
         var eye = World.Spawn(new LocalTransform(new Vector3(1000, 10, -500)), default(GlobalTransform), new CameraView());
         _h.Run(1);
-        var node = _h.Add(new Ocean3D { Position = new Vector3(0, 2, 0) });
-        _h.Run(1);
         var (surface, parts) = World.Oceans.Of(sea);
-        Assert.Equal((node.FirstDrawnLevel, node.LevelCount), (surface.FirstLevel, surface.LevelCount));
         for (var v = 0; v < parts.Length; v++)
         {
             Assert.Equal(surface.IsUsed(v), World.Get<MultiMeshInstance>(parts[v]).Visible);
-            Assert.Equal(((MultiMeshInstance3D)node.Children[v]).Multimesh!.VisibleInstanceCount, surface.Part(v).VisibleInstanceCount);
         }
 
         Assert.Equal(1000f, surface.WaterBounds.Center.X, 10f);
-        Assert.Equal(node.SurfaceHeightAt(new Vector2(990, -510)), Water.SurfaceHeightAt(new Vector3(990, 0, -510)));
+        Assert.Equal(surface.SurfaceHeightAt(new Vector2(990, -510)), Water.SurfaceHeightAt(new Vector3(990, 0, -510)));
 
         World.Get<Ocean>(sea).Visible = false;
         _h.Run(1);
@@ -136,9 +129,10 @@ public sealed class EntityWaterTests : IDisposable
         _h.Run(1);
         var part = World.Sprays.Of(entity);
         var mesh = World.Get<MeshInstance>(part).Mesh.Value!;
-        var node = new SprayCards3D { Count = 5, Seed = 3 }.CardMesh!;
-        Assert.Equal(node.Surfaces[0].Positions, mesh.GetSurface(0).Positions);
-        Assert.Equal(node.Bounds, mesh.Bounds);
+        var alone = new SprayMesh();
+        alone.Build(SprayShape.Default with { Count = 5, Seed = 3 }, SprayMesh.DefaultMaterial);
+        Assert.Equal(alone.Mesh.GetSurface(0).Positions, mesh.GetSurface(0).Positions);
+        Assert.Equal(alone.Mesh.Bounds, mesh.Bounds);
         World.Get<SprayCards>(entity).Count = 7;
         _h.Run(1);
         Assert.Equal(28, mesh.VertexCount);

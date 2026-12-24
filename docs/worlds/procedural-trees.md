@@ -31,7 +31,7 @@ its [variants and scatter scenes](#variants-and-scatter-scenes). Where the build
 | [`Assets/Trees/Presets/`](../../MainframeEngine/Assets/Trees/Presets/) | The 15 presets as `TreeOptions` `.mfres` files |
 | [`Assets/Trees/Leaves/`](../../MainframeEngine/Assets/Trees/Leaves/), [`Assets/Trees/Bark/`](../../MainframeEngine/Assets/Trees/Bark/) | Ez Tree's leaf PNGs (MIT), the three ambientCG bark sets the presets use (CC0), and the painted birch, beech, spruce and fir leaves and Birch and Beech bark (ADR 0172, the engine's own); [`LICENSE.md`](../../MainframeEngine/Assets/Trees/LICENSE.md) |
 | [`build/ez-tree-reference.mjs`](../../build/ez-tree-reference.mjs) | Runs Ez Tree itself to write the parity fixture (by hand, never in CI) |
-| [`Tests/MainframeEngine.Tests/Trees/`](../../Tests/MainframeEngine.Tests/Trees/) | Parity, RNG, determinism, allocation, LowPoly, options and preset tests; fixture in `Tests/Assets/Trees/`; `Tree3DTests`, `TreeScatterTests` |
+| [`Tests/MainframeEngine.Tests/Trees/`](../../Tests/MainframeEngine.Tests/Trees/) | Parity, RNG, determinism, allocation, LowPoly, options and preset tests; fixture in `Tests/Assets/Trees/`; `TreeMeshTests`, `TreeStandTests` |
 | [`Tests/MainframeEngine.RenderTests/TreeTests.cs`](../../Tests/MainframeEngine.RenderTests/TreeTests.cs) | `tree-realistic`, `tree-lowpoly`, `tree-forest`; ADR 0172: `tree-clusters`, `tree-impostor`, `tree-wind`, `tree-bark`, `tree-species`, `tree-forest-g8e`; ADR 0179: `tree-shadow-handoff` (scenes in the host's `TreeScenes.cs`) |
 
 ## Using it
@@ -334,7 +334,8 @@ world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees
   `Parent` is the tree or forest. None of them is saved with a scene.
 - A forest of thousands is one entity on purpose. Trees that burn, fall or are cut one by one are better a `TreeInstance` each: take the tree out of the placements and spawn one in its place.
 - A scene that is loaded behind a loading screen generates its trees on the loading thread. `mfe scene upgrade` converts both nodes.
-- Baking a tree to a file (`Tree3D.Bake`) is `ResourceSaver.Save(TreeMesh.Generate(options, seed, style), path)`; put the result into `TreeSpecies.Baked`.
+- `TreeSpecies.Bake()` generates every variant and makes them its `Baked`, so the game never runs the generator; `GetBakeStatus()` says whether they still fit the options, seeds and style. Save each variant with
+  `ResourceSaver.Save(mesh, path)` to give it a file of its own. A species draws its bake as it is, stale or not.
 
 `TreeStand` is the forest without a node or an entity, which `TreeScatter` and `Forest` both show.
 
@@ -495,7 +496,7 @@ miss. The Forest's 18 species bake their atlases and impostors once per machine 
   every cascade runs the cut-out shader, and the cost follows cascades × resolution² × canopy overdraw (halving the
   resolution cuts it 2.5×; the wind's vertex work is about 10 %). A forest scene should use 2–3 cascades or 1024²
   maps; impostor or coarser-level shadow casters are the next step.
-- **Collision** (Debug, `TreeScatterTests.ReportsCollisionCost`): the trunks of 2 000 trees (64 bodies) add about 15 ms
+- **Collision** (Debug, `TreeStandTests.ReportsCollisionCost`): the trunks of 2 000 trees (64 bodies) add about 15 ms
   to a scatter's build and 0.01 ms to a physics frame with a character walking among them.
 
 ## Testing
@@ -508,10 +509,10 @@ Re-run it only when the pin moves, and review the diff. The C# tests use `BarkUv
 
 The nodes (ADR 0158):
 
-- **Unit:** `Tree3DTests` (streams on the surfaces, `LodRange`, unsaved levels with one shared `CustomAabb` and one
+- **Unit:** `TreeMeshTests` (streams on the surfaces, `LodRange`, unsaved levels with one shared `CustomAabb` and one
   level per distance, the trunk capsule hit by a ray and removed with `Collision`, the materials per style and their
   sharing, regeneration after seed and options edits, the bake round trip and a tree drawn from a bake alone);
-  `TreeScatterTests` (chunk flooring, the variant hash, bucketing per chunk/variant/level with every tree in its
+  `TreeStandTests` (chunk flooring, the variant hash, bucketing per chunk/variant/level with every tree in its
   chunk, materials and shared variants, `ShadowMaxLod`, a capsule per tree, saving the placements, the collision cost
   report); `OrmPackerTests`.
 - **ADR 0172 unit:** `TreeClusterTests` (fewer, larger cards inside atlas cells, the twig parameters, atlas determinism, normals, thickness and dilation),
