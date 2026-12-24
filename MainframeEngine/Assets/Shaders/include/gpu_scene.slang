@@ -15,7 +15,7 @@ struct SceneBounds
     float lodBias;
     float maxScale;
     uint set;   // the RenderSet's place
-    uint flags; // RenderInstanceFlags
+    uint flags; // RenderInstanceFlags; from bit 16 on: ShadowCasterLod
 };
 
 // GpuSceneModel: what drawing needs of it. The model matrix (row vectors) without its last column.
@@ -30,7 +30,7 @@ struct SceneModel
     uint pad;
 };
 
-// GpuCullView: the view.
+// GpuCullView: a view, or a shadow pass of one.
 struct CullView
 {
     float4 planes[6]; // normals inwards
@@ -41,14 +41,25 @@ struct CullView
     uint perspective;
     uint frame;
     uint decals;
-    uint buckets;
+    uint firstSet; // of its CullSets
     uint writesPrevious;
-    uint pad0, pad1, pad2;
+    uint casterPasses; // a shadow pass: MeshRenderer.FinePasses or CoarsePasses; 0: a view
+    uint pad0, pad1;
+    float4 light;      // of a shadow pass: its place and range, 0: endless
     float4 decalLower[MAX_DECALS];
     float4 decalUpper[MAX_DECALS];
 };
 
-// GpuCullSet: the draws of a set. A set the CPU draws has none.
+// GpuCullGroup: what a thread group culls.
+struct CullGroup
+{
+    uint firstRow;
+    uint rows;
+    uint view;
+    uint pad;
+};
+
+// GpuCullSet: the draws of a set in a view. A set the CPU draws has none.
 struct CullSet
 {
     uint firstBucket;

@@ -37,7 +37,11 @@ public class GpuSceneTests
     [InlineData("instances", 6)]
     [InlineData("materials", 6)] // next passes, cutouts, blended ones
     [InlineData("decals", 20)] // the GPU finds the decals of each instance
-    [InlineData("shadow-lights", 6)] // casters stay on the CPU
+    [InlineData("shadow-lights", 6)]
+    [InlineData("shadow-cutout", 6)]
+    [InlineData("far-shadow", 10)] // coarse passes
+    [InlineData("shadow-staggered", 10)] // cascades that are kept from earlier frames
+    [InlineData("tree-shadow-handoff", 6)] // casters that are fine or coarse only
     [InlineData("velocity", 20, "--prepass")] // last frame's matrices in the depth prepass
     [InlineData("taa-ghost", 20)]
     [InlineData("visibility-fade", 20)] // what fades stays on the CPU

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-With `RenderServer.GpuCulling` the GPU culls the main view's static meshes and picks their levels of detail. The CPU then only
+With `RenderServer.GpuCulling` the GPU culls the static meshes of the main view and of its shadow passes, and picks their levels of detail. The CPU then only
 finds the [chunks](render-world.md#areas) in view, so its part of a frame no longer grows with the number of instances
 (issue [#442](https://github.com/Mainframe-Games/mainframe-engine/issues/442), phase S4 of the
 [engine scaling](../proposals/engine-scaling.md) proposal, [ADR 0410](../../memory/decisions/0410-the-gpu-culls-the-main-view.md)).
@@ -31,16 +31,19 @@ flowchart LR
   a world that stands still uploads nothing.
 - **A bucket is what a batch is on the CPU**: one draw of a set at one level of detail, and one entry in the draw list. There is one for every level
   of every set in the chunks in view, because the CPU does not know which ones the GPU will pick. Empty ones draw no instances.
-- **Three compute passes run before the shadow passes.** `SceneCull` tests range and frustum and counts each instance into its buckets.
+- **Three compute passes run before anything is drawn.** `SceneCull` tests range and frustum and counts each instance into its buckets.
   `SceneArgs` gives every bucket its places and its indirect draw. `SceneInstances` writes the instances there, relative to the
   [render origin](render-origin.md), with their decals and, for the depth prepass, last frame's matrices.
-- **The profiler** shows the passes as `Culling` among the GPU zones.
+- **Shadow passes are views too**: every cascade, spot light and cube face of the frame has its own frustum, light range and buckets, and one more set of
+  the three compute passes culls them all. They follow the rules for [caster levels](shadow-system.md) and pick the main view's levels of detail, as on the CPU.
+- **The profiler** shows the passes as `Culling` among the GPU zones, once for the view and once inside `Shadows`.
 
 ## What the CPU still draws
 
 - Instances that fade, face the camera, have a game's own range test or are asked every frame (skinned meshes, sprites, multimeshes).
-- Blended materials, which sort by depth.
-- Shadow passes, sub-viewports and [offscreen views](camera-and-environment-of-entities.md#views-into-a-texture).
+- Blended materials, which sort by depth. The GPU culls their shadows.
+- The shadows of instances whose range has a margin to fade in.
+- Sub-viewports and [offscreen views](camera-and-environment-of-entities.md#views-into-a-texture).
 - Everything, while [textures stream](texture-streaming.md): the streamer asks how near each instance is.
 - Everything, on a device without `drawIndirectFirstInstance` or with fewer than 11 storage buffers per shader stage, and in a view that may show
   more instances than one buffer holds (1.5 million where buffers end at 128 MB, as on lavapipe).
@@ -48,7 +51,9 @@ flowchart LR
 ## Limits
 
 - The order of the instances in a bucket differs from frame to frame. Opaque surfaces at exactly the same depth may swap.
-- `MeshStats.GpuInstances` says how many instances the GPU tested. How many it drew is not read back.
+- A shadow pass draws one bucket for every level of every casting set in reach, also those that turn out empty, and does not merge sets that cast alike.
+- A shadow pass whose chunks are in reach but whose casters are not is still rendered, without casters.
+- `MeshStats.GpuInstances` and `GpuShadowInstances` say how many instances the GPU tested. How many it drew is not read back.
 
 ## Tests
 
@@ -59,7 +64,7 @@ RENDER_GPU_CULLING=1 just test-render-filter Lod
 ```
 
 A few scenes check the CPU's draw lists themselves and fail then. `GpuSceneTests` (render tests) reads back what the GPU draws in a scene of 20,000
-entities that change, compares it with the CPU's culling, compares whole scenes, and checks that frames allocate nothing.
+entities that change, compares it with the CPU's culling for the view and every shadow pass, compares whole scenes, and checks that frames allocate nothing.
 `gpu-scene --count 1000000` runs the comparison with a million.
 
 ## Key files
@@ -67,6 +72,6 @@ entities that change, compares it with the CPU's culling, compares whole scenes,
 | File (`MainframeEngine/`) | What |
 |---|---|
 | `Src/Rendering/Meshes/GpuScene.cs` | The tables, their places and uploads |
-| `Src/Rendering/Meshes/GpuCull.cs` | One view's buckets, buffers and compute passes |
-| `Src/Rendering/Meshes/MeshRenderer.GpuScene.cs` | When a view uses it, and its draws |
+| `Src/Rendering/Meshes/GpuCull.cs` | The buckets, buffers and compute passes of a view, or of a frame's shadow passes |
+| `Src/Rendering/Meshes/MeshRenderer.GpuScene.cs` | When a view and its shadow passes use it, and their draws |
 | `Assets/Shaders/Mesh/Scene*.vk.comp.slang`, `include/gpu_scene.slang` | The kernels |

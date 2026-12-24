@@ -249,9 +249,11 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     /// Tests the casting rows for a shadow pass of the view <paramref name="lens"/> belongs to. Then give the batches their order with
     /// <see cref="Order"/>, call <see cref="PlaceCasters"/> and <see cref="Release"/>.
     /// </summary>
-    public void CullCasters(RenderWorld world, in CullLens lens, in ShadowPass pass)
+    /// <param name="scene">The GPU culls the casters it can draw itself: only their chunks are tested (<see cref="ChunksForGpu"/>).</param>
+    public void CullCasters(RenderWorld world, in CullLens lens, in ShadowPass pass, GpuScene? scene = null)
     {
         Collect(world);
+        _scene = scene;
         _lens = lens;
         _passFrustum = pass.Frustum;
         _lightPosition = pass.LightPosition;
@@ -259,6 +261,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         _lightRange = pass.LightRange;
         _passMask = pass.Coarse ? MeshRenderer.CoarsePasses : MeshRenderer.FinePasses;
         Run(Step.Casters);
+        _scene = null;
         Merge();
     }
 
@@ -616,14 +619,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         ref readonly var known = ref _scene!.Update(chunk, _tick, _sets, _setChanges);
         var beyond = IsBeyond(shared, lens.CameraPosition);
         var inView = !beyond && lens.Frustum.Intersects(shared.Bounds);
-        if (known.GpuRows > 0 && inView)
-        {
-            if (slice.ForGpuCount == slice.ForGpu.Length)
-                Array.Resize(ref slice.ForGpu, slice.ForGpu.Length * 2);
-            slice.ForGpu[slice.ForGpuCount++] = chunk;
-            foreach (var set in known.Sets)
-                Touch(slice, map, set);
-        }
+        if (known.Drawn.Total > 0 && inView)
+            ListForGpu(slice, map, chunk, known.Drawn);
 
         if (known.HasCpuRows)
             return false;
@@ -643,6 +640,15 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         return true;
     }
 
+    private static void ListForGpu(Slice slice, SetMap map, int chunk, in GpuSetRows rows)
+    {
+        if (slice.ForGpuCount == slice.ForGpu.Length)
+            Array.Resize(ref slice.ForGpu, slice.ForGpu.Length * 2);
+        slice.ForGpu[slice.ForGpuCount++] = chunk;
+        foreach (var set in rows.Sets)
+            Touch(slice, map, set);
+    }
+
     // Whether every instance is out of its range: a range is measured to an instance's centre, which the bounds contain.
     private static bool IsBeyond(in RenderChunk shared, Vector3 camera) =>
         !float.IsPositiveInfinity(shared.End) && !MeshRenderer.SphereIntersects(shared.Bounds, camera, shared.End * 1.001f);
@@ -659,6 +665,15 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
             if (shared.Casters == 0 || !frustum.Intersects(shared.CasterBounds)
                 || _lightRange > 0f && !MeshRenderer.SphereIntersects(shared.CasterBounds, _lightPosition, _lightRange))
                 continue;
+            if (_scene is not null)
+            {
+                ref readonly var known = ref _scene.Update(c, _tick, _sets, _setChanges);
+                if (known.Casting.Total > 0)
+                    ListForGpu(slice, map, c, known.Casting);
+                if (!known.HasCpuCasters)
+                    continue;
+            }
+
             var instances = Rows.InstancesOf(c);
             var allBounds = Rows.BoundsOf(c);
             var ranges = Rows.RangesOf(c);
@@ -669,6 +684,8 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
                 var flags = instance.Flags;
                 if ((flags & (casts | RenderInstanceFlags.AsksRange | RenderInstanceFlags.FacesCamera)) != casts)
                     continue; // one whose node is asked is in the view's own list of casters
+                if (_scene is not null && GpuScene.Casts(flags))
+                    continue;
                 ref readonly var bounds = ref allBounds[i].World;
                 if (_lightRange > 0f && !MeshRenderer.SphereIntersects(bounds, _lightPosition, _lightRange))
                     continue;
