@@ -140,7 +140,7 @@ open (counted), drains the threads, samples the GC counters and the [built-in co
 |---|---|
 | `Number`, `StartTicks`, `EndTicks`, `DurationMs` | frame number (every frame counts, recorded or not) and its wall-clock span |
 | `CpuMs` | update + render without the GPU/swapchain wait (`Engine.LastFrameCpuMilliseconds`); the wall time in headless frames |
-| `WaitMs` | blocked on the fence, acquire and present (`LastFrameWaitMilliseconds`) |
+| `WaitMs` | blocked on the fence, acquire and present, and on macOS in submit, where MoltenVK waits for the display (`LastFrameWaitMilliseconds`) |
 | `GpuMs` | first to last timestamp; NaN while `GpuPending` (read back two frames later) or untimed |
 | `IsSpike`, `EventCount`, `GpuZoneCount` | the spike flag; the frame's CPU events and GPU zones (read through `ProfilerSnapshot.GetEvents` / `GetGpuZones` / `GetCounter`) |
 

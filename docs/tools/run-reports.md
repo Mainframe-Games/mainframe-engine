@@ -109,7 +109,7 @@ A condition that could not be measured counts as met, so a run never passes by a
 | `engine`, `commit`, `project`, `scene`, `arguments`, `started` | which run this was |
 
 Frames count as `--screenshot-at` counts them: 1 is the first with the start scene on screen, and loading frames have no number (0). `cpu` leaves out
-waiting for the GPU and the display. The timings cover the whole run up to 18,000 frames, and the last 3,600 of a longer one or one without `--max-frames`.
+waiting for the GPU and the display. On macOS it also leaves out `Submit`, where MoltenVK waits for the display's next image, and with it about 0.3 ms of work. The timings cover the whole run up to 18,000 frames, and the last 3,600 of a longer one or one without `--max-frames`.
 A hung run has no timings.
 
 With `--report`, `--budget` or `--fail-on alloc` the [profiler](profiler.md) records the whole run, which costs a little CPU time.

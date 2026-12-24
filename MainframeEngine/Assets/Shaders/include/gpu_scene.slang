@@ -35,6 +35,16 @@ struct SceneModel
     uint set;        // SceneBounds.set
 };
 
+// GpuSceneRow: a row on its way to the three tables.
+struct SceneRow
+{
+    SceneBounds bounds;
+    SceneModel model;
+    SceneDetail detail;
+    uint place;
+    uint pad0, pad1, pad2;
+};
+
 // GpuCullView: a view, or a shadow pass of one.
 struct CullView
 {
