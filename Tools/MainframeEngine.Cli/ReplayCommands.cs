@@ -78,12 +78,8 @@ internal static class ReplayCommands
         {
             foreach (var game in (Game[])(first.Desktop == second.Desktop ? [first] : [first, second]))
             {
-                var build = RunCommand.Start(["build", game.Desktop, "-c", configuration, "-nologo", "-v", "q"], game.Root, null, TimeSpan.FromMinutes(30));
-                if (build.ExitCode == 0)
-                    continue;
-                error.WriteLine(build.Output);
-                error.WriteLine($"mfe: {game.Desktop} did not build.");
-                return RunCommand.BuildFailed;
+                if (!RunCommand.Build(game.Root, game.Desktop, configuration, error))
+                    return RunCommand.BuildFailed;
             }
         }
 

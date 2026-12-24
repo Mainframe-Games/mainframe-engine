@@ -95,6 +95,7 @@ A condition that could not be measured counts as met, so a run never passes by a
 | `validation` | whether the layers were on, and their messages counted. Null without a renderer |
 | `allocations` | frames measured, bytes, the worst frame and, with `--fail-on alloc`, the scopes that allocated in it |
 | `screenshots` | `frame` and `path` |
+| `device` | the GPU: `name`, `type` and `driver`, the short name of a [golden folder](scenario-tests.md#goldens). Null without a renderer |
 | `replay` | the `--replay-input` file, how many state hashes were compared, and the first tick that differs. Null without hashes |
 | `checks`, `values` | [what the game added](#checks-and-values) |
 | `counters` | last value and maximum of the profiler's counters (`Draw calls`, `GPU memory used`, a game's own), `Entities`, `Archetypes` |
@@ -114,7 +115,7 @@ RunReport.Value("score", score);
 RunReport.Check("reached the exit", player.Z > 40);
 ```
 
-A check says that something should be true now, so call it when it should hold and not every frame until it does: one failed call fails it. That turns any scene into a test
+[Scenarios](scenario-tests.md) name the checks that must have run. A check says that something should be true now, so call it when it should hold and not every frame until it does: one failed call fails it. That turns any scene into a test
 without a test framework. The calls do nothing in a run that nobody watches and can stay in the game.
 
 ## The JSON log

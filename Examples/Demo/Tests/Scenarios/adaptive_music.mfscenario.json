@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "description": "No picture: the levels and the beat follow the audio device, not the frames.",
+  "scene": "Assets/Scenes/adaptive_music.mfscene",
+  "frames": 60,
+  "counters": {
+    "Canvas draws": 12,
+    "UI draws": 41,
+    "Entities": 5
+  }
+}
