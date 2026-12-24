@@ -11,7 +11,7 @@ same stack is the [editor's](https://github.com/Mainframe-Games/mainframe-editor
 | Native shim | [`Native/RmlUi/`](../../Native/RmlUi/) | `mfrmlui`: flat C ABI (121 functions, ABI 1.0) over RmlUi + FreeType — [Native libraries](../export/natives.md), [ADR 0002](../../memory/decisions/0002-rmlui-native-shim.md) |
 | Managed binding | [`Src/UI/Rml/`](../../MainframeEngine/Src/UI/Rml/) | `RmlCore`, `RmlContext`, `RmlDocument`, `RmlElement`, `RmlEvent`, `RmlDataModel`, `RmlRenderInterface`, … |
 | Renderer | [`Src/UI/Rendering/`](../../MainframeEngine/Src/UI/Rendering/) | `VulkanUiRenderer` (Vulkan), `NullUiRenderer` (headless) |
-| Engine | [`Src/UI/`](../../MainframeEngine/Src/UI/) | `UiServer`, `UiLayer`, `UiDocument`, `UiElement`, input map, hot reload |
+| Engine | [`Src/UI/`](../../MainframeEngine/Src/UI/) | `UiServer`, `UiScreen`, `UiView`, `UiElement`, input map, hot reload |
 | Content | [`Assets/UI/`](../../MainframeEngine/Assets/UI/) | bundled fonts, the widget library (`widgets/`) |
 
 ![RmlUi integration](../images/rmlui-integration.svg)
@@ -19,29 +19,21 @@ same stack is the [editor's](https://github.com/Mainframe-Games/mainframe-editor
 ## Quick start
 
 ```csharp
-public sealed class Hud : UiDocument
+// Setup: a document over the game while the entity lives. Other layers are menus (10) and what covers all (100).
+var hud = world.Spawn(new UiPage("Assets/UI/hud.rml") { Layer = 0, AutoFocus = false });
+world.SetResource(new Hud(hud));
+
+[System]
+private static void ShowHealth(Res<Hud> hud, ResMut<UiPages> pages, Res<PlayerHealth> health) =>
+    pages.Value[hud.Value.Page].Set("health", health.Value.Now);
+
+[System(Schedule.PostUpdate)]
+private static void Press(EventReader<UiAction> actions, ResMut<GamePause> pause)
 {
-    private Player _player = null!;
-    private RmlDataModel _model = null!;
-
-    public Hud() => Source = "Assets/UI/hud.rml";
-
-    protected override void OnReady()
-    {
-        _player = GetNode<Player>("../../Player");
-        _model = CreateDataModel("hud")
-            .Bind("health", _player, static p => p.Health)        // owner as state: no closure
-            .Event("pause", () => Tree!.Paused = true);           // data-event-click="pause"
-        GetElementById("quit")!.Click += _ => Tree!.Root.QueueFree(); // loads the document
-    }
-
-    protected override void OnProcess(in GameTime t) => _model.Dirty("health"); // or only when it changes
+    foreach (ref readonly var it in actions)
+        if (it.Action == s_pause)
+            pause.Value.Paused = true;
 }
-
-// Scene: a UiLayer (one RmlUi context) with documents below it.
-var layer = new UiLayer { Name = "Hud", Layer = 0 };
-layer.AddChild(new Hud());
-Root.AddChild(layer);
 ```
 
 ```html
@@ -50,16 +42,15 @@ Root.AddChild(layer);
 <head>
   <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
 </head>
-<body class="hud" data-model="hud">
+<body class="hud" data-model="page">
   <div class="panel">Health {{ health }}</div>
   <progress class="health" data-attr-value="health / 100"/>
-  <button data-event-click="pause">Pause</button>
-  <button id="quit">Quit</button>
+  <button action="pause">Pause</button>
 </body>
 </rml>
 ```
 
-The engine registers the `UiServer` when `EngineOptions.EnableUi` is on (default). Author sizes in **`dp`** (they follow
+Values, lists, actions and what a page can do are in [UI of entities](ui-of-entities.md); this page has what is below them. The engine registers the `UiServer` when `EngineOptions.EnableUi` is on (default). Author sizes in **`dp`** (they follow
 the game's UI scale — [Scaling](#scaling): new projects author for 1920×1080 and the UI grows with the window); `px`
 are framebuffer pixels.
 
@@ -110,15 +101,17 @@ model.Dirty("health");                                                      // v
 - Every binding holds a `GCHandle` freed by the shim's release callback, exactly once, when the model is removed, its
   context destroyed or RmlUi shut down.
 
-## `UiServer`, `UiLayer`, `UiDocument`
+<a id="uiserver-uilayer-uidocument"></a>
 
-A `UiLayer` has a `UiScreen` and a `UiDocument` a `UiView`: the layer and the document themselves, which [pages of entities](ui-of-entities.md) use without nodes.
+## `UiServer`, `UiScreen`, `UiView`
+
+Each [`UiPage`](ui-of-entities.md) of an entity has a `UiScreen` and a `UiView` on it: its layer and its document. So do the [screens of the engine](#screens-of-the-engine).
 
 | Type | Role |
 |---|---|
 | `UiServer` ([UiServer.cs](../../MainframeEngine/Src/UI/UiServer.cs)) | `IFrameServer` + `IInputServer` registered by `Engine`. Owns RmlUi (init, shutdown), the render interface, fonts (every `.ttf`/`.otf` in `Assets/UI/fonts`), the system and file interfaces, one context per layer, input routing, hot reload, the debugger (F8), `engine://` textures (`RegisterTexture`), the `Translator` hook ([Localization](../localization/localization.md#game-ui-rmlui)) |
-| `UiLayer : Node` ([UiLayer.cs](../../MainframeEngine/Src/UI/UiLayer.cs)) | One RmlUi context sized to the framebuffer, or to its `Region` (below). `[Export] Layer` (draw/input order), `Visible`, `ScaleMode` (`Project` default: the game's UI scale, `UiServer.Scaling` — [Scaling](#scaling); `Dpi`: 1 dp = `UiServer.ContentScale` — the display's pixels per point, or the fixed `EngineOptions.ContentScale`; `Pixels`; `ReferenceResolution`: framebuffer ÷ `ReferenceResolution`, smaller axis), `Scaling` (a per-layer replacement for the server's, not serialized). Games typically use HUD (0), menus (10), overlay (100). In the editor (`SceneTree.EditMode`), a layer of an edited scene (below a sub-viewport, not the tree's root viewport) that is not a `[Tool]` type is inert: it has a context so `OnReady` code works, but the server never updates, draws or routes input to it, so a game HUD cannot cover the editor's panels |
-| `UiDocument : Node` ([UiDocument.cs](../../MainframeEngine/Src/UI/UiDocument.cs)) | `[Export] Source` (or inline `Rml`), `Visible`, `Modal`, `AutoFocus`; `[Signal] Loaded`, `Reloaded`; `CreateDataModel`, `GetElementById`, `QuerySelector`, `Show`/`Hide`, `Reload`. Must be below a `UiLayer` |
+| `UiScreen` ([UiScreen.cs](../../MainframeEngine/Src/UI/UiScreen.cs)) | One RmlUi context sized to the framebuffer, or to its `Region` (below). `Layer` (draw/input order), `Visible`, `ScaleMode` (`Project` default: the game's UI scale, `UiServer.Scaling` — [Scaling](#scaling); `Dpi`: 1 dp = `UiServer.ContentScale` — the display's pixels per point, or the fixed `EngineOptions.ContentScale`; `Pixels`; `ReferenceResolution`: framebuffer ÷ `ReferenceResolution`, smaller axis), `Scaling` (replaces the server's) |
+| `UiView` ([UiView.cs](../../MainframeEngine/Src/UI/UiView.cs)) | A document: `Source` (or inline `Rml`), `Visible`, `Modal`, `AutoFocus`; `Loaded`, `Reloaded`; `CreateDataModel`, `GetElementById`, `QuerySelector`, `Show`/`Hide`, `Reload`. `UiPages.ViewOf(page)` is the one of a page, for a game's setup, tools and tests |
 | `UiElement` ([UiElement.cs](../../MainframeEngine/Src/UI/UiElement.cs)) | A cached element wrapper with C# events (`Click`, `DoubleClick`, `MouseDown/Up/Over/Out`, `Change`, `Submit`, `Focused`, `Blurred`, `KeyDown/Up`, `On(type, …)`); native listeners attach only for subscribed types. Every access looks the element up again by id, so a wrapper follows elements the DOM replaces (inner RML, `data-for`, `data-if`) and reports invalid — never dangling — once removed |
 
 **Render on demand.** With `EngineOptions.RenderOnDemand` the UI asks for its own frames: `UiServer.NextUpdateDelay` is
@@ -128,11 +121,10 @@ Input always produces a frame. Changes made from game code (a data model, an ele
 `Tree.Frames.Request()` ([Engine lifecycle](../engine/engine-lifecycle.md#render-on-demand)).
 
 **Lazy loading.** A document loads on first element access or, at the latest, when the server prepares the next frame.
-So `CreateDataModel` in `OnReady` (children are ready before parents, documents enter after their layer) runs before
-the document binds `data-model`. A model created after loading reloads the document at the next frame. The document
-closes when the node leaves the tree; its models are removed.
+A data model created before then is there when the document binds `data-model`; one created after loading reloads the
+document at the next frame. The models go with the document.
 
-**Regions.** `UiLayer.Region` (a `System.Drawing.Rectangle?` in framebuffer pixels, not serialized; null = the whole
+**Regions.** `UiScreen.Region` (a `System.Drawing.Rectangle?` in framebuffer pixels; null = the whole
 window) confines a layer to a rectangle of the window: its context is laid out at the region's size (the dp ratio of
 `ReferenceResolution` layers, and of `Project` layers scaling with the screen, follows it), every draw is offset to the region's origin and clipped to it, and the mouse
 reaches it only inside the region (or while it drags) in region coordinates — leaving the region sends it a
@@ -169,10 +161,10 @@ from project.mfproj's `ui` section — [Projects](../engine/project-and-gamehost
   `bottom` anchoring and `max-width` for anything that must adapt to other aspects.
 - The **editor** is a desktop tool: its server keeps `ConstantPixelSize` and its layers are pinned to `Dpi`, so panels
   never scale with the window. Its UI preview tab lays the previewed document out with the open project's scale at the
-  preview's size (`UiLayer.Scaling`). Games started with Play are their own processes and use their project's setting.
+  preview's size (`UiScreen.Scaling`). Games started with Play are their own processes and use their project's setting.
 - **Player scale.** `UiServer.UserScale` (default 1, clamped to 0.25–4, NaN = 1) multiplies the dp ratio of every
   `Project`, `Dpi` and `ReferenceResolution` layer on top of `Scaling`, re-laying out on the next frame like a new
-  `Scaling`. `Pixels` layers (1 dp is one pixel by definition), layers with `UiLayer.IgnoreUserScale` and the RmlUi
+  `Scaling`. `Pixels` layers (1 dp is one pixel by definition), layers with `UiScreen.IgnoreUserScale` and the RmlUi
   debugger keep their size; the developer overlay sets `IgnoreUserScale` (a developer tool, not the player's UI).
   `UserSettings.UiScale` (0.75–2, `display.uiScale` in `settings.json`) sets it at start and live from the settings
   menu ([project and GameHost](../engine/project-and-gamehost.md#user-settings)).
@@ -191,7 +183,7 @@ the mouse + `UiServer.TooltipOffset` (10, 10) px, kept inside the document. Moti
 timer; a press or leaving the element hides it. The text goes into the document's own `#tooltip` element (the
 binding cannot create elements), which the document styles (`position: absolute; display: none; pointer-events:
 none;`): the engine sets its inner RML (escaped), `left`/`top` and `display`. No `#tooltip`, no tooltips.
-`UiDocument.ShownTooltip` is the text on screen (tests).
+`UiView.ShownTooltip` is the text on screen (tests).
 
 ## Rendering (`VulkanUiRenderer`)
 
@@ -277,7 +269,7 @@ flowchart LR
 flowchart LR
     SDL["SDL event → InputEvent"] --> D{"F8?"}
     D -- yes --> Dbg["toggle debugger (consumed)"]
-    D -- no --> L{"UiLayer top → bottom<br/>(debugger context first)"}
+    D -- no --> L{"Screens top → bottom<br/>(debugger context first)"}
     L -- "consumed" --> Stop["stop"]
     L -- "modal document" --> Stop
     L -- "not consumed" --> N["Node.OnInput → OnUnhandledInput"]
@@ -307,7 +299,7 @@ focused button); handling the event stops it, otherwise the UI and the remaining
   re-attached by id), images and fonts release textures. A document that failed to load is retried.
   `UiServer.HotReloadEnabled` reports whether the watcher is on, and `UiServer.HotReloaded` (`Action<UiReloadKind,
   string?>`) is raised on the main thread after every reload with its kind and the last changed file (null for a manual
-  `Reload(kind)`); unlike `UiDocument.Reloaded` it also fires for style-sheet-only reloads, so a game can show a reload
+  `Reload(kind)`); unlike `UiView.Reloaded` it also fires for style-sheet-only reloads, so a game can show a reload
   counter.
 - **Source content folders.** Debug builds record their project's `Content` folder
   (`[AssemblyMetadata("MainframeContentSource", …)]`); `UiServerOptions.SourceDirectoriesOf(assembly)` returns those
@@ -320,8 +312,8 @@ focused button); handling the event stops it, otherwise the UI and the remaining
 
 ## Screens of the engine
 
-The loading screen, the settings menu and the crash prompt are `UiOverlay`s ([ADR 0381](../../memory/decisions/0381-the-engines-own-screens-without-nodes.md)): a
-[`UiScreen` and a `UiView`](ui-of-entities.md#more) without nodes, for games of nodes and of systems alike. `Screen` has the layer and the scale, `View` the document and its elements.
+The loading screen, the settings menu and the crash prompt are `UiOverlay`s ([ADR 0381](../../memory/decisions/0381-the-engines-own-screens-without-nodes.md)), and so is the
+[developer overlay](../tools/dev-overlay.md): a `UiScreen` and a `UiView` that need no entity. `Screen` has the layer and the scale, `View` the document and its elements.
 They go on while the tree is paused and see input before the game's UI. `Closed` is raised once, when one closes.
 
 ## Loading screen (ADR 0183)
@@ -464,9 +456,9 @@ Every [Demo](../tools/demo.md) scene has a small RmlUi panel (a [`UiPage`](ui-of
 - The `shader` decorator's custom shaders (e.g. RmlUi's "creation" sample) are not supported; unknown filters and
   shaders log a warning and are skipped.
 - A custom font engine/HarfBuzz shaping and RTL text are non-goals for M8. World-space UI shipped with G11
-  ([World-space UI](world-space-ui.md)): markers at 3D points (`UiMarker3D` rows on a `UiMarkerHost` document) and
-  panels on meshes (`UiPanel3D`: its own context rendered before the scene pass, input after the screen layers;
-  ADRs 0252/0253). Documents attach to the nearest `UiLayer` or `UiPanel3D` (`IUiContextHost`).
+  ([World-space UI](world-space-ui.md)): markers at 3D points (`UiMarker`, rows of a page with a `MarkerBoard`) and
+  panels on meshes (`UiPanel`: its own context rendered before the scene pass, input after the screen layers;
+  ADRs 0252/0253).
 
 ## Related docs
 

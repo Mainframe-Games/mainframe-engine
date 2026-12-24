@@ -8,7 +8,7 @@ namespace MainframeEngine;
 /// wider than <see cref="Width"/> (Godot's <c>Label</c> with <c>autowrap_mode</c>); lines are
 /// <see cref="LineSpacing"/> apart. Layers in Godot's label order: the shadow's outline, the shadow
 /// (<see cref="ShadowColor"/>, <see cref="ShadowOffset"/>), the outline, then the text. Nothing is drawn without a font.
-/// For menus and HUDs use the UI (<see cref="UiDocument"/>); this is for prompts and tags that move with the world.
+/// For menus and HUDs use the UI (<see cref="UiView"/>); this is for prompts and tags that move with the world.
 /// </summary>
 [EditorIcon("letter-t", Family = EditorIconFamily.Space2D)]
 public class Label2D : Node2D

@@ -48,29 +48,25 @@ public sealed class GameUnloadLeakTests : IDisposable
         }
 
         // A HUD as games write it: a data model bound to game state, a data event and an element listener.
-        public sealed class GameHud : UiDocument
+        public sealed class GameHud
         {
-            public int Health { get; set; } = 42;
-
-            protected override void OnReady()
+            public GameHud(UiView view)
             {
-                CreateDataModel("game")
+                view.CreateDataModel("game")
                     .Bind("health", this, static d => d.Health)
                     .Event("hit", () => Health--);
-                GetElementById("btn")!.Click += _ => Health++;
+                view.GetElementById("btn")!.Click += _ => Health++;
             }
+
+            public int Health { get; set; } = 42;
         }
 
-        // A node that binds a model straight on its layer's context and never disposes it.
-        public sealed class RawModelOwner : Node
+        // Binds a model straight on its layer's context and never disposes it.
+        public sealed class RawModelOwner
         {
-            public int Score { get; set; } = 7;
+            public RawModelOwner(UiScreen layer) => layer.Context!.CreateDataModel("raw").Bind("score", () => Score);
 
-            protected override void OnReady()
-            {
-                var layer = (UiLayer)Parent!;
-                layer.Context!.CreateDataModel("raw").Bind("score", () => Score);
-            }
+            public int Score { get; set; } = 7;
         }
         """;
 
@@ -142,19 +138,19 @@ public sealed class GameUnloadLeakTests : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static UiLayer UseGameUi(UiTestTree ui)
+    private static UiScreen UseGameUi(UiTestTree ui, GameAssemblyLoader loader)
     {
-        var hud = (UiDocument)TypeRegistry.CreateNode("GameHud");
-        hud.Name = "Hud";
-        hud.Source = ui.Write("UI/game.rml", UiTestTree.Page("""
-            <p id="hp">Health {{ health }}</p>
-            <button id="btn" data-event-click="hit">Hit</button>
-            """, "data-model='game'"));
-        var owner = TypeRegistry.CreateNode("RawModelOwner");
-        var layer = new UiLayer { Name = "Ui" };
-        layer.AddChild(hud);
-        ui.Tree.Root.AddChild(layer);
-        layer.AddChild(owner);
+        var hud = new UiView
+        {
+            Name = "Hud",
+            Source = ui.Write("UI/game.rml", UiTestTree.Page("""
+                <p id="hp">Health {{ health }}</p>
+                <button id="btn" data-event-click="hit">Hit</button>
+                """, "data-model='game'")),
+        };
+        var layer = ui.AddScreen(0, hud);
+        Activator.CreateInstance(loader.Assembly!.GetType("LeakGame.GameHud")!, hud);
+        Activator.CreateInstance(loader.Assembly.GetType("LeakGame.RawModelOwner")!, layer);
         ui.Tick(2);
         Assert.Equal("Health 42", hud.GetElementById("hp")!.InnerRml.Trim());
         Tr.SetLocale("es"); // the server reloads the document with the game's models bound
@@ -164,10 +160,10 @@ public sealed class GameUnloadLeakTests : IDisposable
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static void FreeGameNodes(UiLayer layer)
+    private static void CloseGameUi(UiScreen layer)
     {
-        foreach (var child in layer.Children.ToArray())
-            child.Free();
+        foreach (var view in layer.Views.ToArray())
+            view.Detach();
     }
 
     [Fact]
@@ -175,17 +171,17 @@ public sealed class GameUnloadLeakTests : IDisposable
     {
         using var ui = new UiTestTree();
         using var loader = LoadGame("ui");
-        var layer = UseGameUi(ui);
+        var layer = UseGameUi(ui, loader);
 
-        // The editor's reload cycle: free the game's nodes, then unload at once — no UI frame runs in between, so
+        // The editor's reload cycle: close the game's documents, then unload at once — no UI frame runs in between, so
         // RmlUi has not yet destroyed the closed document (its listeners) and the raw model was never disposed.
-        FreeGameNodes(layer);
+        CloseGameUi(layer);
         Assert.True(loader.Unload(TimeSpan.FromSeconds(10)), "the UI server kept the unloaded game assembly alive");
         Assert.DoesNotContain(layer.Context!.DataModels, m => m.Name == "raw");
 
         // The UI keeps working with engine documents after the unload.
-        var doc = new UiDocument { Name = "After", Rml = UiTestTree.Page("<p id='a'>Hello</p>") };
-        layer.AddChild(doc);
+        var doc = new UiView { Name = "After", Rml = UiTestTree.Page("<p id='a'>Hello</p>") };
+        doc.Attach(layer);
         ui.Tick(2);
         Assert.Equal("Hola", doc.GetElementById("a")!.InnerRml.Trim());
     }

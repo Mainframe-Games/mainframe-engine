@@ -678,7 +678,7 @@ particle materials, spatial shader samplers), Godot's `material.albedo_texture =
 - A resize gives the view a new image; each material notices it the next time it is prepared and writes a new set, the
   old one going through the deletion queue. Steady frames allocate nothing.
 - The same borrow code serves `Texture2D.FromGpuSource` (internal, G11.5): a texture over an engine-owned
-  `R8G8B8A8_UNORM` image with mips (a `UiPanel3D`'s), sampled through an sRGB view with a sampler over its mips. Like
+  `R8G8B8A8_UNORM` image with mips (a `UiPanel`'s), sampled through an sRGB view with a sampler over its mips. Like
   viewport textures, it has no CPU pixels (`DecodePixels` throws; decals skip both, and the canvas skips it).
 
 **Transparent background and readback (ADR 0136).**
@@ -738,7 +738,7 @@ Measured on an Apple M5 with MoltenVK:
   - `pbr`: a grid of PBR spheres (metallic 1 / 0.5 / 0 × roughness 0 … 1) under the procedural sky with sky lighting,
     self-checked (the sky was captured; bakes per frame); the same scene with a turning sun is an allocation gate;
   - `fog`: distance + height fog with sun scatter, and the sky fading into it;
-  - `picking`: picks in the main view and a `SubViewport`, self-checked, with the view shown through a `UiDocument` `<img src="engine://picking-preview"/>`;
+  - `picking`: picks in the main view and a `SubViewport`, self-checked, with the view shown through a document's `<img src="engine://picking-preview"/>`;
   - the 10k allocation gate and the 10k frame-time test (< 16.7 ms enforced in Release);
   - ADR 0151 ([ForestFeatureTests.cs](../../Tests/MainframeEngine.RenderTests/ForestFeatureTests.cs)):
     `vertex-colors` (a hue panel, a corner-coloured box, a custom0-only panel matching a plain one, vertex alpha cut

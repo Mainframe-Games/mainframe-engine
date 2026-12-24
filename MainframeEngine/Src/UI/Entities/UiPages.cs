@@ -163,7 +163,7 @@ public sealed class UiPages
             Panel.Set(ref panel);
             if (isNew)
             {
-                Panel.Host.Open(server, editor: false);
+                Panel.Host.Open(server);
                 Open(Panel.Host);
             }
 

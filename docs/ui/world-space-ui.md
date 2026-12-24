@@ -12,19 +12,18 @@ proposal moved here (its changes are in [Changes from the proposal](#changes-fro
 order, panels and post),
 [ADR 0258](../../memory/decisions/0258-batched-label3d-renderer.md) (the batched text renderer)
 
-Text and UI in the 3D world: `TextLabel` for signs and tags drawn in the scene, `UiMarker3D` for nameplates, health bars,
-prompts and waypoints drawn on the HUD at a 3D point, `UiPanel3D` for terminals and in-world menus (a whole RmlUi context
-on a quad, clicked with the mouse, a crosshair or code), and the camera helpers they use.
+Text and UI in the 3D world: `TextLabel` for signs and tags drawn in the scene, `UiMarker` for nameplates, health bars,
+prompts and waypoints drawn on the HUD at a 3D point, `UiPanel` for terminals and in-world menus (a whole RmlUi context
+on a quad, clicked with the mouse or a crosshair), and the camera helpers they use. How a game uses [markers](ui-of-entities.md#markers) and
+[panels](ui-of-entities.md#panels) is in UI of entities; this page has every setting and how they work.
 
-The last two exist as components too: [markers](ui-of-entities.md#markers) and [panels](ui-of-entities.md#panels).
-
-| | `TextLabel` | `UiMarker3D` | `UiPanel3D` |
+| | `TextLabel` | `UiMarker` | `UiPanel` |
 |---|---|---|---|
-| Drawn | in the scene pass, batched (HDR, tonemapped, fog) | after the tonemap, on a screen `UiLayer` (exact colours) | in the scene, from the panel's own texture |
+| Drawn | in the scene pass, batched (HDR, tonemapped, fog) | after the tonemap, with the HUD (exact colours) | in the scene, from the panel's own texture |
 | Hidden by walls | depth test (`NoDepthTest` turns it off) | physics occlusion (optional) | depth test |
 | Size | world units (`PixelSize`), or fixed pixels (`FixedSize`) | dp, optional distance scale | world units (`Resolution` × `PixelSize`) |
-| Content | plain text, multi-line | any RML row template (one host document) | any RML (its own context) |
-| Input | none | none | mouse ray, crosshair, code (quad or mesh) |
+| Content | plain text, multi-line | any RML row template (one page) | any RML (its own context) |
+| Input | none | none | mouse ray, crosshair (quad or mesh) |
 | Exposure | applies (opt out: `IgnoreExposure`) | none (after the tonemap) | applies (unshaded: opt out with `IgnoreExposure`) |
 | 100 instances | a few draws in all | one document, one list binding | not intended (≤ 8 rendered per frame) |
 
@@ -104,7 +103,7 @@ renderer) draws the labels of a world.
 
 ### Ignoring exposure
 
-ADR 0257. `LabelStyle.IgnoreExposure` and `UiPanel3D.IgnoreExposure` (off by default) divide the surface's colour by the
+ADR 0257. `LabelStyle.IgnoreExposure` and `UiPanel.IgnoreExposure` (off by default) divide the surface's colour by the
 view's **effective exposure**: the frame's exposure (the project's, or a Godot tonemapper's), times auto exposure's
 `scale / adapted luminance` while the post tonemap runs it. A sign or terminal then keeps its authored brightness while
 the camera adapts; the tonemap (ACES) still applies, so the colour is not exact (markers stay the tool for exact colours).
@@ -117,32 +116,19 @@ the camera adapts; the tonemap (ACES) still applies, so the colour is not exact 
 
 ## Markers
 
-A `UiMarker3D` is a 3D point (the node plus `WorldOffset`); a `UiMarkerHost` (a `UiDocument` on a screen `UiLayer`,
-`Source` = `Assets/UI/markers/markers.rml` by default) draws every marker of its camera's viewport as one row of its
-`markers` list.
+A `UiMarker` marks a 3D point, the entity plus `Offset`. The page with a `MarkerBoard` (`Source` = `MarkerBoard.DefaultSource`, `Assets/UI/markers/markers.rml`) draws every
+marker of the world as one row of its `markers` list.
 
-```text
-World (Node3D)
-├── Npc (CharacterBody3D)
-│   └── Nameplate (UiMarker3D)   Kind = "nameplate", Text = "Nell", WorldOffset = (0, 2, 0)
-└── Hud (UiLayer)
-    └── Markers (UiMarkerHost)    one document for every marker
-```
-
-- **Marker options:** `Kind` (the row template: `nameplate`, `health`, `prompt`, `waypoint` in the default document),
-  `Text`/`Subtext` (translated), `Value` (0–1 bars), `Icon`, `WorldOffset`, `ScreenOffset` (dp), `MaxDistance` (0 =
+- **`UiMarker`:** `Text`/`Subtext` (translated; `LabelTexts` for text a game makes up), `Value` (0–1 bars), `Icon`, `Offset` (metres, 2 m up by default), `Visible`, and its `Style`.
+- **`MarkerStyle`**, which many share: `Kind` (the row template: `nameplate`, `health`, `prompt`, `waypoint` in the default document), `ScreenOffset` (dp), `MaxDistance` (0 =
   never hidden) and `FadeDistance`, `ScaleWithDistance` with `ReferenceDistance` and `MinScale`, `Offscreen` (`Hide`,
-  `ClampToEdge` with `EdgeMargin` dp), `Occlusion` (`None`, `Physics` with `OcclusionMask`), `Host` (empty = the first
-  host showing the marker's viewport). Read-back: `ScreenPosition` (layer pixels), `IsOnScreen`, `IsOccluded`,
-  `Distance`, `EdgeAngle` (degrees, 0 = right, 90 = down), `IsShown`; signals `ScreenEntered`, `ScreenExited`.
-- **Element mode:** with `TargetDocument` and `TargetElementId` a marker takes no row and moves that element instead
-  (`transform`, `opacity`), for a single rich widget such as a boss bar.
-- **Host options:** `Camera` (empty = the viewport's active camera), `SortByDistance` (nearer rows on top),
+  `ClampToEdge` with `EdgeMargin` dp), `Occlusion` (`None`, `Physics` with `OcclusionMask`).
+- **`MarkerBoard`:** `SortByDistance` (nearer rows on top),
   `OcclusionRaysPerFrame` (16, round robin), `OcclusionFadeSeconds` (0.15), `ContentRefreshSeconds` (0.1).
 - **The `markers` model.** Each row has `x`, `y` (layer pixels), `scale`, `opacity`, `visible`, `edge`, `angle`,
   `distance`, `kind`, `text`, `subtext`, `value` and `icon`. A game copies the default document or points `Source` at
   its own; each row must stay a direct child of one parent with RmlUi's `data-for` template after them (see below).
-- **Per frame** (`UiDocument.PrepareFrame`, just before the layer's context updates): project each marker with the
+- **Per frame** (just before the layer's context updates): project each marker with the
   camera's view-projection, map the viewport onto the layer, apply distance hide, fade and scale, clamp points that are
   off-screen or behind the camera to the margin rectangle along the line from the centre, and ease the occlusion fade.
   Rows are rebuilt, sorted farthest first and the model dirtied only when content changes (markers added or removed,
@@ -150,34 +136,22 @@ World (Node3D)
   frames set `transform` and `opacity` on the generated row elements from C#, which skips RmlUi re-evaluating every
   row's data views. Steady frames allocate 0 B.
 - **Occlusion** (`Physics`): up to `OcclusionRaysPerFrame` rays from the camera to markers, round robin, through
-  `DirectSpaceState.RayCast`, excluding the marker's nearest `CollisionObject3D` ancestor (a nameplate is not hidden by
+  `DirectSpaceState.RayCast`, excluding the body of the marker's entity or its nearest parent with one (a nameplate is not hidden by
   its own body). A hit fades the marker out over `OcclusionFadeSeconds`.
-- **Split screen:** give each player's HUD layer a `Region` and its own host whose `Camera` is that player's; the
-  camera's viewport maps onto the layer.
 
 ## Panels
 
-A `UiPanel3D` (a `GeometryInstance3D`) holds `UiDocument`s like a `UiLayer` does: its own RmlUi context at `Resolution`
+A page with a `UiPanel` and a `LocalTransform` has its own RmlUi context at `Resolution`
 pixels, rendered into its own texture before the scene pass, so the scene shows the frame's UI in the same frame (ADR
-0252). It is shown on a quad of `Resolution` × `PixelSize` metres facing +Z, or on `Mesh` (UV 0–1 maps the panel). It
+0252). The entity's `MeshInstance`, which it gets if it has none, shows it on a quad of `Resolution` × `PixelSize` metres facing +Z, or on its own mesh (UV 0–1 maps the panel). It
 casts shadows, picks and sorts like any mesh.
 
-```text
-Terminal (StaticBody3D)          its collider does not block its own panel's line of sight
-└── Screen (UiPanel3D)           640×400 px × 0.0022 m
-    └── Ui (UiDocument)          Source = "Assets/WorldUi/terminal.rml"
-```
-
-- **Options:** `Resolution` (1024×640), `DpScale` (panel pixels per dp; the player's UI scale does not apply),
-  `PixelSize` (0.001 m), `Mesh`, `Background` (sRGB; what the documents are drawn over), `Transparent` (the documents'
+- **Settings:** `Resolution` (1024×640), `DpScale` (panel pixels per dp; the player's UI scale does not apply),
+  `PixelSize` (0.001 m), `Background` (sRGB; what the document is drawn over), `Transparent` (the document's
   own alpha, alpha-blended), `Shaded` (lit like a sign; default unshaded like a screen), `Brightness` (an unshaded panel's
   emission multiplier: above 1 the glow catches it), `IgnoreExposure` (an unshaded panel keeps its brightness under any
   exposure, [above](#ignoring-exposure)), `UpdateMode` (`Always`, `Once`, `Disabled`), `MaxUpdateDistance`
-  (30 m), `InputMode`, `MaxInteractDistance` (4 m), `RequireLineOfSight`, `ClickAction` (`ui_accept`). Read-back:
-  `Context`, `Documents`, `HasFocus`, `HasPointer`, `PointerPosition` (panel pixels), `RenderCount`, `Texture`, `QuadSize`.
-  Signals `PointerEntered`, `PointerExited`, `FocusChanged(bool)`.
-- **Documents** attach to the nearest `UiLayer` or `UiPanel3D` above them (`IUiContextHost`). `UiDocument.Panel` is the
-  panel, and `Layer` is null under one. Data model names are unique per panel, as they are per layer.
+  (30 m), `InputMode`, `MaxInteractDistance` (4 m), `RequireLineOfSight`, `ClickAction` (`ui_accept`).
 - **When it renders:** an `Always` panel renders every frame while it is within `MaxUpdateDistance` of its viewport's
   camera and its bounds are in that camera's frustum. A `Once` panel renders on the next frame, then switches to
   `Disabled`. A panel the pointer is on, or that has focus, renders every frame. At most
@@ -192,44 +166,25 @@ Terminal (StaticBody3D)          its collider does not block its own panel's lin
 - **Material:** a private `StandardMaterial3D` over `Texture2D.FromGpuSource` (internal: the panel image, borrowed the way
   sub-viewport textures are, sRGB view, clamped). Unshaded panels draw the texture as emission × `Brightness`. Panels
   are scene geometry, so exposure, the tonemap, TAA and glow apply.
-- **Edit mode:** a panel of a scene being edited renders once after each document load and takes no input.
 
 ### Panel input
 
-ADR 0253. Input goes to `InputBeforeUi` nodes first, then the screen layers (a HUD menu over a terminal wins), then
-panels, then game nodes.
+ADR 0253. Input goes to the screen layers first (a HUD menu over a terminal wins), then to
+panels, then to the game.
 
 - **`Mouse`** (default): the cursor's ray from the viewport's camera, not while the mouse is raw or captured, nor while
   a screen layer has it. **`Crosshair`**: the screen-centre ray, every frame, also while the mouse is raw; `ClickAction`
-  (looked up in the tree's input map) presses and releases the left button. **`Manual`**: `PushPointer(origin,
-  direction)`, `PushButton(button, pressed)`, `PushWheel(delta)` (VR hands, NPCs, tests). `None`: a display.
-- The nearest front-facing hit within `MaxInteractDistance` wins (`TryRayToPixel`). With `RequireLineOfSight`, a physics
-  ray must reach it first; it excludes the panel's nearest `CollisionObject3D` ancestor, so a terminal's own body does
+  (looked up in the tree's input map) presses and releases the left button. `None`: a display.
+- The nearest front-facing hit within `MaxInteractDistance` wins. With `RequireLineOfSight`, a physics
+  ray must reach it first; it excludes the body of the panel's entity or its nearest parent with one, so a terminal's own body does
   not block it.
 - A press on a panel is consumed (the game does not get it) and focuses the panel. The panel keeps the pointer until
   release, and moves follow its plane past the edge. A press elsewhere releases the focus, and so does Escape when no
   text field has it. Keys, text and gamepad navigation go to the focused panel after the screen layers. A text field
-  there takes every key. `UiServer.HoveredPanel` and `FocusedPanel` read the state.
-- **Custom meshes** (G11.9): with a `Mesh`, `TryRayToPixel` tests the mesh's triangles in local space (Möller–Trumbore over
+  there takes every key. `UiPages.PointedAt` and `UiPages.Focused` read the state.
+- **Custom meshes** (G11.9): on a mesh of the entity's own, the ray tests the mesh's triangles in local space (Möller–Trumbore over
   the surfaces' CPU arrays, front faces only) and maps the nearest hit through its UVs (0–1 covers the panel). A held
   pointer that leaves a mesh keeps its last pixel (a quad's pointer follows its plane instead).
-
-## Editor
-
-- `UiMarker3D` and `UiMarkerHost` use the `map-pin` icon. A marker shows a map-pin scene badge at its point
-  (`WorldOffset` above the node) with a dashed line to the node; the badge picks and box-selects. Markers are not drawn
-  in the editor (screen layers of an edited scene are inert).
-- `UiPanel3D` (`device-desktop`) draws in the scene view with the **UI preview's stand-in data** (G11.7): game code creates
-  a panel's data models and does not run in edit mode, so the viewport (`PanelStandIns`) reads the bindings of each
-  panel's documents and binds stand-ins in the panel's context, as the [UI preview](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#ui-preview) does (text shows
-  each variable's name, conditions are true, lists have three rows), then reloads the documents; the panel renders once
-  after each load. It binds again when a document's source changes. Its inspector has an icon button, "Open document in
-  UI preview", which opens its first document's preview tab at the panel's `Resolution` (`UiPreview.FixedSize`, centred in
-  the view area).
-
-![A nameplate marker selected in the editor](../images/editor-world-ui.png)
-
-![The Demo's terminal panel in the scene view, bound to stand-in data](../images/editor-world-ui-panel.png)
 
 ## Demo
 
@@ -246,13 +201,11 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
   sharing the atlas, Latin text unchanged by fallbacks), `TextLabelTests` (lines, alignment, autowrap, uppercase,
   `FixedSize` scale, alpha cut; which labels are batched, outline glyphs first and around the text, glyph runs rebuilt only
   on change, the lit label's mesh and materials), `UiMarkerTests` (projection, fade, scale, edge clamp and angle behind
-  the camera, physics occlusion with the own body excluded, sort, events, element mode, the fast path, 0 B over 100
-  markers), `UiPanelTests` (documents and model names per panel, `TryRayToPixel` on rotated and scaled quads and through
-  a bent mesh's UVs, mouse clicks and focus, layers first, text and Escape, the crosshair's click action, manual pointers
-  with capture past the edge, line of sight, `UpdateMode`/distance/frustum gating, at most 8 renders per frame, emission
+  the camera, physics occlusion with the own body excluded, sort, the fast path, 0 B over 100
+  markers), `UiPanelTests` (rays on rotated and scaled quads and through
+  a bent mesh's UVs, mouse clicks and focus, layers first, text and Escape, the crosshair's click action, line of sight, `UpdateMode`/distance/frustum gating, at most 8 renders per frame, emission
   with `IgnoreExposure`, 0 B with a panel updating), `PostExposureTests` (the effective exposure with and without auto
-  exposure); editor `UiPreviewTests` (the panel preview button; a panel in the scene view bound to stand-ins, rebound when
-  its document changes, dropped when it leaves); Demo `WorldUiSceneTests` (the terminal's button opens the gate,
+  exposure); Demo `WorldUiSceneTests` (the terminal's button opens the gate,
   Tab switches to the crosshair and `use` clicks with it, the switches are followed).
 - Render: `label3d` (ADR 0200's name tags, unchanged by the batched renderer), `label3d-layout` (multi-line, autowrap, a
   Cyrillic fallback through Roboto Mono, alpha cut, two `FixedSize` tags equal on screen), `label3d-batch` (300 labels
@@ -266,13 +219,11 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
   changes; 0 B per frame with a panel updating).
 - Benchmarks: `WorldUiBenchmarks.Markers100Frame` (a tree tick with 100 markers moving on screen, RmlUi update included)
   and `Label3DRebuild`.
-- QA: the editor repo's `Tests/QA/world-ui.qa`: a marker selected, a label picked, the terminal
-  panel with stand-in data.
 
 ## Non-goals
 
 - Shaping beyond kerning, right-to-left text, ligatures (the same limits as canvas text and RmlUi, M9).
-- VR-specific UI (laser pointers, curved cylinders as a primitive): the manual pointer API lets a VR layer drive panels.
+- VR-specific UI (laser pointers, curved cylinders as a primitive).
 - Screen-space reflections or refraction of panels; panels in sub-viewport worlds beyond the first rendering view.
 - Replicating markers or panel state over the network: panels are local UI; games replicate their own data.
 
@@ -308,12 +259,9 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
     bind the image the pre-scene pass renders that frame.
   - Owed renders take priority over distance, so a panel never starves for its first image.
   - `Brightness` is the emission energy of an unshaded panel (albedo black, emission = the panel).
-  - `MaxInteractDistance` and `RequireLineOfSight` apply to the mouse and crosshair. Manual pointers are the caller's.
-  - `UiServer.MaxPanelRendersPerFrame`, `PanelsRenderedLastFrame`, `HoveredPanel`, `FocusedPanel`,
-    `UiPanel3D.HasPointer`, `PointerPosition`, `QuadSize` and `Texture` are new.
+  - `MaxInteractDistance` and `RequireLineOfSight` apply to the mouse and crosshair.
+  - `UiServer.MaxPanelRendersPerFrame` and `PanelsRenderedLastFrame` are new.
   - Panel textures clamp.
-  - The editor's preview opens at `UiPreview.FixedSize`. Stand-ins in the scene view are bound by the editor's viewport
-    (`PanelStandIns`), not by the panel's own edit-mode render.
   - `SubViewport.GetTexture()` keeps `FromViewport`; it shares `TextureGpu`'s borrow code with `FromGpuSource`.
   - A held pointer that leaves a custom mesh keeps its last pixel (there is no plane to follow).
 - **`IgnoreExposure`** (open question 2, ADR 0257) divides by an exposure the CPU reads back from auto exposure a couple
@@ -326,7 +274,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 ## Decided questions
 
 1. **Text technique:** coverage bitmaps at `FontSize`, Godot's default for non-MSDF fonts (ADR 0251).
-2. **Exposure:** an opt-in `IgnoreExposure` on labels and unshaded `UiPanel3D`, off by default; ACES still applies
+2. **Exposure:** an opt-in `IgnoreExposure` on labels and unshaded panels, off by default; ACES still applies
    (owner, ADR 0257).
 3. **Marker positioning:** measured; data-bound `transform` on content refresh plus `SetProperty` from C# on other frames
    (ADR 0254).

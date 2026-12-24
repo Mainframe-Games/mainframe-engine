@@ -274,7 +274,7 @@ public class Texture2D : Resource
     private SubViewport? _viewport; // a sub-viewport's colour target (Godot's ViewportTexture)
     private object? _clipGroup;  // a clip-children group's target (the canvas server's)
     private System.Numerics.Vector2 _clipSize;
-    private Func<GpuImage?>? _gpuSource; // an engine-owned GPU image (a UiPanel3D's), borrowed by 3D materials
+    private Func<GpuImage?>? _gpuSource; // an engine-owned GPU image (a UiPanel's), borrowed by 3D materials
     private Ktx2.Header? _ktx2;          // a KTX2 file's header (read with the size)
 
     /// <summary>The import settings (colour space, mipmaps, sampler). Changing them re-uploads the texture.</summary>
@@ -417,7 +417,7 @@ public class Texture2D : Resource
     internal object? ClipGroup => _clipGroup;
 
     /// <summary>
-    /// A texture over an engine-owned GPU image (G11.5: a <see cref="UiPanel3D"/>'s): 3D materials sample whatever image
+    /// A texture over an engine-owned GPU image (G11.5: a <see cref="Ecs.UiPanel"/>'s): 3D materials sample whatever image
     /// <paramref name="source"/> returns each frame (null: nothing yet), through an sRGB view for colour slots, with the
     /// image's mips; the image must be <c>R8G8B8A8_UNORM</c> created <c>MUTABLE_FORMAT</c>, sampled in
     /// <c>SHADER_READ_ONLY_OPTIMAL</c>. It has no CPU pixels; <see cref="SetGpuSourceSize"/> keeps its size current.

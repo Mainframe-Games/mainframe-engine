@@ -23,22 +23,13 @@ public sealed partial class UiServer
     private bool _mouseKnown;
     private bool _mouseOnLayers; // the cursor is over (or dragging in) a screen layer: Mouse-mode panels do not get it
 
-    /// <summary>The panels that are nodes (render order is chosen per frame). A new list each time.</summary>
-    public IReadOnlyList<UiPanel3D> Panels => [.. _panels.Select(static panel => panel.Owner).OfType<UiPanel3D>()];
-
     /// <summary>Panels whose context was rendered last frame (≤ <see cref="MaxPanelRendersPerFrame"/>).</summary>
     public int PanelsRenderedLastFrame { get; private set; }
 
     /// <summary>The panel keys, text and gamepad navigation go to after the screen layers, or null.</summary>
-    public UiPanel3D? FocusedPanel => PanelInFocus?.Owner as UiPanel3D;
-
-    /// <summary>As <see cref="FocusedPanel"/>, of a node or of an entity.</summary>
     internal PanelHost? PanelInFocus { get; private set; }
 
     /// <summary>The panel under the mouse or crosshair, or null.</summary>
-    public UiPanel3D? HoveredPanel => _hoverPanel?.Owner as UiPanel3D;
-
-    /// <summary>As <see cref="HoveredPanel"/>, of a node or of an entity.</summary>
     internal PanelHost? PanelUnderPointer => _hoverPanel;
 
     internal RmlContext AddPanel(PanelHost panel)
@@ -68,18 +59,6 @@ public sealed partial class UiServer
                 _due[i] = null;
         Renderer?.RemovePanelTarget(panel.Target);
         panel.Context?.Dispose();
-    }
-
-    internal void SetPanelFocus(PanelHost? panel)
-    {
-        if (ReferenceEquals(PanelInFocus, panel))
-            return;
-        if (panel is { IsEditorPanel: true })
-            return;
-        var previous = PanelInFocus;
-        PanelInFocus = panel;
-        previous?.Owner.FocusChanged();
-        panel?.Owner.FocusChanged();
     }
 
     // ── Frame ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -145,8 +124,6 @@ public sealed partial class UiServer
             distance = Vector3.Distance(camera.Eye, panel.Owner.Place.Origin);
         if (panel.Target.NeedsRender || panel.ContentChanged)
             return true;
-        if (panel.IsEditorPanel)
-            return false;
         if (ReferenceEquals(panel, _hoverPanel) || ReferenceEquals(panel, PanelInFocus) || panel.HasPointer)
             return true;
         switch (panel.UpdateMode)
@@ -186,7 +163,7 @@ public sealed partial class UiServer
 
             context.Render();
             panel.ContentChanged = false;
-            if (panel.UpdateMode == SubViewportUpdateMode.Once && !panel.IsEditorPanel)
+            if (panel.UpdateMode == SubViewportUpdateMode.Once)
                 panel.UpdateMode = SubViewportUpdateMode.Disabled;
         }
 
@@ -212,7 +189,7 @@ public sealed partial class UiServer
     /// <summary>
     /// Finds the panel under the mouse cursor (<see cref="PanelInputMode.Mouse"/> panels, not while the mouse is raw)
     /// or the screen centre (<see cref="PanelInputMode.Crosshair"/> panels): the nearest hit within its
-    /// <see cref="UiPanel3D.MaxInteractDistance"/> that a physics ray reaches first (<see cref="UiPanel3D.RequireLineOfSight"/>).
+    /// <see cref="Ecs.UiPanel.MaxInteractDistance"/> that a physics ray reaches first (<see cref="Ecs.UiPanel.RequireLineOfSight"/>).
     /// A panel holding a pressed button keeps the pointer, which follows its plane past the edge. Returns whether the
     /// hovered panel's context reported the pointer over an element.
     /// </summary>
@@ -231,7 +208,7 @@ public sealed partial class UiServer
         for (var i = 0; i < _panels.Count; i++)
         {
             var panel = _panels[i];
-            if (panel.IsEditorPanel || panel.Context is null || !panel.Owner.IsVisible)
+            if (panel.Context is null || !panel.Owner.IsVisible)
                 continue;
             if (!TryPointerRay(panel, raw, out var origin, out var direction))
                 continue;
@@ -248,8 +225,7 @@ public sealed partial class UiServer
             if (_hoverPanel is { } previous)
                 LeavePanel(previous);
             _hoverPanel = best;
-            if (best is not null)
-                EnterPanel(best);
+            best?.HasPointer = true;
         }
 
         if (best is null)
@@ -311,12 +287,6 @@ public sealed partial class UiServer
         return panel.Owner.IsBlocked(space, origin, end);
     }
 
-    private static void EnterPanel(PanelHost panel)
-    {
-        panel.HasPointer = true;
-        panel.Owner.PointerChanged();
-    }
-
     private static void LeavePanel(PanelHost panel)
     {
         if (!panel.HasPointer)
@@ -324,7 +294,6 @@ public sealed partial class UiServer
         panel.HasPointer = false;
         if (panel.Context is { IsDisposed: false } context)
             context.ProcessMouseLeave();
-        panel.Owner.PointerChanged();
     }
 
     // Mouse motion the screen layers did not take: the cursor's panel (Mouse mode).
@@ -364,13 +333,12 @@ public sealed partial class UiServer
 
         if (_hoverPanel is not { Context: { IsDisposed: false } context } panel)
         {
-            if (PanelInFocus is { InputMode: not PanelInputMode.Manual })
-                SetPanelFocus(null);
+            PanelInFocus = null;
             return false;
         }
 
         _panelMouseButtons |= bit;
-        SetPanelFocus(panel);
+        PanelInFocus = panel;
         context.ProcessMouseButtonDown(button, _modifiers);
         return true;
     }
@@ -397,7 +365,7 @@ public sealed partial class UiServer
             return false;
         if (pressed && engineKey == Key.Escape && !_system.TextInputActive)
         {
-            SetPanelFocus(null);
+            PanelInFocus = null;
             return true;
         }
 
@@ -420,59 +388,5 @@ public sealed partial class UiServer
         }
 
         return context.ProcessKeyDown(key, _modifiers);
-    }
-
-    // ── Manual pointer ───────────────────────────────────────────────────────────────────────────────────────
-
-    internal void PushPanelPointer(PanelHost panel, Vector3 origin, Vector3 direction)
-    {
-        if (panel.IsEditorPanel || panel.Context is not { IsDisposed: false } context)
-            return;
-        var held = ReferenceEquals(_manualCapture, panel);
-        if (panel.TryRayToPlane(origin, direction, bounded: !held, out var pixel, out _))
-        {
-            if (!panel.HasPointer)
-                EnterPanel(panel);
-            panel.PointerPosition = pixel;
-            context.ProcessMouseMove((int)pixel.X, (int)pixel.Y, RmlKeyModifiers.None);
-        }
-        else
-        {
-            LeavePanel(panel);
-        }
-    }
-
-    private PanelHost? _manualCapture;
-    private int _manualButtons;
-
-    internal void PushPanelButton(PanelHost panel, MouseButton button, bool pressed)
-    {
-        if (panel.IsEditorPanel || panel.Context is not { IsDisposed: false } context)
-            return;
-        var rml = UiInputMap.ToRmlButton(button);
-        if (rml < 0 || rml > 30)
-            return;
-        if (pressed)
-        {
-            if (!panel.HasPointer)
-                return;
-            SetPanelFocus(panel);
-            _manualCapture = panel;
-            _manualButtons |= 1 << rml;
-            context.ProcessMouseButtonDown(rml, RmlKeyModifiers.None);
-        }
-        else
-        {
-            context.ProcessMouseButtonUp(rml, RmlKeyModifiers.None);
-            _manualButtons &= ~(1 << rml);
-            if (_manualButtons == 0)
-                _manualCapture = null;
-        }
-    }
-
-    internal void PushPanelWheel(PanelHost panel, Vector2 delta)
-    {
-        if (!panel.IsEditorPanel && panel.HasPointer && panel.Context is { IsDisposed: false } context)
-            context.ProcessMouseWheel(delta.X, delta.Y, _modifiers);
     }
 }

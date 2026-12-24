@@ -120,13 +120,12 @@ hands objects to `IVulkanContext.Deletions` (never `vkDeviceWaitIdle`). Create p
 
 ## Game UI (RmlUi, M8)
 
-`UiLayer` nodes (one RmlUi context each, ordered by `Layer`) hold `UiDocument` nodes (`Source = "Assets/UI/x.rml"`).
-Create data models in `OnReady` (`CreateDataModel("hud").Bind("hp", this, static d => d.Hp)`) — documents load lazily
-afterwards — and call `Model.Dirty(name)` when values change. `GetElementById(id)!.Click += ...` for element events.
-Input reaches the UI before `OnInput` (`IInputServer`); a consumed event never reaches nodes. Author sizes in `dp`;
+An entity with a `UiPage("Assets/UI/x.rml")` shows a document while it lives; higher `Layer`s draw on top and see input first. Systems set its values
+(`ResMut<UiPages>`: `pages.Value[page].Set("hp", 7)`, `data-model="page"` in the document) and read what the player does as `UiAction` events (`action="buy"`).
+Input reaches the UI first; what it consumes never reaches the game. Author sizes in `dp`;
 link `/Assets/UI/widgets/widgets.rcss` for the widget library; HUD bodies use `class="hud"` (`pointer-events: none`).
 RmlUi is process-global and single-threaded (`UiServer` owns it; tests use the `SerialRmlUi` collection). F8 toggles the
-RmlUi debugger; Debug builds hot-reload `.rml`/`.rcss` from the project's `Assets/`. See `docs/ui/game-ui.md`.
+RmlUi debugger; Debug builds hot-reload `.rml`/`.rcss` from the project's `Assets/`. See `docs/ui/ui-of-entities.md` and `docs/ui/game-ui.md`.
 
 ## Shadow Pass
 

@@ -228,7 +228,7 @@ unjittered (UV 0,0 top-left, +y down): `previousUv = uv − velocity`. Written b
 - **In-world text**: `TextLabel`s (unshaded; `Text3DRenderer`) write their depth and velocity in the same pass as
   glass, just before TAA resolves (see [Labels](#taa) below). Shadow-casting cutout labels are meshes the prepass draws.
 - Not covered: what the prepass does not draw (Spine, the grid, other transparent surfaces such as blended `Sprite3D`s,
-  lit blended labels and transparent `UiPanel3D`s, water, particles) shows the velocity of what is behind it;
+  lit blended labels and transparent `UiPanel`s, water, particles) shows the velocity of what is behind it;
   sub-viewports have no velocity.
 
 `FrameData` (set 0, binding 0) is 816 bytes (with ADR 0165's AO parameters, ADR 0170's probe volume, ADR 0174's
@@ -751,7 +751,7 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 - What the prepass does not draw has no velocity of its own (see above). Water, falls and spray mark themselves reactive
   for TAA and transparent `StandardMaterial3D`s mark their presence; particles (G6.3) and Spine do not yet, so they may
   smear under TAA when they animate. `TextLabel`s write their own depth and velocity; blended `Sprite3D`s, lit
-  (`Shaded`) blended labels and transparent `UiPanel3D`s do not, and a `NoDepthTest` label seen through nearer geometry
+  (`Shaded`) blended labels and transparent `UiPanel`s do not, and a `NoDepthTest` label seen through nearer geometry
   is reprojected with that geometry. Glass edges are still reprojected by the motion of what is behind them, so they
   can lag a little while the camera moves.
 - TAA softens the image a little in motion (the sharpen restores some of it); the dithered alpha's noise shows for a

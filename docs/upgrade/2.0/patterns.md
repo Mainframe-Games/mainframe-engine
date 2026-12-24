@@ -40,7 +40,7 @@ then.
 | `HumanoidRig(Skeleton3D, …)`, `HumanoidMap.Detect(Skeleton3D, …)`, `ClipSampler`, `TwoBoneIk`, `BvhImport.ToSkeleton` | The same with a `SkeletonPose`, from `Rig.CreatePose()`; `BvhImport.ToRig` | Metres per unit is an argument, not the node's scale | |
 | `TwoBoneIk3D` | [`BoneIk`](../../animation/entities.md#ik), an entity per limb | Solved after `PostUpdate`; chains of nodes are gone | `mfe scene upgrade` |
 | `ProceduralLocomotion3D` | [`Walker`](../../animation/entities.md#walking) on the body, `WalkerSettings` | The same steps; signals are events; `JointsRoot` and its joint paths are `WalkerJoint`s; it falls with the `Ragdoll` of its skeleton, which nothing has to link | `mfe scene upgrade` |
-| `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events; the nodes work until the last ECS phase | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
+| `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
 | `PhysicalBoneSimulator3D`, `PhysicalBone3D` | [`Ragdoll`](../../animation/entities.md#ragdolls) on the skeleton, a body entity with a `RagdollBone` per bone | `Simulated` in place of start and stop; joint limits are measured from the rest pose | `mfe scene upgrade` |
 | `Ragdoll3D` | A `Rig` with a bone per part, a `Skeleton` and a [`Ragdoll`](../../animation/entities.md#ragdolls), each part a body with a `RagdollBone` | For a body without drives, plain bodies with a `BodyJoint3D` between them are enough | By hand; the converter reports it |
 | `SpineNode`, `SpineSprite` | [`SpineFigure`](../../2d/spine.md) with a `SpineModel`; `SkeletonOf` and `StateOf` of the resource `SpineFigures` | A system writes the clip's name; signals are `ClipEvent` and `ClipFinished`; drawn far to near, not in tree order | `mfe scene upgrade` |
@@ -74,10 +74,10 @@ then.
 | `NavigationAgent2D`, `NavigationAgent3D` | [`PathAgent2D`, `PathAgent3D`](../../navigation/navigation.md#paths-of-entities) on the body itself; `AvoidanceAgent2D` | `State` instead of signals. Paths are always searched on the job workers: `PathMode`, `AsyncAgentsByDefault` and `asyncAgents` in the project file are gone. Converted ones without a target start with `Active` off | `mfe scene upgrade` |
 | `NavigationObstacle2D` | [`AvoidanceObstacle2D`](../../navigation/navigation.md#avoidance-of-entities), with an `Outline` for `Vertices` | `AffectNavigationMesh` is `CutsGround` | `mfe scene upgrade` |
 | `PointLight2D`, `CanvasModulate`, `CanvasEnvironment` | [`CanvasLight`](../../2d/sprites-of-entities.md#lights); `SceneEnvironment.Canvas` | The tint is for layer 0 only | `mfe scene upgrade` |
-| `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart | `mfe scene upgrade` |
+| `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart, nor have `ScreenEntered` and `ScreenExited`; `DefaultSource` is `MarkerBoard`'s | `mfe scene upgrade` |
 | `[Replicated]` members and `[Rpc]` methods of nodes, `MultiplayerSpawner`, `MultiplayerSynchronizer`, `NetworkNode` | [`Networked` and `[Replicated]` components](../../networking/replication-of-entities.md), messages that systems read as events | A client that calls the server sends a message, read at the start of the next frame | [MF2013](#MF2013) |
 | `SettingsMenu`, `LoadingScreen`, `CrashPrompt` as nodes | The same classes without a node; systems use `SettingsScreen` | None | [MF2012](#MF2012) |
-| `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` has no counterpart | `mfe scene upgrade` |
+| `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` and the `Push` methods have no counterpart; `UiServer.HoveredPanel` and `FocusedPanel` are `UiPages.PointedAt` and `Focused` | `mfe scene upgrade` |
 | `Terrain3D` | [`Terrain`](../../worlds/terrain.md#terrains-of-entities); queries and edits on the `TerrainGround` of the resource `Terrains` | It is there from the next frame, not from `OnReady`; neighbours are found by themselves; objects are prefabs with a `ScatteredObject` instead of nodes with an `ITerrainObject` | `mfe scene upgrade` |
 | `River3D`, `Ocean3D`, `SprayCards3D` | [`River`, `Ocean`, `SprayCards`](../../worlds/water.md#water-of-entities); carving and speeds through the resource `Rivers`, `GetWorld3D().Water` is `Res<WaterQueries>` | `Recarve()` is `Carve` again; no `Regenerated` signal: a change shows in the same frame | `mfe scene upgrade` |
 | `Tree3D`, `TreeScatter` | [`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`](../../worlds/procedural-trees.md#trees-of-entities); `TreeScatter.VariantOf` is `TreePlacements.VariantOf` | `SetPlacements` is `TreePlacements.Set`; `Bake()` is on the species; a ray names the entity of a trunk, whose `Parent` is the tree or forest | `mfe scene upgrade` |
@@ -398,7 +398,7 @@ goes for `ShapeCastHit3D`, `KinematicCollision3D` and the 2D types.
 ### MF2012: The settings menu, the loading screen and the crash prompt are no nodes
 
 **Why:** nodes go in 2.0, and games of systems need these screens too ([Screens of the engine](../../ui/game-ui.md#screens-of-the-engine)). Opening, closing and following them
-is as before. What they had from `UiDocument`, `UiLayer` and `Node` moved.
+is as before. What they had from the nodes `UiDocument` and `UiLayer` moved.
 
 **Before:**
 

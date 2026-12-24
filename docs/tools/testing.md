@@ -204,7 +204,7 @@ sequenceDiagram
   M3 `materials` (textured, cutout, normal-mapped, emissive, mirrored and blended primitives), `gltf` (the generated
   glTF test model imported through Assimp, plus a mirrored instance), `instances` (`--count` boxes, default 1 000,
   one mesh and material; self-checks the batch statistics) and `mouse-look` (the lit-shapes scene with a mouse-look camera; self-checks the `--input` drag turned it) and `picking` (object-ID picks in the main view and a
-  `SubViewport` shown through a `UiDocument` `<img src="engine://picking-preview"/>`; self-checked), and the game-UI scenes (M8) `ui-hud` (HUD over lit-shapes),
+  `SubViewport` shown through a document's `<img src="engine://picking-preview"/>`; self-checked), and the game-UI scenes (M8) `ui-hud` (HUD over lit-shapes),
   `ui-effects`, `ui-text`, `ui-widgets` (documents in the host's `Assets/UI/` and the engine's widget demo;
   `--size` gives them larger windows), and the shadow scenes (M4) `csm`, `shadow-pcf`, `shadow-lights`,
   `shadow-cutout` and `shadow-shimmer` ([Shadow system → testing](../rendering/shadow-system.md#testing)), the G6 scenes `lod` (ADR 0245:
@@ -226,7 +226,7 @@ sequenceDiagram
   `--count 1`: labels sway and the camera orbits, 0 B), `label3d-exposure` (ADR 0257: at exposure 4, `--count 1` at 1:
   `IgnoreExposure` labels and panels keep their exposure-1 colour),
   `ui-markers` (ADR 0254: nameplates, a prompt, health, an edge-clamped waypoint, an occluded marker; `#3366cc` exact),
-  `ui-panel3d` (ADR 0252: an angled `UiPanel3D` terminal with a gradient, clip mask and blur, a swatch panel, a
+  `ui-panel3d` (ADR 0252: an angled `UiPanel` terminal with a gradient, clip mask and blur, a swatch panel, a
   sub-viewport monitor; the swatch turns green in the frame its document changes, the same-frame check; `--count 1`: the
   terminal's text changes every frame, 0 B), `gizmos` /
   `gizmos-taa` (the editor's gizmo list: 3 and 8 px lines, a shaded cone and box, debug lines lying on a crate and on a

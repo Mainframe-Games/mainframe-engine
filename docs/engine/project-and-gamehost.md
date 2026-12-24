@@ -123,7 +123,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   ADR 0302) (optional keys: no migration; [Post-processing → Render and output resolution](../rendering/post-processing.md#render-and-output-resolution)), all applied
   by `GameHost.OnLoad`. The editor's Project Settings show them under Rendering.
 - **UI** (`UiProjectSettings`, ADR 0181; [Game UI → Scaling](../ui/game-ui.md#scaling)): how every game UI follows the window
-  — each `UiLayer` in its default `UiScaleMode.Project`, the developer overlay (F12) and the RmlUi debugger. `scaleMode`
+  — each page in its default `UiScaleMode.Project`, the developer overlay (F12) and the RmlUi debugger. `scaleMode`
   is `ScaleWithScreenSize` (the default for new projects: the UI is authored for `referenceResolution`, default
   `[1920, 1080]` pixels, and 1 dp = framebuffer ÷ reference, so 2560×1440 draws it at 1.333 and 4K at 2) or
   `ConstantPixelSize` (1 dp = the content scale, the engine's behaviour before format 3). `matchWidthOrHeight` (0 =
@@ -340,8 +340,8 @@ heard). It runs the same
 `GameSession` (input map, `--scene`/`mainScene`, setup) and loops at `window.maxFps`, else the physics rate:
 `GameSession.Update`, `Tree.Tick`, then the queued canvas draws (Godot runs `_draw` headless too). `--fixed-fps`
 and `--max-frames` apply. Ctrl+C / SIGTERM raise `SceneTree.CloseRequested` (the game's chance to save), then quit.
-`GameHost.IsHeadless` tells game code (Godot's `DisplayServer.get_name() == "headless"`). `UiLayer`s warn and load
-nothing; `UiDocument.CreateDataModel` throws, so UI nodes check `IsHeadless` first.
+`GameHost.IsHeadless` tells game code (Godot's `DisplayServer.get_name() == "headless"`). Pages show
+nothing there; their values can be set and read as ever.
 Each `HeadlessHost.Step` is one profiler frame (CPU lanes and counters, no GPU zones), so `--profile` and
 `--profile-trace` work on dedicated servers too.
 
@@ -797,7 +797,7 @@ Unit suites in [Tests/MainframeEngine.Tests/Project](../../Tests/MainframeEngine
 | `GameHostOptionsTests`, `GameSessionTests`, `GameSessionEditorLinkTests` | flags and overrides (the loading flags); the setup, `--scene`, missing scene, `StartAsync` (the scene once loaded, then the setup; a missing scene fails the load), reload from disk, commands; a session against a real `EditorLinkServer` |
 | `SceneLoadTests`, `LoadingScreenTests`, `ImagePrefetchTests` (ADR 0183) | see [Scene serialization → Asynchronous loading](../assets/scene-serialization.md#asynchronous-loading-adr-0183); the `loading-screen` render golden (moltenvk, lavapipe) |
 | `ProjectServersTests`, `ProjectLocalizationTests` | a project file's gravity moves a body at its tick rate, `maxStepsPerFrame` reaches the tree, the referenced bus layout is the one the audio server mixes with; `defaultLocale` + fallbacks drive `Tr`, `--locale` overrides |
-| `GameUnloadLeakTests` | a game type with `[Export(Translatable)]` re-translated on a locale switch, and a game HUD (`UiDocument` data model, data event, element listener, a raw model never disposed) — with forgotten `Tr`/`SceneTree.LocaleChanged` subscriptions — unload and are **collected** with no UI frame in between |
+| `GameUnloadLeakTests` | a game type with `[Export(Translatable)]` re-translated on a locale switch, and a game HUD (data model, data event, element listener, a raw model never disposed) — with forgotten `Tr`/`SceneTree.LocaleChanged` subscriptions — unload and are **collected** with no UI frame in between |
 | `GameAssemblyLoaderTests`, `DebouncerTests` | Roslyn-compiled game assemblies: load → tick → save/load scenes with inline game resources → unload → **collected** → rebuild in place → reload with values kept; `MissingResource` round trip while unloaded; leak detection; private dependencies; build-output discovery; debounce and the real watcher |
 | `ProfilerCommandLineTests`, `ProfilerLinkTests` ([Profiling/](../../Tests/MainframeEngine.Tests/Profiling/)) | the `--profile*` flags record from the first frame, a headless run writes its trace after `--profile-frames` and quits; profiler messages and commands round-trip, an oversized frame keeps its shallowest depths, a slow link drops frames without the game waiting, a session streams between `ProfilerStart` and `ProfilerStop` |
 

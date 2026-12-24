@@ -602,7 +602,7 @@ public sealed class RenderingProjectSettings
 }
 
 /// <summary>
-/// The <c>ui</c> section: how every game UI (each <see cref="UiLayer"/> in <see cref="UiScaleMode.Project"/> mode, the
+/// The <c>ui</c> section: how every game UI (each <see cref="UiScreen"/> in <see cref="UiScaleMode.Project"/> mode, the
 /// developer overlay, the RmlUi debugger) scales with the window — Unity's <c>CanvasScaler</c> (ADR 0181). New projects
 /// scale with the screen from a 1920×1080 reference; projects from before format 3 keep
 /// <see cref="UiScalingMode.ConstantPixelSize"/> (the migration writes it).

@@ -4,7 +4,7 @@ using Silk.NET.Vulkan;
 namespace MainframeEngine;
 
 /// <summary>
-/// The texture a <see cref="UiPanel3D"/>'s context renders into (G11.5, ADR 0252): its size and how it is resolved, and
+/// The texture a <see cref="Ecs.UiPanel"/>'s context renders into (G11.5, ADR 0252): its size and how it is resolved, and
 /// — with the Vulkan UI renderer — the panel's RGBA8 image with mips that its material borrows
 /// (<see cref="Texture2D.FromGpuSource"/>). Headless servers keep only the counters.
 /// </summary>

@@ -237,7 +237,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     public UiFileInterface Files { get; }
 
-    /// <summary>The screens in draw order (lowest <see cref="UiScreen.Layer"/> first), of nodes and of entities.</summary>
+    /// <summary>The screens in draw order (lowest <see cref="UiScreen.Layer"/> first).</summary>
     public IReadOnlyList<UiScreen> Screens
     {
         get
@@ -246,9 +246,6 @@ public sealed partial class UiServer : IFrameServer, IInputServer
             return _screens;
         }
     }
-
-    /// <summary>The <see cref="UiLayer"/> nodes in draw order. Makes a new list.</summary>
-    public IReadOnlyList<UiLayer> Layers => [.. Screens.Select(static screen => screen.Node).OfType<UiLayer>()];
 
     /// <summary>UI time in seconds (animations, transitions), advanced by the frame delta.</summary>
     public double Time => _system.Time;
@@ -286,7 +283,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     /// The player's UI scale (default 1; <see cref="UserSettings.UiScale"/> sets it): multiplies the dp ratio of every
     /// <see cref="UiScaleMode.Project"/>, <see cref="UiScaleMode.Dpi"/> and <see cref="UiScaleMode.ReferenceResolution"/>
     /// layer, on top of <see cref="Scaling"/>. <see cref="UiScaleMode.Pixels"/> layers, layers with
-    /// <see cref="UiLayer.IgnoreUserScale"/> (the developer overlay) and the RmlUi debugger keep their size. Applies on the
+    /// <see cref="UiScreen.IgnoreUserScale"/> (the developer overlay) and the RmlUi debugger keep their size. Applies on the
     /// next frame; clamped to <see cref="MinUserScale"/>..<see cref="MaxUserScale"/> (NaN = 1).
     /// </summary>
     public float UserScale
@@ -581,18 +578,12 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     // ── Layers ───────────────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Gives a screen its context. An <paramref name="inert"/> one is never updated, drawn or given input (see <see cref="UiLayer"/>).</summary>
-    internal void AddScreen(UiScreen screen, bool inert = false)
+    /// <summary>Gives a screen its context.</summary>
+    internal void AddScreen(UiScreen screen)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         UpdateViewport();
         screen.Server = this;
-        if (inert)
-        {
-            screen.Context = new RmlContext($"inert{++_contextCounter}:{screen.Name}", (int)ViewportSize.X, (int)ViewportSize.Y, RenderInterface);
-            return;
-        }
-
         var size = ScreenSize(screen);
         screen.Context = new RmlContext($"layer{++_contextCounter}:{screen.Name}", (int)size.X, (int)size.Y, RenderInterface);
         screen.Context.SetDensityIndependentPixelRatio(screen.ComputeDpRatio(size, ContentScale, Scaling, UserScale));
@@ -600,16 +591,13 @@ public sealed partial class UiServer : IFrameServer, IInputServer
         _screensDirty = true;
     }
 
-    internal void RemoveScreen(UiScreen screen, bool inert = false)
+    internal void RemoveScreen(UiScreen screen)
     {
-        if (!inert)
-        {
-            _screens.Remove(screen);
-            if (ReferenceEquals(_hoverScreen, screen))
-                _hoverScreen = null;
-            if (RmlDebugger.IsInitialised && _debuggerContext is not null && _screens.Count > 0)
-                RmlDebugger.SetContext(TopScreenContext() ?? _debuggerContext);
-        }
+        _screens.Remove(screen);
+        if (ReferenceEquals(_hoverScreen, screen))
+            _hoverScreen = null;
+        if (RmlDebugger.IsInitialised && _debuggerContext is not null && _screens.Count > 0)
+            RmlDebugger.SetContext(TopScreenContext() ?? _debuggerContext);
 
         screen.Context?.Dispose();
         (screen.Context, screen.Server) = (null, null);
@@ -692,7 +680,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
                 if (!model.UsesCode(assembly))
                     continue;
                 Log.Warning($"[UI] Data model '{model.Name}' was still bound to unloaded game code ({assembly.GetName().Name}); " +
-                            "removed it. Dispose models when their owner leaves the tree (UiDocument.CreateDataModel does).");
+                            "removed it. Dispose models when their owner goes (those of UiView.CreateDataModel go with the document).");
                 model.Dispose();
             }
 
@@ -843,7 +831,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     /// <summary>
     /// Raised on the main thread after a hot reload (file change or <see cref="Reload(UiReloadKind)"/>): the kind and the
-    /// changed file (null for a manual reload). Unlike <see cref="UiDocument.Reloaded"/> it also fires for stylesheet-only
+    /// changed file (null for a manual reload). Unlike <see cref="UiView.Reloaded"/> it also fires for stylesheet-only
     /// reloads.
     /// </summary>
     public event Action<UiReloadKind, string?>? HotReloaded;
@@ -856,13 +844,6 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     /// the style sheet and template caches (and the textures for <see cref="UiReloadKind.Textures"/>), then reloads
     /// <paramref name="document"/> — or only re-reads its style sheets when no document or template changed.
     /// </summary>
-    public void Reload(UiDocument document, UiReloadKind kind)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        Reload(document.View, kind);
-    }
-
-    /// <summary>Applies file changes to one document only.</summary>
     public void Reload(UiView document, UiReloadKind kind)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -1341,11 +1322,11 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
         foreach (var screen in _screens.ToArray())
             foreach (var view in screen.Views.ToArray())
-                Detach(view);
+                view.Detach();
         foreach (var panel in _panels.ToArray())
         {
             foreach (var view in panel.Views.ToArray())
-                Detach(view);
+                view.Detach();
             panel.Context?.Dispose();
         }
 
@@ -1359,13 +1340,5 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
         RmlCore.Shutdown();
         RenderInterface.Dispose();
-
-        static void Detach(UiView view)
-        {
-            if (view.Node is { } node)
-                node.DetachFromLayer();
-            else
-                view.Detach();
-        }
     }
 }

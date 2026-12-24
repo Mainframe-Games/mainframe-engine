@@ -1,7 +1,7 @@
 # User interface
 
 Game UI is written as documents in [RmlUi](https://github.com/mikke89/RmlUi)'s HTML and CSS dialect, with data
-bindings to game code and a widget library to start from. `UiLayer` nodes stack documents on screen, and the UI gets
+bindings to game code and a widget library to start from. Entities with a `UiPage` put documents on the screen in layers, and the UI gets
 input before the rest of the game. The same documents can be shown on panels in the 3D world, next to markers and
 text labels that track world positions.
 
@@ -9,9 +9,9 @@ text labels that track world positions.
 
 | Page | What it covers |
 |---|---|
-| [Game UI](game-ui.md) | `UiLayer`, `UiDocument`, data models, events, widgets, fonts and hot reload |
-| [UI of entities](ui-of-entities.md) | `UiPage`, values that systems set, `UiAction` events, pausing: menus and HUDs without nodes |
-| [Labels of entities](labels-of-entities.md) | `TextLabel`, `LabelStyle`, `LabelTexts`: text in the world without nodes |
+| [Game UI](game-ui.md) | Documents, data models, elements, scaling, widgets, fonts, input and hot reload |
+| [UI of entities](ui-of-entities.md) | `UiPage`, values that systems set, `UiAction` events, pausing: menus and HUDs |
+| [Labels of entities](labels-of-entities.md) | `TextLabel`, `LabelStyle`, `LabelTexts`: text in the world |
 | [World-space UI and 3D text](world-space-ui.md) | `TextLabel`, markers and UI panels in the 3D scene |
 
 ## Planned
