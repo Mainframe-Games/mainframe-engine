@@ -154,9 +154,11 @@ public sealed class InputReplayTests
             {"tick":1,"action":"move","strength":0.5}
             {"tick":4,"action":"move","strength":0}
             {"tick":4,"hash":"00ff"}
+            {"tick":5,"later":"1"}
             {"tick":6,"action":"jump","pressed":true}
             """);
-        Assert.Equal(5, replay.Count); // the hold is a press and a release; the hash line of a later engine is skipped
+        Assert.Equal(5, replay.Count); // the hold is a press and a release; the line of a later engine is skipped
+        Assert.Equal(0xffUL, replay.Hashes[4]);
 
         using var host = Host(new GameHostOptions(), out var watch);
         var input = host.Tree.Input;
@@ -181,6 +183,7 @@ public sealed class InputReplayTests
     [InlineData("""{"format":99}""", "Line 1:")]
     [InlineData(Header + "\n{\"action\":\"jump\"}", "Line 2:")]
     [InlineData(Header + "\n\n{\"tick\":1,\"key\":\"NoSuchKey\",\"pressed\":true}", "Line 3:")]
+    [InlineData(Header + "\n{\"tick\":1,\"hash\":\"no\"}", "Line 2:")]
     [InlineData(Header + "\n{\"tick\":1,", "Line 2:")]
     public void ABadFileNamesItsLine(string text, string expected)
     {
@@ -261,7 +264,7 @@ public sealed class InputReplayTests
 
         Assert.Throws<ArgumentException>(() => GameHostOptions.Parse(["--seed", "many"]));
         Assert.Throws<ArgumentException>(() => GameHostOptions.Parse(["--screenshot-at", "0"]));
-        Assert.Throws<ArgumentException>(() => GameHostOptions.Parse(["--record-input", "a.mfinput", "--replay-input", "b.mfinput"]));
+        Assert.Throws<ArgumentException>(() => GameHostOptions.Parse(["--record-input", "a.mfinput", "--replay-input", "./a.mfinput"]));
         Assert.Throws<ArgumentException>(() => GameHostOptions.Parse(["--headless", "--screenshot-at", "10"]));
     }
 

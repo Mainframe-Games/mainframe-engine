@@ -47,7 +47,7 @@ replaces them.
 | Flag | Effect |
 |---|---|
 | `--report <file.json>` | write the report on exit, also after a crash or a hang. A report from an earlier run is removed at the start |
-| `--fail-on <list>` | end the run at the first of `error`, `warning`, `validation`, `alloc`, `check`, or judge `budget` at its end |
+| `--fail-on <list>` | end the run at the first of `error`, `warning`, `validation`, `alloc`, `check`, `divergence`, or judge `budget` at its end |
 | `--budget cpu=<ms>,gpu=<ms>` | limits for the p95 frame times. They are in the report; only `--fail-on budget` makes them count |
 | `--timeout <seconds>` | end the run after this much real time, start-up included. A main thread that hangs gets five more seconds |
 | `--log-json <file.jsonl>` | the log as [JSON Lines](#the-json-log); `-` is stdout, and the console log moves to stderr |
@@ -56,6 +56,7 @@ A condition that could not be measured counts as met, so a run never passes by a
 
 - `validation` turns the Vulkan validation layers on, and fails when they are not installed;
 - `alloc` looks at every frame after the first 120, except the four after a screenshot. A shorter run fails;
+- `divergence` fails when the replayed file has no [state hash](../input/input-replay.md#state-hashes) for a tick that ran;
 - `budget` fails without a time to compare, as for a GPU without timestamps.
 
 `alloc` counts managed bytes of the main thread. Debug builds allocate where Release does not (`Enum.HasFlag` boxes, for one).
@@ -69,7 +70,7 @@ A condition that could not be measured counts as met, so a run never passes by a
 | 2 | a `--fail-on` condition | `failOn` (`exit.condition` says which) |
 | 3 | a failed check, with `--fail-on check` | `check` |
 | 4 | `--timeout` | `timeout` |
-| 5 | kept for a replay that diverges ([#421](https://github.com/Mainframe-Games/mainframe-engine/issues/421)) | |
+| 5 | a replay whose state is not the recorded one, with `--fail-on divergence` | `failOn` |
 | 64 | a wrong command line | `commandLine` (`mfe run` only) |
 | 65 | the game does not build (`mfe run` only, no report) | |
 | 70 | an unhandled exception | `crash` |
@@ -94,6 +95,7 @@ A condition that could not be measured counts as met, so a run never passes by a
 | `validation` | whether the layers were on, and their messages counted. Null without a renderer |
 | `allocations` | frames measured, bytes, the worst frame and, with `--fail-on alloc`, the scopes that allocated in it |
 | `screenshots` | `frame` and `path` |
+| `replay` | the `--replay-input` file, how many state hashes were compared, and the first tick that differs. Null without hashes |
 | `checks`, `values` | [what the game added](#checks-and-values) |
 | `counters` | last value and maximum of the profiler's counters (`Draw calls`, `GPU memory used`, a game's own), `Entities`, `Archetypes` |
 | `crashReport`, `logFile` | the [crash report](crash-reporting.md)'s folder, the `--log-json` file |

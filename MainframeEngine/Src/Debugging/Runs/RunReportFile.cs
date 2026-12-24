@@ -35,6 +35,9 @@ public sealed class RunReportFile
 
     public int Seed { get; set; }
 
+    /// <summary>The <c>--replay-input</c> file against this run; null without one.</summary>
+    public RunReplay? Replay { get; set; }
+
     /// <summary>Null when no frame was recorded (the run did not start, or it hung).</summary>
     public RunTimings? Timings { get; set; }
 
@@ -106,7 +109,7 @@ public sealed class RunExit
     /// </summary>
     public string Reason { get; set; } = "";
 
-    /// <summary>For <c>failOn</c>, the condition: <c>error</c>, <c>warning</c>, <c>validation</c>, <c>alloc</c> or <c>budget</c>.</summary>
+    /// <summary>For <c>failOn</c>, the condition: <c>error</c>, <c>warning</c>, <c>validation</c>, <c>alloc</c>, <c>budget</c> or <c>divergence</c>.</summary>
     public string? Condition { get; set; }
 
     /// <summary>One sentence for people: the log line, the check, the exception.</summary>
@@ -119,6 +122,21 @@ public sealed class RunExit
     public string? File { get; set; }
 
     public int? Line { get; set; }
+}
+
+/// <summary>How a replay compares with the state hashes in its file.</summary>
+public sealed class RunReplay
+{
+    public string File { get; set; } = "";
+
+    /// <summary>Hashes compared: up to the first difference.</summary>
+    public int Hashes { get; set; }
+
+    /// <summary>The first fixed tick before which the state is not the recorded one; null while all are.</summary>
+    public long? DivergedAt { get; set; }
+
+    public string? Expected { get; set; }
+    public string? Actual { get; set; }
 }
 
 /// <summary>Percentiles in milliseconds.</summary>
