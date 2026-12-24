@@ -38,7 +38,7 @@ See [Shadow system](../rendering/shadow-system.md#pipelines).
 |---|---|
 | Clip depth range | Vulkan [0, 1], **reversed**: near plane 1, far plane 0 ([ADR 0288](../../memory/decisions/0288-reversed-z.md)). Every camera projection is `DepthConvention.Reverse(...)` of the System.Numerics one. |
 | Clear / compare | clear 0.0, `Greater` (`DepthConvention.Clear`, `Closer`; `CloserOrEqual` = `GreaterOrEqual`) |
-| Near / far | `Camera3D`: 0.1 / 1000. Grid shader hard-codes the same values. |
+| Near / far | `CameraView`: 0.1 / 1000. Grid shader hard-codes the same values. |
 | Shadow 2D | standard [0,1] (not reversed), compare bias 0.001 + raster depth bias 1.25 / 1.75 |
 | Shadow point | linear `distance / range` written to `gl_FragDepth`, bias 0.015 |
 

@@ -853,14 +853,14 @@ public abstract class Engine : IDisposable
     }
 
     /// <summary>Depth pre-pass recording (no render pass active), before the scene tree's shadow casters.</summary>
-    [Obsolete("Engine.OnShadowPass is a legacy hook, removed in 2.0: shadow casters are visual nodes, which the render server draws.",
+    [Obsolete("Engine.OnShadowPass is a legacy hook, removed in 2.0: shadow casters are entities with a MeshInstance, which the render server draws.",
         DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
     protected virtual void OnShadowPass(in GameTime gameTime)
     {
     }
 
     /// <summary>Main-pass drawing, after the scene tree's sky and visuals.</summary>
-    [Obsolete("Engine.OnRenderMainPass is a legacy hook, removed in 2.0: draw with visual nodes (MeshInstance3D, Sprite3D, ...), which the render server draws.",
+    [Obsolete("Engine.OnRenderMainPass is a legacy hook, removed in 2.0: draw with entities (MeshInstance, ParticleEmitter3D, ...), which the render server draws.",
         DiagnosticId = UpgradeGuide.LegacyEngineHooks, UrlFormat = UpgradeGuide.UrlFormat)]
     protected virtual void OnRenderMainPass(in GameTime gameTime)
     {

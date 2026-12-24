@@ -3,7 +3,7 @@
 Input from the window travels through the scene tree as `InputEvent`s: the UI sees an event first, then nodes get it
 in `OnInput` and `OnUnhandledInput`. Games name their controls as actions in `project.mfproj` and ask
 `Input.IsActionPressed("jump")`, so keyboard, mouse and gamepad bindings can change without touching code. Cameras are
-nodes (`Camera3D`, `Camera2D`) and are described on the same page.
+described on the same page.
 
 ## Pages
 

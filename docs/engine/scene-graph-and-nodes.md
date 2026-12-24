@@ -9,7 +9,7 @@ fixed-step physics process, process, deferred calls and frees, transform sync, i
 signals. Nodes are thin front-ends to engine **servers** (rendering now; physics and UI later):
 the node holds editable state, the server holds GPU/physics objects.
 
-Names follow Godot (`Node3D`, `Camera3D`, `QueueFree`, `NodePath`,
+Names follow Godot (`Node3D`, `Camera2D`, `QueueFree`, `NodePath`,
 …) with two exceptions recorded in the [Godot-names ADR](../../memory/decisions/0010-godot-node-names.md):
 the root is `SceneViewport` (not `Viewport`, which the renderer uses unqualified for
 `Silk.NET.Vulkan.Viewport`) and lifecycle methods use the engine's `On*` prefix.
@@ -53,16 +53,10 @@ classDiagram
         +int ZIndex
         +Transform2D GlobalTransform
     }
-    class SceneViewport { +World3D World3D +World2D World2D +Camera3D? ActiveCamera3D }
-    class VisualInstance3D { +bool CastShadows +int RenderPriority +Draw() +DrawShadow2D() +DrawShadowPoint() }
+    class SceneViewport { +World3D World3D +World2D World2D }
     Node <|-- Node3D
     Node <|-- Node2D
     Node <|-- SceneViewport
-    Node3D <|-- VisualInstance3D
-    Node3D <|-- Camera3D
-    VisualInstance3D <|-- GeometryInstance3D
-    GeometryInstance3D <|-- MeshInstance3D
-    GeometryInstance3D <|-- Sprite3D
     SceneViewport <|-- SubViewport
     Node2D <|-- Camera2D
 ```
@@ -77,10 +71,8 @@ classDiagram
 | `Node3D`, `Node2D`, `Transform3D`, `Basis`, `Transform2D`, `EulerAngles` | [Scene/](../../MainframeEngine/Src/Scene/) | cached, dirty-flagged transforms |
 | `NodePath`, `NodeId`, `ProcessMode` | [Scene/](../../MainframeEngine/Src/Scene/) | |
 | `InputEvent*`, `InputRouter` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) | SDL/Silk input → tree |
-| `VisualInstance3D`, `Camera3D` | [Scene/Nodes3D/](../../MainframeEngine/Src/Scene/Nodes3D/) | render front-ends |
 | `Camera2D` | [Scene/Nodes2D/](../../MainframeEngine/Src/Scene/Nodes2D/) | |
 | `IServer`, `ServerRegistry`, `RenderServer` | [Servers/](../../MainframeEngine/Src/Servers/) | |
-| `GeometryInstance3D`, `MeshInstance3D`, `Sprite3D` | [Scene/Nodes3D/GeometryInstance3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/GeometryInstance3D.cs) | batched mesh drawables — see [Materials & meshes](../rendering/materials-and-meshes.md) |
 | `SubViewport` | [Scene/SubViewport.cs](../../MainframeEngine/Src/Scene/SubViewport.cs) | offscreen view with its own world |
 | `Joint3D` (+6), `Joint2D` (+6) | [Physics/3D/](../../MainframeEngine/Src/Physics/3D/), [Physics/2D/](../../MainframeEngine/Src/Physics/2D/) | joints — see [Physics joints and ragdolls](../physics/physics-joints.md) |
 
@@ -307,49 +299,36 @@ renderer) into `SceneTree.Servers` (`ServerRegistry`), and nodes reach them in `
 them in reverse order after the tree is freed.
 
 **`RenderServer`** draws a viewport's `World3D` with its active camera
-(`SceneViewport.ActiveCamera3D`, else `ActiveCamera2D`; aspect from the swapchain extent):
+(a [`CameraView`](../rendering/camera-and-environment-of-entities.md#camera), else a 2D camera; aspect from the swapchain extent):
 
-- `PrepareFrame(root)` (M3, before `BeginFrame`) — culls and sorts the world's `GeometryInstance3D`s (and every
+- `PrepareFrame(root)` (M3, before `BeginFrame`) — culls and sorts the world's meshes (and every
   `SubViewport`'s), creates/updates their GPU meshes, materials and textures, completes finished picks.
-- `RenderShadows(viewport)` — every shadow-casting, visible visual into every light's map
-  (`ShadowSystem.RenderShadows<TState>` with static lambdas): batched mesh casters as instanced draws, other
-  visuals through `DrawShadow2D`/`DrawShadowPoint`.
+- `RenderShadows(viewport)` — every shadow-casting mesh into every light's map
+  (`ShadowSystem.RenderShadows<TState>` with static lambdas): batched mesh casters as instanced draws, then Spine
+  and what a game draws itself.
 - `RenderOffscreen(root)` (M3) — `SubViewport`s and object-ID picking passes, before the main pass.
 - `RenderPrepass(root)` (ADR 0163) — the main view's depth prepass and motion vectors, and the post effects that run
   on them (SSAO), when an enabled effect needs them or `ForceDepthPrepass` is set
   ([Post-processing](../rendering/post-processing.md)); `DebugView` shows the motion vectors.
 - `RenderMain(viewport)` — writes the frame's shared set 0 (`IVulkanContext.Frame.Begin(camera, World3D.Lights)`:
-  camera + lights, once per frame), then the sky of the `SceneEnvironment`, visuals with a negative `RenderPriority`,
-  the opaque mesh batches, the other visuals by `RenderPriority` then tree-entry order, and the transparent mesh
-  batches back to front, all into the HDR scene target ([Color pipeline](../rendering/color-pipeline.md)).
+  camera + lights, once per frame), then the sky of the `SceneEnvironment`,
+  the opaque mesh batches and the transparent mesh batches back to front, all into the HDR scene target ([Color pipeline](../rendering/color-pipeline.md)).
 - `PickAsync(x, y)` / `RequestPick` + `TryGetPickResult` — GPU picking ([Materials & meshes](../rendering/materials-and-meshes.md#picking-object-ids));
   `MeshStats`, `PipelineStates`, `ResidentResources` — diagnostics.
 - `ShadowsEnabled = false` runs without a `ShadowSystem` (lit pipelines bind the fallback set).
-- It tracks every GPU resource owner it created, so nodes removed but never freed are still released at
+- It tracks every GPU resource owner it created, so what a game never freed is still released at
   shutdown.
 
-**Render node front-ends** ([lights](../rendering/lights-of-entities.md), the [environment](../rendering/camera-and-environment-of-entities.md#environment), labels, particles and paths are entities only):
+**Render node front-ends** ([lights](../rendering/lights-of-entities.md), the [camera and environment](../rendering/camera-and-environment-of-entities.md), [meshes](../rendering/render-world.md#entities), labels, particles and paths are entities only):
 
 | Node | Wraps | Notes |
 |---|---|---|
-| `VisualInstance3D` | — | registers with `World3D` while in a tree; creates GPU objects through the server on first enter (or lazily at the first draw); releases them on `Free` or server shutdown; `CastShadows`, `RenderPriority` |
-| `MeshInstance3D`, `Sprite3D` (`GeometryInstance3D`) | `MeshRenderer` | `Mesh`, `MaterialOverride`; never drawn one by one: culled, sorted and batched into instanced draws (M3, [Materials & meshes](../rendering/materials-and-meshes.md)) |
-| `MultiMeshInstance3D` (`GeometryInstance3D`) | `MeshRenderer`, `MultiMeshGpu` | `Multimesh`: every instance of a `MultiMesh` as one render item, from a persistent instance buffer (ADR 0151, [MultiMesh](../rendering/materials-and-meshes.md#multimesh-adr-0151)) |
 | `SubViewport` | its own `World3D`, offscreen targets | rendered before the main pass; picking; shown in the UI as an `engine://` image |
 | `Path2D`, `PathFollow2D` | `Curve2D` | a curve in the scene, in pixels; followers place themselves (and their children) at `Progress` and turn `+X` along the curve when `Rotates` ([Paths](../navigation/paths.md), ADR 0242) |
-| `Camera3D` | `PerspectiveCamera` | `Current`, `Fov`, `Near`, `Far`; looks along `-Z`; `RenderCamera` is the synced math camera |
 | `Camera2D` | `OrthographicCamera` | `Current`, `Zoom`, `Distance` |
 
 The pre-M2 math cameras are now `PerspectiveCamera` / `OrthographicCamera` (`ICamera`), still usable
 without a tree.
-
-**Visibility ranges** (ADR 0151, Godot's HLOD distances): every `GeometryInstance3D` has `VisibilityRangeBegin` and
-`VisibilityRangeEnd` (metres, 0 = unbounded). The render server measures the distance from the view's camera to the
-centre of the instance's world AABB (for a `MultiMeshInstance3D`, the AABB of all its instances) and draws the
-instance only while it is in [begin, end): outside, it is skipped in that view's colour and ID passes and, for the
-main view, in every shadow pass. The test is `GeometryInstance3D.IsInVisibilityRange`. Godot's margins (hysteresis)
-and fade modes are not implemented; a near/far pair of nodes (a detailed mesh ending where its impostor begins) is
-the intended use.
 
 ## Invariants
 

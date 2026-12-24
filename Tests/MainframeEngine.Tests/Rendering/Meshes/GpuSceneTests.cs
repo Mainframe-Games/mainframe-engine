@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
@@ -17,7 +18,7 @@ public sealed class GpuSceneTests : IDisposable
     ];
 
     private readonly RenderWorld _world = new();
-    private readonly List<MeshInstance3D> _nodes = [];
+    private readonly List<Entity> _rows = [];
     private readonly JobScheduler _jobs = new(0, "GPU scene test");
     private readonly RenderCulling _culling;
     private GpuSceneChunk _chunk;
@@ -32,16 +33,14 @@ public sealed class GpuSceneTests : IDisposable
 
     private void Add(int set, RenderInstanceFlags flags)
     {
-        var node = new MeshInstance3D();
-        _world.Add(node);
-        _nodes.Add(node);
-        Set(node, set, flags);
+        _rows.Add(_world.Add(_rows.Count, (uint)_rows.Count + 1));
+        Set(_rows[^1], set, flags);
     }
 
-    private void Set(MeshInstance3D node, int set, RenderInstanceFlags flags)
+    private void Set(Entity row, int set, RenderInstanceFlags flags)
     {
-        _world.Write(node, Matrix4x4.Identity, new Aabb(-Vector3.One, Vector3.One), new RenderRange { LodBias = 1f, MaxScale = 1f }, 1, moves: false);
-        ref var instance = ref _world.Instance(node);
+        _world.Write(row, Matrix4x4.Identity, new Aabb(-Vector3.One, Vector3.One), new RenderRange { LodBias = 1f, MaxScale = 1f }, 1, moves: false);
+        ref var instance = ref _world.Instance(row);
         instance.Set = set;
         instance.Flags = flags;
     }
@@ -71,8 +70,6 @@ public sealed class GpuSceneTests : IDisposable
     }
 
     [Theory]
-    [InlineData(0, (int)(RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame))]
-    [InlineData(0, (int)(Shown | RenderInstanceFlags.AsksRange))]
     [InlineData(0, (int)(Shown | RenderInstanceFlags.Fades))]
     [InlineData(0, (int)(Shown | RenderInstanceFlags.FacesCamera))]
     [InlineData(2, (int)(Shown))]
@@ -110,11 +107,11 @@ public sealed class GpuSceneTests : IDisposable
         Assert.True(Update());
         Assert.False(Update());
 
-        Set(_nodes[3], 1, Shown);
+        Set(_rows[3], 1, Shown);
         Assert.True(Update());
         Assert.Equal(2, _chunk.Drawn.Sets.Length);
 
-        _world.Remove(_nodes[9]);
+        _world.Remove(_rows[9]);
         Assert.True(Update());
         Assert.Equal(9, _chunk.Drawn.Total);
     }

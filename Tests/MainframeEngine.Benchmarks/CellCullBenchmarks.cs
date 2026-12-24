@@ -1,5 +1,6 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -18,7 +19,8 @@ public unsafe class CellCullBenchmarks
     private readonly RenderCulling _culling = new();
     private readonly PlacedInstance[] _placed = new PlacedInstance[Count];
     private readonly MeshInstanceData[] _instances = new MeshInstanceData[Count];
-    private readonly MeshInstance3D[] _nodes = new MeshInstance3D[Count];
+    private readonly Entity[] _rows = new Entity[Count];
+    private readonly List<Entity> _strays = new(Count);
     private readonly Vector3[] _positions = new Vector3[Count];
     private readonly Aabb _bounds = new BoxMesh().Bounds;
     private CullLens _lens;
@@ -34,16 +36,15 @@ public unsafe class CellCullBenchmarks
         var random = new Random(441);
         for (var i = 0; i < Count; i++)
         {
-            _nodes[i] = new MeshInstance3D();
-            _world.Add(_nodes[i]);
+            _rows[i] = _world.Add(i, (uint)i + 1);
             _positions[i] = new Vector3((random.NextSingle() - 0.5f) * Size, 0f, (random.NextSingle() - 0.5f) * Size);
             Write(i, _positions[i]);
-            ref var instance = ref _world.Instance(_nodes[i]);
+            ref var instance = ref _world.Instance(_rows[i]);
             instance.Set = i & 3;
             instance.Flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows;
         }
 
-        _world.MoveToAreas();
+        MoveToAreas();
         var camera = new Vector3(0f, 30f, 60f);
         var projection = DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 0.1f, 300f));
         _lens = new CullLens
@@ -66,7 +67,15 @@ public unsafe class CellCullBenchmarks
     private void Write(int index, Vector3 position)
     {
         var model = Matrix4x4.CreateTranslation(position);
-        _world.Write(_nodes[index], model, _bounds.Transform(model), new RenderRange { LodBias = 1f, MaxScale = 1f }, _frame, moves: true);
+        if (_world.Write(_rows[index], model, _bounds.Transform(model), new RenderRange { LodBias = 1f, MaxScale = 1f }, _frame, moves: true))
+            _strays.Add(_rows[index]);
+    }
+
+    private void MoveToAreas()
+    {
+        _world.AddStrays(_strays);
+        _strays.Clear();
+        _world.MoveToAreas();
     }
 
     [Benchmark(Description = "Cull a view, 100k in 1600 cells")]
@@ -102,7 +111,7 @@ public unsafe class CellCullBenchmarks
         var offset = new Vector3((_frame & 1) * 20f, 0f, 0f);
         for (var i = 0; i < Moving; i++)
             Write(i * (Count / Moving), _positions[i * (Count / Moving)] + offset);
-        _world.MoveToAreas();
+        MoveToAreas();
         return Cull100k();
     }
 }

@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Cameras provide view and projection matrices to every drawable. In scenes they are nodes
-(`Camera3D`, `Camera2D`) that the render server uses for their viewport; the matrix math lives in
+Cameras provide view and projection matrices to every drawable. In a 3D scene the camera is an entity with
+a [`CameraView`](../rendering/camera-and-environment-of-entities.md); the matrix math lives in
 `PerspectiveCamera` / `OrthographicCamera`, which tree-less code can still use directly. Input from the
 window is routed through the scene tree as `InputEvent`s (`Node.OnInput` / `OnUnhandledInput`); games
 can also read Silk's `InputContext` directly.
@@ -13,9 +13,9 @@ can also read Silk's `InputContext` directly.
 | Type | File |
 |---|---|
 | `ICamera` | [Camera/ICamera.cs](../../MainframeEngine/Src/Rendering/Camera/ICamera.cs) — `Position`, `Forward`, `Up`, `ViewMatrix`, `ProjectionMatrix` |
-| `PerspectiveCamera` | [Camera/PerspectiveCamera.cs](../../MainframeEngine/Src/Rendering/Camera/PerspectiveCamera.cs) (was `Camera3D` before M2) |
-| `OrthographicCamera` | [Camera/OrthographicCamera.cs](../../MainframeEngine/Src/Rendering/Camera/OrthographicCamera.cs) (was `Camera2D`) |
-| `Camera3D` (node) | [Scene/Nodes3D/Camera3D.cs](../../MainframeEngine/Src/Scene/Nodes3D/Camera3D.cs) |
+| `PerspectiveCamera` | [Camera/PerspectiveCamera.cs](../../MainframeEngine/Src/Rendering/Camera/PerspectiveCamera.cs) |
+| `OrthographicCamera` | [Camera/OrthographicCamera.cs](../../MainframeEngine/Src/Rendering/Camera/OrthographicCamera.cs) |
+| `CameraView`, `CameraProjection` | [Rendering/Camera/](../../MainframeEngine/Src/Rendering/Camera/) |
 | `Camera2D` (node) | [Scene/Nodes2D/Camera2D.cs](../../MainframeEngine/Src/Scene/Nodes2D/Camera2D.cs) |
 | `InputEvent*`, `InputRouter` | [Scene/Input/](../../MainframeEngine/Src/Scene/Input/) |
 | `InputMap`, `InputAction`, `InputBinding` | [Scene/Input/InputMap.cs](../../MainframeEngine/Src/Scene/Input/InputMap.cs), rebinding in [InputMap.Rebinding.cs](../../MainframeEngine/Src/Scene/Input/InputMap.Rebinding.cs), names in [InputBindingNames.cs](../../MainframeEngine/Src/Scene/Input/InputBindingNames.cs) |
@@ -47,32 +47,18 @@ classDiagram
         +float Zoom
         +ModifyZoom(float)
     }
-    class Camera3D { <<node>> +bool Current +float Fov +SyncRenderCamera(aspect) }
     class Camera2D { <<node>> +bool Current +float Zoom +float Distance }
     ICamera <|.. PerspectiveCamera
     ICamera <|.. OrthographicCamera
-    Camera3D o-- PerspectiveCamera
     Camera2D o-- OrthographicCamera
 ```
 
-## Camera nodes
+## Cameras in a scene
 
-- **`Camera3D : Node3D`** looks along its global `-Z` from its global position. Exported: `Current`,
-  `Fov` (45°), `Near` (0.1), `Far` (1000). The viewport's active camera is the last one made
-  `Current`, else the first to enter (`SceneViewport.ActiveCamera3D`). Each frame the render server calls
-  `SyncRenderCamera(aspect)` — position, forward, up (global basis Y) and the swapchain aspect — and draws
-  with `RenderCamera` (the wrapped `PerspectiveCamera`). Orient it with `LookAt(target)` or
-  `RotationDegrees`.
-  **Rays:** `ProjectRayOrigin(pixel)` / `ProjectRayNormal(pixel)` give the world ray through a framebuffer pixel
-  (top-left origin; the viewport's `Size`, so pass `SceneViewport`/input pixel coordinates), like Godot's
-  `project_ray_origin/normal`. `Camera3D.ProjectRay(ICamera, pixel, viewportSize)` is the tree-less form; feed the
-  ray to `DirectSpaceState` for picking.
+- **3D**: [`CameraView`](../rendering/camera-and-environment-of-entities.md#camera). The ray under the mouse is in the resource `SceneView`; `CameraProjection.ProjectRay(camera, pixel,
+  viewSize)` gives the ray of any `ICamera` through a framebuffer pixel (top-left origin). Feed it to the direct space state for picking.
 - **`Camera2D : Node2D`**: `Current`, `Zoom`, `Distance` (how far in front of the z = 0 plane it sits,
   default 500). Used when the viewport has no 3D camera; the framebuffer size becomes its `Size`.
-  A viewport that has any `Camera3D` in its tree always renders with one: clearing `Current` on the active
-  camera makes another take over, or leaves the same one active when it is the only one (`ClearCurrent`). A
-  `Camera2D` only takes over once every `Camera3D` has left the tree (the Demo's Spine scene detaches its
-  `Camera3D` in 2D mode and re-adds it for 3D).
 
 ## `PerspectiveCamera`
 
@@ -200,7 +186,7 @@ neither RmlUi nor the game reacts to the key being bound. It works while the tre
 
 The [Demo](../tools/demo.md) has no free-fly camera: Basic 3D orbits automatically (`OrbitView`), Basic 2D zooms from its
 panel, and the click-driven scenes (Audio 2D, Physics 2D and 3D) map the mouse into the world — canvas units through
-the root viewport's transforms (`CanvasInput`), a `Camera3D.ProjectRay*` ray for Physics 3D. Number keys 1–6 open the nav
+the root viewport's transforms (`CanvasInput`), the ray in `SceneView` for Physics 3D. Number keys 1–6 open the nav
 bar's categories, Page Down/Up step through the scenes and Escape quits.
 
 Tree-less code (no scene tree) can use the math cameras directly; in 2D, mouse movement pans and the wheel zooms.

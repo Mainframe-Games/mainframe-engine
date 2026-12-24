@@ -70,7 +70,7 @@ public sealed class OffscreenViewTests : IDisposable
         World.Despawn(camera);
         Tick();
         Assert.Empty(_render.SubViewports);
-        Assert.Null(view.Viewport.EntityCamera);
+        Assert.Null(view.Viewport.ViewCamera);
     }
 
     [Fact]

@@ -106,7 +106,7 @@ internal sealed class MarkerRows(UiView view)
     public void Bind() => _model = view.CreateDataModel(ModelName).BindList(ModelName, _rows, RowType);
 
     /// <summary>One frame, for a layer of <paramref name="layerSize"/> pixels.</summary>
-    public void Update(IViewCamera? camera, Vector2 layerSize, float dpRatio, float delta, in MarkerBoard board)
+    public void Update(EntityCamera? camera, Vector2 layerSize, float dpRatio, float delta, in MarkerBoard board)
     {
         _sinceRefresh += delta;
         _stamp++;
@@ -171,7 +171,7 @@ internal sealed class MarkerRows(UiView view)
 
         var center = layerSize * 0.5f;
         var behind = Vector3.Dot(camera.Forward, look.Point - eye) < near;
-        var pixel = Camera3D.Project(camera.ViewMatrix * camera.ProjectionMatrix, look.Point, viewportSize) * (layerSize / viewportSize) + look.ScreenOffset * dpRatio;
+        var pixel = CameraProjection.Project(camera.ViewMatrix * camera.ProjectionMatrix, look.Point, viewportSize) * (layerSize / viewportSize) + look.ScreenOffset * dpRatio;
         var onScreen = !behind && pixel.X >= 0 && pixel.Y >= 0 && pixel.X <= layerSize.X && pixel.Y <= layerSize.Y;
         var edge = false;
         var direction = pixel - center;

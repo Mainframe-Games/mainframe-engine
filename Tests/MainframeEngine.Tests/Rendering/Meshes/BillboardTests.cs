@@ -2,12 +2,12 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Rendering.Meshes;
 
-/// <summary>CPU billboarding (ADR 0199) and the <see cref="Sprite3D"/> members that use it.</summary>
+/// <summary>CPU billboarding (ADR 0199).</summary>
 public sealed class BillboardTests
 {
     private static readonly Vector3 SpritePosition = new(4, 1, -2);
 
-    // Scaled, turned and placed like a node: rows are the scaled basis, the fourth row the position.
+    // Scaled, turned and placed like an entity: rows are the scaled basis, the fourth row the position.
     private static readonly Matrix4x4 Model =
         Matrix4x4.CreateScale(2, 3, 1) * Matrix4x4.CreateRotationY(1f) * Matrix4x4.CreateTranslation(SpritePosition);
 

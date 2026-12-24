@@ -4,14 +4,12 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>
-/// The render scenario of a <see cref="SceneViewport"/> (Godot's <c>World3D</c>): the visuals, lights and
-/// environment registered by nodes inside it. The <see cref="RenderServer"/> draws it with the viewport's
+/// The render scenario of a <see cref="SceneViewport"/> (Godot's <c>World3D</c>): what its entities show, its lights and
+/// its environment. The <see cref="RenderServer"/> draws it with the viewport's
 /// camera. Separate viewports (the editor's scene views) get separate worlds.
 /// </summary>
 public sealed class World3D
 {
-    private readonly List<VisualInstance3D> _visuals = [];
-    private readonly List<GeometryInstance3D> _geometry = [];
     private RenderWorld? _renderWorld;
     private readonly List<IReflectionProbe> _reflectionProbes = [];
     private readonly List<TerrainGround> _grounds = [];
@@ -62,20 +60,10 @@ public sealed class World3D
     /// <summary>Lights registered by light nodes, packed into the lights UBO by the renderer.</summary>
     public LightEnvironment Lights { get; } = new();
 
-    /// <summary>Visual nodes, sorted by <see cref="VisualInstance3D.RenderPriority"/> then tree-entry order.</summary>
-    public IReadOnlyList<VisualInstance3D> Visuals => _visuals;
-
-    internal List<VisualInstance3D> VisualList => _visuals;
-
     /// <summary>The particles of the entities that are drawn in this world; null while there are none.</summary>
     internal ParticleEmitters? EntityParticles { get; set; }
 
-    /// <summary>The <see cref="GeometryInstance3D"/>s among <see cref="Visuals"/> (batched by the mesh renderer), in entry order.</summary>
-    public IReadOnlyList<GeometryInstance3D> Geometry => _geometry;
-
-    internal List<GeometryInstance3D> GeometryList => _geometry;
-
-    /// <summary>What the mesh renderer keeps of <see cref="Geometry"/>: one entity per node (created with the first).</summary>
+    /// <summary>What the mesh renderer keeps of <see cref="EntityMeshes"/>.</summary>
     internal RenderWorld RenderWorld => _renderWorld ??= new RenderWorld();
 
     /// <summary>
@@ -173,10 +161,10 @@ public sealed class World3D
     internal ReferenceGrids? ReferenceGrids { get; set; }
 
     /// <summary>Whether there is something for the mesh renderer.</summary>
-    internal bool HasGeometry => _geometry.Count > 0 || EntityMeshes is { Any: true };
+    internal bool HasGeometry => EntityMeshes is { Any: true };
 
     /// <summary>Whether there is something that may cast a shadow.</summary>
-    internal bool HasVisuals => _visuals.Count > 0 || HasGeometry || SpineFigures is { HasCasters: true };
+    internal bool HasVisuals => HasGeometry || SpineFigures is { HasCasters: true };
 
     /// <summary>The labels of the entities shown in this world, or null.</summary>
     internal EntityLabels? EntityLabels { get; set; }
@@ -194,50 +182,6 @@ public sealed class World3D
     }
 
     internal void RemoveGround(TerrainGround ground) => _grounds.Remove(ground);
-
-    internal void AddVisual(VisualInstance3D visual)
-    {
-        // Stable insert: after every visual with a lower or equal priority.
-        var index = _visuals.Count;
-        while (index > 0 && _visuals[index - 1].RenderPriority > visual.RenderPriority)
-            index--;
-        _visuals.Insert(index, visual);
-        if (visual is GeometryInstance3D geometry)
-        {
-            _geometry.Add(geometry);
-            RenderWorld.Add(geometry);
-        }
-    }
-
-    internal void RemoveVisual(VisualInstance3D visual)
-    {
-        var index = _visuals.LastIndexOf(visual);
-        if (index >= 0)
-            _visuals.RemoveAt(index);
-        if (visual is GeometryInstance3D geometry)
-        {
-            // Swap-remove: the batcher sorts every frame, so order does not matter (O(1) for large worlds).
-            var g = _geometry.LastIndexOf(geometry);
-            if (g >= 0)
-            {
-                _geometry[g] = _geometry[^1];
-                _geometry.RemoveAt(_geometry.Count - 1);
-                RenderWorld.Remove(geometry);
-            }
-        }
-    }
-
-    internal void ResortVisual(VisualInstance3D visual)
-    {
-        var index = _visuals.LastIndexOf(visual);
-        if (index < 0)
-            return;
-        _visuals.RemoveAt(index);
-        index = _visuals.Count;
-        while (index > 0 && _visuals[index - 1].RenderPriority > visual.RenderPriority)
-            index--;
-        _visuals.Insert(index, visual);
-    }
 }
 
 /// <summary>

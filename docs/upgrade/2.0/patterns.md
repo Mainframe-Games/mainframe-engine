@@ -60,7 +60,11 @@ then.
 | `AudioPlayer`, `AudioPlayer2D`, `AudioPlayer3D` | [`AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`](../../audio/audio.md#emitters) | `Autoplay` is `Playing`, which is false once the sound has ended (`Finished`); overlapping sounds (`MaxPolyphony`) are `AudioServer.PlayOneShot`; no `Custom` attenuation | `mfe scene upgrade` |
 | `AudioListener3D` | [`AudioListener`](../../audio/audio.md#the-listener-as-an-entity) with a `Priority` | `MakeCurrent()` is `Enabled` or a higher `Priority` | `mfe scene upgrade` |
 | `AdaptiveMusicPlayer` | [`MusicPlayer`](../../audio/adaptive-music.md#music-as-an-entity); parameters, sections and stingers through the resource `MusicPlayers` | `Autoplay` is `Playing`; signals are `MusicEvent`s | `mfe scene upgrade` |
+| `MeshInstance3D`, `GeometryInstance3D` | [`MeshInstance`](../../rendering/render-world.md#entities) with handles to the mesh and one material; `VisibilityRangeBegin`, `End` and the margins are a `VisibilityRange` | `Visible` is not taken from a parent. `VisibilityRangeFadeMode` is gone: a margin fades. No `CustomAabb` and no `Draw` to override | `mfe scene upgrade` |
+| `Sprite3D` | A `MeshInstance` with a `QuadMesh` and an unshaded material, and a [`FacesCamera`](../../rendering/render-world.md#billboards) for `Billboard` | None | `mfe scene upgrade` |
 | `MultiMeshInstance3D` | [`MultiMeshInstance`](../../rendering/render-world.md#multimeshes); the `MultiMesh` stays | None | `mfe scene upgrade` |
+| `Camera3D` | [`CameraView`](../../rendering/camera-and-environment-of-entities.md#camera); `ProjectRay`, `UnprojectPosition` and `Project` are on `CameraProjection` | `Current` is `Priority` and `Enabled`; `GetFrustum()` is `new Frustum(view * projection)` | `mfe scene upgrade` |
+| `PickResult.Node`, `TryGetPickRegionResult(handle, nodes)` | [`PickResult.Entity`](../../rendering/materials-and-meshes.md#picking-object-ids), a list of entities | None | By hand |
 | `Sprite2D`, `ZIndex`, `YSortEnabled` | [`Sprite`](../../2d/sprites-of-entities.md) with a `DrawOrder`; material, filter and light mask in a `CanvasLook` | Colour, visibility, z and material are not taken from a parent | `mfe scene upgrade` |
 | `AnimatedSprite2D` | [`SpriteAnimator`](../../2d/sprites-of-entities.md#animation) beside the `Sprite` | A system writes the animation's name; signals are events | `mfe scene upgrade` |
 | `Camera2D` | [`CameraView2D`](../../2d/sprites-of-entities.md#camera); the mouse on the canvas through `CanvasView` | Moves once a frame, after transforms; no `DragHorizontalOffset` | `mfe scene upgrade` |
@@ -143,7 +147,7 @@ public partial class Spawner : Node
 ```
 
 Game-wide logic goes in an autoload node (`project.mfproj` `autoloads`), and with 2.0 in a system ([MF2014](#MF2014)). Hand-drawn geometry becomes a visual node in
-the tree (`MeshInstance3D`, `Sprite3D`, `SpineNode`): the render server draws it and its shadows. A `GameHost` game
+the tree (`MeshInstance3D`, `Sprite3D`, `SpineNode`), and with 2.0 an entity with a `MeshInstance` or a `SpineFigure`: the render server draws it and its shadows. A `GameHost` game
 never needed the hooks.
 
 **Automated:** no.

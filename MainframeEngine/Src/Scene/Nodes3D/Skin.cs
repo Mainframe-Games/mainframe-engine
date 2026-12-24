@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// <summary>
 /// How a skinned mesh's joints map to a skeleton's bones (Godot's <c>Skin</c>, ADR 0207): joint <c>i</c> of a surface's
 /// <see cref="MeshSurface.Joints"/> is the bone named <see cref="BindNames"/>[i], and <see cref="BindPoses"/>[i] is its
-/// inverse bind matrix (mesh space at bind time → bone space). A <see cref="MeshInstance3D"/> without a skin binds joint
+/// inverse bind matrix (mesh space at bind time → bone space). A <see cref="Ecs.Skinned"/> mesh without a skin binds joint
 /// <c>i</c> to bone <c>i</c> with the inverse of the bone's global rest.
 /// </summary>
 [EditorIcon("bone")]
@@ -56,7 +56,7 @@ public sealed class Skin : Resource
 }
 
 /// <summary>
-/// The CPU side of skinning one <see cref="MeshInstance3D"/> (ADR 0207): matches its <see cref="Skin"/>'s joints to the
+/// The CPU side of skinning one mesh (ADR 0207): matches its <see cref="Skin"/>'s joints to the
 /// skeleton's bones (on change only), builds the joint palette (inverse bind × bone pose × skeleton → mesh) and the posed
 /// bounds from per-joint bind-space boxes. The renderer uploads the palette for the compute pre-skinning pass; tests use
 /// <see cref="SkinPoint"/> as the reference. Allocates only when the mesh, skin or bones change.

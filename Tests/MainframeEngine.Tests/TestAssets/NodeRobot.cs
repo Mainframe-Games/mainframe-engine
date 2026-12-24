@@ -3,6 +3,9 @@ using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Tests.TestAssets;
 
+using MeshInstance3D = MainframeEngine.Upgrade.MeshInstance3D;
+using Node3D = MainframeEngine.Upgrade.Node3D;
+
 /// <summary>
 /// A humanoid of <see cref="Node3D"/> joints with box parts and no skeleton, built like MOTH's robots (issue #347): origin
 /// at the feet, forward −Z; Pelvis, Torso, Head, ShoulderL/R with an Elbow, HipL/R with a Knee; no ankles or hands (the

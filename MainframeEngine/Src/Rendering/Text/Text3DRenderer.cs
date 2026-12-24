@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -589,7 +590,7 @@ internal sealed unsafe class Text3DRenderer : IDisposable
                 continue;
             var model = Pose(row.Model, row.Look);
             var bounds = row.Label.Run.Bounds.Transform(model);
-            if (GeometryInstance3D.IsInVisibilityRange(Vector3.Distance(cameraPosition, bounds.Center), row.Begin, row.End) && frustum.Intersects(bounds))
+            if (VisibilityRange.Holds(Vector3.Distance(cameraPosition, bounds.Center), row.Begin, row.End) && frustum.Intersects(bounds))
                 Add(row.Label.Run, row.Look, model, ref glyphCount);
             else
                 _stats.Culled++;

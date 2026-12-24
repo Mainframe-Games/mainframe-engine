@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
@@ -44,10 +45,10 @@ public struct MeshDrawStats
     /// <summary>Instances that take at least one decal (G6.5; summed over views).</summary>
     public int DecalInstances;
 
-    /// <summary>Instances outside their visibility range (<see cref="GeometryInstance3D.VisibilityRangeBegin"/>/End).</summary>
+    /// <summary>Instances outside their visibility range (<see cref="VisibilityRange"/>).</summary>
     public int OutOfRange;
 
-    /// <summary>Surface instances drawn dithered in a visibility-range fade band (#309, <see cref="VisibilityRangeFadeMode.Self"/>).</summary>
+    /// <summary>Surface instances drawn dithered in a visibility-range fade band (#309, <see cref="VisibilityRange"/>).</summary>
     public int FadingSurfaceInstances;
 
     /// <summary><see cref="MultiMesh"/> instances in the surface draws submitted (summed over surfaces).</summary>
@@ -100,7 +101,7 @@ internal struct MeshDrawItem
     /// <summary>A next-pass or overlay draw (skipped by the object-ID pass).</summary>
     public bool Extra;
 
-    /// <summary>A <see cref="MultiMeshInstance3D"/>'s own instance buffer (drawn alone, never merged), else null.</summary>
+    /// <summary>A <see cref="MultiMeshInstance"/>'s own instance buffer (drawn alone, never merged), else null.</summary>
     public GpuBuffer? Instances;
     public uint InstanceCount;
 
@@ -115,7 +116,7 @@ internal struct MeshDrawItem
 
     /// <summary>
     /// The instance dithers in a visibility-range fade band (#309): its draws use the fade pipelines and push
-    /// <see cref="Fade"/>, (fadeIn, fadeOut) of <see cref="GeometryInstance3D.VisibilityFade"/>.
+    /// <see cref="Fade"/>, (fadeIn, fadeOut) of <see cref="VisibilityRange.Fade"/>.
     /// </summary>
     public bool Fades;
     public Vector2 Fade;
@@ -151,7 +152,7 @@ internal struct ShadowCasterItem
     /// <summary>World bounds of the instance (culled per shadow pass).</summary>
     public Aabb Bounds;
 
-    /// <summary>A <see cref="MultiMeshInstance3D"/>'s own instance buffer (drawn alone), else null.</summary>
+    /// <summary>A <see cref="MultiMeshInstance"/>'s own instance buffer (drawn alone), else null.</summary>
     public GpuBuffer? Instances;
     public uint InstanceCount;
 
@@ -324,14 +325,8 @@ internal sealed class MeshViewDraws
         return ~SingleCount++;
     }
 
-    /// <summary>The node (null for an entity's), model matrix and object ID of placed instance <paramref name="index"/> (tests).</summary>
-    public (GeometryInstance3D? Node, Matrix4x4 Model, uint ObjectId) InstanceAt(int index)
-    {
-        var row = Instances[index].Row;
-        return row >= 0
-            ? (Rows.Instance(row).IsEntity ? null : World!.NodeAt(Rows.Instance(row).Node), Rows.Model(row), Rows.Instance(row).ObjectId)
-            : (Singles[~row].Node < 0 ? null : World!.NodeAt(Singles[~row].Node), Singles[~row].Model, Singles[~row].ObjectId);
-    }
+    /// <summary>The object ID of placed instance <paramref name="index"/> (tests).</summary>
+    public uint ObjectIdAt(int index) => Instances[index].Row is >= 0 and var row ? Rows.Instance(row).ObjectId : Singles[~Instances[index].Row].ObjectId;
 
     public void AddShadowRun(in ShadowCasterRun run)
     {
@@ -349,8 +344,8 @@ internal sealed class MeshViewDraws
 }
 
 /// <summary>
-/// Draws <see cref="GeometryInstance3D"/>s: owns the GPU copies of meshes, materials and textures (reference
-/// counted by the nodes using them), the shared mesh pipeline layout and material set layout, the state-hash
+/// Draws <see cref="MeshInstance"/>s and <see cref="MultiMeshInstance"/>s: owns the GPU copies of meshes, materials and textures (reference
+/// counted by the looks using them), the shared mesh pipeline layout and material set layout, the state-hash
 /// <see cref="PipelineStateCache"/>, and the per-frame instance buffer. Each frame and view it culls the world's
 /// instances against the camera, sorts opaque draws by pipeline → material → mesh and transparent ones back to
 /// front, writes one <see cref="MeshInstanceData"/> per instance and records one instanced draw per run of equal
@@ -452,25 +447,19 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     public static Format FindDepthFormat(IVulkanContext ctx) => ctx.SceneTarget.Depth?.Format ?? Format.D32Sfloat;
 
     /// <summary>
-    /// The time a frame may spend creating GPU resources for nodes met the first time while a scene load warms up
-    /// (<see cref="SceneLoadPacing"/>); further new nodes wait for the next frame.
+    /// The time a frame may spend creating GPU resources for looks met the first time while a scene load warms up
+    /// (<see cref="SceneLoadPacing"/>); further new ones wait for the next frame.
     /// </summary>
     internal static readonly TimeSpan LoadCreationBudget = TimeSpan.FromMilliseconds(100);
 
     private long _creationTicks; // this frame's creation time while pacing (Stopwatch ticks)
     private int _deferredCreations;
 
-    // A node whose GPU resources do not exist yet (or follow a new mesh): what pacing spreads over frames.
-    private static bool NeedsCreation(GeometryInstance3D node) =>
-        node.GpuMesh is null || !ReferenceEquals(node.GetRenderMesh(), node.ResolvedMesh) || node is MultiMeshInstance3D { GpuMultiMesh: null };
-
     // A new terrain chunk whose splat layers are still decoding or packing on the pool: it waits.
-    private bool LayersDecoding(GeometryInstance3D node)
+    private bool LayersDecoding(EntityLook look, Mesh mesh)
     {
-        if (node.GetRenderMesh() is not { } mesh)
-            return false;
         for (var s = 0; s < mesh.SurfaceCount; s++)
-            if (node.GetRenderMaterial(mesh, s) is TerrainSplatMaterial3D splat && TerrainLayerPacker.Defer(splat, _ctx, StreamedLayerSize(splat)))
+            if (MaterialOf(look.Material.Value, mesh, s) is TerrainSplatMaterial3D splat && TerrainLayerPacker.Defer(splat, _ctx, StreamedLayerSize(splat)))
                 return true;
         return false;
     }
@@ -482,7 +471,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// <remarks>
     /// Combined with a preparation epoch (<see cref="BeginPreparation"/>): when <c>BeginFrame</c> skips a frame
     /// (swapchain recreation) the predicted frame number repeats, and the epoch makes the next preparation rebuild
-    /// instead of reusing lists that may reference freed nodes and resources.
+    /// instead of reusing lists that may reference freed resources.
     /// </remarks>
     private ulong CurrentFrame => ((_ctx.FrameStarted ? _ctx.FrameNumber : _ctx.FrameNumber + 1) << 16) | (_epoch & 0xFFFF);
 
@@ -512,41 +501,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// </summary>
     public void DispatchSkinning(CommandBuffer cb) => _skinner?.Dispatch(cb);
 
-    // ── Node resources ─────────────────────────────────────────────────────────
+    // ── Resources of what is drawn ─────────────────────────────────────────────────────────
 
-    /// <summary>
-    /// Brings <paramref name="node"/>'s GPU references up to date (mesh, per-surface materials) and refreshes those
-    /// resources once per frame. Returns false when the node has nothing to draw.
-    /// </summary>
-    private bool Sync(GeometryInstance3D node)
-    {
-        var mesh = node.GetRenderMesh();
-        if (!ReferenceEquals(mesh, node.ResolvedMesh))
-        {
-            ReleaseGeometry(node);
-            node.ResolvedMesh = mesh;
-            if (mesh is not null)
-                node.GpuMesh = AcquireMesh(mesh);
-        }
-
-        if (node.GpuMesh is not { } gpuMesh)
-            return false;
-
-        var frame = CurrentFrame;
-        UpdateMesh(gpuMesh, frame);
-        if (!gpuMesh.HasGeometry)
-            return false;
-
-        if (node.ResolvedMeshGeneration != gpuMesh.Generation || !ReferenceEquals(node.ResolvedOverride, node.MaterialOverride) ||
-            node.ResolvedStamp != node.RenderStamp || node.GpuMaterials.Length != gpuMesh.Surfaces.Length ||
-            !ReferenceEquals(node.ResolvedOverlay, node.MaterialOverlay) || node.ResolvedChainGeneration != Material.ChainGeneration)
-            ResolveMaterials(node, mesh!, gpuMesh);
-
-        PrepareMaterials(node.GpuMaterials, node.GpuExtraPasses, frame);
-        return true;
-    }
-
-    // Refreshes a node's materials, each once per frame.
+    // Refreshes an instance's materials, each once per frame.
     private void PrepareMaterials(MaterialGpu?[] materials, MeshExtraPass[] extras, ulong frame)
     {
         foreach (var material in materials)
@@ -555,29 +512,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         foreach (var extra in extras)
             if (extra.Material.PreparedFrame != frame)
                 PrepareMaterial(extra.Material);
-    }
-
-    private void ResolveMaterials(GeometryInstance3D node, Mesh mesh, MeshGpu gpuMesh)
-    {
-        // Acquire the new references before releasing the old ones, so shared materials are not torn down.
-        var chainGeneration = Material.ChainGeneration;
-        var previous = node.GpuMaterials;
-        var previousExtras = node.GpuExtraPasses;
-        var overlay = node.MaterialOverlay;
-        _surfaceMaterials.Clear();
-        for (var s = 0; s < gpuMesh.Surfaces.Length; s++)
-            _surfaceMaterials.Add(node.GetRenderMaterial(mesh, s));
-        var (resolved, extras) = AcquireMaterials(overlay, mesh.Ground);
-
-        ReleaseSet(node); // the set of the old materials
-        ReleaseMaterials(previous, previousExtras);
-        node.GpuMaterials = resolved;
-        node.GpuExtraPasses = extras;
-        node.ResolvedMeshGeneration = gpuMesh.Generation;
-        node.ResolvedOverride = node.MaterialOverride;
-        node.ResolvedOverlay = overlay;
-        node.ResolvedChainGeneration = chainGeneration;
-        node.ResolvedStamp = node.RenderStamp;
     }
 
     private readonly List<Material> _surfaceMaterials = [];
@@ -633,35 +567,13 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         return n;
     }
 
-    /// <summary>Drops the node's references (it was freed, or its mesh changed).</summary>
-    public void ReleaseGeometry(GeometryInstance3D node)
-    {
-        node.DropRenderColumns();
-        ReleaseSet(node);
-        ReleaseMaterials(node.GpuMaterials, node.GpuExtraPasses);
-        node.GpuMaterials = [];
-        node.GpuExtraPasses = [];
-        node.ResolvedOverlay = null;
-        if (node.GpuMesh is { } mesh)
-            ReleaseMesh(mesh);
-        node.GpuMesh = null;
-        node.ResolvedMesh = null;
-        node.ResolvedMeshGeneration = -1;
-        node.ResolvedOverride = null;
-        if (node is MultiMeshInstance3D { GpuMultiMesh: { } multi } instance)
-        {
-            Release(multi);
-            instance.GpuMultiMesh = null;
-        }
-    }
-
     private void Release(MultiMeshGpu multi)
     {
         multi.Release();
         _multiMeshes.Remove(multi);
     }
 
-    // The instance buffer of a node or an entity, rebuilt when its multimesh, transform or mesh bounds changed; null when nothing is drawn.
+    // The instance buffer of an entity's multimesh, rebuilt when its multimesh, transform or mesh bounds changed; null when nothing is drawn.
     private MultiMeshGpu? SyncMultiMesh(ref MultiMeshGpu? own, MultiMesh multimesh, MeshGpu mesh, in Matrix4x4 model, uint objectId, Vector3 origin)
     {
         if (own is not { } gpu)
@@ -1121,12 +1033,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     public float MeshLodThreshold { get; set; } = 1f;
 
     /// <summary>
-    /// Builds draw lists by asking every node instead of from the render world: slower, the same lists. For the test that
-    /// compares the two (<c>RenderExtractionTests</c>).
-    /// </summary>
-    internal bool AsksEveryNode { get; set; }
-
-    /// <summary>
     /// Culls and sorts <paramref name="world"/>'s geometry for <paramref name="camera"/> into <paramref name="view"/>
     /// (once per frame), collecting shadow casters when <paramref name="collectCasters"/>. <paramref name="viewHeight"/> is
     /// the view's height in pixels for the level-of-detail selection (0: the main view's render height).
@@ -1179,20 +1085,11 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         _prepared.Add(view);
         view.World = world.RenderWorld;
         view.Lens = pass.Lens;
-        if (AsksEveryNode)
-        {
-            foreach (var node in world.GeometryList)
-                if (node.IsVisibleInTree())
-                    AddFromNode(node, pass);
-        }
-        else
-        {
-            Extract(world);
-            view.RowVersion = view.World.RowVersion;
-            AddInstances(world.RenderWorld, pass);
-            if (pass.Entities is { } entities)
-                AddMultiMeshes(entities.Multis, pass);
-        }
+        Extract(world);
+        view.RowVersion = view.World.RowVersion;
+        AddInstances(world.RenderWorld, pass);
+        if (pass.Entities is { } entities)
+            AddMultiMeshes(entities.Multis, pass);
 
         view.Opaque.Sort();
         view.Transparent.Sort();
@@ -1218,114 +1115,19 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         public CullLens Lens;
     }
 
-    /// <summary>
-    /// Brings <paramref name="world"/>'s render world up to date, once per frame (#361): reads the nodes that reported a
-    /// change or whose mesh changed. Nodes with nothing to draw yet are tried again next time.
-    /// </summary>
+    // Brings the world's render world up to date, once per frame (#361).
     private void Extract(World3D world)
     {
         var render = world.RenderWorld;
-        var frame = CurrentFrame;
-        var first = render.CheckedFrame != frame;
-        if (first || !ReferenceEquals(render.Renderer, this))
-        {
-            render.CheckedFrame = frame;
-            if (!ReferenceEquals(render.Renderer, this) || render.ChainGeneration != Material.ChainGeneration)
-            {
-                render.Renderer = this;
-                render.ChainGeneration = Material.ChainGeneration;
-                render.MarkAllDirty();
-            }
-            else
-            {
-                CheckMeshes(render, frame);
-            }
-        }
+        if (render.ReadIn == CurrentFrame)
+            return; // the views before refer to the rows
 
         // A world that was not drawn for a while shows no motion for what happened meanwhile.
-        var number = (uint)(frame >> 16);
-        var moves = number - render.ReadFrame <= 1;
-        render.ReadFrame = number;
-        if (render.DirtyCount > 0)
-        {
-            foreach (var node in render.TakeDirty())
-                if (!Refresh(render, node, number, moves))
-                    render.MarkDirty(node);
-            render.FinishDirty();
-        }
-
-        if (first)
-        {
-            world.EntityMeshes?.Extract(this, render, world.OriginCell, number, moves);
-            render.MoveToAreas(); // later in the frame, the views before refer to the rows
-        }
-    }
-
-    // Reads a node into its columns; false when it has to be read again next frame (its resources are not there yet).
-    private bool Refresh(RenderWorld render, GeometryInstance3D node, uint frame, bool moves)
-    {
-        ref var instance = ref render.Instance(node);
-        moves &= (instance.Flags & RenderInstanceFlags.Ready) != 0;
-        instance.Flags = RenderInstanceFlags.None;
-        if (!node.IsVisibleInTree())
-            return true; // it reports becoming visible
-        if (!node.ReportsRenderChanges)
-        {
-            instance.Flags = RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame;
-            return true;
-        }
-
-        if (!Create(node, out var started))
-            return false;
-        EndCreation(started);
-        if (node.GpuMesh is not { HasGeometry: true } mesh)
-            return false;
-        if (mesh.IsSkinned)
-        {
-            instance.Flags = RenderInstanceFlags.Visible | RenderInstanceFlags.PerFrame;
-            return true;
-        }
-
-        var model = node.ModelMatrix;
-        var range = node.GetRenderRange(LodSelection.MaxScale(model));
-        render.Write(node, model, (node.CustomAabb ?? mesh.Bounds).Transform(model), range, frame, moves);
-        var mirrored = IsMirrored(model);
-        var set = SetFor(node, mesh, mirrored);
-        var flags = RenderInstanceFlags.Visible | RenderInstanceFlags.Ready;
-        if (node.CastShadows)
-            flags |= RenderInstanceFlags.CastsShadows;
-        if (mirrored)
-            flags |= RenderInstanceFlags.Mirrored;
-        if (range.Begin > 0f || range.End > 0f)
-            flags |= RenderInstanceFlags.HasRange;
-        if (node.MayOverrideRange)
-            flags |= RenderInstanceFlags.AsksRange;
-        if (node.VisibilityRangeFadeMode == VisibilityRangeFadeMode.Self)
-            flags |= RenderInstanceFlags.Fades;
-        instance.Mesh = mesh.Slot;
-        instance.MeshGeneration = mesh.Generation;
-        instance.Set = set.Slot;
-        instance.CasterLod = node.ShadowCasterLod;
-        instance.Flags = flags;
-        node.RenderLod = 0;
-        return true;
-    }
-
-    // Syncs a node, its GPU resources created within the frame's budget while a load warms up (ADR 0238); false when it has
-    // nothing to draw this frame. started: when creating began, for EndCreation.
-    private bool Create(GeometryInstance3D node, out long started)
-    {
-        started = SceneLoadPacing.IsActive && NeedsCreation(node) ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-        if (started != 0 && (System.Diagnostics.Stopwatch.GetElapsedTime(0, _creationTicks) >= LoadCreationBudget || LayersDecoding(node)))
-        {
-            _deferredCreations++;
-            return false;
-        }
-
-        if (Sync(node))
-            return true;
-        EndCreation(started);
-        return false;
+        var number = (uint)(CurrentFrame >> 16);
+        var moves = number - (uint)(render.ReadIn >> 16) <= 1;
+        render.ReadIn = CurrentFrame;
+        world.EntityMeshes?.Extract(this, render, world.OriginCell, number, moves);
+        render.MoveToAreas();
     }
 
     private void EndCreation(long started)
@@ -1334,52 +1136,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             _creationTicks += System.Diagnostics.Stopwatch.GetTimestamp() - started;
     }
 
-    // An instance whose node is asked for every view: a generated or skinned mesh, a multimesh, a billboard.
-    private void AddFromNode(GeometryInstance3D node, in ViewPass pass)
-    {
-        if (!Create(node, out var started))
-            return;
-
-        Stats.Instances++;
-        var mesh = node.GpuMesh!;
-        var model = Billboard.Face(node.ModelMatrix, node.RenderBillboard, pass.ViewMatrix);
-        if (node.RenderFixedPixelSize > 0f)
-            model = Billboard.FixedSize(model, node.RenderFixedPixelSize, pass.ViewMatrix, pass.Lens.LodPixelScale, pass.Lens.LodPerspective);
-
-        Aabb bounds;
-        MultiMeshGpu? multi = null;
-        if (node is MultiMeshInstance3D multiNode)
-        {
-            multi = multiNode.Multimesh is { } multimesh
-                ? SyncMultiMesh(ref multiNode.GpuMultiMesh, multimesh, mesh, model, node.ObjectId, node.GetWorld3D()?.RenderOrigin ?? default)
-                : null;
-            EndCreation(started);
-            if (multi is null)
-                return;
-            bounds = multi.WorldBounds;
-        }
-        else
-        {
-            EndCreation(started);
-            bounds = mesh.Bounds.Transform(model);
-        }
-
-        if (node.CustomAabb is { } custom && multi?.Indirect is null)
-            bounds = custom.Transform(model);
-
-        var inRange = node.IsInVisibilityRange(pass.Lens.CameraPosition, bounds);
-        var fade = inRange && multi is null ? node.GetVisibilityFade(pass.Lens.CameraPosition, bounds) : new Vector2(1f, 0f);
-        AddInstance(pass, LookOf(node, pass.View.World!.IndexOf(node), pass, bounds, inRange), mesh, model, bounds, multi, IsMirrored(model), inRange, fade, LodSelection.MaxScale(model), node.LodBias);
-    }
-
     /// <summary>What <see cref="AddInstance"/> draws of an instance besides its mesh and place.</summary>
     private readonly struct InstanceLook
     {
-        /// <summary>Null for an entity's.</summary>
-        public GeometryInstance3D? Node { get; init; }
-
-        /// <summary><see cref="RenderInstance.Node"/>.</summary>
-        public int Place { get; init; }
         public uint ObjectId { get; init; }
         public MaterialGpu?[] Materials { get; init; }
         public MeshExtraPass[] Extras { get; init; }
@@ -1393,22 +1152,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         /// <summary><see cref="SingleInstance.FacesCamera"/>.</summary>
         public bool FacesCamera { get; init; }
     }
-
-    private static InstanceLook LookOf(GeometryInstance3D node, int place, in ViewPass pass, in Aabb bounds, bool inRange, bool casts = true) => new()
-    {
-        Node = node,
-        Place = place,
-        ObjectId = node.ObjectId,
-        Materials = node.GpuMaterials,
-        Extras = node.GpuExtraPasses,
-
-        // Casters cast where they are drawn, or over their own shadow range (ADR 0179); a coarse caster (a tree's
-        // coarse shadow level, an impostor) also casts into the coarse passes from any distance.
-        CasterPasses = casts && pass.Lens.CollectCasters && node.CastShadows
-            ? CasterPasses(node.ShadowCasterLod, node.HasShadowRange ? node.IsInShadowRange(pass.Lens.CameraPosition, bounds) : inRange)
-            : (byte)0,
-        ShadowRange = node.HasShadowRange,
-    };
 
     // The shadow casters and draws of one instance. fade (#309): a single instance in a fade band dithers (its
     // StandardMaterial3D surfaces), shadows too.
@@ -1454,8 +1197,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
         var depth = Vector3.Dot(bounds.Center - pass.Lens.CameraPosition, pass.Forward);
         var lods = mesh.Lods;
-        var nodeLod = 0;
-        var single = view.AddSingle(new SingleInstance { Model = model, ObjectId = look.ObjectId, Node = look.Place, Row = row, FacesCamera = look.FacesCamera });
+        var single = view.AddSingle(new SingleInstance { Model = model, ObjectId = look.ObjectId, Row = row, FacesCamera = look.FacesCamera });
         var decalMask = decals.Count > 0 && multiInstances is null ? decals.MaskFor(bounds) : 0u;
         if (decalMask != 0u)
             Stats.DecalInstances++;
@@ -1464,7 +1206,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             if (surfaces[s].IndexCount == 0 || materials[s] is not { } material)
                 continue;
             var lod = gpuSource?.LodOf(s) ?? LodSelection.Select(lods[s], allowedError);
-            nodeLod = Math.Max(nodeLod, lod);
             var surfaceFades = fades && PipelineKey.SupportsFade(material.ColorShaders);
             var pipeline = GetPipeline(material, material.ColorShaders, mirrored, streams: surfaces[s].HasStreams, fade: surfaceFades);
             var item = new MeshDrawItem
@@ -1506,7 +1247,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             Stats.MultiMeshInstances += (int)multiCount;
         }
 
-        look.Node?.RenderLod = nodeLod;
         foreach (var extra in look.Extras)
         {
             if (surfaces[extra.Surface].IndexCount == 0)
@@ -1569,7 +1309,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// <summary>Caster pass mask: the coarse shadow passes (<see cref="ShadowPass.Coarse"/>: far cascades, the far shadow).</summary>
     internal const byte CoarsePasses = 2;
 
-    // One caster item per shadow-casting surface of node.
+    // One caster item per shadow-casting surface of an instance.
     private static void AddCasters(MeshViewDraws view, in InstanceLook look, in Matrix4x4 model, MeshGpu mesh, bool mirrored, in Aabb bounds,
         GpuBuffer? multiInstances, uint multiCount, MultiMeshGpu? gpuSource, float allowedError, bool fades, Vector2 fade)
     {
@@ -1654,7 +1394,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     /// <summary>
     /// Writes the instances of every view the frame prepared. Call once the frame is recording, before anything can add or
-    /// remove a node: the views refer to rows of the render world. A view prepared later writes its own when it first draws.
+    /// remove an instance: the views refer to rows of the render world. A view prepared later writes its own when it first draws.
     /// </summary>
     public void WriteInstances()
     {
@@ -1688,8 +1428,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             foreach (ref var single in view.Singles.AsSpan(0, view.SingleCount))
                 single.Previous = single.FacesCamera ? single.Model with { Translation = view.Rows.Previous(single.Row, (uint)_ctx.FrameNumber).Translation }
                     : single.Row >= 0 ? view.Rows.Previous(single.Row, (uint)_ctx.FrameNumber)
-                    : single.Node < 0 ? single.Model // an entity's multimesh, whose buffer says how its instances moved
-                    : world.NodeAt(single.Node).Motion.Previous(single.Model, _ctx.FrameNumber);
+                    : single.Model; // a multimesh, whose buffer says how its instances moved
 
         fixed (MeshInstanceData* data = _instances.Allocate(view.Prepassed ? count * 2 : count, out var buffer, out var first))
         {
@@ -1765,7 +1504,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         return false;
     }
 
-    // A view keeps the draws of the last frame that prepared it, and a node freed since (a scene change into a world without
+    // A view keeps the draws of the last frame that prepared it, and a mesh freed since (a scene change into a world without
     // geometry, which prepares nothing) has released their meshes and materials: only this frame's draws are recorded.
     private bool IsStale(MeshViewDraws view) => view.PreparedFrame != CurrentFrame;
 
@@ -2433,7 +2172,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         }
     }
 
-    /// <summary>Releases every GPU object (nodes still holding references are reset by the render server).</summary>
+    /// <summary>Releases every GPU object (the looks of the entities hold none after).</summary>
     public void Dispose()
     {
         if (_disposed) return;

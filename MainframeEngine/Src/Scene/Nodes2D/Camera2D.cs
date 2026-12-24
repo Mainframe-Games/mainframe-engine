@@ -23,10 +23,10 @@ public enum Camera2DProcessCallback : byte
 /// Godot, including when the scroll updates: every process step (subclasses call <c>base.OnProcess</c> first, as Godot's
 /// internal process runs before the script's), on transform changes without smoothing, and on every
 /// <see cref="Zoom"/>/<see cref="Offset"/> set (which keeps the smoothed position). Also the ortho camera 3D visuals are
-/// drawn with when the viewport has no <see cref="Camera3D"/>.
+/// drawn with when the viewport has no 3D camera.
 /// </summary>
 [EditorIcon("camera")]
-public class Camera2D : Node2D, ICurrentCamera
+public class Camera2D : Node2D
 {
     private const float DefaultLimit = 10000000;
 

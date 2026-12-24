@@ -841,3 +841,20 @@ public sealed partial class PhysicalBone3D : RigidBody3D
     [Export] public float DriveStrength { get; set; } = 1f;
     [Export] public float HoldStrength { get; set; }
 }
+
+/// <summary>
+/// How a <see cref="GeometryInstance3D"/> crosses the ends of its visibility range (Godot's <c>VisibilityRangeFadeMode</c>).
+/// </summary>
+public enum VisibilityRangeFadeMode : byte
+{
+    /// <summary>Appears and disappears in one frame; the margins are ignored.</summary>
+    Disabled,
+
+    /// <summary>
+    /// Dithers in and out over ±the margins around each end, in the scene, the depth prepass and the shadow maps (TAA
+    /// turns the dither into a fade). <see cref="StandardMaterial3D"/> surfaces of single instances only: multimeshes,
+    /// foliage (its own <see cref="FoliageMaterial3D.InstanceVisibility"/>), terrain, water, impostors and spatial shaders
+    /// switch at the outer edges of the bands.
+    /// </summary>
+    Self,
+}

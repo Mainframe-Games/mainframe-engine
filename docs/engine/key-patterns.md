@@ -47,9 +47,8 @@ override (frees the scene tree, disposes servers, then renderer, input; keeps th
 ## Nodes, servers and scenes
 
 There is no `Node.Initialize`: nodes reach engine servers through `Tree.Servers` (`RenderServer` is
-registered in `base.OnLoad()`). Visual nodes (`VisualInstance3D`: `MeshInstance3D`, `Sprite3D`)
-create their GPU objects through the render server when they enter the tree and release them when freed;
-cameras (`Camera3D`) are nodes too. [Lights](../rendering/lights-of-entities.md) are entities, and the sky is in the world's resource
+registered in `base.OnLoad()`). [Meshes](../rendering/render-world.md#entities), [lights](../rendering/lights-of-entities.md) and
+[cameras](../rendering/camera-and-environment-of-entities.md) are entities, and the sky is in the world's resource
 [`SceneEnvironment`](../rendering/camera-and-environment-of-entities.md#environment). Node constructors must stay cheap and side-effect free (the
 type registry instantiates every serialized type).
 `RenderServer.ShadowsEnabled = false` (before visuals initialize) runs without a `ShadowSystem`: lit

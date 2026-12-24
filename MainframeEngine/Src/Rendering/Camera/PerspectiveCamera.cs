@@ -3,8 +3,8 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// Perspective camera math (view + projection from a position, forward and up vector). Scenes use the
-/// <see cref="Camera3D"/> node, which drives one of these; tree-less code can use it directly.
+/// Perspective camera math (view + projection from a position, forward and up vector). A game
+/// has an <see cref="Ecs.CameraView"/>, which drives one of these; tools can use it directly (<see cref="SceneViewport.CameraOverride"/>).
 /// </summary>
 public class PerspectiveCamera : ICamera
 {

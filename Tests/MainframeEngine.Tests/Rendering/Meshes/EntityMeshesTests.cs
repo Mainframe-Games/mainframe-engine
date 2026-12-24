@@ -29,7 +29,6 @@ public sealed class EntityMeshesTests : IDisposable
                 look.Pose ??= new SkinState();
             look.Bounds = look.Source!.Bounds;
             look.MeshSlot = _places[look];
-            look.MeshGeneration++;
         }
 
         public int SetOf(EntityLook look, bool mirrored) => _places[look] * 2 + (mirrored ? 1 : 0);
@@ -105,7 +104,7 @@ public sealed class EntityMeshesTests : IDisposable
         Frame();
         var row = Rows().Values.Single();
         Assert.True((row.Instance.Flags & RenderInstanceFlags.FacesCamera) != 0);
-        Assert.Equal(BillboardMode.Enabled, _meshes.FacesAt(~row.Instance.Node));
+        Assert.Equal(BillboardMode.Enabled, _meshes.FacesAt(row.Instance.Slot));
         Assert.Equal(new Vector3(0, -5, -5), row.Bounds.Min);
         Assert.Equal(new Vector3(10, 5, 5), row.Bounds.Max);
 
@@ -154,7 +153,6 @@ public sealed class EntityMeshesTests : IDisposable
         Frame();
 
         var row = RowOf(entity);
-        Assert.True(row.Instance.IsEntity);
         Assert.Equal(RenderInstanceFlags.Visible | RenderInstanceFlags.Ready | RenderInstanceFlags.CastsShadows, row.Instance.Flags);
         Assert.Equal(Matrix4x4.CreateScale(2f) * Matrix4x4.CreateTranslation(1, 2, 3), row.Model);
         Assert.Equal(row.Model, row.Previous);
@@ -285,13 +283,12 @@ public sealed class EntityMeshesTests : IDisposable
         var entity = Spawn(Vector3.Zero);
         var other = Spawn(Vector3.Zero, _large);
         Frame();
-        var (generation, otherGeneration) = (RowOf(entity).Instance.MeshGeneration, RowOf(other).Instance.MeshGeneration);
+        var otherBounds = RowOf(other).Bounds;
         _box.Size = new Vector3(8f);
         _looks.Change(_box);
         Frame();
         Assert.Equal(new Vector3(4f), RowOf(entity).Bounds.Max);
-        Assert.True(RowOf(entity).Instance.MeshGeneration > generation);
-        Assert.Equal(otherGeneration, RowOf(other).Instance.MeshGeneration);
+        Assert.Equal(otherBounds, RowOf(other).Bounds);
     }
 
     [Fact]
@@ -337,14 +334,12 @@ public sealed class EntityMeshesTests : IDisposable
     {
         var tree = new SceneTree(new ServerRegistry());
         var entity = tree.World.Spawn(new LocalTransform(Vector3.Zero), new MeshInstance(ResourceHandle.Of<Mesh>(_box)));
-        var pick = ObjectIdPicker.ResultOf(EntityMeshes.ObjectIdBit | (uint)entity.Index, tree, tree.World);
+        var pick = ObjectIdPicker.ResultOf(PickResult.IdOf(entity), tree.World);
         Assert.True(pick.Hit);
         Assert.Equal(entity, pick.Entity);
-        Assert.Null(pick.Node);
 
         tree.World.Despawn(entity);
-        Assert.Equal(Entity.Null, ObjectIdPicker.ResultOf(EntityMeshes.ObjectIdBit | (uint)entity.Index, tree, tree.World).Entity);
-        Assert.Same(tree.Root, ObjectIdPicker.ResultOf((uint)(ulong)tree.Root.Id, tree, null).Node);
+        Assert.Equal(Entity.Null, ObjectIdPicker.ResultOf(PickResult.IdOf(entity), tree.World).Entity);
         tree.Shutdown();
     }
 

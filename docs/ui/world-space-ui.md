@@ -31,15 +31,13 @@ on a quad, clicked with the mouse or a crosshair), and the camera helpers they u
 
 ## Camera helpers
 
-`Camera3D` (all with the synced render camera, no TAA jitter):
+For an `ICamera` (`RenderServer.GetRenderCamera`, no TAA jitter) and a view size:
 
-- `UnprojectPosition(worldPoint)` → framebuffer pixel, top-left origin (Godot's `unproject_position`); a static overload
-  takes an `ICamera` and a viewport size, and `Camera3D.Project(viewProjection, point, size)` skips the matrix product for
-  code projecting many points.
-- `IsPositionBehind(point)` (behind the near plane), `IsPositionInFrustum(point)`.
-- `GetFrustum()` (the engine's `Frustum`: `Intersects(Aabb)`, `Contains(point)`, `CopyPlanes`) and
-  `GetFrustumPlanes(Span<Plane>)`: six normalised planes, left, right, bottom, top, near, far. **Normals point inwards**
-  (Godot's point outwards): a point is inside when every `Plane.DotCoordinate` is ≥ 0.
+- `CameraProjection.UnprojectPosition(camera, worldPoint, size)` is the framebuffer pixel, top-left origin (Godot's `unproject_position`);
+  `CameraProjection.Project(viewProjection, point, size)` skips the matrix product for code projecting many points.
+- `new Frustum(camera.ViewMatrix * camera.ProjectionMatrix)` has `Intersects(Aabb)`, `Contains(point)` and `CopyPlanes`: six normalised
+  planes, left, right, bottom, top, near, far. **Normals point inwards** (Godot's point outwards): a point is inside when every
+  `Plane.DotCoordinate` is ≥ 0.
 
 ## Text layout and fallback fonts
 
@@ -232,8 +230,8 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 - **Label options.** `TextLayout` breaks lines into strings rather than writing `GlyphQuad`s into a caller span
   (layout runs only when a label changes); `Font.Draw` keeps its single-line path, and `Label2D` and labels in the world share the
   breaking (ADR 0251). `AlphaCut` reuses `SpriteAlphaCut`; `TextRenderPriority` is the text's material priority (Godot's
-  `render_priority`, since `VisualInstance3D.RenderPriority` is node order). `VisibilityRangeEnd` is
-  `GeometryInstance3D`'s (no 10 % fade). There is no `Fog` toggle: labels always fog.
+  `render_priority`, since 1.x's `VisualInstance3D.RenderPriority` was node order). `VisibilityRangeEnd` is
+  a plain cut (no 10 % fade). There is no `Fog` toggle: labels always fog.
 - **The batched renderer** (ADR 0258) differs from the proposal's `Text3DRenderer`:
   - Labels are posed on the CPU (billboard and `FixedSize` in the model matrix, as ADR 0251 does for meshes), not in the
     vertex shader; the shader only builds the quad.
@@ -289,7 +287,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 
 ### What shipped (ADR 0200)
 
-A first slice for Buy My Snake Oil's NPC name tags (mainframe-engine#56): `Camera3D.UnprojectPosition` and
+A first slice for Buy My Snake Oil's NPC name tags (mainframe-engine#56): 1.x's `Camera3D.UnprojectPosition` and
 `IsPositionBehind`; `Label3D` as an `ArrayMesh` of glyph quads on the mesh batcher (outline surfaces per atlas page, then
 text surfaces) with Godot's defaults; `StandardMaterial3D.NoDepthTest`. G11.1–G11.4 (ADR 0251) grew the options on that
 mesh, and ADR 0258 moved unshaded labels to the batched renderer.

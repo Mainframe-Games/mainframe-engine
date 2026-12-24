@@ -24,10 +24,7 @@ internal struct SingleInstance
     public Matrix4x4 Previous;
     public uint ObjectId;
 
-    /// <summary>The node's place in <see cref="RenderWorld.NodeAt"/>.</summary>
-    public int Node;
-
-    /// <summary>The instance's row when its columns are up to date, else -1: its node keeps its previous matrix itself.</summary>
+    /// <summary>The instance's row; -1 for a multimesh, which has none.</summary>
     public int Row;
 
     /// <summary>The model is the row's turned to the camera.</summary>

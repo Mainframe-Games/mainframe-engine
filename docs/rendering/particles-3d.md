@@ -190,8 +190,7 @@ mesh batcher.
   particles; `BillboardMode` (new on the material, Godot's; `BillboardMode.Particles` is new); `UvScale`/`UvOffset`.
 - **Fog and glow.** Fragments are fogged like other geometry (`applyFog`); additive ones fade to nothing in the fog
   instead of toward its colour. Colours and emission above 1 are HDR, so the glow post blooms them.
-- **Order in the frame.** Blended emitters (`VisualInstance3D.DrawsTransparent`) draw after the blended meshes, in tree
-  order; opaque and cutout emitters draw with the other self-drawn visuals, after the opaque meshes. Pipelines: depth
+- **Order in the frame.** Blended emitters draw after the blended meshes; opaque and cutout emitters draw after the opaque meshes. Pipelines: depth
   test on (off with `NoDepthTest`), depth writes only for opaque and cutout, less-or-equal.
 - **Depth prepass and TAA (ADR 0163).** Particles are not in the prepass and have no motion vectors. In the main view
   their pipelines mark TAA's reactive mask in the scene alpha, as water does (`BlendMode.AlphaReactive` for mixed and
@@ -358,8 +357,8 @@ Release, a machine shared with other builds:
 - **A sibling simulation** (the plan's fallback) at first; ADR 0303 phase 4 made `ParticleSimulation3D` the 2D
   emitter's simulation too.
 - `DrawOrder` defaults to `ViewDepth`, not Godot's `Index`, so blended particles sort without setup.
-- The material's billboard modes apply to particle draw passes only; `MeshInstance3D` surfaces ignore `BillboardMode` and
-  `BlendMode` (they always mix), and `Sprite3D` treats `Particles` as `Enabled`.
+- The material's billboard modes apply to particle draw passes only; meshes ignore `BillboardMode` and
+  `BlendMode` (they always mix), and `FacesCamera` treats `Particles` as `Enabled`.
 
 ## Changes from the proposal
 

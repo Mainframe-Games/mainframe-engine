@@ -21,17 +21,19 @@ world.Get<CameraView>(cutscene).Priority = 10;
 | `Fov` | 45°, vertical |
 | `Near`, `Far` | 0.1 m, 1000 m |
 | `Priority`, `Enabled` | 0, `true` |
-| `ShadowQualityLimit` | `High`, as [`Camera3D.ShadowQualityLimit`](shadow-system.md) |
+| `ShadowQualityLimit` | `High`; lowers the [shadow quality](shadow-system.md) for this view |
 | `Attributes` | none; a handle to a `CameraAttributesPractical` ([depth of field, film effects](post-processing.md)) |
 
-The tree picks it once a frame, after its last schedule, and shows it to the root viewport. A `Camera3D` there, or `CameraOverride`, comes first. Everything that follows the
-view does so with either: level of detail, terrain, the ocean, 3D sound, UI markers and panels. `CameraView.From(node)` takes the settings of a node.
+The tree picks it once a frame, after its last schedule, and shows it to the root viewport. `CameraOverride` comes first. Everything that follows the
+view uses it: level of detail, terrain, the ocean, 3D sound, UI markers and panels.
 
 A system finds the ray under the mouse, and where the camera is, in the resource [`SceneView`](../engine/ecs.md#input). Code that has the camera's components asks them:
 
 ```csharp
 var (origin, direction) = view.RayThrough(place, pixel, viewSize);
 ```
+
+`CameraProjection` does the same for any `ICamera`, and the way back: `UnprojectPosition(camera, point, viewSize)` is the pixel where a point is drawn.
 
 ## Environment
 
@@ -98,4 +100,4 @@ view, `Capture` it and make a `Texture2D.FromPixels`.
 - The systems of the game do not run in a view's own world, nor do physics and navigation, and terrain, water and trees of entities are not shown there.
 - In another look at the game's world, the levels of terrain and ocean are those for the window's camera.
 - A view can be drawn for one entity at a time; a second one waits until the first is gone.
-- Only the window and the entity of a `RendersTo` see through a `CameraView`; `SubViewport` nodes need camera nodes. For 2D there is [`CameraView2D`](../2d/sprites-of-entities.md#camera), which shows the 3D world too while no `CameraView` is `Enabled`.
+- Only the window and the entity of a `RendersTo` see through a `CameraView`. For 2D there is [`CameraView2D`](../2d/sprites-of-entities.md#camera), which shows the 3D world too while no `CameraView` is `Enabled`.

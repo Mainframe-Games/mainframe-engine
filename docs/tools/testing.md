@@ -182,7 +182,7 @@ sequenceDiagram
   entities that `mfe scene upgrade` makes of them (`RenderTestGame.Show`, `ShownScene`): the scene class moves the data nodes and `ShownScene`
   writes their places to the entities, and `Shown.Get<T>(node)` is a component of a node's entity. A scene whose nodes have no counterpart
   fails (`LeftBehind`). What a node drew in `OnDraw` is a `Drawn` with a `CanvasDrawing`, a sub-viewport an `OffscreenView` (`Show(root, view)`), and a
-  document without a file `ShowDocument(rml)`. Only `render-extraction` is still a tree of engine nodes:
+  document without a file `ShowDocument(rml)`. Some of them:
   `lit-shapes` (procedural sky, grid, floor quad,
   two boxes, one shadow-casting directional light), `multi-light` (same geometry, directional + spot +
   point shadow casters; self-checks that every shadow sub-pass's ring slot holds its own matrix),
@@ -278,8 +278,7 @@ sequenceDiagram
   the baseline, an identity or a channel-rotation LUT, adjustments, or a tonemapper), `post-dof` (a box before a striped
   wall; far, near or no depth of field, `--count 3` everything at once with the camera turning) and `post-film` (flat grey
   and black bars: vignette, grain, aberration) ([Color pipeline → testing](../rendering/color-pipeline.md#testing)). Scenes that read `frame.clip.z` see t = frame / 60 s: `Engine` sums the
-  fixed deltas into `FrameContext.Time`. The lit and physics scenes use `MeshInstance3D`s with primitive meshes since
-  M3 (the physics crates share one `BoxMesh` and one material per colour). Every host scene runs audio on the silent
+  fixed deltas into `FrameContext.Time`. The lit and physics scenes use primitive meshes (the physics crates share one `BoxMesh` and one material per colour). Every host scene runs audio on the silent
   null device.
 - **Host hooks** (command line): `--size WxH` (layout points), `--scale S` (fixed content scale, see *Window* below),
   `--resize WxH@frame` (layout points, through `Engine.ResizeWindow`), `--toggle-vsync frame` (swapchain recreation
