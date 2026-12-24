@@ -76,6 +76,63 @@ public sealed class BoneIkTests : IDisposable
         }
     }
 
+    // A straight leg from (0, 1, 0), half a metre to the knee and half to the foot, that bends towards +Z.
+    private (Entity Leg, Entity Goal, SkeletonPose Pose) StraightLeg(Vector3 goal, float influence = 1f)
+    {
+        var rig = new Rig { BoneNames = ["Hip", "Knee", "Foot"], BoneParents = [-1, 0, 1], BoneRests = [At(0f, 1f, 0f), At(0f, -0.5f, 0f), At(0f, -0.5f, 0f)] };
+        var walker = World.Spawn(Place(Vector3.Zero), default(GlobalTransform), new Skeleton(ResourceHandle.Of(rig)));
+        var target = World.Spawn(Place(goal));
+        var leg = World.Spawn(Leg(walker) with { Target = target, Pole = World.Spawn(Place(new Vector3(0f, 0.7f, 2f))), Influence = influence });
+        _tree.Tick(Frame);
+        return (leg, target, World.Skeletons.PoseOf(walker)!);
+    }
+
+    [Fact]
+    public void TheFootReachesItsGoalWithTheKneeTowardsThePoleAndTheBonesKeepTheirLength()
+    {
+        var goal = new Vector3(0.3f, 0.3f, 0.2f);
+        var (leg, _, pose) = StraightLeg(goal);
+        AssertNear(goal, pose.GlobalOf(2).Origin);
+        Assert.InRange(World.Read<BoneIk>(leg).Distance, 0f, 1e-3f);
+        var knee = pose.GlobalOf(1).Origin;
+        Assert.True(knee.Z > 0.05f, $"{knee}");
+        Assert.Equal(0.5f, Vector3.Distance(new Vector3(0f, 1f, 0f), knee), 3);
+        Assert.Equal(0.5f, Vector3.Distance(knee, goal), 3);
+    }
+
+    [Fact]
+    public void AGoalOutOfReachStraightensTheLegTowardsIt()
+    {
+        var (leg, _, pose) = StraightLeg(new Vector3(2f, 1f, 0f));
+        AssertNear(new Vector3(1f, 1f, 0f), pose.GlobalOf(2).Origin, 0.02f);
+        Assert.InRange(World.Read<BoneIk>(leg).Distance, 0.99f, 1.02f);
+    }
+
+    [Fact]
+    public void APartOfTheInfluenceStopsOnTheWayAndNoneLeavesThePose()
+    {
+        var goal = new Vector3(0.3f, 0.3f, 0.2f);
+        var (leg, target, pose) = StraightLeg(goal, influence: 0.5f);
+        var foot = pose.GlobalOf(2).Origin;
+        Assert.InRange(Vector3.Distance(foot, goal), 0.05f, Vector3.Distance(Vector3.Zero, goal) - 0.05f);
+        for (var i = 0; i < 5; i++) // posed anew each frame, as a clip does: always from there, not from the last result
+        {
+            pose.SetRotation(0, Quaternion.Identity);
+            _tree.Tick(Frame);
+            AssertNear(foot, pose.GlobalOf(2).Origin, 1e-5f);
+        }
+
+        World.Set(target, Place(goal, 0.7f));
+        World.Get<BoneIk>(leg) = World.Read<BoneIk>(leg) with { Influence = 1f, TurnsEnd = true };
+        _tree.Tick(Frame);
+        Assert.InRange(MathF.Abs(Quaternion.Dot(Quaternion.Normalize(pose.GlobalOf(2).Basis.GetRotation()), Quaternion.CreateFromAxisAngle(Vector3.UnitY, 0.7f))), 0.9999f, 1.0001f);
+
+        World.Get<BoneIk>(leg).Influence = 0f;
+        _tree.Tick(Frame);
+        AssertNear(Vector3.Zero, pose.GlobalOf(2).Origin, 1e-5f);
+        Assert.Equal(Quaternion.Identity, pose.GetRotation(1));
+    }
+
     [Fact]
     public void ALimbsOwnEntityIsItsGoalAndMayBeAttached()
     {
