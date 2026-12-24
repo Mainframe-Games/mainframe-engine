@@ -182,7 +182,7 @@ repo's `just forest` runs `Forest Demo.app`).
   blocks by `World.Spawn(prefab, …)`, ADR 0330; `IEntityReferences` names a component's `Entity` fields); per-column change ticks per
   chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:
   `[System]` static methods in partial classes, turned into `EcsSystem`s by `MainframeEngine.Generators/SystemGenerator.cs`,
-  MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `Events.cs`: `EventReader<T>`/`EventWriter<T>` parameters, a cursor per system, ADR 0352; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`, `Lookup<T>`/`LookupMut<T>` for components of other entities (ADR 0391); `Schedules` plans each
+  MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `Events.cs`: `EventReader<T>`/`EventWriter<T>` parameters, a cursor per system, ADR 0352; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`, `Lookup<T>`/`LookupMut<T>` for components of other entities (ADR 0391), `World` for a system that runs alone (ADR 0392); `Schedules` plans each
   `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
   `LocalTransform`, `GlobalTransform`, their `…2D` twins, `Parent`, `WorldCell`/`WorldPosition` (64 m cells, ADR 0323); `World.Hierarchy`, the breadth-first index derived from `Parent`;
   `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
