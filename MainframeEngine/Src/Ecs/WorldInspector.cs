@@ -32,6 +32,8 @@ public readonly record struct ComponentValueInfo(string Name, ComponentFieldInfo
 public static class WorldInspector
 {
     private const int NestedDepth = 2;
+    private const string Rounded = "0.###";
+    private const string Exact = "R";
 
     /// <summary>Every set of components that has entities, the most common first.</summary>
     public static ArchetypeInfo[] Archetypes(World world)
@@ -115,12 +117,21 @@ public static class WorldInspector
         var components = new ComponentValueInfo[archetype.Ids.Length];
         for (var column = 0; column < components.Length; column++)
         {
-            var type = ComponentRegistry.Info(archetype.Ids[column]).Type;
-            components[column] = new ComponentValueInfo(NameOf(type), archetype.Sizes[column] == 0 ? [] : FieldsOf(world, type, Box(world, entity, row, column, type)));
+            components[column] = Describe(world, entity, row, column, Rounded);
         }
 
         Array.Sort(components, static (a, b) => string.CompareOrdinal(a.Name, b.Name));
         return components;
+    }
+
+    /// <summary>One component of the entity in <paramref name="row"/> of its chunk, with every number to its last digit.</summary>
+    internal static ComponentValueInfo DescribeExactly(World world, Entity entity, int row, int column) => Describe(world, entity, row, column, Exact);
+
+    private static ComponentValueInfo Describe(World world, Entity entity, int row, int column, string format)
+    {
+        var archetype = world.Locate(entity, out _).Archetype;
+        var type = ComponentRegistry.Info(archetype.Ids[column]).Type;
+        return new ComponentValueInfo(NameOf(type), archetype.Sizes[column] == 0 ? [] : FieldsOf(world, type, Box(world, entity, row, column, type), format));
     }
 
     private static unsafe object Box(World world, Entity entity, int row, int column, Type type)
@@ -129,13 +140,13 @@ public static class WorldInspector
         return RuntimeHelpers.Box(ref chunk.Data[chunk.Offsets[column] + (row * chunk.Archetype.Sizes[column])], type.TypeHandle)!;
     }
 
-    private static ComponentFieldInfo[] FieldsOf(World world, Type type, object value) => Array.ConvertAll(
+    private static ComponentFieldInfo[] FieldsOf(World world, Type type, object value, string format) => Array.ConvertAll(
         Fields(type),
         field =>
         {
             var content = field.GetValue(value);
             var entity = content switch { Entity it => it, Parent parent => parent.Value, _ => default };
-            return new ComponentFieldInfo(NameOf(field), Text(world, content, NestedDepth), entity);
+            return new ComponentFieldInfo(NameOf(field), Text(world, content, NestedDepth, format), entity);
         });
 
     [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Only for people to read: a field that a trimmed game no longer has metadata of is left out.")]
@@ -153,7 +164,7 @@ public static class WorldInspector
         return $"{(tick < 0 ? type.Name : type.Name[..tick])}<{string.Join(", ", type.GetGenericArguments().Select(NameOf))}>";
     }
 
-    private static string Text(World world, object? value, int depth)
+    private static string Text(World world, object? value, int depth, string format)
     {
         switch (value)
         {
@@ -162,19 +173,19 @@ public static class WorldInspector
             case Entity entity:
                 return !entity.IsNull && NameOf(world, entity) is { Length: > 0 } name ? $"{entity} {name}" : entity.ToString();
             case float number:
-                return Text(number);
+                return Text(number, format);
             case double number:
-                return number.ToString("0.###", CultureInfo.InvariantCulture);
+                return number.ToString(format, CultureInfo.InvariantCulture);
             case bool flag:
                 return flag ? "true" : "false";
             case Vector2 v:
-                return $"{Text(v.X)}, {Text(v.Y)}";
+                return $"{Text(v.X, format)}, {Text(v.Y, format)}";
             case Vector3 v:
-                return $"{Text(v.X)}, {Text(v.Y)}, {Text(v.Z)}";
+                return $"{Text(v.X, format)}, {Text(v.Y, format)}, {Text(v.Z, format)}";
             case Vector4 v:
-                return $"{Text(v.X)}, {Text(v.Y)}, {Text(v.Z)}, {Text(v.W)}";
+                return $"{Text(v.X, format)}, {Text(v.Y, format)}, {Text(v.Z, format)}, {Text(v.W, format)}";
             case Quaternion v:
-                return $"{Text(v.X)}, {Text(v.Y)}, {Text(v.Z)}, {Text(v.W)}";
+                return $"{Text(v.X, format)}, {Text(v.Y, format)}, {Text(v.Z, format)}, {Text(v.W, format)}";
             case Enum:
                 return value.ToString() ?? "";
             case IFormattable formattable:
@@ -187,8 +198,8 @@ public static class WorldInspector
         var text = value.ToString() ?? "";
         if (text != type.ToString() || depth == 0)
             return text;
-        return $"{{ {string.Join(", ", Fields(type).Select(field => $"{NameOf(field)}: {Text(world, field.GetValue(value), depth - 1)}"))} }}";
+        return $"{{ {string.Join(", ", Fields(type).Select(field => $"{NameOf(field)}: {Text(world, field.GetValue(value), depth - 1, format)}"))} }}";
     }
 
-    private static string Text(float value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    private static string Text(float value, string format) => value.ToString(format, CultureInfo.InvariantCulture);
 }

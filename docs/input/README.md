@@ -10,7 +10,7 @@ described on the same page.
 | Page | What it covers |
 |---|---|
 | [Cameras and input](cameras-and-input.md) | Cameras and their maths, input events, actions and the input map |
-| [Seeded runs and input replay](input-replay.md) | `--seed` and `GameRandom`, recording input to `.mfinput` files and replaying them, screenshots at chosen frames |
+| [Seeded runs and input replay](input-replay.md) | `--seed` and `GameRandom`, recording input to `.mfinput` files and replaying them, screenshots at chosen frames, state hashes and `mfe replay bisect` |
 
 ## Planned
 

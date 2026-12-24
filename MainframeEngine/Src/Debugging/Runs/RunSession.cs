@@ -26,6 +26,9 @@ public enum RunConditions
 
     /// <summary>A failed <see cref="RunReport.Check"/>.</summary>
     Check = 1 << 5,
+
+    /// <summary>A replay whose state hash is not the recorded one, or that compared none.</summary>
+    Divergence = 1 << 6,
 }
 
 /// <summary>
@@ -210,6 +213,16 @@ internal sealed class RunSession : ILogSink
         return null;
     }
 
+    /// <summary>The run replays <paramref name="replay"/>, which the caller keeps up to date.</summary>
+    public void Replays(RunReplay replay) => _report.Replay = replay;
+
+    /// <summary>The replay's state is not the recorded one for the first time.</summary>
+    public void Diverged(string detail)
+    {
+        if (FailsOn(RunConditions.Divergence))
+            Met(ExitCode.Diverged, "failOn", "divergence", detail);
+    }
+
     public void Value(string name, double value)
     {
         lock (_gate)
@@ -322,6 +335,8 @@ internal sealed class RunSession : ILogSink
 
         AddBudget("cpu", _options.BudgetCpuMs, _report.Timings?.Cpu);
         AddBudget("gpu", _options.BudgetGpuMs, _report.Timings?.Gpu);
+        if (FailsOn(RunConditions.Divergence) && _report.Replay is not { Hashes: > 0 })
+            Met(ExitCode.Diverged, "failOn", "divergence", "No state hash was compared: the file has none for the ticks that ran (record it with --fixed-fps).");
         if (FailsOn(RunConditions.Alloc) && _report.Allocations.Frames == 0)
             Met(ExitCode.ConditionFailed, "failOn", "alloc", $"No frame was measured: the run ended within the {AllocationWarmupFrames} warm-up frames, or the profiler was off.");
     }

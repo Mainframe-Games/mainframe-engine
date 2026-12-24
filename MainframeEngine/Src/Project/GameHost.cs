@@ -746,7 +746,12 @@ public class GameHost : Engine
             return; // frames count once the game is on screen
         }
 
-        _inputRun?.Update(); // before the tree's tick: the replay's events for the step about to run
+        if (_inputRun?.Update() == true) // before the tree's tick: the replay's events for the step about to run
+        {
+            Quit(ExitCode.Ok); // --state-out is written
+            return;
+        }
+
         _watchRun?.Update();
         _updates++;
         var capture = false;

@@ -240,8 +240,9 @@ does not load), 64 (bad command line), 70 (unhandled exception) or the game's ow
 | `--frame-capture` | allow `SceneTree.CaptureFrame` (a game's own screenshot harness; implied by `--screenshot`) |
 | `--screenshot-at <frames>` · `--screenshot-dir <dir>` | save a PNG at each of these updates (`60,240`) as `<dir>/frame-000060.png` (default `screenshots`); rejected with `--headless` |
 | `--seed <n>` | seed `GameRandom`, the game's random numbers ([Seeded runs & input replay](../input/input-replay.md)) |
-| `--record-input <file.mfinput>` · `--replay-input <file.mfinput>` | record the input devices to a file, or replay one in place of the devices (sets `--fixed-fps`, `--seed`, `--scene` from the file, `--sync-load`, deterministic 3D physics) |
+| `--record-input <file.mfinput>` · `--replay-input <file.mfinput>` | record the input devices to a file, or replay one in place of the devices (sets `--fixed-fps`, `--seed`, `--scene` from the file, `--sync-load`). Both together write the replay to a new file with this run's state hashes |
 | `--watch-out <file.jsonl>` · `--watch <file.json>` | write watched values per update and the run's events as JSON Lines; the second names the values (default: every moving physics body). `mfe upgrade baseline` uses them ([Keeping the game the same](../upgrade/2.0/sameness.md#recording-a-baseline)) |
+| `--state-at <tick>` · `--state-out <file.jsonl>` | write every component of every entity before this tick, then quit ([Seeded runs & input replay](../input/input-replay.md#state-hashes)) |
 | `--report <file.json>` · `--fail-on <list>` · `--budget cpu=<ms>,gpu=<ms>` · `--timeout <s>` · `--log-json <file.jsonl>` | say whether the run worked: a JSON report, exit codes with a meaning, a JSON log. `mfe run` passes them ([Run reports](../tools/run-reports.md)) |
 | `--dev-overlay` | start with the developer overlay (F12) shown (QA captures) |
 | `--sync-load` | load the start scene synchronously, without the loading screen (as `loading.async: false`; before/after timings) |
