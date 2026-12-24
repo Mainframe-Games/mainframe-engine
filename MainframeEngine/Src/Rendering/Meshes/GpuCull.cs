@@ -38,6 +38,7 @@ internal struct GpuCullView
     public float RequestNear;
     public float RequestLookahead;
     public Vector4 Light;
+    public GpuOcclusionView Occlusion;
     public GpuCullCorners DecalLower, DecalUpper;
 }
 
@@ -87,12 +88,12 @@ internal readonly struct GpuCullPush(uint count)
 /// <summary>The kernels of <see cref="GpuCull"/> (<c>Assets/Shaders/Mesh/Scene*.vk.comp.slang</c>), shared by every view.</summary>
 internal sealed class GpuCullKernels(IVulkanContext ctx) : IDisposable
 {
-    private readonly ComputeShader _cull = Shader("SceneCull", 9, 5, 6, 7);
+    private readonly ComputeShader _cull = Shader("SceneCull", 12, 5, 6, 7);
     private readonly ComputeShader _args = Shader("SceneArgs", 4, 2, 3);
     private readonly ComputeShader _instances = Shader("SceneInstances", 11, 8, 9, 10);
 
     /// <summary>The most storage buffers one of them binds.</summary>
-    public const int StorageBuffers = 11;
+    public const int StorageBuffers = 12;
 
     public ComputeKernel Cull => _cull.Kernel(ctx);
     public ComputeKernel Args => _args.Kernel(ctx);
@@ -312,7 +313,11 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     /// Records the three passes. The scene's tables are up to date (<see cref="GpuScene.Upload"/>), its world has the rows the views were built
     /// from, and no render pass is active.
     /// </summary>
-    public void Record(CommandBuffer cb, GpuScene scene, GpuCullKernels kernels)
+    /// <param name="cb">The frame's command buffer.</param>
+    /// <param name="scene">The scene's tables.</param>
+    /// <param name="kernels">The passes.</param>
+    /// <param name="pyramid">What the first view is tested against besides; null: nothing.</param>
+    public void Record(CommandBuffer cb, GpuScene scene, GpuCullKernels kernels, DepthPyramid? pyramid = null)
     {
         if (BucketCount == 0)
             return;
@@ -321,6 +326,8 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
             view.Frame = (uint)ctx.FrameNumber;
             view.WritesPrevious = _previous ? 1u : 0u;
         }
+
+        _views[0].Occlusion = pyramid?.ViewFrom(_views[0].Camera) ?? default;
 
         var input = _inputs.AsSpan(ctx.FrameSlot * Inputs, Inputs);
         Write(ref input[0], _views.AsSpan(0, _viewCount));
@@ -341,7 +348,9 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         var sets = _descriptors.AsSpan(ctx.FrameSlot * Kernels, Kernels);
         VkBufferHandle views = input[0]!.Handle, groups = input[1]!.Handle, setTable = input[2]!.Handle, buckets = input[3]!.Handle;
         VkBufferHandle bounds = scene.Bounds!.Handle, seen = _seen!.Handle, counts = _counts!.Handle, instances = Instances!.Handle;
-        kernels.Cull.WriteSet(sets[0], [views, groups, setTable, buckets, bounds, seen, counts, Distances?.Buffer!.Handle ?? counts, scene.Details!.Handle]); // the kernel does not write it then
+        kernels.Cull.WriteSet(sets[0], [views, groups, setTable, buckets, bounds, seen, counts, Distances?.Buffer!.Handle ?? counts, // the kernel does not write it then
+            scene.Details!.Handle,
+            _views[0].Occlusion.Levels != 0 ? pyramid!.Buffer!.Handle : counts, scene.Models!.Handle, scene.Moved.Handle]);
         kernels.Args.WriteSet(sets[1], [buckets, input[4]!.Handle, counts, Args!.Handle]);
         kernels.Instances.WriteSet(sets[2], [views, groups, setTable, buckets, bounds, scene.Models!.Handle, scene.Moved.Handle, seen, counts, instances,
             PreviousInstances?.Handle ?? _counts.Handle]); // the kernel does not write it then

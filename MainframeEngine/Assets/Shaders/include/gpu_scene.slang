@@ -52,6 +52,12 @@ struct CullView
     float requestNear;      // the least distance of a texture request; below 0: the view makes none
     float requestLookahead; // how much nearer than they are its instances count
     float4 light;      // of a shadow pass: its place and range, 0: endless
+    float4 occlusionRows[4]; // the view-projection the depth pyramid was drawn with (DepthPyramid.cs)
+    float3 occlusionOrigin;  // what that is relative to
+    uint occlusionLevels;    // of the pyramid; 0: nothing is tested against it
+    uint4 occlusionStarts[2]; // where each level starts
+    int2 occlusionSize;      // the depth's pixels
+    uint2 occlusionPad;
     float4 decalLower[MAX_DECALS];
     float4 decalUpper[MAX_DECALS];
 };
@@ -89,6 +95,9 @@ struct CullDraw
     uint firstIndex;
     int vertexOffset;
 };
+
+// DepthPyramid.cs: a texel of its level 0 is this many pixels wide, as a power of two; of each further level one more.
+static const uint kPyramidShift = 2;
 
 // Rows per thread group: a group culls up to this many neighbours in the table.
 static const uint kRows = 64;
