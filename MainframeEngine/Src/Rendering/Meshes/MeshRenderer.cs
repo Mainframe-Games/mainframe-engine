@@ -1484,7 +1484,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         }
 
         if (TextureRequests)
-            RequestTextures(look.Node, mesh, materials, model, bounds, pass.Lens.CameraPosition, pass.Lens.LodPixelScale, pass.Lens.LodPerspective, pass.RequestNear);
+            RequestTextures(mesh, materials, model, bounds, pass.Lens.CameraPosition, pass.Lens.LodPixelScale, pass.Lens.LodPerspective, pass.RequestNear);
 
         var depth = Vector3.Dot(bounds.Center - pass.Lens.CameraPosition, pass.Forward);
         var lods = mesh.Lods;

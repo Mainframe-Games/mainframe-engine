@@ -329,7 +329,7 @@ internal sealed unsafe partial class MeshRenderer
                 foreach (var row in Culling.RowsOf(s))
                 {
                     ref readonly var instance = ref Culling.Rows.Instance(row);
-                    RequestTextures(instance.IsEntity ? null : render.NodeAt(instance.Node), _meshTable[instance.Mesh]!, _setTable[instance.Set]!.Materials, Culling.Rows.Model(row), Culling.Rows.Bounds(row),
+                    RequestTextures(_meshTable[instance.Mesh]!, _setTable[instance.Set]!.Materials, Culling.Rows.Model(row), Culling.Rows.Bounds(row),
                         lens.CameraPosition, lens.LodPixelScale, lens.LodPerspective, pass.RequestNear);
                 }
             }

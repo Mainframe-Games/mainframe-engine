@@ -11,6 +11,7 @@
 [[vk::binding(4, 0)]] StructuredBuffer<SceneBounds> bounds;
 [[vk::binding(5, 0)]] RWStructuredBuffer<float> seen;
 [[vk::binding(6, 0)]] RWStructuredBuffer<uint> counts; // per bucket: how many
+[[vk::binding(7, 0)]] RWStructuredBuffer<uint> nearest; // per set, of the view with texture requests: two distances (GpuSetDistance)
 
 struct Push
 {
@@ -53,6 +54,18 @@ bool isInView(uint v, float3 lower, float3 upper)
     }
 
     return true;
+}
+
+// MeshRenderer.RequestTextures: how near the set's instances are. Positive floats compare like their bits.
+void noteDistance(uint v, SceneBounds b)
+{
+    float near = views[v].requestNear;
+    if (near < 0.0)
+        return;
+    float distance = length(views[v].camera - clamp(views[v].camera, b.lower, b.upper));
+    distance = max(near, distance - views[v].requestLookahead);
+    InterlockedMin(nearest[b.set * 2], asuint(distance));
+    InterlockedMin(nearest[b.set * 2 + 1], asuint((views[v].perspective != 0 ? distance : 1.0) / b.maxScale));
 }
 
 float allowedError(uint v, SceneBounds b)
@@ -102,6 +115,7 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
 
     float error = set.levels > 1 ? allowedError(v, b) : 0.0;
     seen[item] = error;
+    noteDistance(v, b);
     for (uint d = 0; d < set.draws; d++)
     {
         uint first = set.firstBucket + d * set.levels;

@@ -35,7 +35,8 @@ internal struct GpuCullView
     public uint FirstSet;
     public uint WritesPrevious;
     public uint CasterPasses;
-    public uint Pad0, Pad1;
+    public float RequestNear;
+    public float RequestLookahead;
     public Vector4 Light;
     public GpuCullCorners DecalLower, DecalUpper;
 }
@@ -78,7 +79,7 @@ internal readonly struct GpuCullPush(uint count)
 /// <summary>The kernels of <see cref="GpuCull"/> (<c>Assets/Shaders/Mesh/Scene*.vk.comp.slang</c>), shared by every view.</summary>
 internal sealed class GpuCullKernels(IVulkanContext ctx) : IDisposable
 {
-    private readonly ComputeShader _cull = Shader("SceneCull", 7, 5, 6);
+    private readonly ComputeShader _cull = Shader("SceneCull", 8, 5, 6, 7);
     private readonly ComputeShader _args = Shader("SceneArgs", 3, 1, 2);
     private readonly ComputeShader _instances = Shader("SceneInstances", 11, 8, 9, 10);
 
@@ -161,6 +162,24 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
 
     /// <summary>Last frame's matrices of the <see cref="Instances"/>, at the same places; null when the view does not need them.</summary>
     public GpuBuffer? PreviousInstances { get; private set; }
+
+    /// <summary>
+    /// Measures how near the sets of the first view are, when that has texture requests (<see cref="GpuCullView.RequestNear"/>); null: nothing asks.
+    /// </summary>
+    public GpuSetDistances? Distances { get; private set; }
+
+    /// <summary>Turns <see cref="Distances"/> on or off.</summary>
+    public void Measure(bool distances)
+    {
+        if (distances)
+        {
+            Distances ??= new GpuSetDistances(ctx);
+            return;
+        }
+
+        Distances?.Dispose();
+        Distances = null;
+    }
 
     /// <summary>Buckets of all views so far.</summary>
     public int BucketCount { get; private set; }
@@ -291,11 +310,13 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
             _pool = CreatePool(kernels);
         }
 
+        Distances?.Begin(_setCount);
+
         // No frame in flight reads this slot's sets. The buffers may be others than two frames ago.
         var sets = _descriptors.AsSpan(ctx.FrameSlot * Kernels, Kernels);
         VkBufferHandle views = input[0]!.Handle, groups = input[1]!.Handle, setTable = input[2]!.Handle, buckets = input[3]!.Handle;
         VkBufferHandle bounds = scene.Bounds!.Handle, seen = _seen!.Handle, counts = _counts!.Handle, instances = Instances!.Handle;
-        kernels.Cull.WriteSet(sets[0], [views, groups, setTable, buckets, bounds, seen, counts]);
+        kernels.Cull.WriteSet(sets[0], [views, groups, setTable, buckets, bounds, seen, counts, Distances?.Buffer!.Handle ?? counts]); // the kernel does not write it then
         kernels.Args.WriteSet(sets[1], [buckets, counts, Args!.Handle]);
         kernels.Instances.WriteSet(sets[2], [views, groups, setTable, buckets, bounds, scene.Models!.Handle, scene.Moved.Handle, seen, counts, instances,
             PreviousInstances?.Handle ?? _counts.Handle]); // the kernel does not write it then
@@ -304,6 +325,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.AllCommandsBit, AccessFlags.ShaderWriteBit | AccessFlags.TransferWriteBit,
             PipelineStageFlags.TransferBit | PipelineStageFlags.ComputeShaderBit, AccessFlags.TransferWriteBit | AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit);
         ctx.Vk.CmdFillBuffer(cb, _counts.Handle, 0, ((ulong)BucketCount + 1) * sizeof(uint), 0);
+        Distances?.Fill(cb);
         ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit,
             PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit);
 
@@ -320,6 +342,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit,
             PipelineStageFlags.VertexInputBit | PipelineStageFlags.DrawIndirectBit | PipelineStageFlags.TransferBit,
             AccessFlags.VertexAttributeReadBit | AccessFlags.IndirectCommandReadBit | AccessFlags.TransferReadBit);
+        Distances?.End(cb);
     }
 
     private void DispatchGroups(CommandBuffer cb, ComputeKernel kernel, DescriptorSet set)
@@ -386,5 +409,6 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
         Args?.Dispose();
         Instances?.Dispose();
         PreviousInstances?.Dispose();
+        Distances?.Dispose();
     }
 }

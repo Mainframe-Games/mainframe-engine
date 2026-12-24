@@ -97,7 +97,10 @@ internal static class TextureMipRequest
     /// at <paramref name="speed"/>, at least <paramref name="near"/>.
     /// </summary>
     public static float LookaheadDistance(float distance, float near, float speed) =>
-        MathF.Max(near, distance - MathF.Max(speed, 0f) * LookaheadSeconds);
+        MathF.Max(near, distance - Lookahead(speed));
+
+    /// <summary>How much nearer things count at <paramref name="speed"/>.</summary>
+    public static float Lookahead(float speed) => MathF.Max(speed, 0f) * LookaheadSeconds;
 
     /// <summary>
     /// The finest level the GPU samples: <c>floor(log2(texels / pixels))</c> clamped to 0 … <paramref name="levels"/> − 1.
