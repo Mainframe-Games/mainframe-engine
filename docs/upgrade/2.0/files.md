@@ -21,6 +21,7 @@ mfe upgrade                  # rewrite old files in the current format, rename l
 | `--force` | Run when git has uncommitted changes in the project |
 | `--no-code` | Skip the build that collects the `MF2xxx` code diagnostics |
 | `--solution <file>` | The solution or project to build for the code diagnostics (default: the one in the project folder) |
+| `--to 2.0` | Also turn the nodes of scenes and code into entities ([Converting a game](converting.md)) |
 | `--project <dir>` | The project folder (default: the current one) |
 
 The rules it keeps:
@@ -41,8 +42,8 @@ changes no file of the project.
 
 ## Scenes of entities
 
-Scenes of nodes load in this engine as before. A game that moves to systems turns them into scenes of entities with `mfe scene upgrade`, which lists what has no component:
-[Scenes of entities](../../assets/entity-scenes.md#from-nodes).
+Scenes of nodes do not load in 2.0. `mfe upgrade --to 2.0` converts them with the game's own node classes ([Converting a game](converting.md)). `mfe scene upgrade` converts single files that have only
+the engine's nodes: [Scenes of entities](../../assets/entity-scenes.md#from-nodes).
 
 ## The FileFormats table
 
