@@ -456,7 +456,7 @@ static void Shoot(EventReader<ActionInput> input, Res<SceneView> view, ResMut<Ph
 }
 ```
 
-- An event has the name of the action, whether it was pressed or released, and where the mouse was. Name every button in the [input map](project-and-gamehost.md#input-actions); then players can rebind it.
+- An event has the name of the action, whether it was pressed or released, where the mouse was, and with `ByMouse` whether a mouse button did it: only then the player means that place. Name every button in the [input map](project-and-gamehost.md#input-actions); then players can rebind it.
 - In 2D, `Res<CanvasView>` has `ToCanvas(it.Position)`.
 - None come while the tree is paused, as for nodes. A pause menu's system reads `InputState`.
 - `SceneView` shows the last frame, as the player saw it.
