@@ -42,7 +42,7 @@ public static partial class CampfireSound
                 StereoSpread = 0.7f,
                 Curves =
                 [
-                    Over(Wind, GranularTarget.Volume, (0f, -80f), (0.05f, -30f), (0.5f, -12f), (1f, 0f)),
+                    Over(Wind, GranularTarget.Volume, (0f, -80f), (0.05f, -24f), (0.5f, -6f), (1f, 2f)),
                     Over(Wind, GranularTarget.Pitch, (0f, -5f), (1f, 3f)),
                     Over(Wind, GranularTarget.Length, (0f, 1.4f), (1f, 0.6f)),
                     Over(Wind, GranularTarget.Cutoff, (0f, 500f), (0.5f, 2500f), (1f, 12000f)),
@@ -66,7 +66,7 @@ public static partial class CampfireSound
                 PitchSpread = 2f,
                 Curves =
                 [
-                    Over(Fire, GranularTarget.Volume, (0f, -80f), (0.1f, -24f), (1f, 0f)),
+                    Over(Fire, GranularTarget.Volume, (0f, -80f), (0.1f, -15f), (1f, -2f)),
                     Over(Fire, GranularTarget.Pitch, (0f, 2f), (1f, -4f)),
                     Over(Fire, GranularTarget.Cutoff, (0f, 800f), (1f, 6000f)),
                 ],
@@ -84,7 +84,7 @@ public static partial class CampfireSound
                 Curves =
                 [
                     Over(Fire, GranularTarget.Density, (0f, 0f), (0.1f, 0.3f), (1f, 2f)),
-                    Over(Fire, GranularTarget.Volume, (0f, -6f), (1f, 0f)),
+                    Over(Fire, GranularTarget.Volume, (0f, 0f), (1f, 4f)),
                 ],
             },
         ],
