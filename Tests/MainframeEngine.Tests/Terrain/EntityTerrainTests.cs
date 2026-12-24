@@ -6,7 +6,7 @@ namespace MainframeEngine.Tests.Terrain;
 
 using Terrain = MainframeEngine.Ecs.Terrain;
 
-/// <summary>Terrains of entities (docs/worlds/terrain.md#terrains-of-entities, ADR 0394). The geometry and the queries are those of <see cref="Terrain3DTests"/>: it is the same code.</summary>
+/// <summary>Terrains of entities (docs/worlds/terrain.md#terrains-of-entities, ADR 0394). The geometry and the queries are those of <see cref="TerrainGroundTests"/>: it is the same code.</summary>
 [Collection(nameof(SerialAllocationGates))]
 public sealed class EntityTerrainTests : IDisposable
 {
@@ -45,7 +45,7 @@ public sealed class EntityTerrainTests : IDisposable
     }
 
     [Fact]
-    public void ItShowsOneLevelPerChunkAndAnswersLikeTheNode()
+    public void ItShowsOneLevelPerChunkAndAnswersWithTheHeightOfItsData()
     {
         var data = Hills();
         var at = new Vector3(-20, 3, 5);
@@ -54,9 +54,8 @@ public sealed class EntityTerrainTests : IDisposable
         _h.Run(1);
 
         var ground = Terrains.Of(entity)!;
-        var node = _h.Add(new Terrain3D { Data = Hills(), Position = at, LodBias = 0.01f });
-        Assert.Equal((1, node.ChunksPerSide, node.LodLevels), (Terrains.Count, ground.ChunksPerSide, ground.LodLevels));
-        Assert.Equal(node.HeightAt(3.3f, 20.7f), ground.HeightAt(3.3f, 20.7f), 4);
+        Assert.Equal((1, data.ChunksPerSide), (Terrains.Count, ground.ChunksPerSide));
+        Assert.Equal(TerrainDataTests.Hills(23f, 16f) + 3f, ground.HeightAt(3f, 21f), 0.002f); // a vertex of the map, which begins at (-20, 5)
         Assert.Same(ground, Terrains.At(3.3f, 20.7f));
         Assert.True(Terrains.TryGetHeight(3.3f, 20.7f, out var height));
         Assert.Equal(ground.HeightAt(3.3f, 20.7f), height);
@@ -65,17 +64,16 @@ public sealed class EntityTerrainTests : IDisposable
 
         World.Spawn(new LocalTransform(at + new Vector3(0, 10, 0)), default(GlobalTransform), new CameraView());
         _h.Run(2);
-        node.UpdateLods(new Vector3(0, 10, 0));
         for (var cz = 0; cz < ground.ChunksPerSide; cz++)
         {
             for (var cx = 0; cx < ground.ChunksPerSide; cx++)
             {
-                Assert.Equal(node.GetChunkLod(cx, cz), ground.GetChunkLod(cx, cz));
                 for (var level = 0; level < ground.LodLevels; level++)
                     Assert.Equal(level == ground.GetChunkLod(cx, cz), World.Get<MeshInstance>(Terrains.ChunkOf(entity, cx, cz, level)).Visible);
             }
         }
 
+        Assert.Equal(0, ground.GetChunkLod(0, 0)); // below the camera
         Assert.NotEqual(0, ground.GetChunkLod(ground.ChunksPerSide - 1, ground.ChunksPerSide - 1));
     }
 

@@ -1,0 +1,298 @@
+using System.Diagnostics;
+using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.Physics;
+using MainframeEngine.Trees;
+
+namespace MainframeEngine.Tests.Trees;
+
+/// <summary>The stand of trees that a <see cref="Forest"/> shows: chunks, levels, collision and saving (ADR 0158).</summary>
+[Collection(nameof(Scene.SerialResources))]
+public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
+{
+    private readonly PhysicsHarness3D _h = new();
+
+    public void Dispose() => _h.Dispose();
+
+    // Two species: aspens with two seeds, low-poly bushes with one (fast to generate).
+    private static TreeSpecies[] Species() =>
+    [
+        new TreeSpecies { Preset = "Aspen Small", Seeds = [1, 2] },
+        new TreeSpecies { Preset = "Bush 2", Style = TreeStyle.LowPoly },
+    ];
+
+    private static TreePlacement[] Grid(int perSide, float spacing, Vector3 origin)
+    {
+        var placements = new List<TreePlacement>();
+        for (var z = 0; z < perSide; z++)
+            for (var x = 0; x < perSide; x++)
+                placements.Add(new TreePlacement(origin + new Vector3(x * spacing, 0, z * spacing), x * 0.7f, 0.8f + 0.1f * (z % 3), (x + z) % 2));
+        return [.. placements];
+    }
+
+    private World World => _h.Tree.World;
+
+    private Entity AddForest(TreePlacement[] trees)
+    {
+        var forest = World.Spawn(LocalTransform.Identity, new Forest(ResourceHandle.Of(new TreePlacements(Species(), trees))) { ChunkSize = 16f });
+        _h.Run(1);
+        return forest;
+    }
+
+    private TreeStand StandOf(Entity forest) => World.Forests.Of(forest).Stand;
+
+    private static Material? MaterialOf(TreeBatch batch, int surface) => new SurfaceMaterials(batch.Bark, batch.Leaves).Of(batch.Trees.Mesh!, surface);
+
+    [Fact]
+    public void ChunksFloorNegativeCoordinates()
+    {
+        Assert.Equal(new Vector2I(0, 0), TreeScatter.ChunkOf(new Vector3(0.1f, 5, 15.9f), 16f));
+        Assert.Equal(new Vector2I(-1, -1), TreeScatter.ChunkOf(new Vector3(-0.1f, 0, -16f), 16f));
+        Assert.Equal(new Vector2I(-2, 1), TreeScatter.ChunkOf(new Vector3(-16.01f, 0, 16f), 16f));
+    }
+
+    [Fact]
+    public void VariantsAreAStableHashOfThePosition()
+    {
+        var counts = new int[3];
+        for (var i = 0; i < 300; i++)
+        {
+            var p = new Vector3(i * 1.37f - 200f, 0, i * 0.91f);
+            var v = TreeScatter.VariantOf(p, 3);
+            Assert.Equal(v, TreeScatter.VariantOf(p, 3));
+            counts[v]++;
+        }
+
+        Assert.All(counts, c => Assert.InRange(c, 60, 140));
+        Assert.Equal(0, TreeScatter.VariantOf(Vector3.One, 1));
+    }
+
+    [Fact]
+    public void PlacementsAreBucketedPerChunkVariantAndLevel()
+    {
+        // 6 × 6 trees 5 m apart from (−14, −14): x and z span −14 … 11, so chunks −1 and 0 on both axes.
+        var placements = Grid(6, 5f, new Vector3(-14, 0, -14));
+        var forest = AddForest(placements);
+        var species = World.Read<Forest>(forest).Trees.Value!.Species;
+        var settings = World.Read<Forest>(forest);
+        var (stand, shown, _) = World.Forests.Of(forest);
+        Assert.Equal(4, stand.ChunkCount);
+        var batches = stand.Batches;
+        Assert.Equal(batches.Select(it => it.Trees), shown.Select(it => World.Read<MultiMeshInstance>(it).Instances.Value));
+
+        // Expected buckets from the placements themselves.
+        var expected = placements
+            .GroupBy(p => (TreeScatter.ChunkOf(p.Position, 16f), p.Species,
+                TreeScatter.VariantOf(p.Position, species[p.Species].VariantCount)))
+            .ToDictionary(g => g.Key, g => g.ToArray());
+        Assert.Equal(expected.Count * 3, batches.Count);
+
+        foreach (var group in batches.GroupBy(b => (b.Chunk, b.Species, b.Variant)))
+        {
+            var levels = group.OrderBy(b => b.Lod).ToArray();
+            Assert.Equal([0, 1, 2], levels.Select(b => b.Lod));
+            var trees = expected[group.Key];
+            var bounds = levels[0].Bounds;
+            foreach (var batch in levels)
+            {
+                Assert.Equal(trees.Length, batch.Trees.InstanceCount);
+                Assert.Equal(bounds, batch.Bounds);
+                Assert.Equal(3, batch.LodCount);
+                var (begin, end) = TreeMesh.LodRange(batch.Lod, 3, settings.Lod1Distance, settings.Lod2Distance, settings.MaxDistance);
+                Assert.Equal(begin, batch.Begin);
+                Assert.Equal(end, batch.End);
+                Assert.Same(species[batch.Species].GetVariant(batch.Variant)!.Lods[batch.Lod], batch.Trees.Mesh);
+            }
+
+            // Every tree of the bucket stands in its chunk at its position, yaw and scale.
+            for (var i = 0; i < trees.Length; i++)
+            {
+                var transform = levels[0].Trees.GetInstanceTransform(i);
+                Assert.Equal(trees[i].Position, transform.Origin);
+                Assert.Equal(group.Key.Chunk, TreeScatter.ChunkOf(transform.Origin, 16f));
+                Assert.Equal(trees[i].Scale, transform.Basis.GetScale().Y, 1e-4f);
+            }
+        }
+
+        Assert.Equal(placements.Length, batches.Where(b => b.Lod == 0).Sum(b => b.Trees.InstanceCount));
+    }
+
+    [Fact]
+    public void ColourVariationGoesOnMaterialCopiesOfTheForest()
+    {
+        var forest = AddForest(Grid(4, 3f, Vector3.Zero));
+        var shared = Assert.IsType<FoliageMaterial3D>(MaterialOf(StandOf(forest).Batches.First(b => b.Species == 0), 1));
+        Assert.Equal(0f, shared.InstanceValueJitter);
+
+        // ADR 0175: with variation on, the batches draw copies carrying it; the species' materials stay untouched.
+        (World.Get<Forest>(forest).ValueJitter, World.Get<Forest>(forest).HueJitter) = (0.15f, 0.1f);
+        _h.Run(1); // builds again, with copies
+        var copy = Assert.IsType<FoliageMaterial3D>(MaterialOf(StandOf(forest).Batches.First(b => b.Species == 0), 1));
+        Assert.NotSame(shared, copy);
+        Assert.Equal((0.15f, 0.1f), (copy.InstanceValueJitter, copy.InstanceHueJitter));
+        Assert.Equal(0f, shared.InstanceValueJitter);
+        Assert.False(copy.InstanceVisibility); // per-chunk levels: only the colour differs
+
+        // A later change reaches the copies in place.
+        World.Get<Forest>(forest).HueJitter = 0.05f;
+        _h.Run(1);
+        Assert.Equal(0.05f, copy.InstanceHueJitter);
+    }
+
+    [Fact]
+    public void SpeciesUseTheirStylesMaterialsAndSharedVariants()
+    {
+        var forest = AddForest(Grid(4, 3f, Vector3.Zero));
+        var species = World.Read<Forest>(forest).Trees.Value!.Species;
+        var batches = StandOf(forest).Batches;
+        Assert.IsType<FoliageMaterial3D>(MaterialOf(batches.First(b => b.Species == 0), 1));
+        Assert.IsType<StandardMaterial3D>(MaterialOf(batches.First(b => b.Species == 1), 0));
+        Assert.Equal(TreeStyle.LowPoly, species[1].GetVariant(0)!.Style);
+
+        // Variants are generated once per species and seed.
+        Assert.Same(species[0].GetVariant(1), species[0].GetVariant(1));
+        Assert.NotSame(species[0].GetVariant(0), species[0].GetVariant(1));
+        Assert.Equal(2, species[0].GetVariant(1)!.Seed);
+    }
+
+    [Fact]
+    public void FarLevelsCanSkipShadowsAndDistancesUpdateInPlace()
+    {
+        var forest = AddForest(Grid(4, 3f, Vector3.Zero));
+        var (stand, shown, _) = World.Forests.Of(forest);
+
+        // Changes the forest, and hands back every batch with what its entity says.
+        List<(TreeBatch Batch, bool Casts, ShadowCasterLod Lod)> With(Func<Forest, Forest> change)
+        {
+            World.Get<Forest>(forest) = change(World.Read<Forest>(forest));
+            _h.Run(1);
+            Assert.Equal(shown, World.Forests.Of(forest).Batches); // in place
+            return [.. stand.Batches.Zip(shown, (batch, it) => (batch, World.Read<MultiMeshInstance>(it).CastsShadows, World.Read<MultiMeshInstance>(it).ShadowCasterLod))];
+        }
+
+        Assert.All(With(it => it), b => Assert.Equal(b.Batch.Lod <= 1, b.Casts)); // far chunks do not cast by default
+        Assert.All(With(it => it with { ShadowMaxLod = 2 }), b => Assert.True(b.Casts));
+        Assert.All(With(it => it with { ShadowMaxLod = 0 }), b => Assert.Equal(b.Batch.Lod == 0, b.Casts));
+        Assert.All(With(it => it with { CastsShadows = false }), b => Assert.False(b.Casts));
+
+        // ADR 0167: the coarse level casts into the sun's coarse passes from any distance, the finer ones only into the
+        // fine passes (up to ShadowMaxLod), the coarser ones not at all.
+        var all = With(it => it with { CastsShadows = true, ShadowMaxLod = 1, ShadowCoarseLod = 1 });
+        Assert.All(all, b => Assert.Equal(b.Batch.Lod <= 1, b.Casts));
+        Assert.All(all.Where(b => b.Batch.Lod == 0), b => Assert.Equal(ShadowCasterLod.Fine, b.Lod));
+        Assert.All(all.Where(b => b.Batch.Lod == 1), b => Assert.Equal(ShadowCasterLod.Coarse, b.Lod));
+
+        // ADR 0179: per chunk, the coarse level casts into the fine passes from where level 0 stops (Lod1Distance, by the
+        // chunk's centre), not only where it is drawn, so no chunk is without a casting level.
+        Assert.Equal(30f, stand.Settings.ShadowHandOff(3, impostor: false));
+        foreach (var (batch, _, _) in all.Where(b => b.Batch.Lod == 1))
+        {
+            Assert.True(batch.HasShadowRange);
+            var centre = batch.Bounds.Center;
+            var far = centre + new Vector3(0f, 0f, 85f); // past level 1's visibility range
+            Assert.Equal(batch.LodCount > 2, !batch.IsDrawn(far, Matrix4x4.Identity, batch.Bounds)); // a 2-level bush draws level 1 on
+            Assert.True(batch.Casts(far, Matrix4x4.Identity, batch.Bounds));
+            Assert.False(batch.Casts(centre + new Vector3(0f, 0f, 29f), Matrix4x4.Identity, batch.Bounds));
+        }
+
+        Assert.All(all.Where(b => b.Batch.Lod != 1), b => Assert.False(b.Batch.HasShadowRange));
+        all = With(it => it with { ShadowCoarseLod = -1 });
+        Assert.All(all, b => Assert.Equal((ShadowCasterLod.All, b.Batch.Lod <= 1, false), (b.Lod, b.Casts, b.Batch.HasShadowRange)));
+
+        all = With(it => it with { Lod1Distance = 12f, MaxDistance = 400f });
+        Assert.All(all.Where(b => b.Batch.Lod == 1), b => Assert.Equal(12f, b.Batch.Begin));
+        Assert.All(all.Where(b => b.Batch.Lod == 2), b => Assert.Equal(400f, b.Batch.End));
+    }
+
+    [Fact]
+    public void EveryTreeGetsATrunkCapsuleInItsChunk()
+    {
+        var placements = Grid(6, 5f, new Vector3(-14, 0, -14));
+        var forest = AddForest(placements);
+        var (stand, _, trunks) = World.Forests.Of(forest);
+        Assert.Equal(4, trunks.Length);
+        Assert.Equal(placements.Length, stand.Trunks.Sum(it => it.Shapes.Length));
+
+        // A ray at chest height along a row of trees hits the first trunk.
+        var first = placements[0];
+        var ray = (From: first.Position + new Vector3(-6, 1, 0), To: first.Position + new Vector3(2, 1, 0));
+        Assert.True(_h.Query.RayCast(ray.From, ray.To, out var hit));
+        var species = World.Read<Forest>(forest).Trees.Value!.Species[first.Species];
+        var radius = species.GetVariant(TreeScatter.VariantOf(first.Position, species.VariantCount))!.TrunkRadius;
+        Assert.Equal(first.Position.X - radius * first.Scale, hit.Position.X, 0.05f);
+
+        World.Get<Forest>(forest).Collision = false;
+        _h.Run(1);
+        Assert.Empty(World.Forests.Of(forest).Trunks);
+        Assert.False(_h.Query.RayCast(ray.From, ray.To, out _));
+    }
+
+    [Fact]
+    public void PlacementsAreSavedAndBuiltFromTheScene()
+    {
+        var before = EntityScene.FromWorld(World).Prefab.Count;
+        var placements = Grid(3, 4f, new Vector3(1, 2, 3));
+        AddForest(placements);
+        var saved = EntityScene.FromWorld(World);
+        Assert.Equal(before + 1, saved.Prefab.Count); // without the batches and trunks
+
+        using var h = new PhysicsHarness3D();
+        EntityScene.Parse(saved.ToJson()).Spawn(h.Tree.World);
+        h.Run(1);
+        var forest = Entity.Null;
+        foreach (var chunk in h.Tree.World.Query<Forest>())
+            forest = chunk.Entities[0];
+        var loaded = h.Tree.World.Read<Forest>(forest).Trees.Value!;
+        Assert.Equal(placements, Enumerable.Range(0, loaded.Count).Select(it => loaded[it]));
+        Assert.Equal(2, loaded.Species.Length);
+        Assert.Equal([1, 2], loaded.Species[0].Seeds);
+        Assert.Equal(placements.Length, h.Tree.World.Forests.Of(forest).Stand.Batches.Where(b => b.Lod == 0).Sum(b => b.Trees.InstanceCount));
+    }
+
+    [Fact]
+    public void ReportsCollisionCost()
+    {
+        // Not a gate (timing varies with the machine and the test load): the numbers for the docs. 2,000 trees over
+        // 256 m, a capsule per tree in one static body per 32 m chunk, and a character walking among them for 10 s,
+        // against the same walk without the trunks.
+        var placements = Grid(45, 256f / 45f, new Vector3(-128, 0, -128))[..2000];
+        var results = new List<string>();
+        foreach (var collision in new[] { true, false, true }) // the first run warms up (JIT)
+        {
+            using var h = new PhysicsHarness3D();
+            WalkSystems.AddSystems(h.Tree.Schedules);
+            var world = h.Tree.World;
+            world.Spawn(new LocalTransform(new Vector3(0, -0.5f, 0)), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = new Vector3(300, 1, 300) }));
+            var trees = new TreePlacements(Species(), placements);
+            foreach (var species in trees.Species)
+                for (var v = 0; v < species.VariantCount; v++)
+                    species.GetVariant(v); // generate first: time the build alone
+            var build = Stopwatch.StartNew();
+            var forest = world.Spawn(LocalTransform.Identity, new Forest(ResourceHandle.Of(trees)) { Collision = collision });
+            h.Run(1);
+            var buildMs = build.Elapsed.TotalMilliseconds;
+            var walker = world.Spawn(new LocalTransform(new Vector3(-100, 1, -100)), new Body3D(BodyMode.Kinematic),
+                new Collider3D(new CapsuleShape3D { Radius = 0.35f, Height = 1.8f }), new Character3D(), new Walk { Velocity = new Vector3(1.5f, 0, 1.1f) });
+            world.Add(walker, default(BodyVelocity3D));
+            h.Run(60); // warm up
+            var step = Stopwatch.StartNew();
+            h.Run(600);
+            results.Add($"collision {(collision ? "on" : "off")}: build {buildMs:F1} ms ({world.Forests.Of(forest).Trunks.Length} bodies), " +
+                        $"{step.Elapsed.TotalMilliseconds / 600:F3} ms per physics frame with a walking character");
+        }
+
+        foreach (var line in results.Skip(1))
+            output.WriteLine(line);
+    }
+
+    [Fact]
+    public void AForestWithoutTreesBuildsNothing()
+    {
+        var forest = AddForest([]);
+        Assert.Empty(StandOf(forest).Batches);
+        Assert.Equal(0, StandOf(forest).ChunkCount);
+        World.Read<Forest>(forest).Trees.Value!.Set([new TreePlacement(Vector3.Zero, 0, 1, 7)]); // unknown species: skipped
+        _h.Run(1);
+        Assert.Empty(StandOf(forest).Batches);
+    }
+}

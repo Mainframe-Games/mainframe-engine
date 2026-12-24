@@ -1,3 +1,4 @@
+using MainframeEngine.Ecs;
 using MainframeEngine.Networking;
 
 namespace MainframeEngine.Tests.Networking;
@@ -16,6 +17,7 @@ internal sealed class NetHarness : IDisposable
     public const string BoxUid = "scn_00000000a003";
     public const string AllTypesUid = "scn_00000000a004";
     public const string MarkerUid = "scn_00000000a005";
+    public const string TankUid = "scn_00000000a006";
 
     private readonly LoopbackTransport _endpoint;
     private readonly NetworkConditions? _conditions;
@@ -47,6 +49,17 @@ internal sealed class NetHarness : IDisposable
     public static PackedScene BoxScene { get; } = PackedScene.Pack(new NetBox { Name = "Box" });
     public static PackedScene AllTypesScene { get; } = PackedScene.Pack(new NetAllTypes { Name = "AllTypes" });
     public static PackedScene MarkerScene { get; } = PackedScene.Pack(new Node3D { Name = "Marker" });
+
+    /// <summary>A hull with a turret that turns by itself, of entities; <see cref="TankUid"/>. Tests register it where they need it.</summary>
+    public static EntityScene TankScene { get; } = BuildTankScene();
+
+    private static EntityScene BuildTankScene()
+    {
+        using var world = new World();
+        var hull = world.Spawn(LocalTransform.Identity, new Networked(), new NetHealth());
+        world.Spawn(new LocalTransform(System.Numerics.Vector3.UnitY), new Networked(), new Parent(hull), new NetAim());
+        return EntityScene.FromWorld(world);
+    }
 
     /// <summary>Player root, a plain "Body" child and a networked "Body/Part" grandchild.</summary>
     private static PackedScene BuildPlayerScene()

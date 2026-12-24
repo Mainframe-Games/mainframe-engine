@@ -533,7 +533,7 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
   not written, dirty-only writes, weight normalisation, `SurfaceAt`, splat texture sync, water bed; layers 8–11: the
   third map's round trip, an 8-layer terrain's unchanged `splat-0/1.png` bytes and no `splat-2.png`, stale-file
   deletion, 1–12 weights per cell, painting layer 10 and the splat array);
-  `Terrain3DTests` (headless tree: unowned unsaved chunks, mesh layout and UVs, collision faces = LOD 0 triangles bit
+  `TerrainGroundTests` (headless tree: unowned unsaved chunks, mesh layout and UVs, collision faces = LOD 0 triangles bit
   for bit, `HeightAt` = drawn triangles, world raycast, edits rebuild only touched chunks and raise `Changed`, LOD errors
   and selection, skirts, undo/redo bit-exact, data replacement, Faceted, water, a `CharacterBody3D` capsule standing
   1 cm (its safe margin) above the surface, a sphere resting on it, physics rays agree); `TerrainSaveTests` (scene

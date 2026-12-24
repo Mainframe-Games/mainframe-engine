@@ -45,28 +45,28 @@ public sealed class TerrainMaterialTests
     [Fact]
     public void AFacetedTerrainWithoutAMaterialDrawsWithItsOwnDefaultPalette()
     {
-        var faceted = new Terrain3D { Data = TerrainData.Create(TerrainProfile.Faceted, 32, 2f) };
+        var faceted = new TerrainGround(TerrainData.Create(TerrainProfile.Faceted, 32, 2f));
         var material = Assert.IsType<TerrainMaterial3D>(faceted.RenderMaterial);
-        Assert.Same(faceted, material.Terrain);
+        Assert.Same(faceted.Data, material.Ground);
         Assert.Same(material, faceted.RenderMaterial);
         Assert.Equal(8, material.Surfaces.Length);
-        Assert.NotSame(material, new Terrain3D { Data = TerrainData.Create(TerrainProfile.Faceted, 32, 2f) }.RenderMaterial);
+        Assert.NotSame(material, new TerrainGround(TerrainData.Create(TerrainProfile.Faceted, 32, 2f)).RenderMaterial);
 
-        var realistic = new Terrain3D { Data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f) };
-        Assert.Same(Terrain3D.DefaultMaterial, realistic.RenderMaterial);
+        var realistic = new TerrainGround(TerrainData.Create(TerrainProfile.Realistic, 64, 1f));
+        Assert.Same(TerrainGround.DefaultMaterial, realistic.RenderMaterial);
         var own = new TerrainMaterial3D();
         realistic.Material = own;
         Assert.Same(own, realistic.RenderMaterial);
-        Assert.Same(realistic, own.Terrain);
+        Assert.Same(realistic.Data, own.Ground);
         realistic.Material = null;
-        Assert.Null(own.Terrain);
+        Assert.Null(own.Ground);
     }
 
     [Fact]
     public void FacetedSurfaceTagsComeFromThePalette()
     {
-        var terrain = new Terrain3D { Data = TerrainData.Create(TerrainProfile.Faceted, 32, 2f) };
-        terrain.PaintSurface(new System.Numerics.Vector2(10f, 10f), 3f, 3);
+        var terrain = new TerrainGround(TerrainData.Create(TerrainProfile.Faceted, 32, 2f));
+        terrain.Data.PaintSurface(new System.Numerics.Vector2(10f, 10f), 3f, 3);
         Assert.Equal("sand", terrain.SurfaceTagAt(10f, 10f));
         Assert.Equal("grass", terrain.SurfaceTagAt(25f, 25f));
     }
@@ -74,8 +74,8 @@ public sealed class TerrainMaterialTests
     [Fact]
     public void TheSurfaceAndUserMapsFollowEditsAndUndo()
     {
-        var terrain = new Terrain3D { Data = TerrainData.Create(TerrainProfile.Faceted, 32, 2f) };
-        var data = terrain.Data!;
+        var terrain = new TerrainGround(TerrainData.Create(TerrainProfile.Faceted, 32, 2f));
+        var data = terrain.Data;
         var surface = data.GetSurfaceTexture();
         var user = data.GetUserTexture();
         Assert.Equal((data.CellsPerSide, data.CellsPerSide), (surface.Width, surface.Height));
@@ -84,8 +84,8 @@ public sealed class TerrainMaterialTests
         var userVersion = user.Version;
 
         terrain.Edit.Begin(TerrainLayers.Surface | TerrainLayers.User);
-        terrain.SetCells(TerrainLayers.Surface, 0, new Rect2I(2, 3, 1, 1), [5u]);
-        terrain.SetCells(TerrainLayers.User, 0, new Rect2I(2, 3, 1, 1), [0x0000_00FFu]);
+        data.SetCells(TerrainLayers.Surface, 0, new Rect2I(2, 3, 1, 1), [5u]);
+        data.SetCells(TerrainLayers.User, 0, new Rect2I(2, 3, 1, 1), [0x0000_00FFu]);
         var record = terrain.Edit.End();
         Assert.True(surface.Version > surfaceVersion);
         Assert.True(user.Version > userVersion);

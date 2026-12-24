@@ -1,68 +1,49 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Water;
 
 public sealed class WaterQueriesTests : IDisposable
 {
-    private readonly SceneTree _tree = new(new ServerRegistry());
-    private readonly Node3D _scene = new() { Name = "Scene" };
+    private readonly PhysicsHarness3D _h = new();
 
-    public WaterQueriesTests()
+    private World World => _h.Tree.World;
+
+    private WaterQueries Water => World.Resource<WaterQueries>();
+
+    public void Dispose() => _h.Dispose();
+
+    private Entity AddRiver(Curve3D curve, Vector3 position = default, float yawDegrees = 0)
     {
-        _tree.ChangeScene(_scene);
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _tree.Servers.Dispose();
-    }
-
-    private WaterQueries Water => _tree.Root.World3D.Water;
-
-    private River3D AddRiver(Curve3D curve, Vector3 position = default, float yawDegrees = 0)
-    {
-        var river = new River3D { Name = "River", Curve = curve, Position = position, RotationDegrees = new Vector3(0, yawDegrees, 0) };
-        _scene.AddChild(river);
+        var river = World.Spawn(new LocalTransform(position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(yawDegrees))), new River(ResourceHandle.Of(curve)));
+        _h.Run(1);
         return river;
     }
 
     [Fact]
-    public void RiverRegistersAndBuildsAnUnownedRibbon()
+    public void ARiverIsABodyOfWaterWithARibbon()
     {
-        var regenerated = 0;
-        var river = new River3D { Name = "River", Curve = RiverBuilderTests.StraightCurve() };
-        river.Regenerated += () => regenerated++;
-        _scene.AddChild(river);
+        var before = EntityScene.FromWorld(World).Prefab.Count;
+        var curve = RiverBuilderTests.StraightCurve();
+        var river = AddRiver(curve);
+        var water = World.Resource<Rivers>().Of(river)!;
+        Assert.Contains(water, Water.Bodies);
+        var ribbon = World.Resource<Rivers>().PartsOf(river).Ribbon;
+        var mesh = World.Read<MeshInstance>(ribbon).Mesh.Value!;
+        Assert.Equal(water.MeshData.VertexCount, mesh.VertexCount);
+        Assert.Equal(AlphaMode.Blend, Assert.IsType<WaterMaterial3D>(World.Read<MeshInstance>(ribbon).Material.Value).RenderState.Alpha);
+        Assert.Same(water.MeshData.Custom0, mesh.GetSurface(0).Custom0); // column depth, flow, foam for the shader
+        Assert.Equal(before + 1, EntityScene.FromWorld(World).Prefab.Count); // the ribbon is not saved
 
-        Assert.Contains(river, Water.Bodies);
-        var ribbon = Assert.IsType<MeshInstance3D>(river.Ribbon);
-        Assert.Same(river, ribbon.Parent);
-        Assert.Null(ribbon.Owner);
-        Assert.Equal(river.MeshData.VertexCount, ribbon.Mesh!.VertexCount);
-        Assert.Equal(AlphaMode.Blend, Assert.IsType<WaterMaterial3D>(ribbon.MaterialOverride).RenderState.Alpha);
-        Assert.Same(river.MeshData.Custom0, ribbon.Mesh!.GetSurface(0).Custom0); // column depth, flow, foam for the shader
-        Assert.Equal(1, regenerated);
+        curve.SetPointPosition(1, new Vector3(0, 0, -30));
+        _h.Run(1);
+        Assert.Equal(30f, water.Length, 2);
+        Assert.Equal(water.MeshData.VertexCount, World.Read<MeshInstance>(ribbon).Mesh.Value!.VertexCount);
 
-        // A curve change regenerates at once.
-        river.Curve!.SetPointPosition(1, new Vector3(0, 0, -30));
-        Assert.Equal(2, regenerated);
-        Assert.Equal(30f, river.Length, 2);
-        Assert.Equal(river.MeshData.VertexCount, ribbon.Mesh!.VertexCount);
-
-        _scene.RemoveChild(river);
-        Assert.DoesNotContain(river, Water.Bodies);
-        river.Free();
-    }
-
-    [Fact]
-    public void SavingTheSceneSkipsTheRibbon()
-    {
-        var river = AddRiver(RiverBuilderTests.StraightCurve());
-        river.Owner = _scene;
-        var json = System.Text.Encoding.UTF8.GetString(SceneSaver.ToJson(_scene));
-        Assert.DoesNotContain("Ribbon", json, StringComparison.Ordinal);
-        Assert.Contains("River3D", json, StringComparison.Ordinal);
+        World.Despawn(river);
+        _h.Run(1);
+        Assert.DoesNotContain(water, Water.Bodies);
     }
 
     [Fact]
@@ -124,7 +105,7 @@ public sealed class WaterQueriesTests : IDisposable
         curve.SetPointDepth(1, 0.5f);
         var river = AddRiver(curve);
         // Points 1.4 m outside the centreline all along the bend (the outer bank is +X then... the arc's outside).
-        var length = river.Length;
+        var length = World.Resource<Rivers>().Of(river)!.Length;
         for (var s = 0.25f; s < length - 0.25f; s += 0.25f)
         {
             var t = curve.SampleBakedWithRotation(s);

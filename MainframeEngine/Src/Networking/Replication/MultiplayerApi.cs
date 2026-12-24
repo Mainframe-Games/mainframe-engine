@@ -164,7 +164,16 @@ public sealed partial class MultiplayerApi : IFrameServer
     };
 
     /// <summary>Client: interpolate <see cref="ReplicatedAttribute.Interpolate"/> members (default true); false snaps to every snapshot.</summary>
-    public bool Interpolation { get; set; } = true;
+    public bool Interpolation
+    {
+        get;
+        set
+        {
+            field = value;
+            if (!value)
+                _replication.ClearInterpolation(); // what is on its way is there
+        }
+    } = true;
 
     /// <summary>Client: how far in the past (seconds) interpolated members are shown; about three snapshots by default.</summary>
     public float InterpolationDelay
@@ -311,6 +320,15 @@ public sealed partial class MultiplayerApi : IFrameServer
 
     /// <summary>The living entity whose <see cref="Networked.Id"/> is <paramref name="id"/>, or <see cref="Entity.Null"/>.</summary>
     public Entity FindEntity(uint id) => _replication.Find(id) is var entity && _tree.WorldOrNull is { } world && world.IsAlive(entity) ? entity : default;
+
+    /// <summary>
+    /// The same, but only if it belongs to <paramref name="owner"/>. For a server that a client has sent a message about one of its entities: with
+    /// <see cref="Received{T}.Sender"/>, nobody can move somebody else's.
+    /// </summary>
+    /// <param name="id">Its <see cref="Networked.Id"/>.</param>
+    /// <param name="owner">The peer that must be its <see cref="Networked.Authority"/>.</param>
+    public Entity FindEntity(uint id, PeerId owner) =>
+        FindEntity(id) is { IsNull: false } entity && _tree.World.TryGet<Networked>(entity, out var networked) && networked.Authority == owner ? entity : default;
 
     /// <summary>Loads a scene by path or UID (<see cref="ResourceLoader"/>) and makes it spawnable. Released on dispose.</summary>
     public PackedScene RegisterScene(string pathOrUid)
@@ -481,6 +499,8 @@ public sealed partial class MultiplayerApi : IFrameServer
         }
 
         _bus.Subscribe<RpcMessage>(OnRpc);
+        foreach (var events in _messageEvents)
+            events.Subscribe(_bus);
         Mode = mode;
         _stats = default;
         _rateWindowStart = _time;
@@ -579,6 +599,8 @@ public sealed partial class MultiplayerApi : IFrameServer
     // Start of the tree's process step: receive, then (clients) apply interpolation for this frame.
     private void OnProcessFrame()
     {
+        foreach (var events in _messageEvents)
+            events.DeliverOwn();
         if (_bus is null)
             return;
 

@@ -197,60 +197,32 @@ public sealed class WaterSceneTests
     }
 
     [Fact]
-    public void ARiverInATreeDrawsItsFallsAndSpray()
-    {
-        var tree = new SceneTree(new ServerRegistry());
-        var scene = new Node3D { Name = "Scene" };
-        tree.ChangeScene(scene);
-        var river = new River3D { Name = "River", Curve = StepCurve() };
-        scene.AddChild(river);
-        try
-        {
-            Assert.Single(river.Falls);
-            Assert.NotNull(river.FallsNode?.Mesh);
-            Assert.IsType<WaterfallMaterial3D>(river.FallsNode!.MaterialOverride);
-            var spray = Assert.Single(river.SprayNodes);
-            Assert.Null(spray.Owner); // generated: never saved
-            Assert.Null(river.FallsNode.Owner);
-
-            river.Spray = false;
-            Assert.Empty(river.SprayNodes);
-            river.Spray = true;
-            Assert.Single(river.SprayNodes);
-            river.FallSlope = 0f;
-            Assert.Empty(river.Falls);
-            Assert.Null(river.FallsNode.Mesh);
-            Assert.Empty(river.SprayNodes);
-        }
-        finally
-        {
-            tree.Shutdown();
-            tree.Servers.Dispose();
-        }
-    }
-
-    [Fact]
     public void SprayCardsAreDeterministicBillboardQuads()
     {
-        var a = new SprayCards3D { Count = 6, Seed = 3 };
-        var b = new SprayCards3D { Count = 6, Seed = 3 };
-        var surface = a.CardMesh!.Surfaces[0];
+        static SprayMesh Cards(int count, int seed)
+        {
+            var cards = new SprayMesh();
+            cards.Build(SprayShape.Default with { Count = count, Seed = seed }, SprayMesh.DefaultMaterial);
+            return cards;
+        }
+
+        var a = Cards(6, 3);
+        var surface = a.Mesh.GetSurface(0);
         Assert.Equal(24, surface.Positions.Length);
         Assert.Equal(36, surface.Indices.Length);
-        Assert.Equal(surface.Positions, b.CardMesh!.Surfaces[0].Positions);
-        Assert.Equal(surface.Custom0, b.CardMesh!.Surfaces[0].Custom0);
+        Assert.Equal(surface.Positions, Cards(6, 3).Mesh.GetSurface(0).Positions);
+        Assert.Equal(surface.Custom0, Cards(6, 3).Mesh.GetSurface(0).Custom0);
         for (var c = 0; c < 6; c++)
         {
             // Four vertices at the card's centre, corners ±1 in the normal stream.
             Assert.Equal(surface.Positions[c * 4], surface.Positions[c * 4 + 3]);
             Assert.Equal(-1f, surface.Normals[c * 4].X);
             Assert.Equal(1f, surface.Normals[c * 4 + 3].Y);
-            Assert.True(a.CustomAabb!.Value.Contains(surface.Positions[c * 4]));
+            Assert.True(a.Mesh.Bounds.Contains(surface.Positions[c * 4]));
         }
 
-        a.Count = 9;
-        Assert.Equal(36, a.CardMesh!.Surfaces[0].Positions.Length);
-        Assert.NotEqual(surface.Positions[0], new SprayCards3D { Count = 6, Seed = 4 }.CardMesh!.Surfaces[0].Positions[0]);
+        Assert.Equal(36, Cards(9, 3).Mesh.GetSurface(0).Positions.Length);
+        Assert.NotEqual(surface.Positions[0], Cards(6, 4).Mesh.GetSurface(0).Positions[0]);
     }
 
     [Fact]
