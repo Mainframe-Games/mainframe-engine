@@ -44,7 +44,7 @@ Run the row that fits while you work. Before the push, run the [gates](#gates) o
 | A shader or `include/*.slang` | `just shaders`, then the rendering row | `just shaders-check` passes; commit the `.spv` files and `shaders.lock` |
 | Something that must behave as before | record with `--fixed-fps 60 --record-input a.mfinput`, change, then `just mfe run --replay-input a.mfinput --fail-on divergence` | exit code 0; `mfe replay bisect` names what differs ([state hashes](docs/input/input-replay.md#state-hashes)) |
 | Code that runs each frame | `just mfe run … --fail-on alloc`, `just bench-allocations <filter>` | 0 B after warm-up |
-| Speed | `just mfe run … --configuration Release`; `just bench` on the quiet benchmark Mac only | p95 within budget, no regression against `baseline.json` |
+| Speed | `just mfe run … --configuration Release`; `just mfe perf city --project Examples/Scale` and `just bench` on the quiet benchmark Mac only | p95 within budget, no regression against `baseline.json` |
 | `GameHost`, the template, packaging, reflection | `just template-smoke`; `just template-smoke-aot` for NativeAOT | the new game builds, exports and runs |
 | Public API | `just pack` | no API break that is not in `CompatibilitySuppressions.xml` (then fill in the PR's upgrade impact) |
 | A file format | `dotnet test Tests/MainframeEngine.Tests --filter FileFormat` | a new version has its upgrade step and a fixture in `Tests/Assets/Formats/<kind>/v<n>` |

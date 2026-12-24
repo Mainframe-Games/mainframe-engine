@@ -17,13 +17,14 @@ internal static class MfeCli
 
           mfe run                 Builds the game, runs it and says whether it worked: errors, checks, frame times, screenshots
           mfe test                Runs the scenarios of Tests/Scenarios: errors, checks, counters, and pictures against their goldens
+          mfe perf                Runs a scenario several times and compares its frame times with those recorded on this machine
           mfe replay bisect       Runs recorded input twice and names the first entity and component that differ
           mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render, gait
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
           mfe upgrade [--check]   A project's files brought to the formats this engine writes; --check only lists them
           mfe scene upgrade       Scenes of nodes turned into scenes of entities; --check only says what would not convert
           mfe upgrade baseline    What a game does, recorded per scene to upgrade/baseline; --check compares a new run
-          mfe help                This text; `mfe run help`, `mfe test help`, `mfe replay help`, `mfe anim help`, `mfe sfx help` and `mfe upgrade help` say more
+          mfe help                This text; `mfe run help`, `mfe test help`, `mfe perf help`, `mfe replay help`, `mfe anim help`, `mfe sfx help` and `mfe upgrade help` say more
 
         Options for every command: --project <dir> (default: the nearest project.mfproj above the working directory),
         --json (one JSON document instead of text).
@@ -53,6 +54,7 @@ internal static class MfeCli
             {
                 "run" => RunCommand.Run(args[1..], output, error),
                 "test" => TestCommand.Run(args[1..], output, error),
+                "perf" => PerfCommand.Run(args[1..], output, error),
                 "replay" => ReplayCommands.Run(args[1..], output, error),
                 "anim" => AnimCommands.Run(args[1..], output, error),
                 "sfx" => SfxCommands.Run(args[1..], output, error),
