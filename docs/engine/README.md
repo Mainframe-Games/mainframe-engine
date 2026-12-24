@@ -16,6 +16,7 @@ fixed-step physics, then the systems, then rendering. Heavy work runs on a job s
 | [Jobs](jobs.md) | The job system: scheduling, dependencies and worker threads |
 | [ECS](ecs.md) | The data-oriented core for 2.0: worlds, entities, archetype chunks, queries, commands, systems and schedules (what is built so far) |
 | [Transforms in the ECS](transforms.md) | `LocalTransform`, `GlobalTransform` and `Parent`, the hierarchy index and the parallel propagation |
+| [What is near a place](nearby-entities.md) | `NearbyEntities`: which entities are within a distance, in a box or the nearest, for thousands of askers a step |
 | [ECS comparison](ecs-comparison.md) | How the ECS measured against Friflo.Engine.ECS and Arch, and why 2.0 keeps its own |
 | [Making games without the editor](making-games-without-the-editor.md) | Creating, running, debugging and exporting a game with the engine alone |
 | [Repository split](repo-split.md) | Why the editor and the showcase games live in their own repositories |

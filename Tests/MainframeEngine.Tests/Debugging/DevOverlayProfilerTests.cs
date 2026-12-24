@@ -1,3 +1,4 @@
+using MainframeEngine.Ecs;
 using MainframeEngine.Tests.UI;
 
 namespace MainframeEngine.Tests.Debugging;
@@ -57,6 +58,36 @@ public sealed class DevOverlayProfilerTests : IDisposable
         Assert.True(Profiler.IsRecording);
         panel.Expanded = false;
         Assert.False(Profiler.IsRecording);
+        overlay.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SystemsAndTheWorldShowWithNoCodeOfTheGame(bool paused)
+    {
+        using var ui = new UiTestTree();
+        SlowSystems.AddSystems(ui.Tree.Schedules);
+        ui.Tree.Paused = paused;
+        var overlay = new DevOverlay(ui.Tree);
+        ui.Servers.Register(overlay);
+        DevOverlayPanels.AddBuiltIns(overlay, engine: null);
+        overlay.Panels.Single(p => p.Id == "profiler").Expanded = true;
+        overlay.Visible = true;
+        var state = default(EngineCounters.State);
+        for (var i = 0; i < 40; i++)
+        {
+            Profiler.BeginFrame();
+            ui.Tick();
+            ui.Tree.World.GetCommands().Spawn(new SlowThing());
+            ui.Tree.World.ApplyCommands();
+            EngineCounters.Sample(ui.Tree, null, ref state);
+            Profiler.EndFrame(5f, 0.5f);
+        }
+
+        var section = ui.Tree.Overlay<DevOverlayDocument>()!.View.QuerySelector("[data-model=dev_profiler]")!.InnerRml;
+        Assert.Contains("SlowSystems.Spin", section);
+        Assert.Contains(" / 1 / 1</span>", section); // one entity spawned by one command in each frame
         overlay.Dispose();
     }
 
@@ -128,5 +159,23 @@ public sealed class DevOverlayProfilerTests : IDisposable
             Environment.SetEnvironmentVariable(UserDataPaths.OverrideVariable, previous);
             root.Delete(recursive: true);
         }
+    }
+}
+
+[Component]
+internal struct SlowThing
+{
+    public int Value;
+}
+
+internal static partial class SlowSystems
+{
+    // PostUpdate runs in a pause too.
+    [System(Schedule.PostUpdate)]
+    private static void Spin(Commands commands)
+    {
+        var until = System.Diagnostics.Stopwatch.GetTimestamp() + System.Diagnostics.Stopwatch.Frequency / 500;
+        while (System.Diagnostics.Stopwatch.GetTimestamp() < until)
+            Thread.SpinWait(10);
     }
 }

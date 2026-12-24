@@ -29,6 +29,8 @@ public sealed unsafe partial class World : IDisposable
     private int _recordCount;
     private int _firstFree = -1;
     private int _entityCount;
+    private long _structuralChanges;
+    private long _commandsApplied;
     private int _iterations;
     private uint _changeTick = 1;
     private uint _structureVersion;
@@ -47,6 +49,12 @@ public sealed unsafe partial class World : IDisposable
 
     /// <summary>Entities alive now.</summary>
     public int EntityCount => _entityCount;
+
+    /// <summary>Entities that were spawned, despawned or moved to another archetype since the world was made, for the profiler.</summary>
+    internal long StructuralChanges => _structuralChanges;
+
+    /// <summary>Commands that buffers applied since the world was made, for the profiler.</summary>
+    internal long CommandsApplied => _commandsApplied;
 
     /// <summary>Distinct component sets the world has seen. Archetypes are never removed.</summary>
     public int ArchetypeCount => _archetypes.Count;
@@ -118,6 +126,12 @@ public sealed unsafe partial class World : IDisposable
 
     /// <summary>The poses of the <see cref="Skeleton"/>s; the first use creates them.</summary>
     internal Skeletons Skeletons => _skeletons ??= new Skeletons(this);
+
+    /// <summary>Its <see cref="Findable"/> entities by place, in 3D and on the canvas.</summary>
+    internal NearbyEntities Nearby { get; } = new();
+
+    /// <inheritdoc cref="Nearby"/>
+    internal NearbyEntities2D Nearby2D { get; } = new();
 
     /// <summary>The walkers of the <see cref="Walker"/> entities.</summary>
     internal Walkers Walkers => field ??= new Walkers(this);

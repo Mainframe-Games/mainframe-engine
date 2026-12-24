@@ -91,6 +91,8 @@ public sealed partial class SceneTree
         _world.SetResource(SceneEntities.None);
         _world.SetResource(_world.Skeletons);
         _world.SetResource(_world.Walkers);
+        _world.SetResource(_world.Nearby);
+        _world.SetResource(_world.Nearby2D);
         _world.SetResource(_world.Terrains);
         (_world.Rivers.Tree, _world.Oceans.Tree) = (this, this);
         _world.SetResource(_world.Rivers);
@@ -177,6 +179,15 @@ public sealed partial class SceneTree
         if (_schedules is not null && _schedules.Count(Schedule.PostUpdate) > 0)
             return; // ends by working them out
         _world.PropagateTransforms();
+    }
+
+    // What systems can look for around them, where it is as the step begins.
+    private void SortNearby()
+    {
+        if (_world is null)
+            return;
+        _world.Nearby.Rebuild(_world, Root.World3D.OriginCell, null);
+        _world.Nearby2D.Rebuild(_world, null);
     }
 
     // Ground, water and trees of the entities: what shows them is spawned here, and stands where it belongs.

@@ -178,6 +178,7 @@ public sealed unsafe class Commands
     {
         _world.ThrowIfDisposed();
         _world.ThrowIfIterating();
+        _world.CountCommands(_count);
         try
         {
             fixed (byte* data = _data)

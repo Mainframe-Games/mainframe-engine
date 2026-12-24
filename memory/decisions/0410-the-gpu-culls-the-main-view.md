@@ -22,7 +22,10 @@ Hi-Z occlusion (S6) needs the instances on the GPU.
 - **Texture requests are read back.** The cull pass keeps the least distance per set, and the CPU has it about three frames later. Asking per chunk on the CPU instead would
   request the finest level for everything in the chunk the camera is in, because a chunk is not small in space.
 - **`drawIndirectFirstInstance` is optional.** Devices without it, and everything the tables do not describe (fading, facing the camera, blended, asked every frame), stay on the CPU's path in the same draw list.
-- **Off by default** (`RenderServer.GpuCulling`) until it has been measured on the M5.
+- **Off by default** (`RenderServer.GpuCulling`). On the M5 it saves 0.5 ms of CPU time per frame at 100,000 instances and 2.2 ms at a million, for 0.3 and 0.7 ms of GPU time. Which of the two a game
+  waits for is the game's to know.
+- **The proposal's goal of 0.4 ms for a million instances is given up.** A million take 0.77 ms with up to a third of them in view and 2.0 ms with all in view, most of it for writing the instances drawn.
+  Brogan accepted that on 2026-12-25. Writing only an index per instance might get there, but every mesh vertex shader would have to read the tables, which may slow down normal drawing.
 
 ## Consequences
 
