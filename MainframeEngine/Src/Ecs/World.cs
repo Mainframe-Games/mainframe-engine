@@ -131,6 +131,9 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>The skeletons of its <see cref="SpineFigure"/>s.</summary>
     internal SpineFigures SpineFigures => field ??= new SpineFigures(this);
 
+    /// <summary>The music of its <see cref="MusicPlayer"/>s.</summary>
+    internal MusicPlayers MusicPlayers => field ??= new MusicPlayers(this);
+
     /// <summary>What its labels say.</summary>
     internal LabelTexts LabelTexts { get; } = new();
 

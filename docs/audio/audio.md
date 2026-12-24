@@ -163,7 +163,17 @@ world.Get<AudioEmitter3D>(bell).Playing = false;   // stops
   which takes the place of `Finished`.
 - **The `AudioServer`** goes through the emitters once a frame, so there is no system to add. Emitters that are silent cost a look at their row.
 - The sound stops with its entity. A copy of one that plays starts its own. Emitters hold while the tree is paused.
-- The listener is a node: the current `AudioListener3D`, or the active camera.
+
+### The listener as an entity
+
+An `AudioListener` beside a `LocalTransform` is where 3D sound is heard, such as the head of a character that a camera looks at from behind:
+
+```csharp
+world.Spawn(LocalTransform.Identity, default(GlobalTransform), new Parent(head), new AudioListener());
+```
+
+The enabled one with the highest `Priority` is used. A current `AudioListener3D` node comes before it, and without either it is the camera, which also is an
+entity in a [game of systems](../rendering/camera-and-environment-of-entities.md).
 
 ## Streams and resources
 
@@ -269,7 +279,7 @@ seed also detunes by up to ±6 % so another seed is another take. Game code stil
 
 ## Spatialization
 
-Every frame `AudioServer.Process` resolves the listener — the current `AudioListener3D`, else the viewport's active
+Every frame `AudioServer.Process` resolves the listener — the current `AudioListener3D`, else an entity with an `AudioListener`, else the viewport's active
 `Camera3D`, else the origin (the 2D listener is the active `Camera2D`) — then, for each positional voice:
 
 ```

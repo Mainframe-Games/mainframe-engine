@@ -46,6 +46,11 @@ internal sealed class EntityTwins
                     if (mesh.GetSkeleton() is { } skeleton)
                         world.Add(entity, new Skinned(skeletons[skeleton], mesh.Skin is { } skin ? ResourceHandle.Of(skin) : default));
                     break;
+                case MultiMeshInstance3D multi:
+                    entity = world.Spawn(place, MultiMeshInstance.From(multi));
+                    if (multi.VisibilityRangeBegin > 0f || multi.VisibilityRangeEnd > 0f)
+                        world.Add(entity, VisibilityRange.From(multi));
+                    break;
                 case DirectionalLight3D sun:
                     entity = world.Spawn(place, DirectionalLightSource.From(sun));
                     break;
@@ -127,7 +132,7 @@ internal sealed class EntityTwins
     {
         foreach (var child in node.Children)
             Collect(child, into);
-        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or SpineNode or MeshInstance3D { Mesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
+        if (node is Camera3D { IsActive: true, Children.Count: 0 } or Light3D or Decal or Label3D { IsBatchedText: true } or ReflectionProbe3D or LightProbeVolume or SpineNode or MeshInstance3D { Mesh: not null, Children.Count: 0 } or MultiMeshInstance3D { Multimesh: not null, Children.Count: 0 } && node is Node3D { } visual && visual.IsVisibleInTree())
             into.Add(visual);
     }
 
