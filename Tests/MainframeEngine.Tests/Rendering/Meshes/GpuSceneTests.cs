@@ -119,6 +119,26 @@ public sealed class GpuSceneTests : IDisposable
     }
 
     [Fact]
+    public void EveryWriteGivesTheRowAnotherRevision()
+    {
+        Add(0, Shown);
+        Add(0, Shown);
+        Update();
+        var before = Revisions();
+
+        Update(); // reading changes none
+        Assert.Equal(before, Revisions());
+
+        _world.Instance(_rows[0]).Flags = RenderInstanceFlags.None;
+        Assert.NotEqual(before[0], Revisions()[0]);
+        Update();
+        _world.Write(_rows[1], Matrix4x4.Identity, default, default, 2, moves: true);
+        Assert.NotEqual(before[1], Revisions()[1]);
+
+        uint[] Revisions() => [.. _rows.Select(r => _world.ChunkAt(0).ReadColumn<RenderInstance>().ToArray().Single(i => i.Slot == _rows.IndexOf(r)).Revision)];
+    }
+
+    [Fact]
     public void ASetThatChangesIsReadAgainWithoutAnUpload()
     {
         Add(0, Shown);
@@ -144,6 +164,8 @@ public sealed class GpuSceneTests : IDisposable
         Assert.Equal(GpuSceneDetail.Size, Unsafe.SizeOf<GpuSceneDetail>());
         Assert.Equal(GpuSceneModel.Size, Unsafe.SizeOf<GpuSceneModel>());
         Assert.Equal(GpuSceneMatrix.Size, Unsafe.SizeOf<GpuSceneMatrix>());
+        Assert.Equal((GpuSceneRow.Size, 32, 96, 112), (Unsafe.SizeOf<GpuSceneRow>(), (int)Marshal.OffsetOf<GpuSceneRow>(nameof(GpuSceneRow.Model)),
+            (int)Marshal.OffsetOf<GpuSceneRow>(nameof(GpuSceneRow.Detail)), (int)Marshal.OffsetOf<GpuSceneRow>(nameof(GpuSceneRow.Place))));
         Assert.Equal((16, 12, 16, 12, 16), (Unsafe.SizeOf<GpuCullGroup>(), Unsafe.SizeOf<GpuCullSet>(), Unsafe.SizeOf<GpuCullBucket>(), Unsafe.SizeOf<GpuCullDraw>(), Unsafe.SizeOf<GpuCullPush>()));
         Assert.Equal((96, 112, 128, 160, 176, 304), (Offset(nameof(GpuCullView.Camera)), Offset(nameof(GpuCullView.Origin)), Offset(nameof(GpuCullView.Perspective)),
             Offset(nameof(GpuCullView.Light)), Offset(nameof(GpuCullView.Occlusion)), Offset(nameof(GpuCullView.DecalLower))));

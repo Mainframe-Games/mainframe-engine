@@ -55,6 +55,19 @@ internal struct GpuSceneMatrix(in Matrix4x4 m)
     public const int Words = Size / 4;
 }
 
+/// <summary>A row on its way to the tables (<c>SceneRow</c>).</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpuSceneRow
+{
+    public GpuSceneBounds Bounds;
+    public GpuSceneModel Model;
+    public GpuSceneDetail Detail;
+    public int Place;
+    public uint Pad0, Pad1, Pad2;
+
+    public const int Size = 128;
+}
+
 /// <summary>The different sets of some rows, and how many of the rows each has.</summary>
 internal struct GpuSetRows
 {
@@ -140,7 +153,7 @@ internal struct GpuSceneChunk
     /// <summary>Rows as of the last <see cref="Update"/>.</summary>
     public readonly int Count => _count;
 
-    /// <summary>Its rows are not in the tables as they are now.</summary>
+    /// <summary>Some of its rows may not be in the tables as they are now.</summary>
     public bool Changed;
 
     /// <summary>Rows the GPU draws, when they are in view, and those it draws into shadow maps.</summary>
@@ -201,7 +214,7 @@ internal struct GpuSceneChunk
 
 /// <summary>
 /// The instances of a <see cref="RenderWorld"/> in tables on the GPU (#442, docs/rendering/gpu-scene.md), which
-/// <see cref="GpuCull"/> culls for a view. A chunk of the world has a run of rows in them for as long as it exists, and only chunks
+/// <see cref="GpuCull"/> culls for a view. A chunk of the world has a run of rows in them for as long as it exists, and only rows
 /// with a change are written again.
 /// </summary>
 /// <param name="ctx">The renderer.</param>
@@ -221,11 +234,23 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
 
     private const int Slots = IVulkanContext.MaxFramesInFlight;
 
-    private readonly struct Copy(int chunk, int rows, int staged)
+    private readonly struct Copy(int chunk, int first, int rows, int staged)
     {
         public readonly int Chunk = chunk;
-        public readonly int Rows = rows;
+        public readonly int First = first; // of its part of _changedRows
+        public readonly int Rows = rows; // of those, once they are listed, the ones that changed
         public readonly int Staged = staged; // the first of its rows in the staging buffer
+    }
+
+    // Whose row a place of the tables holds, and as of when (RenderInstance.Revision). The rows of a chunk are often others in the next frame, because instances
+    // move from area to area.
+    private readonly record struct Held(int Slot, uint Revision);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly struct ScatterPush(uint rows)
+    {
+        public readonly uint Rows = rows;
+        public readonly uint Pad0, Pad1, Pad2;
     }
 
     private RenderWorld? _world;
@@ -238,11 +263,16 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
     private readonly GpuBuffer?[] _staging = new GpuBuffer?[Slots];
     private readonly GpuBuffer?[] _moved = new GpuBuffer?[Slots];
     private Copy[] _copies = new Copy[64];
-    private BufferCopy[] _regions = new BufferCopy[64];
+    private int[] _changedRows = new int[InitialRows];
+    private Held[] _held = [];
+    private bool _listsChanges; // what the jobs do now: list the rows that changed, or write them
+    private readonly ComputeShader _scatter = Shader();
+    private readonly DescriptorSet[] _sets = new DescriptorSet[Slots];
+    private DescriptorPool _pool;
     private int _copyCount;
     private int _staged;
     private uint _frame;
-    private byte* _target;
+    private GpuSceneRow* _target;
     private GpuSceneMatrix* _movedTarget;
     private bool _disposed;
 
@@ -277,6 +307,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         if (!ReferenceEquals(world, _world))
         {
             _world = world;
+            Array.Fill(_held, new Held(-1, 0));
             _rowVersion = -1;
             _free.Clear();
             _used = 0;
@@ -343,7 +374,8 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
 
     private bool Fits => (ulong)_used <= MaxRows;
 
-    private ulong MaxRows => largest / GpuSceneModel.Size;
+    // The staging buffer may hold all of them.
+    private ulong MaxRows => largest / GpuSceneRow.Size;
 
     /// <summary>Chunk <paramref name="chunk"/> of the world's rows, read again if it changed. Threads may each take different ones.</summary>
     public ref readonly GpuSceneChunk Update(int chunk, uint tick, RenderSetInfo[] sets, int setChanges)
@@ -358,7 +390,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
     public ref readonly GpuSceneChunk At(int chunk) => ref _chunks[_world!.ChunkAt(chunk).Chunk.Id];
 
     /// <summary>
-    /// Records the copies that bring the tables up to date, for compute passes after it; once a frame. The world's rows must be the ones of the last
+    /// Records the pass that brings the tables up to date, for compute passes after it; once a frame. The world's rows must be the ones of the last
     /// <see cref="Begin"/>; no render pass is active.
     /// </summary>
     public void Upload(CommandBuffer cb)
@@ -367,35 +399,52 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
             return;
         UploadedFrame = ctx.FrameNumber;
         Grow();
-        ListCopies();
+        ListChanges();
         var rows = (ulong)Math.Max(_staged, 1);
-        var staging = Fit(ref _staging[ctx.FrameSlot], rows * (GpuSceneBounds.Size + GpuSceneDetail.Size + GpuSceneModel.Size), BufferUsageFlags.TransferSrcBit);
-        var moved = Fit(ref _moved[ctx.FrameSlot], rows * GpuSceneMatrix.Size, BufferUsageFlags.StorageBufferBit); // the kernel reads it as it is
-        if (_copyCount == 0)
+        var staging = Fit(ref _staging[ctx.FrameSlot], rows * GpuSceneRow.Size, BufferUsageFlags.StorageBufferBit); // the kernels read both as they are
+        var moved = Fit(ref _moved[ctx.FrameSlot], rows * GpuSceneMatrix.Size, BufferUsageFlags.StorageBufferBit);
+        if (_staged == 0)
             return;
         _frame = (uint)ctx.FrameNumber;
-        _target = (byte*)staging.MappedPointer;
+        _target = (GpuSceneRow*)staging.MappedPointer;
         _movedTarget = (GpuSceneMatrix*)moved.MappedPointer;
-        if (_copyCount == 1)
-            Execute(0, 0); // not worth waking a worker for
-        else
-            Jobs.Shared.Schedule(_copyCount, this, default, EngineMarkers.InstanceWrites).Complete();
+        Run();
         _target = null;
         _movedTarget = null;
 
-        ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.ComputeShaderBit | PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit,
-            PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit); // last frame's reads and writes of the tables
-        CopyTable(cb, staging, Bounds!, 0, GpuSceneBounds.Size);
-        CopyTable(cb, staging, Details!, DetailsStart, GpuSceneDetail.Size);
-        CopyTable(cb, staging, Models!, ModelsStart, GpuSceneModel.Size);
-        ComputeBarriers.Memory(ctx, cb, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit, PipelineStageFlags.ComputeShaderBit,
-            AccessFlags.ShaderReadBit);
+        var kernel = _scatter.Kernel(ctx);
+        if (_pool.Handle == 0)
+        {
+            _pool = kernel.CreatePool(Slots);
+            for (var i = 0; i < Slots; i++)
+                _sets[i] = kernel.AllocateSet(_pool);
+        }
+
+        var set = _sets[ctx.FrameSlot]; // no frame in flight reads it
+        kernel.WriteSet(set, [staging.Handle, Bounds!.Handle, Details!.Handle, Models!.Handle]);
+        ComputeBarriers.ComputeToCompute(ctx, cb); // last frame's reads and writes of the tables
+        kernel.Bind(cb);
+        kernel.BindSet(cb, set);
+        kernel.Push(cb, new ScatterPush((uint)_staged));
+        var groups = (uint)(_staged + GpuCull.RowsPerGroup - 1) / GpuCull.RowsPerGroup;
+        ctx.Vk.CmdDispatch(cb, Math.Min(groups, GpuCull.GroupsPerRow), (groups + GpuCull.GroupsPerRow - 1) / GpuCull.GroupsPerRow, 1);
+        ComputeBarriers.ComputeToCompute(ctx, cb);
     }
 
-    // The staging buffer: the bounds of all rows, then their details, then their models.
-    private ulong DetailsStart => (ulong)_staged * GpuSceneBounds.Size;
+    private static ComputeShader Shader()
+    {
+        ComputeBufferSlot[] slots = [new("rows", 0, ReadOnly: true), new("bounds", 1, ReadOnly: false), new("details", 2, ReadOnly: false), new("models", 3, ReadOnly: false)];
+        return new ComputeShader("Shaders/Mesh/SceneRows.vk.comp.spv", new ComputeShaderLayout(slots, sizeof(ScatterPush), GpuCull.RowsPerGroup, 1, 1), "SceneRows");
+    }
 
-    private ulong ModelsStart => (ulong)_staged * (GpuSceneBounds.Size + GpuSceneDetail.Size);
+    // The jobs, one for each chunk with a change.
+    private void Run()
+    {
+        if (_copyCount == 1)
+            Execute(0, 0); // not worth waking a worker for
+        else if (_copyCount > 0)
+            Jobs.Shared.Schedule(_copyCount, this, default, EngineMarkers.InstanceWrites).Complete();
+    }
 
     private GpuBuffer Fit(ref GpuBuffer? buffer, ulong size, BufferUsageFlags usage)
     {
@@ -419,11 +468,14 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         Models = GpuBuffer.Create(ctx, (ulong)_capacity * GpuSceneModel.Size, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
         foreach (ref var chunk in _chunks.AsSpan())
             chunk.Changed = true;
+        _held = new Held[_capacity];
+        Array.Fill(_held, new Held(-1, 0));
     }
 
-    private void ListCopies()
+    private void ListChanges()
     {
         _copyCount = _staged = 0;
+        var rows = 0;
         for (var c = 0; c < _world!.Rows.Chunks; c++)
         {
             ref var chunk = ref _chunks[_world.ChunkAt(c).Chunk.Id];
@@ -431,74 +483,87 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
                 continue;
             chunk.Changed = false;
             if (_copyCount == _copies.Length)
-            {
                 Array.Resize(ref _copies, _copies.Length * 2);
-                Array.Resize(ref _regions, _copies.Length);
-            }
+            _copies[_copyCount++] = new Copy(c, rows, chunk.Count, 0);
+            rows += chunk.Count;
+        }
 
-            _copies[_copyCount++] = new Copy(c, chunk.Count, _staged);
-            _staged += chunk.Count;
+        if (_changedRows.Length < rows)
+            _changedRows = new int[_capacity];
+        _listsChanges = true;
+        Run();
+        _listsChanges = false;
+        foreach (ref var copy in _copies.AsSpan(0, _copyCount))
+        {
+            copy = new Copy(copy.Chunk, copy.First, copy.Rows, _staged);
+            _staged += copy.Rows;
         }
     }
 
     /// <inheritdoc/>
     public void Execute(int chunk, int thread)
     {
-        ref readonly var copy = ref _copies[chunk];
+        ref var copy = ref _copies[chunk];
         ref readonly var view = ref _world!.ChunkAt(copy.Chunk);
+        var first = At(copy.Chunk).First;
+        if (_listsChanges)
+            copy = new Copy(copy.Chunk, copy.First, ListChanges(view, _held.AsSpan(first, copy.Rows), _changedRows.AsSpan(copy.First, copy.Rows)), 0);
+        else
+            Write(view, copy, first);
+    }
+
+    private static int ListChanges(in ChunkView view, Span<Held> held, Span<int> changed)
+    {
+        var instances = view.ReadColumn<RenderInstance>();
+        var count = 0;
+        for (var i = 0; i < held.Length; i++)
+        {
+            var now = new Held(instances[i].Slot, instances[i].Revision);
+            if (held[i] == now)
+                continue;
+            held[i] = now;
+            changed[count++] = i;
+        }
+
+        return count;
+    }
+
+    private void Write(in ChunkView view, in Copy copy, int first)
+    {
         var instances = view.ReadColumn<RenderInstance>();
         var models = view.ReadColumn<RenderModel>();
         var before = view.ReadColumn<RenderPreviousModel>();
-        var worldBounds = view.ReadColumn<RenderBounds>();
+        var bounds = view.ReadColumn<RenderBounds>();
         var ranges = view.ReadColumn<RenderRange>();
-        var moved = _movedTarget + copy.Staged;
-        var bounds = (GpuSceneBounds*)_target + copy.Staged;
-        var details = (GpuSceneDetail*)(_target + DetailsStart) + copy.Staged;
-        var rows = (GpuSceneModel*)(_target + ModelsStart) + copy.Staged;
-        for (var i = 0; i < copy.Rows; i++)
+        for (var k = 0; k < copy.Rows; k++)
         {
+            var i = _changedRows[copy.First + k];
+            var staged = copy.Staged + k;
             ref readonly var instance = ref instances[i];
             ref readonly var range = ref ranges[i];
-            bounds[i] = new GpuSceneBounds
+            _target[staged] = new GpuSceneRow
             {
-                Lower = worldBounds[i].World.Min,
-                Set = instance.Set,
-                Upper = worldBounds[i].World.Max,
-                Flags = (uint)instance.Flags | (uint)instance.CasterLod << 16,
-            };
-            details[i] = new GpuSceneDetail { Begin = range.Begin, End = range.End, LodBias = range.LodBias, MaxScale = range.MaxScale };
-            rows[i] = new GpuSceneModel
-            {
-                Model = new GpuSceneMatrix(models[i].Value),
-                ObjectId = instance.ObjectId,
-                MovedFrame = instance.MovedFrame,
-                Previous = (uint)((copy.Staged + i) * GpuSceneMatrix.Words),
-                Set = instance.Set,
+                Bounds = new GpuSceneBounds
+                {
+                    Lower = bounds[i].World.Min,
+                    Set = instance.Set,
+                    Upper = bounds[i].World.Max,
+                    Flags = (uint)instance.Flags | (uint)instance.CasterLod << 16,
+                },
+                Model = new GpuSceneModel
+                {
+                    Model = new GpuSceneMatrix(models[i].Value),
+                    ObjectId = instance.ObjectId,
+                    MovedFrame = instance.MovedFrame,
+                    Previous = (uint)(staged * GpuSceneMatrix.Words),
+                    Set = instance.Set,
+                },
+                Detail = new GpuSceneDetail { Begin = range.Begin, End = range.End, LodBias = range.LodBias, MaxScale = range.MaxScale },
+                Place = first + i,
             };
             if (instance.MovedFrame == _frame)
-                moved[i] = new GpuSceneMatrix(before[i].Value);
+                _movedTarget[staged] = new GpuSceneMatrix(before[i].Value);
         }
-    }
-
-    private void CopyTable(CommandBuffer cb, GpuBuffer staging, GpuBuffer table, ulong start, int rowSize)
-    {
-        var count = 0;
-        for (var i = 0; i < _copyCount; i++)
-        {
-            ref readonly var copy = ref _copies[i];
-            if (copy.Rows > 0)
-                _regions[count++] = new BufferCopy
-                {
-                    SrcOffset = start + (ulong)copy.Staged * (ulong)rowSize,
-                    DstOffset = (ulong)At(copy.Chunk).First * (ulong)rowSize,
-                    Size = (ulong)copy.Rows * (ulong)rowSize,
-                };
-        }
-
-        if (count == 0)
-            return;
-        fixed (BufferCopy* regions = _regions)
-            ctx.Vk.CmdCopyBuffer(cb, staging.Handle, table.Handle, (uint)count, regions);
     }
 
     private void Free(ref GpuSceneChunk chunk)
@@ -516,6 +581,9 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
         if (_disposed)
             return;
         _disposed = true;
+        if (_pool.Handle != 0)
+            _scatter.Kernel(ctx).ReleasePool(_pool);
+        _scatter.Dispose();
         Bounds?.Dispose();
         Details?.Dispose();
         Models?.Dispose();
