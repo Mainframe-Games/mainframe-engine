@@ -173,6 +173,14 @@ public sealed class HumanoidRig
     public Skeleton3D Skeleton =>
         (_joints as SkeletonJoints)?.Skeleton ?? throw new InvalidOperationException("This rig has no Skeleton3D.");
 
+    /// <summary>The bones that the rig reads and writes. Throws for a rig of nodes (<see cref="JointsRoot"/>).</summary>
+    public SkeletonPose Pose => _joints switch
+    {
+        PoseJoints joints => joints.Pose,
+        SkeletonJoints joints => joints.Skeleton.Pose,
+        _ => throw new InvalidOperationException("This rig has nodes for joints, and no skeleton."),
+    };
+
     /// <summary>The root of a rig of nodes, or null for a skeleton rig.</summary>
     public Node3D? JointsRoot => (_joints as NodeJoints)?.Root;
 

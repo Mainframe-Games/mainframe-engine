@@ -41,11 +41,12 @@ without one, rely on `describe` and `check`.
 6. **Fix and repeat.** Change the script and bake again (a clip only you baked and nobody edited is replaced freely).
    At most five rounds; then report what is still off instead of looping.
 7. **Report** the clip name, its library, the checks' summary, the sheet's path, and how to play it:
-   `GetNode<AnimationPlayer>("…/AnimationPlayer").Play("jump")` on any instance of the model (the first bake links the
-   library in the model's `.mfmeta`, so every instance has it). For `root: "motion"`, set the player's `RootMotionTrack`
-   to the skeleton (`Armature`) and `RootMotionBone` to the hips bone, use the `Physics` callback mode, and call
-   `CharacterBody3D.ApplyRootMotion(player)`. In the editor, selecting the model's instance shows its clips in the
-   Animation panel, read-only, to preview them.
+   `Animator.Play("jump")` on the model's entity that has the `Animator` (the first bake links the library in the model's
+   `.mfmeta`, so every instance has it). For `root: "motion"`, set the animator's `RootBone` to the hips bone and
+   `FixedStep`, and move the `Character3D` by `RootPosition` and `RootYaw` in a `Schedule.FixedUpdate` system
+   (docs/animation/entities.md, "Root motion"). In a game of nodes: `Play` on the instance's `AnimationPlayer`, its
+   `RootMotionTrack` and `RootMotionBone`, and `CharacterBody3D.ApplyRootMotion(player)`. In the
+   editor, selecting the model's instance shows its clips in the Animation panel, read-only, to preview them.
 
 ## Workflow: changing a clip
 
@@ -106,7 +107,7 @@ A whole jump (in place, for a jump the game's physics performs; it passes every 
   replaces the leg's or arm's flex and abduct; a pinned foot stays level unless the key gives `Foot` angles.
 - **Ease:** `"linear"`, `"in"` (slow start), `"out"` (slow end), `"inOut"`, or a number; it shapes the segment
   **after** its key.
-- **Root:** `"inPlace"` (default: the game's `CharacterBody3D` does the travelling and jumping; arcs are ignored, the
+- **Root:** `"inPlace"` (default: the game's `Character3D` does the travelling and jumping; arcs are ignored, the
   hips' offsets stay) or `"motion"` (arcs and horizontal hips motion are kept for root motion).
 - **Arcs** (`"motion"` only): `{ "from", "to" }` puts the hips on a ballistic arc between take-off and landing; without
   `height` the apex follows the project's gravity and the flight time (`g·T²/8`); a `height` far from that is reported.

@@ -55,39 +55,57 @@ public static class TwoBoneIk
     /// bones' own twist is kept). When <paramref name="endRotation"/> is given, <paramref name="end"/>'s global rotation is
     /// set to it afterwards (a pinned foot staying level). Returns the distance left to the target.
     /// </summary>
-    public static float Apply(Skeleton3D skeleton, int upper, int lower, int end, Vector3 target, Vector3 pole,
+    public static float Apply(SkeletonPose skeleton, int upper, int lower, int end, Vector3 target, Vector3 pole,
         Quaternion? endRotation = null)
     {
         ArgumentNullException.ThrowIfNull(skeleton);
-        var rootPose = skeleton.GetBoneGlobalPose(upper);
-        var midPose = skeleton.GetBoneGlobalPose(lower);
-        var endPose = skeleton.GetBoneGlobalPose(end);
+        var rootPose = skeleton.GlobalOf(upper);
+        var midPose = skeleton.GlobalOf(lower);
+        var endPose = skeleton.GlobalOf(end);
         var newMid = SolveMid(rootPose.Origin, midPose.Origin, endPose.Origin, target, pole, out var reached);
 
         Turn(skeleton, upper, midPose.Origin - rootPose.Origin, newMid - rootPose.Origin);
-        var movedMid = skeleton.GetBoneGlobalPose(lower);
-        var movedEnd = skeleton.GetBoneGlobalPose(end);
+        var movedMid = skeleton.GlobalOf(lower);
+        var movedEnd = skeleton.GlobalOf(end);
         Turn(skeleton, lower, movedEnd.Origin - movedMid.Origin, reached - movedMid.Origin);
 
         if (endRotation is { } rotation)
             SetGlobalRotation(skeleton, end, rotation);
-        return Vector3.Distance(skeleton.GetBoneGlobalPose(end).Origin, target);
+        return Vector3.Distance(skeleton.GlobalOf(end).Origin, target);
+    }
+
+    /// <inheritdoc cref="Apply(SkeletonPose, int, int, int, Vector3, Vector3, Quaternion?)"/>
+    public static float Apply(Skeleton3D skeleton, int upper, int lower, int end, Vector3 target, Vector3 pole,
+        Quaternion? endRotation = null)
+    {
+        ArgumentNullException.ThrowIfNull(skeleton);
+        var left = Apply(skeleton.Pose, upper, lower, end, target, pole, endRotation);
+        skeleton.PoseWritten();
+        return left;
+    }
+
+    /// <inheritdoc cref="SetGlobalRotation(SkeletonPose, int, Quaternion)"/>
+    public static void SetGlobalRotation(Skeleton3D skeleton, int bone, Quaternion global)
+    {
+        ArgumentNullException.ThrowIfNull(skeleton);
+        SetGlobalRotation(skeleton.Pose, bone, global);
+        skeleton.PoseWritten();
     }
 
     /// <summary>Sets a bone's local rotation so its global (skeleton-space) rotation is <paramref name="global"/>.</summary>
-    public static void SetGlobalRotation(Skeleton3D skeleton, int bone, Quaternion global)
+    public static void SetGlobalRotation(SkeletonPose skeleton, int bone, Quaternion global)
     {
-        var parent = skeleton.GetBoneParent(bone);
-        var parentRotation = parent >= 0 ? skeleton.GetBoneGlobalPose(parent).Basis.GetRotation() : Quaternion.Identity;
-        skeleton.SetBonePoseRotation(bone, Quaternion.Normalize(Quaternion.Conjugate(parentRotation) * global));
+        var parent = skeleton.ParentOf(bone);
+        var parentRotation = parent >= 0 ? skeleton.GlobalOf(parent).Basis.GetRotation() : Quaternion.Identity;
+        skeleton.SetRotation(bone, Quaternion.Normalize(Quaternion.Conjugate(parentRotation) * global));
     }
 
     // Rotates `bone` (globally, about its own joint) by the shortest arc taking `from` to `to`.
-    private static void Turn(Skeleton3D skeleton, int bone, Vector3 from, Vector3 to)
+    private static void Turn(SkeletonPose skeleton, int bone, Vector3 from, Vector3 to)
     {
         if (from.LengthSquared() < Epsilon || to.LengthSquared() < Epsilon)
             return;
-        var global = skeleton.GetBoneGlobalPose(bone).Basis.GetRotation();
+        var global = skeleton.GlobalOf(bone).Basis.GetRotation();
         SetGlobalRotation(skeleton, bone, Quaternion.Normalize(FromTo(from, to) * global));
     }
 

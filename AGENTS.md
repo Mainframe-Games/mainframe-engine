@@ -196,7 +196,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (the `Timer` node for an entity); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
 - `MainframeEngine/Src/Ecs/Scenes/` — scenes of entities (#375, ADR 0354, `docs/assets/entity-scenes.md`): `EntityScene` (`.mfscene` format 3, a `Prefab` with names; `SceneEntities`; the tag `WithScene`: spawned beside a scene and despawned with it), `EntitySceneReader`,
   `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults);
-  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry); models load as `EntityScene`s through it (`PackedScene.Entities`, ADR 0357) and stay references in files (`SceneInstance`)
+  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry); models load as `EntityScene`s made from the importer's `ModelPart`s (`Resources/Import/ModelPart.cs`, ADR 0402; `PackedScene.Entities`, ADR 0357) and stay references in files (`SceneInstance`)
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
@@ -221,7 +221,7 @@ repo's `just forest` runs `Forest Demo.app`).
   `Entities/` (ADR 0355, `docs/animation/entities.md`: `Skeleton` of a `Rig`, `Skinned`, `BoneAttachment`; `Skeletons` has the poses, finished at the start of the transform propagation; ADR 0356: `Animator`, `AnimationTarget`, `ClipEvent`, played by `Animators` before `PostUpdate`; `ClipClock`, `PoseMixer` and `RootMotionTracks` are shared with `AnimationPlayer`; ADR 0400: `EntityValues.cs`, value tracks into component fields through `ComponentSchema`; ADR 0358: `BoneIk`, an entity per limb, `BoneChain` shared with `TwoBoneIk3D`; ADR 0359: `Walker`, `WalkerJoint`, `WalkerSettings`, walked by `Walkers`), `PropertyBinding`/`AnimationValueOps` (typed property writes),
   `[AnimationMethod]` (generated invokers, MFG011); `Humanoid/` (G1c, ADR 0281: `HumanoidBone` (VRM set), `JointAngles`,
   `HumanoidMap.Detect` (names, structure, `.mfmeta` `humanoid` overrides), `HumanoidRig` (canonical angles ↔ rig rotations),
-  `HumanoidLimits`, `HumanoidPoses`); `Authoring/` (G1.13, ADR 0282: `PoseScript` + `PoseScriptParser`, `TwoBoneIk`,
+  `HumanoidLimits`, `HumanoidPoses`); `Authoring/` (on `HumanoidRig.Pose`, bones with or without a node: `Rig.CreatePose`, ADR 0401; G1.13, ADR 0282: `PoseScript` + `PoseScriptParser`, `TwoBoneIk`,
   `PoseBaker` (sparse cubic keys, refinement), `ClipSampler`, `AnimationHash` → `Animation.BakedHash`, `PoseLibrary`
   (library `.mfres` write and the `.mfmeta` `libraries` link the importer reads); G1.14: `ClipDescriber` (clips read back
   in canonical terms), `PoseEditScript` + `PoseScriptParser.ParseEdit`, `PoseEditor` (edits on top of the keys), `TrackKeys`; G1.15: `AnimationChecks` (ground, foot slide, range, flips,

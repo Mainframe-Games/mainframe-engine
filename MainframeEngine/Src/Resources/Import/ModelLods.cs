@@ -5,7 +5,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// G6.4: authored levels of detail in model files. Sibling mesh nodes named <c>&lt;name&gt;_LOD0</c> …
-/// <c>&lt;name&gt;_LOD7</c> (the Unity/Unreal convention, any case) merge into one <see cref="MeshInstance3D"/> named
+/// <c>&lt;name&gt;_LOD7</c> (the Unity/Unreal convention, any case) merge into one mesh named
 /// <c>&lt;name&gt;</c> at LOD0's place, whose mesh's surfaces carry the other nodes' surfaces (matched by index, moved into
 /// LOD0's space) as <see cref="MeshLod"/> levels with their own geometry; <see cref="Generate"/> builds index-only levels
 /// for the rest (<c>"generateLods": true</c>).
@@ -26,42 +26,41 @@ internal static partial class ModelLods
 
     /// <summary>
     /// Merges every group of <c>_LODn</c> siblings under <paramref name="root"/>. Returns the number of groups merged.
-    /// Levels below LOD0's are dropped with a warning; skinned meshes (with a <see cref="MeshInstance3D.Skin"/>) are left
+    /// Levels below LOD0's are dropped with a warning; skinned meshes (with a <see cref="ModelPart.Skin"/>) are left
     /// alone.
     /// </summary>
-    public static int Merge(Node root, IReadOnlyList<float>? errors, string where)
+    public static int Merge(ModelPart root, IReadOnlyList<float>? errors, string where)
     {
         var merged = 0;
-        var stack = new Stack<Node>();
+        var stack = new Stack<ModelPart>();
         stack.Push(root);
         while (stack.Count > 0)
         {
             var parent = stack.Pop();
             merged += MergeChildren(parent, errors, where);
-            for (var i = 0; i < parent.ChildCount; i++)
-                stack.Push(parent.GetChild(i));
+            foreach (var child in parent.Children)
+                stack.Push(child);
         }
 
         return merged;
     }
 
-    private static int MergeChildren(Node parent, IReadOnlyList<float>? errors, string where)
+    private static int MergeChildren(ModelPart parent, IReadOnlyList<float>? errors, string where)
     {
-        Dictionary<string, MeshInstance3D?[]>? groups = null;
-        for (var i = 0; i < parent.ChildCount; i++)
+        Dictionary<string, ModelPart?[]>? groups = null;
+        foreach (var child in parent.Children)
         {
-            var child = parent.GetChild(i);
-            if (child is not MeshInstance3D { Mesh: not null, Skin: null } mesh || LodName().Match(child.Name) is not { Success: true } match)
+            if (child is not { Mesh: not null, Skin: null } || LodName().Match(child.Name) is not { Success: true } match)
                 continue;
-            groups ??= new Dictionary<string, MeshInstance3D?[]>(StringComparer.Ordinal);
+            groups ??= new Dictionary<string, ModelPart?[]>(StringComparer.Ordinal);
             var key = match.Groups["base"].Value;
             if (!groups.TryGetValue(key, out var levels))
-                groups[key] = levels = new MeshInstance3D?[MeshLod.MaxLevels];
+                groups[key] = levels = new ModelPart?[MeshLod.MaxLevels];
             var level = match.Groups["level"].Value[0] - '0';
             if (levels[level] is not null)
                 Log.Warning($"[Import] {where}: two nodes are level {level} of '{key}'; '{child.Name}' is ignored.");
             else
-                levels[level] = mesh;
+                levels[level] = child;
         }
 
         if (groups is null)
@@ -82,7 +81,7 @@ internal static partial class ModelLods
         return merged;
     }
 
-    private static void MergeGroup(string name, MeshInstance3D lod0, MeshInstance3D?[] levels, IReadOnlyList<float>? errors, string where)
+    private static void MergeGroup(string name, ModelPart lod0, ModelPart?[] levels, IReadOnlyList<float>? errors, string where)
     {
         var baseMesh = lod0.Mesh!;
         var radius = baseMesh.Bounds.Extents.Length();
@@ -111,10 +110,9 @@ internal static partial class ModelLods
 
             if (lodMesh.SurfaceCount != baseMesh.SurfaceCount)
                 Log.Warning($"[Import] {where}: {node.Name} has {lodMesh.SurfaceCount} surfaces and {lod0.Name} {baseMesh.SurfaceCount}; levels pair them by index.");
-            if (node.ChildCount > 0)
+            if (node.Children.Count > 0)
                 Log.Warning($"[Import] {where}: the children of {node.Name} are dropped with it (only LOD0's children stay).");
-            node.Parent!.RemoveChild(node);
-            node.Free();
+            node.Parent!.Remove(node);
             nextLevel++;
         }
 
@@ -126,7 +124,7 @@ internal static partial class ModelLods
         }
 
         lod0.Mesh = mesh;
-        lod0.Name = name;
+        lod0.Rename(name);
     }
 
     /// <summary>
@@ -136,7 +134,7 @@ internal static partial class ModelLods
     /// surfaces do not crack apart. Returns the number of surfaces that got levels. Without the native library, one
     /// warning and no levels.
     /// </summary>
-    public static int Generate(Node root, string where)
+    public static int Generate(ModelPart root, string where)
     {
         if (!MeshSimplifier.IsAvailable)
         {
@@ -146,14 +144,14 @@ internal static partial class ModelLods
 
         var generated = 0;
         var seen = new HashSet<Mesh>(ReferenceEqualityComparer.Instance);
-        var stack = new Stack<Node>();
+        var stack = new Stack<ModelPart>();
         stack.Push(root);
         while (stack.Count > 0)
         {
             var node = stack.Pop();
-            for (var i = 0; i < node.ChildCount; i++)
-                stack.Push(node.GetChild(i));
-            if (node is not MeshInstance3D { Mesh: ArrayMesh mesh, Skin: null } || !seen.Add(mesh))
+            foreach (var child in node.Children)
+                stack.Push(child);
+            if (node is not { Mesh: ArrayMesh mesh, Skin: null } || !seen.Add(mesh))
                 continue;
             var lockBorders = mesh.SurfaceCount > 1;
             for (var s = 0; s < mesh.SurfaceCount; s++)

@@ -35,6 +35,16 @@ public sealed class AnimationLibrary : Resource
         return null;
     }
 
+    /// <summary>Several libraries as one: the clips of those without a name are its own, the first of a name winning, and the others are <see cref="Libraries"/> of it.</summary>
+    internal static AnimationLibrary Combine(IEnumerable<AnimationLibrary?> libraries)
+    {
+        var all = libraries.OfType<AnimationLibrary>().ToList();
+        var unnamed = all.FindAll(static library => library.ResourceName.Length == 0);
+        return all.Count == 1 && unnamed.Count == 1
+            ? unnamed[0]
+            : new AnimationLibrary { Animations = [.. unnamed.SelectMany(static library => library.Animations)], Libraries = [.. all.Except(unnamed)] };
+    }
+
     public bool Has(ReadOnlySpan<char> name) => Get(name) is not null;
 
     /// <summary>Adds <paramref name="animation"/> under <paramref name="name"/> (its <see cref="Resource.ResourceName"/>), replacing one of that name.</summary>

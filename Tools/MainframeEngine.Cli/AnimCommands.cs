@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using MainframeEngine.Cli.ContactSheet;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Cli;
 
@@ -37,7 +38,7 @@ internal static partial class AnimCommands
                 GPU and a display.
           gait <model> -o <library> [--style walk|run|sneak|limp|<style.mfres>] [--speed m/s] [--seconds 4]
                 [--terrain flat|slope|steps] [--name <clip>] [--replace] [--no-link] [--tolerance …]
-                Walk the model with ProceduralLocomotion3D (G1g) in headless physics, straight ahead after a second's
+                Walk the model with a Walker (G1g) in headless physics, straight ahead after a second's
                 warm-up (slope: a 10° incline from 2 m), and record --seconds of it at 60 Hz into a clip with root
                 motion, then run the checks. --speed 0 (the default) is the style's own speed.
           bvh <file.bvh> --model <model> -o <library> [--from <s>] [--seconds <s>] [--name <clip>] [--replace]
@@ -105,15 +106,25 @@ internal static partial class AnimCommands
 
     // ── Models ──────────────────────────────────────────────────────────────
 
-    private sealed record Model(string Path, Node Root, Skeleton3D Skeleton, NodePath SkeletonPath, HumanoidMap Map, HumanoidMapReport Report,
-        IReadOnlyList<string> ImportedClips, ModelImportSettings Settings)
+    /// <summary>A model as entities, and the bones of its skeleton at rest to pose at will.</summary>
+    /// <param name="Path">Its file.</param>
+    /// <param name="Scene">Its entities.</param>
+    /// <param name="Skeleton">The bones, which belong to no entity.</param>
+    /// <param name="SkeletonNumber">Which of the scene's entities has them, in the order of the scene.</param>
+    /// <param name="SkeletonPath">What the tracks of its clips call the skeleton.</param>
+    /// <param name="SkeletonPlace">Where the skeleton stands in the model.</param>
+    /// <param name="Map">Which bone is which.</param>
+    /// <param name="Report">How the map was found.</param>
+    /// <param name="ImportedClips">The names of the clips in the file.</param>
+    private sealed record Model(string Path, EntityScene Scene, SkeletonPose Skeleton, int SkeletonNumber, NodePath SkeletonPath, Transform3D SkeletonPlace, HumanoidMap Map,
+        HumanoidMapReport Report, IReadOnlyList<string> ImportedClips)
     {
         public HumanoidRig Rig()
         {
             if (!Report.IsComplete)
                 throw new InputException($"{Path}: the humanoid map is missing {string.Join(", ", Report.MissingRequired)}; " +
                                          "run `mfe anim rig` and map them in the .mfmeta \"humanoid\" setting.");
-            return new HumanoidRig(Skeleton, Map);
+            return new HumanoidRig(Skeleton, Map, SkeletonPlace.Basis.X.Length());
         }
     }
 
@@ -126,31 +137,34 @@ internal static partial class AnimCommands
         var meta = AssetDatabase.Current.ReadOrCreateMeta(path, create: false);
         var settings = ModelImportSettings.FromMeta(meta);
         // The model's own clips only: linked libraries are what the tools write.
-        var root = ModelImporter.ImportNodes(absolute, settings with { Libraries = [] });
-        var skeleton = FindSkeleton(root) ?? throw new InputException($"{path} has no skeleton.");
+        var scene = ModelImporter.ImportEntities(absolute, settings with { Libraries = [] });
+        using var world = new World();
+        var parts = scene.Spawn(world);
+        var number = parts.All.ToArray().ToList().FindIndex(world.Has<Skeleton>);
+        if (number < 0)
+            throw new InputException($"{path} has no skeleton.");
+        var entity = parts.All[number];
+        var skeleton = world.Read<Skeleton>(entity).Rig.Value!.CreatePose();
         var map = HumanoidMap.Detect(skeleton, settings.Humanoid, out var report);
-        var imported = FindPlayer(root)?.Libraries.SelectMany(l => l.Animations).Select(a => a.ResourceName ?? "").Where(n => n.Length > 0).ToList() ?? [];
-        return new Model(path, root, skeleton, root.GetPathTo(skeleton), map, report, imported, settings);
-    }
+        var imported = new List<string>();
+        foreach (var part in parts.All)
+            if (world.TryGet<Animator>(part, out var animator) && animator.Library.Value is { } library)
+                imported.AddRange(library.Animations.Select(static clip => clip.ResourceName).Where(static name => name is { Length: > 0 }));
 
-    private static Skeleton3D? FindSkeleton(Node node)
-    {
-        if (node is Skeleton3D skeleton)
-            return skeleton;
-        foreach (var child in node.Children)
-            if (FindSkeleton(child) is { } found)
-                return found;
-        return null;
-    }
+        // The names above it, without the root's; a name that is taken twice is a path already.
+        var place = Transform3D.Identity;
+        var names = new List<string>();
+        for (var at = entity; ; at = world.Read<Parent>(at).Value)
+        {
+            if (world.TryGet<LocalTransform>(at, out var local))
+                place = Transform3D.FromTrs(local.Translation, local.Rotation, local.Scale) * place;
+            if (!world.Has<Parent>(at))
+                break;
+            if (names.Count == 0 || !names[0].Contains('/', StringComparison.Ordinal))
+                names.Insert(0, parts.NameOf(at));
+        }
 
-    private static AnimationPlayer? FindPlayer(Node node)
-    {
-        if (node is AnimationPlayer player)
-            return player;
-        foreach (var child in node.Children)
-            if (FindPlayer(child) is { } found)
-                return found;
-        return null;
+        return new Model(path, scene, skeleton, number, names.Count == 0 ? "." : string.Join('/', names), place, map, report, imported);
     }
 
     // ── rig ─────────────────────────────────────────────────────────────────
@@ -163,7 +177,7 @@ internal static partial class AnimCommands
         command.EnsureAllUsed();
 
         var model = LoadModel(project, modelPath);
-        HumanoidRig? rig = model.Report.IsComplete ? new HumanoidRig(model.Skeleton, model.Map) : null;
+        HumanoidRig? rig = model.Report.IsComplete ? model.Rig() : null;
         var wrote = writeMeta && model.Report.IsComplete && model.Map.Store(model.Path);
         if (writeMeta && !model.Report.IsComplete)
             throw new InputException($"{model.Path}: the map is incomplete (missing {string.Join(", ", model.Report.MissingRequired)}); nothing was written.");
@@ -174,13 +188,13 @@ internal static partial class AnimCommands
             {
                 w.WriteString("model", model.Path);
                 w.WriteStartArray("bones");
-                for (var i = 0; i < model.Skeleton.GetBoneCount(); i++)
+                for (var i = 0; i < model.Skeleton.BoneCount; i++)
                 {
                     w.WriteStartObject();
-                    w.WriteString("name", model.Skeleton.GetBoneName(i));
-                    var parent = model.Skeleton.GetBoneParent(i);
+                    w.WriteString("name", model.Skeleton.NameOf(i));
+                    var parent = model.Skeleton.ParentOf(i);
                     if (parent >= 0)
-                        w.WriteString("parent", model.Skeleton.GetBoneName(parent));
+                        w.WriteString("parent", model.Skeleton.NameOf(parent));
                     else
                         w.WriteNull("parent");
                     w.WriteEndObject();
@@ -220,7 +234,7 @@ internal static partial class AnimCommands
             return 0;
         }
 
-        output.WriteLine($"{model.Path}: {model.Skeleton.GetBoneCount()} bones, skeleton {model.SkeletonPath}");
+        output.WriteLine($"{model.Path}: {model.Skeleton.BoneCount} bones, skeleton {model.SkeletonPath}");
         if (rig is not null)
         {
             var p = rig.Proportions;
@@ -230,12 +244,12 @@ internal static partial class AnimCommands
         }
 
         output.WriteLine("Bones:");
-        for (var i = 0; i < model.Skeleton.GetBoneCount(); i++)
+        for (var i = 0; i < model.Skeleton.BoneCount; i++)
         {
             var depth = 0;
-            for (var at = model.Skeleton.GetBoneParent(i); at >= 0; at = model.Skeleton.GetBoneParent(at))
+            for (var at = model.Skeleton.ParentOf(i); at >= 0; at = model.Skeleton.ParentOf(at))
                 depth++;
-            output.WriteLine($"  {new string(' ', depth * 2)}{model.Skeleton.GetBoneName(i)}");
+            output.WriteLine($"  {new string(' ', depth * 2)}{model.Skeleton.NameOf(i)}");
         }
 
         output.WriteLine($"Humanoid map ({model.Report.Entries.Count} of {HumanoidBones.Count} canonical bones):");
@@ -402,7 +416,7 @@ internal static partial class AnimCommands
         foreach (var note in allNotes)
             output.WriteLine($"Note: {note}");
         output.Write(report.ToText());
-        output.WriteLine($"Play it: AnimationPlayer.Play(\"{clip.ResourceName}\") on {modelPath}'s player (its .mfmeta links {library}).");
+        output.WriteLine($"Play it: Animator.Play(\"{clip.ResourceName}\") on {modelPath}'s animator (its .mfmeta links {library}).");
         return report.HasErrors ? 1 : 0;
     }
 
@@ -532,8 +546,6 @@ internal static partial class AnimCommands
         var options = CheckOptions(project, command);
         var (model, rig, clip, library) = LoadClip(project, command);
         command.EnsureAllUsed();
-        if (model.Root is not Node3D root)
-            throw new InputException($"{model.Path} does not import as a 3D scene.");
 
         var keys = ClipDescriber.Describe(clip, rig, model.SkeletonPath);
         var sheetFrames = ContactSheetLayout.ChooseFrames(keys, count, single);
@@ -548,7 +560,7 @@ internal static partial class AnimCommands
             d.Effectors.TryGetValue(IkEffector.LeftFoot, out var lf) && lf.Contact, d.Effectors.TryGetValue(IkEffector.RightFoot, out var rf) && rf.Contact)).ToList();
 
         var layout = ContactSheetLayout.Create(views, sheetFrames, size, reportLines.Length);
-        var cells = ContactSheetRenderer.Render(root, clip, model.SkeletonPath, rig, layout, flat, error);
+        var cells = ContactSheetRenderer.Render(model.Scene, model.SkeletonNumber, clip, model.SkeletonPath, rig, layout, flat, error);
         var state = keys.UntouchedBake ? "baked, untouched" : keys.Baked ? "baked, changed since" : "not baked";
         var content = new ContactSheetContent
         {

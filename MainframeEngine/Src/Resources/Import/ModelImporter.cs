@@ -373,7 +373,7 @@ public sealed record ModelImportSettings
 /// <see cref="PackedScene.Instantiate"/> clones the imported template; meshes, materials and textures are shared.</para>
 /// <para>Colours in model files are linear (glTF); they are converted to the engine's sRGB-authored material
 /// colours. Not imported yet: cameras, lights, morph targets, PBR metallic/roughness (Blinn-Phong for now).</para>
-/// <para>ADR 0208: bones become one <see cref="Skeleton3D"/> (at the armature node), skinned meshes
+/// <para>It reads a model into <see cref="ModelPart"/>s, which entities and nodes are made from (ADR 0402). As nodes, bones (ADR 0208) become one <see cref="Skeleton3D"/> (at the armature node), skinned meshes
 /// <see cref="MeshInstance3D"/>s under it with a <see cref="Skin"/> and up to four weights per vertex, other nodes under
 /// bones <see cref="BoneAttachment3D"/>s, and the clips <see cref="Animation"/>s in an <see cref="AnimationLibrary"/> on an
 /// <see cref="AnimationPlayer"/> child of the root (loop modes and events from glTF animation extras and the
@@ -388,7 +388,7 @@ public sealed unsafe class ModelImporter : IAssetImporter
     private static readonly Queue<string> CacheOrder = new();
     private static Assimp? _assimp;
 
-    private sealed record CacheEntry(long Length, DateTime LastWriteUtc, ModelImportSettings Settings, Node Template);
+    private sealed record CacheEntry(long Length, DateTime LastWriteUtc, ModelImportSettings Settings, ModelPart Model);
 
     public string Name => ModelImportSettings.ImporterName;
 
@@ -410,14 +410,13 @@ public sealed unsafe class ModelImporter : IAssetImporter
     public Resource Import(string fullPath, string projectPath, AssetMeta? meta)
     {
         var settings = ModelImportSettings.FromMeta(meta, projectPath);
-        return PackedScene.FromTemplate(GetTemplate(fullPath, projectPath, settings));
+        return PackedScene.FromModel(Read(fullPath, projectPath, settings));
     }
 
     /// <summary>Drops every cached import (the engine does at shutdown with <see cref="ResourceLoader.ClearCache"/>).</summary>
     public static void ClearCache()
     {
-        // Templates are never inside a tree (no GPU or native state): dropping them is enough; scenes made from
-        // them keep working.
+        // They have no GPU or native state: dropping them is enough; scenes made from them keep working.
         lock (Gate)
         {
             Cache.Clear();
@@ -429,10 +428,19 @@ public sealed unsafe class ModelImporter : IAssetImporter
     public static Node ImportNodes(string path, ModelImportSettings? settings = null)
     {
         var fullPath = AssetDatabase.Current.ToAbsolutePath(path);
-        return Clone(GetTemplate(fullPath, AssetDatabase.Current.ToProjectPath(fullPath), settings ?? ModelImportSettings.Default));
+        return Read(fullPath, AssetDatabase.Current.ToProjectPath(fullPath), settings ?? ModelImportSettings.Default).ToNodes();
     }
 
-    private static Node GetTemplate(string fullPath, string projectPath, ModelImportSettings settings)
+    /// <summary>Imports <paramref name="path"/> as entities (no caching), e.g. for tools.</summary>
+    /// <param name="path">The model.</param>
+    /// <param name="settings">How; null for the defaults.</param>
+    public static EntityScene ImportEntities(string path, ModelImportSettings? settings = null)
+    {
+        var fullPath = AssetDatabase.Current.ToAbsolutePath(path);
+        return Read(fullPath, AssetDatabase.Current.ToProjectPath(fullPath), settings ?? ModelImportSettings.Default).ToEntities(out _);
+    }
+
+    private static ModelPart Read(string fullPath, string projectPath, ModelImportSettings settings)
     {
         var info = ContentFiles.GetInfo(fullPath);
         if (!info.Exists)
@@ -442,21 +450,21 @@ public sealed unsafe class ModelImporter : IAssetImporter
         {
             if (Cache.TryGetValue(fullPath, out var cached) && cached.Length == info.Length &&
                 cached.LastWriteUtc == info.LastWriteUtc && cached.Settings == settings)
-                return cached.Template;
+                return cached.Model;
         }
 
-        var template = ImportWithAssimp(fullPath, projectPath, settings);
+        var model = ImportWithAssimp(fullPath, projectPath, settings);
         ImportCount++;
         lock (Gate)
         {
             if (!Cache.Remove(fullPath))
                 CacheOrder.Enqueue(fullPath);
-            Cache[fullPath] = new CacheEntry(info.Length, info.LastWriteUtc, settings, template);
+            Cache[fullPath] = new CacheEntry(info.Length, info.LastWriteUtc, settings, model);
             while (Cache.Count > MaxCacheEntries && CacheOrder.TryDequeue(out var oldest))
                 Cache.Remove(oldest);
         }
 
-        return template;
+        return model;
     }
 
     private static Assimp Api
@@ -488,7 +496,7 @@ public sealed unsafe class ModelImporter : IAssetImporter
         return [name, Path.Combine(AppContext.BaseDirectory, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", name)];
     }
 
-    private static Node3D ImportWithAssimp(string fullPath, string projectPath, ModelImportSettings settings)
+    private static ModelPart ImportWithAssimp(string fullPath, string projectPath, ModelImportSettings settings)
     {
         var flags = PostProcessSteps.Triangulate | PostProcessSteps.JoinIdenticalVertices | PostProcessSteps.SortByPrimitiveType |
                     PostProcessSteps.ImproveCacheLocality | PostProcessSteps.ValidateDataStructure |
@@ -535,34 +543,6 @@ public sealed unsafe class ModelImporter : IAssetImporter
     /// <summary>An imported clip's name: Blender's <c>Armature|</c> prefix and a <c>-loop</c>/<c>-cycle</c> suffix (which loops it) removed.</summary>
     internal static string CleanClipName(string raw, int index, out bool loop) => Builder.CleanClipName(raw, index, out loop);
 
-    /// <summary>A copy of <paramref name="template"/> (exported properties copied, resources shared), every node owned by the copy's root.</summary>
-    internal static Node Clone(Node template)
-    {
-        var owned = new List<Node>();
-        var root = CloneNode(template, owned);
-        foreach (var node in owned)
-            node.Owner = root;
-        return root;
-    }
-
-    private static Node CloneNode(Node source, List<Node> owned)
-    {
-        var info = Serialization.TypeRegistry.GetRequired(source.GetType());
-        var copy = (Node)info.CreateInstance();
-        foreach (var property in info.Properties)
-            property.CopyValue(source, copy);
-        copy.Name = source.Name;
-        foreach (var child in source.Children)
-        {
-            var childCopy = CloneNode(child, owned);
-            copy.AddChild(childCopy);
-            owned.Add(childCopy);
-        }
-
-        return copy;
-    }
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "The skeleton is part of the imported template, which the caller owns.")]
     private sealed class Builder(AiScene* scene, string fullPath, string directory, string projectPath, ModelImportSettings settings)
     {
         private readonly Dictionary<string, ArrayMesh> _meshes = new(StringComparer.Ordinal);
@@ -574,17 +554,17 @@ public sealed unsafe class ModelImporter : IAssetImporter
         // armature node (the parent of their common ancestor); skinned meshes move under it.
         private readonly HashSet<nint> _boneNodes = [];
         private AiNode* _skeletonNode;
-        private Skeleton3D? _skeleton;
+        private ModelPart? _skeleton;
         private readonly Dictionary<string, int> _bones = new(StringComparer.Ordinal);
         private readonly List<string> _boneNames = [];
         private readonly List<int> _boneParents = [];
         private readonly List<Transform3D> _boneRests = [];
         private readonly List<nint> _skinnedNodes = [];
-        private readonly Dictionary<string, Node3D> _nodesByName = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, ModelPart> _nodesByName = new(StringComparer.Ordinal);
 
-        public Node3D Build(string name)
+        public ModelPart Build(string name)
         {
-            var root = new Node3D { Name = name };
+            var root = new ModelPart(ModelPartKind.Place, name);
             if (settings.Scale != 1f)
                 root.Scale = new Vector3(settings.Scale);
 
@@ -596,19 +576,19 @@ public sealed unsafe class ModelImporter : IAssetImporter
             {
                 for (var i = 0u; i < aiRoot->MNumChildren; i++)
                     if (BuildNode(aiRoot->MChildren[i]) is { } child)
-                        root.AddChild(child);
+                        root.Add(child);
             }
             else if (_boneNodes.Contains((nint)aiRoot))
             {
                 // The file's root is a bone: the skeleton is a new node at the model's root.
-                _skeleton = new Skeleton3D { Name = "Skeleton3D" };
-                root.AddChild(_skeleton);
+                _skeleton = new ModelPart(ModelPartKind.Skeleton, "Skeleton3D");
+                root.Add(_skeleton);
                 AddBone(aiRoot, -1);
                 FinishSkeleton();
             }
             else if (BuildNode(aiRoot) is { } child)
             {
-                root.AddChild(child);
+                root.Add(child);
             }
 
             AttachSkinnedMeshes();
@@ -621,29 +601,32 @@ public sealed unsafe class ModelImporter : IAssetImporter
             return root;
         }
 
-        private Node3D? BuildNode(AiNode* source)
+        private ModelPart? BuildNode(AiNode* source)
         {
             if (source == _skeletonNode)
                 return BuildSkeleton(source);
 
             var skinned = _boneNodes.Count > 0 && IsSkinned(source);
-            Node3D node = source->MNumMeshes > 0 && !skinned ? new MeshInstance3D { Mesh = MeshFor(source) } : new Node3D();
+            var shows = source->MNumMeshes > 0 && !skinned;
             var name = source->MName.AsString;
-            node.Name = string.IsNullOrWhiteSpace(name) ? (node is MeshInstance3D ? "Mesh" : "Node") : name;
+            var node = new ModelPart(shows ? ModelPartKind.Mesh : ModelPartKind.Place, string.IsNullOrWhiteSpace(name) ? (shows ? "Mesh" : "Node") : name)
+            {
+                Mesh = shows ? MeshFor(source) : null,
+            };
             ApplyTransform(node, source);
             if (skinned)
                 _skinnedNodes.Add((nint)source); // built under the skeleton (AttachSkinnedMeshes)
 
             for (var i = 0u; i < source->MNumChildren; i++)
                 if (BuildNode(source->MChildren[i]) is { } child)
-                    node.AddChild(child);
-            if (skinned && node.ChildCount == 0)
+                    node.Add(child);
+            if (skinned && node.Children.Count == 0)
                 return null; // nothing but the skinned mesh, which moved under the skeleton
             _nodesByName.TryAdd(name, node);
             return node;
         }
 
-        private void ApplyTransform(Node3D node, AiNode* source)
+        private void ApplyTransform(ModelPart node, AiNode* source)
         {
             // Assimp matrices are row-major with column vectors; System.Numerics uses row vectors: transpose.
             var local = Matrix4x4.Transpose(source->MTransformation);
@@ -759,14 +742,13 @@ public sealed unsafe class ModelImporter : IAssetImporter
             return false;
         }
 
-        private Skeleton3D BuildSkeleton(AiNode* source)
+        private ModelPart BuildSkeleton(AiNode* source)
         {
-            var skeleton = _skeleton = new Skeleton3D();
             var name = source->MName.AsString;
-            skeleton.Name = string.IsNullOrWhiteSpace(name) ? "Skeleton3D" : name;
+            var skeleton = _skeleton = new ModelPart(ModelPartKind.Skeleton, string.IsNullOrWhiteSpace(name) ? "Skeleton3D" : name);
             ApplyTransform(skeleton, source);
             if (source->MNumMeshes > 0 && !IsSkinned(source))
-                skeleton.AddChild(new MeshInstance3D { Name = "Mesh", Mesh = MeshFor(source) });
+                skeleton.Add(new ModelPart(ModelPartKind.Mesh, "Mesh") { Mesh = MeshFor(source) });
             else if (source->MNumMeshes > 0)
                 _skinnedNodes.Add((nint)source);
 
@@ -776,7 +758,7 @@ public sealed unsafe class ModelImporter : IAssetImporter
                 if (_boneNodes.Contains((nint)child))
                     AddBone(child, -1);
                 else if (BuildNode(child) is { } node)
-                    skeleton.AddChild(node);
+                    skeleton.Add(node);
             }
 
             FinishSkeleton();
@@ -784,7 +766,7 @@ public sealed unsafe class ModelImporter : IAssetImporter
             return skeleton;
         }
 
-        // Adds a bone (parents before children), its child bones, and its non-bone children as BoneAttachment3Ds.
+        // Adds a bone (parents before children), its child bones, and its non-bone children under an attachment to it.
         private void AddBone(AiNode* node, int parent)
         {
             var name = node->MName.AsString;
@@ -809,21 +791,19 @@ public sealed unsafe class ModelImporter : IAssetImporter
                 }
                 else if (BuildNode(child) is { } built)
                 {
-                    var attachment = new BoneAttachment3D { Name = $"{name}Attachment", BoneName = name };
-                    attachment.AddChild(built);
-                    _skeleton!.AddChild(attachment);
+                    var attachment = new ModelPart(ModelPartKind.Attachment, $"{name}Attachment") { Bone = name };
+                    attachment.Add(built);
+                    _skeleton!.Add(attachment);
                 }
             }
         }
 
         private void FinishSkeleton()
         {
-            _skeleton!.BoneNames = [.. _boneNames];
-            _skeleton.BoneParents = [.. _boneParents];
-            _skeleton.BoneRests = [.. _boneRests];
+            _skeleton!.Rig = new Rig { BoneNames = [.. _boneNames], BoneParents = [.. _boneParents], BoneRests = [.. _boneRests] };
         }
 
-        // Each skinned node becomes a MeshInstance3D under the skeleton (identity transform: glTF ignores a skinned
+        // Each skinned node becomes a mesh under the skeleton (identity transform: glTF ignores a skinned
         // mesh node's own transform, and the joint matrices place it), with a Skin of its bones' inverse bind matrices.
         private void AttachSkinnedMeshes()
         {
@@ -837,14 +817,8 @@ public sealed unsafe class ModelImporter : IAssetImporter
                     continue;
                 }
 
-                var instance = new MeshInstance3D
-                {
-                    Name = string.IsNullOrWhiteSpace(name) ? "Mesh" : name,
-                    Mesh = skinned.Mesh,
-                    Skin = skinned.Skin,
-                    Skeleton = "..",
-                };
-                _skeleton.AddChild(instance);
+                var instance = new ModelPart(ModelPartKind.Mesh, string.IsNullOrWhiteSpace(name) ? "Mesh" : name) { Mesh = skinned.Mesh, Skin = skinned.Skin };
+                _skeleton.Add(instance);
                 _nodesByName.TryAdd(name, instance);
             }
         }
@@ -942,7 +916,7 @@ public sealed unsafe class ModelImporter : IAssetImporter
             return 24; // no channel with three keys: any stride reads key 0 right
         }
 
-        private void BuildAnimations(Node3D root)
+        private void BuildAnimations(ModelPart root)
         {
             DetectKeyStrides();
             var extras = GltfAnimationExtras.Read(fullPath, projectPath);
@@ -981,13 +955,13 @@ public sealed unsafe class ModelImporter : IAssetImporter
                     Transform3D rest;
                     if (_skeleton is not null && _bones.TryGetValue(nodeName, out var boneIndex))
                     {
-                        path = root.GetPathTo(_skeleton);
+                        path = root.PathTo(_skeleton)!;
                         bone = nodeName;
                         rest = _boneRests[boneIndex];
                     }
-                    else if (_nodesByName.TryGetValue(nodeName, out var target) && (ReferenceEquals(target, root) || root.IsAncestorOf(target)))
+                    else if (_nodesByName.TryGetValue(nodeName, out var target) && root.PathTo(target) is { } inModel)
                     {
-                        path = root.GetPathTo(target);
+                        path = inModel;
                         bone = "";
                         rest = target.Transform;
                     }
@@ -1036,11 +1010,9 @@ public sealed unsafe class ModelImporter : IAssetImporter
 
             if (library.Animations.Count == 0 && linked.Count == 0)
                 return;
-            var player = new AnimationPlayer { Name = "AnimationPlayer" };
-            player.Libraries.AddRange(linked);
             if (library.Animations.Count > 0)
-                player.Libraries.Add(library);
-            root.AddChild(player);
+                linked.Add(library);
+            root.Add(new ModelPart(ModelPartKind.Clips, "AnimationPlayer") { Libraries = linked });
         }
 
         // "Armature|run-loop" → "run" (looping); an empty name → "Animation{index}".

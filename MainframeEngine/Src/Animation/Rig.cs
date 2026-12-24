@@ -54,6 +54,14 @@ public sealed class Rig : Resource
         return new Rig { BoneNames = [.. skeleton.BoneNames], BoneParents = [.. skeleton.BoneParents], BoneRests = [.. skeleton.BoneRests] };
     }
 
+    /// <summary>A pose of these bones at their rests that belongs to no entity: for tools that bake, check or read clips (docs/animation/animation.md).</summary>
+    public SkeletonPose CreatePose()
+    {
+        var pose = new SkeletonPose();
+        Apply(pose);
+        return pose;
+    }
+
     /// <summary>Gives <paramref name="pose"/> these bones, at their rests. What does not fit is put right and logged once.</summary>
     internal void Apply(SkeletonPose pose)
     {

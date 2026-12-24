@@ -42,7 +42,7 @@ public static class PoseEditor
         var clip = (Animation)baseClip.Duplicate(deep: true);
         clip.ResourceName = script.Name;
         var editing = new Editing(clip, rig, skeletonPath, tolerance);
-        var saved = ClipDescriber.SavePose(rig.Skeleton);
+        var saved = ClipDescriber.SavePose(rig.Pose);
         try
         {
             foreach (var edit in script.Edits)
@@ -50,7 +50,7 @@ public static class PoseEditor
         }
         finally
         {
-            ClipDescriber.RestorePose(rig.Skeleton, saved);
+            ClipDescriber.RestorePose(rig.Pose, saved);
         }
 
         if (editing.Errors.Count > 0)
@@ -76,7 +76,7 @@ public static class PoseEditor
 
     private sealed class Editing(Animation clip, HumanoidRig rig, NodePath skeletonPath, float tolerance)
     {
-        private readonly Skeleton3D _skeleton = rig.Skeleton;
+        private readonly SkeletonPose _skeleton = rig.Pose;
         private readonly int _hips = rig.GetRigBone(HumanoidBone.Hips);
 
         public List<PoseScriptError> Errors { get; } = [];
@@ -193,7 +193,7 @@ public static class PoseEditor
             var ends = new Dictionary<IkEffector, (Vector3 Position, Quaternion Rotation)>();
             foreach (var effector in edit.Ik.Keys)
             {
-                var end = _skeleton.GetBoneGlobalPose(rig.GetRigBone(PoseBaker.Chain(effector).End));
+                var end = _skeleton.GlobalOf(rig.GetRigBone(PoseBaker.Chain(effector).End));
                 ends[effector] = (end.Origin, end.Basis.GetRotation());
             }
 
@@ -252,15 +252,15 @@ public static class PoseEditor
             foreach (var bone in written)
             {
                 var index = rig.GetRigBone(bone);
-                values.Add(new KeyValue(index, false, time, _skeleton.GetBonePoseRotation(index), default));
+                values.Add(new KeyValue(index, false, time, _skeleton.GetRotation(index), default));
             }
 
             if (edit.Hips is { } h)
             {
                 if (h.Turns)
-                    values.Add(new KeyValue(_hips, false, time, _skeleton.GetBonePoseRotation(_hips), default));
+                    values.Add(new KeyValue(_hips, false, time, _skeleton.GetRotation(_hips), default));
                 if (h.MovesPosition)
-                    values.Add(new KeyValue(_hips, true, time, default, _skeleton.GetBonePosePosition(_hips)));
+                    values.Add(new KeyValue(_hips, true, time, default, _skeleton.GetPosition(_hips)));
             }
         }
 
@@ -270,7 +270,7 @@ public static class PoseEditor
         {
             foreach (var group in values.GroupBy(v => (v.Bone, v.Position)))
             {
-                var name = _skeleton.GetBoneName(group.Key.Bone);
+                var name = _skeleton.NameOf(group.Key.Bone);
                 InterpolatedTrack? track = group.Key.Position
                     ? clip.Tracks.OfType<Position3DTrack>().FirstOrDefault(t => t.Path == skeletonPath && t.Bone == name)
                     : clip.Tracks.OfType<Rotation3DTrack>().FirstOrDefault(t => t.Path == skeletonPath && t.Bone == name);
@@ -311,14 +311,14 @@ public static class PoseEditor
             foreach (var time in times)
             {
                 Pose(original, time);
-                rotations.Add(_skeleton.GetBonePoseRotation(bone));
-                positions.Add(_skeleton.GetBonePosePosition(bone));
+                rotations.Add(_skeleton.GetRotation(bone));
+                positions.Add(_skeleton.GetPosition(bone));
             }
 
             var transitions = times.Select(t => EaseAt(t)).ToArray();
             InterpolatedTrack track = position
-                ? new Position3DTrack { Path = skeletonPath, Bone = _skeleton.GetBoneName(bone), Times = [.. times], Values = [.. positions] }
-                : new Rotation3DTrack { Path = skeletonPath, Bone = _skeleton.GetBoneName(bone), Times = [.. times], Values = [.. rotations] };
+                ? new Position3DTrack { Path = skeletonPath, Bone = _skeleton.NameOf(bone), Times = [.. times], Values = [.. positions] }
+                : new Rotation3DTrack { Path = skeletonPath, Bone = _skeleton.NameOf(bone), Times = [.. times], Values = [.. rotations] };
             track.Interpolation = AnimationInterpolation.Cubic;
             track.Transitions = transitions;
             Added += times.Count;
@@ -384,7 +384,7 @@ public static class PoseEditor
                     spans.Add((keyTimes[first], keyTimes[last], at.Position, at.Rotation));
             }
 
-            var upperName = _skeleton.GetBoneName(rig.GetRigBone(upper));
+            var upperName = _skeleton.NameOf(rig.GetRigBone(upper));
             var unreachable = new HashSet<float>();
             foreach (var (from, to, position, rotation) in spans)
             {
@@ -398,7 +398,7 @@ public static class PoseEditor
                         if (unreachable.Contains(time))
                             continue;
                         Pose(clip, time);
-                        var error = Vector3.Distance(_skeleton.GetBoneGlobalPose(endIndex).Origin, position) * rig.MetresPerUnit;
+                        var error = Vector3.Distance(_skeleton.GlobalOf(endIndex).Origin, position) * rig.MetresPerUnit;
                         if (error > worst)
                             (worst, worstTime) = (error, time);
                     }
@@ -419,9 +419,9 @@ public static class PoseEditor
                     foreach (var bone in new[] { upper, lower, end })
                     {
                         var index = rig.GetRigBone(bone);
-                        var name = _skeleton.GetBoneName(index);
+                        var name = _skeleton.NameOf(index);
                         var track = clip.Tracks.OfType<Rotation3DTrack>().First(t => t.Path == skeletonPath && t.Bone == name);
-                        TrackKeys.SetRotation(track, worstTime, _skeleton.GetBonePoseRotation(index));
+                        TrackKeys.SetRotation(track, worstTime, _skeleton.GetRotation(index));
                     }
 
                     clip.NotifyChanged();
@@ -451,14 +451,14 @@ public static class PoseEditor
         private bool PlantedAt(Animation original, float time, int endIndex, Vector3 position)
         {
             Pose(original, time);
-            return Vector3.Distance(_skeleton.GetBoneGlobalPose(endIndex).Origin, position) * rig.MetresPerUnit <= tolerance;
+            return Vector3.Distance(_skeleton.GlobalOf(endIndex).Origin, position) * rig.MetresPerUnit <= tolerance;
         }
 
         // ── Arcs ────────────────────────────────────────────────────────────
 
         private void ScaleArc(string path, float from, float to, EditValue height)
         {
-            var hipsName = _skeleton.GetBoneName(_hips);
+            var hipsName = _skeleton.NameOf(_hips);
             var track = clip.Tracks.OfType<Position3DTrack>().FirstOrDefault(t => t.Path == skeletonPath && t.Bone == hipsName);
             if (track is null)
             {
@@ -489,8 +489,8 @@ public static class PoseEditor
             }
 
             // The hips' up axis in their parent's space (the parent at rest), and the take-off-to-landing line.
-            var parent = _skeleton.GetBoneParent(_hips);
-            var parentRotation = parent >= 0 ? _skeleton.GetBoneGlobalRest(parent).Basis.GetRotation() : Quaternion.Identity;
+            var parent = _skeleton.ParentOf(_hips);
+            var parentRotation = parent >= 0 ? _skeleton.GlobalRestOf(parent).Basis.GetRotation() : Quaternion.Identity;
             var up = Vector3.Normalize(Vector3.Transform(Vector3.Transform(Vector3.UnitY, rig.CharacterRotation), Quaternion.Conjugate(parentRotation)));
             var start = track.Sample(from);
             var end = track.Sample(to);
@@ -547,12 +547,12 @@ public static class PoseEditor
         private float HipsHeight(float time)
         {
             Pose(clip, time);
-            return rig.ToCharacterSpace(_skeleton.GetBoneGlobalPose(_hips).Origin).Y;
+            return rig.ToCharacterSpace(_skeleton.GlobalOf(_hips).Origin).Y;
         }
 
         private void Pose(Animation animation, double time)
         {
-            _skeleton.ResetBonePoses();
+            _skeleton.Reset();
             ClipSampler.Apply(animation, _skeleton, skeletonPath, time);
         }
     }

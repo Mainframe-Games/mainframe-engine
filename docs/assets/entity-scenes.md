@@ -69,7 +69,7 @@ It happens between the callbacks of a frame, and the last change counts.
 ## Models
 
 A model file (`.glb`, `.gltf`, `.fbx`, `.obj`, `.dae`) loads as an `EntityScene` too, made from the same import as the model of nodes
-([ADR 0357](../../memory/decisions/0357-models-stay-references.md)):
+([ADR 0357](../../memory/decisions/0357-models-stay-references.md), [ADR 0402](../../memory/decisions/0402-models-are-read-into-parts.md)):
 
 ```csharp
 var guard = ResourceLoader.Load<EntityScene>("Assets/Models/guard.glb");
@@ -78,7 +78,7 @@ world.Get<Animator>(one["guard"]).Play("idle");    // the root is called after t
 world.Spawn(guard.Prefab, places);                 // a crowd: one call, shared meshes, materials and clips
 ```
 
-Nodes become entities with the names they have in the file. Skinned meshes, bones, bodies from the import settings and levels of detail come along ([Characters of entities](../animation/entities.md)).
+Nodes become entities with the names they have in the file. Skinned meshes, bones, clips and levels of detail come along ([Characters of entities](../animation/entities.md)).
 
 In a scene file a model stands like a scene: `"scene": { "res": "guard" }`, with `components` and `overrides` for what is different here. An entity can have one of its entities as `parent`: `"parent": "guard1/Skeleton"`.
 

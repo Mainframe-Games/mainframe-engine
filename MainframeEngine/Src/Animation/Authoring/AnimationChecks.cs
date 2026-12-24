@@ -218,7 +218,7 @@ public static class AnimationChecks
         ArgumentNullException.ThrowIfNull(clip);
         ArgumentNullException.ThrowIfNull(rig);
         options ??= new AnimationCheckOptions();
-        var saved = ClipDescriber.SavePose(rig.Skeleton);
+        var saved = ClipDescriber.SavePose(rig.Pose);
         try
         {
             var run = new Checking(clip, rig, skeletonPath, options);
@@ -226,7 +226,7 @@ public static class AnimationChecks
         }
         finally
         {
-            ClipDescriber.RestorePose(rig.Skeleton, saved);
+            ClipDescriber.RestorePose(rig.Pose, saved);
         }
     }
 
@@ -244,7 +244,7 @@ public static class AnimationChecks
 
     private sealed class Checking(Animation clip, HumanoidRig rig, NodePath skeletonPath, AnimationCheckOptions options)
     {
-        private readonly Skeleton3D _skeleton = rig.Skeleton;
+        private readonly SkeletonPose _skeleton = rig.Pose;
         private readonly AnimationCheckTolerances _tol = options.Tolerances;
         private readonly HumanoidBone[] _mapped = [.. HumanoidBones.All.Where(b => rig.GetRigBone(b) >= 0)];
         private readonly List<AnimationCheckFinding> _findings = [];
@@ -258,7 +258,7 @@ public static class AnimationChecks
             _ground = ClipDescriber.Ground(rig);
             for (var s = 0; s < 2; s++)
                 if (rig.GetRigBone(s == 0 ? HumanoidBone.LeftFoot : HumanoidBone.RightFoot) is var foot and >= 0)
-                    _heelDrop[s] = MathF.Max(0f, rig.ToCharacterSpace(_skeleton.GetBoneGlobalPose(foot).Origin).Y - _ground);
+                    _heelDrop[s] = MathF.Max(0f, rig.ToCharacterSpace(_skeleton.GlobalOf(foot).Origin).Y - _ground);
             _samples = TakeSamples();
             Ground();
             FootSlide();
@@ -286,13 +286,13 @@ public static class AnimationChecks
             var samples = new List<Sample>(times.Count);
             foreach (var time in times)
             {
-                _skeleton.ResetBonePoses();
+                _skeleton.Reset();
                 ClipSampler.Apply(clip, _skeleton, skeletonPath, time);
                 var points = new Vector3[HumanoidBones.Count];
                 Array.Fill(points, new Vector3(float.NaN));
                 foreach (var bone in GroundBones)
                     if (rig.GetRigBone(bone) is var index and >= 0)
-                        points[(int)bone] = rig.ToCharacterSpace(_skeleton.GetBoneGlobalPose(index).Origin);
+                        points[(int)bone] = rig.ToCharacterSpace(_skeleton.GlobalOf(index).Origin);
                 var heels = new Vector3[2];
                 for (var s = 0; s < 2; s++)
                 {
@@ -306,7 +306,7 @@ public static class AnimationChecks
                 {
                     Time = time,
                     Pose = rig.ReadPose(),
-                    Locals = [.. _mapped.Select(b => _skeleton.GetBonePoseRotation(rig.GetRigBone(b)))],
+                    Locals = [.. _mapped.Select(b => _skeleton.GetRotation(rig.GetRigBone(b)))],
                     Points = points,
                     Heels = heels,
                 });
@@ -595,7 +595,7 @@ public static class AnimationChecks
 
         private HumanoidPose Pose(float time)
         {
-            _skeleton.ResetBonePoses();
+            _skeleton.Reset();
             ClipSampler.Apply(clip, _skeleton, skeletonPath, time);
             return rig.ReadPose();
         }

@@ -34,21 +34,21 @@ public sealed class PackedScene : Resource
     {
     }
 
-    // Imported scenes (models): a node tree cloned by Instantiate instead of a parsed document.
-    private Node? _template;
+    // Imported scenes (models): what the file has, instead of a parsed document.
+    private ModelPart? _model;
 
     /// <summary>True once the scene has content.</summary>
-    public bool CanInstantiate => _document is not null || _template is not null;
+    public bool CanInstantiate => _document is not null || _model is not null;
 
-    /// <summary>True for scenes produced by an importer (models): instances are clones of an imported node tree.</summary>
-    public bool IsImported => _template is not null;
+    /// <summary>True for scenes produced by an importer (models): their instances are made from what was imported.</summary>
+    public bool IsImported => _model is not null;
 
     private readonly Lock _entitiesLock = new();
     private EntityScene? _entities;
-    private Dictionary<Node, int> _entityNodes = [];
+    private Dictionary<ModelPart, int> _numbers = [];
 
     /// <summary>A model as entities; made when it is first asked for. The meshes, materials and clips are the same resources.</summary>
-    /// <exception cref="InvalidDataException">It is not a model, or has something in it that entities have no component for.</exception>
+    /// <exception cref="InvalidDataException">It is not a model.</exception>
     internal EntityScene Entities
     {
         get
@@ -57,10 +57,9 @@ public sealed class PackedScene : Resource
             {
                 if (_entities is not null)
                     return _entities;
-                if (_template is null)
+                if (_model is null)
                     throw new InvalidDataException($"'{ResourcePath}' is a scene of nodes, not of entities. Convert it with: mfe scene upgrade {ResourcePath}");
-                var scene = NodeSceneConverter.Convert(_template, out var problems, out _entityNodes)
-                    ?? throw new InvalidDataException($"The model '{ResourcePath}' cannot be entities:\n  {string.Join("\n  ", problems)}");
+                var scene = _model.ToEntities(out _numbers);
                 (scene.ResourcePath, scene.Uid, scene.Model) = (ResourcePath, Uid, this);
                 return _entities = scene;
             }
@@ -68,24 +67,16 @@ public sealed class PackedScene : Resource
     }
 
     /// <summary>The nodes of a model, and their entities' numbers in the prefab of <see cref="Entities"/>.</summary>
-    internal (Node Template, Dictionary<Node, int> Numbers) EntityNodes
+    internal (Node Template, Dictionary<Node, int> Numbers) EntityNodes()
     {
-        get
-        {
-            _ = Entities;
-            return (_template!, _entityNodes);
-        }
+        _ = Entities;
+        var made = new Dictionary<Node, ModelPart>();
+        var template = _model!.ToNodes(made);
+        return (template, made.ToDictionary(static pair => pair.Key, pair => _numbers[pair.Value]));
     }
 
-    /// <summary>
-    /// A scene whose instances are copies of <paramref name="template"/> (exported properties copied, resources
-    /// shared); used by importers. The template must stay outside the scene tree.
-    /// </summary>
-    internal static PackedScene FromTemplate(Node template)
-    {
-        ArgumentNullException.ThrowIfNull(template);
-        return new PackedScene { _template = template };
-    }
+    /// <summary>A scene of what an importer read.</summary>
+    internal static PackedScene FromModel(ModelPart model) => new() { _model = model };
 
     /// <summary>The JSON this scene was parsed from.</summary>
     public ReadOnlyMemory<byte> Json { get; private set; }
@@ -124,9 +115,9 @@ public sealed class PackedScene : Resource
     /// </summary>
     public Node Instantiate()
     {
-        if (_template is not null && _document is null)
+        if (_model is not null && _document is null)
         {
-            var copy = ModelImporter.Clone(_template);
+            var copy = _model.ToNodes();
             copy.SceneFilePath = ResourcePath;
             return copy;
         }

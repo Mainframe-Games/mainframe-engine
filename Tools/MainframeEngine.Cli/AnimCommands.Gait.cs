@@ -1,9 +1,10 @@
 using System.Globalization;
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Cli;
 
-/// <summary><c>mfe anim gait</c> (G1g.1): a <see cref="ProceduralLocomotion3D"/> walk on the model, recorded into a library clip.</summary>
+/// <summary><c>mfe anim gait</c> (G1g.1): the walk of a <see cref="Walker"/> on the model, recorded into a library clip.</summary>
 internal static partial class AnimCommands
 {
     private const float GaitStep = 1f / 60f;
@@ -83,7 +84,7 @@ internal static partial class AnimCommands
             : throw new UsageException($"{option}: '{value}' is not a number of 0 or more");
 
     /// <summary>
-    /// The model on a capsule in headless physics, walked straight ahead (+Z) by the node: a second of warm-up, then
+    /// The model on a capsule in headless physics, walked straight ahead (+Z) by a <see cref="Walker"/>: a second of warm-up, then
     /// <paramref name="seconds"/> recorded at 60 Hz with the root motion folded into the hips. <paramref name="ground"/> is
     /// the course's height in the clip's character space, for the checks.
     /// </summary>
@@ -94,17 +95,16 @@ internal static partial class AnimCommands
         var servers = new ServerRegistry();
         servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         var tree = new SceneTree(servers);
+        var world = tree.World;
         try
         {
-            var scene = new Node3D { Name = "Gait" };
-            tree.ChangeScene(scene);
-            scene.AddChild(Box("Floor", new Vector3(0, -0.5f, 0), new Vector3(400, 1, 400), default));
+            Box(world, new Vector3(0, -0.5f, 0), new Vector3(400, 1, 400));
             Func<float, float> course = _ => 0f; // the course's height along +Z
             if (terrain == "slope")
             {
                 const float start = 2f;
                 var rise = MathF.Tan(10f * MathF.PI / 180f);
-                scene.AddChild(Incline(10f, start));
+                Incline(world, 10f, start);
                 course = z => MathF.Max(0f, z - start) * rise;
             }
             else if (terrain == "steps")
@@ -115,60 +115,60 @@ internal static partial class AnimCommands
                 for (var i = 1; i <= count; i++)
                 {
                     var from = start + (i - 1) * tread;
-                    scene.AddChild(Box($"Step{i}", new Vector3(0, i * rise / 2f, from + 100f), new Vector3(400, i * rise, 200), default));
+                    Box(world, new Vector3(0, i * rise / 2f, from + 100f), new Vector3(400, i * rise, 200));
                 }
 
                 course = z => rise * Math.Clamp(MathF.Floor((z - start) / tread) + 1f, 0f, count);
             }
 
             var height = MathF.Max(model.Rig().Proportions.Height, 0.5f);
-            var radius = 0.17f * height;
-            var body = new GaitWalker { Name = "Body" };
-            body.AddChild(new CollisionShape3D
-            {
-                Position = new Vector3(0, height / 2f, 0),
-                Shape = new CapsuleShape3D { Radius = radius, Height = height },
-            });
-            var root = model.Root;
-            if (root is Node3D root3D)
-                root3D.Transform = Transform3D.Identity;
-            body.AddChild(root);
-            var legs = new ProceduralLocomotion3D { Name = "Locomotion", Map = model.Map, Style = style };
-            if (custom is not null)
-                legs.Styles = [custom];
-            legs.Skeleton = new NodePath("../" + body.GetPathTo(model.Skeleton));
-            body.AddChild(legs);
-            scene.AddChild(body);
-            if (legs.ConfigurationWarning is { Length: > 0 } warning)
-                throw new InputException($"{model.Path}: {warning}");
+            var capsule = new CapsuleShape3D { Radius = 0.17f * height, Height = height };
+            var body = world.Spawn(new LocalTransform(Vector3.Zero), default(GlobalTransform), new Body3D(BodyMode.Kinematic), new Collider3D(capsule, new Vector3(0, height / 2f, 0)), default(BodyVelocity3D));
+            world.Add(body, new Character3D());
+            var parts = model.Scene.Spawn(world);
+            foreach (var part in parts.All)
+                if (world.Has<Animator>(part))
+                    world.Remove<Animator>(part); // the walker has the whole pose
+            var root = parts.All.ToArray().Single(part => !world.Has<Parent>(part));
+            world.Set(root, LocalTransform.Identity);
+            world.Add(root, new Parent(body));
+            var settings = ResourceHandle.Of(new WalkerSettings { Map = model.Map, Styles = custom is null ? [] : [custom] });
+            world.Add(body, new Walker(parts.All[model.SkeletonNumber]) { Settings = settings, Style = style });
 
             var time = new GameTime { DeltaTime = GaitStep };
-            for (var i = 0; i < 30; i++)
-                tree.Tick(time); // settle on the ground
+            Go(30); // settle on the ground
+            var rig = world.Resource<Walkers>().RigOf(body) ?? throw new InputException($"{model.Path}: the walker cannot use its skeleton (the log says why).");
 
             // Stand the model on the floor, not on the capsule's collision margin.
-            if (root is Node3D standing)
-                standing.Position = new Vector3(0, -body.GlobalPosition.Y, 0);
-            legs.SetSpeed(speed);
-            legs.SetDirection(Vector3.UnitZ);
-            for (var i = 0; i < 60; i++)
-                tree.Tick(time);
+            world.Get<LocalTransform>(root).Translation = new Vector3(0, -world.Read<LocalTransform>(body).Translation.Y, 0);
+            (world.Get<Walker>(body).Speed, world.Get<Walker>(body).Direction) = (speed, Vector3.UnitZ);
+            Go(60);
 
-            var recorder = new LocomotionRecorder(legs.Rig!, model.SkeletonPath);
+            var recorder = new LocomotionRecorder(rig, model.SkeletonPath);
             var frames = (int)MathF.Round(seconds / GaitStep);
-            var origin = legs.Rig!.SpaceTransform.Origin; // the clip's character space starts here, facing +Z
+            var origin = rig.SpaceTransform.Origin; // the clip's character space starts here, facing +Z
             ground = (x, z) => course(origin.Z + z) - origin.Y;
             recorder.Capture(0f);
             for (var i = 1; i <= frames; i++)
             {
-                tree.Tick(time);
+                Go(1);
                 recorder.Capture(i * GaitStep);
             }
 
-            body.RemoveChild(root); // the caller's rig reads the model after the tree is gone
-            if (legs.CurrentStyle is { } active && speed > 0f && (speed < active.MinSpeed || speed > active.MaxSpeed))
+            var active = custom ?? GaitStyle.Create(Enum.Parse<Gait>(style, ignoreCase: true));
+            if (speed > 0f && (speed < active.MinSpeed || speed > active.MaxSpeed))
                 notes.Add($"{F(speed)} m/s is outside {active.ResourceName}'s range {F(active.MinSpeed)}…{F(active.MaxSpeed)} m/s.");
+            ResourceHandle.Release(settings.Value!);
             return recorder.ToAnimation(name);
+
+            void Go(int steps)
+            {
+                for (var i = 0; i < steps; i++)
+                {
+                    world.Get<BodyVelocity3D>(body).Linear.Y -= 9.81f * GaitStep; // gravity is the game's; the walker steers
+                    tree.Tick(time);
+                }
+            }
         }
         finally
         {
@@ -178,32 +178,16 @@ internal static partial class AnimCommands
     }
 
     /// <summary>A solid incline of <paramref name="degrees"/> rising toward +Z from the floor at z = <paramref name="start"/>.</summary>
-    private static StaticBody3D Incline(float degrees, float start)
+    private static void Incline(World world, float degrees, float start)
     {
         const float length = 400f, thickness = 4f;
         var angle = degrees * MathF.PI / 180f;
         var up = new Vector3(0, MathF.Cos(angle), -MathF.Sin(angle));
         var forward = new Vector3(0, MathF.Sin(angle), MathF.Cos(angle));
         var center = new Vector3(0, 0, start) - up * (thickness / 2f) + forward * (length / 2f);
-        return Box("Incline", center, new Vector3(8, thickness, length), new Vector3(-degrees, 0, 0));
+        Box(world, center, new Vector3(8, thickness, length), Quaternion.CreateFromAxisAngle(Vector3.UnitX, -angle));
     }
 
-    private static StaticBody3D Box(string name, Vector3 position, Vector3 size, Vector3 rotationDegrees)
-    {
-        var body = new StaticBody3D { Name = name, Position = position, RotationDegrees = rotationDegrees };
-        body.AddChild(new CollisionShape3D { Shape = new BoxShape3D { Size = size } });
-        return body;
-    }
-
-    /// <summary>Gravity and the node's commanded velocity, moved and slid every physics step.</summary>
-    private sealed class GaitWalker : CharacterBody3D
-    {
-        protected override void OnPhysicsProcess(float delta)
-        {
-            var velocity = Velocity;
-            velocity.Y -= 9.81f * delta;
-            Velocity = velocity;
-            MoveAndSlide();
-        }
-    }
+    private static void Box(World world, Vector3 position, Vector3 size, Quaternion? rotation = null) =>
+        world.Spawn(new LocalTransform(position, rotation ?? Quaternion.Identity), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = size }));
 }
