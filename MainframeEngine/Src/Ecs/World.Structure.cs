@@ -177,6 +177,27 @@ public sealed unsafe partial class World
         return true;
     }
 
+    /// <summary>As <see cref="Add{T}"/>, for the id of a component type and the bytes of its value.</summary>
+    internal void Add(Entity entity, int id, ReadOnlySpan<byte> value)
+    {
+        ref var record = ref Record(entity);
+        var source = record.Chunk!.Archetype;
+        if (!source.Has(id))
+        {
+            ThrowIfIterating();
+            Move(ref record, source.GetWithAdded(id) ?? LinkWithAdded(source, id));
+        }
+
+        var chunk = record.Chunk!;
+        if (chunk.Archetype.ColumnOf(id) is not (>= 0 and var column) || value.IsEmpty)
+            return; // a tag
+        var size = chunk.Archetype.Sizes[column];
+        if (value.Length != size)
+            throw new ArgumentException($"{ComponentRegistry.Info(id).Type.Name} has {size} bytes, not {value.Length}.", nameof(value));
+        chunk.Ticks[column] = _changeTick;
+        value.CopyTo(new Span<byte>(chunk.Data + chunk.Offsets[column] + (record.Row * size), size));
+    }
+
     /// <summary>
     /// Moves the entity to the chunks of <paramref name="group"/>, or out of any group for null. A chunk holds entities of one group, so
     /// that what they share (the render world's: a piece of the world) can be tested once per chunk. An entity in a group cannot

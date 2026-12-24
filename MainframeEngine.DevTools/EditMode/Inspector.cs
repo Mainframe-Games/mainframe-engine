@@ -99,6 +99,7 @@ internal sealed class Inspector(SceneTree tree)
     private float _pressedAt;
     private bool _dragging;
     private object? _dragStart;
+    private object? _wholeStart; // of what is noted for undo
 
     // What is typed.
     private InspectorRow? _typed;
@@ -162,7 +163,7 @@ internal sealed class Inspector(SceneTree tree)
         if ((uint)row >= (uint)Rows.Count || Rows[row].Slot is not { } slot || (uint)cell >= (uint)Math.Max(1, Rows[row].CellCount))
             return;
         if (Rows[row].Kind is RowKind.Numbers or RowKind.Text)
-            (_pressed, _pressedCell, _pressedAt, _dragging, _dragStart) = (Rows[row], cell, x, false, slot.Exists ? slot.Get() : null);
+            (_pressed, _pressedCell, _pressedAt, _dragging, _dragStart, _wholeStart) = (Rows[row], cell, x, false, slot.Exists ? slot.Get() : null, slot.Exists ? slot.Whole.Get() : null);
     }
 
     /// <summary>The mouse moved to <paramref name="x"/>, in points, with the button down.</summary>
@@ -189,7 +190,7 @@ internal sealed class Inspector(SceneTree tree)
             return;
         _pressed = null;
         if (_dragging)
-            Remember(row.Slot!, _dragStart);
+            Remember(row.Slot!.Whole, _wholeStart);
         else
             StartTyping(row, _pressedCell);
         _dragging = false;
@@ -243,7 +244,7 @@ internal sealed class Inspector(SceneTree tree)
         if (row.Choice is ComponentSchema schema && world.Has(_entity, schema.Component))
         {
             var had = new ComponentSwitch(world, _entity, schema);
-            History.Add(new Edit(row.Slot!, schema.Box(world, _entity), null, had));
+            History.Add(new ComponentChange(had, schema.Box(world, _entity), null, FilePlace.Of(world, _entity)));
             had.Apply(null);
             _dirty = true;
         }
@@ -264,6 +265,9 @@ internal sealed class Inspector(SceneTree tree)
             StartTyping(Rows.Find(static row => row.Kind == RowKind.Search)!, 0);
     }
 
+    /// <summary>What it shows may be gone, or have changed.</summary>
+    public void Invalidate() => _dirty = true;
+
     public void Undo() => Step(History.Undo);
 
     public void Redo() => Step(History.Redo);
@@ -281,8 +285,7 @@ internal sealed class Inspector(SceneTree tree)
         if (_world is not { } world || !world.IsAlive(_entity) || world.Has(_entity, schema.Component))
             return;
         var added = new ComponentSwitch(world, _entity, schema);
-        var slot = new ComponentSlot(world, _entity, schema);
-        History.Add(new Edit(slot, null, added.New(), added));
+        History.Add(new ComponentChange(added, null, added.New(), FilePlace.Of(world, _entity)));
         _toggled.Remove(schema.Name);
         _adding = false;
         _dirty = true;
@@ -308,9 +311,9 @@ internal sealed class Inspector(SceneTree tree)
     {
         if (!slot.Exists)
             return;
-        var before = slot.Get();
+        var before = slot.Whole.Get();
         if (Try(slot, value))
-            Remember(slot, before);
+            Remember(slot.Whole, before);
     }
 
     /// <summary>Notes for undo that the handles changed a field of the <see cref="LocalTransform"/>, all of a drag at once.</summary>
@@ -323,7 +326,7 @@ internal sealed class Inspector(SceneTree tree)
     private void Remember(Slot slot, object? before)
     {
         if (slot.Exists && slot.Get() is var after && !Equals(before, after))
-            History.Add(new Edit(slot, before, after));
+            History.Add(new ValueChange(slot, before, after, ComponentField.Of(slot) is { } field ? FilePlace.Of(field.World, field.Entity) : null));
     }
 
     // A setter may refuse a value.
