@@ -35,6 +35,13 @@ internal static class JointMath
     /// <summary>The rotation of frame B in frame A.</summary>
     public static Quaternion Relative(Quaternion frameA, Quaternion frameB) => Quaternion.Normalize(Quaternion.Conjugate(frameA) * frameB);
 
+    /// <summary>The angle between the X axes of two frames, from the rotation of one in the other.</summary>
+    public static float Swing(Quaternion relative)
+    {
+        var axis = Vector3.Transform(Vector3.UnitX, relative);
+        return MathF.Atan2(MathF.Sqrt(axis.Y * axis.Y + axis.Z * axis.Z), axis.X);
+    }
+
     /// <summary>The angle between <paramref name="current"/> and <paramref name="target"/> in radians, at most π.</summary>
     public static float AngleBetween(Quaternion current, Quaternion target)
     {

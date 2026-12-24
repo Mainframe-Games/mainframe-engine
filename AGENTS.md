@@ -266,6 +266,8 @@ repo's `just forest` runs `Forest Demo.app`).
   bodies out of it; `TransformPropagation` draws them between two steps; `docs/physics/physics.md#bodies-of-entities`
 - `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `CharacterMover2D`
   is shared with `CharacterBody2D`; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
+- Joints of entities (ADR 0369, `docs/physics/physics-joints.md#joints-of-entities`): `Physics/JointComponents.cs` (`JointAxis`, `JointState`, `JointBroke`), `BodyJoint3D`/`BodyJoint2D` and what they hold with in
+  `EntityJoints3D`/`EntityJoints2D`; nodes are described through the same components (`BodyJoint3D.Describe`, `JointMaker2D`)
 - `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body), `TriggerEntered`/`TriggerExited`
   (`Trigger3D`, `Trigger2D`); `EntityPairs` compares steps; `EntityBodies*.Contacts.cs`
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;

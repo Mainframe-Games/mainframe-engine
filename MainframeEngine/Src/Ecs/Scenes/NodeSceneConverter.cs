@@ -293,6 +293,7 @@ public static class NodeSceneConverter
             "WaitTime", "OneShot", "Autostart");
         AddPhysics3D();
         AddPhysics2D();
+        AddJoints();
         AddNavigation();
         Add<Path3D>(static (_, _) => { }, "Curve", "DebugColor");
         Add<Path2D>(static (_, _) => { }, "Curve", "DebugColor");
@@ -377,6 +378,7 @@ public static class NodeSceneConverter
         work.Reach();
         work.Walk();
         work.FollowTiles();
+        work.Join();
         problems = work.Problems;
         numbers = [];
         if (work.Problems.Count > 0)
@@ -509,6 +511,34 @@ public static class NodeSceneConverter
             Friction = material?.Friction ?? PhysicsMaterial.DefaultFriction,
             Bounce = material?.Bounce ?? 0f,
         };
+    }
+
+    private static void AddJoints()
+    {
+        AddIn3D<PinJoint3D>();
+        AddIn3D<HingeJoint3D>();
+        AddIn3D<SliderJoint3D>();
+        AddIn3D<ConeTwistJoint3D>();
+        AddIn3D<DistanceJoint3D>();
+        AddIn3D<WeldJoint3D>();
+        AddIn3D<Generic6DofJoint3D>();
+        AddIn2D<PinJoint2D>();
+        AddIn2D<DampedSpringJoint2D>();
+        AddIn2D<SliderJoint2D>();
+        AddIn2D<GrooveJoint2D>();
+        AddIn2D<WeldJoint2D>();
+        AddIn2D<WheelJoint2D>();
+        AddIn2D<MotorJoint2D>();
+
+        // From takes every property of these.
+        static void AddIn3D<T>()
+            where T : Joint3D => Add<T>(static (to, node) => to.Join(node), OwnOf(typeof(T), typeof(Node3D)));
+
+        static void AddIn2D<T>()
+            where T : Joint2D => Add<T>(static (to, node) => to.Join(node), OwnOf(typeof(T), typeof(Node2D)));
+
+        static string[] OwnOf(Type type, Type @base) =>
+            [.. TypeRegistry.Get(type)!.Properties.Select(static property => property.Name).Except(TypeRegistry.Get(@base)!.Properties.Select(static property => property.Name))];
     }
 
     private static void AddPhysics2D()
@@ -716,6 +746,7 @@ public static class NodeSceneConverter
         private readonly List<(AnimationPlayer Player, Entity Entity)> _players = [];
         private readonly List<ProceduralLocomotion3D> _walkers = [];
         private readonly List<NavigationGrid2D> _tileGrids = [];
+        private readonly List<(Node Node, Entity Entity)> _joints = [];
         private readonly List<WalkerSettings> _walkerSettings = []; // in use, each once
         private readonly List<(Node Mesh, Entity Entity, Skeleton3D Skeleton, ResourceHandle<Skin> Skin)> _skinned = [];
 
@@ -1004,6 +1035,44 @@ public static class NodeSceneConverter
                 world.Set(entity, component);
             else
                 world.Add(entity, component);
+        }
+
+        /// <summary>Remembers a joint, whose bodies may come later in the scene.</summary>
+        public void Join(Node node, Entity entity) => _joints.Add((node, entity));
+
+        /// <summary>Gives the joints their bodies.</summary>
+        public void Join()
+        {
+            foreach (var (node, entity) in _joints)
+            {
+                if (node is Joint3D joint)
+                {
+                    Give(entity, BodyJoint3D.From(joint) with { A = BodyAt<Body3D>(joint.NodeA, "NodeA"), B = BodyAt<Body3D>(joint.NodeB, "NodeB") });
+                    if (joint is Generic6DofJoint3D axes)
+                        Give(entity, JointAxes3D.From(axes));
+                }
+                else if (node is Joint2D flat)
+                {
+                    Give(entity, BodyJoint2D.From(flat) with { A = BodyAt<Body2D>(flat.NodeA, "NodeA"), B = BodyAt<Body2D>(flat.NodeB, "NodeB") });
+                    if (flat is MotorJoint2D motor)
+                        Give(entity, JointPull2D.From(motor));
+                    else if (flat is WeldJoint2D weld && (weld.LinearHertz > 0f || weld.AngularHertz > 0f))
+                        Give(entity, JointPull2D.From(weld));
+                }
+
+                Entity BodyAt<T>(NodePath path, string property)
+                    where T : unmanaged
+                {
+                    if (path.IsEmpty)
+                        return default; // the world
+                    var at = node.GetNodeOrNull(path);
+                    if (at is not null && _entities.TryGetValue(at, out var body) && world.Has<T>(body))
+                        return body;
+                    if (at is not MissingNode) // which has been reported
+                        Problem(node, $"its {property} '{path}' is no entity with a body");
+                    return default;
+                }
+            }
         }
 
         /// <summary>Has the grids that read a tile map be on the entity of the map.</summary>
@@ -1447,6 +1516,8 @@ public readonly struct NodeConversion
     internal void Walk(ProceduralLocomotion3D node) => _work.Walk(node);
 
     internal void FollowTiles(NavigationGrid2D node) => _work.FollowTiles(node);
+
+    internal void Join(Node joint) => _work.Join(joint, _entity);
 
     internal void Animator(AnimationPlayer player) => _work.Animator(player, _entity);
 

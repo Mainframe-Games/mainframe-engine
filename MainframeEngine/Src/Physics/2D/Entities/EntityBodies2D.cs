@@ -42,6 +42,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
     private uint _tick;
     private float _delta;
     private bool _loggedShape;
+    private readonly EntityJoints2D _joints;
 
     /// <summary>A body, and what the simulation and the components last agreed on about it.</summary>
     private struct Given
@@ -60,6 +61,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         public bool Attached;
         public bool Character;
         public bool Tiles; // of a chunk of a TileLayer: not counted, and its entity need not have a Body2D
+        public List<EntityJoints2D.Held>? Joints; // that hold it now
         public bool StaysAwake; // a kinematic body that moves by its velocity
     }
 
@@ -73,11 +75,21 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         _triggers = world.Query<Trigger2D, Collider2D, LocalTransform2D>();
         _characters = world.QueryBuilder().With<Character2D>().With<BodyVelocity2D>().With<Body2D>().With<Collider2D>().With<LocalTransform2D>().Without<Parent>().Build();
         _characterJob = new CharacterJob(this);
+        _joints = new EntityJoints2D(world, space, this);
         world.AdvanceChangeTick(); // the tick before the first step is one that something can be newer than
     }
 
     /// <summary>The bodies of entities in the space.</summary>
     public int Count => _count + _tileBodies;
+
+    /// <summary>The <see cref="BodyJoint2D"/>s of the world.</summary>
+    public EntityJoints2D Joints => _joints;
+
+    /// <summary>The joints that hold the body in <paramref name="slot"/>.</summary>
+    internal List<EntityJoints2D.Held> JointsOf(int slot) => _given[slot].Joints ??= [];
+
+    /// <summary>Box2D's id of the body in <paramref name="slot"/>.</summary>
+    internal B2BodyId IdOf(int slot) => _given[slot].Id;
 
     /// <summary>Whether a world has any, or a trigger: cheap enough to ask at every step.</summary>
     public static bool AnyIn(World world)
@@ -104,7 +116,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
     public bool Carries(int slot, uint layers) =>
         _given[slot] is { Character: false } given && given.Body.Mode != BodyMode.Static && (given.Body.Layer & layers) != 0;
 
-    private bool TryFind(Entity entity, out int slot)
+    internal bool TryFind(Entity entity, out int slot)
     {
         slot = _world.TryGet<Body2D>(entity, out var body) ? body.Slot - 1 : -1;
         return IsBodyOf(slot, entity);
@@ -196,6 +208,7 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         foreach (var slot in _wereDriven)
             Stop(slot);
         PushTiles();
+        _joints.Join();
         MoveCharacters();
     }
 
@@ -467,6 +480,8 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
 
     private void Destroy(int slot)
     {
+        if (_given[slot].Joints is { Count: > 0 })
+            _joints.OnBodyRemoved(slot);
         _space.WakeTouching(_given[slot].Id);
         b2DestroyBody(_given[slot].Id);
         _given[slot] = default;
@@ -590,6 +605,8 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
         else
             Write(_moves.moveEvents.AsSpan(0, _moves.moveCount));
         _moves = default;
+
+        _joints.Measure();
 
         // What the game writes from here on is newer than all of this, and the propagation knows which chunks have moving bodies.
         _world.Bodies2DMovedSince = _tick - 1;
