@@ -10,12 +10,14 @@ using Color = System.Drawing.Color;
 /// <summary>
 /// #442: <c>--count</c> entities with meshes of one or more surfaces and levels of detail, visibility ranges, mirrored scales and blended
 /// materials, culled on the GPU. Every few frames the camera and hundreds of entities change, some come and some go; when that has settled
-/// the scene reads back what the GPU draws and compares it with the instances the CPU's culling lists for the same view, bucket by bucket.
-/// With <c>--alloc</c> fifty of them move up and down every frame, and nothing is read back.
+/// the scene reads back what the GPU draws and compares it with the instances the CPU's culling lists for the same view, bucket by bucket, and in every other round the same for each
+/// shadow pass: cascades (two of them coarse), a spot light's and the six faces of a point light's.
+/// With <c>--alloc</c> fifty of them move up and down every frame, and nothing is read back; with <c>--profile</c> besides, the camera looks down on all of
+/// them, to time the culling (docs/rendering/gpu-scene.md#tests).
 /// </summary>
 public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
 {
-    private const int Round = 6; // changes in its first frame, drawn from the next on, read back in its fourth
+    private const int Round = 6; // changes in its first frame, drawn from the next on, read back in its fourth and fifth
 
     // One instance for each plane of the frustum may be on the other side of it: the GPU's sums round differently (issue #442).
     private const int Tolerance = 6;
@@ -31,7 +33,9 @@ public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
     private Entity _camera;
     private GpuBuffer? _args, _instances;
     private uint _readAt;
-    private int _compared, _drawn, _different;
+    private string _what = "";
+    private int _compared, _drawn, _passes, _casters, _tolerance;
+    private int _onCpu; // casters with a range that fades, which the CPU culls: only their number is compared
     private float _size;
     private bool _steady;
 
@@ -63,7 +67,17 @@ public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
         ];
         World.SetResource(new SceneEnvironment { AmbientEnergy = 0.5f });
         _camera = World.Spawn(new LocalTransform(new Vector3(0f, 3f, 0f)), new CameraView { Fov = 60f, Far = _size });
-        World.Spawn(new LocalTransform(new Vector3(0f, 10f, 0f), Quaternion.CreateFromYawPitchRoll(0.5f, -1f, 0f)), new DirectionalLightSource { Shadow = new LightShadow { Casts = false } });
+        if (_steady && Host.Profile)
+        {
+            World.Get<LocalTransform>(_camera) = new LocalTransform(new Vector3(0f, _size, 0f), Quaternion.CreateFromYawPitchRoll(0f, -MathF.PI / 2f, 0f));
+            World.Get<CameraView>(_camera).Far = _size * 2f;
+            Servers.Render.ShadowsEnabled = !Host.NoShadows;
+            _materials = _materials[..3]; // blended ones are the CPU's
+        }
+
+        World.Spawn(new LocalTransform(new Vector3(0f, 10f, 0f), Quaternion.CreateFromYawPitchRoll(0.5f, -1f, 0f)), new DirectionalLightSource { ShadowCoarseCascades = 2 });
+        World.Spawn(new LocalTransform(new Vector3(0f, 8f, 0f), Quaternion.CreateFromYawPitchRoll(0f, -1.2f, 0f)), new SpotLightSource { Range = 25f, Shadow = new LightShadow { Casts = true } });
+        World.Spawn(new LocalTransform(new Vector3(6f, 5f, -6f)), new OmniLightSource { Range = 12f, Shadow = new LightShadow { Casts = true } });
         for (var i = 0; i < count; i++)
             Spawn();
     }
@@ -82,15 +96,23 @@ public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
             Compare(frame);
         if (frame % Round == 1 && frame > 1)
             Change();
-        if (frame % Round == 4 && frame > Round)
+        if (frame > Round && !IsShadowRound(frame) && frame % Round == 4)
             Reference();
-        if (frame == Host.MaxFrames - 1 && (_compared < 5 || _drawn < 1000))
-            Fail($"the scene tests nothing: {_compared} comparisons of {_drawn} instances");
+        if (frame > Round && IsShadowRound(frame) && frame % Round == 5)
+            ListShadows(Servers.Render!.MainDraws, frame);
+        if (frame == Host.MaxFrames - 1 && (_compared < 5 || _drawn < 1000 || _passes < 40 || _casters < 1000))
+            Fail($"the scene tests nothing: {_compared} comparisons of {_drawn} instances and {_casters} casters in {_passes} shadow passes");
     }
+
+    private static bool IsShadowRound(uint frame) => frame / Round % 2 == 0;
 
     private void Spawn()
     {
-        var entity = World.Spawn(Place(), new MeshInstance(_meshes[_random.Next(_meshes.Length)], _materials[Math.Max(_random.Next(-6, _materials.Length), 0)]));
+        var entity = World.Spawn(Place(), new MeshInstance(_meshes[_random.Next(_meshes.Length)], _materials[Math.Max(_random.Next(-6, _materials.Length), 0)])
+        {
+            ShadowCasterLod = (ShadowCasterLod)Math.Max(_random.Next(-3, 3), 0),
+            CastsShadows = _random.Next(5) != 0,
+        });
         if (_random.Next(8) == 0)
             World.Add(entity, new VisibilityRange(_random.Next(3) * 10f, 30f + _random.Next(3) * 30f) { EndMargin = _random.Next(3) == 0 ? 5f : 0f });
         _entities.Add(entity);
@@ -166,11 +188,27 @@ public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
 #pragma warning restore MF2008
     {
         var frame = (uint)gameTime.FrameCount;
-        if (_steady || frame % Round != 4 || frame < Round)
+        var shadows = IsShadowRound(frame);
+        if (_steady || frame < Round || frame % Round != (shadows ? 5 : 4))
             return;
         var view = Servers.Render!.MainDraws;
+        _readAt = frame + IVulkanContext.MaxFramesInFlight + 1;
+        if (shadows)
+        {
+            if (_commands.Count > 0)
+            {
+                CopyBack(ref _args, view.GpuCasters!.Args!); // the last frame's: they are written again after this hook
+                CopyBack(ref _instances, view.GpuCasters.Instances!);
+            }
+
+            return;
+        }
+
         _commands.Clear();
         _fromCpu.Clear();
+        _what = "instances";
+        _onCpu = 0;
+        _tolerance = Tolerance;
         List(view, _fromCpu, _commands);
         if (view.Gpu is not { BucketCount: > 0 } cull)
         {
@@ -180,8 +218,64 @@ public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
 
         CopyBack(ref _args, cull.Args!);
         CopyBack(ref _instances, cull.Instances!);
-        _readAt = frame + IVulkanContext.MaxFramesInFlight + 1;
     }
+
+    // What the last frame drew into its shadow maps. Nothing has changed since.
+    private void ListShadows(MeshViewDraws view, uint frame)
+    {
+        _commands.Clear();
+        _fromCpu.Clear();
+        _what = "casters";
+        _onCpu = 0;
+        if (view.GpuCasters is not { BucketCount: > 0 })
+        {
+            Fail($"frame {frame}: the GPU culled no casters");
+            return;
+        }
+
+        _expected.Clear();
+        var meshes = Servers.Render!.Meshes!;
+        var reference = meshes.Culling;
+        var passes = Servers.Render.ExistingShadows!.Passes;
+        _passes += passes.Length;
+        _tolerance = Tolerance * passes.Length;
+        foreach (ref readonly var pass in passes)
+        {
+            var (first, count) = view.PassRuns[pass.Index];
+            foreach (ref var run in view.ShadowRuns.AsSpan(first, count))
+            {
+                if (run.OnGpu)
+                    _commands.Add((Key(pass.Index, run.Cull, run.Mirrored, run.Cutout, run.Mesh, run.Surface, run.Lod), run.IndirectBase + run.Surface));
+                else if (!run.Fades) // one that fades right now is in the view's own list, which the reference leaves out
+                    _onCpu += (int)run.InstanceCount;
+            }
+
+            reference.CullCasters(view.World!, view.Lens, pass);
+            for (var i = 0; i < reference.Batches.Length; i++)
+                reference.Order(i, (ulong)i);
+            reference.AssignOrdered(out var expected);
+            var instances = new MeshInstanceData[expected];
+            unsafe
+            {
+                fixed (MeshInstanceData* target = instances)
+                    reference.PlaceCasters(target);
+            }
+
+            foreach (ref readonly var batch in reference.Batches)
+            {
+                var set = meshes.SetAt(batch.Set);
+                var draw = set.Casters[batch.Draw];
+                var cutout = draw.Material.State.Alpha == AlphaMode.Cutout ? draw.Material : null;
+                foreach (ref readonly var instance in instances.AsSpan(batch.First, batch.Count))
+                    _expected.Add((Key(pass.Index, draw.Material.State.EffectiveCull, set.Mirrored, cutout, set.Mesh, draw.Surface, batch.Lod), instance.ObjectId));
+            }
+
+            reference.Release();
+        }
+    }
+
+    private static ulong Key(int pass, CullMode cull, bool mirrored, MaterialGpu? cutout, MeshGpu mesh, int surface, int lod) =>
+        (ulong)pass << 59 ^ MeshRenderer.CasterKey(cull, mirrored, cutout?.Id ?? 0, mesh.Id, surface, lod);
 
     private void CopyBack(ref GpuBuffer? target, GpuBuffer source)
     {
@@ -212,13 +306,15 @@ public sealed class GpuSceneScene(HostOptions host) : RenderTestGame(host)
 
         var missing = _expected.Except(_fromCpu).ToList();
         var extra = _fromCpu.Except(_expected).ToList();
-        var different = missing.Concat(extra).Select(i => i.ObjectId).Distinct().Count();
+        var different = Math.Abs(missing.Count - _onCpu) + extra.Count;
         _compared++;
-        _drawn += _expected.Count;
-        _different += different;
-        if (different > Tolerance || _fromCpu.Count != _fromCpu.Distinct().Count())
-            Fail($"frame {frame}: {_fromCpu.Count} instances with the GPU against {_expected.Count} from the CPU, {different} differ ({missing.Count} missing, {extra.Count} extra)");
-        Console.WriteLine($"[GpuScene] {_expected.Count} instances in {_commands.Count} buckets, {different} differ");
+        if (_what == "casters")
+            _casters += _expected.Count;
+        else
+            _drawn += _expected.Count;
+        if (different > _tolerance || _fromCpu.Count != _fromCpu.Distinct().Count())
+            Fail($"frame {frame}: {_fromCpu.Count} {_what} with the GPU against {_expected.Count} from the CPU, {different} differ ({missing.Count} missing, {extra.Count} extra)");
+        Console.WriteLine($"[GpuScene] {_expected.Count} {_what} in {_commands.Count} buckets and {_onCpu} from the CPU, {different} differ");
     }
 
     protected override void DisposeScene()

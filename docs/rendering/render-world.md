@@ -147,7 +147,7 @@ flowchart LR
 - **Some instances still go one by one** on the main thread: those the columns do not describe (skinned meshes, sprites,
   multimeshes, a game's own range test), blended materials, which sort by depth, and instances fading at the end of their range.
 
-The GPU can do this for the main view instead: [GPU scene](gpu-scene.md).
+The GPU can do this for the main view and its shadow passes instead: [GPU scene](gpu-scene.md).
 
 ## Writing instances
 

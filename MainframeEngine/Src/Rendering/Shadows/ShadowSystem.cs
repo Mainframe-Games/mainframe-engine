@@ -409,7 +409,11 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     /// <param name="casterBounds">World bounds of the bounded casters (may be empty): cascades pull their near plane back
     /// to include them.</param>
     public void RenderShadows<TState>(LightEnvironment lights, ICamera? camera, in Aabb casterBounds, TState state,
-        ShadowCasterCull<TState> cull, ShadowCasterDraw<TState> draw)
+        ShadowCasterCull<TState> cull, ShadowCasterDraw<TState> draw) => RenderShadows(lights, camera, casterBounds, state, cull, null, draw);
+
+    /// <param name="culled">Runs after the last <paramref name="cull"/> and before the first render pass: for compute passes that the casters come from.</param>
+    internal void RenderShadows<TState>(LightEnvironment lights, ICamera? camera, in Aabb casterBounds, TState state,
+        ShadowCasterCull<TState> cull, Action<TState, CommandBuffer>? culled, ShadowCasterDraw<TState> draw)
     {
         ArgumentNullException.ThrowIfNull(lights);
         ArgumentNullException.ThrowIfNull(cull);
@@ -432,6 +436,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         for (var i = 0; i < passes.Length; i++)
             _planner.SetHasCasters(i, cull(state, passes[i]));
         _planner.ApplyCulling();
+        culled?.Invoke(state, cb);
 
         EnsureMaps();
 
