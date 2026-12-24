@@ -131,11 +131,12 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
   a job. A worker that takes a job while there is more to do wakes up to two others before it starts, so a large job has all of them within
   microseconds and a small one is over before most are up. A thread without a job, or one that waits in `Complete`,
   looks for news for 50 µs before it sleeps; none spins when there are as many workers as processors.
-- A worker starts warm: it runs the chunk path once, enters the lock and waits on its event (first waits allocate), then reports its allocations from that point on, so neither a job that reaches a worker for the first time
-  nor a thread the OS starts late shows start-up bytes in a gated frame. Two more first blocks allocate, and came in
+- A worker starts warm: it runs the chunk path once, enters the lock and waits on its event (first waits allocate),
+  then reports its allocations from that point on, so neither a job that reaches a worker for the first time nor a
+  thread the OS starts late shows start-up bytes in a gated frame. Two more first blocks allocate, and came in
   whichever gated frame was slow (the render gates' 120 B flake): a completing thread's first `Monitor.Wait` (its
-  waiter), so it waits once at its first `Complete`; and the lock's first blocked entry (its wait event, 120 B), so the
-  first worker start holds the lock until the new worker blocks on it. The active list is searched without
+  waiter), so it waits once at its first `Complete`; and the lock's first blocked entry (its wait event, 120 B), so
+  the first worker start holds the lock until the new worker blocks on it. The active list is searched without
   `Array.IndexOf`, whose first call creates `EqualityComparer<T>.Default`.
 - A job is finished once every chunk was claimed and no thread is still inside it, so `Complete` never returns while a
   worker is still writing.
