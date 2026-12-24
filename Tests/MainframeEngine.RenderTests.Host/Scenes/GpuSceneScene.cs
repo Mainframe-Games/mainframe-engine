@@ -17,6 +17,7 @@ using Color = System.Drawing.Color;
 /// </summary>
 public sealed class GpuSceneScene(HostOptions host, bool all = false) : RenderTestGame(host)
 {
+    private const int Moving = 50; // with --alloc
     private const int Round = 6; // changes in its first frame, drawn from the next on, read back in its fourth and fifth
 
     // One instance for each plane of the frustum may be on the other side of it: the GPU's sums round differently (issue #442).
@@ -91,7 +92,9 @@ public sealed class GpuSceneScene(HostOptions host, bool all = false) : RenderTe
         var frame = (uint)gameTime.FrameCount;
         if (_steady)
         {
-            for (var i = 0; i < 50; i++) // the same ones, which stay in their chunks: what is in view does not grow
+            if (frame > 10 && Servers.Render!.Meshes!.Scene is { UploadedRows: not Moving and var uploaded })
+                Fail($"frame {frame}: {uploaded} rows were uploaded instead of the {Moving} that moved");
+            for (var i = 0; i < Moving; i++) // the same ones, which stay in their chunks: what is in view does not grow
                 World.Get<LocalTransform>(_entities[i * 20]).Translation.Y = _random.NextSingle() * 4f;
             return;
         }

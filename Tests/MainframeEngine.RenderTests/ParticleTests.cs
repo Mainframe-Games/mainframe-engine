@@ -103,8 +103,7 @@ public class ParticleTests
     {
         // Issue #120: 20 emitters × 200 particles plus a 4,000-particle rain box inside a 120 fps frame on an M-series Mac
         // (Release). VSync and validation off; MoltenVK still paces frames to the display (120 Hz on a ProMotion screen),
-        // which also caps the measured CPU time (it includes the drawable wait), so the gate compares the budget scene with
-        // an almost empty one on the same machine: in Release on a GPU device the particles must not cost frames. Their CPU
+        // so the gate compares the budget scene with an almost empty one on the same machine: in Release on a GPU device the particles must not cost frames. Their CPU
         // cost on its own is ParticleBenchmarks (≈0.1 ms simulation step + ≈0.4 ms sorted instance build on an M5).
         var budget = HostRunner.Run("particles-stress", Output("particles-stress-perf"), "--perf", "60:300", "--no-validation", "--hidden");
         var empty = HostRunner.Run("lit-shapes", Output("particles-stress-baseline"), "--perf", "60:300", "--no-validation", "--hidden");

@@ -43,6 +43,7 @@ public interface IVulkanContext
     /// <summary>
     /// Milliseconds the CPU spent blocked on the GPU or the swapchain during the last BeginFrame/EndFrame: the frame
     /// slot's fence wait, acquiring the swapchain image, presenting and a frame capture's read-back.
+    /// On macOS also submitting the frame, because MoltenVK waits for the display's next image there.
     /// <see cref="Engine.LastFrameCpuMilliseconds"/> is the frame's time without it.
     /// </summary>
     double LastFrameWaitMilliseconds { get; }

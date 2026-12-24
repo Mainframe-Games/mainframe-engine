@@ -132,7 +132,7 @@ internal sealed unsafe class GpuCull(IVulkanContext ctx, ulong largest) : IDispo
     /// <summary>Bytes of a <c>VkDrawIndexedIndirectCommand</c>.</summary>
     public const int ArgsStride = 20;
 
-    private const uint GroupsPerRow = 32768; // gpu_scene.slang's kGroupsPerRow
+    internal const uint GroupsPerRow = 32768; // gpu_scene.slang's kGroupsPerRow
 
     private const int Slots = IVulkanContext.MaxFramesInFlight;
     private const int Kernels = 3;
