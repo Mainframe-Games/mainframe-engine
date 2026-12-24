@@ -55,22 +55,27 @@ internal sealed unsafe partial class MeshRenderer
 
     private static float NearPlane(ICamera camera) => camera is PerspectiveCamera perspective ? perspective.Near : 0f;
 
-    // One visible instance (node: null for an entity's): every texture its surfaces' materials sample, at the node's distance (Prepare, after culling).
-    private void RequestTextures(GeometryInstance3D? node, MeshGpu mesh, MaterialGpu?[] materials, in Matrix4x4 model, in Aabb bounds,
+    // One visible instance: every texture its surfaces' materials sample, at the instance's distance (Prepare, after culling).
+    private void RequestTextures(MeshGpu mesh, MaterialGpu?[] materials, in Matrix4x4 model, in Aabb bounds,
         Vector3 cameraPosition, float pixelScale, bool perspective, float near)
     {
         var distance = TextureMipRequest.LookaheadDistance(LodSelection.Distance(cameraPosition, bounds), near, TextureRequestSpeed);
         var pixelsPerMetre = TextureMipRequest.PixelsPerMetre(pixelScale, perspective, distance);
+        RequestTextures(mesh, materials, distance, pixelsPerMetre, LodSelection.MaxScale(model), pixelsPerMetre);
+    }
+
+    // Terrain layers ask at a distance and its pixels per metre, the other textures for a scale and the pixels per metre where an instance has it.
+    private void RequestTextures(MeshGpu mesh, MaterialGpu?[] materials, float distance, float layerPixelsPerMetre, float scale, float pixelsPerMetre)
+    {
         var metresPerUv = mesh.MetresPerUv;
         var frame = CurrentFrame;
-        var nodeScale = -1f;
         for (var s = 0; s < materials.Length; s++)
         {
             if (materials[s] is not { } material)
                 continue;
             if (material is { Splat: { } splat, Material: TerrainSplatMaterial3D terrain })
             {
-                RequestLayers(splat.Arrays, terrain, material.Terrain ?? terrain.Ground, mesh.Mesh, distance, pixelsPerMetre, frame);
+                RequestLayers(splat.Arrays, terrain, material.Terrain ?? terrain.Ground, mesh.Mesh, distance, layerPixelsPerMetre, frame);
                 continue;
             }
 
@@ -86,14 +91,12 @@ internal sealed unsafe partial class MeshRenderer
                         RequestFinest(texture, frame);
                 continue;
             }
-            if (nodeScale < 0f)
-                nodeScale = LodSelection.MaxScale(model);
             var uvScale = MathF.Max(MathF.Abs(standard.UvScale.X), MathF.Abs(standard.UvScale.Y));
             var density = s < metresPerUv.Length ? metresPerUv[s] : 0f;
-            Request(material.Albedo, uvScale, density, nodeScale, pixelsPerMetre, frame);
-            Request(material.Normal, uvScale, density, nodeScale, pixelsPerMetre, frame);
-            Request(material.Emission, uvScale, density, nodeScale, pixelsPerMetre, frame);
-            Request(material.Orm, uvScale, density, nodeScale, pixelsPerMetre, frame);
+            Request(material.Albedo, uvScale, density, scale, pixelsPerMetre, frame);
+            Request(material.Normal, uvScale, density, scale, pixelsPerMetre, frame);
+            Request(material.Emission, uvScale, density, scale, pixelsPerMetre, frame);
+            Request(material.Orm, uvScale, density, scale, pixelsPerMetre, frame);
         }
     }
 
