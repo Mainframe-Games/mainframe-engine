@@ -88,6 +88,20 @@ public sealed unsafe partial class World
             _resources[id] = new ResourceCell<T> { Value = value };
     }
 
+    /// <summary>Whether the world has a resource of the type with this id.</summary>
+    internal bool HasResource(int id) => (uint)id < (uint)_resources.Length && _resources[id] is not null;
+
+    /// <summary>The cells of the world's resources, by the id of their type; empty places are null.</summary>
+    internal ReadOnlySpan<object?> ResourceCells => _resources;
+
+    /// <summary>Puts a cell (a <see cref="ResourceCell{T}"/>, or null for none) where the type with this id has its resource, for code reload.</summary>
+    internal void SetResourceCell(int id, object? cell)
+    {
+        if (id >= _resources.Length)
+            Array.Resize(ref _resources, Math.Max(id + 1, _resources.Length * 2));
+        _resources[id] = cell;
+    }
+
     /// <summary>True when the world has a resource of type <typeparamref name="T"/>.</summary>
     /// <typeparam name="T">The resource type.</typeparam>
     public bool HasResource<T>() => ResourceType<T>.Id < _resources.Length && _resources[ResourceType<T>.Id] is not null;

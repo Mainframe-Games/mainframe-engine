@@ -147,6 +147,53 @@ public sealed unsafe class Prefab
 
         return new PrefabPart([.. ids], columns, [.. references], entities.Count, numbers[entities[0]]);
     }
+
+    /// <summary>Gives its entities the next version of the components in <paramref name="swaps"/>, as <see cref="World.Swap"/> does.</summary>
+    internal void Swap(IReadOnlyDictionary<int, ComponentSwap> swaps)
+    {
+        for (var i = 0; i < Parts.Count; i++)
+        {
+            if (Array.Exists(Parts[i].Ids, swaps.ContainsKey))
+                Parts[i] = Swap(Parts[i], swaps);
+        }
+    }
+
+    private static PrefabPart Swap(PrefabPart part, IReadOnlyDictionary<int, ComponentSwap> swaps)
+    {
+        var ids = World.SwappedIds(part.Ids, swaps);
+        var columns = new byte[ids.Length][];
+        var references = new List<PrefabReference>();
+        for (var column = 0; column < part.Ids.Length; column++)
+        {
+            var swap = swaps.GetValueOrDefault(part.Ids[column]);
+            var id = swap?.To ?? part.Ids[column];
+            if (id < 0)
+                continue;
+            var target = Array.IndexOf(ids, id);
+            var old = part.Columns[column];
+            var data = old;
+            if (swap is not null)
+            {
+                var (size, newSize) = (old.Length / part.Count, ComponentRegistry.Info(id).Size);
+                data = new byte[newSize * part.Count];
+                for (var i = 0; i < part.Count && newSize > 0; i++)
+                    swap.Convert(old.AsSpan(i * size, size), data.AsSpan(i * newSize, newSize));
+            }
+
+            columns[target] = data;
+            foreach (var reference in part.References)
+            {
+                if (reference.Column != column)
+                    continue;
+                if (swap is null)
+                    references.Add(reference with { Column = target });
+                else if (swap.EntityOffsets.TryGetValue(reference.Offset, out var offset))
+                    references.Add(reference with { Column = target, Offset = offset });
+            }
+        }
+
+        return part with { Ids = ids, Columns = columns, References = [.. references] };
+    }
 }
 
 /// <summary>The entities of a prefab that have the same components.</summary>

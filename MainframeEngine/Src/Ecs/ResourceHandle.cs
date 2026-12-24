@@ -82,6 +82,32 @@ public static class ResourceHandle
     }
 }
 
+/// <summary>The tables of all types, for a tool that has to find every resource that components refer to (code reload).</summary>
+internal static class ResourceTables
+{
+    private static readonly Lock s_lock = new();
+    private static readonly List<Func<object>> s_parts = [];
+
+    /// <summary>Lists a table when it is first used.</summary>
+    /// <returns>The lock for it.</returns>
+    public static Lock Add(params ReadOnlySpan<Func<object>> parts)
+    {
+        lock (s_lock)
+            s_parts.AddRange(parts);
+        return new Lock();
+    }
+
+    /// <summary>What the tables are made of.</summary>
+    public static object[] All
+    {
+        get
+        {
+            lock (s_lock)
+                return [.. s_parts.Select(static part => part())];
+        }
+    }
+}
+
 /// <summary>The resources of one type that components refer to. Adding and removing lock; finding does not.</summary>
 internal static class ResourceTable<T>
     where T : Resource
@@ -92,7 +118,7 @@ internal static class ResourceTable<T>
         public readonly int Generation = generation;
     }
 
-    private static readonly Lock s_lock = new();
+    private static readonly Lock s_lock = ResourceTables.Add(static () => s_entries!, static () => s_indices!);
     private static readonly Dictionary<T, int> s_indices = new(ReferenceEqualityComparer.Instance);
     private static readonly Stack<int> s_free = new();
     private static Entry?[] s_entries = new Entry?[16]; // replaced when it grows; an entry is written whole, by one reference

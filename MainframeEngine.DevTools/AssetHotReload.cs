@@ -21,7 +21,7 @@ internal readonly record struct AssetReload(string Path, string Effect, bool Fai
 /// does, and brings what the game loaded from it up to date. Files that nothing has loaded are only copied.
 /// </summary>
 [SuppressMessage("Performance", "CA1812", Justification = "The engine makes it, by name.")]
-internal sealed class AssetHotReload : IAssetHotReload
+internal sealed class AssetHotReload : IHotReload
 {
     private const int MaxResults = 256;
     private static readonly string[] ModelFiles = [.. new ModelImporter().Extensions];

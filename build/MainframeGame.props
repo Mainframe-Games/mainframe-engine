@@ -130,6 +130,14 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- Debug builds name their project: the running game builds it again to reload its code (docs/tools/code-reload.md, ADR 0442). -->
+  <ItemGroup Condition="'$(Configuration)' == 'Debug' and '$(MainframeExport)' != 'true' and '$(IsTestProject)' != 'true'">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>MainframeProject</_Parameter1>
+      <_Parameter2>$(MSBuildProjectFullPath)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
   <!-- G19 phase 3: an encrypted export passes MainframePackKey (the project's packKey, base64); the generator compiles it,
        masked, into a module initializer of each game assembly (ADR 0240). Never set it in a project file: builds without it
        (the editor, Play, dotnet run) register no key and read loose files. -->
