@@ -26,6 +26,11 @@ namespace MainframeEngine;
 /// <item><term><c>--replay-input &lt;file.mfinput&gt;</c></term><description>replay a recording instead of the devices: sets <c>--fixed-fps</c>, <c>--seed</c> and <c>--scene</c> from the file unless given, <c>--sync-load</c> and deterministic 3D physics</description></item>
 /// <item><term><c>--watch-out &lt;file.jsonl&gt;</c></term><description>write watched values per update and the run's events (<c>mfe upgrade baseline</c>, docs/upgrade/2.0/sameness.md)</description></item>
 /// <item><term><c>--watch &lt;file.json&gt;</c></term><description>the values <c>--watch-out</c> writes (default: every moving physics body's position and rotation)</description></item>
+/// <item><term><c>--report &lt;file.json&gt;</c></term><description>write the run report on exit, also after a crash: exit reason, frame times, errors, screenshots, checks (docs/tools/run-reports.md)</description></item>
+/// <item><term><c>--fail-on &lt;list&gt;</c></term><description>end the run at the first of these: <c>error</c>, <c>warning</c>, <c>validation</c>, <c>alloc</c>, <c>budget</c> (exit code 2) or <c>check</c> (3)</description></item>
+/// <item><term><c>--timeout &lt;seconds&gt;</c></term><description>end the run after this much real time with exit code 4, also when it hangs</description></item>
+/// <item><term><c>--budget cpu=&lt;ms&gt;,gpu=&lt;ms&gt;</c></term><description>limits for the p95 frame times, in the report and for <c>--fail-on budget</c></description></item>
+/// <item><term><c>--log-json &lt;file.jsonl&gt;</c></term><description>write the log as JSON Lines; <c>-</c> is stdout, and the console log moves to stderr</description></item>
 /// <item><term><c>--dev-overlay</c></term><description>start with the developer overlay (F12) shown (QA screenshots)</description></item>
 /// <item><term><c>--sync-load</c></term><description>load the start scene synchronously, without the loading screen (ADR 0183; as <c>loading.async</c> false)</description></item>
 /// <item><term><c>--loading-hold &lt;seconds&gt;</c></term><description>keep the loading screen up at least this long before the scene enters (QA of its look)</description></item>
@@ -140,6 +145,32 @@ public sealed record GameHostOptions
 
     /// <summary><c>--watch</c>: the watch list (<c>upgrade/watch.json</c>); null watches every moving physics body.</summary>
     public string? WatchPath { get; init; }
+
+    /// <summary><c>--report</c>: the file the run report is written to.</summary>
+    public string? ReportPath { get; init; }
+
+    /// <summary><c>--fail-on</c>: what ends the run early with a non-zero exit code.</summary>
+    public RunConditions FailOn { get; init; }
+
+    /// <summary><c>--timeout</c>: seconds of real time the run may take; 0 for no limit.</summary>
+    public float TimeoutSeconds { get; init; }
+
+    /// <summary><c>--budget cpu=</c>: the limit of the p95 CPU frame time in milliseconds; 0 for none.</summary>
+    public float BudgetCpuMs { get; init; }
+
+    /// <summary><c>--budget gpu=</c>: the limit of the p95 GPU frame time in milliseconds; 0 for none.</summary>
+    public float BudgetGpuMs { get; init; }
+
+    /// <summary><c>--log-json</c>: the JSON Lines log, <c>-</c> for stdout.</summary>
+    public string? LogJsonPath { get; init; }
+
+    /// <summary>A <see cref="RunSession"/> watches the run.</summary>
+    internal bool IsWatched => ReportPath is not null || FailOn != RunConditions.None || TimeoutSeconds > 0f || HasBudget || LogJsonPath is not null;
+
+    /// <summary>The profiler records the run for its report, budgets or allocations.</summary>
+    internal bool MeasuresFrames => ReportPath is not null || HasBudget || FailOn.HasFlag(RunConditions.Alloc);
+
+    private bool HasBudget => BudgetCpuMs > 0f || BudgetGpuMs > 0f;
 
     /// <summary>The loaded <see cref="ReplayInputPath"/>, once <see cref="WithInputReplay"/> has read it.</summary>
     internal InputReplay? Replay { get; init; }
@@ -282,6 +313,23 @@ public sealed record GameHostOptions
                 case "--ffmpeg":
                     options = options with { FfmpegPath = Value(args, ref i) };
                     break;
+                case "--report":
+                    options = options with { ReportPath = Value(args, ref i) };
+                    break;
+                case "--fail-on":
+                    options = options with { FailOn = options.FailOn | Conditions(args, ref i) };
+                    break;
+                case "--timeout":
+                    options = options with { TimeoutSeconds = Seconds(args, ref i) };
+                    if (options.TimeoutSeconds <= 0f)
+                        throw new ArgumentException("--timeout must be above 0 seconds.");
+                    break;
+                case "--budget":
+                    options = Budget(options, args, ref i);
+                    break;
+                case "--log-json":
+                    options = options with { LogJsonPath = Value(args, ref i) };
+                    break;
                 case "--profile":
                     options = options with { Profile = true };
                     break;
@@ -313,6 +361,12 @@ public sealed record GameHostOptions
             throw new ArgumentException("--watch-out is not written by --headless runs (drop one of the two).");
         if (options.Headless && options.ScreenshotAt.Count > 0)
             throw new ArgumentException("--screenshot-at needs a window: --headless has no renderer (drop one of the two).");
+        if (options.Headless && options.FailOn.HasFlag(RunConditions.Validation))
+            throw new ArgumentException("--fail-on validation needs a renderer: --headless has none (drop one of the two).");
+        if (options.Headless && options.BudgetGpuMs > 0f)
+            throw new ArgumentException("--budget gpu needs a renderer: --headless has none (drop one of the two).");
+        if (options.FailOn.HasFlag(RunConditions.Budget) && !options.HasBudget)
+            throw new ArgumentException("--fail-on budget needs --budget cpu=<ms>,gpu=<ms>.");
         if (options.ProfileFrames > 0 && options.ProfileTracePath is null)
             throw new ArgumentException("--profile-frames needs --profile-trace <file.json> (the trace it limits).");
         return options;
@@ -334,7 +388,7 @@ public sealed record GameHostOptions
             options.WindowMode = WindowMode.Windowed;
         if (NoVSync)
             options.VSync = false;
-        if (Validation)
+        if (Validation || FailOn.HasFlag(RunConditions.Validation))
             options.EnableValidation = true;
         if (Locale is not null)
             options.Locale = Locale;
@@ -348,16 +402,60 @@ public sealed record GameHostOptions
             options.ContentScale = RecordScale;
         if (RecordOffline)
             options.Audio.Device = AudioDeviceMode.NullManual;
-        if (Profile || ProfileTracePath is not null)
+        if (Profile || ProfileTracePath is not null || MeasuresFrames)
         {
-            // The history must hold the trace's frames (plus the frames it waits for the GPU zones).
+            // The history must hold the trace's frames (plus the frames it waits for the GPU zones), and the report's.
             var profiler = options.Profiler ?? new ProfilerOptions();
             options.Profiler = profiler with
             {
                 RecordFromStart = true,
-                HistoryFrames = Math.Max(profiler.HistoryFrames, ProfileFrames + 8),
+                TrackAllocations = profiler.TrackAllocations || FailOn.HasFlag(RunConditions.Alloc),
+                HistoryFrames = Math.Max(Math.Max(profiler.HistoryFrames, ProfileFrames + 8), ReportFrames),
                 // ~1000 events a frame, so the trace's frames keep their events (24 bytes each; at most 4M events).
-                EventCapacity = ProfileFrames > 0 ? Math.Clamp(ProfileFrames * 1024, profiler.EventCapacity, 1 << 22) : profiler.EventCapacity,
+                EventCapacity = Math.Max(profiler.EventCapacity, Math.Min(Math.Max(ProfileFrames, ReportFrames / 4), 4096) * 1024),
+            };
+        }
+
+        return options;
+    }
+
+    // Frames the report summarises: all of a run up to five minutes at 60 Hz, else the last minute (about 0.5 KB a frame).
+    private int ReportFrames => !MeasuresFrames ? 0 : MaxFrames is > 0 and <= 18000 ? MaxFrames + 8 : 3600;
+
+    private static RunConditions Conditions(IReadOnlyList<string> args, ref int i)
+    {
+        var conditions = RunConditions.None;
+        foreach (var name in Value(args, ref i).Split(',', StringSplitOptions.TrimEntries))
+        {
+            conditions |= name switch
+            {
+                "error" => RunConditions.Error,
+                "warning" => RunConditions.Warning,
+                "validation" => RunConditions.Validation,
+                "alloc" => RunConditions.Alloc,
+                "budget" => RunConditions.Budget,
+                "check" => RunConditions.Check,
+                _ => throw new ArgumentException($"--fail-on takes error, warning, validation, alloc, budget and check, separated by commas (got '{name}')."),
+            };
+        }
+
+        return conditions;
+    }
+
+    // --budget cpu=8.3,gpu=8.3
+    private static GameHostOptions Budget(GameHostOptions options, IReadOnlyList<string> args, ref int i)
+    {
+        var text = Value(args, ref i);
+        foreach (var part in text.Split(',', StringSplitOptions.TrimEntries))
+        {
+            var equals = part.IndexOf('=', StringComparison.Ordinal);
+            if (equals < 0 || !float.TryParse(part.AsSpan(equals + 1), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var limit) || !(limit > 0f))
+                throw new ArgumentException($"--budget takes milliseconds above 0, as cpu=8.3,gpu=8.3 (got '{text}').");
+            options = part[..equals] switch
+            {
+                "cpu" => options with { BudgetCpuMs = limit },
+                "gpu" => options with { BudgetGpuMs = limit },
+                _ => throw new ArgumentException($"--budget knows cpu and gpu (got '{part[..equals]}')."),
             };
         }
 

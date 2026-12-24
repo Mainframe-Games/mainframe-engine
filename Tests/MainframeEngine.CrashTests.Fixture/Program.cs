@@ -11,6 +11,7 @@ namespace CrashFixture
     /// <c>managed</c> (a throw in <see cref="Node.OnPhysicsProcess"/>), <c>ready</c> (a throw in a child's OnReady),
     /// <c>thread</c>, <c>task</c> (an unobserved task; the game then plays on), <c>failfast</c>, <c>stackoverflow</c>,
     /// <c>native</c> (a segmentation fault / access violation), or <c>none</c>. The ends without a report crash after 1.5 s.
+    /// For the run reports: <c>error</c> (logs one), <c>check</c> (a value, a passed and a failed check), <c>hang</c> and <c>quit</c> (code 42).
     /// </summary>
     public sealed class Crasher : Node
     {
@@ -48,6 +49,20 @@ namespace CrashFixture
             Log.Info($"[Fixture] Crashing now: {_kind}");
             switch (_kind)
             {
+                case "error":
+                    Log.Error("[Fixture] Something is wrong.");
+                    break;
+                case "check":
+                    RunReport.Value("score", 12.5);
+                    RunReport.Check("holds", true);
+                    RunReport.Check("does not hold", false);
+                    break;
+                case "hang":
+                    Thread.Sleep(Timeout.Infinite);
+                    break;
+                case "quit":
+                    Tree!.Quit(42);
+                    break;
                 case "managed":
                     throw new InvalidOperationException("The fixture failed in OnPhysicsProcess.");
                 case "ready":
