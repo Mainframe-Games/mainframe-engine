@@ -253,6 +253,12 @@ public sealed class SceneEntities
     /// <summary>What they were made from.</summary>
     internal EntityScene? Scene { get; }
 
+    /// <summary>
+    /// The file they are from (<c>Assets/Scenes/town.mfscene</c>): in the world's resource, what tells a system which scene is current. Null for a scene that was built in code, and while there
+    /// is none.
+    /// </summary>
+    public string? Path => Scene?.ResourcePath;
+
     internal Entity[] Numbered => _numbered;
 
     /// <summary>All of them, in the order of the file. Some may have been despawned since.</summary>

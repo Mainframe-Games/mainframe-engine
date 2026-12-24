@@ -60,7 +60,7 @@ It happens between the callbacks of a frame, and the last change counts.
 - The entities of the old scene are despawned with everything attached to them. What systems spawned beside them stays, such as a player who goes from level to level: attach to an entity of the scene what should go with it, or give it the tag `WithScene`. The tag is for what
   moves by itself, such as a crate that falls: a body that is attached goes where its parent goes.
 - An `environment` goes with its scene. One that the game set as the world's `SceneEnvironment` itself stays.
-- `Res<SceneEntities>` has the entities of the new scene. `Find` gives none, and no error, for a name that this scene does not have, so systems can run in every scene.
+- `Res<SceneEntities>` has the entities of the new scene, and its file as `Path`. `Find` gives none, and no error, for a name that this scene does not have, so systems can run in every scene.
 - `SceneTree.CurrentScenePath` is the file. `CurrentScene` is a node, so it is null in a scene of entities.
 - The file is read at once, and the game stands still meanwhile. `new NextScene { Path = …, WithLoadingScreen = true }` reads it on a worker behind the project's
   [loading screen](../ui/game-ui.md#loading-screen-adr-0183), and `SceneTree.ChangeSceneToFileAsync` does without one. The old scene goes on until the new one is ready, and for good if that cannot be read.
@@ -166,7 +166,7 @@ a node type without an entry, a persistent group or a signal connection. Problem
 - **Bodies** take the shape node under them as their `Collider3D`. A dynamic body or a character is attached to nothing and stands where it was, because an attached body does not fall.
 - **A plain `Node`** gives no entity. What is under it is attached to nothing, as before.
 - **A hidden node** gives meshes, labels and what is drawn in 2D that are not `Visible`. Other things cannot be hidden, so a hidden light is a problem.
-- **Files keep their UID.** Scenes within a scene are written out as entities; models stay references, with what the scene changed on them. A scene that is part of one that stays, or is an autoload, is a problem.
+- **Files keep their UID.** Scenes within a scene are written out as entities; models stay references, with what the scene changed on them. A scene that is part of one that stays is a problem.
 - **What is drawn in 2D** gets the colour, z, material, filter and layer that it had from the nodes above it, and its place in the order as `DrawOrder.Order`.
 - **A game's own node types** become components by hand. Until then they are a problem that names the type. Code that references `MainframeEngine.Upgrade` and converts scenes itself can teach the converter a class that derives from its `Node`: `NodeSceneConverter.Add<Door>((to, door) => to.Entity(new Lock { Code = door.Code }), nameof(Door.Code))`.
 

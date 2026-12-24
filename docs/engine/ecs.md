@@ -163,7 +163,7 @@ var prefab = Prefab.Capture(workshop, tank);              // the entity and ever
 
 var one = world.Spawn(prefab, new LocalTransform(place)); // the root, at a place of its own
 world.Spawn(prefab, places, roots);                       // many at once
-commands.Spawn(prefab, new LocalTransform(place));        // from a system, at the next sync point
+commands.Spawn(prefab, new LocalTransform(place));        // from a system, at the next sync point; a LocalTransform2D for one on the canvas
 
 var block = Prefab.Capture(blockWorld);                   // a part of a level, with any number of roots
 world.Spawn(block, new WorldCell(12, 0, 3));              // added to the cell of everything in it
@@ -393,7 +393,7 @@ sync point are dropped, and the exception is rethrown from `Run`.
 ### In a scene tree
 
 `tree.Schedules` holds the systems of `tree.World` and `SceneTree.Tick` runs them, so a game adds its systems once: in its
-[setup](project-and-gamehost.md#a-game-of-systems), or in a node's `OnReady` or an autoload:
+[setup](project-and-gamehost.md#a-game-of-systems), or in a node's `OnReady`:
 
 ```csharp
 MovementSystems.AddSystems(Tree!.Schedules);

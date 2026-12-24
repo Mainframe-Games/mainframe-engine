@@ -18,7 +18,7 @@ Decisions: [project file + GameHost](../../memory/decisions/0090-project-file-an
 
 | Type | File | Notes |
 |---|---|---|
-| `ProjectSettings` (+ `WindowSettings`, `PhysicsProjectSettings`, `AudioProjectSettings`, `LocalizationProjectSettings`, `RenderingProjectSettings`, `SavesProjectSettings`, `AutoloadSettings`) | [Project/ProjectSettings.cs](../../MainframeEngine/Src/Project/ProjectSettings.cs) | the contents of `project.mfproj`; `Load`, `Parse`, `Save`, `ToJson`, `ToEngineOptions` |
+| `ProjectSettings` (+ `WindowSettings`, `PhysicsProjectSettings`, `AudioProjectSettings`, `LocalizationProjectSettings`, `RenderingProjectSettings`, `SavesProjectSettings`) | [Project/ProjectSettings.cs](../../MainframeEngine/Src/Project/ProjectSettings.cs) | the contents of `project.mfproj`; `Load`, `Parse`, `Save`, `ToJson`, `ToEngineOptions` |
 | `ProjectSettingsFormat`, `ProjectMigration` | [Project/ProjectSettingsFormat.cs](../../MainframeEngine/Src/Project/ProjectSettingsFormat.cs) | reader/writer, `format` migrations |
 | `GameHost : Engine`, `GameHostOptions`, `GameSession` | [Project/](../../MainframeEngine/Src/Project/) | runs a project; command line; the testable session logic |
 | `UserSettings`, `UserSettingsSection` | [Project/UserSettings.cs](../../MainframeEngine/Src/Project/UserSettings.cs) | the player's `settings.json`: audio, input, display, language ([below](#user-settings)) |
@@ -84,11 +84,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   "loading": { "async": true, "screen": "Assets/UI/loading.rml" }, // ADR 0183: the start scene loads behind a loading screen
   "saves": { "maxBytes": 16777216, "backups": 2, "compression": "none", "thumbnails": true,
              "thumbnail": { "width": 320, "height": 180 } },
-  "navigation": { "workers": 2 },                      // G3.10: lanes for async path queries
-  "autoloads": [
-    { "name": "Music", "scene": "Assets/Autoload/Music.mfscene" },
-    { "name": "Stats", "type": "GameStats", "enabled": false }
-  ]
+  "navigation": { "workers": 2 }                       // G3.10: lanes for async path queries
 }
 ```
 
@@ -270,9 +266,8 @@ the flags + `CreateUiOptions` (the UI scale, hot-reload folders) → `Engine` co
 `base.OnLoad()`, the `SaveServer` (`GameHost.CreateSaveServer`: `LocalSaveStorage` in `{user data}/saves`, registered last
 so it is disposed — and flushed — first on close), frame cap, exposure, shadow quality; then, on the **first update** (the window is up: SDL shows it
 after `OnLoad`, ~0.3 s on macOS, and Godot readies its scene with the window already there) and with that update's
-delta discarded (`Engine.DiscardFrameDelta`, so start-up time never reaches the game; with `--fixed-fps` the frame keeps the fixed delta like every other, as Godot's first frame does: ADR 0135), `GameSession.Start`: input map → `Tree.Input.Map`, `MaxStepsPerFrame`,
-autoloads (each added as `/root/{Name}`, in order, before the scene; a failing one is logged and skipped), then
-`Tree.ChangeSceneToFile(--scene ?? mainScene)` — or, by default, `GameSession.StartAsync` (below). Each frame
+delta discarded (`Engine.DiscardFrameDelta`, so start-up time never reaches the game; with `--fixed-fps` the frame keeps the fixed delta like every other, as Godot's first frame does: ADR 0135), `GameSession.Start`: input map → `Tree.Input.Map`, `MaxStepsPerFrame`, then
+`Tree.ChangeSceneToFile(--scene ?? mainScene)` and the game's [setup](#a-game-of-systems) — or, by default, `GameSession.StartAsync` (below). Each frame
 `GameSession.Update` applies editor commands and reports status. `GameHost` can be subclassed (call the bases); subclassing `Engine` directly still works (the editor and render-test host do).
 
 The profiler's settings are `EngineOptions.Profiler` (`ProfilerOptions`: `RecordFromStart`, `GpuTimings`,
@@ -282,7 +277,7 @@ The profiler's settings are `EngineOptions.Profiler` (`ProfilerOptions`: `Record
 
 ### A game of systems
 
-A game without nodes hands `Run` a setup ([ADR 0351](../../memory/decisions/0351-a-game-of-systems.md)). It is called once, after the input map, the player's settings and the autoloads are in place and before the
+A game without nodes hands `Run` a setup ([ADR 0351](../../memory/decisions/0351-a-game-of-systems.md)). It is called once, after the input map and the player's settings are in place and before the
 first frame, also with `--headless`:
 
 ```csharp
@@ -298,11 +293,15 @@ return GameHost.Run(args, static game =>
 With a [scene of entities](../assets/entity-scenes.md), the setup waits until it is loaded and finds them in the world: `game.World.Resource<SceneEntities>()["player"]`.
 Systems read the input and quit through [resources of the world](ecs.md#in-a-scene-tree).
 
+What the setup makes is there for the whole game: the scenes change beside it. So this is the place for what used to be an autoload, such as a score, the music or a
+menu bar: a resource, entities and the systems of both. The Demo's [nav bar](../tools/demo.md#navigation) is one. `Res<SceneEntities>` tells such a system when the
+scene is another one, and its `Path` which.
+
 ### Async loading and the loading screen (ADR 0183)
 
 The start scene loads asynchronously by default, so the window shows a loading screen from its first frame instead of
 staying black and unresponsive (macOS's beachball) until the scene is ready. On the first update `GameHost` calls
-`GameSession.StartAsync` (input map and autoloads at once, then `SceneTree.ChangeSceneToFileAsync`) and shows a
+`GameSession.StartAsync` (input map at once, then `SceneTree.ChangeSceneToFileAsync`) and shows a
 `LoadingScreen` (`loading.screen`, else the engine's branded one) over everything:
 
 ```mermaid
@@ -338,7 +337,7 @@ for the API and [Game UI → Loading screen](../ui/game-ui.md#loading-screen-adr
 canvas, UI or dev overlay): its own `SceneTree` with `MultiplayerApi`, both physics servers, a `SaveServer` (no
 thumbnails) and, when the project has audio, an `AudioServer` on the null device (buses and players work, nothing is
 heard). It runs the same
-`GameSession` (input map, autoloads, `--scene`/`mainScene`) and loops at `window.maxFps`, else the physics rate:
+`GameSession` (input map, `--scene`/`mainScene`, setup) and loops at `window.maxFps`, else the physics rate:
 `GameSession.Update`, `Tree.Tick`, then the queued canvas draws (Godot runs `_draw` headless too). `--fixed-fps`
 and `--max-frames` apply. Ctrl+C / SIGTERM raise `SceneTree.CloseRequested` (the game's chance to save), then quit.
 `GameHost.IsHeadless` tells game code (Godot's `DisplayServer.get_name() == "headless"`). `UiLayer`s warn and load
@@ -392,8 +391,8 @@ holding the typed sections the engine applies itself and the game's own sections
    up, so a damaged file is reported there) into `UserSettings.Current` and passes it to the `GameHost` constructor,
    which runs `UserSettings.PatchEngineOptions` on `ToEngineOptions()`: `VSync`, `WindowSize` and `Locale`, before the
    command-line flags (which win). The window opens at the player's size and the first frame is in their language.
-2. **In `GameSession.Start`/`StartAsync`, before the autoloads** (`GameSession.UserSettings`; `UserSettings.Apply(tree)`
-   after the input map is installed), so autoloads see the player's values: input overrides, bus volumes and mutes,
+2. **In `GameSession.Start`/`StartAsync`, before the setup** (`GameSession.UserSettings`; `UserSettings.Apply(tree)`
+   after the input map is installed), so the game's setup sees the player's values: input overrides, bus volumes and mutes,
    window mode, VSync and frame cap (when set), UI scale and shadows. Shadows Off works here: no visual has created GPU
    resources yet.
 3. **Live.** `Apply` attached the tree, so every setter (and `Reset(section)`) applies at once and raises
@@ -653,8 +652,8 @@ sequenceDiagram
   `SendCommand(gameId, command)`; `Disconnect(gameId?)`. Each game has its own send lock and a 2 s send timeout, so a game that stops reading is dropped without stalling the others. Received logs beyond 100 000 unread messages are dropped and
   counted.
 - **Commands in the game**: Stop → `Quit(Ok)`; Pause/Resume → `Tree.Paused`; ReloadScene → re-read cached scenes from
-  disk (`ResourceLoader.RefreshCachedScenes`) and `ChangeSceneToFile` the given scene or the current one (autoloads
-  stay); Ping → status now; RequestTree → `GameSession.SnapshotTree(Tree.Root)` sent as a `Tree` message (protocol
+  disk (`ResourceLoader.RefreshCachedScenes`) and `ChangeSceneToFile` the given scene or the current one (what the
+  game's setup spawned stays); Ping → status now; RequestTree → `GameSession.SnapshotTree(Tree.Root)` sent as a `Tree` message (protocol
   version 2, [0133](../../memory/decisions/0133-remote-scene-tree.md)): `u8 truncated, i32 count`, then per node `i32 depth,
   str name, str type` depth-first from the root (depth 0); at most `MaxTreeNodes` (3000) nodes and names/types cut to 48
   characters, so the worst case fits a frame. The latest snapshot waits next to the status (a newer one replaces it).
@@ -795,7 +794,7 @@ Unit suites in [Tests/MainframeEngine.Tests/Project](../../Tests/MainframeEngine
 | `LogRoutingTests`, `LogSinkTests`, `UserDataPathsTests` | entries, categories, explicit categories, filtering, **0 B when filtered** (and to a memory sink), invariant culture, failing/recursive sinks, console format; memory ring/`CopySince`, file format, run and size rotation; per-OS folders |
 | `EditorLinkProtocolTests`, `EditorLinkConnectionTests` | every frame round-trips, back-to-back frames, bad lengths, malformed bodies, truncation; streaming in order, commands, goodbye, reconnect after the editor restarts (queued logs delivered) or drops the link, logs held until the welcome (an unanswered connection is retried), a stalled editor (never blocks, drops reported exactly), no editor at all, garbage peers, several games by id |
 | `EditorLinkInheritedSocketTests` (macOS/Linux) | a child process holding the listener: `Dispose` returns when the editor's descriptor is inheritable; a closed listener only a child holds gets no logs and no connection count, and the logs reach the next editor once |
-| `GameHostOptionsTests`, `GameSessionTests`, `GameSessionEditorLinkTests` | flags and overrides (the loading flags); autoloads (scene/type/disabled/broken), `--scene`, missing scene, `StartAsync` (autoloads at once, the scene once loaded, a missing scene fails the load), reload from disk, commands; a session against a real `EditorLinkServer` |
+| `GameHostOptionsTests`, `GameSessionTests`, `GameSessionEditorLinkTests` | flags and overrides (the loading flags); the setup, `--scene`, missing scene, `StartAsync` (the scene once loaded, then the setup; a missing scene fails the load), reload from disk, commands; a session against a real `EditorLinkServer` |
 | `SceneLoadTests`, `LoadingScreenTests`, `ImagePrefetchTests` (ADR 0183) | see [Scene serialization → Asynchronous loading](../assets/scene-serialization.md#asynchronous-loading-adr-0183); the `loading-screen` render golden (moltenvk, lavapipe) |
 | `ProjectServersTests`, `ProjectLocalizationTests` | a project file's gravity moves a body at its tick rate, `maxStepsPerFrame` reaches the tree, the referenced bus layout is the one the audio server mixes with; `defaultLocale` + fallbacks drive `Tr`, `--locale` overrides |
 | `GameUnloadLeakTests` | a game type with `[Export(Translatable)]` re-translated on a locale switch, and a game HUD (`UiDocument` data model, data event, element listener, a raw model never disposed) — with forgotten `Tr`/`SceneTree.LocaleChanged` subscriptions — unload and are **collected** with no UI frame in between |

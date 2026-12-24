@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="UpgradeSample/UpgradeSample.csproj" />
+  <Project Path="UpgradeSample.Desktop/UpgradeSample.Desktop.csproj" />
+</Solution>

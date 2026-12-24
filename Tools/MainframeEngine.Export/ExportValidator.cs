@@ -86,7 +86,7 @@ public static class ExportValidator
                 Warn("editor-only-content", $"The include glob '{glob}' names {ContentPaths.EditorOnlyFolder}, which never ships: it holds the editor's video media and timelines.",
                     "Remove the glob; put game content elsewhere in Assets/.");
 
-        // Content: the main scene, autoload scenes and the bus layout must ship.
+        // Content: the main scene and the bus layout must ship.
         database ??= ScanDatabase(root);
         var shipped = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var (path, ships) in ContentFilter.GameFiles(root, preset.Include, preset.Exclude))
@@ -104,9 +104,6 @@ public static class ExportValidator
             Error("main-scene-excluded", $"The main scene {main} is excluded from the export.", "Change the include/exclude globs.");
         }
 
-        foreach (var autoload in project.Autoloads)
-            if (autoload is { Enabled: true, Scene: { } scene } && Resolve(scene, root, database) is { } path && shipped.TryGetValue(path, out var s) && !s)
-                Error("main-scene-excluded", $"The autoload {autoload.Name}'s scene {path} is excluded from the export.", "Change the include/exclude globs.");
         if (project.Audio.BusLayout is { Length: > 0 } busLayout && Resolve(busLayout, root, database) is { } bus && shipped.TryGetValue(bus, out var b) && !b)
             Error("main-scene-excluded", $"The audio bus layout {bus} is excluded from the export.", "Change the include/exclude globs.");
 

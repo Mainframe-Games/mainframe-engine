@@ -14,6 +14,7 @@ internal static class UpgradeCommand
 
           mfe upgrade baseline    Record what the game does (watched values, events, screenshots), or compare with
                                   --check: `mfe upgrade baseline help`.
+          mfe upgrade verify      The same as `baseline --check`: does the upgraded game still do what the baseline recorded?
 
         Options: --project <dir>, --json (the report on stdout), --force (run on a git tree with uncommitted changes),
         --no-code (skip the build that lists the MF2xxx diagnostics), --solution <file> (the project or solution that build uses;
@@ -26,6 +27,8 @@ internal static class UpgradeCommand
     {
         if (args.Length > 0 && args[0] == "baseline")
             return BaselineCommand.Run(args[1..], output, error);
+        if (args.Length > 0 && args[0] == "verify")
+            return BaselineCommand.Run(["--check", .. args[1..]], output, error);
         if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
         {
             output.WriteLine(Usage);

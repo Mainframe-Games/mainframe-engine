@@ -500,8 +500,8 @@ jobs:
         if: matrix.smoke == 'demo'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/demo-smoke.sh "$RUNNER_TEMP/demo-smoke" 10
 
-      # Issue #430: Examples/UpgradeSample/v1's baseline (watched values, events, pictures) recorded and reproduced on lavapipe.
-      - name: Record and reproduce the upgrade sample's baseline
+      # Issue #430: Examples/UpgradeSample/v2 must do what v1 did on 1.x (watched values per tick, events), and reproduce its own pictures on lavapipe.
+      - name: Compare the upgrade sample with its 1.x baseline
         if: matrix.smoke == 'demo'
         run: xvfb-run -a -s "-screen 0 1280x1024x24" build/upgrade-sample-smoke.sh "$RUNNER_TEMP/upgrade-sample"
 
