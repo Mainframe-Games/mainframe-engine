@@ -104,6 +104,158 @@ public sealed class GroundBakerTests
         Assert.False(cells.IsCellSolid(new Vector2I(11, 10)));
     }
 
+    private static Entity Solid(World world, Shape2D shape, Vector2 at, Entity parent = default, uint layer = 1)
+    {
+        var body = world.Spawn(new LocalTransform2D(at), new Body2D(BodyMode.Static) { Layer = layer }, new Collider2D(shape));
+        if (!parent.IsNull)
+            world.Add(body, new Parent(parent));
+        return body;
+    }
+
+    private static RectangleShape2D Rectangle(float width, float height) => new() { Size = new Vector2(width, height) };
+
+    private static float SizeOf(NavigationPolygon mesh) => mesh.Polygons.Sum(p => NavigationPolygonBuilderTests.Area(mesh.Vertices, p));
+
+    private static Entity Room(World world, out NavigationPolygon mesh, float width, float height, float radius = 0f)
+    {
+        mesh = new NavigationPolygon { BakingRect = new Rect2(0, 0, width, height), AgentRadius = radius };
+        return world.Spawn(LocalTransform2D.Identity, new WalkableArea2D(ResourceHandle.Of(mesh)));
+    }
+
+    private static void Bake(World world, Entity ground) => Assert.True(GroundBaker.Bake(world, ground, out var error), error);
+
+    [Fact]
+    public void WallsAreCutOutWithRoomForTheAgent()
+    {
+        using var h = new NavigationHarness();
+        var room = Room(h.World, out var mesh, 400, 300, radius: 10f);
+        Solid(h.World, Rectangle(100, 60), new Vector2(200, 150), room);
+        Bake(h.World, room);
+        Assert.Equal(380f * 280f - 120f * 80f, SizeOf(mesh));
+        h.Run(1);
+        bool Walkable(Vector2 point) => Vector2.Distance(h.Map.GetClosestPoint(point), point) < 0.01f;
+        Assert.False(Walkable(new Vector2(145, 150)));
+        Assert.True(Walkable(new Vector2(135, 150)));
+        Assert.False(Walkable(new Vector2(5, 150)));
+        var path = new NavigationPath2D();
+        h.Map.QueryPath(new NavigationPathQuery2D(new Vector2(50, 150), new Vector2(350, 150)), path);
+        Assert.Equal((GridPathStatus.Found, 4), (path.Status, path.Count)); // round two of its corners
+
+        // What is attached is cut where it is on the area, wherever that is.
+        h.World.Get<LocalTransform2D>(room) = new LocalTransform2D(new Vector2(1000, 500), MathF.PI / 2f, Vector2.One);
+        Bake(h.World, room);
+        Assert.Equal(380f * 280f - 120f * 80f, SizeOf(mesh), 0);
+        h.Run(1);
+        Assert.False(Walkable(new Vector2(850, 700))); // (200, 150) there
+        Assert.True(Walkable(new Vector2(850, 560)));
+    }
+
+    [Fact]
+    public void EveryKindOfWallIsCutOutAndTheMeshSaysWhatCounts()
+    {
+        using var world = new World();
+        var room = Room(world, out var mesh, 600, 200);
+        const float all = 600f * 200f;
+        float Cut(Entity wall)
+        {
+            Bake(world, room);
+            var cut = all - SizeOf(mesh);
+            world.Despawn(wall);
+            return cut;
+        }
+
+        var middle = new Vector2(300, 100);
+        Assert.InRange(Cut(Solid(world, new CircleShape2D { Radius = 30 }, middle, room)), MathF.PI * 900 * 0.95f, MathF.PI * 900);
+        Assert.InRange(Cut(Solid(world, new CapsuleShape2D { Radius = 20, Height = 80 }, middle, room)), 1600 + MathF.PI * 400 * 0.95f, 1600 + MathF.PI * 400);
+        Assert.Equal(1800f, Cut(Solid(world, new ConvexPolygonShape2D { Points = [new(-30, -30), new(30, -30), new(0, 30)] }, middle, room)), 1);
+        Vector2[] square = [new(-20, -20), new(20, -20), new(20, -20), new(20, 20), new(20, 20), new(-20, 20), new(-20, 20), new(-20, -20)];
+        Assert.Equal(1600f, Cut(Solid(world, new ConcavePolygonShape2D { Segments = square }, middle, room)), 1);
+
+        var tiles = new TileMap { TileSet = TileMapNavigationTests.MakeTileSet() };
+        for (var y = 2; y < 8; y++)
+            tiles.SetCell(new Vector2I(5, y), 0, TileMapNavigationTests.Wall);
+        tiles.SetCell(new Vector2I(10, 2), 0, TileMapNavigationTests.Floor);
+        Assert.Equal(16f * 96f, Cut(world.Spawn(LocalTransform2D.Identity, new Parent(room), new TileLayer(ResourceHandle.Of(tiles)))), 1);
+        var pond = ResourceHandle.Of(new NavigationPolygon { Outlines = [[new(-10, -10), new(10, -10), new(10, 10), new(-10, 10)]] });
+        Assert.Equal(400f, Cut(world.Spawn(new LocalTransform2D(middle), new Parent(room), new AvoidanceObstacle2D { Outline = pond, CutsGround = true })), 1);
+        Assert.Equal(0f, Cut(world.Spawn(new LocalTransform2D(middle), new Parent(room), new AvoidanceObstacle2D { Outline = pond })), 1);
+
+        // Not on the layers, not a drawing, not one that moves.
+        mesh.ParsedCollisionMask = 1;
+        Assert.Equal(0f, Cut(Solid(world, Rectangle(20, 20), middle, room, layer: 2)), 1);
+        Entity Drawn() => world.Spawn(new LocalTransform2D(middle), new Parent(room), new Drawing(ResourceHandle.Of<CanvasDrawing>(new PolygonDrawing { Polygon = [new(-10, -10), new(10, -10), new(10, 10), new(-10, 10)] })));
+        Assert.Equal(400f, Cut(Drawn()), 1);
+        mesh.ParsedGeometryType = NavigationParsedGeometryType.StaticColliders;
+        Assert.Equal(0f, Cut(Drawn()), 1);
+        var crate = Solid(world, Rectangle(20, 20), middle, room);
+        world.Get<Body2D>(crate).Mode = BodyMode.Dynamic;
+        Assert.Equal(0f, Cut(crate), 1);
+
+        mesh.BakingRect = default;
+        Assert.False(GroundBaker.Bake(world, room, out var error));
+        Assert.Contains("no outlines", error);
+    }
+
+    [Fact]
+    public void AGridHasTheCellsThatWallsOverlap()
+    {
+        using var world = new World();
+        var data = new NavigationGridData { Region = new Rect2I(0, 0, 8, 6) };
+        var grid = world.Spawn(LocalTransform2D.Identity, new WalkableGrid2D(ResourceHandle.Of(data), new Vector2(10)), new GridBake());
+        string Cells()
+        {
+            Bake(world, grid);
+            return string.Join('\n', Enumerable.Range(0, 6).Select(y => string.Concat(Enumerable.Range(0, 8).Select(x => data.IsCellSolid(new Vector2I(x, y)) ? '#' : '.'))));
+        }
+
+        var wall = Solid(world, Rectangle(20, 10), new Vector2(30, 15)); // exactly two cells: those it only touches stay open
+        Solid(world, new CircleShape2D { Radius = 4 }, new Vector2(65, 45));
+        Solid(world, new CapsuleShape2D { Radius = 3, Height = 16 }, new Vector2(15, 40));
+        Solid(world, new ConvexPolygonShape2D { Points = [new(-3, -3), new(3, -3), new(0, 3)] }, new Vector2(55, 5));
+        Solid(world, Rectangle(10, 10), new Vector2(5, 25), layer: 4);
+        world.Get<Body2D>(Solid(world, Rectangle(10, 10), new Vector2(75, 25))).Mode = BodyMode.Kinematic;
+        Assert.Equal("""
+            .....#..
+            ..##....
+            ........
+            .#......
+            .#....#.
+            ........
+            """.ReplaceLineEndings("\n"), Cells());
+        world.Get<Body2D>(wall).Layer = 4;
+        world.Get<GridBake>(grid) = new GridBake { Mask = 4, AgentRadius = 6f }; // more than half a cell: the ones beside too
+        Assert.Equal("""
+            .####...
+            #####...
+            #####...
+            ##......
+            ........
+            ........
+            """.ReplaceLineEndings("\n"), Cells());
+    }
+
+    [Fact]
+    public void ACharacterWalksRoundTheWallsThatWereBaked()
+    {
+        using var h = new NavigationHarness();
+        var grid = h.Cells(20, 12, 20f, out _);
+        Solid(h.World, Rectangle(20, 200), new Vector2(200, 100));
+        Bake(h.World, grid);
+        PathCharacterSystems.AddSystems(h.Tree.Schedules);
+        var body = h.World.Spawn(new LocalTransform2D(new Vector2(60, 40)), new Body2D(BodyMode.Kinematic), new Collider2D(new CircleShape2D { Radius = 6 }), default(BodyVelocity2D), new Character2D());
+        h.World.Add(body, new PathAgent2D(new Vector2(340, 40)) { PathDesiredDistance = 8f, TargetDesiredDistance = 6f });
+        var lowest = 0f;
+        for (var i = 0; i < 600 && h.World.Read<PathAgent2D>(body).State != PathAgentState.Arrived; i++)
+        {
+            h.Run(1);
+            lowest = MathF.Max(lowest, h.World.Read<LocalTransform2D>(body).Translation.Y);
+        }
+
+        var at = h.World.Read<LocalTransform2D>(body).Translation;
+        Assert.True(Vector2.Distance(at, new Vector2(340, 40)) < 6f, $"at {at}");
+        Assert.True(lowest > 200f, "round the end of the wall");
+    }
+
     [Fact]
     public void TheWallsOfTilesAndOfNewAttachedEntitiesAreRead()
     {

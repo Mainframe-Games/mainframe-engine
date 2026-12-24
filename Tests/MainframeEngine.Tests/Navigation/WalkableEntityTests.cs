@@ -11,9 +11,6 @@ public sealed class WalkableEntityTests
     private static readonly Vector2 s_from = new(50, 50);
     private static readonly Vector2 s_to = new(650, 50);
 
-    private static Entity Area(NavigationHarness h, NavigationPolygon mesh, Vector2 at = default) =>
-        h.Tree.World.Spawn(new LocalTransform2D(at), new WalkableArea2D(ResourceHandle.Of(mesh)));
-
     private static NavigationPath2D Path(NavigationHarness h, Vector2 from, Vector2 to)
     {
         var path = new NavigationPath2D();
@@ -68,8 +65,8 @@ public sealed class WalkableEntityTests
     {
         using var h = new NavigationHarness(physics: false);
         var world = h.Tree.World;
-        var hall = Area(h, Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)));
-        var island = Area(h, Mesh(Box(0, 0, 200, 200)), new Vector2(500, 0));
+        var hall = h.Area(Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)));
+        var island = h.Area(Mesh(Box(0, 0, 200, 200)), new Vector2(500, 0));
         var ferry = world.Spawn(new LocalTransform2D(new Vector2(290, 100)), new PathLink2D(Vector2.Zero, new Vector2(220, 0)));
         var agent = world.Spawn(new LocalTransform2D(s_from), new PathAgent2D(s_to));
         PathWalkSystems.AddSystems(h.Tree.Schedules);
@@ -104,9 +101,9 @@ public sealed class WalkableEntityTests
     {
         using var h = new NavigationHarness(physics: false);
         var world = h.Tree.World;
-        var node = AddRegion(h, Mesh(Box(0, 0, 100, 100)), name: "Node");
+        var node = h.AddRegion(Mesh(Box(0, 0, 100, 100)), name: "Node");
         var mesh = Mesh(Box(0, 0, 100, 100));
-        var area = Area(h, mesh, new Vector2(100, 0));
+        var area = h.Area(mesh, new Vector2(100, 0));
         h.Run(1);
         var path = Path(h, new Vector2(10, 50), new Vector2(190, 50));
         Assert.Equal(GridPathStatus.Found, path.Status);
@@ -235,7 +232,7 @@ public sealed class WalkableEntityTests
     {
         using var h = new NavigationHarness(physics: false);
         var world = h.Tree.World;
-        var area = Area(h, Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)));
+        var area = h.Area(Mesh(Box(0, 0, 300, 200), Box(100, 0, 200, 150)));
         var cells = new NavigationGridData { Region = new Rect2I(0, 0, 40, 40) };
         world.Spawn(new LocalTransform2D(new Vector2(2000, 0)), new WalkableGrid2D(ResourceHandle.Of(cells), new Vector2(32)));
         world.Spawn(new LocalTransform2D(s_from), new PathAgent2D(new Vector2(250, 50)));
