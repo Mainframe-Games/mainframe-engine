@@ -237,15 +237,13 @@ public sealed class TileBodies2DTests : IDisposable
 
             for (var i = 0; i < 60; i++)
                 Frame();
-            var library = _h.Space.LibraryAllocatedBytes;
-            var total = AllocationGate.SmallestWindow(() =>
-            {
-                library = _h.Space.LibraryAllocatedBytes;
-                for (var i = 0; i < 120; i++)
-                    Frame();
-                library = _h.Space.LibraryAllocatedBytes - library;
-            });
-            Assert.Equal(0, total - library);
+            Assert.Equal(0, AllocationGate.SmallestWindow(
+                () =>
+                {
+                    for (var i = 0; i < 120; i++)
+                        Frame();
+                },
+                excluded: () => _h.Space.LibraryAllocatedBytes));
         }
         finally
         {
