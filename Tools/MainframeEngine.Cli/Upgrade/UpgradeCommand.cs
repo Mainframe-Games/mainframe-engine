@@ -12,6 +12,10 @@ internal static class UpgradeCommand
                                   code the 2.0 readiness rules (MF2xxx) flag. Writes nothing. Exit code 1 when a file is old.
           mfe upgrade             Rename and rewrite those files, then write upgrade-report.json at the project root.
 
+          mfe upgrade --to 2.0    Those files, then the step from nodes to entities: every scene of nodes becomes one of entities
+                                  with the components of the game's own node classes, each class becomes a component with a system
+                                  for each callback (the old body in a comment), and upgrade-report.json lists what is ported by
+                                  hand. Writes upgrade-map.json (node path -> entity). --check lists it all and writes nothing.
           mfe upgrade baseline    Record what the game does (watched values, events, screenshots), or compare with
                                   --check: `mfe upgrade baseline help`.
           mfe upgrade verify      The same as `baseline --check`: does the upgraded game still do what the baseline recorded?
@@ -42,17 +46,23 @@ internal static class UpgradeCommand
         var noCode = command.Flag("--no-code");
         var solution = command.Option("--solution");
         var root = MfeProject.FindRoot(command.Option("--project"));
+        var to = command.Option("--to");
+        if (to is not null and not "2.0")
+            throw new UsageException($"--to is 2.0, not '{to}'");
         command.EnsureAllUsed();
         if (command.Positionals.Count > 0)
             throw new UsageException($"unexpected argument '{command.Positionals[0]}'");
 
         var plan = ProjectUpgrade.Plan(root);
-        if (!check && plan.Errors.Count == 0 && plan.Files.Count > 0 && !force && ProjectUpgrade.UncommittedChanges(root) is { Count: > 0 } dirty)
+        if (!check && plan.Errors.Count == 0 && (plan.Files.Count > 0 || to is not null) && !force && ProjectUpgrade.UncommittedChanges(root) is { Count: > 0 } dirty)
         {
             throw new InputException(
                 $"{root} has uncommitted changes ({dirty[0]}{(dirty.Count > 1 ? $" and {dirty.Count - 1} more" : string.Empty)}). "
                 + "Commit or stash them so the upgrade is one reviewable diff, or pass --force.");
         }
+
+        if (to is not null)
+            return RunTo2(root, plan, check, json, output, error);
 
         // The MF2xxx list needs a build, so only --check pays for it.
         var code = check && !noCode ? ReadinessScan.Run(root, solution, error) : null;
@@ -69,6 +79,49 @@ internal static class UpgradeCommand
         if (plan.Errors.Count > 0 && !check)
             error.WriteLine("Nothing was written.");
         return plan.Errors.Count > 0 || (check && plan.Files.Count > 0) ? 1 : 0;
+    }
+
+    private static int RunTo2(string root, UpgradePlan plan, bool check, bool json, TextWriter output, TextWriter error)
+    {
+        if (plan.Errors.Count > 0)
+        {
+            foreach (var problem in plan.Errors)
+                error.WriteLine($"mfe: {problem}");
+            error.WriteLine("Nothing was written.");
+            return 1;
+        }
+
+        // Scenes refer to files by the names they have now, so the files come first.
+        if (!check)
+            ProjectUpgrade.Rewrite(root, plan);
+        else if (plan.Files.Exists(static file => file.RenamedFrom is not null))
+            error.WriteLine("mfe: some files have legacy names, so scenes that use them may not be read before 'mfe upgrade' has renamed them.");
+        var nodes = NodeUpgrade.Plan(root);
+        var failed = nodes.Problems.Count > 0;
+        var apply = !check && !failed;
+        if (apply)
+            nodes.Apply(root);
+        var report = ProjectUpgrade.Report(plan, null, applied: apply, nodes);
+        if (!check && (plan.Files.Count > 0 || !nodes.IsEmpty))
+            File.WriteAllBytes(Path.Combine(root, ProjectUpgrade.ReportFileName), report);
+
+        if (json)
+            output.WriteLine(Encoding.UTF8.GetString(report).TrimEnd());
+        else
+        {
+            WriteText(plan, null, check, !check, output);
+            nodes.WriteText(output, apply);
+        }
+
+        foreach (var problem in nodes.Problems)
+            error.WriteLine($"mfe: {problem}");
+        if (failed)
+        {
+            error.WriteLine($"{nodes.Problems.Count} problem(s) in scenes: change those nodes and run this again.{(check ? "" : " No scene and no code was written.")}");
+            return 1;
+        }
+
+        return check && (plan.Files.Count > 0 || !nodes.IsEmpty) ? 1 : 0;
     }
 
     private static void WriteText(UpgradePlan plan, IReadOnlyList<CodeDiagnostic>? code, bool check, bool applied, TextWriter output)

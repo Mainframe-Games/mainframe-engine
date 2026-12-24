@@ -115,7 +115,10 @@ The entries of `upgrade/watch.json` keep their `node`, which is the name in the 
 | `Health` | That field of whichever component of the entity has it. When several do, the run stops and says which |
 | `Health=Vitals.Left` | A field that has another name now |
 
-Only fields that a scene file can hold are found. A value of a world resource has to be in a component to be watched. Without a list, the bodies of the scene that can move are written by the names in its file.
+`mfe upgrade --to 2.0` fills in `entity` for the nodes of scenes that are called otherwise now. For what code spawned, write it yourself.
+
+Only fields that a scene file can hold are found. A value of a world resource has to be in a component to be watched. Without a list, the bodies of the scene that can move are written by the names in its file, and
+`verify` finds the one that a recorded node became in `upgrade-map.json` ([Converting a game](converting.md#the-command)).
 
 ### The sample
 

@@ -21,8 +21,9 @@ pull request.
    size of the port.
 5. **Record a baseline:** `mfe upgrade baseline` saves what each scene does on 1.3 (watched values per tick, events
    and screenshots) to `upgrade/baseline/`; commit it ([Keeping the game the same](sameness.md#recording-a-baseline)).
-6. **On 2.0 (not available yet):** run `mfe upgrade --to 2.0`, port each node type with
-   [Node patterns in 2.0](patterns.md), and run [`mfe upgrade verify`](sameness.md#comparing-on-20) until the game matches its baseline.
+6. **Move to 2.0:** point the package references at 2.0 and run `mfe upgrade --to 2.0` ([Converting a game](converting.md)). It converts the scenes and turns each node class
+   into a component with systems to fill, so the game builds again.
+7. **Port the behaviour:** fill those systems with [Node patterns in 2.0](patterns.md), and run [`mfe upgrade verify`](sameness.md#comparing-on-20) until the game matches its baseline.
 
 ## Diagnostics
 
@@ -82,6 +83,7 @@ a breaking API change edit, and a change under `Tests/Assets/Formats/`, where a 
 
 | Page | What it covers |
 |---|---|
+| [Converting a game](converting.md) | `mfe upgrade --to 2.0`: what it does with scenes and code, and the worklist |
 | [Node patterns in 2.0](patterns.md) | Every `MF2xxx` diagnostic, and the node-to-ECS table |
 | [Files and formats](files.md) | `mfe upgrade`, the `FileFormats` table and the legacy file names |
 | [Keeping the game the same](sameness.md) | What makes a run differ between versions, and how to avoid it |

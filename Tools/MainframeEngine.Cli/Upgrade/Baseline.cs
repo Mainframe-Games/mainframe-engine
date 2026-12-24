@@ -49,11 +49,14 @@ internal static class Baseline
 {
     public const string WatchFile = "watch.jsonl";
 
-    public static BaselineComparison Compare(string expectedDirectory, string actualDirectory)
+    /// <param name="expectedDirectory">The recorded baseline.</param>
+    /// <param name="actualDirectory">What the run wrote.</param>
+    /// <param name="entities">The entity that each node became, for a recording that calls bodies by their node and a run that calls them by their entity (upgrade-map.json).</param>
+    public static BaselineComparison Compare(string expectedDirectory, string actualDirectory, IReadOnlyDictionary<string, string?>? entities = null)
     {
         var expected = Read(Path.Combine(expectedDirectory, WatchFile));
         var actual = Read(Path.Combine(actualDirectory, WatchFile));
-        if (Values(expected, actual) is { } valueFailure)
+        if (Values(expected, actual, entities) is { } valueFailure)
             return new BaselineComparison(0, 0, 0, null, valueFailure);
         if (Events(expected, actual) is { } eventFailure)
             return new BaselineComparison(expected.Ticks.Count, 0, 0, null, eventFailure);
@@ -109,8 +112,11 @@ internal static class Baseline
         return new Run(device, ticks, events);
     }
 
-    private static string? Values(Run expected, Run actual)
+    private static string? Values(Run expected, Run actual, IReadOnlyDictionary<string, string?>? entities)
     {
+        // A recording of 2.0 has the run's own names.
+        if (expected.Ticks.Count == 0 || actual.Ticks.Count == 0 || expected.Ticks[0].Values.EnumerateObject().All(node => actual.Ticks[0].Values.TryGetProperty(node.Name, out _)))
+            entities = null;
         for (var i = 0; i < expected.Ticks.Count; i++)
         {
             var (tick, values) = expected.Ticks[i];
@@ -120,7 +126,7 @@ internal static class Baseline
                 return $"FAIL tick {tick}\n     the run is at tick {actual.Ticks[i].Tick} on this update (another --fixed-fps or physics rate?); {Count(i)} ticks matched";
             foreach (var node in values.EnumerateObject())
             {
-                if (!actual.Ticks[i].Values.TryGetProperty(node.Name, out var other))
+                if (!actual.Ticks[i].Values.TryGetProperty(entities?.GetValueOrDefault(node.Name) ?? node.Name, out var other))
                     return First(tick, node.Name, "is not watched in this run", i);
                 if (node.Value.ValueKind != JsonValueKind.Object || other.ValueKind != JsonValueKind.Object)
                 {
