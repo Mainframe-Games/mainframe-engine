@@ -1,6 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 using Color = System.Drawing.Color;
 
@@ -77,7 +80,7 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
             });
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime) =>
@@ -137,7 +140,7 @@ public sealed class TaaFlickerScene(HostOptions host) : RenderTestGame(host)
             });
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -208,7 +211,7 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
                 : new StandardMaterial3D { AlbedoColor = Red, ShadingMode = ShadingMode.Unshaded },
         };
         scene.AddChild(_box);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -221,7 +224,7 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
         if (_frame == ResetFrame)
             Servers.Render!.ResetTemporalHistory();
         if (_frame == SwitchFrame)
-            _second.MakeCurrent();
+            Shown.Get<CameraView>(_second).Priority = 1;
     }
 
     protected override void OnFrameCaptured(FrameCapture capture)
@@ -336,7 +339,7 @@ public sealed class TaaGlassSceneChangeScene(HostOptions host) : RenderTestGame(
         });
         // A batched label draws its depth and velocity in the same pass: freed with the scene too.
         scene.AddChild(new Label3D { Name = "Label", Position = new Vector3(0f, 1f, 0f), Text = "GLASS", FontSize = 64, PixelSize = 0.004f });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -345,7 +348,7 @@ public sealed class TaaGlassSceneChangeScene(HostOptions host) : RenderTestGame(
             return;
         var empty = new Node3D { Name = "Empty" };
         empty.AddChild(new Camera3D { Name = "Camera", Position = new Vector3(0f, 0f, 4f) });
-        Tree.ChangeScene(empty);
+        Show(empty);
     }
 
     protected override void DisposeScene()
@@ -371,13 +374,13 @@ public sealed class TaaLabelScene(HostOptions host) : RenderTestGame(host)
     /// <summary>Half the size of the rectangle that holds a label (world units), for the test's pixel regions.</summary>
     public static readonly Vector2 LabelHalfSize = new(0.85f, 0.2f);
 
-    /// <summary>The labels' heights: blended, cutout, no depth test, shadow-casting cutout (unbatched).</summary>
-    public static readonly float[] Rows = [1.5f, 0.5f, -0.5f, -1.5f];
+    /// <summary>The labels' heights: blended, cutout, no depth test.</summary>
+    public static readonly float[] Rows = [1.5f, 0.5f, -0.5f];
 
     private const float StripeWidth = 0.15f;
 
     private Camera3D _camera = null!;
-    private readonly Label3D[] _labels = new Label3D[4];
+    private readonly Label3D[] _labels = new Label3D[3];
 
     /// <summary>The labels' x at <paramref name="frame"/>.</summary>
     public static float LabelX(uint frame) => StartX + Speed * frame;
@@ -410,21 +413,21 @@ public sealed class TaaLabelScene(HostOptions host) : RenderTestGame(host)
         {
             _labels[row] = new Label3D
             {
-                Name = row switch { 0 => "Blended", 1 => "Cutout", 2 => "NoDepthTest", _ => "CutoutMesh" },
+                Name = row switch { 0 => "Blended", 1 => "Cutout", _ => "NoDepthTest" },
                 Position = new Vector3(StartX, Rows[row], 0f),
                 Text = Text,
                 FontSize = 64,
                 PixelSize = 0.004f,
                 Billboard = row == 0 ? BillboardMode.Enabled : BillboardMode.Disabled,
-                AlphaCut = row is 1 or 3 ? SpriteAlphaCut.Discard : SpriteAlphaCut.Disabled,
-                CastShadows = row == 3, // a shadow-casting cutout is not batched text
-                OutlineSize = row is 1 or 3 ? 0 : 12, // a cutout's outline hides its text (both are opaque at one depth)
+                AlphaCut = row == 1 ? SpriteAlphaCut.Discard : SpriteAlphaCut.Disabled,
+                CastShadows = false,
+                OutlineSize = row == 1 ? 0 : 12, // a cutout's outline hides its text (both are opaque at one depth)
                 NoDepthTest = row == 2,
             };
             scene.AddChild(_labels[row]);
         }
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

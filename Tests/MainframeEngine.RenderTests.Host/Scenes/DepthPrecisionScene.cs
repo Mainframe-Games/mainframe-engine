@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -41,7 +43,7 @@ public sealed class DepthPrecisionScene(HostOptions host) : RenderTestGame(host)
             Mesh = new BoxMesh { Size = new Vector3(PanelSize, PanelSize, Gap) },
             MaterialOverride = Flat(Color.FromArgb(255, 40, 200, 40)),
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

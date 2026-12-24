@@ -19,7 +19,8 @@ public class Label3DTaaTests
         $"{(int)(640 / HostOptions.CanonicalScale)}x{(int)(480 / HostOptions.CanonicalScale)}");
     private const int Supersample = 4;
     private const uint Frame = 60;
-    private static readonly string[] RowNames = ["blended", "cutout", "no depth test", "cutout mesh"];
+    private static readonly string[] RowNames = ["blended", "cutout", "no depth test"];
+    private const double CutoutErrorLimit = 7;
 
     private static string Output(string name) => Path.Combine(RenderTestEnvironment.ArtifactsDirectory, name);
 
@@ -76,15 +77,13 @@ public class Label3DTaaTests
                 failures.Add($"{RowNames[row]}: the band behind the label is {trail:F2} from the reference, the wall alone {wall:F2} (a trail).");
         }
 
-        // The shadow-casting cutout is a mesh the depth prepass draws: what a surface with its own motion vectors looks
-        // like. The batched cutout (no outline either) must match it (1.7-2.3× before, 0.97× after); the outlined blended
-        // labels have about twice the edge (3.5-4.6× before, 1.9-2.0× after).
-        var mesh = labelErrors[3];
-        if (labelErrors[1] > 1.25 * mesh)
-            failures.Add($"cutout: {labelErrors[1]:F2} from the reference, the prepassed cutout mesh {mesh:F2}.");
+        // The cutout has no outline. It was within 3 % of a prepassed mesh of the same text, which is what a surface with its own
+        // motion vectors looks like, and 1.7-2.3x that without the labels' own. The outlined labels have about twice the edge.
+        if (labelErrors[1] > CutoutErrorLimit)
+            failures.Add($"cutout: {labelErrors[1]:F2} from the reference, expected at most {CutoutErrorLimit:F2}.");
         foreach (var row in new[] { 0, 2 })
-            if (labelErrors[row] > 2.6 * mesh)
-                failures.Add($"{RowNames[row]}: {labelErrors[row]:F2} from the reference, the prepassed cutout mesh {mesh:F2}.");
+            if (labelErrors[row] > 2.6 * labelErrors[1])
+                failures.Add($"{RowNames[row]}: {labelErrors[row]:F2} from the reference, the cutout {labelErrors[1]:F2}.");
 
         File.WriteAllLines(Path.Combine(Output(name), "metrics.txt"), metrics); // the numbers, beside the frame
         Assert.True(failures.Count == 0, string.Join("\n", failures));

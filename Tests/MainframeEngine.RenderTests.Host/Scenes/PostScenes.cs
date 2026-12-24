@@ -1,6 +1,9 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 using Color = System.Drawing.Color;
 
@@ -27,7 +30,7 @@ public sealed class FxaaScene(HostOptions host) : RenderTestGame(host)
             Mesh = new BoxMesh(),
             MaterialOverride = new StandardMaterial3D { AlbedoColor = Color.White, ShadingMode = ShadingMode.Unshaded },
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -93,7 +96,7 @@ public sealed class AutoExposureHistogramScene(HostOptions host, bool histogram)
                 AutoExposureHighlightWhite = HighlightWhite,
             },
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -151,13 +154,13 @@ public sealed class AutoExposureScene(HostOptions host) : RenderTestGame(host)
             AmbientColor = new Vector3(0.05f, 0.05f, 0.05f),
             PostProcess = new PostProcessProfile { AutoExposureEnabled = true, AutoExposureSpeed = 2f },
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
         if (gameTime.FrameCount == DimFrame)
-            _sun.Energy = DimEnergy;
+            Shown.Get<DirectionalLightSource>(_sun).Energy = DimEnergy;
     }
 
     protected override void DisposeScene()

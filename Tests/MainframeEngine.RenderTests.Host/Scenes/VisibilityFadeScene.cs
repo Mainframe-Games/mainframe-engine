@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -104,7 +106,7 @@ public sealed class VisibilityFadeScene(HostOptions host, bool taa = false) : Re
             VisibilityRangeFadeMode = VisibilityRangeFadeMode.Self,
         });
 
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     private static StandardMaterial3D Lit(Color color) => new() { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = color, Specular = 0.1f };

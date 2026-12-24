@@ -74,6 +74,22 @@ public sealed class GameOfSystemsTests : IDisposable
     }
 
     [Fact]
+    public void AnotherCameraIsACutForTheRenderer()
+    {
+        var world = _tree.World;
+        world.Spawn(new LocalTransform(new Vector3(1f, 0f, 0f)), new CameraView());
+        var second = world.Spawn(new LocalTransform(new Vector3(3f, 0f, 0f)), new CameraView { Priority = -1 });
+        Tick();
+        var before = RenderServer.GetRenderCamera(_tree.Root, new(800, 400));
+        Tick();
+        Assert.Same(before, RenderServer.GetRenderCamera(_tree.Root, new(800, 400)));
+
+        world.Get<CameraView>(second).Priority = 1;
+        Tick();
+        Assert.NotSame(before, RenderServer.GetRenderCamera(_tree.Root, new(800, 400))); // the motion history of the first is dropped
+    }
+
+    [Fact]
     public void ACameraFollowsItsParentAndTheOriginsCell()
     {
         var world = _tree.World;

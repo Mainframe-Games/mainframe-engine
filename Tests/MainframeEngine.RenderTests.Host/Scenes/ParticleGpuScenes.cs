@@ -62,7 +62,6 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
         var camera = _camera = new Camera3D { Name = "Camera", Position = new Vector3(0f, 1.5f, 6f) };
         camera.LookAt(new Vector3(0f, 1f, 0f));
         scene.AddChild(camera);
-        var sprite = ParticleFx.SoftDisc();
         switch (check)
         {
             case ParticleGpuCheck.Match or ParticleGpuCheck.Preprocess:
@@ -73,10 +72,10 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
                 _captureFrame = check == ParticleGpuCheck.Preprocess ? PreprocessMatchFrame : MatchFrame;
                 break;
             case ParticleGpuCheck.Draw:
-                _gpu = ParticleFx.Flames(sprite);
+                _gpu = Steady(48, lifetime: 0.9f);
                 _gpu.Position = new Vector3(0f, 0.5f, 0f);
                 scene.AddChild(_gpu);
-                _hidden = ParticleFx.Embers();
+                _hidden = Steady(24, lifetime: 1.6f);
                 _hidden.Name = "Behind";
                 _hidden.Position = new Vector3(0f, 1f, 40f); // behind the camera
                 scene.AddChild(_hidden);
@@ -362,25 +361,25 @@ public sealed class ParticleGpuScene(HostOptions host, ParticleGpuCheck check) :
         _checked = true;
         var particles = Render.Particles!;
         if (!_gpu.SimulatesOnGpu || !_hidden.SimulatesOnGpu)
-            Fail($"additive emitters should simulate on the GPU (flames {_gpu.SimulatesOnGpu}, embers {_hidden.SimulatesOnGpu})");
+            Fail($"additive emitters should simulate on the GPU (shown {_gpu.SimulatesOnGpu}, hidden {_hidden.SimulatesOnGpu})");
         // Last frame's numbers: this update runs before this frame's render.
         if (particles.InstancesThisFrame != 0)
             Fail($"{particles.InstancesThisFrame} CPU instances with only GPU emitters (expected 0)");
         if (particles.Simulator.LastSimulated != 2)
             Fail($"{particles.Simulator.LastSimulated} emitters simulated, expected 2");
         if (particles.Simulator.LastWritten != 1)
-            Fail($"{particles.Simulator.LastWritten} emitters wrote instances, expected 1 (the embers are behind the camera)");
+            Fail($"{particles.Simulator.LastWritten} emitters wrote instances, expected 1 (the other is behind the camera)");
         if (_hidden.LiveCount == 0)
-            Fail("the culled embers stopped simulating (0 alive)");
+            Fail("the culled emitter stopped simulating (0 alive)");
         if (_gpu.LiveCount == 0)
-            Fail("no flames alive");
+            Fail("nothing alive");
     }
 
     protected override void OnRenderMainPass(in GameTime gameTime)
     {
         // The draw count is per frame: read it after this frame's scene pass.
         if (check == ParticleGpuCheck.Draw && _frame == 30 && Render.Particles!.IndirectDrawsThisFrame != 1)
-            Fail($"{Render.Particles!.IndirectDrawsThisFrame} indirect draws, expected 1 (the flames' quad)");
+            Fail($"{Render.Particles!.IndirectDrawsThisFrame} indirect draws, expected 1 (one quad)");
     }
 
     private void UpdateResize()

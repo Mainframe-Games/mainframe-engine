@@ -1,4 +1,8 @@
+using MainframeEngine.Ecs;
+
 namespace MainframeEngine.RenderTests.Host.Scenes;
+
+using MainframeEngine.Upgrade;
 
 /// <summary>
 /// The lit-shapes 3D scene with an RmlUi HUD on top (game UI over the tonemapped scene): a semi-transparent panel with
@@ -11,38 +15,32 @@ public sealed class UiHudScene(HostOptions host) : LitShapesScene(host)
     /// <summary>The opaque swatch colour (sRGB bytes) the test checks exactly.</summary>
     public static readonly byte[] SwatchColor = [0x33, 0x66, 0xCC];
 
-    protected override void AddNodes(Node scene) => scene.AddChild(CreateHudLayer());
+    private UiLayer _hud = null!;
 
-    /// <summary>The HUD layer (also added to the allocation-gate scene): its bindings are dirtied every frame.</summary>
-    public static UiLayer CreateHudLayer()
+    protected override void AddNodes(Node scene) => scene.AddChild(_hud = CreateHudLayer(this));
+
+    protected override void UpdateScene(in GameTime gameTime)
     {
+        base.UpdateScene(gameTime);
+        UpdateHud(World, Shown[_hud.Children[0]], gameTime.FrameCount);
+    }
+
+    /// <summary>The HUD layer (also added to the allocation-gate scene).</summary>
+    public static UiLayer CreateHudLayer(Engine game)
+    {
+        // engine:// textures must be registered before the document loads them.
+        if (game.Servers is { Render.Vulkan: { } vk } servers && servers.Get<UiServer>() is { } ui)
+            ui.RegisterTexture("scene", vk.SceneTarget);
         var layer = new UiLayer { Name = "Hud", Layer = 0 };
-        layer.AddChild(new HudDocument { Name = "HudDocument", Source = "Assets/UI/hud.rml", AutoFocus = false });
+        layer.AddChild(new UiDocument { Name = "HudDocument", Source = "Assets/UI/hud.rml", AutoFocus = false });
         return layer;
     }
 
-    private sealed class HudDocument : UiDocument
+    /// <summary>Gives the HUD other values every frame.</summary>
+    public static void UpdateHud(World world, Entity hud, uint frame)
     {
-        private uint _frame;
-        private int _health = 72;
-        private UI.Rml.RmlDataModel _model = null!;
-
-        protected override void OnReady()
-        {
-            // engine:// textures must be registered before the document loads them.
-            if (Tree?.Servers.Get<UiServer>() is { } ui && Tree.Servers.Render?.Vulkan is { } vk)
-                ui.RegisterTexture("scene", vk.SceneTarget);
-            _model = CreateDataModel("hud")
-                .Bind("frame", this, static d => (int)d._frame)
-                .Bind("health", this, static d => d._health);
-        }
-
-        protected override void OnProcess(in GameTime gameTime)
-        {
-            _frame = gameTime.FrameCount;
-            _health = 40 + (int)(_frame % 50);
-            _model.Dirty("frame");
-            _model.Dirty("health");
-        }
+        var values = world.Resource<UiPages>()[hud];
+        values.Set("frame", (int)frame);
+        values.Set("health", 40 + (int)(frame % 50));
     }
 }

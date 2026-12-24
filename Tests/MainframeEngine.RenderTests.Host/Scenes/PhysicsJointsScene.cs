@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -40,7 +42,7 @@ public sealed class PhysicsJointsScene(HostOptions host) : RenderTestGame(host)
         AddBridge();
         AddMannequin();
         AddShelf();
-        Tree.ChangeScene(_scene);
+        Show(_scene);
     }
 
     // A rope bridge: seven planks hinged edge to edge between two posts, authored sagging (a chain between two fixed
