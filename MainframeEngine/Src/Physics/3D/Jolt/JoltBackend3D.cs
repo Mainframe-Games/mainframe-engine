@@ -324,7 +324,7 @@ internal sealed class JoltBackend3D : IDisposable
     public void WakeNeighbours(int slot) => _world.WakeNeighbours(_bodies[slot]);
 
     /// <summary>The slots of the bodies that touch a body with <see cref="JoltBodyFlags.ReportsTouch"/> (one may come twice). Returns how many, which can be more than fit.</summary>
-    public int ReadTouching(int slot, Span<ulong> found) => _world.ReadTouching(_bodies[slot], found);
+    public int ReadTouching(int slot, Span<JoltTouch> found) => _world.ReadTouching(_bodies[slot], found);
 
     /// <summary>The slots of the bodies on a layer of <paramref name="mask"/> that overlap <paramref name="shape"/>. Returns how many, which can be more than fit.</summary>
     public int ReadOverlapping(JoltShape shape, Vector3 position, Quaternion rotation, uint mask, Span<ulong> found) =>

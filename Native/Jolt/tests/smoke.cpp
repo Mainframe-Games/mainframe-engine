@@ -194,9 +194,39 @@ void Queries()
 
 uint64_t Touching(const mfjolt_world *world, uint32_t body)
 {
-	uint64_t found[4] = {};
+	mfjolt_touch found[4] = {};
 	const uint32_t count = mfjolt_read_touching(world, body, found, 4);
-	return count == 0 ? 0 : found[0] * 10 + count;
+	return count == 0 ? 0 : found[0].user_data * 10 + count;
+}
+
+// A ball falls on a floor, too fast to be seen within 2 mm of it.
+void Hits()
+{
+	mfjolt_world *world = World();
+	mfjolt_shape *box = Box(5.0f, 0.5f, 5.0f, 0.0f);
+	mfjolt_shape *ball = mfjolt_shape_sphere(0.5f);
+	mfjolt_body_desc floor = Body(box, { 0, -0.5f, 0 }, MFJOLT_STATIC);
+	floor.user_data = 5;
+	mfjolt_body_desc falls = Body(ball, { 1, 3.31f, 0 }, MFJOLT_DYNAMIC);
+	falls.mass = 2.0f;
+	falls.restitution = 0.5f;
+	falls.flags |= MFJOLT_BODY_REPORTS_TOUCH;
+	const mfjolt_body_desc all[] = { floor, falls };
+	uint32_t ids[2];
+	CHECK(mfjolt_bodies_add(world, all, 2, ids) == MFJOLT_OK);
+	mfjolt_touch touch = {};
+	for (int i = 0; i < 120 && mfjolt_read_touching(world, ids[1], &touch, 1) == 0; ++i)
+		Step(world, 1);
+	const float speed = -touch.velocity.y;
+	CHECK(touch.user_data == 5 && std::fabs(speed - 7.4f) < 0.2f && std::fabs(touch.velocity.x) < 1e-3f);
+	CHECK(Near(touch.normal.y, 1.0f) && std::fabs(touch.position.x - 1.0f) < 0.01f && std::fabs(touch.position.y) < 0.1f);
+	CHECK(std::fabs(touch.impulse - 2.0f * 1.5f * speed) < 0.1f);
+	for (int i = 0; i < 400; ++i)
+		Step(world, 1);
+	CHECK(mfjolt_read_touching(world, ids[1], &touch, 1) == 1 && touch.impulse < 0.5f);
+	mfjolt_shape_release(box);
+	mfjolt_shape_release(ball);
+	mfjolt_world_destroy(world);
 }
 
 void Changes()
@@ -449,6 +479,7 @@ int main()
 	Layers();
 	Queries();
 	Changes();
+	Hits();
 	const uint64_t joined = Joints(0);
 	CHECK(Joints(3) == joined);
 	CHECK(mfjolt_allocated_bytes() <= before + 65536); // nothing is left behind

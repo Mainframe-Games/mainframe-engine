@@ -38,6 +38,7 @@ namespace mfjolt
 
 // Jolt makes contacts for surfaces that are still 2 cm apart. Bodies at rest overlap by up to its slop, so those count and approaching ones do not.
 constexpr float cTouchDistance = 0.002f;
+constexpr float cBounceSpeed = 1.0f; // Jolt's mMinVelocityForRestitution
 
 void Touches::SetReports(const BodyID &body, bool reports)
 {
@@ -50,19 +51,45 @@ void Touches::SetReports(const BodyID &body, bool reports)
 		mTouching.erase(std::remove_if(mTouching.begin(), mTouching.end(), [&](const Pair &pair) { return BodyID(pair.mBody).GetIndex() == body.GetIndex(); }), mTouching.end());
 }
 
+// What a body's inverse mass is for a push along `normal` at `arm` from its center.
+static float InverseMassAt(const Body &body, Vec3Arg arm, Vec3Arg normal)
+{
+	if (!body.IsDynamic())
+		return 0.0f;
+	const Vec3 turn = arm.Cross(normal);
+	return body.GetMotionProperties()->GetInverseMass() + turn.Dot(body.GetInverseInertia().Multiply3x3(turn));
+}
+
 void Touches::Add(const Body &first, const Body &second, const ContactManifold &manifold)
 {
 	const bool one = Reports(first.GetID());
 	const bool two = Reports(second.GetID());
-	if (!(one || two) || manifold.mPenetrationDepth < -cTouchDistance)
+	if (!(one || two))
 		return;
+
+	const uint count = manifold.mRelativeContactPointsOn1.size();
+	Vec3 middle = Vec3::sZero();
+	for (uint i = 0; i < count; ++i)
+		middle += manifold.mRelativeContactPointsOn1[i];
+	const RVec3 position = manifold.mBaseOffset + middle / float(max(count, 1u));
+	const Vec3 normal = manifold.mWorldSpaceNormal; // from the first to the second
+	const Vec3 velocity = first.GetPointVelocity(position) - second.GetPointVelocity(position);
+	const float approach = max(velocity.Dot(normal), 0.0f);
+
+	// Fast ones never come closer than Jolt's 2 cm before they bounce. Those meet within this step, and so does what falls.
+	if (manifold.mPenetrationDepth + approach * mDelta < -cTouchDistance)
+		return;
+
+	const float inverse_mass = InverseMassAt(first, Vec3(position - first.GetCenterOfMassPosition()), normal) + InverseMassAt(second, Vec3(position - second.GetCenterOfMassPosition()), normal);
+	const float bounce = approach > cBounceSpeed ? max(first.GetRestitution(), second.GetRestitution()) : 0.0f;
+	const float impulse = inverse_mass > 0.0f ? approach * (1.0f + bounce) / inverse_mass : 0.0f;
 	const uint32 a = first.GetID().GetIndexAndSequenceNumber();
 	const uint32 b = second.GetID().GetIndexAndSequenceNumber();
 	const std::lock_guard<std::mutex> lock(mLock);
 	if (one)
-		mSeen.push_back({ a, b });
+		mSeen.push_back({ a, b, position, -normal, velocity, impulse });
 	if (two)
-		mSeen.push_back({ b, a });
+		mSeen.push_back({ b, a, position, normal, -velocity, impulse });
 }
 
 void Touches::EndStep(const PhysicsSystem &system)
@@ -76,24 +103,37 @@ void Touches::EndStep(const PhysicsSystem &system)
 			mSeen.push_back(pair);
 	}
 
-	std::sort(mSeen.begin(), mSeen.end());
+	// Shapes of many parts touch in several places, which come in any order: the hardest one counts.
+	std::sort(mSeen.begin(), mSeen.end(), [](const Pair &x, const Pair &y) {
+		if (!(x == y))
+			return x < y;
+		if (x.mImpulse != y.mImpulse)
+			return x.mImpulse > y.mImpulse;
+		for (uint i = 0; i < 3; ++i)
+		{
+			if (x.mPosition[i] != y.mPosition[i])
+				return x.mPosition[i] < y.mPosition[i];
+		}
+
+		return false;
+	});
 	mSeen.erase(std::unique(mSeen.begin(), mSeen.end()), mSeen.end());
 	mTouching.swap(mSeen);
 	mSeen.clear();
 }
 
-uint32 Touches::Read(const BodyID &body, const PhysicsSystem &system, uint64_t *user_data, uint32 capacity) const
+uint32 Touches::Read(const BodyID &body, const PhysicsSystem &system, mfjolt_touch *touches, uint32 capacity) const
 {
 	const BodyLockInterface &bodies = system.GetBodyLockInterfaceNoLock();
 	const uint32 id = body.GetIndexAndSequenceNumber();
 	uint32 count = 0;
-	for (auto pair = std::lower_bound(mTouching.begin(), mTouching.end(), Pair { id, 0 }); pair != mTouching.end() && pair->mBody == id; ++pair)
+	for (auto pair = std::lower_bound(mTouching.begin(), mTouching.end(), Pair { id, 0, RVec3::sZero(), Vec3::sZero(), Vec3::sZero(), 0.0f }); pair != mTouching.end() && pair->mBody == id; ++pair)
 	{
 		const Body *other = bodies.TryGetBody(BodyID(pair->mOther));
 		if (other == nullptr)
 			continue;
 		if (count < capacity)
-			user_data[count] = other->GetUserData();
+			touches[count] = { other->GetUserData(), OutReal(pair->mPosition), Out(pair->mNormal), Out(pair->mVelocity), pair->mImpulse };
 		++count;
 	}
 

@@ -30,7 +30,7 @@ extern "C" {
 #endif
 
 /* ABI version: major << 16 | minor. */
-#define MFJOLT_ABI_VERSION ((0u << 16) | 3u)
+#define MFJOLT_ABI_VERSION ((0u << 16) | 4u)
 
 #define MFJOLT_OK 0
 #define MFJOLT_ERROR_ARGUMENT 1
@@ -151,6 +151,16 @@ typedef struct mfjolt_ray_hit
 	uint32_t part;             /* of a compound shape: its number in mfjolt_shape_compound's parts */
 	uint32_t reserved;
 } mfjolt_ray_hit;
+
+/* What touches a body after a step, or bounced off it within the step. */
+typedef struct mfjolt_touch
+{
+	uint64_t user_data;        /* of the other body */
+	mfjolt_real3 position;     /* the middle of where they touch */
+	mfjolt_float3 normal;      /* from the other body */
+	mfjolt_float3 velocity;    /* of this body there, past the other one, before the step pushed them apart */
+	float impulse;             /* N s: about what that push took; for bodies at rest about what a step of gravity does */
+} mfjolt_touch;
 
 /* Where another shape meets a body. */
 typedef struct mfjolt_shape_hit
@@ -319,8 +329,8 @@ MFJOLT_API void mfjolt_read_poses(const mfjolt_world *world, const uint32_t *ids
 /* The nearest hit of each ray. Split a large batch over threads by calling it on parts. */
 MFJOLT_API void mfjolt_cast_rays(const mfjolt_world *world, const mfjolt_ray *rays, mfjolt_ray_hit *hits, uint32_t count);
 
-/* The user data of the bodies that touch a body with MFJOLT_BODY_REPORTS_TOUCH after the last step: returns how many, writes at most `capacity`. */
-MFJOLT_API uint32_t mfjolt_read_touching(const mfjolt_world *world, uint32_t body, uint64_t *user_data, uint32_t capacity);
+/* The bodies that touch a body with MFJOLT_BODY_REPORTS_TOUCH after the last step: returns how many, writes at most `capacity`. */
+MFJOLT_API uint32_t mfjolt_read_touching(const mfjolt_world *world, uint32_t body, mfjolt_touch *touches, uint32_t capacity);
 
 /* mfjolt_cast_shape and mfjolt_collide_shape take a convex shape or a compound of them; two concave shapes never overlap. `exclude` is a body or MFJOLT_NO_BODY. */
 

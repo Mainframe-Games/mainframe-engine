@@ -10,7 +10,8 @@ internal sealed unsafe partial class EntityBodies3D
     private readonly Query _triggers;
     private readonly List<int> _reporting = []; // slots of bodies with ReportsContacts
     private bool _reportingChanged;
-    private ulong[] _touching = new ulong[32]; // slots
+    private JoltTouch[] _touching = new JoltTouch[32];
+    private ulong[] _overlapping = new ulong[32]; // slots
 
     /// <summary>After the step: tells the systems what began and ended since the last one.</summary>
     public void SendContacts()
@@ -31,11 +32,15 @@ internal sealed unsafe partial class EntityBodies3D
         {
             int count;
             while ((count = _backend.ReadTouching(slot, _touching)) > _touching.Length)
-                _touching = new ulong[count * 2];
-            AddPairs(_contacts, _backend.EntityOf(slot), count);
+                _touching = new JoltTouch[count * 2];
+            var entity = _backend.EntityOf(slot);
+            foreach (ref readonly var touch in _touching.AsSpan(0, count))
+                _contacts.Add(entity, _backend.EntityOf((int)touch.UserData), new(touch.Position - _space.FromWorld, touch.Normal, touch.Velocity, touch.Impulse));
         }
 
-        _contacts.End(_world, static (body, other) => new ContactBegan(body, other), static (body, other) => new ContactEnded(body, other));
+        _contacts.End(_world,
+            static (body, other, hit) => new ContactBegan(body, other) { Position = hit.Position, Normal = hit.Normal, Velocity = hit.Velocity, Impulse = hit.Impulse },
+            static (body, other, _) => new ContactEnded(body, other));
 
         _inTriggers.Begin();
         foreach (var chunk in _triggers)
@@ -52,20 +57,13 @@ internal sealed unsafe partial class EntityBodies3D
                 if (ShapeOf(entities[row], colliders[row], place.Scale, convex: false) is not { } shape)
                     continue;
                 int count;
-                while ((count = _backend.ReadOverlapping(shape, place.Position, place.Rotation, triggers[row].Mask, _touching)) > _touching.Length)
-                    _touching = new ulong[count * 2];
-                AddPairs(_inTriggers, entities[row], count);
+                while ((count = _backend.ReadOverlapping(shape, place.Position, place.Rotation, triggers[row].Mask, _overlapping)) > _overlapping.Length)
+                    _overlapping = new ulong[count * 2];
+                foreach (var slot in _overlapping.AsSpan(0, count))
+                    _inTriggers.Add(entities[row], _backend.EntityOf((int)slot));
             }
         }
 
-        _inTriggers.End(_world, static (trigger, other) => new TriggerEntered(trigger, other), static (trigger, other) => new TriggerExited(trigger, other));
-    }
-
-    private void AddPairs(EntityPairs pairs, Entity of, int count)
-    {
-        for (var i = 0; i < count; i++)
-        {
-            pairs.Add(of, _backend.EntityOf((int)_touching[i]));
-        }
+        _inTriggers.End(_world, static (trigger, other, _) => new TriggerEntered(trigger, other), static (trigger, other, _) => new TriggerExited(trigger, other));
     }
 }

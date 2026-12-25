@@ -111,6 +111,21 @@ internal struct JoltBodySettings
     public float GravityFactor;
 }
 
+/// <summary><c>mfjolt_touch</c>: what touches a body after a step, or bounced off it within the step.</summary>
+[StructLayout(LayoutKind.Sequential)]
+internal struct JoltTouch
+{
+    public ulong UserData;
+    public Vector3 Position;
+
+    /// <summary>From the other body.</summary>
+    public Vector3 Normal;
+
+    /// <summary>Of the body there, past the other one, before they met.</summary>
+    public Vector3 Velocity;
+    public float Impulse;
+}
+
 /// <summary><c>mfjolt_place</c>.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct JoltPlace(Vector3 position, Quaternion rotation)
@@ -330,7 +345,7 @@ internal static unsafe partial class MfJolt
     public const uint NoBody = 0xffffffff;
 
     private const string Library = "mfjolt";
-    private const uint AbiVersion = (0 << 16) | 3;
+    private const uint AbiVersion = (0 << 16) | 4;
 
     private static readonly Lock Gate = new();
     private static int _state; // 0 unknown, 1 available, -1 missing or incompatible
@@ -579,7 +594,7 @@ internal static unsafe partial class MfJolt
 
     [LibraryImport(Library, EntryPoint = "mfjolt_read_touching")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
-    public static partial uint ReadTouching(nint world, uint body, ulong* userData, uint capacity);
+    public static partial uint ReadTouching(nint world, uint body, JoltTouch* touches, uint capacity);
 
     [LibraryImport(Library, EntryPoint = "mfjolt_cast_shape")]
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
