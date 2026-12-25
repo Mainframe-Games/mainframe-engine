@@ -196,7 +196,7 @@ updates its entry here.
 - `MainframeEngine/Src/Servers/` — `ServerRegistry`, `RenderServer`
 - `MainframeEngine/Src/Audio/` — `AudioServer` (SoundFlow; null device when there is no audio device), buses,
   `AudioStream`, the sounds of entities in `Emitters/` (#370, ADR 0338: `AudioEmitter3D`/`2D`, `AudioEmitter` without a place,
-  `AudioBusName`, `AudioListener`, and `MusicPlayer` + `MusicPlayers` for adaptive music, ADR 0390; gathered by `AudioServer.Process`); adaptive music in `Music/` (`MusicDirector`,
+  `AudioBusName`, `AudioListener`, and `MusicPlayer` + `MusicPlayers` for adaptive music, ADR 0390; gathered by `AudioServer.Process`; which of them have a voice: `AudioServer.Virtual.cs`, ADR 0415); adaptive music in `Music/` (`MusicDirector`,
   `.mfmusic`, ADR 0196, shared with the editor's songs; the runtime: `AdaptiveMusic` resource, `AdaptiveMusicInstance`,
   `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with the editor in
   `Dsp/` (`Svf`); audio-thread code in `Graph/`, lock-free

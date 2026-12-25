@@ -1,21 +1,12 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Audio;
 
-/// <summary>The voice of one entity, for the server to find as of this frame's <see cref="EmitterVoices{T}.Update"/>.</summary>
-internal sealed class EmitterVoice
-{
-    public AudioVoiceHandle Handle; // which the server clears when the sound has ended, was stopped or lost its voice
-    public VoiceParams Params;
-    public VoiceTrack Track;
-    public bool Active;
-    public GranularParams Sent;
-}
-
 /// <summary>
-/// Starts, places and stops the sounds of a world's emitters, once a frame before the server goes through its voices (#370). Only an emitter that
-/// is heard has an <see cref="EmitterVoice"/>, so there are never more of those than voices.
+/// Starts, places and stops the sounds of a world's emitters, once a frame before the server goes through its voices (#370). Every emitter that
+/// plays has an <see cref="EmitterVoice"/>; which of them are heard, the server chooses afterwards.
 /// </summary>
 /// <typeparam name="T">The component.</typeparam>
 internal abstract class EmitterVoices<T>
@@ -30,10 +21,13 @@ internal abstract class EmitterVoices<T>
     protected EmitterVoices() => _stop = Stop;
 
     /// <summary>What every kind of emitter has.</summary>
-    protected readonly record struct Sound(ResourceHandle<AudioStream> Stream, AudioBusName Bus, float From, int Priority, bool Loop, bool Paused, bool PlaysWhilePaused)
+    protected readonly record struct Sound(ResourceHandle<AudioStream> Stream, AudioBusName Bus, float From, int Priority, bool Loop, bool Paused, bool PlaysWhilePaused, VirtualMode Mode)
     {
         public bool RunsWhile(bool gamePaused) => !Paused && (!gamePaused || PlaysWhilePaused);
     }
+
+    /// <summary>Emitters that play.</summary>
+    public int Playing => _voices.InUse;
 
     protected virtual bool IsPositional => true;
 
@@ -44,6 +38,9 @@ internal abstract class EmitterVoices<T>
     protected abstract Sound SoundOf(in T emitter);
 
     protected abstract VoiceParams Place(AudioServer server, in T emitter, in ChunkView view, int row, ref VoiceTrack track);
+
+    /// <summary>As <see cref="Place"/>, only the gain, and the pitch without doppler.</summary>
+    protected abstract (float Gain, float Pitch) Estimate(AudioServer server, in T emitter, in ChunkView view, int row);
 
     /// <summary>The emitter's own part: whether it plays, whether it starts again, and its voice from 1.</summary>
     protected abstract (bool Playing, bool Restart, int Voice) StateOf(in T emitter);
@@ -84,16 +81,9 @@ internal abstract class EmitterVoices<T>
         var had = _voices.Meet(index, entity);
         if (had && playing && !restart)
         {
-            var voice = _voices[index];
-            if (server.IsCurrent(voice.Handle))
-            {
-                voice.Active = SoundOf(emitter).RunsWhile(paused);
-                voice.Params = Place(server, emitter, view, row, ref voice.Track);
-                SendParams(server, view, row, voice);
+            if (Follow(server, view, row, index, paused))
                 return;
-            }
-
-            playing = false; // it ended, or another sound took the voice
+            playing = false; // it ended
         }
 
         if (had)
@@ -116,32 +106,85 @@ internal abstract class EmitterVoices<T>
             return 0;
         var index = _voices.Give(entity, static () => new EmitterVoice());
         var voice = _voices[index];
-        voice.Active = sound.RunsWhile(paused);
-        voice.Track = VoiceTrack.None;
-        voice.Params = Place(server, emitter, view, row, ref voice.Track);
-        voice.Handle = server.PlayForOwner(voice, stream, sound.Bus.Value, sound.Priority, sound.From, sound.Loop, IsPositional, voice.Params);
-        if (voice.Handle.IsValid)
+        if (!server.Prepare(voice, stream, sound.Bus.Value, sound.From, sound.Loop, sound.Mode))
         {
-            voice.Sent = default;
-            SendParams(server, view, row, voice);
-            return index;
+            Free(index);
+            return 0;
         }
 
-        Free(index);
-        return 0;
+        voice.Positional = IsPositional;
+        voice.Priority = sound.Priority;
+        voice.Active = sound.RunsWhile(paused);
+        AskForVoice(server, view, row, voice);
+        return index;
     }
 
-    // A granular sound's parameters, when they have changed.
-    private static void SendParams(AudioServer server, in ChunkView view, int row, EmitterVoice voice)
+    // A sound that plays goes on. False when it has ended.
+    private bool Follow(AudioServer server, in ChunkView view, int row, int index, bool paused)
     {
-        if (!view.Has<GranularParams>())
-            return;
-        ref readonly var now = ref view.ReadColumn<GranularParams>()[row];
-        if (MemoryMarshal.AsBytes(new ReadOnlySpan<GranularParams>(in now)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<GranularParams>(in voice.Sent))))
-            return;
-        voice.Sent = now;
-        now.SendTo(server, voice.Handle);
+        ref readonly var emitter = ref view.ReadColumn<T>()[row];
+        var voice = _voices[index];
+        if (voice.HasEnded || voice.Layout != server.Layout)
+            return false;
+        var sound = SoundOf(emitter);
+        var runs = sound.RunsWhile(paused);
+        if (voice.Handle.IsValid)
+        {
+            voice.Priority = sound.Priority;
+            voice.Active = runs;
+            voice.Params = Place(server, emitter, view, row, ref voice.Track);
+            voice.Loudness = server.LoudnessOf(voice, voice.Params.Gain);
+            ReadGrains(view, row, voice);
+            if (!IsSame(voice.Grains, voice.Sent))
+            {
+                voice.Sent = voice.Grains;
+                voice.Grains.SendTo(server, voice.Handle);
+            }
+
+            return true;
+        }
+
+        if (voice.IsFar && voice.Active == runs && ((index + server.FrameIndex) & 3) != 0)
+            return true;
+        if (!server.Advance(voice))
+            return false;
+        if (voice.Active && !voice.IsLost)
+        {
+            // It could have had a voice in the last frame.
+            if (voice.Mode == VirtualMode.Drop)
+                server.Lose(voice);
+            voice.IsNew = false;
+            if (voice.HasEnded)
+                return false;
+        }
+
+        voice.Priority = sound.Priority;
+        voice.Active = runs;
+        AskForVoice(server, view, row, voice);
+        return true;
     }
+
+    private void AskForVoice(AudioServer server, in ChunkView view, int row, EmitterVoice voice)
+    {
+        ref readonly var emitter = ref view.ReadColumn<T>()[row];
+        (var gain, voice.Params.Pitch) = Estimate(server, emitter, view, row);
+        voice.Loudness = server.LoudnessOf(voice, gain);
+        voice.IsFar = voice.IsLost || !voice.Active || server.IsFar(voice);
+        if (voice.IsLost || !voice.Active || (voice.IsFar && voice.CanWait && !voice.IsNew))
+            return;
+        voice.Params = Place(server, emitter, view, row, ref voice.Track);
+        ReadGrains(view, row, voice);
+        server.Offer(voice);
+    }
+
+    private static void ReadGrains(in ChunkView view, int row, EmitterVoice voice)
+    {
+        if (view.Has<GranularParams>())
+            voice.Grains = view.ReadColumn<GranularParams>()[row];
+    }
+
+    private static bool IsSame(in GranularParams a, in GranularParams b) =>
+        MemoryMarshal.AsBytes(new ReadOnlySpan<GranularParams>(in a)).SequenceEqual(MemoryMarshal.AsBytes(new ReadOnlySpan<GranularParams>(in b)));
 
     private void Free(int index)
     {
@@ -152,7 +195,7 @@ internal abstract class EmitterVoices<T>
     private void Stop(EmitterVoice voice)
     {
         _server!.Stop(voice.Handle);
-        voice.Handle = default;
+        voice.Clear(); // not to hold on to the recording
     }
 }
 
@@ -165,7 +208,7 @@ internal sealed class EmitterVoicesAnywhere : EmitterVoices<AudioEmitter>
 
     protected override bool IsIdle(in AudioEmitter emitter) => !emitter.Playing && emitter.Voice == 0;
 
-    protected override Sound SoundOf(in AudioEmitter e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused);
+    protected override Sound SoundOf(in AudioEmitter e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused, e.VirtualMode);
 
     protected override (bool Playing, bool Restart, int Voice) StateOf(in AudioEmitter emitter) => (emitter.Playing, emitter.Restart, emitter.Voice);
 
@@ -179,6 +222,8 @@ internal sealed class EmitterVoicesAnywhere : EmitterVoices<AudioEmitter>
         parameters.Pitch = e.PitchScale;
         return parameters;
     }
+
+    protected override (float Gain, float Pitch) Estimate(AudioServer server, in AudioEmitter e, in ChunkView view, int row) => (AudioMath.DbToLinear(e.VolumeDb), e.PitchScale);
 }
 
 /// <summary>The <see cref="AudioEmitter3D"/>s.</summary>
@@ -188,7 +233,7 @@ internal sealed class EmitterVoices3D : EmitterVoices<AudioEmitter3D>
 
     protected override bool IsIdle(in AudioEmitter3D emitter) => !emitter.Playing && emitter.Voice == 0;
 
-    protected override Sound SoundOf(in AudioEmitter3D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused);
+    protected override Sound SoundOf(in AudioEmitter3D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused, e.VirtualMode);
 
     protected override (bool Playing, bool Restart, int Voice) StateOf(in AudioEmitter3D emitter) => (emitter.Playing, emitter.Restart, emitter.Voice);
 
@@ -198,6 +243,13 @@ internal sealed class EmitterVoices3D : EmitterVoices<AudioEmitter3D>
     protected override VoiceParams Place(AudioServer server, in AudioEmitter3D e, in ChunkView view, int row, ref VoiceTrack track) =>
         VoiceSpace.Place(server, new VoiceSpace3D(e.VolumeDb, e.PitchScale, e.AttenuationModel, e.UnitSize, e.MaxDistance, e.RolloffFactor,
             e.LowPassAtMaxDistance, e.PanningStrength, e.DopplerTracking), EntityPlace.In3D(view, row, server.Tree!.Root.World3D.OriginCell), ref track);
+
+    protected override (float Gain, float Pitch) Estimate(AudioServer server, in AudioEmitter3D e, in ChunkView view, int row)
+    {
+        var distance = Vector3.Distance(server.Listener3D.Origin, EntityPlace.In3D(view, row, server.Tree!.Root.World3D.OriginCell));
+        var gain = AudioMath.Attenuation(e.AttenuationModel, distance, e.UnitSize, e.MaxDistance, e.RolloffFactor);
+        return (gain > 0f ? gain * AudioMath.DbToLinear(e.VolumeDb) : 0f, e.PitchScale);
+    }
 }
 
 /// <summary>The <see cref="AudioEmitter2D"/>s.</summary>
@@ -207,7 +259,7 @@ internal sealed class EmitterVoices2D : EmitterVoices<AudioEmitter2D>
 
     protected override bool IsIdle(in AudioEmitter2D emitter) => !emitter.Playing && emitter.Voice == 0;
 
-    protected override Sound SoundOf(in AudioEmitter2D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused);
+    protected override Sound SoundOf(in AudioEmitter2D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused, e.VirtualMode);
 
     protected override (bool Playing, bool Restart, int Voice) StateOf(in AudioEmitter2D emitter) => (emitter.Playing, emitter.Restart, emitter.Voice);
 
@@ -216,4 +268,10 @@ internal sealed class EmitterVoices2D : EmitterVoices<AudioEmitter2D>
 
     protected override VoiceParams Place(AudioServer server, in AudioEmitter2D e, in ChunkView view, int row, ref VoiceTrack track) =>
         VoiceSpace.Place(server, new VoiceSpace2D(e.VolumeDb, e.PitchScale, e.MaxDistance, e.Attenuation, e.PanningStrength), EntityPlace.In2D(view, row));
+
+    protected override (float Gain, float Pitch) Estimate(AudioServer server, in AudioEmitter2D e, in ChunkView view, int row)
+    {
+        var track = VoiceTrack.None;
+        return (Place(server, e, view, row, ref track).Gain, e.PitchScale);
+    }
 }

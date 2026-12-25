@@ -158,6 +158,11 @@ public sealed class AudioBus
 
     internal int FirstVoice { get; }
 
+    /// <summary>What the voices take turns in: some more than there are voices, for those that fade out.</summary>
+    internal int VoiceSlots => SlotsFor(MaxVoices);
+
+    internal static int SlotsFor(int voices) => voices <= 0 ? 0 : voices + Math.Min(voices, 8);
+
     /// <summary>True if <paramref name="other"/> is this bus or one of its ancestors.</summary>
     public bool IsDescendantOf(AudioBus other)
     {
