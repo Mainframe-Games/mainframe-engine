@@ -280,7 +280,7 @@ Each step lands with the ECS phase or agent tooling step it depends on. Nothing 
 | U3 | ECS system markers and counters on F12 (built: [Profiler](../tools/profiler.md#counters)) | ECS phase 0 (generator) | nothing |
 | U4 | Scene converter, `upgrade-map.json`, code scaffold and worklist (built: [Converting a game](../upgrade/2.0/converting.md), ADR 0440) | ECS phase 6 | ECS doc's bundle table |
 | U5 | `mfe upgrade verify`; `UpgradeSample/v2`; CI job | ECS phase 6 | U1, U4, A2 |
-| U6 | Code hot reload: `MetadataUpdateHandler` spike, then world-preserving reload | after ECS phase 6 | generated codecs |
+| U6 | Code hot reload: `MetadataUpdateHandler`, then world-preserving reload (built: [Code reload](../tools/code-reload.md), ADR 0442) | after ECS phase 6 | generated codecs |
 | U7 | Package validation baseline 2.0.0 | 2.0 release | U0 |
 
 - **[ECS doc](ecs-migration.md):** its `mfe scene upgrade` becomes one step of `mfe upgrade --to 2.0`; its "two models side by side" risk is helped by the readiness analyzer, which names what is still node-based. Its scenario `SceneUpgradeKeepsDemoScenesIdentical` stays and gains the behaviour check of U5.

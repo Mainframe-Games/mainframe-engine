@@ -1,4 +1,5 @@
 using System.Reflection;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Serialization;
 
@@ -51,6 +52,13 @@ public static class TypeRegistry
     public static void UnregisterAssembly(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        ComponentRegistry.Forget(assembly);
+        Withdraw(assembly);
+    }
+
+    /// <summary>As <see cref="UnregisterAssembly"/>, but worlds go on knowing its components: for code reload, which may still have to go back.</summary>
+    internal static void Withdraw(Assembly assembly)
+    {
         ComponentSchemas.UnregisterAssembly(assembly);
         lock (Gate)
         {

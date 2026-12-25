@@ -98,7 +98,7 @@ internal sealed class StateLayout(ulong name, byte[]? mask, int[] names, bool is
     }
 
     // Reflection does not tell where a field is (Marshal.OffsetOf is about the marshalled form): set it to ones and look.
-    private static (int Start, int Size) Place(Type type, FieldInfo field, int size)
+    internal static (int Start, int Size) Place(Type type, FieldInfo field, int size)
     {
         var length = RuntimeHelpers.SizeOf(field.FieldType.TypeHandle);
         var ones = new byte[length];

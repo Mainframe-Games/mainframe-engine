@@ -56,6 +56,7 @@ replaces them.
 | `--timeout <seconds>` | end the run after this much real time, start-up included. A main thread that hangs gets five more seconds |
 | `--log-json <file.jsonl>` | the log as [JSON Lines](#the-json-log); `-` is stdout, and the console log moves to stderr |
 | `--debug-port <n>` | answer [`mfe debug`](debug-link.md) on this port of 127.0.0.1 (0: a free one). Debug builds only |
+| `--watch-code` | [reload the game's code](code-reload.md) when a source file is saved. Debug builds only |
 
 A condition that could not be measured counts as met, so a run never passes by accident:
 
@@ -102,7 +103,7 @@ A condition that could not be measured counts as met, so a run never passes by a
 | `screenshots` | `frame` and `path` |
 | `device` | the GPU: `name`, `type` and `driver`, the short name of a [golden folder](scenario-tests.md#goldens). Null without a renderer |
 | `replay` | the `--replay-input` file, how many state hashes were compared, and the first tick that differs. Null without hashes |
-| `reloads` | files that [hot reload](../assets/hot-reload.md) applied while the game ran: `path`, `frame`, `tick` |
+| `reloads` | files that [hot reload](../assets/hot-reload.md) applied while the game ran, and the assemblies and types of a [code reload](code-reload.md): `path`, `frame`, `tick` |
 | `checks`, `values` | [what the game added](#checks-and-values) |
 | `counters` | last value and maximum of the profiler's counters (`Draw calls`, `GPU memory used`, a game's own), `Entities`, `Archetypes` |
 | `crashReport`, `logFile` | the [crash report](crash-reporting.md)'s folder, the `--log-json` file |

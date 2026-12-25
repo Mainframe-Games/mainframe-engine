@@ -26,7 +26,7 @@ internal static class RunCommand
         (what is pressed, and the state after each tick, to replay against), --screenshot-at <frames>, --headless (no window or GPU),
         --fail-on <list> (error, warning, validation, alloc, budget, check, divergence, or none; default error,check),
         --debug-port <n> (0 takes a free one: mfe debug then talks to the running game), --frames 0 (until the game quits; an hour
-        at most, unless --timeout says otherwise), --budget cpu=<ms>,gpu=<ms>, --timeout <seconds> (default 120), --out <dir>, --json (print the report).
+        at most, unless --timeout says otherwise), --watch-code (a saved source file reloads the code in the running game), --budget cpu=<ms>,gpu=<ms>, --timeout <seconds> (default 120), --out <dir>, --json (print the report).
         The game gets an empty user-data folder, so it starts without saves or settings.
 
         Exit codes: 0 ok, 1 the run could not start, 2 a --fail-on condition, 3 a failed check, 4 --timeout, 5 a replay that
@@ -144,6 +144,8 @@ internal static class RunCommand
             args.AddRange(["--max-frames", command.Option("--frames") ?? "600"]);
         if (command.Option("--debug-port") is { } port)
             args.AddRange(["--debug-port", port]);
+        if (command.Flag("--watch-code"))
+            args.Add("--watch-code");
         args.Add(command.Flag("--headless") ? "--headless" : "--hidden");
         if ((command.Option("--fail-on") ?? "error,check") is var failOn and not "none")
             args.AddRange(["--fail-on", failOn]);

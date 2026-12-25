@@ -30,7 +30,7 @@ internal static class GameCompiler
             [CSharpSyntaxTree.ParseText(source, path: assemblyName + ".cs", encoding: Encoding.UTF8)],
             [.. References, .. referencePaths.Select(p => MetadataReference.CreateFromFile(p))],
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new TypeRegistrationGenerator(), new ComponentGenerator(), new ReplicatedComponentGenerator());
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new TypeRegistrationGenerator(), new ComponentGenerator(), new ReplicatedComponentGenerator(), new SystemGenerator());
         driver.RunGeneratorsAndUpdateCompilation(compilation, out var output, out var generatorDiagnostics);
         Assert.Empty(generatorDiagnostics);
 

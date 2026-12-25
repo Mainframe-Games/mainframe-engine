@@ -14,9 +14,9 @@ internal interface IDebugServer : IDisposable
 }
 
 /// <summary>
-/// Hot reload of the game's files (docs/assets/hot-reload.md). It is in <c>MainframeEngine.DevTools</c> as well.
+/// Hot reload of the game's files (docs/assets/hot-reload.md) or its code (docs/tools/code-reload.md). Both are in <c>MainframeEngine.DevTools</c> as well.
 /// </summary>
-internal interface IAssetHotReload : IDisposable
+internal interface IHotReload : IDisposable
 {
     /// <summary>Applies what changed on disk, on the main thread, before the frame that this update is of.</summary>
     void Update(float delta);
@@ -28,9 +28,11 @@ internal interface IAssetHotReload : IDisposable
 /// <param name="Options">The command line.</param>
 /// <param name="Quit">Ends the run after the current frame.</param>
 /// <param name="Capture">Saves the next frame to a path, then calls back with its size, or with why it was not saved. Null without a renderer.</param>
-/// <param name="Assets">Hot reload; null when nothing is watched.</param>
+/// <param name="Assets">Hot reload of files; null when nothing is watched.</param>
+/// <param name="Code">Reload of the game's code; null for a build without the DevTools assembly.</param>
 internal sealed record DebugTarget(
-    SceneTree Tree, ProjectSettings Settings, GameHostOptions Options, Action<ExitCode> Quit, Action<string, Action<int, int, string?>>? Capture, IAssetHotReload? Assets);
+    SceneTree Tree, ProjectSettings Settings, GameHostOptions Options, Action<ExitCode> Quit, Action<string, Action<int, int, string?>>? Capture, IHotReload? Assets,
+    IHotReload? Code);
 
 /// <summary>Finds the debug server.</summary>
 internal static class DebugLink
@@ -39,17 +41,26 @@ internal static class DebugLink
 
     private const string ReloadType = "MainframeEngine.DevTools.AssetHotReload, MainframeEngine.DevTools";
 
+    private const string CodeType = "MainframeEngine.DevTools.CodeHotReload, MainframeEngine.DevTools";
+
     /// <summary>
     /// Watches the source folders of the game's files, which Debug builds of its assemblies name (<see cref="UiServerOptions.SourceDirectoriesOf"/>); null for a build
     /// without them or without the DevTools assembly.
     /// </summary>
-    public static IAssetHotReload? Watch(SceneTree tree)
+    public static IHotReload? Watch(SceneTree tree)
     {
         if (Type.GetType(ReloadType) is not { } type)
             return null;
         var folders = UiServerOptions.SourceDirectoriesOf([.. AppDomain.CurrentDomain.GetAssemblies().Where(static a => a != typeof(DebugLink).Assembly)]);
-        return folders.Count == 0 ? null : (IAssetHotReload)Activator.CreateInstance(type, tree, folders)!;
+        return folders.Count == 0 ? null : (IHotReload)Activator.CreateInstance(type, tree, folders)!;
     }
+
+    /// <summary>Lets the game's code be reloaded; null without the DevTools assembly.</summary>
+    /// <param name="tree">The running tree.</param>
+    /// <param name="host">What runs it.</param>
+    /// <param name="watch">Reload when a source file is saved (<c>--watch-code</c>).</param>
+    public static IHotReload? ReloadCode(SceneTree tree, object host, bool watch) =>
+        Type.GetType(CodeType) is { } type ? (IHotReload)Activator.CreateInstance(type, tree, host, watch)! : null;
 
     /// <summary>Whether this build of the game carries the debug server.</summary>
     public static bool IsAvailable => Type.GetType(ServerType) is not null;
@@ -65,5 +76,5 @@ internal static class DebugLink
     }
 
     /// <summary>What a build without the server says.</summary>
-    public const string Missing = "--debug-port needs a Debug build of the game: this one has no MainframeEngine.DevTools (exports never do; -p:MainframeDevTools=true puts it in a Release build).";
+    public const string Missing = "--debug-port and --watch-code need a Debug build of the game: this one has no MainframeEngine.DevTools (exports never do; -p:MainframeDevTools=true puts it in a Release build).";
 }
