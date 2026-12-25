@@ -126,6 +126,7 @@ internal sealed class AssetHotReload : IHotReload
     /// <param name="failed">What is known to have failed already.</param>
     public List<AssetReload> Reload(IEnumerable<string> paths, IEnumerable<(string Path, string Error)>? failed = null)
     {
+        RenderLane.Join();
         RememberScene();
         RunSession.Current?.SkipAllocations(); // reading files allocates; the game did not
         var results = new List<AssetReload>();

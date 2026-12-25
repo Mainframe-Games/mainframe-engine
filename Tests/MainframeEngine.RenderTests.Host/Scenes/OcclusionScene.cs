@@ -10,9 +10,10 @@ using Color = System.Drawing.Color;
 /// <summary>
 /// #444: boxes behind a wall, culled on the GPU against last frame's depth. The scene counts the instances drawn in every frame while the wall goes away and comes
 /// back, a ball runs away from the camera and the camera jumps to the other side. With <paramref name="street"/> (<c>occlusion-street</c>) the camera walks round the
-/// corners of a small city instead, for pictures that have to be the same with and without <c>RENDER_OCCLUSION_CULLING=1</c>.
+/// corners of a small city instead, for pictures that have to be the same with and without <c>RENDER_OCCLUSION_CULLING=1</c>; with <paramref name="fast"/>
+/// (<c>occlusion-street-fast</c>) it runs four times as fast and looks about as with a mouse.
 /// </summary>
-public sealed class OcclusionScene(HostOptions host, bool street = false) : RenderTestGame(host)
+public sealed class OcclusionScene(HostOptions host, bool street = false, bool fast = false) : RenderTestGame(host)
 {
     private const int Behind = 400, InFront = 6;
     private const int WallGoes = 20, WallComes = 30, Runs = 40, Stops = 60, Jumps = 70, Last = 72;
@@ -96,6 +97,12 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
 
             // Along one street and round the corner into the next, looking about, and then it stands still.
             frame = Math.Min(frame, Stands);
+            if (fast)
+            {
+                RunAbout(frame);
+                return;
+            }
+
             var at = frame * 0.1f;
             World.Get<LocalTransform>(_camera) = new LocalTransform(new Vector3(MathF.Max(at - 14f, 0f), 1.7f, 14f - MathF.Min(at, 14f)),
                 Quaternion.CreateFromYawPitchRoll(-MathF.PI / 2f * Math.Clamp((at - 9f) / 8f, 0f, 1f) + 0.3f * MathF.Sin(frame * 0.05f), 0f, 0f));
@@ -111,6 +118,24 @@ public sealed class OcclusionScene(HostOptions host, bool street = false) : Rend
             World.Get<LocalTransform>(_camera) = new LocalTransform(new Vector3(0f, 2f, -60f), Quaternion.CreateFromYawPitchRoll(MathF.PI, 0f, 0f));
         if (frame == Host.MaxFrames - 1)
             Check();
+    }
+
+    // Round a block of houses at 24 m/s (the street between two rows is 5 m wide), with a flick of up to 30 degrees a frame every second.
+    private void RunAbout(int frame)
+    {
+        const float side = 14f;
+        var at = frame * 0.4f;
+        var (corner, along) = ((int)(at / side) % 4, at % side);
+        var place = corner switch
+        {
+            0 => new Vector3(along, 1.7f, 0f),
+            1 => new Vector3(side, 1.7f, along),
+            2 => new Vector3(side - along, 1.7f, side),
+            _ => new Vector3(0f, 1.7f, side - along),
+        };
+        var flick = Math.Clamp(frame % 60 - 40, 0, 12) * MathF.PI / 6f; // once round
+        var yaw = -MathF.PI / 2f * (corner + 1 + Math.Clamp((along - side + 4f) / 4f, 0f, 1f)) + flick;
+        World.Get<LocalTransform>(_camera) = new LocalTransform(place, Quaternion.CreateFromYawPitchRoll(yaw, 0f, 0f));
     }
 
     private protected override void OnHostShadowPass(in GameTime gameTime)

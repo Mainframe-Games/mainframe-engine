@@ -400,7 +400,7 @@ public static class ProjectSettingsFormat
     {
         var d = new RenderingProjectSettings();
         if (s.Exposure == d.Exposure && s.Shadows == d.Shadows && s.CanvasClearColor is null && s.AntiAliasing == d.AntiAliasing
-            && s.TaaSharpness == d.TaaSharpness && s.TaaSupersampledHistory == d.TaaSupersampledHistory && s.WaterSsr == d.WaterSsr && s.WaterSsrMaxDistance == d.WaterSsrMaxDistance && s.VolumetricFogQuality == d.VolumetricFogQuality
+            && s.TaaSharpness == d.TaaSharpness && s.TaaSupersampledHistory == d.TaaSupersampledHistory && s.PipelinedFrames == d.PipelinedFrames && s.WaterSsr == d.WaterSsr && s.WaterSsrMaxDistance == d.WaterSsrMaxDistance && s.VolumetricFogQuality == d.VolumetricFogQuality
             && s.CloudQuality == d.CloudQuality
             && s.Scaling3DMode == d.Scaling3DMode
             && s.Scaling3DScale == d.Scaling3DScale && s.FsrSharpness == d.FsrSharpness && s.MeshLodThreshold == d.MeshLodThreshold
@@ -417,6 +417,8 @@ public static class ProjectSettingsFormat
             w.WriteNumber("taaSharpness", s.TaaSharpness);
         if (s.TaaSupersampledHistory != d.TaaSupersampledHistory)
             w.WriteBoolean("taaSupersampledHistory", s.TaaSupersampledHistory);
+        if (s.PipelinedFrames != d.PipelinedFrames)
+            w.WriteBoolean("pipelinedFrames", s.PipelinedFrames);
         if (s.WaterSsr != d.WaterSsr)
             w.WriteString("waterSsr", s.WaterSsr.ToString());
         if (s.WaterSsrMaxDistance != d.WaterSsrMaxDistance)
@@ -850,7 +852,7 @@ public static class ProjectSettingsFormat
 
         private void ReadRendering(JsonObject o, RenderingProjectSettings s)
         {
-            Known(o, "rendering.", "exposure", "shadows", "canvasClearColor", "antiAliasing", "taaSharpness", "taaSupersampledHistory", "waterSsr", "waterSsrMaxDistance", "volumetricFogQuality", "cloudQuality",
+            Known(o, "rendering.", "exposure", "shadows", "canvasClearColor", "antiAliasing", "taaSharpness", "taaSupersampledHistory", "pipelinedFrames", "waterSsr", "waterSsrMaxDistance", "volumetricFogQuality", "cloudQuality",
                 "scaling3DMode", "scaling3DScale", "fsrSharpness", "meshLodThreshold", "textureStreaming", "textureBudgetMB");
             s.TextureStreaming = Bool(o, "textureStreaming", "rendering.textureStreaming", s.TextureStreaming);
             var budget = (int)Long(o, "textureBudgetMB", "rendering.textureBudgetMB", s.TextureBudgetMB, 16, 1 << 20);
@@ -864,6 +866,7 @@ public static class ProjectSettingsFormat
             var taaSharpness = Float(o, "taaSharpness", "rendering.taaSharpness", s.TaaSharpness);
             Guard("rendering.taaSharpness", () => s.TaaSharpness = taaSharpness);
             s.TaaSupersampledHistory = Bool(o, "taaSupersampledHistory", "rendering.taaSupersampledHistory", s.TaaSupersampledHistory); // ADR 0304
+            s.PipelinedFrames = Bool(o, "pipelinedFrames", "rendering.pipelinedFrames", s.PipelinedFrames); // ADR 0437
             s.Scaling3DMode = EnumValue(o, "scaling3DMode", "rendering.scaling3DMode", s.Scaling3DMode);
             var scale = Float(o, "scaling3DScale", "rendering.scaling3DScale", s.Scaling3DScale);
             Guard("rendering.scaling3DScale", () => s.Scaling3DScale = scale);

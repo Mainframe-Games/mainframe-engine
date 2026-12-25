@@ -34,6 +34,7 @@ public sealed class DebugLines
     /// <summary>Removes every line (the render server does this after drawing).</summary>
     public void Clear()
     {
+        RenderLane.Join();
         _count = 0;
         DroppedLines = 0;
     }
@@ -41,6 +42,7 @@ public sealed class DebugLines
     /// <summary>Adds a segment from <paramref name="a"/> to <paramref name="b"/> (world space).</summary>
     public void AddLine(Vector3 a, Vector3 b, Vector4 color)
     {
+        RenderLane.Join();
         if (_count >= MaxLines * 2)
         {
             DroppedLines++;

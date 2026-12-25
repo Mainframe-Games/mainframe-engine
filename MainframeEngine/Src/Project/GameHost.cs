@@ -510,6 +510,7 @@ public class GameHost : Engine
             vk.Scaling3DScale = Settings.Rendering.Scaling3DScale;
             vk.FsrSharpness = Settings.Rendering.FsrSharpness;
         }
+        PipelinedFrames |= Settings.Rendering.PipelinedFrames; // ADR 0437
         if (Servers.Render is { } render)
         {
             render.ShadowQuality = Settings.Rendering.Shadows; // before any visual creates GPU resources (Off)
@@ -699,6 +700,11 @@ public class GameHost : Engine
 
     /// <summary>The loading screen shown for the start scene (null once it has faded out, or when there is none).</summary>
     public LoadingScreen? LoadingScreen { get; private set; }
+
+    // What the game does by itself only counts frames; the rest asks for what the last one came to, or changes what is drawn.
+    private protected override bool HostUpdateReadsFrame =>
+        _startPending || !_loadedLogged || Tree.IsLoading || _debug is not null || _watchRun is not null
+        || HostOptions.MusicPath is not null || HostOptions.BakeLighting;
 
     private protected override void OnHostUpdate(in GameTime gameTime)
     {

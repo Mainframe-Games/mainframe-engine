@@ -75,6 +75,7 @@ public class SceneViewport
     {
         if (pixels == Size && _scaleKey == (ContentScaleMode, ContentScaleAspect, ContentScaleSize, ContentScaleFactor, ContentScaleStretch))
             return;
+        RenderLane.Join();
         Size = pixels;
         _scaleKey = (ContentScaleMode, ContentScaleAspect, ContentScaleSize, ContentScaleFactor, ContentScaleStretch);
         ContentScaleResult = ContentScale.Compute(pixels, ContentScaleMode, ContentScaleAspect, ContentScaleSize, ContentScaleFactor, ContentScaleStretch);

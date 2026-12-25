@@ -105,6 +105,9 @@ public sealed unsafe class GpuProfiler : IDisposable
     /// <summary>Whether zones write timestamps (<see cref="ProfilerOptions.GpuTimings"/>); labels are recorded either way.</summary>
     public bool Enabled { get; set; } = true;
 
+    /// <summary>The profiler's number of the frame that is recorded next: on the render lane the main thread's is one ahead by then.</summary>
+    internal long CpuFrame { get; set; }
+
     /// <summary>In-pass zones (per overlay renderer) too (<see cref="ProfilerOptions.DetailedGpuZones"/>).</summary>
     public bool DetailedZones { get; set; }
 
@@ -217,7 +220,7 @@ public sealed unsafe class GpuProfiler : IDisposable
         var s = _slots[slot];
         s.Count = 0;
         s.Pending = false;
-        s.ProfilerFrame = Profiler.FrameNumber;
+        s.ProfilerFrame = CpuFrame;
         s.Recorded = Profiler.IsRecording;
         _frameTimed = _pool.Handle != 0 && Enabled;
         if (_frameTimed)

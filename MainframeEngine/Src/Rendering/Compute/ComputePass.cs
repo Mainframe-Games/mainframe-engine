@@ -33,6 +33,7 @@ public sealed class ComputeBindings : IEnumerable<KeyValuePair<string, ComputeBi
         {
             ArgumentNullException.ThrowIfNull(name);
             ArgumentNullException.ThrowIfNull(value.Buffer);
+            RenderLane.Join();
             _bindings[name] = value;
             Version++;
         }
@@ -44,6 +45,7 @@ public sealed class ComputeBindings : IEnumerable<KeyValuePair<string, ComputeBi
 
     public bool Remove(string name)
     {
+        RenderLane.Join();
         var removed = _bindings.Remove(name);
         if (removed)
             Version++;
@@ -76,12 +78,28 @@ public sealed unsafe class ComputePass
     /// <summary>The pass's GPU profiler zone name.</summary>
     public string Name { get; }
 
-    public ComputeShader? Kernel { get; set; }
+    public ComputeShader? Kernel
+    {
+        get;
+        set
+        {
+            RenderLane.Join();
+            field = value;
+        }
+    }
 
     public ComputeBindings Bindings { get; } = new();
 
     /// <summary>When false the pass records nothing (its bindings and push data are kept).</summary>
-    public bool Enabled { get; set; } = true;
+    public bool Enabled
+    {
+        get;
+        set
+        {
+            RenderLane.Join();
+            field = value;
+        }
+    } = true;
 
     /// <summary>Thread groups per dispatch (set by <see cref="Dispatch"/>).</summary>
     public (uint X, uint Y, uint Z) Groups { get; private set; } = (1, 1, 1);
@@ -100,6 +118,7 @@ public sealed unsafe class ComputePass
     {
         if (groupsX == 0 || groupsY == 0 || groupsZ == 0)
             throw new ArgumentOutOfRangeException(nameof(groupsX), "Every group count is at least 1 (disable the pass to skip it).");
+        RenderLane.Join();
         Groups = (groupsX, groupsY, groupsZ);
         IndirectArgs = null;
     }
@@ -115,6 +134,7 @@ public sealed unsafe class ComputePass
             throw new ArgumentException("Indirect arguments need a buffer created with GpuBufferUsage.Indirect.", nameof(args));
         if (offset % 4 != 0 || offset + 12 > args.Size)
             throw new ArgumentOutOfRangeException(nameof(offset), $"Three uints at {offset} do not fit the {args.Size}-byte buffer at a 4-byte offset.");
+        RenderLane.Join();
         IndirectArgs = args;
         IndirectOffset = offset;
     }
@@ -125,6 +145,7 @@ public sealed unsafe class ComputePass
         var size = Unsafe.SizeOf<T>();
         if (size > ComputeShaderLayout.MaxPushSize)
             throw new ArgumentException($"Push data is at most {ComputeShaderLayout.MaxPushSize} bytes; {typeof(T).Name} is {size}.", nameof(data));
+        RenderLane.Join();
         fixed (T* p = &data)
             new ReadOnlySpan<byte>(p, size).CopyTo(_push);
         _pushSize = size;

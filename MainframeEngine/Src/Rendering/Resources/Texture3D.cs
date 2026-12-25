@@ -132,6 +132,7 @@ public sealed class Texture3D : Resource
     {
         if (texels.Length != _texels.Length)
             throw new ArgumentException($"Expected {_texels.Length} bytes, got {texels.Length}.", nameof(texels));
+        RenderLane.Join();
         texels.CopyTo(_texels);
         Touch();
     }

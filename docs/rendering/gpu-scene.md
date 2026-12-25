@@ -124,7 +124,7 @@ entities that change, compares it with the CPU's culling for the view and every 
 for a camera among them. `gpu-scene-all` does so for one that sees them all.
 
 `RENDER_OCCLUSION_CULLING=1` besides turns occlusion on. `OcclusionTests` counts what is drawn behind a wall that goes away and comes back, of a ball that runs away and after the camera jumps, and
-compares a walk round a street corner and whole scenes with the pictures without occlusion.
+compares a walk round a street corner and whole scenes with the pictures without occlusion. `NothingPopsInAMovingStreet` compares every one of 120 frames, also of a run at 24 m/s with turns of 30 degrees a frame.
 
 ## Key files
 

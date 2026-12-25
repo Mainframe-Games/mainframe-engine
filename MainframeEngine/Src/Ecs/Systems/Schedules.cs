@@ -212,7 +212,7 @@ public sealed class Schedules
         }
 
         var jobs = _jobs ?? Jobs.Shared;
-        var runs = jobs.ThreadSlots * RunsPerThread;
+        var runs = (jobs.WorkerCount + 1) * RunsPerThread;
         Exception? failure;
         _world.BeginIteration(); // rows stay where they are until every system has stopped
         try

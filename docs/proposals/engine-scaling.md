@@ -245,8 +245,8 @@ merged in bounded steps.
 
 ### 5. A pipelined frame (G21e) on the render world
 
-**After 2.0** (Brogan, 2026-12-25). Measured on the M5 with the city's 554,400 instances, the main thread works about 3.4 ms per frame, below the 6 ms that #443 asks for. The rest of what looked like CPU
-time was the wait for the display inside `vkQueueSubmit`.
+**Built** for 2.0, off by default ([Pipelined frame](../rendering/pipelined-frame.md), [ADR 0437](../../memory/decisions/0437-a-frame-is-recorded-beside-the-next-update.md)). It differs from the plan below in the latency: the wait goes before the
+input instead of a late camera update. And one thread records: on the M5 the city leaves 0.15 ms of recording that is not already done by jobs.
 
 Today the main thread runs the tick, then render prep, then recording. The ECS render world turns this into a pipeline:
 frame N's extracted data is rendered while frame N+1 simulates.
@@ -328,7 +328,7 @@ S2 (world coordinates) and S3 (cell-grouped render chunks) are built inside ECS 
 | S2 | World coordinates: `WorldCell` plus offset, camera-relative extraction; bulk prefab spawn pulled forward | ECS phase 2 | inside phase 2 |
 | S3 | Cell-grouped render chunks with bounds; CPU culling by chunk bounds first | ECS phase 1 | inside phase 1 |
 | S4 | GPU scene: persistent instance table from render chunks, one cull dispatch, per-bucket indirect draws (G21c phase 3, widened) | After ECS phase 1 | 2–3 weeks |
-| S5 | After 2.0: pipelined frame (G21e): overlap simulation with render prep; per-worker command pools and secondary command buffers | After ECS phases 1 and 2 | 3–4 weeks |
+| S5 | Done: pipelined frame (G21e): a frame is recorded beside the next simulation | After ECS phases 1 and 2 | 3–4 weeks |
 | S6 | Hi-Z occlusion (G21c phase 4), accepted on the city's street view | After S4 | 1–2 weeks |
 | S7 | Streaming v1: cells in packs, streaming sources, staging world, budgeted merge, HLOD proxies at export, terrain tiles | After S2 | 4–6 weeks |
 | S8 | Shared hash grid; avoidance and perception on it | ECS phases 3 and 4 | 1–2 weeks |

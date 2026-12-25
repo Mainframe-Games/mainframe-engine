@@ -44,6 +44,7 @@ public sealed class GameHostRun : GameHost
         settings.Window.VSync = false;
         settings.Window.MaxFps = 240; // Silk's frame limiter, as a project with "maxFps" runs
         settings.Localization.DefaultLocale = "en";
+        settings.Rendering.PipelinedFrames = RenderTestGame.Pipelined;
 
         List<string> args = ["--no-vsync"];
         if (host.Hidden)
@@ -215,6 +216,7 @@ public sealed class GameHostRun : GameHost
         var (deviceName, driver, tag, deviceType) = RenderTestGame.DescribeDevice(vulkan);
         var validation = vulkan.Validation;
         var audioDevice = Servers.Get<AudioServer>() is { } audio ? audio.DeviceName : "none";
+        var earlyJoins = EarlyJoinCount;
         base.OnClose();
 
         Log.Info($"[GameHostRun] Audio device: {audioDevice}");
@@ -232,6 +234,8 @@ public sealed class GameHostRun : GameHost
             RenderedFrames = RenderedFrameCount,
             AllocatedBytes = _allocatedBytes,
             MeasuredFrames = _allocatedBytes is null ? 0 : _host.AllocationMeasuredFrames,
+            OverlappedFrames = OverlappedFrameCount,
+            EarlyJoins = earlyJoins,
             Captures = [],
             SceneCheckFailures = _checkFailures,
             StreamedFrames = _streamedFrames,
