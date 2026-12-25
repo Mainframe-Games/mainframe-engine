@@ -133,16 +133,16 @@ public interface IMusicHost
 {
     AudioServer? Audio { get; }               // the game's server (null: no device)
     string ProjectRoot { get; }               // for File I/O and the song browser
-    IToolShell Shell { get; }                 // popups, tooltips, messages, file picker, modifiers, layout store
+    ToolShell Shell { get; }                  // popups, tooltips, messages, file picker, modifiers, layout store
     MusicSettings Settings { get; }           // MIDI inputs, plugin paths, layout; per user, outside the project
     IMusicTarget? FindTarget(string? path);   // a live AdaptiveMusicPlayer to drive, or null
     void ReloadResource(string path);         // after a bake: the game reloads the .mfmusic and its stems
 }
 ```
 
-- `IToolShell` and the shared pieces it wraps (`UndoRedo`, popup menu, tooltip, splitter, message dialog, file
+- `ToolShell` and the shared pieces it has (popup menu, tooltip, splitter, message dialog, file
   picker, the editor theme RCSS) live in `MainframeEngine.DevTools`, the Debug-only assembly the agent-tooling doc
-  proposes for the in-game editor and debug server. The in-game editor needs the same undo stack, popups and theme, so
+  proposes for the in-game editor and debug server. The in-game editor needs the same popups and theme, so
   they are copied in from `mainframe-editor` once and shared by both tools.
 - `EditorCanvas` and `EditorDocument` become `ToolCanvas` and `ToolDocument` in DevTools, unchanged in behaviour.
 - `EditorSettings.MidiInputs` and the layout move into `MusicSettings`, saved per user next to the engine's
@@ -280,8 +280,8 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
   natives workflow; the non-UI tests with `FakePluginHost`. The editor references the package instead of its own copy
   until it is archived.
 - [x] **M2: `mfe music`.** `list`, `describe`, `render`, `bake`, `check`, `edit`, all `--json`.
-- [ ] **M3: DevTools shell.** `UndoRedo`, popups, tooltips, splitters, file picker, message dialog, theme,
-  `ToolCanvas`/`ToolDocument` copied into `MainframeEngine.DevTools` (shared with the in-game editor's Phase 1).
+- [x] **M3: DevTools shell.** Popups, tooltips, splitters, file picker, message dialog, theme and icons, `ToolCanvas` and `ToolDocument` in
+  `MainframeEngine.DevTools`, shared with edit mode ([the shell](../tools/tool-shell.md), ADR 0427). `UndoRedo` stays in Studio's core.
 - [ ] **M4: the DAW view.** `MainframeEngine.Studio.Daw`: the song tab with arrangement, piano roll and mixer, the panel, browser and synth window over
   `IMusicHost`; `--music`, the overlay and edit-mode buttons; the `Music Tools` bus and dimming; UI tests and
   goldens moved (`editor-music-*` → `music-*`).

@@ -15,6 +15,7 @@ render tests against golden images and allocation gates, and the Demo project ha
 | [Debug link](debug-link.md) | `mfe debug`: hold a running game, step it, look at and change its entities, press its inputs |
 | [Code reload](code-reload.md) | Changed C# in the running game: `reload.code`, `--watch-code` and `dotnet watch` |
 | [Edit mode](edit-mode.md) | F9: fly around a running game, hold and step it, select what is in it |
+| [Shell of the developer tools](tool-shell.md) | What edit mode and Studio's DAW are built on: documents, menus, tooltips, messages, icons |
 | [Frame profiler](profiler.md) | CPU and GPU markers, counters, spikes and trace export |
 | [Gameplay recording](recording.md) | `--record`, recording through ffmpeg and the capture sidecar file |
 | [Crash reporting](crash-reporting.md) | Crash reports for games and how to symbolicate them |

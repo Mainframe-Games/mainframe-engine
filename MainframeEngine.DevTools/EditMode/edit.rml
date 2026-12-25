@@ -2,39 +2,37 @@
 <head>
 <title>Edit mode</title>
 <link type="text/rcss" href="/Assets/UI/widgets/widgets.rcss"/>
-<style>
-/*edit.rcss*/
-</style>
+<link type="text/rcss" href="edit.rcss"/>
 </head>
 <body class="edit" data-model="edit">
 <div id="badge" data-if="!open && unsaved > 0">{{unsaved}} unsaved {{unsaved == 1 ? 'change' : 'changes'}} from edit mode</div>
 <div id="tools" data-if="open">
 <div id="toolbar">
   <span class="mode">EDIT</span>
-  <button id="play" class="tool" data-class-on="playing" data-event-click="play()">{{playing ? 'Pause' : 'Play'}}</button>
-  <button id="step" class="tool" data-event-click="step()">Step</button>
+  <button id="play" class="tool" data-tooltip="Play or hold (Space) — the game's time" data-class-on="playing" data-event-click="play()">{{playing ? 'Pause' : 'Play'}}</button>
+  <button id="step" class="tool" data-tooltip="Step (.) — one fixed step, then hold" data-event-click="step()">Step</button>
   <span class="gap"></span>
-  <button class="tool small" data-event-click="slower()">-</button>
+  <button class="tool small" data-event-click="slower()" data-tooltip="Slower — half the speed of the game's time">-</button>
   <span class="value">{{scale | format(2)}}x</span>
-  <button class="tool small" data-event-click="faster()">+</button>
+  <button class="tool small" data-event-click="faster()" data-tooltip="Faster — twice the speed of the game's time">+</button>
   <span class="gap"></span>
   <span class="value">{{speed | format(1)}}&nbsp;m/s</span>
   <span class="gap"></span>
-  <button id="undo" class="tool" data-event-click="undo()">Undo</button>
-  <button id="redo" class="tool" data-event-click="redo()">Redo</button>
-  <button class="tool" data-event-click="frame()">Frame</button>
-  <button id="leave" class="tool" data-event-click="leave()">Leave</button>
+  <button id="undo" class="tool" data-tooltip="Undo (Ctrl+Z)" data-event-click="undo()">Undo</button>
+  <button id="redo" class="tool" data-tooltip="Redo (Ctrl+Y)" data-event-click="redo()">Redo</button>
+  <button class="tool" data-event-click="frame()" data-tooltip="Frame (F) — look at the selection from as far as shows all of it">Frame</button>
+  <button id="leave" class="tool" data-tooltip="Leave (F9) — back to the game" data-event-click="leave()">Leave</button>
 </div>
 <div id="handles">
-  <button id="move" class="tool" data-class-on="mode == 0" data-event-click="mode(0)">Move</button>
-  <button id="turn" class="tool" data-class-on="mode == 1" data-event-click="mode(1)">Turn</button>
-  <button id="scale" class="tool" data-class-on="mode == 2" data-event-click="mode(2)">Scale</button>
+  <button id="move" class="tool" data-tooltip="Move (W) — arrows and squares" data-class-on="mode == 0" data-event-click="mode(0)">Move</button>
+  <button id="turn" class="tool" data-tooltip="Turn (E) — circles" data-class-on="mode == 1" data-event-click="mode(1)">Turn</button>
+  <button id="scale" class="tool" data-tooltip="Scale (R) — boxes" data-class-on="mode == 2" data-event-click="mode(2)">Scale</button>
   <span class="space"></span>
-  <button id="axes" class="tool" data-event-click="axes()">{{own ? 'Own' : 'World'}}</button>
-  <button id="snap" class="tool" data-class-on="snaps" data-event-click="snap()">Snap</button>
-  <button id="signs" class="tool" data-class-on="icons" data-event-click="signs()">Icons</button>
+  <button id="axes" class="tool" data-tooltip="Axes (X) — the world's, or the entity's own" data-event-click="axes()">{{own ? 'Own' : 'World'}}</button>
+  <button id="snap" class="tool" data-tooltip="Snap — drag in steps; Ctrl turns it around while it is held" data-class-on="snaps" data-event-click="snap()">Snap</button>
+  <button id="signs" class="tool" data-tooltip="Icons — signs for lights, cameras and sounds" data-class-on="icons" data-event-click="signs()">Icons</button>
   <span class="gap"></span>
-  <button id="review" class="tool wide" data-class-on="reviewing" data-event-click="review()">Changes: {{unsaved}}</button>
+  <button id="review" class="tool wide" data-tooltip="Changes — keep or revert what was changed" data-class-on="reviewing" data-event-click="review()">Changes: {{unsaved}}</button>
 </div>
 <div id="hierarchy">
   <div class="title"><span>Entities</span><span class="count">{{count}}</span></div>
@@ -54,7 +52,7 @@
   <div class="more" data-if="left > 0">and {{left}} more: filter to find them</div>
 </div>
 <div id="inspector" data-if="inspects && !reviewing">
-  <div class="title"><span>Components</span><button id="add" class="tool" data-event-click="add()">Add</button></div>
+  <div class="title"><span>Components</span><button id="add" class="tool" data-tooltip="Add — a component to the selection" data-event-click="add()">Add</button></div>
   <div class="problem" data-if="problem != ''">{{problem}}</div>
   <div id="fields">
     <div class="field" data-for="f, i : fields" data-class-head="f.head" data-class-option="f.option" data-class-on="f.on">
