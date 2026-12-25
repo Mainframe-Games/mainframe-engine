@@ -30,19 +30,45 @@
       "name": "Bass",
       "kind": "instrument",
       "color": "#3b82f6",
-      "volumeDb": -2,
+      "volumeDb": -6,
       "pan": 0,
       "mute": false,
       "solo": false,
       "instrument": {
-        "builtin": "zzfx",
-        "params": "zzfx(...[.9,0,110,.005,.16,.08,1,1.6])"
+        "builtin": "wavetable",
+        "patch": {
+          "version": 1,
+          "params": {
+            "f1.type": 8,
+            "f1.cutoff": 300,
+            "f1.reso": 0.4,
+            "f1.drive": 6,
+            "env2.attack": 0.001,
+            "env2.decay": 0.25,
+            "voice.mode": 2,
+            "voice.glide": 0.05
+          },
+          "tables": {
+            "a": {
+              "source": "factory:basic/saw"
+            },
+            "b": {
+              "source": "factory:basic/saw"
+            }
+          },
+          "matrix": [
+            {
+              "source": "env2",
+              "target": "f1.cutoff",
+              "amount": 0.45
+            }
+          ]
+        },
+        "preset": "factory:Bass/Saw Bass"
       },
       "inserts": [],
       "clips": [
         {
-          "start": 0,
-          "length": 42240,
           "notes": [
             {
               "pitch": 45,
@@ -458,7 +484,9 @@
               "length": 3330,
               "velocity": 110
             }
-          ]
+          ],
+          "start": 0,
+          "length": 42240
         }
       ]
     },
@@ -467,19 +495,39 @@
       "name": "Kick",
       "kind": "instrument",
       "color": "#22c55e",
-      "volumeDb": -1,
+      "volumeDb": -4,
       "pan": 0,
       "mute": false,
       "solo": false,
       "instrument": {
-        "builtin": "zzfx",
-        "params": "zzfx(...[1.2,0,60,,.03,.18,0,2,-6])"
+        "builtin": "wavetable",
+        "patch": {
+          "version": 1,
+          "params": {
+            "a.octave": -1,
+            "a.random": 0,
+            "env1.decay": 0.22,
+            "env1.sustain": 0,
+            "env1.release": 0.12,
+            "env2.decay": 0.07
+          },
+          "tables": {
+            "a": {
+              "source": "factory:basic/sine"
+            }
+          },
+          "matrix": [
+            {
+              "source": "env2",
+              "target": "a.coarse",
+              "amount": 0.3
+            }
+          ]
+        }
       },
       "inserts": [],
       "clips": [
         {
-          "start": 0,
-          "length": 42240,
           "notes": [
             {
               "pitch": 40,
@@ -727,7 +775,9 @@
               "length": 210,
               "velocity": 120
             }
-          ]
+          ],
+          "start": 0,
+          "length": 42240
         }
       ]
     },
@@ -736,19 +786,30 @@
       "name": "Hat",
       "kind": "instrument",
       "color": "#f59e0b",
-      "volumeDb": -12,
+      "volumeDb": -16,
       "pan": -0.2,
       "mute": false,
       "solo": false,
+      "layer": "perc",
       "instrument": {
-        "builtin": "zzfx",
-        "params": "zzfx(...[.6,0,900,,.01,.04,4,,,,,,,8])"
+        "builtin": "wavetable",
+        "patch": {
+          "version": 1,
+          "params": {
+            "a.on": 0,
+            "noise.on": 1,
+            "noise.level": 0.8,
+            "f1.type": 3,
+            "f1.cutoff": 7000,
+            "env1.decay": 0.05,
+            "env1.sustain": 0,
+            "env1.release": 0.03
+          }
+        }
       },
       "inserts": [],
       "clips": [
         {
-          "start": 0,
-          "length": 42240,
           "notes": [
             {
               "pitch": 96,
@@ -1230,29 +1291,75 @@
               "length": 210,
               "velocity": 52
             }
-          ]
+          ],
+          "start": 0,
+          "length": 42240
         }
-      ],
-      "layer": "perc"
+      ]
     },
     {
       "id": "t4",
       "name": "Lead",
       "kind": "instrument",
       "color": "#ec4899",
-      "volumeDb": -6,
+      "volumeDb": -20,
       "pan": 0.15,
       "mute": false,
       "solo": false,
+      "layer": "lead",
       "instrument": {
-        "builtin": "zzfx",
-        "params": "zzfx(...[.5,0,440,.01,.12,.2,5,1,,,,,,,,,.12,.7,.05])"
+        "builtin": "wavetable",
+        "patch": {
+          "version": 1,
+          "params": {
+            "a.unison": 2,
+            "a.detune": 0.1,
+            "f1.type": 0,
+            "f1.cutoff": 5000,
+            "lfo1.rate": 5,
+            "lfo1.delay": 0.3,
+            "lfo1.rise": 0.4
+          },
+          "tables": {
+            "a": {
+              "source": "factory:basic/square"
+            },
+            "b": {
+              "source": "factory:basic/saw"
+            }
+          },
+          "matrix": [
+            {
+              "source": "lfo1",
+              "target": "a.fine",
+              "amount": 0.03,
+              "bipolar": true
+            }
+          ],
+          "fx": [
+            {
+              "builtin": "delay",
+              "params": {
+                "sync": 1,
+                "division": 3,
+                "feel": 1,
+                "time": 375,
+                "feedback": 35,
+                "pingPong": 0,
+                "lowCut": 100,
+                "highCut": 8000,
+                "width": 100,
+                "mix": 20
+              },
+              "bypass": false
+            }
+          ]
+        },
+        "preset": "factory:Lead/Square Lead"
       },
       "inserts": [],
       "clips": [
         {
-          "start": 0,
-          "length": 42240,
           "notes": [
             {
               "pitch": 76,
@@ -1494,10 +1601,11 @@
               "length": 1890,
               "velocity": 116
             }
-          ]
+          ],
+          "start": 0,
+          "length": 42240
         }
-      ],
-      "layer": "lead"
+      ]
     }
   ],
   "adaptive": {
@@ -1518,6 +1626,7 @@
         "min": 0,
         "max": 1,
         "default": 0,
+        "seekSpeed": 0,
         "labels": [
           "Calm",
           "Combat"
@@ -1673,8 +1782,8 @@
           ]
         },
         "quantize": "bar",
-        "stinger": "hit",
-        "fadeOutBeats": 1
+        "fadeOutBeats": 1,
+        "stinger": "hit"
       }
     ]
   }

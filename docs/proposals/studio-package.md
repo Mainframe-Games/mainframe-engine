@@ -2,7 +2,7 @@
 
 **Status:** accepted (2026-12-21). The owner asked for it on a voice call and made every decision in
 [Decisions for the owner](#decisions-for-the-owner).
-Built so far: M1 ([Studio](../audio/studio.md), ADR 0425).
+Built so far: M1 ([Studio](../audio/studio.md), ADR 0425) and M2 ([command line](../audio/studio-cli.md), ADR 0426).
 **Milestone:** [Studio](https://github.com/Mainframe-Games/mainframe-engine/milestone/9) (2.0), issues #384–#390;
 [Studio VST3](https://github.com/Mainframe-Games/mainframe-engine/milestone/10) (after 2.0), issue #391.
 **Related:** [In-game editor](in-game-editor.md), [Agent-first tooling](agent-tooling.md),
@@ -279,7 +279,7 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
   `Native/PluginHost`, built without VST3, its binaries and lock into the
   natives workflow; the non-UI tests with `FakePluginHost`. The editor references the package instead of its own copy
   until it is archived.
-- [ ] **M2: `mfe music`.** `list`, `describe`, `render`, `bake`, `check`, `edit`, all `--json`.
+- [x] **M2: `mfe music`.** `list`, `describe`, `render`, `bake`, `check`, `edit`, all `--json`.
 - [ ] **M3: DevTools shell.** `UndoRedo`, popups, tooltips, splitters, file picker, message dialog, theme,
   `ToolCanvas`/`ToolDocument` copied into `MainframeEngine.DevTools` (shared with the in-game editor's Phase 1).
 - [ ] **M4: the DAW view.** `MainframeEngine.Studio.Daw`: the song tab with arrangement, piano roll and mixer, the panel, browser and synth window over
@@ -324,8 +324,6 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
 
 ## Open questions
 
-- Should `mfe music edit` have a compact note syntax for agents (like pose scripts for animation), or is the JSON
-  ops file enough until agents struggle with it?
 - Should a bake run in CI (stems from songs) so stems need not be committed, given VST3 tracks need plugins only on
   the composer's machine? Recommend no: stems stay committed.
 - Is a song library shared between games wanted (a songs folder outside one project), or do songs always live in a

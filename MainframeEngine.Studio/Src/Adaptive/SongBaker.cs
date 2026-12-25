@@ -51,6 +51,21 @@ public sealed record SongBakeResult(string ManifestPath, string Uid, IReadOnlyLi
         $"{Rendered.Count} stem(s) rendered, {Reused.Count} reused; {Streamed} streamed, {MemoryLoaded} in memory ({MemoryBytes / 1048576.0:0.0} MB decoded)");
 }
 
+/// <summary>How a project's bake stands to its song (<see cref="SongBaker.StateOf"/>).</summary>
+public enum SongBakeState
+{
+    /// <summary>The song has nothing to bake.</summary>
+    NotAdaptive,
+
+    /// <summary>There is no bake, or it cannot be read.</summary>
+    None,
+
+    /// <summary>The song or a sound in it changed since, or stems are missing.</summary>
+    Stale,
+
+    Current,
+}
+
 /// <summary>A bake that cannot run or failed (validation errors, missing plugins), with the details.</summary>
 public sealed class SongBakeException : Exception
 {
@@ -229,6 +244,43 @@ public static partial class SongBaker
 
             throw;
         }
+    }
+
+    /// <summary>
+    /// Whether the project's bake of <paramref name="song"/> is what a bake would give now, without rendering: the manifest is compared with one
+    /// planned from the song, and the stems by their input hashes. <paramref name="missing"/> are the files the manifest names that are not there.
+    /// </summary>
+    public static SongBakeState StateOf(Song song, string songName, AssetDatabase database, out IReadOnlyList<string> missing)
+    {
+        ArgumentNullException.ThrowIfNull(song);
+        ArgumentNullException.ThrowIfNull(database);
+        missing = [];
+        if (song.Adaptive is not { } adaptive)
+            return SongBakeState.NotAdaptive;
+        var manifestPath = database.ToProjectPath(ManifestPathFor(song, songName));
+        if (ReadPrevious(database.ToAbsolutePath(manifestPath)) is not { } old)
+            return SongBakeState.None;
+        var stems = StemPaths(old).ToList();
+        missing = [.. stems.Where(p => !File.Exists(database.ToAbsolutePath(p))).Distinct(StringComparer.Ordinal)];
+        if (missing.Count > 0)
+            return SongBakeState.Stale;
+
+        var rate = RateOf(song);
+        var manifest = SongAdaptiveCompiler.ToManifest(song, rate);
+        // Encoded as the last bake was: this machine need not have the helper to say whether the stems are current.
+        var encoded = stems.Count == 0 || stems.Exists(static p => p.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase));
+        var context = new BakeContext(song, rate, encoded, Math.Clamp(song.Render.Quality, 0, 10), StemsFolderFor(manifestPath), database, new SongBakeOptions(), old);
+        var jobs = Plan(context, adaptive, manifest);
+        foreach (var job in jobs)
+        {
+            job.Hash = HashOf(context, job);
+            if (!TryReuse(context, job))
+                return SongBakeState.Stale;
+        }
+
+        Fill(manifest, jobs);
+        (manifest.Uid, manifest.Bake) = (old.Uid, old.Bake);
+        return MusicManifestFormat.Write(manifest).AsSpan().SequenceEqual(MusicManifestFormat.Write(old)) ? SongBakeState.Current : SongBakeState.Stale;
     }
 
     // --- planning ---------------------------------------------------------------------------------

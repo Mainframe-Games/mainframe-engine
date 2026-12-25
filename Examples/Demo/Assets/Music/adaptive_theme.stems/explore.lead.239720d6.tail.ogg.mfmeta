@@ -1,8 +1,8 @@
 {
   "format": 2,
-  "uid": "aud_1281ee18b0db",
+  "uid": "aud_05ee925756f8",
   "importer": "audio",
   "settings": {
-    "loadMode": "Stream"
+    "loadMode": "Memory"
   }
 }
