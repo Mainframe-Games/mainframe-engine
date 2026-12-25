@@ -33,6 +33,7 @@ namespace MainframeEngine;
 /// <item><term><c>--budget cpu=&lt;ms&gt;,gpu=&lt;ms&gt;</c></term><description>limits for the p95 frame times, in the report and for <c>--fail-on budget</c></description></item>
 /// <item><term><c>--log-json &lt;file.jsonl&gt;</c></term><description>write the log as JSON Lines; <c>-</c> is stdout, and the console log moves to stderr</description></item>
 /// <item><term><c>--debug-port &lt;n&gt;</c></term><description>answer debug requests on this port of 127.0.0.1, 0 for a free one (<c>mfe debug</c>, docs/tools/debug-link.md; Debug builds only)</description></item>
+/// <item><term><c>--music &lt;song&gt;</c></term><description>open Studio with this song in place of the game (docs/audio/daw.md; Debug builds with MainframeEngine.Studio only)</description></item>
 /// <item><term><c>--watch-code</c></term><description>build and reload the game's code when a source file of it is saved (docs/tools/code-reload.md; Debug builds only)</description></item>
 /// <item><term><c>--dev-overlay</c></term><description>start with the developer overlay (F12) shown (QA screenshots)</description></item>
 /// <item><term><c>--sync-load</c></term><description>load the start scene synchronously, without the loading screen (ADR 0183; as <c>loading.async</c> false)</description></item>
@@ -179,6 +180,12 @@ public sealed record GameHostOptions
     /// </summary>
     public int? DebugPort { get; init; }
 
+    /// <summary><c>--music &lt;song&gt;</c>: Studio alone with a song of the project, and none of the game (docs/audio/daw.md). Debug builds with the package MainframeEngine.Studio only.</summary>
+    public string? MusicPath { get; init; }
+
+    /// <summary><c>--music-view &lt;view&gt;</c>: what of that song to show, such as <c>pane=mixer&amp;track=Bass&amp;bar=5&amp;fit</c> (docs/audio/daw.md).</summary>
+    public string? MusicView { get; init; }
+
     /// <summary><c>--watch-code</c>: a saved source file reloads the game's code (docs/tools/code-reload.md). Debug builds only.</summary>
     public bool WatchCode { get; init; }
 
@@ -252,6 +259,12 @@ public sealed record GameHostOptions
                     break;
                 case "--debug-port":
                     options = options with { DebugPort = Int(args, ref i, 0, 65535) };
+                    break;
+                case "--music":
+                    options = options with { MusicPath = Value(args, ref i) };
+                    break;
+                case "--music-view":
+                    options = options with { MusicView = Value(args, ref i) };
                     break;
                 case "--watch-code":
                     options = options with { WatchCode = true };
@@ -385,6 +398,8 @@ public sealed record GameHostOptions
             throw new ArgumentException("--record needs a window: --headless has no renderer to record (drop one of the two).");
         if (options.RecordInputPath is { } recorded && options.ReplayInputPath is { } replayed && Path.GetFullPath(recorded) == Path.GetFullPath(replayed))
             throw new ArgumentException("--record-input would overwrite the file that --replay-input reads: name another one.");
+        if (options.MusicView is not null && options.MusicPath is null)
+            throw new ArgumentException("--music-view shows a part of the song that --music <song> opens.");
         if (options.StateAt >= 0 != options.StateOutPath is not null)
             throw new ArgumentException("--state-at <tick> and --state-out <file> go together.");
         if (options.FailOn.HasFlag(RunConditions.Divergence) && options.ReplayInputPath is null)

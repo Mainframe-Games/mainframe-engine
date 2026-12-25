@@ -2,7 +2,7 @@
 
 Games reference the engine as the **`MainframeEngine` NuGet package** (nuget.org), with no checkout of this repo
 and no editor needed; **`MainframeEngine.Templates`** (same version) provides `dotnet new mfgame`, and **`MainframeEngine.SteamAudio`** (same version) adds
-[Steam Audio](../audio/steam-audio.md) to a game that wants it. All three are owned by the
+[Steam Audio](../audio/steam-audio.md) to a game that wants it, **`MainframeEngine.Studio`** (same version) the music editor to its Debug builds ([Studio](#studio)). All four are owned by the
 [Mainframe-Games](https://www.nuget.org/profiles/Mainframe-Games) organization on nuget.org. The editor is a separate, optional download whose New Project creates package-based games
 at its own version. Project references into a checkout remain for working on the engine itself
 (`dotnet new mfgame --engine-source project`). Decision: [ADR 0188](../../memory/decisions/0188-engine-nuget-package.md).
@@ -39,6 +39,18 @@ natives and build files) are ordinary package dependencies with the versions fro
 (`[1.4.1]`) stay exact. Facepunch.Steamworks is not a dependency: it is vendored, and the package carries it in
 `mainframe/steamworks/`.
 
+### Studio
+
+`MainframeEngine.Studio` is packed by `MainframeEngine.Studio.Daw.csproj` and has no `lib/` and no `runtimes/`: NuGet would put those into every build, Release too. Instead:
+
+| Path | Contents |
+|---|---|
+| `mainframe/studio/` | `MainframeEngine.Studio.dll` (songs, synth, rendering) and `MainframeEngine.Studio.Daw.dll` ([the window](../audio/daw.md)) |
+| `mainframe/studio/<rid>/` | the helper `mfplughost` |
+| `buildTransitive/MainframeEngine.Studio.targets` | references the assemblies and copies this platform's helper in Debug builds of the game's executable, under the conditions of `mainframe/devtools/`. Sets `MainframePluginHost`, which `.mainframe/mfe` passes on, so that `mfe music` can write `.ogg` files |
+
+It depends on `MainframeEngine` of its own version. `dotnet new mfgame --studio` and `mfe add studio` add it ([Adding Studio to a game](../audio/daw.md#adding-studio-to-a-game), [ADR 0429](../../memory/decisions/0429-studio-package.md)).
+
 ### Assets and natives: the same layout as a checkout
 
 Engine content lands in the **same `Assets/` folder** as the game's, exactly where a checkout build puts it, so
@@ -61,7 +73,7 @@ The checkout's game-facing build files are packed unchanged, so package and chec
 - **`MainframeGame.props`**, which checkout games import from their `Directory.Build.props`, provides the `DEMO` define
   and `AssemblyMetadata` from `"isDemo"`, the app name and icon from `project.mfproj`, the macOS development `.app`
   bundle, `CopyLocalLockFileAssemblies`, and the `_MainframeExcludeEditorOnlyContent` target, which keeps the
-  editor-only `Assets/Video` folder (video mode's media, ADR 0241) out of the game's `Assets/**` copy, so builds,
+  editor-only `Assets/Video` folder (video mode's media, ADR 0241) and songs (`.mfsong`, ADR 0429) out of the game's `Assets/**` copy, so builds,
   publishes and exports never contain it. All of it is inert without a `project.mfproj` above the project. It also
   sets `MainframeExportTool`: the package's `tools/mf-export/mf-export.dll`, or the checkout's `mf-export` project, and
   `MainframeShadersTool` and `MainframeShaderInclude` the same way for surface shaders.

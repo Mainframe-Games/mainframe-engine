@@ -68,7 +68,8 @@ public abstract class UiOverlay
         Release();
     }
 
-    private void Release()
+    /// <summary>Its document and its layer go. Nothing happens when it was never shown.</summary>
+    private protected virtual void Release()
     {
         if (Tree is null)
             return;

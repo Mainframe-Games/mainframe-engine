@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\MainframeEngine\MainframeEngine.csproj" />
     <ProjectReference Include="..\..\MainframeEngine.SteamAudio\MainframeEngine.SteamAudio.csproj" />
     <ProjectReference Include="..\..\MainframeEngine.Studio\MainframeEngine.Studio.csproj" />
+    <ProjectReference Include="..\..\MainframeEngine.Studio.Daw\MainframeEngine.Studio.Daw.csproj" />
     <!-- Registers the test node/resource types ([Export], [Signal]) like any game assembly. -->
     <ProjectReference Include="..\..\MainframeEngine.Generators\MainframeEngine.Generators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
