@@ -15,6 +15,7 @@ Music can adapt to gameplay: layers, sections and stingers driven by game parame
 | [Impact sounds](impacts.md) | `ImpactSound`: hits on wood, metal, glass and others, made for each hit from its force, the size of the object and where it is hit; scraping and rolling; footsteps |
 | [Steam Audio](steam-audio.md) | `MainframeEngine.SteamAudio`, a package of its own: sounds in 3D for headphones |
 | [Studio](studio.md) | `MainframeEngine.Studio`: songs (`.mfsong`), their engine, rendering and baking |
+| [Studio's window](daw.md) | the music editor: opening it, keys, and how it is built |
 | [Songs from the command line](studio-cli.md) | `mfe music`: list, describe, edit, check, render and bake songs without a window |
 | [Studio: the synth](studio-synth.md) | the wavetable synth of the songs |
 | [Studio: the effects](studio-effects.md) | the built-in effects of the songs |
@@ -25,7 +26,7 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 
 - [Remove ZzFX](../proposals/remove-zzfx.md): how recorded sounds and `mfe` placeholders replaced the built-in synth
 - [Audio 2.0](../proposals/audio-2.md): virtual voices, occlusion, Steam Audio acoustics and procedural sound
-- [Studio](../proposals/studio-package.md): the view and the package around `MainframeEngine.Studio`, the music editor (DAW)
+- [Studio](../proposals/studio-package.md): what is left of Studio, the music editor: reloading songs that change outside, the package, agents
 
 ## Related
 

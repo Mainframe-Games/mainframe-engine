@@ -736,7 +736,7 @@ public sealed partial class AudioServer : IFrameServer
         UpdateListener(gameTime.DeltaTime);
         UpdateBusGains();
 
-        var paused = Tree?.Paused ?? false;
+        var paused = Tree is { Paused: true } or { Studio.IsOpen: true }; // Studio is to be heard alone
         PlayImpacts();
         UpdateEmitters(paused);
         for (var i = 0; i < _slots.Length; i++)

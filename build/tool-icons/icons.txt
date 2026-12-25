@@ -5,8 +5,10 @@ adjustments-horizontal
 alert-circle
 alert-triangle
 app-window
+arrow-back-up
 arrow-bar-to-down
 arrow-down
+arrow-forward-up
 arrow-right
 arrow-up
 arrows-minimize
@@ -19,7 +21,9 @@ chevron-down
 chevron-right
 circle-dot
 circle-x
+clipboard
 clock
+copy
 database
 device-desktop
 device-floppy
@@ -27,6 +31,7 @@ device-gamepad-2
 download
 ear
 file
+file-export
 file-music
 file-plus
 filter
@@ -40,10 +45,12 @@ grain
 home
 info-circle
 keyboard
+layout-bottombar
 layout-sidebar-right
 list
 magnet
 music
+package
 palette
 pencil
 piano

@@ -245,6 +245,7 @@ public abstract class Engine : IDisposable
     /// </summary>
     public Key EditModeKey { get; set; } = Key.F9;
 
+    private string? _studioRequest; // a song, or empty
     private bool _toggleEditMode; // at the next update: a key and a button of the overlay come in the middle of something
 
     // --- M2 scene tree ------------------------------------------------------------------------------
@@ -527,6 +528,8 @@ public abstract class Engine : IDisposable
             DevOverlayPanels.AddBuiltIns(DevOverlay, this);
             if (EditModeLink.IsAvailable)
                 DevOverlayPanels.AddEditMode(DevOverlay, ToggleEditMode);
+            if (StudioLink.IsAvailable)
+                DevOverlayPanels.AddStudio(DevOverlay, () => OpenStudio());
         }
 
         Action<bool>? confineMouse = Tree.Window is SilkWindowControl windowControl ? windowControl.SetMouseConfined : null;
@@ -568,19 +571,39 @@ public abstract class Engine : IDisposable
     /// <summary>Opens or closes edit mode at the next update.</summary>
     internal void ToggleEditMode() => _toggleEditMode = true;
 
-    private void UpdateEditMode(float delta)
+    /// <summary>Opens Studio at the next update, or closes it if there is no song to open.</summary>
+    /// <param name="song">A song; null for the one that was open.</param>
+    internal void OpenStudio(string? song = null) => _studioRequest = song ?? "";
+
+    private void UpdateTools(float delta)
     {
         if (_toggleEditMode)
         {
             _toggleEditMode = false;
             if (Tree.Tool is { IsOpen: true } open)
                 open.Close();
-            else if (Ui is not null && !Tree.IsLoading)
+            else if (Ui is not null && !Tree.IsLoading && Tree.Studio is not { IsOpen: true })
                 (Tree.Tool ??= EditModeLink.Create(Tree))?.Open();
         }
 
-        if (Tree.Tool is { IsOpen: true } tool)
-            tool.Update(delta);
+        if (_studioRequest is { } song)
+        {
+            _studioRequest = null;
+            if (song.Length == 0 && Tree.Studio is { IsOpen: true } studio)
+                studio.Close();
+            else if (Ui is not null && !Tree.IsLoading && (Tree.Studio ??= StudioLink.Create(Tree)) is { } opened)
+                OpenStudio(opened, song);
+        }
+
+        Tree.OpenTool?.Update(delta);
+    }
+
+    private static void OpenStudio(IStudio studio, string song)
+    {
+        if (song.Length > 0)
+            studio.OpenSong(song);
+        else
+            studio.Open();
     }
 
     private void SetWindowIcon(in string? path = null)
@@ -630,7 +653,7 @@ public abstract class Engine : IDisposable
 
         Tree.Root.SetSize(new System.Numerics.Vector2(FramebufferSize.X, FramebufferSize.Y)); // content scale (stretch) for the 2D canvas
         Tree.Root.PointScale = Window is { Size.X: > 0 } w ? FramebufferSize.X / (float)w.Size.X : 1f;
-        UpdateEditMode(_gameTime.DeltaTime);
+        UpdateTools(_gameTime.DeltaTime);
         _gameTime.DeltaTime = Tree.HeldDelta(_gameTime.DeltaTime);
         Tree.AdvanceShaderTime(_gameTime.DeltaTime); // before the tick: systems see the rendered clock
         Tree.Tick(_gameTime); // M2: physics steps, process, deferred calls/frees, transform sync
@@ -652,7 +675,7 @@ public abstract class Engine : IDisposable
         // Close only between frames: SDL raises Closing synchronously inside Close(), and OnClose
         // disposes the renderer — never while a frame is being recorded or an update is running.
         var isOver = EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames;
-        if (_quitRequested && _toolMayWait && !isOver && Tree.Tool?.MayQuit() == false)
+        if (_quitRequested && _toolMayWait && !isOver && !Tree.ToolsMayQuit())
             _quitRequested = false;
         _toolMayWait = false;
         if (_quitRequested || isOver)
@@ -756,7 +779,7 @@ public abstract class Engine : IDisposable
         if (Renderer is IVulkanContext vulkan)
         {
             // Auto exposure adapts over this frame's delta (ADR 0154), and to where edit mode looks while the game stands still.
-            vulkan.FrameDeltaTime = Tree.Tool is { IsOpen: true } ? Tree.RealDelta : _gameTime.DeltaTime;
+            vulkan.FrameDeltaTime = Tree.OpenTool is not null ? Tree.RealDelta : _gameTime.DeltaTime;
             vulkan.Frame.Time = (float)Tree.ShaderTime;
         }
 
@@ -904,7 +927,7 @@ public abstract class Engine : IDisposable
     // The button of the window was pressed, or the engine closes it.
     private void OnClosing()
     {
-        if (!_quitRequested && !(EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames) && Tree.Tool?.MayQuit() == false)
+        if (!_quitRequested && !(EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames) && !Tree.ToolsMayQuit())
             _closePutOff = true;
         else
             OnClose();
@@ -930,6 +953,8 @@ public abstract class Engine : IDisposable
                 keyboard.KeyDown -= OnEngineKeyDown;
         Tree.Tool?.Dispose();
         Tree.Tool = null;
+        Tree.Studio?.Dispose();
+        Tree.Studio = null;
         Jobs.CompleteAll(); // no job outlives what it reads
         Tree.Shutdown();
         Servers.Dispose();

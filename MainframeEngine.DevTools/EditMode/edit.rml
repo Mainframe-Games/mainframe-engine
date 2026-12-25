@@ -21,6 +21,7 @@
   <button id="undo" class="tool" data-tooltip="Undo (Ctrl+Z)" data-event-click="undo()">Undo</button>
   <button id="redo" class="tool" data-tooltip="Redo (Ctrl+Y)" data-event-click="redo()">Redo</button>
   <button class="tool" data-event-click="frame()" data-tooltip="Frame (F) — look at the selection from as far as shows all of it">Frame</button>
+  <button id="studio" class="tool" data-if="hasStudio" data-tooltip="Studio — the project's songs; closes edit mode" data-event-click="studio()">Studio</button>
   <button id="leave" class="tool" data-tooltip="Leave (F9) — back to the game" data-event-click="leave()">Leave</button>
 </div>
 <div id="handles">

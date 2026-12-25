@@ -106,7 +106,7 @@ internal sealed class InputRouter : IDisposable
     // Every device event: recorded (--record-input) before the tree sees it, dropped while a replay drives the tree.
     private void Push(InputEvent inputEvent)
     {
-        if (_tree.Tool is { IsOpen: true } tool)
+        if (_tree.OpenTool is { } tool)
         {
             tool.HandleInput(inputEvent); // the game does not see it, so a recording has nothing to say of it
             return;

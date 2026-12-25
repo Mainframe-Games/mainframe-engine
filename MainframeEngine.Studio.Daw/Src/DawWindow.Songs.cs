@@ -1,0 +1,165 @@
+using System.Globalization;
+
+namespace MainframeEngine.Studio.Daw;
+
+// Which song is open, and its file.
+internal sealed partial class DawWindow
+{
+    private const string Pattern = "*" + SongFormat.Extension;
+
+    /// <summary>Where new songs go.</summary>
+    private string MusicFolder => Path.Combine(ProjectRoot, AssetDatabase.ContentFolder, "Music");
+
+    /// <summary>Opens a song; what is not saved of the one before is asked about first.</summary>
+    /// <param name="path">The file, or its path in the project.</param>
+    public void OpenSong(string path)
+    {
+        var full = Path.GetFullPath(path, ProjectRoot);
+        if (Tab is { } open && IsSamePath(open.FilePath, full))
+            return;
+        AskToSave(() => Guard($"Could not open {Path.GetFileName(full)}", () => Load(full)));
+    }
+
+    private void Load(string full)
+    {
+        var document = SongDocument.Load(full);
+        SongPlayer player;
+        try
+        {
+            player = new SongPlayer(_tree.Servers.Get<AudioServer>());
+        }
+        catch
+        {
+            document.Dispose();
+            throw;
+        }
+
+        CloseSong();
+        Tab = new SongTab(document, player);
+        Tab.SetPanel(Settings.Pane);
+        SongView.Attach(Tab);
+        SongPanel.InvalidateRecent();
+    }
+
+    /// <summary>Closes it, saved or not.</summary>
+    private void CloseSong()
+    {
+        if (Tab is not { } tab)
+            return;
+        SongView.Attach(null);
+        Tab = null;
+        tab.Dispose();
+        SongPanel.InvalidateRecent();
+    }
+
+    /// <summary>Asks where to put a new song, and opens it.</summary>
+    private void NewSong()
+    {
+        Directory.CreateDirectory(MusicFolder);
+        Files.Show(new FilePickerModel(FilePickerMode.Save, MusicFolder, [Pattern], "NewSong" + SongFormat.Extension), "New Song", "Create", CreateSong);
+    }
+
+    /// <summary>Makes a song with one track, and opens it.</summary>
+    public void CreateSong(string path) => Guard($"Could not create {Path.GetFileName(path)}", () => OpenSong(SongTab.CreateFile(path)));
+
+    private void ChooseSong() =>
+        Files.Show(new FilePickerModel(FilePickerMode.Open, Directory.Exists(MusicFolder) ? MusicFolder : ProjectRoot, [Pattern]), "Open Song", "Open", OpenSong);
+
+    // As the list of the empty window and of the menu has them.
+    private void OpenRecent(int index)
+    {
+        var songs = SongPanel.FindSongs(ProjectRoot, SongPanel.MaxRecentSongs);
+        if ((uint)index < (uint)songs.Count)
+            OpenSong(songs[index]);
+    }
+
+    /// <summary>Writes the song.</summary>
+    /// <param name="path">Another file for it from now on, or null.</param>
+    /// <returns>False when it could not be written; that was said.</returns>
+    public bool Save(string? path = null)
+    {
+        if (Tab is not { } tab)
+            return true;
+        if (path is null && tab.Document.IsReadOnly)
+        {
+            ReportError($"Could not save {tab.DisplayName}", new InvalidOperationException(tab.Document.ReadOnlyNotice ?? "The song is read-only."));
+            return false;
+        }
+
+        try
+        {
+            if (path is not null)
+                Rename(tab, Path.GetFullPath(path));
+            tab.Document.Save();
+        }
+        catch (Exception e) when (IsRecoverable(e))
+        {
+            ReportError($"Could not save {tab.DisplayName}", e);
+            return false;
+        }
+
+        SongPanel.InvalidateRecent();
+        Say($"Saved {Path.GetRelativePath(ProjectRoot, tab.FilePath)}");
+        return true;
+    }
+
+    private static void Rename(SongTab tab, string full)
+    {
+        if (!full.EndsWith(SongFormat.Extension, StringComparison.OrdinalIgnoreCase))
+            full += SongFormat.Extension;
+        if (IsSamePath(full, tab.FilePath))
+            return;
+        tab.Document.Song.Uid = AssetUid.Generate(AssetUid.SongPrefix); // a copy is another asset
+        tab.Document.Rename(full);
+        tab.Document.History.MarkUnsaved();
+    }
+
+    private void SaveAs()
+    {
+        if (Tab is { } tab)
+            Files.Show(new FilePickerModel(FilePickerMode.Save, Path.GetDirectoryName(tab.FilePath)!, [Pattern], tab.DisplayName), "Save Song As", "Save", path => Save(path));
+    }
+
+    /// <summary>There is something to lose.</summary>
+    public bool HasUnsaved => Tab is { IsDirty: true, Document.IsReadOnly: false };
+
+    /// <summary>Goes on once the song is saved, or is not to be. It does not when that is cancelled.</summary>
+    public void AskToSave(Action then)
+    {
+        if (!HasUnsaved)
+        {
+            then();
+            return;
+        }
+
+        Message.Show(new MessageRequest
+        {
+            Title = "Unsaved Changes",
+            Message = $"Save the changes to {Tab!.DisplayName}?",
+            Buttons = ["Save", "Don't Save", "Cancel"],
+            DefaultButton = 0,
+            CancelButton = 2,
+            Icon = "device-floppy",
+            Callback = (button, _) =>
+            {
+                if (button == 1 || (button == 0 && Save()))
+                    then();
+            },
+        });
+    }
+
+    internal static bool IsSamePath(string a, string b) =>
+        string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+
+    // The project's songs for the menu, newest first.
+    private List<MenuItem> RecentItems()
+    {
+        var songs = SongPanel.FindSongs(ProjectRoot, SongPanel.MaxRecentSongs);
+        var items = new List<MenuItem>(songs.Count + 1);
+        if (songs.Count > 0)
+            items.Add(MenuItem.Header("Songs"));
+        for (var i = 0; i < songs.Count; i++)
+            items.Add(new MenuItem(Path.GetFileNameWithoutExtension(songs[i]), RecentCommand + i.ToString(CultureInfo.InvariantCulture), Icon: "music"));
+        return items;
+    }
+}

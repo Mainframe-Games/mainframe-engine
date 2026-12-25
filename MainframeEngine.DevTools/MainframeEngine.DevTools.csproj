@@ -29,6 +29,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="MainframeEngine.RenderTests.Host" />
+    <InternalsVisibleTo Include="MainframeEngine.Studio.Daw" />
     <InternalsVisibleTo Include="MainframeEngine.Tests" />
   </ItemGroup>
 
