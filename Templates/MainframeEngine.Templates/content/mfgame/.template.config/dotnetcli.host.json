@@ -12,6 +12,10 @@
     "EngineVersion": {
       "longName": "engine-version",
       "shortName": ""
+    },
+    "Studio": {
+      "longName": "studio",
+      "shortName": ""
     }
   }
 }

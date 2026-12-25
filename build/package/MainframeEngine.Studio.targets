@@ -1,0 +1,23 @@
+<Project>
+  <!--
+    buildTransitive/MainframeEngine.Studio.targets of the package MainframeEngine.Studio (docs/audio/daw.md, ADR 0429). Studio is a tool: the package has no
+    lib/ and no runtimes/ folder, which would put it into every build, and this adds it to Debug builds of the game's executable only, as
+    MainframeGame.props adds the engine's other developer tools (MainframeEngine.DevTools). mainframe/studio has the assemblies, mainframe/studio/<rid> the
+    helper mfplughost, which encodes Ogg Vorbis and reads MIDI keyboards.
+  -->
+  <PropertyGroup>
+    <_MainframeStudioFolder>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../mainframe/studio/'))</_MainframeStudioFolder>
+    <_MainframeStudioRid>$(RuntimeIdentifier)</_MainframeStudioRid>
+    <_MainframeStudioRid Condition="'$(_MainframeStudioRid)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</_MainframeStudioRid>
+    <_MainframeStudioHost>$(_MainframeStudioFolder)$(_MainframeStudioRid)/mfplughost</_MainframeStudioHost>
+    <_MainframeStudioHost Condition="$(_MainframeStudioRid.StartsWith('win'))">$(_MainframeStudioHost).exe</_MainframeStudioHost>
+    <!-- For .mainframe/mfe: `mfe music bake` and `render` write .ogg files with it. -->
+    <MainframePluginHost Condition="'$(MainframePluginHost)' == '' and Exists('$(_MainframeStudioHost)')">$(_MainframeStudioHost)</MainframePluginHost>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MainframeExport)' != 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(IsTestProject)' != 'true' and '$(PublishAot)' != 'true'
+                        and ('$(MainframeDevTools)' == 'true' or ('$(MainframeDevTools)' == '' and '$(Configuration)' == 'Debug'))">
+    <Reference Include="$(_MainframeStudioFolder)MainframeEngine.Studio.dll;$(_MainframeStudioFolder)MainframeEngine.Studio.Daw.dll" />
+    <None Include="$(_MainframeStudioHost)" Condition="Exists('$(_MainframeStudioHost)')" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

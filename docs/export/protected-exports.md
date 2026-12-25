@@ -133,7 +133,7 @@ Built (2026-11-06); see "Changes from the proposal, phase 2" below and [Asset pi
 (`Src/Core/Content/`). The export's stage step changes:
 
 1. As today: `ContentFilter`, the exported `project.mfproj`, `assets.index.json`. `ContentFilter.Ships` already refuses
-   the editor-only folder (`ContentPaths.IsEditorOnly`: `Assets/Video`, ADR 0241), and the build never copies it to the
+   the editor-only folder (`ContentPaths.IsEditorOnly`: `Assets/Video`, ADR 0241, and songs, ADR 0429), and the build never copies them to the
    stage; the pack writer must not read the project's `Assets/` directly, or it would pack video mode's media.
 2. With `pack`: write `<stage>/Assets.mfpak` from `Assets/` + `project.mfproj` minus `loose`, then delete what was
    packed. The engine's own `Assets/` (shaders, widgets, fonts) go in the same pack, under the same paths.

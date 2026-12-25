@@ -110,7 +110,7 @@ public static class ContentFilter
 {
     /// <summary>
     /// Whether the game file at <paramref name="projectPath"/> (<c>Assets/…</c>) ships under these globs. The editor's own
-    /// folder (<see cref="ContentPaths.EditorOnlyFolder"/>: video mode's media and timelines) never ships, whatever they say.
+    /// folder (<see cref="ContentPaths.EditorOnlyFolder"/>: video mode's media and timelines) and songs never ship, whatever they say.
     /// </summary>
     public static bool Ships(string projectPath, IReadOnlyList<string> include, IReadOnlyList<string> exclude)
     {

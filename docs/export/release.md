@@ -58,8 +58,9 @@ flowchart LR
   `separate`: a `<exe>-<version>-<rid>-symbols.zip` beside the export, PDBs out of it; [Game export](game-export.md)).
 - **NuGet packages.** The `package` job runs [`build/pack-nuget.sh`](../../build/pack-nuget.sh) with the release
   version: `MainframeEngine.X.Y.Z.nupkg` + `.snupkg` (engine, generator, natives, content, mf-l10n) and
-  `MainframeEngine.Templates.X.Y.Z.nupkg` (`mfgame`, defaulting to the engine of the same version); see
-  [Distribution via NuGet](distribution-nuget.md). The `release` job attaches both `.nupkg` files to the GitHub Release
+  `MainframeEngine.Templates.X.Y.Z.nupkg` (`mfgame`, defaulting to the engine of the same version), and the optional
+  `MainframeEngine.SteamAudio.X.Y.Z.nupkg` and `MainframeEngine.Studio.X.Y.Z.nupkg`; see
+  [Distribution via NuGet](distribution-nuget.md). The `release` job attaches the `.nupkg` files to the GitHub Release
   and, last of all, pushes them to nuget.org through Trusted Publishing. `NuGet/login` exchanges the job's OIDC token
   for a 1-hour key against a policy owned by the `Mainframe-Games` organization (workflow `publish.yml`, environment
   `release`), so there is no stored API key or secret and the packages belong to the organization; `NUGET_USER` in the

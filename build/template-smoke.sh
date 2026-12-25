@@ -40,17 +40,17 @@ hive="$work/hive"
 case "$source" in
   project)
     dotnet new install "$repo/Templates/MainframeEngine.Templates/content/mfgame" --debug:custom-hive "$hive"
-    dotnet new mfgame -n SmokeGame -o "$work/SmokeGame" --engine-source project --engine-path "$repo" --debug:custom-hive "$hive"
+    dotnet new mfgame -n SmokeGame -o "$work/SmokeGame" --engine-source project --engine-path "$repo" --studio --debug:custom-hive "$hive"
     ;;
   package)
     # A version of its own per run, so a package cache never serves an older build of the same version; removed from
     # the cache again on exit.
     version="0.0.0-smoke.$(date +%s)"
     packages="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
-    trap 'rm -rf "$packages/mainframeengine/$version"' EXIT
+    trap 'rm -rf "$packages/mainframeengine/$version" "$packages/mainframeengine.studio/$version"' EXIT
     PACK_ARGS="${BUILD_ARGS:-}" "$repo/build/pack-nuget.sh" "$version" "$work/feed"
     dotnet new install "$work/feed/MainframeEngine.Templates.$version.nupkg" --debug:custom-hive "$hive"
-    dotnet new mfgame -n SmokeGame -o "$work/SmokeGame" --debug:custom-hive "$hive"
+    dotnet new mfgame -n SmokeGame -o "$work/SmokeGame" --studio --debug:custom-hive "$hive"
     if ! grep -q "<MainframeEngineVersion>$version</MainframeEngineVersion>" "$work/SmokeGame/Directory.Build.props"; then
       echo "template-smoke: the packed template does not default to MainframeEngine $version:" >&2
       cat "$work/SmokeGame/Directory.Build.props" >&2
@@ -195,6 +195,9 @@ grep -q 'EcsSmoke.Run(game);' "$game" || { echo "template-smoke: Game.cs has no 
 # The editor-only folder (ADR 0241): video mode's media must never reach the build output, a publish or an archive.
 mkdir -p "$work/SmokeGame/Assets/Video/Media"
 printf 'not a video' > "$work/SmokeGame/Assets/Video/Media/clip.mp4"
+# Nor a song: games play what Studio renders and bakes of it (ADR 0429). The game was made with --studio.
+mkdir -p "$work/SmokeGame/Assets/Music"
+cp "$repo/Examples/Demo/Assets/Music/demo_loop.mfsong" "$work/SmokeGame/Assets/Music/Theme.mfsong"
 
 # The documented shader command on a tree that was never built, as on a fresh clone (issue #244): `dotnet msbuild`
 # does not restore, and a package game imports the MainframeShaders target through obj/*.nuget.g.props.
@@ -235,9 +238,12 @@ forbid() {
     fi
   done
 }
-forbid "$out" Assets/Video
+forbid "$out" Assets/Video Assets/Music/Theme.mfsong
 # The debug server (ADR 0434) is in a Debug build, and in no Release build or export.
-if [ "$config" = "Debug" ]; then require "$out" MainframeEngine.DevTools.dll; else forbid "$out" MainframeEngine.DevTools.dll; fi
+# So is Studio, with its helper (ADR 0429).
+case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) studio_host=mfplughost.exe ;; *) studio_host=mfplughost ;; esac
+dev_files=(MainframeEngine.DevTools.dll MainframeEngine.Studio.dll MainframeEngine.Studio.Daw.dll)
+if [ "$config" = "Debug" ]; then require "$out" "${dev_files[@]}" "$studio_host"; else forbid "$out" "${dev_files[@]}" "$studio_host"; fi
 # Steamworks: both Facepunch builds behind the engine's shim (the engine loads this OS's) and every steam_api native.
 steam_files=(steamworks/win64/MainframeEngine.Steamworks.dll steamworks/win64/Facepunch.Steamworks.Win64.dll
   steamworks/posix/MainframeEngine.Steamworks.dll steamworks/posix/Facepunch.Steamworks.Posix.dll)
@@ -274,7 +280,12 @@ if [ "$source" = "package" ]; then
   esac
   require "$work/publish" "$rmlui" SmokeGame.Desktop.dll project.mfproj Assets/Settings/AudioBusLayout.mfres "${engine_files[@]}" \
     "steamworks/$steam_variant/MainframeEngine.Steamworks.dll"
-  forbid "$work/publish" Assets/Video
+  forbid "$work/publish" Assets/Video Assets/Music/Theme.mfsong
+  # Studio's package adds nothing to a Release publish.
+  # shellcheck disable=SC2086
+  dotnet publish "$work/SmokeGame/SmokeGame.Desktop/SmokeGame.Desktop.csproj" -c Release -r "$rid" --self-contained false \
+    -o "$work/publish-release" -warnaserror ${BUILD_ARGS:-}
+  forbid "$work/publish-release" "${dev_files[@]}" "$studio_host" Assets/Music/Theme.mfsong
 
   # Player builds (#48): the package's tools/mf-export, found through MainframeExportTool, makes the archives a checkout
   # makes (the old package-game.sh arguments). Cross-RID publishes work from any host; macOS bundles need a Mac (codesign).
@@ -310,10 +321,10 @@ if [ "$source" = "package" ]; then
     case "$package_rid" in
       linux-*) check_archive "$archive" "+$base/SmokeGame" "+$base/libsteam_api.so" "+$base/libmfrmlui.so" \
         "+$base/steamworks/posix/MainframeEngine.Steamworks.dll" "+$base/steamworks/posix/Facepunch.Steamworks.Posix.dll" \
-        "+$base/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools" ;;
+        "+$base/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools" "-MainframeEngine.Studio" "-mfplughost" "-.mfsong" ;;
       win-*) check_archive "$archive" "+$base/SmokeGame.exe" "+$base/steam_api64.dll" "+$base/mfrmlui.dll" \
         "+$base/steamworks/win64/MainframeEngine.Steamworks.dll" "+$base/steamworks/win64/Facepunch.Steamworks.Win64.dll" \
-        "+$base/Assets.mfpak" "-Assets/Settings" "-steamworks/posix" "-libsteam_api" "-steam_appid.txt" "-Assets/Video" "-MainframeEngine.DevTools" ;;
+        "+$base/Assets.mfpak" "-Assets/Settings" "-steamworks/posix" "-libsteam_api" "-steam_appid.txt" "-Assets/Video" "-MainframeEngine.DevTools" "-MainframeEngine.Studio" "-mfplughost" "-.mfsong" ;;
       osx-*)
         # Only the apphost in Contents/MacOS; the rest of the publish in Contents/MonoBundle (issue #105).
         macos="SmokeGame.app/Contents/MacOS" app="SmokeGame.app/Contents/MonoBundle"
@@ -321,7 +332,7 @@ if [ "$source" = "package" ]; then
           "+$app/SmokeGame.Desktop.dll" "+$app/libsteam_api.dylib" "+$app/libmfrmlui.dylib" "+$app/libcoreclr.dylib" \
           "+$app/steamworks/posix/MainframeEngine.Steamworks.dll" "+$app/steamworks/posix/Facepunch.Steamworks.Posix.dll" \
           "+$app/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-$macos/libmfrmlui.dylib" "-$macos/steamworks" \
-          "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools"
+          "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools" "-MainframeEngine.Studio" "-mfplughost" "-.mfsong"
         # The apphost starts ../MonoBundle/SmokeGame.Desktop.dll (build/macos/BundleAppHost.targets).
         unzip -p "$archive" "$macos/SmokeGame" > "$work/packages/apphost"
         LC_ALL=C grep -aqF "../MonoBundle/SmokeGame.Desktop.dll" "$work/packages/apphost" ||
@@ -357,6 +368,12 @@ fi
 # The commands the game's AGENTS.md begins with, through the mfe that the build put there. The scenarios are headless.
 (cd "$work/SmokeGame" && .mainframe/mfe run --headless --no-build --configuration "$config" --frames 120)
 (cd "$work/SmokeGame" && .mainframe/mfe test --no-build --configuration "$config")
+# The song with the mfe of the game, and the .ogg that Studio's helper writes for it.
+(cd "$work/SmokeGame" && .mainframe/mfe music describe Assets/Music/Theme.mfsong > /dev/null)
+if [ "$source" = "package" ]; then
+  (cd "$work/SmokeGame" && .mainframe/mfe music render Assets/Music/Theme.mfsong --out "$work/theme.ogg")
+  require "$work" theme.ogg
+fi
 
 if [ "$config" = "Debug" ]; then
   # Ends with an error when the engine does not find the server.
@@ -433,7 +450,7 @@ esac
 # G19: the content and the project file are in Assets.mfpak; nothing of them ships loose. Its files, written out by
 # mf-export --pack-extract, are checked as the loose layout was.
 require "$app_dir" Assets.mfpak
-forbid "$app_dir" Assets project.mfproj MainframeEngine.DevTools.dll
+forbid "$app_dir" Assets project.mfproj "${dev_files[@]}" "$studio_host"
 packed="$work/exported-pack"
 rm -rf "$packed"
 # The pack is encrypted with the project's key: without it the files cannot be read.
@@ -444,7 +461,7 @@ fi
 "${mf_export[@]}" --pack-extract "$app_dir/Assets.mfpak" "$packed" --project "$work/SmokeGame"
 require "$packed" project.mfproj Assets/assets.index.json Assets/Settings/AudioBusLayout.mfres Assets/locale/fr/LC_MESSAGES/messages.mo \
   Assets/UI/widgets/widgets.rcss Assets/Shaders/Mesh/Mesh.vk.vert.spv
-forbid "$packed" Assets/Video
+forbid "$packed" Assets/Video Assets/Music/Theme.mfsong
 if grep -q '"export"' "$packed/project.mfproj"; then
   echo "template-smoke: the exported project.mfproj still has its export presets" >&2
   exit 1

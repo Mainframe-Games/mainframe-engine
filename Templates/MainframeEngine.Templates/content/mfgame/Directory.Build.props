@@ -25,6 +25,10 @@
 <!--#else -->
     <!-- The engine checkout this game builds against (the folder holding MainframeEngine.slnx). -->
     <MainframeEnginePath>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)', 'MAINFRAME_ENGINE_PATH'))))</MainframeEnginePath>
+<!--#if (Studio) -->
+    <!-- Debug builds have Studio, the music editor: .mainframe/mfe music open -->
+    <MainframeStudio>true</MainframeStudio>
+<!--#endif -->
 <!--#endif -->
   </PropertyGroup>
 
