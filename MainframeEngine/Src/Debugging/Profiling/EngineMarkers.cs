@@ -33,6 +33,8 @@ internal static class EngineMarkers
     public static readonly ProfilerMarker Overlay = Cpu("Overlay", ProfilerCategory.Render);
     public static readonly ProfilerMarker Submit = Cpu("Submit", ProfilerCategory.Render);
     public static readonly ProfilerMarker Present = Cpu("Present", ProfilerCategory.Render);
+    public static readonly ProfilerMarker WaitRender = Cpu("Wait (render thread)", ProfilerCategory.Render);
+    public static readonly ProfilerMarker RecordFrame = Cpu("Record frame", ProfilerCategory.Render);
 
     // ── CPU: other threads ───────────────────────────────────────────────────────────────────────────────────
     public static readonly ProfilerMarker LoadScene = Cpu("Load scene", ProfilerCategory.Loading);
@@ -113,6 +115,7 @@ internal static class EngineCounters
     public static readonly ProfilerCounter Chunks = new("Chunks");
     public static readonly ProfilerCounter StructuralChanges = new("Structural changes");
     public static readonly ProfilerCounter Commands = new("Commands");
+    public static readonly ProfilerCounter RenderThread = new("Render thread", ProfilerCounterUnit.Microseconds);
 
     /// <summary>Touches the class so every built-in is registered before game counters (stable ids).</summary>
     public static void EnsureRegistered()

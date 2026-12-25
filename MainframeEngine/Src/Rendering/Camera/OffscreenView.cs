@@ -115,7 +115,14 @@ namespace MainframeEngine
         internal long RenderCount => Viewport.RenderCount;
 
         /// <summary>What the renderers know it as; never in a tree.</summary>
-        internal SubViewport Viewport => field ??= new SubViewport { Name = "Offscreen view" };
+        internal SubViewport Viewport
+        {
+            get
+            {
+                RenderLane.Join(); // drawing it reads its settings
+                return field ??= new SubViewport { Name = "Offscreen view" };
+            }
+        }
 
         /// <summary>The entity it is drawn for.</summary>
         internal Entity Shown { get; set; }

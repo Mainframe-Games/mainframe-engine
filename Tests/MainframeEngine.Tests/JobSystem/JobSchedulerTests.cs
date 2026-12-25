@@ -177,6 +177,36 @@ public sealed class JobSchedulerTests
     }
 
     [Fact]
+    public void AWarmedLocksFirstBlockedEntryAllocatesNothing()
+    {
+        // The profiler's lock, which the main thread and the render lane share, is one per process: it is warmed with this.
+        // Without that the entry allocates 120 B on Linux (.NET 11; other numbers elsewhere).
+        Assert.Equal(0, AllocationGate.SmallestScenario(static () =>
+        {
+            var gate = new Lock();
+            JobScheduler.WarmLock(gate);
+            long allocated = -1;
+            using var held = new ManualResetEvent(false);
+            var blocked = new Thread(() =>
+            {
+                held.WaitOne();
+                var before = GC.GetAllocatedBytesForCurrentThread(); // alloc-direct: a lock's first blocked entry happens once
+                lock (gate)
+                    allocated = GC.GetAllocatedBytesForCurrentThread() - before; // alloc-direct: the same single event
+            });
+            blocked.Start();
+            lock (gate)
+            {
+                held.Set();
+                Thread.Sleep(50);
+            }
+
+            blocked.Join();
+            return allocated;
+        }));
+    }
+
+    [Fact]
     public void TheFirstBlockedEntryToTheLockAllocatesNothing()
     {
         // A lock's first blocked Enter allocates its wait event (120 B), on whichever thread and frame it comes in.
@@ -353,7 +383,7 @@ public sealed class JobSchedulerTests
         var slow = jobs.Schedule(20, _ => Thread.Sleep(2), default, default);
         jobs.WorkerCount = 1;
         Assert.True(slow.IsCompleted);
-        Assert.Equal(2, jobs.ThreadSlots);
+        Assert.Equal(3, jobs.ThreadSlots);
 
         var job = new Recorder(200, 4);
         for (var round = 0; round < 10; round++)

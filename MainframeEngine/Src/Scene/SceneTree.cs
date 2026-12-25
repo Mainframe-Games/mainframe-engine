@@ -153,6 +153,9 @@ public sealed partial class SceneTree
     /// <summary>Raised at the start of each fixed physics step.</summary>
     public event Action? PhysicsFrame;
 
+    /// <summary>The network's share, before <see cref="ProcessFrame"/>. It writes entities and calls what a game's systems may do too, so it need not wait for the <see cref="RenderLane"/>.</summary>
+    internal event Action? NetworkFrame;
+
     /// <summary>
     /// Raised after <see cref="Localization.Tr.SetLocale"/>, once pages and overlays show the new language (at the end of the
     /// frame when the locale changed during <see cref="Tick"/>).
@@ -183,6 +186,7 @@ public sealed partial class SceneTree
         if (_pendingEntityScene is not { } scene) // (a deferred call may have changed it again)
             return;
         _pendingEntityScene = null;
+        RenderLane.Join();
         ChangeSceneNow(scene);
     }
 
@@ -215,12 +219,14 @@ public sealed partial class SceneTree
         _threadId = Environment.CurrentManagedThreadId;
         if (_sceneLoad is not null || _retiredLoads.Count > 0)
         {
+            RenderLane.Join();
             using var loadScope = EngineMarkers.SceneLoad.Auto();
             AdvanceSceneLoads(); // ADR 0183: an asynchronous scene change enters here, before anything processes
         }
         if (_localeChangePending)
         {
             _localeChangePending = false;
+            RenderLane.Join();
             PropagateLocaleChanged();
         }
 
@@ -229,6 +235,7 @@ public sealed partial class SceneTree
         {
             if (StandsStill)
             {
+                RenderLane.Join();
                 ShowHeldFrame(gameTime);
                 return;
             }
@@ -288,9 +295,11 @@ public sealed partial class SceneTree
             if (!Paused)
             {
                 RunSchedule(Ecs.Schedule.Update, processTime.DeltaTime);
+                RenderLane.JoinAfterUpdate(); // from here on, what the last frame reads is written for the next (ADR 0437)
                 DriftClouds(processTime.DeltaTime);
             }
 
+            RenderLane.Join();
             ProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(processStart).TotalSeconds;
             using (EngineMarkers.Deferred.Auto())
                 FlushDeferred();
@@ -338,7 +347,12 @@ public sealed partial class SceneTree
 
     private void RunPhysicsStepCore(float delta)
     {
-        PhysicsFrame?.Invoke();
+        if (PhysicsFrame is { } physicsFrame)
+        {
+            RenderLane.Join(); // a game's own code may change anything, here and in the calls, timers and tweens below
+            physicsFrame.Invoke();
+        }
+
         var paused = Paused;
         FlushDeferred(); // Godot's physics_process: the message queue flushes before timers
         UpdateTimers(delta, physics: true);
@@ -380,7 +394,13 @@ public sealed partial class SceneTree
 
     private void RunProcess(in GameTime gameTime)
     {
-        ProcessFrame?.Invoke();
+        NetworkFrame?.Invoke();
+        if (ProcessFrame is { } processFrame)
+        {
+            RenderLane.Join();
+            processFrame.Invoke();
+        }
+
         FlushPendingScene();
         UpdateTimers(gameTime.DeltaTime, physics: false);
         UpdateTweens(gameTime.DeltaTime, physics: false);
@@ -469,6 +489,8 @@ public sealed partial class SceneTree
     public void FlushDeferred()
     {
         const int maxCallsPerFlush = 1_000_000;
+        if (_deferred.Count > 0)
+            RenderLane.Join();
 
         // A call that throws is dropped with the ones before it, so the exception surfaces once instead of every
         // following frame re-running what already ran.
@@ -511,6 +533,7 @@ public sealed partial class SceneTree
     {
         if (_tweens.Count == 0)
             return;
+        RenderLane.Join();
         _tweensStepping.Clear();
         _tweensStepping.AddRange(_tweens);
         var mode = physics ? Tween.TweenProcessMode.Physics : Tween.TweenProcessMode.Idle;
@@ -548,6 +571,7 @@ public sealed partial class SceneTree
                 continue;
             _timers.RemoveAt(i);
             timer.TimeLeft = 0;
+            RenderLane.Join();
             timer.RaiseTimeout();
         }
     }

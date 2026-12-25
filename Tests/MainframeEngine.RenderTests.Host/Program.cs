@@ -166,6 +166,7 @@ RenderTestGame game = options.Scene switch
     "gpu-scene-all" => new GpuSceneScene(options, all: true),
     "occlusion" => new OcclusionScene(options),
     "occlusion-street" => new OcclusionScene(options, street: true),
+    "occlusion-street-fast" => new OcclusionScene(options, street: true, fast: true),
     "visibility-fade" => new VisibilityFadeScene(options),
     "visibility-fade-taa" => new VisibilityFadeScene(options, taa: true),
     "texture-compression" => new TextureCompressionScene(options),

@@ -28,7 +28,7 @@ public static partial class Profiler
     public const int MaxMarkers = 4096;
 
     /// <summary>Counters that can be registered.</summary>
-    public const int MaxCounters = 64;
+    public const int MaxCounters = 96;
 
     /// <summary>The id a counter gets once the registry is full (its values are not recorded).</summary>
     public const ushort InvalidCounter = ushort.MaxValue;
@@ -50,6 +50,7 @@ public static partial class Profiler
     internal static bool s_recording;
 
     private static readonly Lock s_gate = new();
+    private static bool s_isGateWarm;
     private static ProfilerOptions s_options = new();
     private static int s_consumers;
     private static int s_nextToken;
@@ -471,7 +472,7 @@ public static partial class Profiler
         if (!s_frameRecording)
             return;
         s_frameStart = Stopwatch.GetTimestamp();
-        s_frameAllocStart = GC.GetAllocatedBytesForCurrentThread();
+        s_frameAllocStart = GC.GetAllocatedBytesForCurrentThread() + RenderLane.AllocatedBytes;
         for (var g = 0; g < 3; g++)
             s_gcStart[g] = GC.CollectionCount(g);
         s_gcPauseStart = GC.GetTotalPauseDuration();
@@ -577,11 +578,23 @@ public static partial class Profiler
 
     private static void SampleGc()
     {
-        EngineCounters.ManagedAllocated.Set(GC.GetAllocatedBytesForCurrentThread() - s_frameAllocStart);
+        EngineCounters.ManagedAllocated.Set(GC.GetAllocatedBytesForCurrentThread() + RenderLane.AllocatedBytes - s_frameAllocStart);
         EngineCounters.Gen0.Set(GC.CollectionCount(0) - s_gcStart[0]);
         EngineCounters.Gen1.Set(GC.CollectionCount(1) - s_gcStart[1]);
         EngineCounters.Gen2.Set(GC.CollectionCount(2) - s_gcStart[2]);
         EngineCounters.GcPause.Set((long)Math.Round((GC.GetTotalPauseDuration() - s_gcPauseStart).TotalMilliseconds * 1000));
+    }
+
+    /// <summary>
+    /// For the render lane, before its first frame: it hands in GPU times while the main thread ends a frame, and the first of
+    /// the two to block on the other allocates the lock's wait event.
+    /// </summary>
+    internal static void WarmGate()
+    {
+        if (s_isGateWarm)
+            return;
+        s_isGateWarm = true;
+        JobScheduler.WarmLock(s_gate);
     }
 
     // ── GPU zones ────────────────────────────────────────────────────────────────────────────────────────────
@@ -689,7 +702,7 @@ public static partial class Profiler
     private static void RaiseSpike()
     {
         var number = s_spikeToRaise;
-        if (number < 0)
+        if (number < 0 || RenderLane.IsCurrent) // from the main thread at the frame's end
             return;
         s_spikeToRaise = -1;
         SpikeCaptured?.Invoke(number);

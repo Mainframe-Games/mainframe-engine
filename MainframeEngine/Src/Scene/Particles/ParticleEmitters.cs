@@ -41,6 +41,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         public uint Seed;
         public float Seconds;
         public bool Finished;
+        public ParticleDrawSource Source; // of this frame: its drawing must not see what the next one changes
     }
 
     /// <summary>The workers (tests set their own); null for the shared ones.</summary>
@@ -95,6 +96,25 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
         Report();
         if (_byHand.Count > 0)
             EmitWaiting();
+        foreach (var running in _drawn)
+            running.Source = SourceOf(running);
+    }
+
+    private static ParticleDrawSource SourceOf(Running running)
+    {
+        var effect = running.Effect;
+        return new ParticleDrawSource
+        {
+            Simulation = running.Driver.Simulation,
+            Model = running.Settings.Emitter,
+            VisibilityAabb = effect.VisibilityAabb,
+            LocalCoords = effect.LocalCoords,
+            DrawOrder = effect.DrawOrder,
+            AlignY = effect.ProcessMaterial is { ParticleFlagAlignY: true },
+            DisableZ = effect.ProcessMaterial is { ParticleFlagDisableZ: true },
+            Lifetime = effect.Lifetime,
+            Interpolation = running.Driver.Interpolation,
+        };
     }
 
     void IJobChunk.Execute(int chunk, int thread) => Advance(_onCpu[chunk]);
@@ -210,21 +230,8 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
             return;
         foreach (var running in _drawn)
         {
-            if (running.Draw is not { } draw || draw.Blended != blended)
-                continue;
-            var effect = running.Effect;
-            var source = new ParticleDrawSource
-            {
-                Simulation = running.Driver.Simulation,
-                Model = running.Settings.Emitter,
-                VisibilityAabb = effect.VisibilityAabb,
-                LocalCoords = effect.LocalCoords,
-                DrawOrder = effect.DrawOrder,
-                ProcessMaterial = effect.ProcessMaterial,
-                Lifetime = effect.Lifetime,
-                Interpolation = running.Driver.Interpolation,
-            };
-            renderer.Draw(draw, source, camera);
+            if (running.Draw is { } draw && draw.Blended == blended)
+                renderer.Draw(draw, running.Source, camera);
         }
     }
 
@@ -249,6 +256,7 @@ internal sealed class ParticleEmitters : IJobChunk, IRenderResourceOwner, IDispo
     {
         if (!_world.IsAlive(entity) || !_world.Has<ParticleEmitter3D>(entity))
             return;
+        RenderLane.Join(); // it changes the particles that are drawn
         var request = new ByHand(entity, transform, velocity, new Vector4(color.R, color.G, color.B, color.A), flags);
         if (RunningOf(entity) is { Driver.RestartPending: false } running)
         {

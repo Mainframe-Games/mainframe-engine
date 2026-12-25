@@ -310,7 +310,7 @@ public sealed class GpuAllocator : IDisposable
     [Conditional("DEBUG")]
     private void CheckThread()
     {
-        if (Environment.CurrentManagedThreadId != _ownerThread)
+        if (Environment.CurrentManagedThreadId != _ownerThread && !RenderLane.IsCurrent)
             throw new InvalidOperationException("GpuAllocator is not thread-safe: use it from the render thread only.");
     }
 

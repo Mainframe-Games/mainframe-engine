@@ -27,7 +27,11 @@ public sealed class ScreenGizmoBatch
 
     internal ReadOnlySpan<ScreenGizmoVertex> Vertices => _vertices.AsSpan(0, _count);
 
-    public void Clear() => _count = 0;
+    public void Clear()
+    {
+        RenderLane.Join();
+        _count = 0;
+    }
 
     public void Line(Vector2 a, Vector2 b, Vector4 color, float thickness = 1.5f)
     {
@@ -140,6 +144,7 @@ public sealed class ScreenGizmoBatch
 
     private void Ensure(int more)
     {
+        RenderLane.Join();
         if (_count + more > _vertices.Length)
             Array.Resize(ref _vertices, Math.Max(_vertices.Length * 2, _count + more));
     }

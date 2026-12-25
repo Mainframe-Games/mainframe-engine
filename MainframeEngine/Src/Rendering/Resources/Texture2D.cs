@@ -285,6 +285,7 @@ public class Texture2D : Resource
         {
             ArgumentNullException.ThrowIfNull(value);
             if (value == _settings) return;
+            RenderLane.Join();
             _settings = value;
             Touch();
         }
@@ -504,6 +505,7 @@ public class Texture2D : Resource
             throw new InvalidOperationException("Only textures created with FromPixels can be updated.");
         if (rgba.Length != _pixels.Length)
             throw new ArgumentException($"Expected {_pixels.Length} bytes of RGBA8 pixels ({_width}×{_height}), got {rgba.Length}.", nameof(rgba));
+        RenderLane.Join();
         rgba.CopyTo(_pixels);
         Touch();
     }
@@ -512,6 +514,7 @@ public class Texture2D : Resource
     {
         if (_filePath is null)
             return;
+        RenderLane.Join();
         _sizeKnown = false;
         _ktx2 = null;
         Touch();

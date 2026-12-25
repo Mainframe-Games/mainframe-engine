@@ -96,8 +96,10 @@ internal sealed class CodeHotReload : IHotReload
             _ = _build.ContinueWith(_ => _tree.Frames.Request(), TaskScheduler.Default);
         }
 
-        if (_build is { IsCompleted: true } && !_tree.IsLoading)
-            Take();
+        if (_build is not { IsCompleted: true } || _tree.IsLoading)
+            return;
+        RenderLane.Join();
+        Take();
     }
 
     public void Dispose()

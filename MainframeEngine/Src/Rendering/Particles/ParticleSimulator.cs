@@ -521,15 +521,22 @@ internal sealed unsafe class ParticleSimulator : IDisposable
     /// and handed to <paramref name="callback"/> <see cref="IVulkanContext.MaxFramesInFlight"/> frames later (render-test
     /// scenes; allocates).
     /// </summary>
-    internal static void Capture(ParticleGpuEmitter emitter, Action<Particle3D[]> callback) => emitter.CaptureCallback = callback;
+    internal static void Capture(ParticleGpuEmitter emitter, Action<Particle3D[]> callback)
+    {
+        RenderLane.Join();
+        emitter.CaptureCallback = callback;
+    }
 
     /// <summary>
     /// Requests a copy of the instances <paramref name="emitter"/>'s next dispatch writes, in draw order and as many as it
     /// draws, handed to <paramref name="callback"/> <see cref="IVulkanContext.MaxFramesInFlight"/> frames later (render-test
     /// scenes; allocates).
     /// </summary>
-    internal static void CaptureInstances(ParticleGpuEmitter emitter, Action<ParticleInstance[]> callback) =>
+    internal static void CaptureInstances(ParticleGpuEmitter emitter, Action<ParticleInstance[]> callback)
+    {
+        RenderLane.Join();
         emitter.InstanceCaptureCallback = callback;
+    }
 
     /// <summary>Records the frame's particle simulation (no render pass active; after the upload queue's copies). Once per started frame.</summary>
     public void Dispatch(CommandBuffer cb)

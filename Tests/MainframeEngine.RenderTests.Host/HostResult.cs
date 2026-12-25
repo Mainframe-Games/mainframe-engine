@@ -77,6 +77,15 @@ public sealed record HostResult
     public double AverageCpuFrameMs { get; init; }
     public double P95CpuFrameMs { get; init; }
 
+    /// <summary>Frames recorded beside the next update (<c>RENDER_PIPELINED=1</c>).</summary>
+    public long OverlappedFrames { get; init; }
+
+    /// <summary>Of those, the ones whose update waited for the recording before its end.</summary>
+    public long EarlyJoins { get; init; }
+
+    /// <summary>The state hash of the world as the scene ends.</summary>
+    public ulong WorldHash { get; init; }
+
     /// <summary>The configuration the engine was built in (Debug/Release).</summary>
     public string Configuration { get; init; } = "";
 

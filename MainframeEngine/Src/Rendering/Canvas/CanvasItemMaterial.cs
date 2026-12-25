@@ -49,6 +49,7 @@ public sealed class CanvasItemMaterial : Material
         set
         {
             if (field == value) return;
+            RenderLane.Join();
             field = value;
             Touch();
         }
@@ -61,6 +62,7 @@ public sealed class CanvasItemMaterial : Material
         set
         {
             if (field == value) return;
+            RenderLane.Join();
             field = value;
             Touch();
         }

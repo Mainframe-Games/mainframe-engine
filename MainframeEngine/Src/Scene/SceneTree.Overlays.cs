@@ -29,8 +29,10 @@ public sealed partial class SceneTree
     {
         foreach (var overlay in _overlays)
         {
-            if (overlay.IsOpen)
-                overlay.Process(delta);
+            if (!overlay.IsOpen)
+                continue;
+            RenderLane.Join();
+            overlay.Process(delta);
         }
     }
 
@@ -40,7 +42,10 @@ public sealed partial class SceneTree
         var overlays = _overlays;
         for (var i = overlays.Length - 1; i >= 0; i--)
         {
-            if (overlays[i].IsOpen && overlays[i].HandleInput(inputEvent))
+            if (!overlays[i].IsOpen)
+                continue;
+            RenderLane.Join();
+            if (overlays[i].HandleInput(inputEvent))
                 return true;
         }
 

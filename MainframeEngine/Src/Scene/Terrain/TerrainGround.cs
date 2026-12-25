@@ -85,13 +85,33 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
     public TerrainData Data => _data;
 
     /// <summary>Where the map's corner is in the world.</summary>
-    public Vector3 Position { get; internal set; }
+    public Vector3 Position
+    {
+        get;
+        internal set
+        {
+            if (value == field)
+                return;
+            RenderLane.Join(); // the macro texture's place
+            field = value;
+        }
+    }
 
     /// <summary>What the log calls it.</summary>
     internal string Name { get; set; } = "Terrain";
 
     /// <summary>False hides the macro texture from the world's surfaces.</summary>
-    internal bool Shown { get; set; } = true;
+    internal bool Shown
+    {
+        get;
+        set
+        {
+            if (value == field)
+                return;
+            RenderLane.Join();
+            field = value;
+        }
+    } = true;
 
     /// <summary>What <see cref="TerrainData.FoliageTypes"/> grows on it.</summary>
     public TerrainFoliage Foliage { get; }
@@ -286,6 +306,7 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
         if (!_data.IsLoaded)
             return _macro;
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        RenderLane.Join();
         _macro = TerrainMacroTexture.Bake(_data, Material, MacroTextureResolution);
         Log.Info($"[Terrain] '{Name}': macro texture {_macro.Resolution}² baked in {watch.Elapsed.TotalMilliseconds:0} ms.");
         return _macro;
@@ -312,6 +333,7 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
     private void ReleaseMacro()
     {
         _macroBake = null;
+        RenderLane.Join();
         _macro = null;
         _macroDirty = false;
         ReleaseMacroGpu();
@@ -447,7 +469,10 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
         {
             _macroBake = null;
             if (bake.IsCompletedSuccessfully && MacroTextureEnabled)
+            {
+                RenderLane.Join();
                 _macro = bake.Result;
+            }
             else if (bake.Exception is { } e)
                 Log.Error($"[Terrain] '{Name}': the macro texture bake failed: {e.InnerException?.Message ?? e.Message}");
         }

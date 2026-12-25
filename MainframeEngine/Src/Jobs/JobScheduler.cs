@@ -42,6 +42,7 @@ internal sealed class JobScheduler : IDisposable
     public static int DefaultWorkerCount => Math.Clamp(Environment.ProcessorCount - 1, 0, MaxWorkers);
 
     [ThreadStatic] private static int t_jobDepth; // > 0 while this thread runs a chunk
+    [ThreadStatic] private static bool t_inRenderJob; // of a job that the render lane scheduled
     [ThreadStatic] private static bool t_waitedBefore; // this thread's first Monitor.Wait (it allocates) is behind it
 
     private readonly object _lock = new();
@@ -63,6 +64,7 @@ internal sealed class JobScheduler : IDisposable
     private volatile int _workerCount;
     private bool _started;
     private bool _helperBusy; // thread index 0 is running chunks on some non-worker thread
+    private bool _laneHelperBusy; // as well, the render lane's index
     private int _frameActive; // active frame-lane jobs that have chunks: background jobs yield while it is not 0
     private int _visit;
     private int _dependencyCapacity = 2; // of every slot
@@ -94,7 +96,14 @@ internal sealed class JobScheduler : IDisposable
         }
     }
 
-    public int ThreadSlots => _workerCount + 1;
+    /// <summary>The indices a chunk may run with: 0 for the thread that completes a job, the workers, and the render lane (<see cref="RenderLane"/>).</summary>
+    public int ThreadSlots => _workerCount + 2;
+
+    // The render lane completes jobs while the main thread completes others: each has an index, or one could starve without workers.
+    private int LaneIndex => _workerCount + 1;
+
+    /// <summary>Whether the calling thread runs a chunk of a job that the render lane did not schedule.</summary>
+    internal static bool IsInsideGameJob => t_jobDepth > 0 && !t_inRenderJob;
 
     /// <summary>
     /// Bytes the worker threads allocated in jobs so far (each worker's total as of the end of its last run, from the end of
@@ -261,6 +270,7 @@ internal sealed class JobScheduler : IDisposable
         job.Done = false;
         job.DependencyCount = 0;
         job.Lane = lane;
+        job.OfRender = RenderLane.IsCurrent;
         return job;
     }
 
@@ -461,28 +471,40 @@ internal sealed class JobScheduler : IDisposable
             throw new InvalidOperationException("Jobs cannot be scheduled or completed from inside a job.");
     }
 
+    /// <summary>For a thread whose frames count for the allocation gates, before its first: its first wait for a job allocates.</summary>
+    internal void WarmCaller()
+    {
+        lock (_lock)
+            WarmCallerLocked();
+    }
+
+    // A thread's first Monitor.Wait allocates its waiter (the gates' 120 B flake). A caller blocks only when a worker is
+    // slow, so that first block, and its bytes, fell in whichever gated frame was slow.
+    private void WarmCallerLocked()
+    {
+        if (t_waitedBefore)
+            return;
+        t_waitedBefore = true;
+        Monitor.Wait(_lock, 0);
+    }
+
     private void WaitFor(Job job, int generation)
     {
         ThrowIfInsideJob();
         using var scope = JobMarkers.Wait.Auto();
         var helping = false;
+        var onLane = RenderLane.IsCurrent;
+        ref var busy = ref onLane ? ref _laneHelperBusy : ref _helperBusy;
         var spun = false; // without news
         lock (_lock)
         {
-            // A thread's first Monitor.Wait allocates its waiter (the gates' 120 B flake). A caller blocks only when a
-            // worker is slow, so that first block, and its bytes, fell in whichever gated frame was slow: warm it now.
-            if (!t_waitedBefore)
-            {
-                t_waitedBefore = true;
-                Monitor.Wait(_lock, 0);
-            }
-
+            WarmCallerLocked();
             try
             {
                 while (job.Generation == generation && !job.Done)
                 {
-                    if (!helping && !_helperBusy)
-                        _helperBusy = helping = true;
+                    if (!helping && !busy)
+                        busy = helping = true;
                     var ready = helping ? ReadyInTreeLocked(job, ++_visit) : null;
                     if (ready is null)
                     {
@@ -516,7 +538,7 @@ internal sealed class JobScheduler : IDisposable
                     AutoResetEvent? bed = null;
                     try
                     {
-                        RunChunks(ready, 0);
+                        RunChunks(ready, onLane ? LaneIndex : 0);
                     }
                     finally
                     {
@@ -532,7 +554,7 @@ internal sealed class JobScheduler : IDisposable
             {
                 if (helping)
                 {
-                    _helperBusy = false;
+                    busy = false;
                     _news++; // another completer may help now
                     if (_waiterCount > 0)
                         Monitor.PulseAll(_lock);
@@ -610,12 +632,13 @@ internal sealed class JobScheduler : IDisposable
     // leaves a background job between chunks when frame work is ready, and looks for work again.
     private void RunChunks(Job job, int thread)
     {
-        var yields = job.Lane == JobLane.Background && thread != 0;
+        var yields = job.Lane == JobLane.Background && thread != 0 && thread != LaneIndex;
         var chunk = Interlocked.Increment(ref job.Next) - 1;
         if (chunk >= job.Chunks)
             return;
         using var scope = job.Marker.Auto(); // one zone per run on this thread, not one per chunk
         t_jobDepth++;
+        t_inRenderJob = job.OfRender;
         try
         {
             do
@@ -794,6 +817,28 @@ internal sealed class JobScheduler : IDisposable
         }
     }
 
+    /// <summary>The same for any lock that threads share while an allocation gate counts: blocks a thread of its own on it once.</summary>
+    internal static void WarmLock(Lock gate)
+    {
+        var thread = new Thread(() =>
+        {
+            lock (gate)
+            {
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "Lock warm-up",
+        };
+        lock (gate)
+        {
+            thread.Start();
+            HoldUntilBlocked(thread);
+        }
+
+        thread.Join();
+    }
+
     private void WorkerEntry(object? state)
     {
         var index = (int)state!;
@@ -883,6 +928,7 @@ internal sealed class JobScheduler : IDisposable
         public int[] DependencyGenerations = new int[dependencies];
         public int DependencyCount;
         public JobLane Lane;
+        public bool OfRender; // scheduled by the render lane
         public int Visit; // ReadyInTreeLocked's mark
     }
 }

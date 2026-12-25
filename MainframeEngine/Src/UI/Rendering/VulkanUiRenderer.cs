@@ -138,6 +138,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
     /// </summary>
     public void BeginFrame()
     {
+        RenderLane.Join();
         if ((!_listConsumed || !_panelsConsumed) && _listHasSavedTargets && RmlCore.IsInitialised)
         {
             Log.Debug("[UI] A frame with saved UI layers was skipped; regenerating UI textures.");
@@ -228,6 +229,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
 
     protected override ulong CompileGeometry(ReadOnlySpan<RmlVertex> vertices, ReadOnlySpan<int> indices)
     {
+        RenderLane.Join();
         var range = _arena.Allocate(vertices, indices);
         int index;
         if (_freeGeometry.Count > 0)
@@ -268,6 +270,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
 
     protected override void ReleaseGeometry(ulong geometry)
     {
+        RenderLane.Join();
         ref var slot = ref ResolveGeometry(geometry, out var ok);
         if (!ok)
             return;
@@ -448,6 +451,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
 
     protected override ulong LoadTexture(string source, out int width, out int height)
     {
+        RenderLane.Join();
         width = height = 0;
         if (source.StartsWith(EngineScheme, StringComparison.Ordinal))
             return LoadEngineTexture(source[EngineScheme.Length..], out width, out height);
@@ -467,6 +471,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
 
     public override bool PreloadTexture(string source)
     {
+        RenderLane.Join();
         ArgumentNullException.ThrowIfNull(source);
         if (source.Length == 0 || source.StartsWith(EngineScheme, StringComparison.Ordinal) || _loadedImages.Contains(source) ||
             _preloaded.ContainsKey(source))
@@ -481,6 +486,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
 
     private void DropPreloads()
     {
+        RenderLane.Join();
         foreach (var (texture, _, _) in _preloaded.Values)
             texture.Dispose(); // deletion queue
         _preloaded.Clear();
@@ -591,6 +597,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
     // RmlUi generates textures for glyph atlases (and their font effects); images arrive through LoadTexture.
     protected override ulong GenerateTexture(ReadOnlySpan<byte> rgba, int width, int height)
     {
+        RenderLane.Join();
         if (_textGamma is null)
             return AddTexture(GpuTexture.Create2D(_ctx, (uint)width, (uint)height, rgba, TextureColorSpace.Linear, TextureSampling.LinearClamp), width, height, 0);
         var copy = ArrayPool<byte>.Shared.Rent(rgba.Length);
@@ -609,6 +616,7 @@ public sealed unsafe partial class VulkanUiRenderer : RmlRenderInterface, IOverl
 
     protected override void ReleaseTexture(ulong texture)
     {
+        RenderLane.Join();
         if (_imageSources.Remove(texture, out var source))
             _loadedImages.Remove(source);
         FreeTexture(texture);
