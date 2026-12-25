@@ -29,6 +29,7 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `WavWriter`, `WavSampleFormat` | [Audio/Decoding/WavWriter.cs](../../MainframeEngine/Src/Audio/Decoding/WavWriter.cs) | 16-bit PCM / 32-bit float WAV export |
 | `AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`, `AudioListener`, `MusicPlayer` | [Audio/Emitters/](../../MainframeEngine/Src/Audio/Emitters/) | components |
 | `AudioSpatializer`, `AudioSpatialVoice` | [Audio/AudioSpatializer.cs](../../MainframeEngine/Src/Audio/AudioSpatializer.cs) | places voices in 3D in place of panning; [Spatializers](#spatializers) |
+| `AudioAcoustics`, `SoundReflection` | [Audio/AudioAcoustics.cs](../../MainframeEngine/Src/Audio/AudioAcoustics.cs) | the reverb of the place around the listener; [The reverb of a place](#the-reverb-of-a-place) |
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |
 | `AudioMixRoot`, `AudioGraph`, `AudioVoice`, `VoiceSource`, `SpatialSmoother`, `BusProcessor` | [Audio/Graph/](../../MainframeEngine/Src/Audio/Graph/) | audio-thread side (internal) |
 | `SpscRing<T>`, `AudioStreamChannel`, `AudioStreamer` | [Audio/Threading/](../../MainframeEngine/Src/Audio/Threading/) | lock-free rings, streaming thread (internal) |
@@ -360,6 +361,22 @@ the centre, as in Godot; until 2026-10-06 it was equal-power around the camera p
 - Sounds without a place and 2D emitters are not changed.
 - Set it or take it away at any time: what plays fades from one to the other in some milliseconds. The server disposes it when it ends.
 - To write one, derive from `AudioSpatializer` and `AudioSpatialVoice`. The second one's `Process` runs on the audio thread, so it must not allocate or lock.
+
+### The reverb of a place
+
+`AudioServer.Acoustics` gives sounds in 3D the reverb of the place where the listener is, worked out from the surfaces around ([ADR 0423](../../memory/decisions/0423-the-reverb-of-a-place.md)). [Steam Audio](steam-audio.md#the-reverb-of-a-place) is one, in
+a package of its own.
+
+- **Surfaces** are the colliders of static `Body3D`s near the listener. A `SoundReflection` beside a body says how much of the low, middle and high tones it swallows; there are some to start with, such as `SoundReflection.Concrete` and `Carpet`.
+  `AudioServer.AcousticsLayers` leaves layers out, such as invisible walls.
+- **It follows the level.** Every quarter of a second the server looks at what is around. When a body came, went, moved or changed, or the listener is well away from where it was, it hands the triangles over anew. The rays run on a thread of their own.
+- **What goes in** is each positional 3D sound with its volume, the volumes of its buses and what [walls](#sounds-behind-walls) leave of it. Distance takes only half as many dB from it as from the sound, so that far sounds are more of the room.
+  The reverb joins the master bus before its effects. The effects of other buses do not count for it.
+- **Turn it on or off at any time.** It fades in 50 ms. The server disposes it when it ends.
+- `AudioServerStats.AcousticsTriangles` is how many triangles it has. Above 200,000 it takes no more and logs a warning.
+- To write one, derive from `AudioAcoustics`. It is called from three threads; its remarks say which.
+
+For a reverb that does not depend on the place, use the effect of a [bus](#buses).
 
 ### Sounds behind walls
 

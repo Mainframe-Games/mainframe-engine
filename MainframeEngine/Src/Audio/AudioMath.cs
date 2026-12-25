@@ -87,6 +87,12 @@ public static class AudioMath
     }
 
     /// <summary>
+    /// How much louder than what is heard from the place of a sound its reverb gets it. Distance takes less from a reverb: the half in dB, so that far sounds are more of the room.
+    /// </summary>
+    /// <param name="attenuation">What distance leaves of the sound.</param>
+    internal static float RoomGain(float attenuation) => 1f / MathF.Sqrt(Math.Clamp(attenuation, 1f / 1024f, 1f));
+
+    /// <summary>
     /// Projects a world-space emitter into listener space (the listener looks down its −Z) and returns the full 3D
     /// distance and the left/right pan in <c>[−1, 1]</c>. The emitter is flattened onto the horizontal listener plane
     /// (<c>(x, −z)</c>, front = +y) for the pan direction only; elevation does not pan but does count toward distance.

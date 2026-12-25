@@ -14,8 +14,8 @@
     <IsPackable>true</IsPackable>
     <PackageId>MainframeEngine.SteamAudio</PackageId>
     <Title>Steam Audio for Mainframe Engine</Title>
-    <Description>Places the sounds of a Mainframe Engine game in 3D for headphones with Valve's Steam Audio.</Description>
-    <PackageTags>game;engine;gamedev;audio;hrtf;steam-audio;mainframe</PackageTags>
+    <Description>Places the sounds of a Mainframe Engine game in 3D for headphones, with the reverb of the place where the player is, by Valve's Steam Audio.</Description>
+    <PackageTags>game;engine;gamedev;audio;hrtf;reverb;steam-audio;mainframe</PackageTags>
     <PackageIcon>icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <!-- The library's own licences are in licenses/. -->
