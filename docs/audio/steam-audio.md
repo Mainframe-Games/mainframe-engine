@@ -1,6 +1,7 @@
 # Steam Audio
 
 `MainframeEngine.SteamAudio` places the sounds of a game in 3D for headphones with Valve's [Steam Audio](https://valvesoftware.github.io/steam-audio/): above, below, ahead and behind, not only left and right
+and gives them the reverb of the place where the player is
 ([ADR 0314](../../memory/decisions/0314-steam-audio-acoustics.md), [ADR 0422](../../memory/decisions/0422-steam-audio-is-a-package.md)).
 
 It is a NuGet package of its own, as its library adds 25 to 53 MB to a game for each platform:
@@ -20,6 +21,28 @@ audio.Spatializer = headphones ? new SteamAudioSpatializer() : null;
 - **Platforms:** Windows and Linux x64, macOS arm64 and x64. Elsewhere the constructor throws an `InvalidOperationException`; catch it and go on with panning.
 - **Credits:** Steam Audio is under the Apache License 2.0. Its licence and those of what it contains are in the package's `licenses/`; ship them with the game.
 
+## The reverb of a place
+
+```csharp
+audio.Acoustics = new SteamAudioAcoustics { Headphones = headphones };
+world.Spawn(new LocalTransform(at), new Body3D(BodyMode.Static), new Collider3D(wall), SoundReflection.Brick);
+```
+
+A tunnel rings, a living room does not, and in a field there is hardly any. It is on loudspeakers what it is on headphones, so it does not depend on the spatializer. [The engine](audio.md#the-reverb-of-a-place) finds the surfaces.
+
+| Setting | At first | |
+|---|---|---|
+| `Rays` | 1,024 | for each time it is worked out. More is steadier |
+| `Bounces` | 128 | surfaces that a ray goes to. A small room that rings for long needs more |
+| `MaxSeconds` | 2 | the longest reverb. The audio thread pays for it |
+| `Headphones` | off | the reverb comes from around the head |
+| `Volume` | 1 | as physics has it, which is tested against Sabine's and Eyring's formulas. Many games want less |
+
+Rays go from the listener from surface to surface, and what comes back is a sound of up to `MaxSeconds`, in four channels that tell the direction. Every sound is convolved with it. In the cloud (x64), working it out takes 20 to 30 ms for a room on a thread of
+its own, up to ten times a second while the listener moves, and the audio thread needs 0.15 ms for each 10 ms block, however many sounds play.
+
+A sound in the next room has the reverb of the room where the listener is.
+
 ## How it works
 
 Each voice has a binaural effect, which filters its sound as the head and ears would from that direction. Steam Audio takes blocks of one size and sound devices ask for any, so what is heard is 128 samples (2.7 ms) late.
@@ -38,4 +61,4 @@ version and the hashes there, and `Phonon.Version`.
 
 ## Not there yet
 
-The reverb of rooms and sounds that come through a doorway, which are the next steps of [Audio 2.0](../proposals/audio-2.md#ray-traced-acoustics-with-steam-audio).
+Sounds that come through a doorway instead of through the wall, which is the next step of [Audio 2.0](../proposals/audio-2.md#ray-traced-acoustics-with-steam-audio).

@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 namespace MainframeEngine.SteamAudio;
 
 /// <summary>
@@ -15,22 +13,7 @@ public sealed unsafe class SteamAudioSpatializer : AudioSpatializer
     /// <exception cref="InvalidOperationException">Its library is not there for this platform, or does not start.</exception>
     public SteamAudioSpatializer()
     {
-        var settings = new Phonon.ContextSettings
-        {
-            Version = Phonon.Version,
-            Simd = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? Phonon.SimdNeon : Phonon.SimdAvx2, // the most it may use
-        };
-        nint context;
-        try
-        {
-            Check(Phonon.ContextCreate(&settings, &context), "start");
-        }
-        catch (Exception e) when (e is DllNotFoundException or BadImageFormatException or EntryPointNotFoundException)
-        {
-            throw new InvalidOperationException($"Steam Audio's library is not there for {RuntimeInformation.RuntimeIdentifier}: {e.Message}", e);
-        }
-
-        _context = context;
+        _context = Phonon.Start();
     }
 
     /// <summary>Goes between the directions that were measured instead of to the nearest one, for smoother moves. Costs about twice as much. Set it before the first sound. It does nothing on macOS, which always takes the nearest one.</summary>
@@ -44,12 +27,12 @@ public sealed unsafe class SteamAudioSpatializer : AudioSpatializer
         if (!_hrtfs.TryGetValue(sampleRate, out var hrtf))
         {
             var settings = new Phonon.HrtfSettings { Volume = 1f };
-            Check(Phonon.HrtfCreate(_context, &audio, &settings, &hrtf), "load its HRTF");
+            Phonon.Check(Phonon.HrtfCreate(_context, &audio, &settings, &hrtf), "load its HRTF");
             _hrtfs[sampleRate] = hrtf;
         }
 
         nint effect;
-        Check(Phonon.BinauralEffectCreate(_context, &audio, &hrtf, &effect), "make a voice");
+        Phonon.Check(Phonon.BinauralEffectCreate(_context, &audio, &hrtf, &effect), "make a voice");
         // Between directions, 4.8.1 for macOS loses the time by which one ear hears a sound before the other (SteamAudioTests).
         return new BinauralVoice(effect, hrtf, Interpolate && !OperatingSystem.IsMacOS());
     }
@@ -69,11 +52,5 @@ public sealed unsafe class SteamAudioSpatializer : AudioSpatializer
         if (context != 0)
             Phonon.ContextRelease(&context);
         base.Dispose(disposing);
-    }
-
-    private static void Check(int error, string what)
-    {
-        if (error != 0)
-            throw new InvalidOperationException($"Steam Audio could not {what} (error {error}).");
     }
 }

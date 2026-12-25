@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using MainframeEngine.Ecs;
 
@@ -91,6 +93,30 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     {
         slot = _world.TryGet<Body3D>(entity, out var body) ? body.Slot - 1 : -1;
         return slot >= 0 && _backend.IsBodyOf(slot, entity);
+    }
+
+    /// <summary>A number that changes when a static body is moved, or gets another shape or surface; 0 for one that is not static.</summary>
+    internal int HashOfStatic(Entity entity)
+    {
+        if (!TryFind(entity, out var slot) || _given[slot] is not { Body.Mode: BodyMode.Static, Shape: { } shape })
+            return 0;
+        _backend.Read(slot, out var position, out var rotation, out _, out _);
+        var surface = _world.TryGet<SoundReflection>(entity, out var own) ? own : new SoundReflection();
+        return HashCode.Combine(entity, RuntimeHelpers.GetHashCode(shape), position, rotation, surface.Low, surface.Middle, surface.High, surface.Scattering);
+    }
+
+    /// <summary>The shape of a static body, and where that is as the physics has it.</summary>
+    internal bool TryGetStatic(Entity entity, [NotNullWhen(true)] out Shape3D? shape, out Transform3D place, out SoundReflection surface)
+    {
+        (shape, place, surface) = (null, default, default);
+        if (!TryFind(entity, out var slot) || _given[slot] is not { Body.Mode: BodyMode.Static, Shape: not null } given || given.Collider.Shape.Value is not { } own)
+            return false;
+        _backend.Read(slot, out var position, out var rotation, out _, out _);
+        shape = own;
+        place = GlobalTransform.From(new LocalTransform(position, rotation) { Scale = given.Scale }).ToTransform3D() *
+            GlobalTransform.From(new LocalTransform(given.Collider.Offset, given.Collider.Rotation)).ToTransform3D();
+        surface = _world.TryGet<SoundReflection>(entity, out var reflection) ? reflection : new SoundReflection();
+        return true;
     }
 
     public bool ApplyImpulse(Entity entity, Vector3 impulse, Vector3? position)

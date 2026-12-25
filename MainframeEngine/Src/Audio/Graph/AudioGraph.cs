@@ -19,8 +19,11 @@ internal sealed class AudioGraph : IDisposable
     /// </summary>
     public const float UnityVolume = 1.4142135f;
 
-    private AudioGraph(BusNode[] buses, AudioVoice[] voices, MusicVoice[] musicVoices)
+    private readonly RoomMix _room;
+
+    private AudioGraph(BusNode[] buses, AudioVoice[] voices, MusicVoice[] musicVoices, RoomMix room)
     {
+        _room = room;
         Buses = buses;
         Voices = voices;
         MusicVoices = musicVoices;
@@ -32,8 +35,8 @@ internal sealed class AudioGraph : IDisposable
     /// <summary>Every bus's adaptive-music voices (<see cref="AudioBusInfo.MusicVoices"/>), bus by bus.</summary>
     public MusicVoice[] MusicVoices { get; }
 
-    /// <summary>Builds the graph for a validated <paramref name="layout"/>; <paramref name="busGains"/> are the initial fader gains.</summary>
-    public static AudioGraph Build(AudioEngine engine, AudioFormat format, AudioBusLayout layout, ReadOnlySpan<float> busGains)
+    /// <summary>Builds the graph for a validated <paramref name="layout"/>; <paramref name="busGains"/> are the initial fader gains, and <paramref name="room"/> takes sounds in 3D to the reverb.</summary>
+    public static AudioGraph Build(AudioEngine engine, AudioFormat format, AudioBusLayout layout, ReadOnlySpan<float> busGains, RoomMix room)
     {
         var count = layout.Buses.Count;
         var buses = new BusNode[count];
@@ -54,6 +57,8 @@ internal sealed class AudioGraph : IDisposable
         {
             var info = layout.Buses[b];
             var mixer = new Mixer(engine, format) { Name = "Bus " + info.Name, Volume = UnityVolume };
+            if (b == 0)
+                mixer.AddModifier(new RoomReturn(room));
             LowPassModifier? lowPass = null;
             foreach (var effect in info.Effects)
             {
@@ -63,9 +68,6 @@ internal sealed class AudioGraph : IDisposable
                 lowPass ??= modifier as LowPassModifier;
                 mixer.AddModifier(modifier);
             }
-
-            var fader = new BusProcessor(format.SampleRate, busGains[b]);
-            mixer.AddModifier(fader);
 
             var parent = -1;
             if (b > 0)
@@ -79,10 +81,13 @@ internal sealed class AudioGraph : IDisposable
                 buses[parent].Mixer.AddComponent(mixer);
             }
 
+            var fader = new BusProcessor(format.SampleRate, busGains[b]) { Parent = parent >= 0 ? buses[parent].Fader : null };
+            mixer.AddModifier(fader);
+
             var first = nextVoice;
             for (var v = 0; v < AudioBus.SlotsFor(info.MaxVoices); v++)
             {
-                var voice = new AudioVoice(engine, format, nextVoice, b);
+                var voice = new AudioVoice(engine, format, nextVoice, b, fader, room);
                 voices[nextVoice++] = voice;
                 mixer.AddComponent(voice.Player);
             }
@@ -98,11 +103,15 @@ internal sealed class AudioGraph : IDisposable
             buses[b] = new BusNode(mixer, fader, lowPass, parent, first, nextVoice - first, firstMusic, nextMusic - firstMusic);
         }
 
-        return new AudioGraph(buses, voices, musicVoices);
+        return new AudioGraph(buses, voices, musicVoices, room);
     }
 
     /// <summary>Audio thread: mixes every bus into <paramref name="buffer"/>.</summary>
-    public void Mix(Span<float> buffer, int channels) => Buses[0].Mixer.Process(buffer, channels);
+    public void Mix(Span<float> buffer, int channels)
+    {
+        _room.Begin(buffer.Length / Math.Max(channels, 1));
+        Buses[0].Mixer.Process(buffer, channels);
+    }
 
     /// <summary>Audio thread: stops every voice (the graph is being retired).</summary>
     public void HaltAll()

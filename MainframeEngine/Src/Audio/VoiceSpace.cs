@@ -24,8 +24,9 @@ internal static class VoiceSpace
         AudioMath.ProjectToListener(listener, position, sound.PanningStrength, out var distance, out var pan);
 
         var parameters = VoiceParams.Default;
-        parameters.Gain = AudioMath.DbToLinear(sound.VolumeDb) *
-            AudioMath.Attenuation(sound.Model, distance, sound.UnitSize, sound.MaxDistance, sound.RolloffFactor);
+        var attenuation = AudioMath.Attenuation(sound.Model, distance, sound.UnitSize, sound.MaxDistance, sound.RolloffFactor);
+        parameters.Gain = AudioMath.DbToLinear(sound.VolumeDb) * attenuation;
+        parameters.Room = AudioMath.RoomGain(attenuation);
         AudioMath.PanGains(pan, out parameters.PanLeft, out parameters.PanRight);
         parameters.Direction = AudioMath.DirectionTo(listener, position, sound.PanningStrength);
 

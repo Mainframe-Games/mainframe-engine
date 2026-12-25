@@ -20,6 +20,21 @@ internal sealed class BusProcessor : SoundModifier
         Name = "Bus Fader";
     }
 
+    /// <summary>The fader that it goes through next; null for the master's.</summary>
+    public BusProcessor? Parent { get; init; }
+
+    /// <summary>What is left of a sound at the master bus.</summary>
+    public float GainToMaster
+    {
+        get
+        {
+            var gain = 1f;
+            for (var bus = this; bus.Parent is { } parent; bus = parent)
+                gain *= bus._targetGain;
+            return gain;
+        }
+    }
+
     public float TargetGain
     {
         get => _targetGain;

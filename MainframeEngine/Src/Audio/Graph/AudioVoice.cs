@@ -25,12 +25,12 @@ internal enum VoiceStatus : byte
 /// </summary>
 internal sealed class AudioVoice : IDisposable
 {
-    public AudioVoice(AudioEngine engine, AudioFormat format, int index, int busIndex)
+    public AudioVoice(AudioEngine engine, AudioFormat format, int index, int busIndex, BusProcessor? fader = null, RoomMix? room = null)
     {
         Index = index;
         BusIndex = busIndex;
         Source = new VoiceSource(format.SampleRate);
-        Smoother = new SpatialSmoother(format.SampleRate, Source);
+        Smoother = new SpatialSmoother(format.SampleRate, Source) { Fader = fader, Room = room };
         Player = new SoundPlayer(engine, format, Source)
         {
             Name = "Voice " + index,
@@ -237,6 +237,9 @@ internal struct VoiceParams
     public float Pitch;
     /// <summary>For a spatializer: to the sound as the listener sees it, as long as it is heard from there alone, up to 1. Zero pans.</summary>
     public Vector3 Direction;
+
+    /// <summary>For the reverb of the place: how much louder than <see cref="Gain"/> it gets the sound. 0 is not at all.</summary>
+    public float Room;
 
     public static VoiceParams Default => new() { Gain = 1f, PanLeft = 1f, PanRight = 1f, Pitch = 1f };
 }

@@ -32,6 +32,7 @@ internal sealed class SpatialSmoother : SoundModifier
     private float _amount;
     private float _placed, _targetPlaced; // 0 is panned and 1 is placed by the spatializer
     private AudioSpatialVoice? _placing; // it has heard this sound so far
+    private float _room, _targetRoom;
     private bool _fading;
     private readonly VoiceSource? _source;
     private float _edge = 1f; // of a fade over a set time, on top of the gain
@@ -53,6 +54,12 @@ internal sealed class SpatialSmoother : SoundModifier
 
     /// <summary>Game thread: what made <see cref="Spatial"/>.</summary>
     public AudioSpatializer? SpatialOf { get; set; }
+
+    /// <summary>Where sounds in 3D go beside their bus, for the reverb.</summary>
+    public RoomMix? Room { get; init; }
+
+    /// <summary>Of the voice's bus, whose volume counts for the reverb too.</summary>
+    public BusProcessor? Fader { get; init; }
 
     /// <summary>True once a fade-out has reached silence.</summary>
     public bool FadedOut { get; private set; }
@@ -78,6 +85,7 @@ internal sealed class SpatialSmoother : SoundModifier
         _positional = positional;
         _placed = _targetPlaced;
         _placing = null;
+        _room = _targetRoom * (Fader?.GainToMaster ?? 1f);
         _fading = false;
         (_edge, _edgeStep) = fadeInSeconds > 0f ? (0f, 1f / (fadeInSeconds * _sampleRate)) : (1f, 0f);
         FadedOut = false;
@@ -92,6 +100,7 @@ internal sealed class SpatialSmoother : SoundModifier
         _targetLeft = Sanitize(parameters.PanLeft, 0f, 1f);
         _targetRight = Sanitize(parameters.PanRight, 0f, 1f);
         _targetLowPass = AudioMath.LowPassCoefficient(parameters.LowPassHz, _sampleRate);
+        _targetRoom = Sanitize(parameters.Room, 0f, 64f);
         _targetPlaced = 0f;
         if (parameters.Direction != default)
         {
@@ -127,9 +136,12 @@ internal sealed class SpatialSmoother : SoundModifier
             return;
         }
 
+        // What the reverb gets of this block: empty when it gets nothing.
+        var room = _positional && channels == 2 && (_room > 0f || _targetRoom > 0f) && Room is { } mix ? mix.Input(buffer.Length / 2) : default;
+        var roomTarget = room.IsEmpty ? 0f : _targetRoom * (Fader?.GainToMaster ?? 1f);
         if (_positional && channels == 2 && (_placed > 0f || _targetPlaced > 0f) && Spatial is { } spatial)
         {
-            Place(buffer, spatial);
+            Place(buffer, spatial, room, roomTarget);
             return;
         }
 
@@ -138,6 +150,7 @@ internal sealed class SpatialSmoother : SoundModifier
         float fl = _filterLeft, fr = _filterRight;
         float tg = _targetGain, tl = _targetLeft, tr = _targetRight, tlp = _targetLowPass;
         var positional = _positional;
+        var send = _room;
 
         for (var i = 0; i + 1 < buffer.Length; i += channels)
         {
@@ -162,12 +175,19 @@ internal sealed class SpatialSmoother : SoundModifier
                 fr = r;
             }
 
+            if (!room.IsEmpty)
+            {
+                send += (roomTarget - send) * _ramp;
+                room[i / 2] += l * gain * send;
+            }
+
             buffer[i] = l * gain * left;
             buffer[i + 1] = r * gain * right;
             for (var c = 2; c < channels; c++)
                 buffer[i + c] *= gain;
         }
 
+        _room = send < 1e-5f && roomTarget == 0f ? 0f : send;
         _gain = gain;
         _left = left;
         _right = right;
@@ -179,7 +199,7 @@ internal sealed class SpatialSmoother : SoundModifier
     }
 
     // As Process, but a spatializer makes both sides. While it starts and ends, the panned sound fades into its own.
-    private void Place(Span<float> buffer, AudioSpatialVoice spatial)
+    private void Place(Span<float> buffer, AudioSpatialVoice spatial, Span<float> room, float roomTarget)
     {
         if (_placing != spatial)
         {
@@ -200,6 +220,17 @@ internal sealed class SpatialSmoother : SoundModifier
                 var sample = (buffer[2 * i] + buffer[2 * i + 1]) * 0.5f;
                 _filterLeft = _lowPass < 0.9999f ? _filterLeft + (sample - _filterLeft) * _lowPass : sample;
                 mono[i] = _filterLeft * _gain;
+            }
+
+            if (!room.IsEmpty)
+            {
+                for (var i = 0; i < frames; i++)
+                {
+                    _room += (roomTarget - _room) * _ramp;
+                    room[i] += mono[i] * _room;
+                }
+
+                room = room[frames..];
             }
 
             _filterRight = _filterLeft;
