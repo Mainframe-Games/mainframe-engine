@@ -159,6 +159,7 @@ internal sealed class TreeStand
 {
     private readonly Dictionary<(FoliageMaterial3D, int, bool, int), FoliageMaterial3D> _levelMaterials = [];
     private readonly Dictionary<TreeImpostor, ImpostorMaterial3D> _impostorMaterials = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<ImpostorMaterial3D> _flatImpostors = new(ReferenceEqualityComparer.Instance); // of LowPoly trees: no variation per tree
     private readonly Dictionary<Material, (int Lod, int Levels, bool Impostor)> _levels = new(ReferenceEqualityComparer.Instance);
     private bool _built;
 
@@ -277,8 +278,8 @@ internal sealed class TreeStand
     {
         var settings = Settings;
         var bark = species.ResolveBarkMaterial(mesh);
-        var impostor = settings.HasImpostors && mesh.Style == Trees.TreeStyle.Realistic
-            ? mesh.GetImpostor(bark, species.ResolveLeafMaterial(mesh), new TreeImpostorOptions // which bakes level 0
+        var impostor = settings.HasImpostors
+            ? mesh.GetImpostor(bark, species.ResolveLeafMaterial(mesh), new TreeImpostorOptions
             {
                 Frames = Math.Clamp(settings.ImpostorFrames, 2, 16),
                 CellSize = Math.Clamp(settings.ImpostorResolution, 16, 512),
@@ -300,7 +301,7 @@ internal sealed class TreeStand
         {
             var isImpostor = lod >= meshLevels;
             Material? trunk = isImpostor ? ImpostorMaterial(impostor!, species, mesh, lod, levels) : LevelMaterial(bark, s, lod, levels, impostor is not null);
-            var perTree = settings.LodSelection == TreeLodSelection.PerInstance && trunk is FoliageMaterial3D { InstanceVisibility: true } or ImpostorMaterial3D;
+            var perTree = settings.LodSelection == TreeLodSelection.PerInstance && trunk is FoliageMaterial3D { InstanceVisibility: true } or ImpostorMaterial3D { InstanceVisibility: true };
             var batch = new TreeBatch
             {
                 Chunk = chunk,
@@ -345,15 +346,25 @@ internal sealed class TreeStand
         if (!_impostorMaterials.TryGetValue(impostor, out var material))
         {
             material = impostor.CreateMaterial();
-            if (species.ResolveLeafMaterial(mesh) is FoliageMaterial3D leaves)
+            var leafMaterial = species.ResolveLeafMaterial(mesh);
+            // Only foliage materials pick their level and vary per tree: a LowPoly tree's flat materials do neither, so its
+            // impostor switches with the chunk and keeps the meshes' colour.
+            var perTree = leafMaterial is FoliageMaterial3D;
+            if (leafMaterial is FoliageMaterial3D leaves)
             {
                 material.Translucency = leaves.Translucency;
                 material.TranslucencyColor = leaves.TranslucencyColor;
                 material.TranslucencyScatter = leaves.TranslucencyScatter;
                 material.LeafRoughness = leaves.Roughness;
             }
+            else
+            {
+                material.Translucency = 0f;
+                material.LeafRoughness = (leafMaterial as StandardMaterial3D)?.Roughness ?? material.LeafRoughness;
+                _flatImpostors.Add(material);
+            }
 
-            material.InstanceVisibility = Settings.LodSelection == TreeLodSelection.PerInstance;
+            material.InstanceVisibility = perTree && Settings.LodSelection == TreeLodSelection.PerInstance;
             _impostorMaterials.Add(impostor, material);
         }
 
@@ -393,8 +404,9 @@ internal sealed class TreeStand
                     far.InstanceVisibilityMargin = margin;
                     far.InstanceShadowBegin = shadowBegin;
                     far.InstanceShadowEnd = shadowEnd;
-                    far.InstanceValueJitter = settings.InstanceValueJitter;
-                    far.InstanceHueJitter = settings.InstanceHueJitter;
+                    var flat = _flatImpostors.Contains(far);
+                    far.InstanceValueJitter = flat ? 0f : settings.InstanceValueJitter;
+                    far.InstanceHueJitter = flat ? 0f : settings.InstanceHueJitter;
                     far.ShadowDensity = settings.ImpostorShadowDensity;
                     break;
             }
@@ -407,6 +419,7 @@ internal sealed class TreeStand
         Trunks.Clear();
         _levelMaterials.Clear();
         _impostorMaterials.Clear();
+        _flatImpostors.Clear();
         _levels.Clear();
         ChunkCount = 0;
     }

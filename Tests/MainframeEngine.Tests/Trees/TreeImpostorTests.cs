@@ -250,4 +250,53 @@ public sealed class TreeImpostorTests
         Assert.Equal(-1f, material.InstanceShadowBegin);
         Assert.False(impostor.HasShadowRange);
     }
+
+    [Fact]
+    public void ALowPolyBakeKeepsTheBlobsVertexColours()
+    {
+        var mesh = new ArrayMesh();
+        Vector3[] positions = [new(-1f, -1f, 0f), new(1f, -1f, 0f), new(1f, 1f, 0f), new(-1f, 1f, 0f)];
+        var normals = Enumerable.Repeat(Vector3.UnitZ, 4).ToArray();
+        mesh.AddSurface(new MeshSurface(positions, normals, new Vector2[4], [0, 1, 2, 0, 2, 3])
+        {
+            Colors = [.. Enumerable.Repeat(new Vector4(1f, 0.5f, 0f, 1f), 4)],
+        });
+        var white = new StandardMaterial3D { DoubleSided = true };
+        var impostor = TreeImpostorBaker.Bake(mesh, white, white, new TreeImpostorOptions { Frames = 2, CellSize = 16 });
+
+        var covered = Enumerable.Range(0, 32 * 32).Where(i => impostor.AlbedoPixels[i * 4 + 3] == 255).ToArray();
+        Assert.NotEmpty(covered);
+        Assert.All(covered, i =>
+        {
+            Assert.Equal(255, impostor.AlbedoPixels[i * 4]);
+            Assert.InRange(impostor.AlbedoPixels[i * 4 + 1], 126, 129);
+            Assert.Equal(0, impostor.AlbedoPixels[i * 4 + 2]);
+        });
+        Assert.All(Enumerable.Range(0, 16 * 16), i => Assert.Equal(255, impostor.DetailPixels[i * 4 + 1])); // no occlusion added
+    }
+
+    [Fact]
+    public void ALowPolyForestSwitchesToItsImpostorPerChunk()
+    {
+        var options = TreePresets.Load("Aspen Small");
+        var species = new TreeSpecies { Options = options, Baked = [TreeMesh.Generate(options, 271, TreeStyle.LowPoly)] };
+        var trees = TreePlacements.Pack([new TreePlacement(Vector3.Zero, 0f, 1f, 0), new TreePlacement(new Vector3(10f, 0f, 3f), 1f, 1f, 0)]);
+        var stand = new TreeStand();
+        stand.Build([species], trees, new MainframeEngine.Ecs.Forest
+        {
+            ImpostorDistance = 100f,
+            ImpostorFrames = 4,
+            ImpostorResolution = 32,
+            ValueJitter = 0.1f,
+            LodSelection = TreeLodSelection.PerInstance,
+            Collision = false,
+        }.Settings);
+
+        var impostor = Assert.Single(stand.Batches, b => b.IsImpostor);
+        Assert.All(stand.Batches, b => Assert.Null(b.Origins)); // the flat meshes cannot switch per tree, so nothing does
+        var material = Assert.IsType<ImpostorMaterial3D>(impostor.Bark);
+        Assert.Equal((false, 0f, 0f), (material.InstanceVisibility, material.InstanceValueJitter, material.Translucency));
+        foreach (var z in (float[])[10f, 50f, 90f, 99f, 120f, 500f])
+            Assert.Single(stand.Batches, b => b.IsDrawn(new Vector3(0f, 0f, -z), Matrix4x4.Identity, b.Bounds)); // no gap, no overlap
+    }
 }
