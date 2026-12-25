@@ -19,7 +19,7 @@ Without a song, the window offers a new one and the project's songs, newest firs
 
 One song is open at a time. It stays open, with what is not saved, while Studio is closed. Opening another song or ending the game asks about unsaved changes.
 
-`mfe music open` takes `--track`, `--bar` and `--pane` (`roll`, `mixer`, `curves`, `none`) for what is shown first. With `--debug-port 0`, [`mfe debug`](../tools/debug-link.md) can take pictures of the window and end it.
+`mfe music open` takes `--track`, `--bar` and `--pane` (`roll`, `mixer`, `curves`, `none`) for what is shown first. With `--debug-port 0`, [`mfe debug`](../tools/debug-link.md#music) can play it, change its parameters, take pictures of the window and end it.
 `mfe music snapshot Theme --out theme.png` makes a picture without opening a window.
 
 ## Adding Studio to a game
@@ -35,6 +35,25 @@ Both write the same. A game made against a package gets a reference to the packa
 Only Debug builds of the game's executable then carry Studio, like the rest of the developer tools ([ADR 0429](../../memory/decisions/0429-studio-package.md)). Release builds, publishes and exports have neither its assemblies nor its
 helper `mfplughost`, and need no change for it. Songs (`.mfsong`) are never copied to a build or shipped, whatever the export preset says: games play the file that Studio renders, or the `.mfmusic` and stems that it bakes.
 Studio and `mfe music` read songs from the project's `Assets/`.
+
+## Sounds
+
+Studio also makes the two kinds of sound that the engine computes while it plays: [impacts](impacts.md) and [granular sounds](granular.md). **File › New Impact Sound** or **New Granular Sound** makes a `.mfres`; the browser lists those of the project,
+and `mfe music open Assets/Audio/Pan.mfres` starts with one. A sound takes the place of the song, which stays open behind it. Esc goes back.
+
+| Impact | |
+|---|---|
+| Top | Its tones: pitch to the right, loudness upwards, the tail as long as it rings. A **material** has its own; **Edit Them** makes them the sound's, to be dragged, added and removed (double-click) |
+| **From a Recording…** | Finds the tones of an object in the recording of one hit ([how to record it](impacts.md#from-a-recording)). Set the size of the object first |
+| The pad | Click to hit it: an object of another size to the right or left, harder upwards. The line is the sound's own size. Space hits it again |
+
+| Granular | |
+|---|---|
+| Top | The recording that grains are cut from. Drag the edges of the part to use. The buttons above choose the layer and its recordings |
+| Below, right | What the game can set (**Parameters**), and the **curves** by which that moves the layer's volume, density, length, pitch or cutoff. Drag a point; double-click adds or removes one |
+| **Try It** | Knobs for the parameters, as the game would set them. They are not saved. Space starts and stops it, and a change is heard at once |
+
+Every edit can be undone, and Ctrl+S writes the file. A game that runs takes it over by [hot reload](../assets/hot-reload.md). Changes that others write to the file are loaded, as with songs. Sounds play on the `Master` bus, without the effects of the game's buses.
 
 ## Changes from outside
 
@@ -90,6 +109,7 @@ Notes and clips go to the grid of **Snap**. The bar shows a count of gaps when t
 | `AdaptivePanel`, `SongCurves`, `SongSections` | The sections, layers, parameters, transitions and stingers |
 | `DawWindow.File`, `SongDocument.File`, `SongChanges` | Changes from outside: when they are looked at, what is taken or kept, and the differences in words |
 | `SongViewRequest` | `--music-view`: `pane=mixer&track=Bass&bar=5&fit` |
+| `SoundPanel`, `SoundDocument`, `SoundKnobs`, the canvases in `SoundCanvases.cs` | A sound in place of the song ([ADR 0436](../../memory/decisions/0436-sounds-in-studio.md)). Its document edits a copy of the resource, never the one that the game plays |
 | `DawSettings` | Where the panels are and which MIDI keyboards are listened to: `MainframeEngine/studio.json` in the folder for user data |
 
 - **Every edit is a step of the `SongDocument`**, as with `mfe music edit`. A drag is one step.

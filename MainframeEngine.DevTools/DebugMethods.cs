@@ -10,6 +10,13 @@ internal readonly record struct DebugReply(Action<Utf8JsonWriter> Write, Func<bo
 /// <summary>What a method can be asked for. <paramref name="Parameters"/> are in the order that <c>mfe debug</c> takes them, those with a <c>?</c> may be left out.</summary>
 internal sealed record DebugMethod(string Name, string[] Parameters, string Summary, Func<DebugParams, DebugReply> Call);
 
+/// <summary>A developer tool with methods of its own.</summary>
+internal interface IDebugMethods
+{
+    /// <summary>They can be called while the tool is closed.</summary>
+    IReadOnlyList<DebugMethod> DebugMethods { get; }
+}
+
 /// <summary>The methods of the debug link (docs/tools/debug-link.md#methods). All of them run on the main thread, before a frame.</summary>
 internal sealed class DebugMethods : IDisposable
 {
@@ -54,6 +61,7 @@ internal sealed class DebugMethods : IDisposable
             new("report.snapshot", [], "The run report as it is now.", _ => Report()),
             new("watch.start", ["target", "fields"], "Sends the values of an entity's fields when they change, ten times a second at most.", (p) => Watches.Start(p)),
             new("watch.stop", ["watch"], "Ends a watch. So does closing the connection.", p => Watches.Stop(p)),
+            .. (_tree.Studio ??= StudioLink.Create(_tree)) is IDebugMethods studio ? studio.DebugMethods : [],
         ];
     }
 
@@ -62,7 +70,9 @@ internal sealed class DebugMethods : IDisposable
     public DebugReply Call(DebugRequest request)
     {
         var method = Array.Find(_methods, m => m.Name == request.Method)
-            ?? throw new DebugException(DebugException.NoSuchMethod, $"There is no method '{request.Method}'; rpc.methods lists them.");
+            ?? throw new DebugException(DebugException.NoSuchMethod, request.Method.StartsWith("music.", StringComparison.Ordinal) && !StudioLink.IsAvailable
+                ? "This build of the game has no Studio; mfe add studio adds it."
+                : $"There is no method '{request.Method}'; rpc.methods lists them.");
         return method.Call(new DebugParams(request, method.Parameters));
     }
 

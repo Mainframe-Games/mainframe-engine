@@ -7,19 +7,20 @@ ADR 0426.
 | Command | Does |
 |---|---|
 | `mfe music list` | the project's songs, and whether the bake of an adaptive one is `none`, `stale` or `current` |
+| `mfe music new <name>` | an empty song, `Assets/Music/<name>.mfsong`; a path puts it elsewhere |
 | `mfe music describe <song> [--no-notes]` | the [song in words or JSON](#describe) |
 | `mfe music edit <song> <edits.json\|-> [--check]` | makes a list of [edits](#edits) and saves |
 | `mfe music check <song>` | finds [what an ear would](#check); exit code 1 on errors |
 | `mfe music render <song>` | the song's sound file, as its render settings say |
 | `mfe music render <song> --out part.wav [--from 5] [--to 8] [--section Combat]` | bars 5 up to and including 8, or a section, to a file of your own |
 | `mfe music bake <song>` | the stems and `.mfmusic` of an [adaptive song](adaptive-music.md#the-bake); only what changed is rendered |
-| `mfe music open [<song>]` | the [window](daw.md) with the song; it loads what `edit` saves meanwhile |
+| `mfe music open [<song>]` | the [window](daw.md) with the song; it loads what `edit` saves meanwhile. Also takes the `.mfres` of an [impact or granular sound](daw.md#sounds), as `snapshot` does |
 | `mfe music snapshot <song> --out song.png [--track Bass] [--bar 5] [--pane mixer]` | a picture of the window: the tracks, and under them a track's notes, the mixer or the curves |
 | `mfe music presets`, `mfe music effects [<id>]` | the synth's presets; the effects, or the parameters of one (`wavetable`: the synth's) |
 
 `<song>` is a path in the project or a song's name. In this repository: `just mfe music list --project Examples/Demo`.
 
-The usual round is describe, edit, check, and then somebody listens, in the window or to a render: `check` knows how loud a song is and whether
+The `compose` skill (`.claude/skills/compose/SKILL.md`, also in new games) has the round for agents, with examples. It is describe, edit, check, and then somebody listens, in the window or to a render: `check` knows how loud a song is and whether
 it clicks, not whether it is good.
 
 ## Describe
@@ -97,4 +98,4 @@ planning it and comparing the hashes. `Tools/MainframeEngine.Cli/MusicCommands.c
 `MusicCliTests`, `SongAuthoringTests`.
 
 `.ogg` files need the [helper program](studio.md#the-helper-program), which a build of `mfe` in this repository has beside
-it. The `mfe` in the engine package does not have it yet and writes `.wav`.
+it. In a game made against the package it comes with [Studio](daw.md#adding-studio-to-a-game), and without that `mfe` writes `.wav`.

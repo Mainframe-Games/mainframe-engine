@@ -52,7 +52,7 @@ Run the row that fits while you work. Before the push, run the [gates](#gates) o
 | What a 1.x game must change | `just upgrade-sample` | `Examples/UpgradeSample/v2` does what the 1.x baseline of `v1` recorded |
 | Player-facing text | `just l10n-extract`, translate the `.po`, `just l10n-compile` | `just l10n-check` passes; commit the `.po` and `.mo` |
 | Saves or settings | `just qa-settings` | the Demo rebinds, restarts and recovers a damaged save |
-| A song (`.mfsong`) | `just mfe music check <song>`, then `just mfe music bake <song>` or `render` ([songs](docs/audio/studio-cli.md)) | no errors, no warning you did not expect; somebody listens |
+| A song (`.mfsong`) | `just mfe music check <song>`, then `just mfe music bake <song>` or `render` ([songs](docs/audio/studio-cli.md); the `compose` skill) | no errors, no warning you did not expect; somebody listens |
 | Animation clips | the `animate` skill (`.claude/skills/animate/`) | its checks pass and the contact sheet looks right |
 | Docs | `just docs-build` | the site builds |
 

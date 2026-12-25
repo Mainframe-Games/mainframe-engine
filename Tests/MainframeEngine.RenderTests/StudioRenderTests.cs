@@ -21,6 +21,8 @@ public class StudioRenderTests
     [InlineData("adaptive", "1280x720")]
     [InlineData("curves", "1280x720")]
     [InlineData("osc", "1440x900")]
+    [InlineData("impact", "1280x720")]
+    [InlineData("granular", "1280x720")]
     public void MatchesItsGoldenAndAllocatesNothing(string show, string size)
     {
         const int warmup = 60, measured = 240;
