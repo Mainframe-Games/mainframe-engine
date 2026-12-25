@@ -1,7 +1,7 @@
 # ADR 0314 — Steam Audio for ray-traced acoustics in 2.0
 
 - **Date:** 2026-12-21
-- **Status:** accepted (dependency approved by the owner; adoption gated on the phase spike)
+- **Status:** accepted (dependency approved by the owner; adoption gated on the phase spike); where it lives and how it ships is superseded by ADR 0422
 - **Docs:** docs/proposals/audio-2.md (Ray-traced acoustics with Steam Audio)
 
 ## Context

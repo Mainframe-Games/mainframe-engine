@@ -28,6 +28,7 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `ImpactSound`, `ImpactSounds`, `StepSounds`, `Footsteps` | [Audio/Synthesis/ImpactSound.cs](../../MainframeEngine/Src/Audio/Synthesis/ImpactSound.cs) | what is hit rings with the tones of its material, and steps; [Impact sounds](impacts.md) |
 | `WavWriter`, `WavSampleFormat` | [Audio/Decoding/WavWriter.cs](../../MainframeEngine/Src/Audio/Decoding/WavWriter.cs) | 16-bit PCM / 32-bit float WAV export |
 | `AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`, `AudioListener`, `MusicPlayer` | [Audio/Emitters/](../../MainframeEngine/Src/Audio/Emitters/) | components |
+| `AudioSpatializer`, `AudioSpatialVoice` | [Audio/AudioSpatializer.cs](../../MainframeEngine/Src/Audio/AudioSpatializer.cs) | places voices in 3D in place of panning; [Spatializers](#spatializers) |
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |
 | `AudioMixRoot`, `AudioGraph`, `AudioVoice`, `VoiceSource`, `SpatialSmoother`, `BusProcessor` | [Audio/Graph/](../../MainframeEngine/Src/Audio/Graph/) | audio-thread side (internal) |
 | `SpscRing<T>`, `AudioStreamChannel`, `AudioStreamer` | [Audio/Threading/](../../MainframeEngine/Src/Audio/Threading/) | lock-free rings, streaming thread (internal) |
@@ -350,6 +351,15 @@ the centre, as in Godot; until 2026-10-06 it was equal-power around the camera p
   allocate on the audio thread on every block, it does not interpolate panning, and its in-place channel mapping
   corrupts sources narrower than the output. The engine therefore pans in `SpatialSmoother` with the same
   listener-space projection; see the [ADR](../../memory/decisions/0031-positional-audio-engine-panner.md).
+
+### Spatializers
+
+`AudioServer.Spatializer` places the sounds in 3D in place of the panning. [Steam Audio](steam-audio.md) is one, for headphones, in a package of its own.
+
+- It gets each voice as one channel, with volume, distance and walls done, and the direction from the listener. `PanningStrength` says how much of the direction counts, and within 30 cm of the head it counts less.
+- Sounds without a place and 2D emitters are not changed.
+- Set it or take it away at any time: what plays fades from one to the other in some milliseconds. The server disposes it when it ends.
+- To write one, derive from `AudioSpatializer` and `AudioSpatialVoice`. The second one's `Process` runs on the audio thread, so it must not allocate or lock.
 
 ### Sounds behind walls
 
