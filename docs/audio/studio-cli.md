@@ -7,6 +7,7 @@ ADR 0426.
 | Command | Does |
 |---|---|
 | `mfe music list` | the project's songs, and whether the bake of an adaptive one is `none`, `stale` or `current` |
+| `mfe music new <name>` | an empty song, `Assets/Music/<name>.mfsong`; a path puts it elsewhere |
 | `mfe music describe <song> [--no-notes]` | the [song in words or JSON](#describe) |
 | `mfe music edit <song> <edits.json\|-> [--check]` | makes a list of [edits](#edits) and saves |
 | `mfe music check <song>` | finds [what an ear would](#check); exit code 1 on errors |
@@ -19,7 +20,7 @@ ADR 0426.
 
 `<song>` is a path in the project or a song's name. In this repository: `just mfe music list --project Examples/Demo`.
 
-The usual round is describe, edit, check, and then somebody listens, in the window or to a render: `check` knows how loud a song is and whether
+The `compose` skill (`.claude/skills/compose/SKILL.md`, also in new games) has the round for agents, with examples. It is describe, edit, check, and then somebody listens, in the window or to a render: `check` knows how loud a song is and whether
 it clicks, not whether it is good.
 
 ## Describe
@@ -97,4 +98,4 @@ planning it and comparing the hashes. `Tools/MainframeEngine.Cli/MusicCommands.c
 `MusicCliTests`, `SongAuthoringTests`.
 
 `.ogg` files need the [helper program](studio.md#the-helper-program), which a build of `mfe` in this repository has beside
-it. The `mfe` in the engine package does not have it yet and writes `.wav`.
+it. In a game made against the package it comes with [Studio](daw.md#adding-studio-to-a-game), and without that `mfe` writes `.wav`.

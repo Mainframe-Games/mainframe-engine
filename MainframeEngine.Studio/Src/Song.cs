@@ -58,6 +58,9 @@ public sealed class Song
     /// <summary>The track with <paramref name="id"/>, or null.</summary>
     public SongTrack? FindTrack(string id) => Tracks.Find(t => string.Equals(t.Id, id, StringComparison.Ordinal));
 
+    /// <summary>The track with this id, else the first with this name, in any case; or null.</summary>
+    public SongTrack? FindTrackByName(string name) => FindTrack(name) ?? Tracks.Find(t => string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>End of the last clip in ticks (0 for an empty song).</summary>
     [JsonIgnore]
     public long EndTick

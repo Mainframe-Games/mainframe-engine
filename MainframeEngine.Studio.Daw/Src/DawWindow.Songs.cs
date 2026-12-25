@@ -15,11 +15,21 @@ internal sealed partial class DawWindow
 
     /// <summary>Opens a song; what is not saved of the one before is asked about first.</summary>
     /// <param name="path">The file, or its path in the project.</param>
-    public void OpenSong(string path)
+    public void OpenSong(string path) => OpenSong(path, isGuarded: true);
+
+    /// <param name="path">The file, or its path in the project.</param>
+    /// <param name="isGuarded">Says in a dialog what is wrong with the file, and asks about the song before; else it throws, and what is not saved is lost.</param>
+    internal void OpenSong(string path, bool isGuarded)
     {
         var full = Path.GetFullPath(path, ProjectRoot);
         if (Tab is { } open && IsSamePath(open.FilePath, full))
             return;
+        if (!isGuarded)
+        {
+            Load(full);
+            return;
+        }
+
         AskToSave(() => Guard($"Could not open {Path.GetFileName(full)}", () => Load(full)));
     }
 

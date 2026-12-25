@@ -16,6 +16,8 @@ internal static class MusicCommands
 
           list
                 The project's songs: tempo, length, tracks, and whether the bake of an adaptive one is up to date.
+          new <song>
+                An empty song: a name makes Assets/Music/<name>.mfsong, or give a path in the project. `edit` fills it.
           describe <song> [--no-notes]
                 Tempo, tracks, clips, notes, sections, layers, parameters and transitions. As JSON the notes go back into
                 `edit` as they are.
@@ -68,6 +70,7 @@ internal static class MusicCommands
             return args[0] switch
             {
                 "list" => List(command, json, output),
+                "new" => New(command, json, output),
                 "describe" => Describe(command, json, output),
                 "edit" => Edit(command, json, output),
                 "check" => Check(command, json, output),
@@ -238,6 +241,28 @@ internal static class MusicCommands
             output.Write(SongDescription.Text(song.Song, song.Path, notes));
         }
 
+        return 0;
+    }
+
+    private static int New(CommandLine command, bool json, TextWriter output)
+    {
+        using var project = MfeProject.Open(command.Option("--project"));
+        Positionals(command, 1);
+        if (command.Positionals.Count != 1)
+            throw new UsageException("new needs a name for the song");
+        var given = command.Positionals[0];
+        if (!given.EndsWith(SongFormat.Extension, StringComparison.OrdinalIgnoreCase))
+            given += SongFormat.Extension;
+        var isName = !given.AsSpan().ContainsAny('/', '\\');
+        var full = Path.GetFullPath(isName ? Path.Combine(AssetDatabase.ContentFolder, "Music", given) : given, project.Root);
+        if (File.Exists(full))
+            throw new InputException($"{MfeProject.ProjectPath(full)} exists already.");
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        SongFormat.Save(Song.CreateNew(), full);
+        if (json)
+            WriteJson(output, w => w.WriteString("song", MfeProject.ProjectPath(full)));
+        else
+            output.WriteLine(MfeProject.ProjectPath(full));
         return 0;
     }
 

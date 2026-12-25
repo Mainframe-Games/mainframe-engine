@@ -103,7 +103,7 @@ internal sealed class SongTab : IDisposable
         Baked.SetParameter(name, value);
     }
 
-    private void StopAdaptive()
+    public void StopAdaptive()
     {
         Baked.Stop();
         if (Player.IsAdaptive)
@@ -204,7 +204,13 @@ internal sealed class SongTab : IDisposable
             return true;
         }
 
-        var section = fromPlayhead ? Document.Song.Adaptive?.SectionAt((long)Player.PositionTicks)?.Id : null;
+        return PlayAdaptive(fromPlayhead ? Document.Song.Adaptive?.SectionAt((long)Player.PositionTicks)?.Id : null);
+    }
+
+    /// <summary>Plays it adaptively from a section, or from its start section.</summary>
+    /// <returns>False when the song has no playable section.</returns>
+    public bool PlayAdaptive(string? section)
+    {
         if (Player.IsPlaying)
             Player.Stop();
         if (AuditionBaked)
@@ -219,6 +225,15 @@ internal sealed class SongTab : IDisposable
             Baked.TriggerStinger(id);
         else
             Player.TriggerStinger(id);
+    }
+
+    /// <summary>Goes to a section at the next bar, whatever the transitions say.</summary>
+    public void GoToSection(string id)
+    {
+        if (AuditionBaked)
+            Baked.Instance?.GoToSection(id);
+        else
+            Player.GoToSection(id);
     }
 
     /// <summary>T: fires the selected stinger (else the song's first) at its quantum while the song plays adaptively.</summary>
