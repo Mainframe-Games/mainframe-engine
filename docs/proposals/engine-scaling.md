@@ -411,7 +411,7 @@ change in flight per lane, and each step has a benchmark gate.
 - [ ] Approve widening G21c from `MultiMeshInstance3D` to every static mesh, on the render world.
 - [ ] Approve moving bulk prefab spawning from ECS phase 6 to phase 2, so streaming can start earlier.
 - [ ] Confirm no actor model for the simulation; interest management by cell instead.
-- [ ] Confirm or change the M5 targets.
+- [x] The M5 targets are confirmed (Brogan, 2026-12-26).
 
 **Open questions**
 

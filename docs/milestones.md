@@ -388,9 +388,9 @@ G22 photoreal lighting). Recorded for later: the owner places the rows against M
 |---|---|---|
 | G21a Fast start | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G21b Render graph and bindless resources | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
-| G21c GPU-driven scene | 🚧 the GPU culls static meshes and what is hidden behind others, both off by default (ADRs 0410, 0409); left: the owner's look at a street (#444) | [Speed and image quality](proposals/speed-and-image-quality.md) |
+| G21c GPU-driven scene | ✅ the GPU culls static meshes and what is hidden behind others, both off by default (ADRs 0410, 0409) | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G21d Native Metal backend | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
-| G21e Parallel frame | ⬜ after 2.0 (#443) | [Speed and image quality](proposals/speed-and-image-quality.md) |
+| G21e Parallel frame | ✅ a frame is recorded beside the next update, off by default (`rendering.pipelinedFrames`, ADR 0437, #443); recording on several cores is ruled out by the M5's numbers | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G21f Platform bindings off Silk.NET (SDL3, Vulkan bindings) | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G22a Shading calibration | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G22b Relit reflection probes | ✅ `ReflectionProbe3D` (ADR 0307) | [Speed and image quality](proposals/speed-and-image-quality.md) |
@@ -398,10 +398,10 @@ G22 photoreal lighting). Recorded for later: the owner places the rows against M
 | G22d Ground-truth reference scenes | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G22e Clustered forward lighting | ✅ unshadowed omni and spot lights (ADR 0306) | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G22f Area lights | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
-| G22g Screen-space GI and glossy SSR | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
+| G22g Screen-space GI and glossy SSR | 🚧 screen-space GI is built (`PostProcessProfile.SsgiEnabled`, ADR 0444); left: glossy SSR | [Screen-space GI](rendering/screen-space-gi.md) |
 | G22h Motion blur and film camera | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G22i Froxel volumetric fog | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
-| G22j Dynamic diffuse GI | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
+| G22j Dynamic diffuse GI | 🚧 the sun and the sky bounce through voxels (`VoxelGi`, ADR 0448); left: lamps and emissive surfaces | [Voxel GI](rendering/voxel-gi.md) |
 
 ## Developer tools ✅
 
@@ -502,10 +502,13 @@ above that name nodes say how a feature was first built; the linked pages say ho
 |---|---|---|
 | ECS: archetypes in chunks, `[System]`s on every core, change ticks, commands, events, scenes and prefabs as files; rendering, animation, crowds, physics, audio, UI and networking on it; the node tree removed | ✅ phases 0–7 | [ECS](engine/ecs.md), [plan](proposals/ecs-migration.md) |
 | Jolt for 3D physics in place of Jitter2, through the in-house `mfjolt` library | ✅ | [Physics](physics/physics.md) |
-| Scaling: Jobs v2, world cells and a render origin, GPU culling, occlusion culling, world streaming, the shared grid, physics around the player, ground in tiles, network interest by cell | ✅ but for the pipelined frame, after 2.0 (#443), and the owner's look at occlusion culling (#444) | [World streaming](engine/world-streaming.md), [plan](proposals/engine-scaling.md) |
+| Scaling: Jobs v2, world cells and a render origin, GPU culling, occlusion culling, world streaming, the shared grid, physics around the player, ground in tiles, network interest by cell | ✅ the pipelined frame, GPU culling and occlusion culling are off by default | [World streaming](engine/world-streaming.md), [plan](proposals/engine-scaling.md) |
 | Audio 2.0: virtual voices, occlusion, reverb and paths, impact and granular sounds, headphone 3D (`MainframeEngine.SteamAudio`) | ✅ | [Audio](audio/audio.md), [plan](proposals/audio-2.md) |
-| Studio: the music editor as the package `MainframeEngine.Studio`, `mfe music` | ✅; VST3 after 2.0 (#391) | [Studio](audio/daw.md), [plan](proposals/studio-package.md) |
+| Studio: the music editor as the package `MainframeEngine.Studio`, `mfe music` | ✅ with the VST3 plugins of the computer (ADR 0438) | [Studio](audio/daw.md), [plan](proposals/studio-package.md) |
 | In-game editor: F9 in any Debug build | ✅; not yet: handles in 2D, the environment | [Edit mode](tools/edit-mode.md) |
+| Terrain generation: recipes with erosion, rivers and lakes, surfaces by rules, holes for caves; `TerrainWorld` makes 8 km of land in tiles; edit mode changes the recipe | ✅ T0–T8; small leftovers in #723 | [Terrain generation](worlds/terrain-generation.md), [Terrain worlds](worlds/terrain-worlds.md) |
+| Simulated water: surf that runs up a beach, wets the sand, carries what floats and keeps tracks | ✅ B0–B3 in `Examples/Beach`, B5 in the engine; spray (B4) is open | [Surf](worlds/surf.md), [plan](proposals/beach-simulation-demo.md) |
+| DLSS and DLAA on RTX cards, TAAU everywhere else | 🚧 done for Linux, with the export (ADR 0445); left: Windows (#674) | [Plan](proposals/dlss.md) |
 | Agent tooling: run reports, replays with state hashes, scenario tests, `mfe perf`, the debug link | ✅ | [Run reports](tools/run-reports.md), [Debug link](tools/debug-link.md) |
 | Upgrade path: `mfe upgrade --to 2.0`, `mfe upgrade verify`, the guide, hot reload of assets and code | ✅; the API baseline 2.0.0 follows the release (#436) | [Upgrading to 2.0](upgrade/2.0/README.md) |
 
