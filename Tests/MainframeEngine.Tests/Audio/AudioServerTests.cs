@@ -16,8 +16,8 @@ public sealed class AudioServerTests
         Assert.True(server.IsNullDevice);
         Assert.Equal(Rate, server.SampleRate);
         Assert.Equal(["Master", "Music", "SFX", "UI", "Voice"], server.Buses.Select(b => b.Name));
-        Assert.Equal([16, 4, 32, 8, 8], server.Buses.Select(b => b.MaxVoices));
-        Assert.Equal(68, server.TotalVoices);
+        Assert.Equal([16, 4, 64, 8, 8], server.Buses.Select(b => b.MaxVoices));
+        Assert.Equal(100, server.TotalVoices);
         Assert.All(server.Buses.Skip(1), bus => Assert.Same(server.Master, bus.Parent));
     }
 

@@ -109,7 +109,7 @@ public sealed class AudioEmitterTests : IDisposable
     }
 
     [Fact]
-    public void WithoutAVoiceOrAStreamItIsNotPlaying()
+    public void WithoutAStreamItIsNotPlayingAndWithoutAVoiceItIs()
     {
         var max = _server.GetBus("SFX")!.MaxVoices;
         var stream = ResourceHandle.Of(AudioTestUtil.Sine(440f, 5f));
@@ -119,7 +119,8 @@ public sealed class AudioEmitterTests : IDisposable
         var silent = Spawn(default, new AudioEmitter3D(default));
         Render();
         Assert.Equal(max, _server.GetBus("SFX")!.ActiveVoices);
-        Assert.False(World.Read<AudioEmitter3D>(late).Playing);
+        Assert.True(World.Read<AudioEmitter3D>(late).Playing);
+        Assert.Equal(1, _server.Stats.VirtualVoices);
         Assert.False(World.Read<AudioEmitter3D>(silent).Playing);
     }
 
