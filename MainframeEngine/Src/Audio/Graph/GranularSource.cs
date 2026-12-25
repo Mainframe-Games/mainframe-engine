@@ -13,7 +13,7 @@ namespace MainframeEngine.Audio;
 /// Parameters, curves and starts of grains are worked out every <see cref="TickFrames"/> frames from the start of the sound, not once a block, so the
 /// output for a seed does not depend on the size of the device's blocks.
 /// </remarks>
-internal sealed class GranularSource
+internal sealed class GranularSource : SynthSource
 {
     private const int TickFrames = 64;
     private const float SmoothSeconds = 0.010f; // of volume and cutoff, as SpatialSmoother has
@@ -43,12 +43,6 @@ internal sealed class GranularSource
         _smooth = 1f - MathF.Exp(-TickFrames / (SmoothSeconds * deviceRate));
     }
 
-    /// <summary>Frames played at the device's rate.</summary>
-    public long FramesRendered { get; private set; }
-
-    /// <summary>The last grain of a sound with an end has ended.</summary>
-    public bool Ended { get; private set; }
-
     /// <summary>Grains that sound (tests).</summary>
     public int ActiveGrains => _count;
 
@@ -67,7 +61,7 @@ internal sealed class GranularSource
             _values[i] = _targets[i] = program.Parameters.DefaultOf(i);
     }
 
-    public void Release()
+    public override void Release()
     {
         _program = null;
         _count = 0;
@@ -75,7 +69,7 @@ internal sealed class GranularSource
     }
 
     /// <summary>A parameter goes to a value the game thread has clamped. Before the first frame it is there at once.</summary>
-    public void SetParameter(int index, float value)
+    public override void SetParameter(int index, float value)
     {
         if (_program is not { } program || (uint)index >= (uint)program.Parameters.Count)
             return;
@@ -86,8 +80,7 @@ internal sealed class GranularSource
         _moved = true;
     }
 
-    /// <summary>Fills <paramref name="buffer"/> with stereo; returns the frames before the end.</summary>
-    public int Render(Span<float> buffer, int frames, float startPitch, float endPitch)
+    public override int Render(Span<float> buffer, int frames, float startPitch, float endPitch)
     {
         if (_program is not { } program)
             return 0;

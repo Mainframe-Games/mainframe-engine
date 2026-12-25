@@ -76,8 +76,10 @@ internal struct AudioCommand
     public bool Loop;
     /// <summary>PlayVoice: start paused (the owner may not run now), in the same command so a batch can never split them.</summary>
     public bool StartPaused;
-    /// <summary>PlayVoice of a granular sound: the seed of its grains.</summary>
+    /// <summary>PlayVoice of a sound that is made while it plays: the seed of its grains or its detuning.</summary>
     public uint Seed;
+    /// <summary>PlayVoice of an <see cref="ImpactSound"/>.</summary>
+    public ImpactHit Hit;
     /// <summary>PlayVoice: fade in over this long, for a sound that goes on where it would be; 0 starts at its level. StopVoice: as <see cref="AudioVoice.Stop"/>.</summary>
     public float FadeSeconds;
     /// <summary>SetVoiceParameter: which one, and its new value.</summary>

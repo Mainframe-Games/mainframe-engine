@@ -25,6 +25,7 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `AudioStream`, `AudioLoadMode` | [Audio/AudioStream.cs](../../MainframeEngine/Src/Audio/AudioStream.cs) | the sound resource; `.mfmeta` import settings; `PitchRandomness` |
 | `AudioStreamGenerator`, `AudioStreamGeneratorPlayback` | [Audio/Synthesis/AudioStreamGenerator.cs](../../MainframeEngine/Src/Audio/Synthesis/AudioStreamGenerator.cs) | samples pushed while a stream plays |
 | `GranularSound`, `GranularParams` | [Audio/Synthesis/GranularSound.cs](../../MainframeEngine/Src/Audio/Synthesis/GranularSound.cs) | textures of grains, their parameters; [Granular sounds](granular.md) |
+| `ImpactSound`, `ImpactSounds`, `StepSounds`, `Footsteps` | [Audio/Synthesis/ImpactSound.cs](../../MainframeEngine/Src/Audio/Synthesis/ImpactSound.cs) | what is hit rings with the tones of its material, and steps; [Impact sounds](impacts.md) |
 | `WavWriter`, `WavSampleFormat` | [Audio/Decoding/WavWriter.cs](../../MainframeEngine/Src/Audio/Decoding/WavWriter.cs) | 16-bit PCM / 32-bit float WAV export |
 | `AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`, `AudioListener`, `MusicPlayer` | [Audio/Emitters/](../../MainframeEngine/Src/Audio/Emitters/) | components |
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |
@@ -187,7 +188,7 @@ generated PCM (procedural audio, the QA melody, tests). `AudioImporter` makes so
 the file directly, as an imported asset (path + `aud_` UID) like a texture. Loading happens on first use or `Preload()`; a failure is
 logged once and the stream stays silent (`LoadError`). Subclasses inside the engine produce their source through
 the `private protected virtual CreateSource()` hook (the file branch is the base implementation) and drop it with
-`Invalidate()`: `AudioStreamGenerator` and `GranularSound`.
+`Invalidate()`: `AudioStreamGenerator`, `GranularSound` and `ImpactSound`.
 
 | Load mode | What happens | Used for |
 |---|---|---|
@@ -273,6 +274,7 @@ the member that referenced it is left empty, so the emitter is silent until it p
 
 - **`GranularSound : AudioStream`** — wind, fire and other textures, cut from recordings while they play and moved by the game's
   parameters: [Granular sounds](granular.md).
+- **`ImpactSound : AudioStream`** — hits on wood, metal, glass and others, of any size and force: [Impact sounds](impacts.md).
 - **`AudioStreamGenerator : AudioStream`** (Godot's) — samples pushed while it plays (procedural audio, the editor's
   song engine). `BufferSeconds` (0.5) and `MixRate` (44 100 Hz) are exports; frames are interleaved stereo. Each play
   creates its own `AudioStreamGeneratorPlayback` ring (the `Play` path swaps the stream's template source for a per-play

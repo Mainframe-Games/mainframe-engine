@@ -59,6 +59,12 @@ internal sealed class AudioVoice : IDisposable
     /// <summary>What plays granular sounds on this voice; created by the game thread before the first one's play command, as <see cref="StreamChannel"/> is.</summary>
     public GranularSource? Granular { get; set; }
 
+    /// <summary>The same for <see cref="ImpactSound"/>s.</summary>
+    public ModalSource? Modal { get; set; }
+
+    /// <summary>The same for what scrapes and rolls.</summary>
+    public SlideSource? Slide { get; set; }
+
     /// <summary>
     /// Audio thread: an end (<see cref="VoiceEnd.Finished"/> or <see cref="VoiceEnd.Failed"/>) not yet reported to
     /// the game thread (retried while the event ring is full); <see cref="VoiceEnd.None"/> when nothing is pending.
@@ -75,7 +81,7 @@ internal sealed class AudioVoice : IDisposable
 
     /// <summary>Starts <paramref name="source"/> (a clip, or a stream channel request) from scratch.</summary>
     public void Play(int generation, AudioSource source, AudioStreamChannel? channel, int streamGeneration,
-        double startFrame, in VoiceParams parameters, bool positional, bool loop, long loopStart, long loopEnd, bool startPaused, uint seed, float fadeInSeconds)
+        double startFrame, in VoiceParams parameters, bool positional, bool loop, long loopStart, long loopEnd, bool startPaused, uint seed, in ImpactHit hit, float fadeInSeconds)
     {
         Generation = generation;
         Volatile.Write(ref _positionOf, 0);
@@ -84,7 +90,17 @@ internal sealed class AudioVoice : IDisposable
         if (source is GranularProgram program && Granular is { } granular)
         {
             granular.Start(program, seed, loop, startFrame);
-            Source.PlayGrains(granular);
+            Source.PlaySynth(granular);
+        }
+        else if (source is ImpactProgram impact && Modal is { } modal)
+        {
+            modal.Start(impact, hit, seed, parameters.Pitch);
+            Source.PlaySynth(modal);
+        }
+        else if (source is SlideProgram scraped && Slide is { } slide)
+        {
+            slide.Start(scraped.Of, hit.Size, seed, parameters.Pitch);
+            Source.PlaySynth(slide);
         }
 
         Smoother.Reset(parameters, positional, fadeInSeconds);
@@ -235,7 +251,7 @@ internal sealed class VoiceSource : ISoundDataProvider
     private AudioClipData? _clip;
     private AudioStreamChannel? _channel;
     private AudioStreamGeneratorPlayback? _generator;
-    private GranularSource? _granular;
+    private SynthSource? _synth;
     private int _streamGeneration;
     private int _streamChannels; // 0 until the stream generation is synced
     private bool _loop;
@@ -287,8 +303,8 @@ internal sealed class VoiceSource : ISoundDataProvider
         {
             if (_clip is not null)
                 return _position;
-            if (_granular is not null)
-                return _position + _granular.FramesRendered * _rateRatio;
+            if (_synth is not null)
+                return _position + _synth.FramesRendered * _rateRatio;
             if (_source is null)
                 return 0;
             var frame = _streamStart + _streamFrames;
@@ -307,8 +323,8 @@ internal sealed class VoiceSource : ISoundDataProvider
         _source = source;
         _clip = source as AudioClipData;
         _generator = (source as AudioGeneratorSource)?.Playback;
-        _granular?.Release();
-        _granular = null;
+        _synth?.Release();
+        _synth = null;
         _channel = _clip is null && _generator is null ? channel : null;
         _streamGeneration = streamGeneration;
         _streamChannels = 0;
@@ -324,12 +340,15 @@ internal sealed class VoiceSource : ISoundDataProvider
         RestartStream(streamGeneration, _position);
     }
 
-    /// <summary>After <see cref="Start"/> with a granular sound: what plays it.</summary>
-    public void PlayGrains(GranularSource granular)
+    /// <summary>After <see cref="Start"/> with a sound that is made while it plays: what makes it.</summary>
+    public void PlaySynth(SynthSource synth)
     {
-        _granular = granular;
+        _synth = synth;
         _channel = null;
     }
+
+    /// <summary>For the sound that is made while it plays (<see cref="SynthSource.SetParameter"/>).</summary>
+    public void SetParameter(int index, float value) => _synth?.SetParameter(index, value);
 
     /// <summary>Stream sources: start reading a new stream generation (a seek) without touching the clip state.</summary>
     public void RestartStream(int streamGeneration, double startFrame)
@@ -353,8 +372,8 @@ internal sealed class VoiceSource : ISoundDataProvider
         _clip = null;
         _channel = null;
         _generator = null;
-        _granular?.Release();
-        _granular = null;
+        _synth?.Release();
+        _synth = null;
         Ended = false;
         Failed = false;
     }
@@ -380,8 +399,8 @@ internal sealed class VoiceSource : ISoundDataProvider
             _pitch = TargetPitch;
             written = _clip is not null
                 ? ReadClip(_clip, buffer, frames, startStep, endStep)
-                : _granular is not null
-                    ? ReadGranular(_granular, buffer, frames, startPitch, TargetPitch)
+                : _synth is not null
+                    ? ReadSynth(_synth, buffer, frames, startPitch, TargetPitch)
                     : _generator is not null
                         ? ReadGenerator(_generator, buffer, frames, startStep, endStep)
                         : ReadStream(buffer, frames, startStep, endStep);
@@ -514,10 +533,10 @@ internal sealed class VoiceSource : ISoundDataProvider
         return frames;
     }
 
-    private int ReadGranular(GranularSource granular, Span<float> buffer, int frames, float startPitch, float endPitch)
+    private int ReadSynth(SynthSource synth, Span<float> buffer, int frames, float startPitch, float endPitch)
     {
-        var written = granular.Render(buffer, frames, startPitch, endPitch);
-        Ended = granular.Ended;
+        var written = synth.Render(buffer, frames, startPitch, endPitch);
+        Ended = synth.Ended;
         return written;
     }
 

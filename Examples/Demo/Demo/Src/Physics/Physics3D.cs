@@ -78,6 +78,7 @@ public static partial class Physics3D
 
     private static readonly StringName s_drop = "drop", s_rain = "rain", s_reset = "reset", s_count = "count", s_shapes = "shapes", s_joints = "joints";
     private static readonly Collider3D s_crate = new(new BoxShape3D { Size = new Vector3(0.8f) });
+    private static readonly ImpactSounds s_knocks = new(ResourceHandle.Of(ImpactSound.Of(ImpactMaterial.Wood, size: 0.8f, fullImpulse: 12f)));
     private static readonly MeshInstance[] s_looks = Looks();
 
     private static MeshInstance[] Looks()
@@ -200,8 +201,9 @@ public static partial class Physics3D
     {
         var kind = new Crate { Number = world.Get<CratePile>(pile).Spawned++, Color = Math.Clamp(state.Color, 0, s_looks.Length - 1) };
         var crate = world.Spawn(
-            new LocalTransform(state.Position, state.Rotation), new Body3D(2f) { Layer = CrateLayer, Mask = CollisionLayers.All }, s_crate, new BodyVelocity3D(state.Velocity), s_looks[kind.Color]);
+            new LocalTransform(state.Position, state.Rotation), new Body3D(2f) { Layer = CrateLayer, Mask = CollisionLayers.All, ReportsContacts = true }, s_crate, new BodyVelocity3D(state.Velocity), s_looks[kind.Color]);
         world.Add(crate, kind);
+        world.Add(crate, s_knocks);
         world.Add<WithScene>(crate); // not attached to the scene, or it would not fall
         return crate;
     }

@@ -495,6 +495,16 @@
         "Height": 1.8
       }
     },
+    "StepSounds_vc7pm": {
+      "type": "StepSounds",
+      "props": {
+        "Surfaces": [
+          { "res": "StepSurface_vxwvr" },
+          { "res": "StepSurface_exp07" },
+          { "res": "StepSurface_brr0q" }
+        ]
+      }
+    },
     "Loop_odqcd": {
       "type": "Loop",
       "props": {
@@ -574,6 +584,16 @@
         "FontSize": 40,
         "OutlineSize": 10,
         "Billboard": "Enabled"
+      }
+    },
+    "StepSounds_et3gy": {
+      "type": "StepSounds",
+      "props": {
+        "Surfaces": [
+          { "res": "StepSurface_2mo8c" },
+          { "res": "StepSurface_gz5es" },
+          { "res": "StepSurface_7hbgd" }
+        ]
       }
     },
     "WalkerSettings_465m5": {
@@ -781,6 +801,27 @@
     "Sky_je212": {
       "type": "Sky"
     },
+    "StepSurface_vxwvr": {
+      "type": "StepSurface",
+      "props": {
+        "Tag": "floor",
+        "Sound": { "res": "ImpactSound_lod6f" }
+      }
+    },
+    "StepSurface_exp07": {
+      "type": "StepSurface",
+      "props": {
+        "Tag": "stone",
+        "Sound": { "res": "ImpactSound_zhqc6" }
+      }
+    },
+    "StepSurface_brr0q": {
+      "type": "StepSurface",
+      "props": {
+        "Tag": "wood",
+        "Sound": { "res": "ImpactSound_co1y1" }
+      }
+    },
     "Animation_h1gls": {
       "type": "Animation",
       "props": {
@@ -798,6 +839,52 @@
     "MotionDatabase_pku5p": {
       "ref": "res_d7971e120b47",
       "path": "Assets/Animations/walker_motion.mfres"
+    },
+    "StepSurface_2mo8c": {
+      "type": "StepSurface",
+      "props": {
+        "Tag": "floor",
+        "Sound": { "res": "ImpactSound_2m9fv" }
+      }
+    },
+    "StepSurface_gz5es": {
+      "type": "StepSurface",
+      "props": {
+        "Tag": "stone",
+        "Sound": { "res": "ImpactSound_q4lz0" }
+      }
+    },
+    "StepSurface_7hbgd": {
+      "type": "StepSurface",
+      "props": {
+        "Tag": "wood",
+        "Sound": { "res": "ImpactSound_0ziws" }
+      }
+    },
+    "ImpactSound_lod6f": {
+      "type": "ImpactSound",
+      "props": {
+        "ResourceName": "Flesh",
+        "Material": "Flesh",
+        "Size": 0.35,
+        "FullImpulse": 12
+      }
+    },
+    "ImpactSound_zhqc6": {
+      "type": "ImpactSound",
+      "props": {
+        "ResourceName": "Stone",
+        "Material": "Stone",
+        "Size": 0.6,
+        "FullImpulse": 12
+      }
+    },
+    "ImpactSound_co1y1": {
+      "type": "ImpactSound",
+      "props": {
+        "ResourceName": "Wood",
+        "FullImpulse": 12
+      }
     },
     "Rotation3DTrack_dgx2b": {
       "type": "Rotation3DTrack",
@@ -858,6 +945,32 @@
           [2.9802326E-08, 0.76604444, -2.9802326E-08, 0.6427877]
         ]
       }
+    },
+    "ImpactSound_2m9fv": {
+      "type": "ImpactSound",
+      "props": {
+        "ResourceName": "Metal",
+        "Material": "Metal",
+        "Size": 0.35,
+        "FullImpulse": 12
+      }
+    },
+    "ImpactSound_q4lz0": {
+      "type": "ImpactSound",
+      "props": {
+        "ResourceName": "Metal",
+        "Material": "Metal",
+        "Size": 0.25,
+        "FullImpulse": 12
+      }
+    },
+    "ImpactSound_0ziws": {
+      "type": "ImpactSound",
+      "props": {
+        "ResourceName": "Wood",
+        "Size": 0.8,
+        "FullImpulse": 12
+      }
     }
   },
   "environment": { "res": "SceneEnvironment_jlofm" },
@@ -917,6 +1030,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_mc8yg" },
           "Material": { "res": "StandardMaterial3D_mc8yg" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -935,6 +1051,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_mn0mg" },
           "Material": { "res": "StandardMaterial3D_mn0mg" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -954,6 +1073,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_8n6mj" },
           "Material": { "res": "StandardMaterial3D_8n6mj" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -972,6 +1094,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_mvnzj" },
           "Material": { "res": "StandardMaterial3D_mvnzj" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -990,6 +1115,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_mjvns" },
           "Material": { "res": "StandardMaterial3D_mjvns" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -1008,6 +1136,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_1smgt" },
           "Material": { "res": "StandardMaterial3D_1smgt" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -1026,6 +1157,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_4541i" },
           "Material": { "res": "StandardMaterial3D_4541i" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -1044,6 +1178,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_izwpn" },
           "Material": { "res": "StandardMaterial3D_izwpn" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -1062,6 +1199,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_jfu38" },
           "Material": { "res": "StandardMaterial3D_jfu38" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -1080,6 +1220,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_qejrd" },
           "Material": { "res": "StandardMaterial3D_qejrd" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -1098,6 +1241,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_3024i" },
           "Material": { "res": "StandardMaterial3D_3024i" }
+        },
+        "SurfaceTag": {
+          "Tag": "stone"
         }
       }
     },
@@ -1117,6 +1263,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_88804" },
           "Material": { "res": "StandardMaterial3D_88804" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1136,6 +1285,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_dj8ft" },
           "Material": { "res": "StandardMaterial3D_dj8ft" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1155,6 +1307,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_rpzl2" },
           "Material": { "res": "StandardMaterial3D_rpzl2" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1174,6 +1329,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_3y91n" },
           "Material": { "res": "StandardMaterial3D_3y91n" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1193,6 +1351,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_tdsl4" },
           "Material": { "res": "StandardMaterial3D_tdsl4" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1212,6 +1373,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_4va5p" },
           "Material": { "res": "StandardMaterial3D_4va5p" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1231,6 +1395,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_sx6wa" },
           "Material": { "res": "StandardMaterial3D_sx6wa" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1250,6 +1417,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_qu8pr" },
           "Material": { "res": "StandardMaterial3D_qu8pr" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1269,6 +1439,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_g5lzg" },
           "Material": { "res": "StandardMaterial3D_g5lzg" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1288,6 +1461,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_hadep" },
           "Material": { "res": "StandardMaterial3D_hadep" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1307,6 +1483,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_oj3nv" },
           "Material": { "res": "StandardMaterial3D_oj3nv" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1326,6 +1505,9 @@
         "MeshInstance": {
           "Mesh": { "res": "BoxMesh_cau7a" },
           "Material": { "res": "StandardMaterial3D_cau7a" }
+        },
+        "SurfaceTag": {
+          "Tag": "wood"
         }
       }
     },
@@ -1341,6 +1523,9 @@
         "Collider3D": {
           "Shape": { "res": "CapsuleShape3D_6oxj8" },
           "Offset": [0, 0.9, 0]
+        },
+        "Footsteps": {
+          "Sounds": { "res": "StepSounds_vc7pm" }
         },
         "LocalTransform": {
           "Translation": [0, 0, -1]
@@ -1385,6 +1570,9 @@
           "Shape": { "res": "CapsuleShape3D_6oxj8" },
           "Offset": [0, 0.9, 0]
         },
+        "Footsteps": {
+          "Sounds": { "res": "StepSounds_vc7pm" }
+        },
         "LocalTransform": {
           "Translation": [4, 0, 1]
         },
@@ -1422,6 +1610,9 @@
           "Shape": { "res": "CapsuleShape3D_6oxj8" },
           "Offset": [0, 0.9, 0]
         },
+        "Footsteps": {
+          "Sounds": { "res": "StepSounds_vc7pm" }
+        },
         "LocalTransform": {
           "Translation": [10, 0, -2]
         },
@@ -1458,6 +1649,9 @@
           "Shape": { "res": "CapsuleShape3D_6oxj8" },
           "Offset": [0, 0.9, 0]
         },
+        "Footsteps": {
+          "Sounds": { "res": "StepSounds_vc7pm" }
+        },
         "LocalTransform": {
           "Translation": [-10, 0, -1]
         },
@@ -1493,6 +1687,9 @@
         "Collider3D": {
           "Shape": { "res": "CapsuleShape3D_6oxj8" },
           "Offset": [0, 0.9, 0]
+        },
+        "Footsteps": {
+          "Sounds": { "res": "StepSounds_vc7pm" }
         },
         "LocalTransform": {
           "Translation": [1.3, 0, -2.3]
@@ -1555,6 +1752,11 @@
         "Collider3D": {
           "Shape": { "res": "CapsuleShape3D_6oxj8" },
           "Offset": [0, 0.9, 0]
+        },
+        "Footsteps": {
+          "Sounds": { "res": "StepSounds_et3gy" },
+          "VolumeDb": -9,
+          "Weight": 60
         },
         "LocalTransform": {
           "Translation": [-5, 0, 19]
