@@ -217,7 +217,7 @@ updates its entry here.
 - `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
 - Joints of entities (ADR 0369, `docs/physics/physics-joints.md#joints-of-entities`): `Physics/JointComponents.cs` (`JointAxis`, `JointState`, `JointBroke`), `BodyJoint3D`/`BodyJoint2D` and what they hold with in
   `EntityJoints3D`/`EntityJoints2D`; the 3D ones are one constraint of the engine's in Jolt's solver (`BodyJoint3D.Describe`, `Native/Jolt/shim/joints.cpp`, ADR 0344), the 2D ones Box2D's (`JointMaker2D`)
-- `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body), `TriggerEntered`/`TriggerExited`
+- `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body; where and how hard, ADR 0417), `TriggerEntered`/`TriggerExited`
   (`Trigger3D`, `Trigger2D`); `EntityPairs` compares steps; `EntityBodies*.Contacts.cs`
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, loader and saver, `AssetDatabase`;
   the `[Export]` attribute, `TypeRegistry`, JSON scene format
