@@ -318,7 +318,7 @@ public static partial class ResourceLoader
         return resource;
     }
 
-    private static Resource ReadResourceFile(byte[] bytes, string pathKey)
+    internal static Resource ReadResourceFile(byte[] bytes, string pathKey)
     {
         JsonElement root;
         using (var doc = JsonDocument.Parse(bytes, SceneFormat.ReadOptions))

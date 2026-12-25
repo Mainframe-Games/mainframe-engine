@@ -1,3 +1,5 @@
+using MainframeEngine.Audio;
+using MainframeEngine.Audio.Music;
 using MainframeEngine.Studio;
 using MainframeEngine.Studio.Daw;
 using MainframeEngine.Upgrade;
@@ -7,7 +9,8 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 /// <summary>Studio over an empty game (issue #387), with a song of a project in the temp folder.</summary>
 /// <param name="host">The command line.</param>
 /// <param name="show"><c>empty</c>: no song. <c>song</c>: a clip of eight notes in the piano roll. <c>adaptive</c> and <c>curves</c>: the song made adaptive, with the mixer or the curves.
-/// <c>osc</c>, <c>matrix</c>, <c>fx</c>: a page of the window of its synth. <c>plugin</c>: the window of an effect.</param>
+/// <c>osc</c>, <c>matrix</c>, <c>fx</c>: a page of the window of its synth. <c>plugin</c>: the window of an effect.
+/// <c>impact</c>, <c>granular</c>: a sound in place of the song.</param>
 public sealed class StudioScene(HostOptions host, string show) : RenderTestGame(host)
 {
     private const int OpenFrame = 3;
@@ -35,6 +38,12 @@ public sealed class StudioScene(HostOptions host, string show) : RenderTestGame(
             return;
 
         var window = _studio.Window!;
+        if (show is "impact" or "granular")
+        {
+            OpenSound(window, project);
+            return;
+        }
+
         window.CreateSong(Path.Combine(project, "Assets", "Music", "Golden.mfsong"));
         if (window.Tab is not { } tab)
         {
@@ -66,6 +75,55 @@ public sealed class StudioScene(HostOptions host, string show) : RenderTestGame(
                 window.PluginWindow.Open(tab, track, tab.Document.AddBuiltinInsert(track, "eq"));
                 break;
         }
+    }
+
+    private void OpenSound(DawWindow window, string project)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(project, "Assets", "Audio")).FullName;
+        if (show == "impact")
+        {
+            var pan = ImpactSound.Of(ImpactMaterial.Metal, size: 0.4f, fullImpulse: 2f);
+            (pan.ModesSize, pan.Click) = (0.4f, 0.12f);
+            pan.Modes = [new(212f, 2.1f, 0.8f), new(590f, 1.4f, 1f), new(601f, 0.9f, 0.35f), new(1377f, 0.6f, 0.6f), new(3120f, 0.25f, 0.3f), new(5200f, 0.1f, 0.08f)];
+            window.CreateSound(Path.Combine(folder, "Pan.mfres"), pan);
+        }
+        else
+        {
+            // Two seconds of gusts.
+            var random = new Random(5);
+            var samples = new float[96000];
+            var low = 0f;
+            for (var i = 0; i < samples.Length; i++)
+                samples[i] = (low += 0.2f * (random.NextSingle() * 2f - 1f - low)) * (0.7f + 0.6f * MathF.Sin(i * 0.0003f));
+            var recording = Path.Combine(folder, "gusts.wav");
+            WavWriter.Write(recording, samples, 1, 48000);
+            var wind = new GranularSound
+            {
+                Parameters = [new GranularParameter { Name = "speed", Max = 30f, Default = 8f }],
+                Layers =
+                [
+                    new GranularLayer
+                    {
+                        Clips = [ResourceLoader.Load<AudioStream>(recording)],
+                        RegionStart = 0.3f,
+                        RegionEnd = 1.6f,
+                        LengthMs = 400f,
+                        Curves =
+                        [
+                            new GranularCurve { Parameter = "speed", Target = GranularTarget.Cutoff, Shape = MusicCurveShape.Smooth, Points = [new(0f, 200f), new(12f, 1500f), new(30f, 9000f)] },
+                            new GranularCurve { Parameter = "speed", Points = [new(0f, -40f), new(30f, 0f)] },
+                        ],
+                    },
+                    new GranularLayer(),
+                ],
+            };
+            window.CreateSound(Path.Combine(folder, "Wind.mfres"), wind);
+        }
+
+        if (window.Sound is null)
+            Fail("The sound was not opened.");
+        else if (show == "impact")
+            window.SoundPanel.Pad.Last = (0.4f, 0.4f);
     }
 
     // Two bars of eight notes, three of them selected, in a loop.

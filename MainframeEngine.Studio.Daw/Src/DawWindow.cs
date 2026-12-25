@@ -71,6 +71,7 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
     {
         Bar = Add(new DawBar(this));
         SongPanel = Add(new SongPanel(this));
+        SoundPanel = Add(new SoundPanel(this));
         PluginWindow = Add(new PluginWindow(this));
         SynthWindow = Add(new SynthWindow(this));
     }
@@ -96,6 +97,7 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
         if (!IsShown)
             return;
         Tab?.Deactivate();
+        SoundPanel.Stop();
         Popup.Close();
         Screen.Visible = false;
         if (_tree.Servers.Get<UiServer>() is { } ui)
@@ -117,6 +119,7 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
         Tips.Update(delta);
         Bar.SetRect(new ToolRect(0f, 0f, WindowSize.X, DawBar.Height));
         SongPanel.SetRect(ViewArea);
+        SoundPanel.SetRect(ViewArea);
         Midi.Update();
         UpdateFile();
         SongView.Update(delta);
@@ -125,7 +128,8 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
         PluginWindow.Tick(Tab);
         ApplyView();
         SongView.Draw();
-        Bar.Tick(Tab, delta);
+        UpdateSound();
+        Bar.Tick(Sound is null ? Tab : null, delta);
     }
 
     /// <summary>What a device sent. It is for nobody else while this is shown.</summary>
@@ -143,13 +147,13 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
                 break;
         }
 
-        if (base.HandleInput(inputEvent) || SongView.HandleDrag(inputEvent) || _tree.Servers.Get<UiServer>()?.HandleInput(inputEvent) == true)
+        if (base.HandleInput(inputEvent) || (Sound is null && SongView.HandleDrag(inputEvent)) || _tree.Servers.Get<UiServer>()?.HandleInput(inputEvent) == true)
             return true;
         if (IsDialogOpen)
             return true;
         if (inputEvent is InputEventKey { Pressed: true } key)
             Press(key.Key);
-        else
+        else if (Sound is null)
             SongView.HandleInput(inputEvent);
         return true;
     }
@@ -244,6 +248,7 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
     {
         Hide();
         SongView.Dispose();
+        Show(null);
         CloseSong();
         Midi.Dispose();
         base.Release();

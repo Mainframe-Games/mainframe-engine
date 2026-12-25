@@ -67,6 +67,12 @@ Density, length and pitch are those of grains that start from then on; volume an
 
 With `Seed` 0 each play draws another seed. Any other seed gives the same grains every time, to the byte on one platform, whatever the size of the device's blocks: parameters, curves and starts of grains are worked out every 64 frames counted from the start of the sound.
 
+### Making and listening to one
+
+[Studio](daw.md#sounds) shows the recording with the region of its grains, the curves, and knobs for all of the above, while it plays.
+
+`mfe sfx render Wind.mfres -o /tmp/wind.wav --seconds 10 --set speed=0..1` renders it while `speed` goes from 0 to 1. `--set speed=0.4` holds it, and may be given for several parameters.
+
 ### Changing one that has played
 
 The first play (or `Preload`) puts the sound together as a `GranularProgram`, which the audio thread reads without a lock. After a change, `Rebuild()` has the next play use it. What cannot be used is logged once and left out: a recording that does not load, a curve over an unknown parameter, an empty region.

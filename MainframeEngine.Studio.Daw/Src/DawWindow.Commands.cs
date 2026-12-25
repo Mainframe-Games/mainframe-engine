@@ -16,7 +16,9 @@ internal sealed partial class DawWindow
         {
             case "file.menu" or "edit.menu" or "view.menu" or "song.menu": ShowMenu(command[..^5]); return;
             case "file.new_song": NewSong(); return;
-            case "file.open": ChooseSong(); return;
+            case "file.new_impact": NewSound("Impact", ImpactSound.Of(ImpactMaterial.Wood)); return;
+            case "file.new_granular": NewSound("Texture", new GranularSound { Layers = [new GranularLayer()] }); return;
+            case "file.open": ChooseFile(); return;
             case "file.close": WantsToClose = true; return;
             case "music.browser": ToggleRightTab(adaptive: false); return;
             case "music.adaptive": ToggleRightTab(adaptive: true); return;
@@ -26,7 +28,7 @@ internal sealed partial class DawWindow
                 return;
         }
 
-        if (Tab is { } song)
+        if (!RunOnSound(command) && Tab is { } song)
             RunOnSong(song, command);
     }
 
@@ -93,6 +95,13 @@ internal sealed partial class DawWindow
             return;
         }
 
+        if (Sound is not null)
+        {
+            if (modifiers == ToolModifiers.None && key is Key.Space or Key.Delete or Key.Backspace or Key.Escape)
+                Execute(key switch { Key.Space => "sound.play", Key.Escape => "sound.close", _ => "sound.delete" });
+            return;
+        }
+
         var handled = false;
         if (Tab is { } tab)
             Guard("Song edit failed", () => handled = tab.Controller.Key(key, modifiers));
@@ -156,21 +165,23 @@ internal sealed partial class DawWindow
     /// <summary>The items of the bar's file, edit, view or song menu.</summary>
     internal List<MenuItem> MenuItems(string menu)
     {
-        var song = Tab;
+        var song = Sound is null ? Tab : null;
         var isOpen = song is not null;
         var editable = song is { Document.IsReadOnly: false };
         var adaptive = song?.Document.Song.Adaptive is not null;
-        var history = song?.Document.History;
+        var history = Sound?.History ?? song?.Document.History;
         var notes = song is { Focus: SongArea.PianoRoll };
         return menu switch
         {
             "file" =>
             [
                 new MenuItem("New Song…", "file.new_song", "Ctrl+N", Icon: "music"),
-                new MenuItem("Open Song…", "file.open", "Ctrl+O", Icon: "folder-open"),
+                new MenuItem("New Impact Sound…", "file.new_impact", Icon: "bolt"),
+                new MenuItem("New Granular Sound…", "file.new_granular", Icon: "wave-sine"),
+                new MenuItem("Open…", "file.open", "Ctrl+O", Icon: "folder-open"),
                 .. RecentItems(),
                 MenuItem.Separator,
-                new MenuItem("Save", "file.save", "Ctrl+S", isOpen, Icon: "device-floppy"),
+                new MenuItem("Save", "file.save", "Ctrl+S", isOpen || Sound is not null, Icon: "device-floppy"),
                 new MenuItem("Save As…", "file.save_as", "Ctrl+Shift+S", isOpen, Icon: "file-export"),
                 MenuItem.Separator,
                 new MenuItem("Render…", "song.render", "Ctrl+E", isOpen, Icon: "download"),
