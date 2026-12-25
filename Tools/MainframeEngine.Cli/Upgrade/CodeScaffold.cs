@@ -267,6 +267,11 @@ internal sealed class CodeScaffold
         {
         }
 
+        // A field that only the callbacks read would be a warning (CS0414) in a component.
+        while (kept.RemoveAll(IsUnread) > 0)
+        {
+        }
+
         foreach (var member in node.Members)
         {
             if (!kept.Contains(member) && !node.Exports.Exists(export => export.Member == member && export.Kind != GameExportKind.Unsupported) && !node.Callbacks.Contains(member) && !node.Signals.Exists(signal => signal.Member == member))
@@ -306,7 +311,7 @@ internal sealed class CodeScaffold
             var blank = false;
             foreach (var member in kept)
             {
-                text.Block(1, WithDocs(member), blank);
+                text.Block(1, WithDocs(Unprotected(member)), blank);
                 blank = true;
             }
 
@@ -361,6 +366,23 @@ internal sealed class CodeScaffold
                 text.Comment(WithDocs(member));
             }
         }
+
+        // A struct has no protected members (CS0666).
+        static MemberDeclarationSyntax Unprotected(MemberDeclarationSyntax member)
+        {
+            var at = member.Modifiers.IndexOf(SyntaxKind.ProtectedKeyword);
+            if (at < 0)
+                return member;
+            var token = member.Modifiers[at];
+            return member.WithModifiers(member.Modifiers.Any(SyntaxKind.InternalKeyword) || member.Modifiers.Any(SyntaxKind.PrivateKeyword)
+                ? member.Modifiers.RemoveAt(at)
+                : member.Modifiers.Replace(token, SyntaxFactory.Token(token.LeadingTrivia, SyntaxKind.InternalKeyword, token.TrailingTrivia)));
+        }
+
+        bool IsUnread(MemberDeclarationSyntax member) => member is FieldDeclarationSyntax field && !field.Modifiers.Any(SyntaxKind.ConstKeyword)
+            && !field.Modifiers.Any(static it => it.IsKind(SyntaxKind.PublicKeyword) || it.IsKind(SyntaxKind.InternalKeyword))
+            && !kept.Where(other => other != member).Concat(node.Exports.Select(static export => export.Member)).SelectMany(static other => other.DescendantNodes()).OfType<IdentifierNameSyntax>()
+                .Any(it => field.Declaration.Variables.Any(variable => variable.Identifier.Text == it.Identifier.Text));
 
         bool NeedsOther(SyntaxNode syntax, MemberDeclarationSyntax own) => syntax.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>()
             .Any(it => Names.IsFree(it) && node.Members.Any(member => member != own && !kept.Contains(member) && GameCode.NameOf(member).Split(", ").Contains(it.Identifier.Text)));
