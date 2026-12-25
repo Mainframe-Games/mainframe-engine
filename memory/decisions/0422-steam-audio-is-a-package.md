@@ -33,3 +33,4 @@ The time is affordable. The library is 25 MB on macOS, 40 on Linux and 53 on Win
 
 - Building the package needs the network once.
 - The macOS library is only signed ad hoc. A notarized game signs it with its own identity, as it does the engine's.
+- On macOS the nearest measured direction is always taken. Interpolated ones have no delay between the ears there in 4.8.1: CI's Mac heard a click at the same sample in both. Look again with a new release.

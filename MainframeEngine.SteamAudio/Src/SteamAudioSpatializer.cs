@@ -33,7 +33,7 @@ public sealed unsafe class SteamAudioSpatializer : AudioSpatializer
         _context = context;
     }
 
-    /// <summary>Goes between the directions that were measured instead of to the nearest one, for smoother moves. Costs about twice as much. Set it before the first sound.</summary>
+    /// <summary>Goes between the directions that were measured instead of to the nearest one, for smoother moves. Costs about twice as much. Set it before the first sound. It does nothing on macOS, which always takes the nearest one.</summary>
     public bool Interpolate { get; init; } = true;
 
     /// <inheritdoc/>
@@ -50,7 +50,8 @@ public sealed unsafe class SteamAudioSpatializer : AudioSpatializer
 
         nint effect;
         Check(Phonon.BinauralEffectCreate(_context, &audio, &hrtf, &effect), "make a voice");
-        return new BinauralVoice(effect, hrtf, Interpolate);
+        // Between directions, 4.8.1 for macOS loses the time by which one ear hears a sound before the other (SteamAudioTests).
+        return new BinauralVoice(effect, hrtf, Interpolate && !OperatingSystem.IsMacOS());
     }
 
     /// <inheritdoc/>

@@ -16,6 +16,7 @@ audio.Spatializer = headphones ? new SteamAudioSpatializer() : null;
 - **All positional 3D sounds** go through it: emitters, one-shots, impacts and footsteps. Volume, distance and [walls](audio.md#sounds-behind-walls) stay the engine's. Music, UI and 2D sounds are not changed.
 - **It is for headphones.** On loudspeakers it sounds hollow, so make it a setting of the player. Make the spatializer once and keep it: taking it away and giving it back is free, and what plays fades over.
 - **`Interpolate`** (on) goes between the directions that were measured, so that sounds that move past do so smoothly. Without it a voice costs about half.
+  On macOS it does nothing: there Steam Audio 4.8.1 loses the delay between the ears when it interpolates, so the nearest direction is always taken. Its blocks fade over from one direction to the next, so nothing clicks.
 - **Platforms:** Windows and Linux x64, macOS arm64 and x64. Elsewhere the constructor throws an `InvalidOperationException`; catch it and go on with panning.
 - **Credits:** Steam Audio is under the Apache License 2.0. Its licence and those of what it contains are in the package's `licenses/`; ship them with the game.
 
@@ -25,7 +26,7 @@ Each voice has a binaural effect, which filters its sound as the head and ears w
 
 | For each 10 ms block | Apple M5 | Cloud (x64) |
 |---|---|---|
-| 32 voices, `Interpolate` | 0.19 ms | 0.23 ms |
+| 32 voices, `Interpolate` | (0.19 ms) | 0.23 ms |
 | 32 voices, nearest direction | 0.10 ms | 0.15 ms |
 
 These are of Steam Audio alone, in blocks of 480 samples and with its own distance and wall filters, which the engine does not use. Nothing allocates.
