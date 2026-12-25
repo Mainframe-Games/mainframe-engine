@@ -70,6 +70,7 @@ public sealed class ProjectSettingsTests : IDisposable
         s.Audio.BusLayout = "res_00000000beef";
         s.Audio.SampleRate = 44100;
         s.Audio.BufferMilliseconds = 20;
+        s.Audio.OccluderLayers = 6;
         s.Localization.DefaultLocale = "es";
         s.Localization.SourceLocale = "en_GB";
         s.Localization.Fallbacks.AddRange(["es", "fr"]);
@@ -544,6 +545,7 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.Equal("res_00000000beef", o.Audio.BusLayoutPath);
         Assert.Equal(44100, o.Audio.SampleRate);
         Assert.Equal(20, o.Audio.BufferMilliseconds);
+        Assert.Equal(6u, o.Audio.OccluderLayers);
         Assert.Equal("es", o.Locale);
         Assert.NotNull(o.Localization);
         Assert.Equal("game", o.Localization.Domain);

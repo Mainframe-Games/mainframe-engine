@@ -42,6 +42,8 @@ meshes) is separate from sound occlusion and is not covered here.
 
 ## Virtual voices
 
+**Built** ([Audio](../audio/audio.md#virtual-voices), [ADR 0415](../../memory/decisions/0415-emitters-play-without-a-voice.md) for what differs from this).
+
 Every emitter is tracked on the game thread as plain data, and only the most audible ones per bus get one of the real,
 pooled voices. Target: 10,000 emitters for under 0.2 ms of game-thread time on the M5, 0 B per frame, no pops on swaps.
 
@@ -76,6 +78,8 @@ the existing `PlayVoice`, `RestartStream` and `StopVoice` commands plus a fade-i
 virtual emitter.
 
 ## Sound occlusion
+
+**Built** ([Audio](../audio/audio.md#sounds-behind-walls), [ADR 0416](../../memory/decisions/0416-sounds-behind-walls.md) for what differs from this).
 
 Sounds behind walls get quieter and duller, from physics ray casts between the listener and each audible emitter. It
 folds into the gain and low-pass cutoff every voice already has (`VoiceParams.LowPassHz`), so the audio thread does not

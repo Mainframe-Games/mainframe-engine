@@ -28,6 +28,11 @@ public class AudioBenchmarks : IDisposable
     private AudioServer _entityServer = null!;
     private readonly Entity[] _entities = new Entity[Emitters];
     private AudioServer _granularServer = null!;
+    private SceneTree _crowdTree = null!;
+    private AudioServer _crowdServer = null!;
+    private Entity _crowdEar;
+    private SceneTree _walledTree = null!;
+    private AudioServer _walledServer = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -62,6 +67,25 @@ public class AudioBenchmarks : IDisposable
                 _entities[i] = entity;
         }
 
+        // 10,000 that all play, over a square kilometre that the listener walks through.
+        _crowdTree = new SceneTree();
+        _crowdServer = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null }, _crowdTree);
+        _crowdTree.Servers.Register(_crowdServer);
+        for (var i = 0; i < 10_000; i++)
+            _crowdTree.World.Spawn(new LocalTransform(new Vector3(i % 100 * 10 - 500, 0, i / 100 * 10 - 500)), new AudioEmitter3D(sound) { Bus = "SFX", Loop = true, MaxDistance = 100f });
+        _crowdEar = _crowdTree.World.Spawn(LocalTransform.Identity, new AudioListener());
+
+        // 64 emitters among 400 walls.
+        _walledTree = new SceneTree();
+        _walledTree.Servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
+        _walledServer = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null, OccluderLayers = 1 }, _walledTree);
+        _walledTree.Servers.Register(_walledServer);
+        var wall = new BoxShape3D { Size = new Vector3(6f, 4f, 0.3f) };
+        for (var i = 0; i < 400; i++)
+            _walledTree.World.Spawn(new LocalTransform(new Vector3(i % 20 * 10 - 95, 0, i / 20 * 10 - 95)), new Body3D(BodyMode.Static), new Collider3D(wall));
+        for (var i = 0; i < 64; i++)
+            _walledTree.World.Spawn(new LocalTransform(new Vector3(i % 8 * 20 - 71, 0, i / 8 * 20 - 71)), new AudioEmitter3D(sound) { Bus = "SFX", Loop = true });
+
         // One texture with about 24 grains at a time, alone on its server.
         _granularServer = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null });
         _granularServer.PlayOneShot(new GranularSound
@@ -86,6 +110,8 @@ public class AudioBenchmarks : IDisposable
         {
             ServerFrame32PositionalVoices();
             ServerFrame10kEmitterEntities();
+            VirtualVoices10k();
+            SoundOcclusion64Emitters();
         }
     }
 
@@ -156,6 +182,24 @@ public class AudioBenchmarks : IDisposable
         _entityServer.RenderNullDevice(1);
     }
 
+    /// <summary>10,000 emitters that all play, on the 64 voices of their bus, around a listener who walks (#402).</summary>
+    [Benchmark]
+    public void VirtualVoices10k()
+    {
+        _phase += 0.01f;
+        _crowdTree.World.Get<LocalTransform>(_crowdEar).Translation.X = 300f * MathF.Sin(_phase * 0.02f);
+        _crowdTree.Tick(_time);
+        _crowdServer.RenderNullDevice(1);
+    }
+
+    /// <summary>64 emitters that are looked at for walls in turn (#403).</summary>
+    [Benchmark]
+    public void SoundOcclusion64Emitters()
+    {
+        _walledTree.Tick(_time);
+        _walledServer.RenderNullDevice(1);
+    }
+
     /// <summary>The audio thread mixing one device block (480 frames = 10 ms at 48 kHz) of 32 voices through the bus graph.</summary>
     [Benchmark]
     public void MixBlock480Frames32Voices() => _server.RenderNullDevice(480);
@@ -172,5 +216,9 @@ public class AudioBenchmarks : IDisposable
         _entityTree.Shutdown();
         _entityServer.Dispose();
         _granularServer.Dispose();
+        _crowdTree.Shutdown();
+        _crowdServer.Dispose();
+        _walledTree.Shutdown();
+        _walledTree.Servers.Dispose();
     }
 }

@@ -28,9 +28,15 @@ internal sealed class SpatialSmoother : SoundModifier
     private float _filterLeft, _filterRight;
     private bool _positional;
     private bool _fading;
+    private readonly VoiceSource? _source;
+    private float _edge = 1f; // of a fade over a set time, on top of the gain
+    private float _edgeStep; // for each frame; 0 when there is none
 
-    public SpatialSmoother(int sampleRate)
+    /// <param name="sampleRate">Of the mix.</param>
+    /// <param name="source">What the voice plays: a fade in waits for its first samples.</param>
+    public SpatialSmoother(int sampleRate, VoiceSource? source = null)
     {
+        _source = source;
         _sampleRate = sampleRate;
         _ramp = 1f - MathF.Exp(-1f / (RampSeconds * sampleRate));
         _fade = 1f - MathF.Exp(-1f / (FadeSeconds * sampleRate));
@@ -47,7 +53,10 @@ internal sealed class SpatialSmoother : SoundModifier
     public float CurrentGain => _gain;
 
     /// <summary>Jumps straight to <paramref name="parameters"/> (a new sound starts at its level, not from silence).</summary>
-    public void Reset(in VoiceParams parameters, bool positional)
+    /// <param name="parameters">What it starts with.</param>
+    /// <param name="positional">Folded to mono and panned.</param>
+    /// <param name="fadeInSeconds">Rises from silence for this long; 0 for a new sound.</param>
+    public void Reset(in VoiceParams parameters, bool positional, float fadeInSeconds = 0f)
     {
         SetTarget(parameters);
         _gain = _targetGain;
@@ -57,6 +66,7 @@ internal sealed class SpatialSmoother : SoundModifier
         _filterLeft = _filterRight = 0f;
         _positional = positional;
         _fading = false;
+        (_edge, _edgeStep) = fadeInSeconds > 0f ? (0f, 1f / (fadeInSeconds * _sampleRate)) : (1f, 0f);
         FadedOut = false;
         HasRendered = false;
     }
@@ -71,9 +81,17 @@ internal sealed class SpatialSmoother : SoundModifier
         _targetLowPass = AudioMath.LowPassCoefficient(parameters.LowPassHz, _sampleRate);
     }
 
-    public void FadeOut()
+    /// <param name="seconds">How long to silence; 0 is a few milliseconds.</param>
+    public void FadeOut(float seconds = 0f)
     {
         _fading = true;
+        if (seconds > 0f)
+        {
+            _edgeStep = -1f / (seconds * _sampleRate);
+            FadedOut = _edge <= 0f;
+            return;
+        }
+
         _targetGain = 0f;
         FadedOut = _gain <= 1e-4f;
     }
@@ -81,6 +99,8 @@ internal sealed class SpatialSmoother : SoundModifier
     public override void Process(Span<float> buffer, int channels)
     {
         HasRendered = true;
+        if (_edgeStep != 0f)
+            FadeEdge(buffer, channels);
         if (channels < 2)
         {
             ProcessMono(buffer);
@@ -129,6 +149,24 @@ internal sealed class SpatialSmoother : SoundModifier
         _filterLeft = fl;
         _filterRight = fr;
         if (_fading && gain <= 1e-4f)
+            FadedOut = true;
+    }
+
+    // Before the gain, so that a move during the fade is smoothed as ever.
+    private void FadeEdge(Span<float> buffer, int channels)
+    {
+        if (_edgeStep > 0f && _source is { HasStarted: false })
+            return; // silence until the first samples are decoded
+        for (var i = 0; i + channels <= buffer.Length; i += channels)
+        {
+            _edge = Math.Clamp(_edge + _edgeStep, 0f, 1f);
+            for (var c = 0; c < channels; c++)
+                buffer[i + c] *= _edge;
+        }
+
+        if (_edgeStep > 0f && _edge >= 1f)
+            _edgeStep = 0f;
+        else if (_edgeStep < 0f && _edge <= 0f)
             FadedOut = true;
     }
 
