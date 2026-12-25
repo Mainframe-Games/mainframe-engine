@@ -14,7 +14,7 @@ namespace MainframeEngine.Studio;
 /// </summary>
 public sealed class PluginHostClient : IPluginHost
 {
-    /// <summary>Environment variable naming a helper binary to use instead of the one next to the editor.</summary>
+    /// <summary>Environment variable naming a helper binary to use instead of the one next to the program.</summary>
     public const string PathVariable = "MAINFRAME_PLUGIN_HOST";
 
     public const int MaxRestartsPerMinute = 3;
@@ -48,10 +48,8 @@ public sealed class PluginHostClient : IPluginHost
     public static string ExecutableName => OperatingSystem.IsWindows() ? "mfplughost.exe" : "mfplughost";
 
     /// <summary>
-    /// The helper binary for this editor, or null when there is none for this platform: <see cref="PathVariable"/>, else
-    /// next to the editor (the build copies <c>runtimes/&lt;rid&gt;/native/mfplughost</c> there), else next to the
-    /// editor's executable (the macOS release bundle's <c>Contents/MacOS</c>), else under
-    /// <c>runtimes/&lt;rid&gt;/native/</c>.
+    /// The helper binary, or null when there is none for this platform: <see cref="PathVariable"/>, else next to the program,
+    /// else next to its executable (a macOS bundle's <c>Contents/MacOS</c>), else under <c>runtimes/&lt;rid&gt;/native/</c>.
     /// </summary>
     public static string? Locate()
     {
@@ -60,8 +58,7 @@ public sealed class PluginHostClient : IPluginHost
         var beside = Path.Combine(AppContext.BaseDirectory, ExecutableName);
         if (File.Exists(beside))
             return beside;
-        // The macOS release bundle keeps helpers next to the editor's executable (Contents/MacOS), not in its app folder
-        // (Contents/MonoBundle): build/package-editor.sh.
+        // A macOS bundle can keep helpers next to its executable (Contents/MacOS), not in its app folder (Contents/MonoBundle).
         if (Path.GetDirectoryName(Environment.ProcessPath) is { Length: > 0 } processDirectory &&
             Path.Combine(processDirectory, ExecutableName) is var besideProcess && File.Exists(besideProcess))
             return besideProcess;

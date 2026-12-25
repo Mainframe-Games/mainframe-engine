@@ -5,7 +5,7 @@ using static MainframeEngine.Tests.Studio.MusicTestUtil;
 namespace MainframeEngine.Tests.Studio;
 
 /// <summary>
-/// MIDI keyboard input (ADR 0148): live notes reach the armed/selected track's instrument, recordings land at
+/// MIDI keyboard input: live notes reach the armed/selected track's instrument, recordings land at
 /// latency-compensated positions, loop passes overdub into one clip, the sustain pedal holds lengths, input quantize,
 /// one undo entry per take, device unplug/replug through the fake host; the real helper with a virtual keyboard.
 /// </summary>
@@ -273,7 +273,7 @@ public sealed class MidiInputTests : IDisposable
             Assert.True(got, "no note from the virtual keyboard");
             Assert.Equal((device.Value.Id, 60, 100), (e.Device, (int)e.Data1, (int)e.Data2));
             var age = (Stopwatch.GetTimestamp() - e.Timestamp) / (double)Stopwatch.Frequency;
-            Assert.InRange(age, -0.05, 1.0); // the helper's clock is mapped onto the editor's
+            Assert.InRange(age, -0.05, 1.0); // the helper's clock is mapped onto this process's
         }
         finally
         {

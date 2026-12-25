@@ -220,14 +220,11 @@ public sealed class SongEngineTests
         song.Tracks[0].VolumeDb = -3; // an edit: a new snapshot swapped in at a block boundary
         var second = builder.Build(song);
 
-        // Like the engine's AllocationGate: a late tier-up or type load can allocate once on this thread, so the
-        // window may run up to three times (swapping the snapshots each time) and the smallest run must be zero.
-        var allocated = long.MaxValue;
-        for (var attempt = 0; attempt < 3 && allocated != 0; attempt++)
+        var attempt = 0;
+        var allocated = AllocationGate.SmallestWindow(() =>
         {
-            var snapshot = attempt % 2 == 0 ? second : first;
+            var snapshot = attempt++ % 2 == 0 ? second : first;
             var snapshotLead = snapshot.Find("lead")!;
-            var before = GC.GetAllocatedBytesForCurrentThread();
             engine.SetSnapshot(snapshot);
             for (var i = 0; i < 1000; i++)
             {
@@ -239,9 +236,7 @@ public sealed class SongEngineTests
                 if (i == 500)
                     engine.SeekFrames(1000);
             }
-
-            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
+        });
 
         Assert.Equal(0, allocated);
         Assert.Equal(0, engine.DroppedEvents);

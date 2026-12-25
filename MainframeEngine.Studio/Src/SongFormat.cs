@@ -18,7 +18,7 @@ public static class SongFormat
 {
     public const string Extension = FileExtensions.Song;
 
-    /// <summary>The format this editor writes.</summary>
+    /// <summary>The format this version writes.</summary>
     public const int Current = 1;
 
     /// <summary>Upgrade steps, ordered by <see cref="ProjectMigration.From"/> (none yet: format 1 is the first).</summary>
@@ -58,7 +58,7 @@ public static class SongFormat
         var format = root["format"] is JsonValue v && v.TryGetValue<int>(out var f) ? f : 1;
         string? notice = null;
         if (format > currentFormat)
-            notice = $"'{source}' was saved by a newer editor (song format {format}; this one writes {currentFormat}). It opens read-only.";
+            notice = $"'{source}' was saved by a newer version (song format {format}; this one writes {currentFormat}). It opens read-only.";
         else if (format < currentFormat)
             ProjectSettingsFormat.Upgrade(root, format, currentFormat, migrations, source);
 

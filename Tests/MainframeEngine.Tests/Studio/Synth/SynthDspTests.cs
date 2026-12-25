@@ -334,20 +334,16 @@ public sealed class SynthDspTests
         }
 
         Run(400);
-        var allocated = long.MaxValue;
         var track2 = track;
-        for (var attempt = 0; attempt < 3 && allocated != 0; attempt++)
+        var allocated = AllocationGate.SmallestWindow(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
             for (var b = 0; b < 1000; b++)
             {
                 ReadOnlySpan<NoteEvent> events = (b % 40) switch { 0 => on, 30 => off, _ => [] };
                 Array.Clear(block);
                 synth.Process(track2, events, block, new EffectContext(Rate, 120, true, b * SongEngine.BlockFrames));
             }
-
-            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
+        });
 
         Assert.Equal(0, allocated);
     }

@@ -86,10 +86,8 @@ public sealed class BuiltinChainTests
 
         track.Inserts[0].Params!["peak2Gain"] = 9;
         var edited = builder.Build(song);
-        var allocated = long.MaxValue;
-        for (var attempt = 0; attempt < 3 && allocated != 0; attempt++)
+        var allocated = AllocationGate.SmallestWindow(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
             engine.SetSnapshot(edited);
             for (var i = 0; i < 1000; i++)
             {
@@ -97,9 +95,7 @@ public sealed class BuiltinChainTests
                 if (i == 500)
                     engine.SeekFrames(1000);
             }
-
-            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
+        });
 
         Assert.Equal(0, allocated);
     }

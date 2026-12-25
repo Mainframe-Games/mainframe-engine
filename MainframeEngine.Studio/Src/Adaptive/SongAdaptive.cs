@@ -8,7 +8,7 @@ namespace MainframeEngine.Studio;
 /// <summary>
 /// A song's adaptive-music data (<c>"adaptive"</c> in <c>.mfsong</c>): parameters, sections and markers on the timeline
 /// (in ticks), layers, curves and transitions. Additive: a song without it plays and renders as before, and an older
-/// editor keeps it unchanged in <see cref="Song.Extra"/>. Edit it through <see cref="SongDocument"/>; the engine's
+/// version keeps it unchanged in <see cref="Song.Extra"/>. Edit it through <see cref="SongDocument"/>; the engine's
 /// <see cref="MusicPlan"/> compiles it (<see cref="SongAdaptiveCompiler"/>). See docs/design/adaptive-music.md.
 /// </summary>
 public sealed class SongAdaptive

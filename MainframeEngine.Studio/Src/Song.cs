@@ -4,10 +4,10 @@ using System.Text.Json.Serialization;
 namespace MainframeEngine.Studio;
 
 /// <summary>
-/// An editor song (<c>.mfsong</c>): one tempo and time signature, a loop region, render settings, the master and its
-/// tracks. Everything on the timeline is in ticks (<see cref="Ppq"/> per quarter note). Editor-only: games play the
+/// A song (<c>.mfsong</c>): one tempo and time signature, a loop region, render settings, the master and its
+/// tracks. Everything on the timeline is in ticks (<see cref="Ppq"/> per quarter note). For tools only: games play the
 /// rendered file. Edit it through a <see cref="SongDocument"/> (undoable); read and write it with <see cref="SongFormat"/>.
-/// See docs/design/future/music-editor.md.
+/// See docs/audio/studio.md.
 /// </summary>
 public sealed class Song
 {
@@ -38,7 +38,7 @@ public sealed class Song
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SongAdaptive? Adaptive { get; set; }
 
-    /// <summary>Unknown top-level fields (a newer editor's), written back unchanged.</summary>
+    /// <summary>Unknown top-level fields (a newer version's), written back unchanged.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? Extra { get; set; }
 

@@ -6,7 +6,7 @@ namespace MainframeEngine.Studio;
 /// <see cref="IDisposable"/>: <see cref="UndoRedo"/> disposes an action when it leaves the history, telling it whether
 /// it was applied at that moment (<see cref="IDiscardableAction"/>).
 /// </summary>
-public interface IEditorAction
+public interface IUndoAction
 {
     /// <summary>Shown in the Edit menu and the undo history ("Set Position", "Delete Box").</summary>
     string Name { get; }
@@ -20,11 +20,11 @@ public interface IEditorAction
     /// one while a merge window is open (<see cref="UndoRedo.Commit"/> with a merge key). Return true after absorbing
     /// <paramref name="next"/> (this action's "do" state becomes the next one's; its "undo" state is kept).
     /// </summary>
-    bool TryMerge(IEditorAction next) => false;
+    bool TryMerge(IUndoAction next) => false;
 }
 
 /// <summary>An action that owns something (detached nodes) to release when it leaves the history.</summary>
-public interface IDiscardableAction : IEditorAction
+public interface IDiscardableAction : IUndoAction
 {
     /// <summary>
     /// Called once when the action is dropped from the history (redo branch cut, history limit, clear).
@@ -34,14 +34,14 @@ public interface IDiscardableAction : IEditorAction
 }
 
 /// <summary>
-/// The undo history of one edited scene (Godot's <c>UndoRedo</c>): a list of <see cref="IEditorAction"/>s and a
+/// The undo history of one document (Godot's <c>UndoRedo</c>): a list of <see cref="IUndoAction"/>s and a
 /// position. Committing cuts the redo branch; the oldest entries are dropped beyond <see cref="Limit"/>. Continuous
 /// edits merge by key until <see cref="EndMerge"/> (mouse released). <see cref="IsDirty"/> compares the current
 /// position with the one marked saved.
 /// </summary>
 public sealed class UndoRedo
 {
-    private readonly List<IEditorAction> _actions = [];
+    private readonly List<IUndoAction> _actions = [];
     private int _position;           // actions [0, _position) are applied
     private string? _mergeKey;       // open merge window: the last action may absorb the next with the same key
     private object? _savedAt;        // the action at the top when saved (SavedAtStart for an empty prefix)
@@ -60,7 +60,7 @@ public sealed class UndoRedo
     public int Limit { get; }
 
     /// <summary>The history, oldest first; entries before <see cref="Position"/> are applied.</summary>
-    public IReadOnlyList<IEditorAction> Actions => _actions;
+    public IReadOnlyList<IUndoAction> Actions => _actions;
 
     /// <summary>Number of applied actions.</summary>
     public int Position => _position;
@@ -70,10 +70,10 @@ public sealed class UndoRedo
     public bool CanRedo => _position < _actions.Count;
 
     /// <summary>The action <see cref="Undo"/> would revert, or null.</summary>
-    public IEditorAction? UndoAction => _position > 0 ? _actions[_position - 1] : null;
+    public IUndoAction? UndoAction => _position > 0 ? _actions[_position - 1] : null;
 
     /// <summary>The action <see cref="Redo"/> would apply, or null.</summary>
-    public IEditorAction? RedoAction => _position < _actions.Count ? _actions[_position] : null;
+    public IUndoAction? RedoAction => _position < _actions.Count ? _actions[_position] : null;
 
     /// <summary>True while a merge window is open (between a keyed <see cref="Commit"/> and <see cref="EndMerge"/>).</summary>
     public bool IsMerging => _mergeKey is not null;
@@ -91,7 +91,7 @@ public sealed class UndoRedo
     /// moved the node live). With <paramref name="mergeKey"/>, consecutive commits with the same key merge into one
     /// entry until <see cref="EndMerge"/>; a different key (or none) ends the window.
     /// </summary>
-    public void Commit(IEditorAction action, bool alreadyApplied = false, string? mergeKey = null)
+    public void Commit(IUndoAction action, bool alreadyApplied = false, string? mergeKey = null)
     {
         ArgumentNullException.ThrowIfNull(action);
         if (IsLocked)
@@ -100,7 +100,7 @@ public sealed class UndoRedo
             if (alreadyApplied)
                 action.Undo();
             Discard(action, applied: false, absorbed: false);
-            Log.Info($"[Editor] '{action.Name}' ignored: the scene is simulating (edits wait until Stop).");
+            Log.Info($"[Studio] '{action.Name}' ignored: the scene is simulating (edits wait until Stop).");
             return;
         }
 
@@ -235,7 +235,7 @@ public sealed class UndoRedo
         _actions.RemoveRange(_position, _actions.Count - _position);
     }
 
-    private static void Discard(IEditorAction action, bool applied, bool absorbed)
+    private static void Discard(IUndoAction action, bool applied, bool absorbed)
     {
         // An action absorbed by a merge handed its "do" state over: it owns nothing the merged entry does not.
         if (!absorbed && action is IDiscardableAction discardable)

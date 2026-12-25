@@ -11,8 +11,9 @@ are in its "As built" section ([A1](#as-built-a1), [A2](#as-built-a2), [A3](#as-
 [Developer overlay](../tools/dev-overlay.md), [Sound designer](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/sound-designer.md), [Demo](../tools/demo.md) (the Music scene)
 
 The runtime (`MainframeEngine/Src/Audio/Music/`, the `AdaptiveMusic` resource and `AdaptiveMusicInstance`, the editor
-link's music messages) is in this repository. The editor side (the song model, the Adaptive panel, the curve editor
-and the baker in `MainframeEngine.Editor/Src/Music/Adaptive/`) and its tests live in [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
+link's music messages) and the authoring side (the song model and the baker, `MainframeEngine.Studio/Src/Adaptive/`, see
+[Studio](studio.md)) are in this repository. The Adaptive panel and the curve editor are still in
+[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), which this page calls the editor.
 
 ## Problem
 
@@ -1103,7 +1104,7 @@ stem) and 10 (explicit Bake, with an out-of-date badge).
 - **FileSystem.** It badges an adaptive song whose `.mfmusic` is older than the song (`FileBadges.BakeOutOfDate`) and
   every `*.stems` folder (`FileBadges.Generated`, a wand icon).
 
-**Tests:** the editor repo's `Tests/MainframeEngine.Editor.Tests/Music/Adaptive/SongBakeTests.cs`, with a deterministic test instrument,
+**Tests:** `Tests/MainframeEngine.Tests/Studio/Adaptive/SongBakeTests.cs`, with a deterministic test instrument,
 WAV stems or `FakePluginHost` as the encoder, and no audio device. They cover:
 
 - body lengths and null layers

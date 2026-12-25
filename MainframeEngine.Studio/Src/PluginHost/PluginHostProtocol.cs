@@ -5,14 +5,14 @@ using System.Text;
 namespace MainframeEngine.Studio;
 
 /// <summary>
-/// The editor ↔ <c>mfplughost</c> control protocol (mirrors <c>Native/PluginHost/src/protocol.hpp</c>). One
+/// The Studio ↔ <c>mfplughost</c> control protocol (mirrors <c>Native/PluginHost/src/protocol.hpp</c>). One
 /// frame per message, little-endian: <c>u32 payloadLength | u16 type | u16 flags | u32 requestId | payload</c>. A reply
 /// carries its request's id and <c>type | 0x8000</c>, or <see cref="PluginHostMessage.Error"/> (<c>u32 code, str message</c>).
 /// Strings are <c>u32</c> byte length + UTF-8. Types 0x0100–0x01FF are reserved for plugins, 0x0200–0x02FF for MIDI.
 /// </summary>
 public static class PluginHostProtocol
 {
-    /// <summary>The protocol version this editor speaks; the handshake fails on any other.</summary>
+    /// <summary>The protocol version this version speaks; the handshake fails on any other.</summary>
     public const uint Version = 1;
 
     public const int HeaderSize = 12;
@@ -62,10 +62,10 @@ public enum PluginHostMessage : ushort
     /// <summary><c>u32 id</c> → empty.</summary>
     MidiClose = 0x0202,
 
-    /// <summary>Helper → editor notification: <c>u32 device, u64 timestampNs, u16 length, bytes</c> (one channel message).</summary>
+    /// <summary>Helper → Studio notification: <c>u32 device, u64 timestampNs, u16 length, bytes</c> (one channel message).</summary>
     MidiEvent = 0x0203,
 
-    /// <summary>Helper → editor notification: the <see cref="MidiListInputs"/> reply, sent when the port list changed.</summary>
+    /// <summary>Helper → Studio notification: the <see cref="MidiListInputs"/> reply, sent when the port list changed.</summary>
     MidiDevicesChanged = 0x0204,
 
     /// <summary>Reply only: <c>u32 code, str message</c>.</summary>

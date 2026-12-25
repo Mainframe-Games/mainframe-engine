@@ -20,7 +20,7 @@ public static class SongRenderCommand
         ArgumentNullException.ThrowIfNull(error);
         if (!IsRenderSong(args) || args.Count != 2)
         {
-            error.WriteLine($"Usage: MainframeEngine.Editor {Flag} <path.mfsong>");
+            error.WriteLine($"Usage: {Flag} <path.mfsong>");
             return 1;
         }
 

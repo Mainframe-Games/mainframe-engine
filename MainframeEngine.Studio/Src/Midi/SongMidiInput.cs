@@ -11,7 +11,7 @@ public enum MidiQuantize
 }
 
 /// <summary>
-/// A song tab's MIDI keyboard input (ADR 0148), on the UI thread. Live: notes go to the record-armed track (one at a
+/// A song tab's MIDI keyboard input, on the UI thread. Live: notes go to the record-armed track (one at a
 /// time), else the selected instrument track, and play its instrument through the engine's preview path (the engine's
 /// command ring: no allocation per event, lock-free for the render thread); the sustain pedal (CC64) holds note-offs
 /// while it is down; other controllers are ignored (the instrument API has none yet). Recording (<see cref="ToggleRecording"/>):

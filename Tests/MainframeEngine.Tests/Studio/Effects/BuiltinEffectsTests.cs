@@ -92,10 +92,8 @@ public sealed class BuiltinEffectsTests
             effect.Process(block, context);
         }
 
-        var allocated = long.MaxValue;
-        for (var attempt = 0; attempt < 3 && allocated != 0; attempt++)
+        var allocated = AllocationGate.SmallestWindow(() =>
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < 1000; i++)
             {
                 if (i % 100 == 0)
@@ -103,9 +101,7 @@ public sealed class BuiltinEffectsTests
                 block.AsSpan().Fill(0.1f);
                 effect.Process(block, context with { PositionFrames = i * SongEngine.BlockFrames });
             }
-
-            allocated = Math.Min(allocated, GC.GetAllocatedBytesForCurrentThread() - before);
-        }
+        });
 
         Assert.Equal(0, allocated);
     }

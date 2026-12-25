@@ -35,7 +35,7 @@ public sealed partial class SongDocument : IDisposable
 
     public bool IsDirty => History.IsDirty;
 
-    /// <summary>True for files from a newer editor: edits are refused and Save throws.</summary>
+    /// <summary>True for files of a newer version: edits are refused and Save throws.</summary>
     public bool IsReadOnly { get; }
 
     public string? ReadOnlyNotice { get; }
@@ -753,7 +753,7 @@ public sealed partial class SongDocument : IDisposable
 /// One song edit: <c>apply</c> sets the new state, <c>revert</c> the old (both absolute, so redo after undo is exact).
 /// Merging (drags) keeps the first entry's revert and takes the latest apply.
 /// </summary>
-internal sealed class SongAction(string name, Action apply, Action revert) : IEditorAction
+internal sealed class SongAction(string name, Action apply, Action revert) : IUndoAction
 {
     private Action _apply = apply;
 
@@ -763,7 +763,7 @@ internal sealed class SongAction(string name, Action apply, Action revert) : IEd
 
     public void Undo() => revert();
 
-    public bool TryMerge(IEditorAction next)
+    public bool TryMerge(IUndoAction next)
     {
         if (next is not SongAction other || !string.Equals(other.Name, Name, StringComparison.Ordinal))
             return false;

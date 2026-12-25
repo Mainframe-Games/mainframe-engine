@@ -45,7 +45,7 @@ public interface IPluginHost : IDisposable
 
     /// <summary>
     /// The next MIDI message from an open input, if any (reads pending notifications when the connection is idle; never
-    /// blocks, never starts the helper, no allocation per event). Timestamps are already on the editor's clock.
+    /// blocks, never starts the helper, no allocation per event). Timestamps are already on this process's clock.
     /// </summary>
     bool TryTakeMidiEvent(out MidiInputEvent midiEvent);
 
