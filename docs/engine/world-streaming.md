@@ -101,7 +101,8 @@ With `--sync-load`, `--fixed-fps` or a recorded input, cells are read on the mai
 - Ground of 128 m a cell with a height every 0.5 m, passed over at 50 m/s without a renderer on a cloud machine: no cell was missing, and the longest frame took 4.4 ms, which is the physics taking up a tile.
 - `streamed_city` in `Examples/Scale`, a city of 3.6 km by 1 km in 90 cells of 200 m, flown over at 50 m/s for a minute without a renderer on the same machine: no cell was missing, and the longest frame after the start took 2.2 ms.
 - The same flight on the M5 with everything drawn, three times 68 s at 120 Hz: no cell was missing, and the longest frame took 13.9, 15.5 and 18.4 ms (target of #445: 20 ms). CPU 0.9 ms at p50 and 1.4 ms at p95, GPU 5.8 and
-  6.4 ms. Three frames of each flight, at the same places, spend 4 to 15 ms in `Entity meshes extract`; the others over 3 ms are the wait for the display.
+  6.4 ms. Three frames of each flight, at the same places, spent 4 to 15 ms in `Entity meshes extract`, most likely because a table there was copied whole when it was full, and the entities that had gone were looked for on one thread. It grows in
+  pages and looks on the workers since; the M5 has not been measured again. The others over 3 ms are the wait for the display.
 - With the camera stopped at a change-over 448 m away, 711 of 3.7 million pixels changed.
 
 ```bash
