@@ -17,8 +17,11 @@ public sealed class EntityMeshesTests : IDisposable
 
         public void Change(Mesh mesh) => _changed.Add(mesh);
 
+        public List<EntityLook> Updated { get; } = [];
+
         public void Update(EntityLook look)
         {
+            Updated.Add(look);
             _places.TryAdd(look, _places.Count);
             var ready = look.Source is { } mesh && !NotLoaded.Contains(mesh);
             look.Changed = ready != look.Ready || (look.Source is { } known && _changed.Contains(known));
@@ -43,6 +46,7 @@ public sealed class EntityMeshesTests : IDisposable
         {
             _changed.Clear();
             Skinned.Clear();
+            Updated.Clear();
         }
     }
 
@@ -123,10 +127,15 @@ public sealed class EntityMeshesTests : IDisposable
 
     private void Frame(JobScheduler? jobs = null, WorldCell origin = default)
     {
+        Extract(jobs, origin);
+        _looks.EndFrame();
+    }
+
+    private void Extract(JobScheduler? jobs = null, WorldCell origin = default)
+    {
         _world.PropagateTransforms(jobs);
         _meshes.Extract(_looks, _render, origin, ++_frame, moves: true, jobs);
         _render.MoveToAreas();
-        _looks.EndFrame();
     }
 
     private Dictionary<uint, (RenderInstance Instance, Matrix4x4 Model, Matrix4x4 Previous, Aabb Bounds, RenderRange Range)> Rows()
@@ -289,6 +298,65 @@ public sealed class EntityMeshesTests : IDisposable
         Frame();
         Assert.Equal(new Vector3(4f), RowOf(entity).Bounds.Max);
         Assert.Equal(otherBounds, RowOf(other).Bounds);
+    }
+
+    [Fact]
+    public void AMeshThatNobodyShowsIsLeftUntilSomebodyDoes()
+    {
+        var shown = Spawn(Vector3.Zero);
+        var hidden = Spawn(Vector3.UnitX, _large);
+        var alsoHidden = Spawn(Vector3.UnitZ, _large);
+        _world.Get<MeshInstance>(hidden).Visible = false;
+        _world.Get<MeshInstance>(alsoHidden).Visible = false;
+        Extract();
+        Assert.Equal(2, _looks.Updated.Count); // also the hidden one is made at once, so that it is there when it is shown
+        _looks.EndFrame();
+
+        Extract();
+        Assert.Same(_box, Assert.Single(_looks.Updated).Source);
+        _looks.EndFrame();
+
+        _large.Size = new Vector3(8f); // while nobody looks
+        _looks.Change(_large);
+        Frame();
+        _world.Get<MeshInstance>(shown).Visible = false; // as a terrain changes the level of a chunk
+        _world.Get<MeshInstance>(hidden).Visible = true;
+        Extract();
+        Assert.Contains(_looks.Updated, look => look.Source == _large); // in the frame in which it is drawn, not in the one after
+        _looks.EndFrame();
+        Assert.Equal((false, true, false), (IsDrawn(shown), IsDrawn(hidden), IsDrawn(alsoHidden)));
+        Assert.Equal(new Vector3(5f, 4f, 4f), RowOf(hidden).Bounds.Max);
+
+        Extract();
+        Assert.Same(_large, Assert.Single(_looks.Updated).Source);
+        _looks.EndFrame();
+        _world.Get<MeshInstance>(alsoHidden).Visible = true;
+        Frame();
+        _world.Despawn(hidden); // the other still shows it
+        Frame();
+        Extract();
+        Assert.Same(_large, Assert.Single(_looks.Updated).Source);
+        _looks.EndFrame();
+        _world.Despawn(alsoHidden);
+        _world.Despawn(shown);
+        Frame();
+        Assert.Equal(0, _looks.Count);
+    }
+
+    [Fact]
+    public void AHiddenMeshIsLookedAtUntilItIsReady()
+    {
+        _looks.NotLoaded.Add(_box);
+        var entity = Spawn(Vector3.Zero);
+        _world.Get<MeshInstance>(entity).Visible = false;
+        Frame();
+        Extract();
+        Assert.Single(_looks.Updated);
+        _looks.EndFrame();
+        _looks.NotLoaded.Clear();
+        Frame();
+        Extract();
+        Assert.Empty(_looks.Updated);
     }
 
     [Fact]

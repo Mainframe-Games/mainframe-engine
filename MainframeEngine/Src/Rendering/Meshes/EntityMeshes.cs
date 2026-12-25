@@ -23,6 +23,12 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
     /// <summary>Entities that have it.</summary>
     public int Users;
 
+    /// <summary>Entities that have it and are to be drawn (<see cref="MeshInstance.Visible"/>).</summary>
+    public int Shown;
+
+    /// <summary>Its place among the looks that are brought up to date every frame; -1 while it is not one of them.</summary>
+    public int Followed = -1;
+
     /// <summary>The mesh and materials are on the GPU, and there is something to draw.</summary>
     public bool Ready;
 
@@ -52,7 +58,7 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
 /// <summary>What <see cref="EntityMeshes"/> needs of the renderer.</summary>
 internal interface IEntityLooks
 {
-    /// <summary>Brings a look's GPU resources up to date.</summary>
+    /// <summary>Brings a look's GPU resources up to date: every frame while an entity that is to be drawn has it, or it is not ready.</summary>
     void Update(EntityLook look);
 
     /// <summary>The place of the look's <see cref="RenderSet"/>, while it is <see cref="EntityLook.Ready"/>.</summary>
@@ -87,6 +93,7 @@ internal sealed class EntityMeshes : IJobChunk
     private readonly Query _query;
     private readonly EntityMultiMeshes _multis;
     private readonly Dictionary<(ResourceHandle<Mesh> Mesh, ResourceHandle<Material> Material, ResourceHandle<Material> Overlay, Entity Owner), EntityLook> _looks = [];
+    private readonly List<EntityLook> _followed = []; // those brought up to date every frame; the others wait until an entity with one is shown
     private readonly List<EntityLook> _unused = [];
     private readonly Stack<int> _free = new();
     private readonly GoneRows _gone;
@@ -201,10 +208,18 @@ internal sealed class EntityMeshes : IJobChunk
         var all = origin != _origin;
         _origin = origin;
         var looksChanged = false;
-        foreach (var look in _looks.Values)
+        for (var i = 0; i < _followed.Count;)
         {
+            var look = _followed[i];
+            if (look.Shown == 0 && look.Ready) // hidden, like the levels of a terrain that are not drawn: no entity shows what changes
+            {
+                Unfollow(look);
+                continue;
+            }
+
             renderer.Update(look);
             looksChanged |= look.Changed;
+            i++;
         }
 
         var rows = 0;
@@ -300,14 +315,19 @@ internal sealed class EntityMeshes : IJobChunk
             var owner = !skins.IsEmpty && instance.Mesh.Value is { IsSkinned: true } ? entities[i] : default;
             if (known && !row.Look!.Changed && Same(row.Given, instance) && Same(row.Range, range) && Same(row.Skinned, skinned) && row.Faces == facing && row.Look.Owner == owner)
                 continue;
-            var look = row.Look;
+            var (look, wasShown) = (row.Look, row.Given.Visible);
             if (look is null || look.Mesh != instance.Mesh || look.Material != instance.Material || look.Overlay != instance.Overlay || look.Owner != owner)
             {
                 row.Look = Take(instance, owner);
                 if (look is not null)
-                    Leave(look);
+                    Leave(look, wasShown);
+                wasShown = false;
             }
 
+            if (instance.Visible && !wasShown)
+                Show(row.Look!);
+            else if (!instance.Visible && wasShown)
+                row.Look!.Shown--;
             row.Given = instance;
             row.Range = range;
             row.Skinned = skinned;
@@ -338,7 +358,7 @@ internal sealed class EntityMeshes : IJobChunk
     {
         ref var row = ref RowAt(slot);
         _render!.Remove(row.Render);
-        Leave(row.Look!);
+        Leave(row.Look!, row.Given.Visible);
         row = default;
         _free.Push(slot);
         _count--;
@@ -408,14 +428,41 @@ internal sealed class EntityMeshes : IJobChunk
             _looks.Add(key, look);
             _renderer!.Update(look);
             look.Changed = false; // for those that have had it before, and there are none
+            Follow(look);
         }
 
         look.Users++;
         return look;
     }
 
-    private void Leave(EntityLook look)
+    // One more entity draws the look, which may have been left as it was for as long as none did.
+    private void Show(EntityLook look)
     {
+        look.Shown++;
+        if (look.Followed >= 0)
+            return;
+        _renderer!.Update(look);
+        Follow(look);
+    }
+
+    private void Follow(EntityLook look)
+    {
+        look.Followed = _followed.Count;
+        _followed.Add(look);
+    }
+
+    private void Unfollow(EntityLook look)
+    {
+        var last = _followed[^1];
+        (_followed[look.Followed], last.Followed) = (last, look.Followed);
+        _followed.RemoveAt(_followed.Count - 1);
+        look.Followed = -1;
+    }
+
+    private void Leave(EntityLook look, bool shown)
+    {
+        if (shown)
+            look.Shown--;
         if (--look.Users == 0)
             _unused.Add(look);
     }
@@ -427,6 +474,8 @@ internal sealed class EntityMeshes : IJobChunk
         {
             if (look.Users > 0 || !_looks.Remove((look.Mesh, look.Material, look.Overlay, look.Owner)))
                 continue;
+            if (look.Followed >= 0)
+                Unfollow(look);
             _renderer!.Release(look);
         }
 
