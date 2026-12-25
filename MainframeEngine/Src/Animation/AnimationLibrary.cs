@@ -12,6 +12,13 @@ public sealed class AnimationLibrary : Resource
     [Export]
     public List<Animation> Animations { get; set; } = [];
 
+    /// <summary>
+    /// Libraries inside this one, by their <see cref="Resource.ResourceName"/>: <c>roll</c> of the one named <c>moves</c> is <c>moves/roll</c> here. For an
+    /// <see cref="Ecs.Animator"/>, which has one library.
+    /// </summary>
+    [Export]
+    public List<AnimationLibrary> Libraries { get; set; } = [];
+
     /// <summary>The animation named <paramref name="name"/>, or null.</summary>
     public Animation? Get(ReadOnlySpan<char> name)
     {
@@ -19,7 +26,23 @@ public sealed class AnimationLibrary : Resource
         for (var i = 0; i < animations.Count; i++)
             if (animations[i] is { } animation && name.SequenceEqual(animation.ResourceName))
                 return animation;
+        var slash = name.IndexOf('/');
+        if (slash <= 0)
+            return null;
+        foreach (var library in Libraries)
+            if (library is not null && name[..slash].SequenceEqual(library.ResourceName))
+                return library.Get(name[(slash + 1)..]);
         return null;
+    }
+
+    /// <summary>Several libraries as one: the clips of those without a name are its own, the first of a name winning, and the others are <see cref="Libraries"/> of it.</summary>
+    internal static AnimationLibrary Combine(IEnumerable<AnimationLibrary?> libraries)
+    {
+        var all = libraries.OfType<AnimationLibrary>().ToList();
+        var unnamed = all.FindAll(static library => library.ResourceName.Length == 0);
+        return all.Count == 1 && unnamed.Count == 1
+            ? unnamed[0]
+            : new AnimationLibrary { Animations = [.. unnamed.SelectMany(static library => library.Animations)], Libraries = [.. all.Except(unnamed)] };
     }
 
     public bool Has(ReadOnlySpan<char> name) => Get(name) is not null;

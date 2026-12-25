@@ -146,7 +146,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         (_depthFormat, _linearDepthFiltering) = ChooseDepthFormat(ctx);
 
         ctx.Vk.GetPhysicalDeviceProperties(ctx.PhysicalDevice, out var props);
-        _vpRing = new UniformRing((ulong)sizeof(Matrix4x4), MaxShadowPasses, IVulkanContext.MaxFramesInFlight,
+        _vpRing = new UniformRing((ulong)sizeof(PassUniforms), MaxShadowPasses, IVulkanContext.MaxFramesInFlight,
             props.Limits.MinUniformBufferOffsetAlignment);
         MaxImageSize = (int)Math.Min(props.Limits.MaxImageDimension2D, props.Limits.MaxFramebufferWidth);
 
@@ -427,7 +427,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         var frameSlot = _ctx.FrameSlot;
 
         var gpuZone = _ctx.GpuProfiler.Begin(cb, EngineMarkers.GpuShadows.Id);
-        _planner.Plan(lights, camera, casterBounds);
+        _planner.Plan(lights, camera, casterBounds, _ctx.Frame.Origin);
         var passes = _planner.Passes;
         for (var i = 0; i < passes.Length; i++)
             _planner.SetHasCasters(i, cull(state, passes[i]));
@@ -545,11 +545,15 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     /// <summary>The light view-projection stored for one pass (test hook: reads the mapped ring).</summary>
     internal Matrix4x4 ReadPassMatrix(int frameSlot, int pass) => *(Matrix4x4*)(_vpMapped + (nint)_vpRing.Offset(frameSlot, pass));
 
+    // Set 0 of the casters. Most read only the matrix; the foliage ones also need to know where in the world they are, for the wind.
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct PassUniforms(Matrix4x4 ViewProjection, Vector4 RenderOrigin);
+
     private void RecordPass<TState>(CommandBuffer cb, int frameSlot, in ShadowPass pass, TState state, ShadowCasterDraw<TState> draw)
     {
         var vk = _ctx.Vk;
         var offset = _vpRing.Offset(frameSlot, pass.Index);
-        *(Matrix4x4*)(_vpMapped + (nint)offset) = pass.ViewProjection;
+        *(PassUniforms*)(_vpMapped + (nint)offset) = new PassUniforms(pass.ViewProjection, new Vector4(pass.Origin, 0f));
 
         // Standard viewport (no Y flip): the shaders map NDC to UV with xy · 0.5 + 0.5.
         var viewport = new Viewport { X = pass.X, Y = pass.Y, Width = pass.Size, Height = pass.Size, MinDepth = 0f, MaxDepth = 1f };
@@ -1019,13 +1023,13 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         _vpMapped = _vpBuffer.MappedPointer;
         _vpBuffer.MappedSpan.Clear();
 
-        // Binding 0 = dynamic UBO (vertex stage): one matrix per sub-pass, selected by the dynamic offset.
+        // Binding 0 = dynamic UBO (the vertex stage; a game's spatial shaders read the render origin in the fragment stage too): one PassUniforms per sub-pass, selected by the dynamic offset.
         var binding = new DescriptorSetLayoutBinding
         {
             Binding = 0,
             DescriptorType = DescriptorType.UniformBufferDynamic,
             DescriptorCount = 1,
-            StageFlags = ShaderStageFlags.VertexBit,
+            StageFlags = ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit,
         };
         var layoutInfo = new DescriptorSetLayoutCreateInfo
         {
@@ -1055,7 +1059,7 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
         };
         vk.AllocateDescriptorSets(device, in allocInfo, out _vpSet).Check("vkAllocateDescriptorSets (light VP)");
 
-        var bufferInfo = _vpBuffer.Descriptor(0, (ulong)sizeof(Matrix4x4));
+        var bufferInfo = _vpBuffer.Descriptor(0, (ulong)sizeof(PassUniforms));
         var write = new WriteDescriptorSet
         {
             SType = StructureType.WriteDescriptorSet,
@@ -1356,14 +1360,14 @@ public sealed unsafe class ShadowSystem : IDisposable, IShadowDescriptors
     /// <summary>
     /// Builds the alpha-tested Spine caster pipelines (ADR 0204) once: double-sided, the Spine vertex (stride 40:
     /// position, UV, and tint alpha + threshold at offset 32), set 1 = one atlas page
-    /// (<see cref="SpineRenderer.CreateTextureSetLayout"/>). Their layouts keep set 0 and the push range of
+    /// (<see cref="SpineAtlasTextures.CreateTextureSetLayout"/>). Their layouts keep set 0 and the push range of
     /// <see cref="Shadow2DLayout"/>/<see cref="ShadowPointLayout"/>, so the pass's light VP stays bound.
     /// </summary>
     internal void EnsureSpineCasters()
     {
         if (_pipe2DSpine.Handle != 0)
             return;
-        _spineTextureLayout = SpineRenderer.CreateTextureSetLayout(_ctx);
+        _spineTextureLayout = SpineAtlasTextures.CreateTextureSetLayout(_ctx);
         _layout2DSpine = CreateCasterLayout(point: false, _spineTextureLayout, "shadow 2D Spine");
         _layoutPointSpine = CreateCasterLayout(point: true, _spineTextureLayout, "shadow point Spine");
         _pipe2DSpine = BuildPipeline(CasterShaders.Spine2D, CullMode.Disabled, mirrored: false, _layout2DSpine,

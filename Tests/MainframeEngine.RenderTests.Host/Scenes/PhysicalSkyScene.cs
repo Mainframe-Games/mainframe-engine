@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -67,13 +69,13 @@ public sealed class PhysicalSkyScene(HostOptions host) : RenderTestGame(host)
             PostProcess = new PostProcessProfile { AutoExposureEnabled = everything, GlowEnabled = everything },
         };
         scene.AddChild(_environment);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
         // Self-check: the atmosphere LUTs render once; the sky view once for a still sun, every frame for a moving one.
-        if (gameTime.FrameCount == CheckFrame && _environment.SkyEnvironment?.Luts is { } luts)
+        if (gameTime.FrameCount == CheckFrame && ActiveEnvironment?.SkyEnvironment?.Luts is { } luts)
         {
             if (luts.AtmosphereBuilds != 1)
                 Fail($"The transmittance and multiple-scattering LUTs rendered {luts.AtmosphereBuilds} times; expected once.");

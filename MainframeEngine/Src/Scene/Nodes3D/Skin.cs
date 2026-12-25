@@ -65,7 +65,7 @@ internal sealed class SkinState
 {
     private Skin? _skin;
     private int _skinVersion = -1;
-    private Skeleton3D? _skeleton;
+    private SkeletonPose? _skeleton;
     private int _bonesVersion = -1;
     private Mesh? _mesh;
     private int _meshVersion = -1;
@@ -73,6 +73,8 @@ internal sealed class SkinState
     private Matrix4x4[] _inverseBinds = [];
     private Aabb[] _jointBoxes = [];
     private Aabb _unweighted = Aabb.Empty;
+    private int _poseVersion;
+    private Matrix4x4 _skeletonToMesh;
 
     /// <summary>Joint matrices (row vectors, mesh-space bind vertex → mesh-space posed vertex), one per joint.</summary>
     public Matrix4x4[] Palette = [];
@@ -83,6 +85,9 @@ internal sealed class SkinState
     /// <summary>The posed mesh-space bounds from the last <see cref="Update"/>.</summary>
     public Aabb Bounds { get; private set; } = Aabb.Empty;
 
+    /// <summary>Bumped when <see cref="Update"/> comes to another palette.</summary>
+    public int Version { get; private set; }
+
     /// <summary>Frame stamp for the renderer (palette built once per frame).</summary>
     public ulong PreparedFrame;
 
@@ -90,12 +95,13 @@ internal sealed class SkinState
     /// Rebuilds the palette and bounds for the current pose. Returns false when the mesh cannot be skinned with this
     /// skeleton (no joints, a joint index outside the skin).
     /// </summary>
-    public bool Update(Mesh mesh, Skin? skin, Skeleton3D skeleton, in Matrix4x4 skeletonToMesh)
+    public bool Update(Mesh mesh, Skin? skin, SkeletonPose skeleton, in Matrix4x4 skeletonToMesh)
     {
-        var boneCount = skeleton.GetBoneCount();
         if (!ReferenceEquals(skin, _skin) || (skin?.Version ?? 0) != _skinVersion || !ReferenceEquals(skeleton, _skeleton) ||
             skeleton.BonesVersion != _bonesVersion)
-            Bind(skin, skeleton, boneCount);
+            Bind(skin, skeleton);
+        else if (JointCount > 0 && ReferenceEquals(mesh, _mesh) && mesh.Version == _meshVersion && skeleton.Version == _poseVersion && skeletonToMesh == _skeletonToMesh)
+            return true;
         var meshVersion = mesh.Version;
         if (!ReferenceEquals(mesh, _mesh) || meshVersion != _meshVersion)
         {
@@ -107,7 +113,9 @@ internal sealed class SkinState
         if (JointCount == 0)
             return false;
 
-        var poses = skeleton.GlobalPoses;
+        Version++;
+        (_poseVersion, _skeletonToMesh) = (skeleton.Version, skeletonToMesh);
+        var poses = skeleton.Globals;
         var bounds = _unweighted;
         for (var j = 0; j < JointCount; j++)
         {
@@ -139,14 +147,14 @@ internal sealed class SkinState
         return result;
     }
 
-    private void Bind(Skin? skin, Skeleton3D skeleton, int boneCount)
+    private void Bind(Skin? skin, SkeletonPose skeleton)
     {
         _skin = skin;
         _skinVersion = skin?.Version ?? 0;
         _skeleton = skeleton;
         _bonesVersion = skeleton.BonesVersion;
         _meshVersion = -1; // joint boxes depend on the inverse binds
-        var count = skin?.BindCount ?? boneCount;
+        var count = skin?.BindCount ?? skeleton.BoneCount;
         JointCount = count;
         _jointBones = new int[count];
         _inverseBinds = new Matrix4x4[count];
@@ -157,7 +165,7 @@ internal sealed class SkinState
             {
                 var bone = skeleton.FindBone(skin.BindNames[j]);
                 if (bone < 0)
-                    Log.Warning($"[Skin] joint '{skin.BindNames[j]}' has no bone in skeleton '{skeleton.Name}'; it stays at its bind pose.");
+                    Log.Warning($"[Skin] joint '{skin.BindNames[j]}' is no bone of the skeleton; it stays at its bind pose.");
                 _jointBones[j] = bone;
                 _inverseBinds[j] = j < skin.BindPoses.Length ? skin.BindPoses[j].ToMatrix4x4() : Matrix4x4.Identity;
                 if (bone < 0)
@@ -166,7 +174,7 @@ internal sealed class SkinState
             else
             {
                 _jointBones[j] = j;
-                Matrix4x4.Invert(skeleton.GetBoneGlobalRest(j).ToMatrix4x4(), out _inverseBinds[j]);
+                Matrix4x4.Invert(skeleton.GlobalRestOf(j).ToMatrix4x4(), out _inverseBinds[j]);
             }
         }
     }

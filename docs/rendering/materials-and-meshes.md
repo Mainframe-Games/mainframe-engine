@@ -486,13 +486,16 @@ flowchart LR
 
 ### Build (`MeshRenderer.Prepare`, once per view per frame)
 
-For every `GeometryInstance3D` in the world's `GeometryList` that is visible in the tree and has a mesh:
+For every `GeometryInstance3D` in the world that is visible in the tree and has a mesh. Most are taken from the
+[render world](render-world.md), which reads only changed nodes and culls on all cores into batches of equal draws; the steps
+below are the same, but one draw item stands for the whole batch. Skinned meshes, sprites, multimeshes, blended materials and
+fading instances go through them one by one:
 
 1. **Sync**: compare against the node's resolved references. When they differ, acquire the new `MeshGpu` and
    `MaterialGpu`s and release the old ones (reference-counted, shared across nodes). Each mesh and material is then
    refreshed at most once per frame: re-upload on a version change, rewrite the material set if one of its textures
    was re-uploaded.
-2. **Shadow casters**, main view only: one entry per surface whose material casts shadows, with its world bounds, at the
+2. **Shadow casters**, main view only (batched instances have none: each pass finds them in the render world): one entry per surface whose material casts shadows, with its world bounds, at the
    level of detail the camera picked. The key is (cull mode, mirrored, cutout material, mesh, surface, level). Casters are not culled against the camera but
    against each shadow pass (see [Shadow system](shadow-system.md#caster-culling)).
 3. **Cull**: transform the mesh `Aabb` by the model matrix (Arvo's method), then test it against the camera
@@ -512,15 +515,15 @@ culling and `gl_FrontFacing` right under negative scale.
 
 - **Preparation epoch**: `PrepareFrame` starts a new epoch, so a frame that `BeginFrame` skipped (swapchain
   recreation) never leaves stale lists for the next frame.
-- **Instances**: on first use in a frame, the view's opaque and transparent instances are written to the frame
-  slot's `InstanceBuffer`, in sorted order. Each instance is an 84-byte `MeshInstanceData`: the model matrix, the
+- **Instances**: when the frame starts recording, every view's opaque and transparent instances are written to the frame
+  slot's `InstanceBuffer`, in sorted order, by the job workers ([Render world](render-world.md#writing-instances)). Each instance is an 84-byte `MeshInstanceData`: the model matrix, the
   object id and the decal mask ([Rendering features → Decals](rendering-features.md#decals-g65)).
   - The `InstanceBuffer` is persistently mapped and bump-allocated from zero each frame.
   - If a frame needs more room, it switches to a buffer twice the size. The old buffer stays valid for the draws
     already recorded from it, through the deletion queue.
   - The ID pass and the colour pass share the same instances.
-  - A prepassed view (ADR 0163, [Post-processing](post-processing.md#depth-prepass)) appends a block of its opaque
-    instances' previous model matrices (`GeometryInstance3D.Motion`), bound at vertex binding 3 with the offset that
+  - A prepassed view (ADR 0163, [Post-processing](post-processing.md#depth-prepass)) appends a block of its
+    instances' previous model matrices, bound at vertex binding 3 with the offset that
     lines up the instance indices.
 - **Draws**:
   - Set 0 (frame) and set 1 (shadows) are bound once; set 2 (the material) whenever the material changes.
@@ -659,6 +662,11 @@ render server renders it after the shadow pass and before the main pass. It uses
 | `ColorImage` | `R8G8B8A8_UNORM` (`MUTABLE_FORMAT`) | tonemapped (exposure, ACES) and sRGB-encoded by `SubViewportCompositor`, ready for UI; publish its render target once with `UiServer.RegisterTexture(name, viewport.ColorTarget!)` and show it as `<img src="engine://name"/>`; on 3D materials through `GetTexture()` (below) |
 | `ObjectIdImage` | `R32_UINT` + depth | picking (`ObjectIds` or pending picks) |
 
+Entities have [`OffscreenView`](camera-and-environment-of-entities.md#views-into-a-texture)s, which are drawn by the same code: a `SubViewport` outside of the tree
+(`DrawnFor`) that shows the root's `World3D` or one of its own. In the root's, the sky, the reflection probes and the render origin are those of the frame.
+
+**On 2D sprites.** The canvas samples `Presented` as it is, sRGB values with straight alpha, so a 3D view is a texture for `Sprite2D`s and `Sprite`s too (ADR 0399).
+
 **On 3D materials (ADR 0216).** `GetTexture()` works in any material texture slot (albedo, emission, normal, ORM,
 particle materials, spatial shader samplers), Godot's `material.albedo_texture = $SubViewport.get_texture()`:
 - `TextureGpu` borrows the view's image instead of uploading pixels (`GpuTexture.Borrow`). Colour slots sample it through
@@ -671,7 +679,7 @@ particle materials, spatial shader samplers), Godot's `material.albedo_texture =
   old one going through the deletion queue. Steady frames allocate nothing.
 - The same borrow code serves `Texture2D.FromGpuSource` (internal, G11.5): a texture over an engine-owned
   `R8G8B8A8_UNORM` image with mips (a `UiPanel3D`'s), sampled through an sRGB view with a sampler over its mips. Like
-  viewport textures, it has no CPU pixels (`DecodePixels` throws; decals and the canvas skip it).
+  viewport textures, it has no CPU pixels (`DecodePixels` throws; decals skip both, and the canvas skips it).
 
 **Transparent background and readback (ADR 0136).**
 - `TransparentBg` clears the HDR target to transparent black, and the tonemap keeps the scene's alpha (push-constant
@@ -706,7 +714,7 @@ Measured on an Apple M5 with MoltenVK:
   - 8.3 ms per frame (≈120 fps, the display rate with VSync off) in both Debug and Release, with validation off.
   - **0 B** of managed allocation per frame (render test `TenThousandInstancesAllocateNothingPerFrame`).
 - **CPU side** ([baseline.json](../../Tests/MainframeEngine.Benchmarks/baseline.json)), for 10k instances:
-  - `MeshDrawListBenchmarks.BuildAndSortOpaque10k` ≈ 0.14 ms (cull + key + sort);
+  - culling and batching: see [Render world → Cost](render-world.md#cost);
   - `WriteInstances10k` ≈ 0.05 ms;
   - 0 B allocated.
 
@@ -796,7 +804,7 @@ pipelines draw the view like any mesh; the prepass uses `MeshDepthSkinned` for t
 - Decals reach only opaque `StandardMaterial3D` and terrain surfaces, not `MultiMesh` instances, foliage, water or spatial
   shaders; at most 32 per view.
 - Billboards are a node feature (`Sprite3D.Billboard`); `StandardMaterial3D` has no `BillboardMode` yet, so a `MeshInstance3D`
-  can't billboard, and there is no `Particles` mode.
+  can't billboard (an entity's `MeshInstance` can, with a [`FacesCamera`](render-world.md#billboards)), and there is no `Particles` mode.
 - Only `StandardMaterial3D`, `OutlineMaterial3D`, `FoliageMaterial3D`, `WaterMaterial3D`, `TerrainSplatMaterial3D`, `TerrainMaterial3D` and spatial
   `ShaderMaterial`s are rendered. Spatial surface shaders have no `light()`, instance parameters or more than 4 textures yet (ADRs 0205, 0237).
 - Foliage wind does not bend normals, and the object-ID pass draws foliage unswayed.

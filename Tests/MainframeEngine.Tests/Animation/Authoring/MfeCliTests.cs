@@ -66,8 +66,8 @@ public sealed class MfeCliTests : IDisposable
         Assert.Contains("bake <script.json>", _output.ToString(), StringComparison.Ordinal);
 
         Assert.Equal(2, MfeCli.Run([], _output, _error));
-        Assert.Equal(2, Mfe("scene", "list"));
-        Assert.Contains("unknown command group 'scene'", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(2, Mfe("level", "list"));
+        Assert.Contains("unknown command group 'level'", _error.ToString(), StringComparison.Ordinal);
         Assert.Equal(2, Mfe("anim", "dance"));
         Assert.Equal(2, Mfe("anim", "list", Library, "--bogus", "1"));
         Assert.Contains("unknown option --bogus", _error.ToString(), StringComparison.Ordinal);
@@ -120,7 +120,7 @@ public sealed class MfeCliTests : IDisposable
         Assert.Contains("Baked 'squat' (1.6 s) into Assets/Characters/hero_anims.mfres (a new library); linked to Assets/Characters/hero.glb.",
             Output, StringComparison.Ordinal);
         Assert.Contains("Checks: 0 error(s), 0 warning(s)", Output, StringComparison.Ordinal);
-        Assert.Contains("Play it: AnimationPlayer.Play(\"squat\")", Output, StringComparison.Ordinal);
+        Assert.Contains("Play it: Animator.Play(\"squat\")", Output, StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(_root, Library)));
         Assert.Contains("hero_anims.mfres", File.ReadAllText(Path.Combine(_root, Model + ".mfmeta")), StringComparison.Ordinal);
 

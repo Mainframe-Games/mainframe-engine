@@ -86,6 +86,112 @@ msgid "Hello"
 msgstr "Bonjour"
 PO
 
+# ECS (issues #360, #374): a world of its own with systems on the job workers, and a check that the game's own systems and
+# physics moved its entities. Every run below executes both; the NativeAOT export does so compiled by ILC, whose warnings
+# fail the script.
+cat > "$work/SmokeGame/SmokeGame/Src/EcsSmoke.cs" <<'CS'
+using System;
+using MainframeEngine;
+using MainframeEngine.Ecs;
+
+namespace SmokeGame;
+
+public struct SmokePosition { public float X; }
+public struct SmokeVelocity { public float X; }
+public struct SmokeFrozen : ITag;
+public struct SmokeTime { public float Delta; }
+public struct SmokeMoves { public int Count; }
+
+public static partial class SmokeSystems
+{
+    [System(Schedule.FixedUpdate), Without(typeof(SmokeFrozen))]
+    private static void Move(ref SmokePosition position, in SmokeVelocity velocity, Res<SmokeTime> time) =>
+        position.X += velocity.X * time.Value.Delta;
+
+    [System(Schedule.FixedUpdate), After(typeof(SmokeSystems), nameof(Move))]
+    private static void Leave(Entity entity, in SmokePosition position, Commands commands)
+    {
+        if (position.X >= 30f)
+            commands.Despawn(entity);
+    }
+
+    [System, Changed(typeof(SmokePosition))]
+    private static void Watch(ReadOnlySpan<SmokePosition> positions, ResMut<SmokeMoves> moves) => moves.Value.Count += positions.Length;
+}
+
+public struct SmokeFrames { public int Count; }
+
+public static partial class GameSmokeSystems
+{
+    [System(Schedule.PostUpdate)]
+    private static void Check(ResMut<SmokeFrames> frames, ReadOnlySpan<LocalTransform> transforms, ReadOnlySpan<Spinner> spinners)
+    {
+        if (++frames.Value.Count != 25)
+            return;
+        if (spinners.Length == 1 && transforms[0].Rotation.Y > 0.01f)
+            Log.Info("[GameSmoke] the spinner turned");
+        else
+            Log.Error($"[GameSmoke] {spinners.Length} spinners, the first at {transforms[0].Rotation}");
+    }
+
+    [System(Schedule.PostUpdate), With(typeof(Crate)), After(typeof(GameSmokeSystems), nameof(Check))]
+    private static void Fallen(Res<SmokeFrames> frames, in LocalTransform crate)
+    {
+        if (frames.Value.Count != 25)
+            return;
+        if (crate.Translation.Y < 1.99f)
+            Log.Info("[GameSmoke] the crate fell");
+        else
+            Log.Error($"[GameSmoke] the crate is at {crate.Translation}");
+    }
+}
+
+public static class EcsSmoke
+{
+    public static void Run(GameSetup game)
+    {
+        game.World.SetResource(default(SmokeFrames));
+        GameSmokeSystems.AddSystems(game.Schedules);
+
+        using var world = new World();
+        var schedules = new Schedules(world);
+        SmokeSystems.AddSystems(schedules);
+        world.SetResource(new SmokeTime { Delta = 1f });
+        world.SetResource(default(SmokeMoves));
+        for (var i = 0; i < 5000; i++)
+        {
+            var entity = world.Spawn(new SmokePosition(), new SmokeVelocity { X = i % 2 });
+            if (i % 4 == 1)
+                world.Add<SmokeFrozen>(entity);
+        }
+
+        // The last frames must allocate nothing, also where NativeAOT differs from the JIT (Span.Sort did, issue #359).
+        var allocated = 0L;
+        for (var frame = 0; frame < 40; frame++)
+        {
+            if (frame == 35)
+                allocated = GC.GetAllocatedBytesForCurrentThread();
+            schedules.Run(Schedule.FixedUpdate);
+            schedules.Run(Schedule.Update);
+            foreach (var chunk in world.Query<SmokePosition, SmokeVelocity>())
+                chunk.Column<SmokePosition>();
+        }
+
+        allocated = GC.GetAllocatedBytesForCurrentThread() - allocated;
+
+        // Half the entities move, half of those are frozen, and the moving ones have left at X = 30.
+        var left = world.Query<SmokePosition>().EntityCount;
+        if (left == 3750 && world.Resource<SmokeMoves>().Count > 0 && allocated == 0)
+            Log.Info($"[EcsSmoke] ok: {left} entities left");
+        else
+            Log.Error($"[EcsSmoke] {left} entities left instead of 3750, {world.Resource<SmokeMoves>().Count} seen moving, {allocated} B in the last frames");
+    }
+}
+CS
+game="$work/SmokeGame/SmokeGame/Src/Game.cs"
+sed -i.bak 's/^        game\.World\.SetResource(new CrateSupply .*$/&\n        EcsSmoke.Run(game);/' "$game" && rm -f "$game.bak"
+grep -q 'EcsSmoke.Run(game);' "$game" || { echo "template-smoke: Game.cs has no CrateSupply to add the checks after" >&2; exit 1; }
+
 # The editor-only folder (ADR 0241): video mode's media must never reach the build output, a publish or an archive.
 mkdir -p "$work/SmokeGame/Assets/Video/Media"
 printf 'not a video' > "$work/SmokeGame/Assets/Video/Media/clip.mp4"
@@ -100,6 +206,15 @@ dotnet msbuild "$desktop" -restore -t:MainframeShaders -p:MainframeShadersComman
 dotnet build "$work/SmokeGame/SmokeGame.slnx" -c "$config" -warnaserror ${BUILD_ARGS:-}
 
 out="$work/SmokeGame/SmokeGame.Desktop/bin/$config/net11.0"
+# What EcsSmoke.cs writes into the game's log when all went well.
+require_systems() {
+  for line in 'EcsSmoke: ok' 'GameSmoke: the spinner turned' 'GameSmoke: the crate fell'; do
+    if ! grep -qF "$line" "$1"; then
+      echo "template-smoke: the game did not log '$line' ($1)" >&2
+      exit 1
+    fi
+  done
+}
 # The game's files, then the engine's content (copied by the engine project or the package) and the compiled catalog.
 require() {
   for required in "${@:2}"; do
@@ -110,7 +225,7 @@ require() {
   done
 }
 engine_files=(Assets/UI/widgets/widgets.rcss Assets/Shaders/Mesh/Mesh.vk.vert.spv Assets/locale/fr/LC_MESSAGES/messages.mo)
-require "$out" SmokeGame.Desktop.dll SmokeGame.dll project.mfproj Assets/Scenes/Main.mfscene Assets/icon.png "${engine_files[@]}"
+require "$out" SmokeGame.Desktop.dll SmokeGame.dll project.mfproj Assets/Settings/AudioBusLayout.mfres Assets/icon.png "${engine_files[@]}"
 # Lists what must not be there: the editor-only folder.
 forbid() {
   for forbidden in "${@:2}"; do
@@ -155,7 +270,7 @@ if [ "$source" = "package" ]; then
     win-*) steam_variant=win64 ;;
     *) steam_variant=posix ;;
   esac
-  require "$work/publish" "$rmlui" SmokeGame.Desktop.dll project.mfproj Assets/Scenes/Main.mfscene "${engine_files[@]}" \
+  require "$work/publish" "$rmlui" SmokeGame.Desktop.dll project.mfproj Assets/Settings/AudioBusLayout.mfres "${engine_files[@]}" \
     "steamworks/$steam_variant/MainframeEngine.Steamworks.dll"
   forbid "$work/publish" Assets/Video
 
@@ -193,17 +308,17 @@ if [ "$source" = "package" ]; then
     case "$package_rid" in
       linux-*) check_archive "$archive" "+$base/SmokeGame" "+$base/libsteam_api.so" "+$base/libmfrmlui.so" \
         "+$base/steamworks/posix/MainframeEngine.Steamworks.dll" "+$base/steamworks/posix/Facepunch.Steamworks.Posix.dll" \
-        "+$base/Assets.mfpak" "-Assets/Scenes" "-Assets/Video" "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" ;;
+        "+$base/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" ;;
       win-*) check_archive "$archive" "+$base/SmokeGame.exe" "+$base/steam_api64.dll" "+$base/mfrmlui.dll" \
         "+$base/steamworks/win64/MainframeEngine.Steamworks.dll" "+$base/steamworks/win64/Facepunch.Steamworks.Win64.dll" \
-        "+$base/Assets.mfpak" "-Assets/Scenes" "-steamworks/posix" "-libsteam_api" "-steam_appid.txt" "-Assets/Video" ;;
+        "+$base/Assets.mfpak" "-Assets/Settings" "-steamworks/posix" "-libsteam_api" "-steam_appid.txt" "-Assets/Video" ;;
       osx-*)
         # Only the apphost in Contents/MacOS; the rest of the publish in Contents/MonoBundle (issue #105).
         macos="SmokeGame.app/Contents/MacOS" app="SmokeGame.app/Contents/MonoBundle"
         check_archive "$archive" "+SmokeGame.app/Contents/Info.plist" "+$macos/SmokeGame" "-$macos/SmokeGame.Desktop.dll" \
           "+$app/SmokeGame.Desktop.dll" "+$app/libsteam_api.dylib" "+$app/libmfrmlui.dylib" "+$app/libcoreclr.dylib" \
           "+$app/steamworks/posix/MainframeEngine.Steamworks.dll" "+$app/steamworks/posix/Facepunch.Steamworks.Posix.dll" \
-          "+$app/Assets.mfpak" "-Assets/Scenes" "-Assets/Video" "-$macos/libmfrmlui.dylib" "-$macos/steamworks" \
+          "+$app/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-$macos/libmfrmlui.dylib" "-$macos/steamworks" \
           "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt"
         # The apphost starts ../MonoBundle/SmokeGame.Desktop.dll (build/macos/BundleAppHost.targets).
         unzip -p "$archive" "$macos/SmokeGame" > "$work/packages/apphost"
@@ -251,6 +366,7 @@ if [ "${HEADLESS_ONLY:-0}" != "1" ]; then
     echo "template-smoke: the game logged errors (above)" >&2
     exit 1
   fi
+  require_systems "$log"
   if [ ! -s "$work/screenshot.png" ]; then
     echo "template-smoke: no screenshot at $work/screenshot.png" >&2
     exit 1
@@ -315,7 +431,7 @@ if "${mf_export[@]}" --pack-list "$app_dir/Assets.mfpak" > /dev/null 2>&1; then
   exit 1
 fi
 "${mf_export[@]}" --pack-extract "$app_dir/Assets.mfpak" "$packed" --project "$work/SmokeGame"
-require "$packed" project.mfproj Assets/assets.index.json Assets/Scenes/Main.mfscene Assets/locale/fr/LC_MESSAGES/messages.mo \
+require "$packed" project.mfproj Assets/assets.index.json Assets/Settings/AudioBusLayout.mfres Assets/locale/fr/LC_MESSAGES/messages.mo \
   Assets/UI/widgets/widgets.rcss Assets/Shaders/Mesh/Mesh.vk.vert.spv
 forbid "$packed" Assets/Video
 if grep -q '"export"' "$packed/project.mfproj"; then
@@ -364,4 +480,5 @@ if [ ! -s "$exported_log" ] || grep -E '\[(ERROR|FATAL)\]' "$exported_log"; then
   echo "template-smoke: the exported game logged errors or no log ($exported_log)" >&2
   exit 1
 fi
+require_systems "$exported_log"
 echo "template-smoke: SmokeGame built and ran $frames frames; exported $exported$([ "${NATIVE_AOT:-0}" = "1" ] && echo " (NativeAOT)") and ran it headless"

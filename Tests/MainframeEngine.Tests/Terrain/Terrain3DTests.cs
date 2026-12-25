@@ -8,7 +8,11 @@ public sealed class Terrain3DTests : IDisposable
 {
     private readonly PhysicsHarness3D _h = new();
 
-    public void Dispose() => _h.Dispose();
+    public void Dispose()
+    {
+        _h.Dispose();
+        GC.SuppressFinalize(this);
+    }
 
     private Terrain3D AddTerrain(Vector3 position = default, int size = 32, float spacing = 1f, int chunk = 16)
     {

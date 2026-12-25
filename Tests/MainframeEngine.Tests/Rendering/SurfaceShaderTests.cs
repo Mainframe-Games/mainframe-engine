@@ -404,7 +404,7 @@ public sealed class SurfaceShaderTests
             Assert.Contains("    fragment(s, input.mf_varyings, mf_material);\n", fragment, StringComparison.Ordinal);
             Assert.Contains("s.alpha < s.alphaScissorThreshold", fragment, StringComparison.Ordinal); // casters and picking cut out too
             Assert.Contains("v.instanceCustom = input.inInstanceCustom;", vertex, StringComparison.Ordinal);
-            Assert.Contains("v.vertex = mul(float4(v.vertex, 1.0), model).xyz;", vertex, StringComparison.Ordinal); // worldVertexCoords
+            Assert.Contains("v.vertex = mul(float4(v.vertex, 1.0), model).xyz + mf_origin;", vertex, StringComparison.Ordinal); // worldVertexCoords
         }
 
         // Colour, depth and ID passes: the material is set 2; the shadow casters' is set 1 (set 0 is the light matrix).
@@ -429,7 +429,7 @@ public sealed class SurfaceShaderTests
         Assert.DoesNotContain("shadeLights", color, StringComparison.Ordinal);
         Assert.DoesNotContain("applyFog(", color, StringComparison.Ordinal);
         Assert.Contains("mf_geometry_normal = -mf_geometry_normal", color, StringComparison.Ordinal);
-        Assert.Contains("s.invViewMatrix = spatial_inv_view(frame.invViewRotation, frame.cameraPosition.xyz);", color, StringComparison.Ordinal);
+        Assert.Contains("s.invViewMatrix = spatial_to_world(mf_inv_view, mf_origin);", color, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -448,7 +448,7 @@ public sealed class SurfaceShaderTests
         var fragment = SurfaceShaderCompiler.SpatialFragment(mapped, blinn, "t.slang", SpatialPass.Color);
         Assert.Contains("shadeLightsBlinnPhong(", fragment, StringComparison.Ordinal);
         Assert.Contains("spatial_normal_map(mf_n, s.normalMap", fragment, StringComparison.Ordinal);
-        Assert.Contains("mul(float4(s.lightVertex, 1.0), s.invViewMatrix)", fragment, StringComparison.Ordinal);
+        Assert.Contains("mul(float4(s.lightVertex, 1.0), mf_inv_view)", fragment, StringComparison.Ordinal);
     }
 
     [Fact]

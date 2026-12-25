@@ -1,6 +1,4 @@
 using System.Numerics;
-using Jitter2.Collision.Shapes;
-using Jitter2.LinearMath;
 
 namespace MainframeEngine;
 
@@ -12,34 +10,14 @@ namespace MainframeEngine;
 [EditorIcon("shape")]
 public abstract class Shape3D : Resource
 {
-    private RigidBodyShape? _queryShape;
+    /// <summary>Kept for <see cref="JoltShapes"/>; gone when a property changes.</summary>
+    internal JoltShapes.Cached? JoltCache { get; set; }
+
+    /// <summary>The shape in the making (<see cref="JoltShapes.BuildAhead"/>); reads the resource's arrays until it is finished.</summary>
+    internal JoltShapes.Build? JoltBuild { get; set; }
 
     /// <summary>True for triangle-based shapes that only static (and kinematic) bodies may use.</summary>
     public virtual bool IsConcave => false;
-
-    /// <summary>
-    /// Creates the Jitter2 shapes for one attachment: <paramref name="linear"/> (rotation × scale) and
-    /// <paramref name="translation"/> place the shape in its body's frame.
-    /// </summary>
-    internal virtual void CreateShapes(List<RigidBodyShape> output, in Basis linear, Vector3 translation)
-    {
-        var shape = CreateBaseShape();
-        if (JitterMath.IsIdentity(linear) && translation == Vector3.Zero)
-            output.Add(shape);
-        else
-            output.Add(new TransformedShape(shape, translation.ToJ(), linear.ToJ()));
-    }
-
-    /// <summary>The shape in its own frame (convex shapes).</summary>
-    internal abstract RigidBodyShape CreateBaseShape();
-
-    /// <summary>An unattached instance of the base shape for queries (shape casts, overlaps); cached until changed.</summary>
-    internal RigidBodyShape GetQueryShape()
-    {
-        if (IsConcave)
-            throw new NotSupportedException($"{GetType().Name} cannot be used as a query shape (it is concave).");
-        return _queryShape ??= CreateBaseShape();
-    }
 
     /// <summary>Wireframe of the shape under <paramref name="transform"/> (world space, including scale).</summary>
     internal abstract void DrawDebug(DebugLines lines, in Transform3D transform, Vector4 color);
@@ -47,7 +25,8 @@ public abstract class Shape3D : Resource
     /// <summary>Call when a property changed: drops cached data and notifies users (<see cref="Resource.Changed"/>).</summary>
     protected void OnShapeChanged()
     {
-        _queryShape = null;
+        JoltCache = null;
+        JoltBuild = null;
         EmitChanged();
     }
 
@@ -79,8 +58,6 @@ public sealed class BoxShape3D : Shape3D
         }
     } = Vector3.One;
 
-    internal override RigidBodyShape CreateBaseShape() => new BoxShape(Size.ToJ());
-
     internal override void DrawDebug(DebugLines lines, in Transform3D transform, Vector4 color) =>
         lines.AddBox(transform, Size * 0.5f, color);
 }
@@ -102,8 +79,6 @@ public sealed class SphereShape3D : Shape3D
             OnShapeChanged();
         }
     } = 0.5f;
-
-    internal override RigidBodyShape CreateBaseShape() => new SphereShape(Radius);
 
     internal override void DrawDebug(DebugLines lines, in Transform3D transform, Vector4 color) =>
         lines.AddSphere(transform, Radius, color);
@@ -142,10 +117,8 @@ public sealed class CapsuleShape3D : Shape3D
         }
     } = 2f;
 
-    /// <summary>Length of the cylindrical middle part (Jitter2's capsule length).</summary>
+    /// <summary>Length of the cylindrical middle part.</summary>
     public float MidHeight => MathF.Max(0, Height - 2 * Radius);
-
-    internal override RigidBodyShape CreateBaseShape() => new CapsuleShape(Radius, MidHeight);
 
     internal override void DrawDebug(DebugLines lines, in Transform3D transform, Vector4 color) =>
         lines.AddCapsule(transform, Radius, MathF.Max(Height, 2 * Radius), color);
@@ -183,16 +156,13 @@ public sealed class CylinderShape3D : Shape3D
         }
     } = 2f;
 
-    // Note Jitter2's argument order: (height, radius).
-    internal override RigidBodyShape CreateBaseShape() => new CylinderShape(Height, Radius);
-
     internal override void DrawDebug(DebugLines lines, in Transform3D transform, Vector4 color) =>
         lines.AddCylinder(transform, Radius, Height, color);
 }
 
 /// <summary>
-/// The convex hull of a point cloud (Godot's <c>ConvexPolygonShape3D</c>). Jitter2 uses the points' support map
-/// directly, so keep the set small (a few dozen points); the hull is only built for debug drawing.
+/// The convex hull of a point cloud (Godot's <c>ConvexPolygonShape3D</c>). Keep it small: a few dozen points cost
+/// the least, and Jolt keeps at most 256 on the hull.
 /// </summary>
 [EditorIcon("polygon")]
 public sealed class ConvexPolygonShape3D : Shape3D
@@ -214,36 +184,12 @@ public sealed class ConvexPolygonShape3D : Shape3D
         }
     } = [];
 
-    internal override RigidBodyShape CreateBaseShape()
-    {
-        if (Points.Length < 4)
-            throw new InvalidOperationException("ConvexPolygonShape3D needs at least 4 points.");
-        Span<JVector> points = Points.Length <= 256 ? stackalloc JVector[Points.Length] : new JVector[Points.Length];
-        for (var i = 0; i < Points.Length; i++)
-            points[i] = Points[i].ToJ();
-        return new PointCloudShape(points);
-    }
-
     internal override void DrawDebug(DebugLines lines, in Transform3D transform, Vector4 color)
     {
         if (!_hullValid)
         {
             _hullValid = true;
-            _hullTriangles = [];
-            if (Points.Length >= 4)
-            {
-                Span<JVector> points = Points.Length <= 256 ? stackalloc JVector[Points.Length] : new JVector[Points.Length];
-                for (var i = 0; i < Points.Length; i++)
-                    points[i] = Points[i].ToJ();
-                var hull = ShapeHelper.Tessellate(points, 2);
-                _hullTriangles = new Vector3[hull.Count * 3];
-                for (var i = 0; i < hull.Count; i++)
-                {
-                    _hullTriangles[i * 3] = hull[i].V0.ToNumerics();
-                    _hullTriangles[i * 3 + 1] = hull[i].V1.ToNumerics();
-                    _hullTriangles[i * 3 + 2] = hull[i].V2.ToNumerics();
-                }
-            }
+            _hullTriangles = ConvexHull3D.Triangles(Points);
         }
 
         lines.AddTriangles(transform, _hullTriangles, color);
@@ -274,38 +220,14 @@ public sealed class ConcavePolygonShape3D : Shape3D
 
     public override bool IsConcave => true;
 
-    internal override void CreateShapes(List<RigidBodyShape> output, in Basis linear, Vector3 translation) =>
-        AddTriangleShapes(output, Faces, linear, translation);
-
-    internal static void AddTriangleShapes(List<RigidBodyShape> output, ReadOnlySpan<Vector3> faces, in Basis linear, Vector3 translation)
-    {
-        if (faces.Length < 3)
-            return;
-        var soup = new JTriangle[faces.Length / 3];
-        for (var i = 0; i < soup.Length; i++)
-        {
-            soup[i] = new JTriangle(
-                (linear.Transform(faces[i * 3]) + translation).ToJ(),
-                (linear.Transform(faces[i * 3 + 1]) + translation).ToJ(),
-                (linear.Transform(faces[i * 3 + 2]) + translation).ToJ());
-        }
-
-        var mesh = new TriangleMesh(soup, ignoreDegenerated: true);
-        for (var i = 0; i < mesh.Indices.Length; i++)
-            output.Add(new TriangleShape(mesh, i));
-    }
-
-    internal override RigidBodyShape CreateBaseShape() =>
-        throw new NotSupportedException("ConcavePolygonShape3D has no single convex base shape.");
-
     internal override void DrawDebug(DebugLines lines, in Transform3D transform, Vector4 color) =>
         lines.AddTriangles(transform, Faces, color);
 }
 
 /// <summary>
 /// A height field (Godot's <c>HeightMapShape3D</c>): <see cref="MapWidth"/> × <see cref="MapDepth"/> heights on a
-/// 1-unit grid centred on the origin (scale the <see cref="CollisionShape3D"/> to change the cell size). Jitter2 has
-/// no native height field, so it is built as a triangle mesh — static and kinematic bodies only.
+/// 1-unit grid centred on the origin (scale the <see cref="CollisionShape3D"/> to change the cell size). Static and
+/// kinematic bodies only.
 /// </summary>
 [EditorIcon("mountain")]
 public sealed class HeightMapShape3D : Shape3D
@@ -399,12 +321,6 @@ public sealed class HeightMapShape3D : Shape3D
         _faces = faces;
         return faces;
     }
-
-    internal override void CreateShapes(List<RigidBodyShape> output, in Basis linear, Vector3 translation) =>
-        ConcavePolygonShape3D.AddTriangleShapes(output, GetFaces(), linear, translation);
-
-    internal override RigidBodyShape CreateBaseShape() =>
-        throw new NotSupportedException("HeightMapShape3D has no single convex base shape.");
 
     internal override void DrawDebug(DebugLines lines, in Transform3D transform, Vector4 color) =>
         lines.AddTriangles(transform, GetFaces(), color);

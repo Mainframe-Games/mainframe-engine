@@ -2,15 +2,17 @@ using MainframeEngine;
 
 namespace Demo;
 
-public sealed record DemoSceneInfo(string Id, string Title, string Category, string Icon, string Path, Func<Node> Build);
+/// <summary>A scene of the nav bar.</summary>
+/// <param name="Build">Makes what its file has (docs/assets/entity-scenes.md).</param>
+public sealed record DemoSceneInfo(string Id, string Title, string Category, string Icon, string Path, Func<EntityScene> Build);
 
 /// <summary>A nav-bar category: the top row's tabs, each holding a few scenes (the second row).</summary>
 public sealed record DemoCategoryInfo(string Id, string Title);
 
-/// <summary>The Demo's scenes, in nav-bar order (grouped by category). A scene's root node is named after its id.</summary>
+/// <summary>The Demo's scenes, in nav-bar order (grouped by category).</summary>
 public static class DemoScenes
 {
-    private static DemoSceneInfo Scene(string id, string title, string category, string icon, Func<Node> build) =>
+    private static DemoSceneInfo Scene(string id, string title, string category, string icon, Func<EntityScene> build) =>
         new(id, title, category, icon, $"Assets/Scenes/{id}.mfscene", build);
 
     public static IReadOnlyList<DemoCategoryInfo> Categories { get; } =
@@ -52,7 +54,8 @@ public static class DemoScenes
 
     public static DemoSceneInfo? ById(string id) => All.FirstOrDefault(s => s.Id == id);
 
-    public static DemoSceneInfo? ByRootName(string? name) => name is null ? null : All.FirstOrDefault(s => s.Id == name);
+    /// <summary>The scene that is current in <paramref name="tree"/>, or null for none of these.</summary>
+    public static DemoSceneInfo? CurrentIn(SceneTree tree) => tree.CurrentScenePath is { } path ? All.FirstOrDefault(s => s.Path == path) : null;
 
     /// <summary>The index of <paramref name="categoryId"/> in <see cref="Categories"/>, or -1.</summary>
     public static int CategoryIndex(string categoryId)

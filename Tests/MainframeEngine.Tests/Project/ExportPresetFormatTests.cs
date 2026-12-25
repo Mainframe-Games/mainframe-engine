@@ -174,7 +174,7 @@ public sealed class ExportPresetFormatTests
         var json = JsonNode.Parse(Text(older))!;
 
         Assert.Equal(ProjectSettingsFormat.Current, (int)json["format"]!);
-        Assert.Equal(8, ProjectSettingsFormat.Current);
+        Assert.Equal(9, ProjectSettingsFormat.Current);
         Assert.Null(json["navigation"]);
         Assert.Null(json["jobs"]);
         Assert.Null(json["export"]);

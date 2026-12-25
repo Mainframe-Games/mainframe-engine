@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace MainframeEngine.Networking;
@@ -151,7 +152,19 @@ public sealed class NetBufferWriter : IBufferWriter<byte>, IDisposable
     }
 
     /// <summary>Writes a 7-bit encoded unsigned integer (1 to 5 bytes; small values are short).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteVarUInt32(uint value)
+    {
+        if (value < 0x80)
+            Write((byte)value);
+        else if (value < 0x4000)
+            Write((ushort)((value & 0x7F) | 0x80 | (value >> 7 << 8))); // both bytes at once: what numbers of entities are
+        else
+            WriteLongVarUInt64(value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void WriteLongVarUInt64(ulong value)
     {
         while (value >= 0x80)
         {
@@ -162,14 +175,35 @@ public sealed class NetBufferWriter : IBufferWriter<byte>, IDisposable
     }
 
     /// <summary>Writes a 7-bit encoded unsigned 64-bit integer (1 to 10 bytes; small values are short).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void WriteVarUInt64(ulong value)
     {
-        while (value >= 0x80)
+        if (value < 0x80)
+            Write((byte)value);
+        else
+            WriteLongVarUInt64(value);
+    }
+
+    /// <summary>
+    /// Puts the number of bytes written since <paramref name="position"/> before them, as <see cref="WriteVarUInt32"/> would have. For what is short: the byte at
+    /// <paramref name="position"/> must have been left for it, and is not counted.
+    /// </summary>
+    internal void PatchVarLength(int position)
+    {
+        var length = _position - position - 1;
+        if (length < 0x80)
         {
-            Write((byte)(value | 0x80));
-            value >>= 7;
+            _buffer[position] = (byte)length;
+            return;
         }
-        Write((byte)value);
+
+        var extra = 0;
+        for (var rest = length >> 7; rest != 0; rest >>= 7)
+            extra++;
+        Reserve(extra);
+        _buffer.AsSpan(position + 1, length).CopyTo(_buffer.AsSpan(position + 1 + extra));
+        for (var at = position; at <= position + extra; at++, length >>= 7)
+            _buffer[at] = (byte)(length < 0x80 ? length : length | 0x80);
     }
 
     /// <summary>Overwrites a byte already written at <paramref name="position"/> (e.g. a flags byte).</summary>
@@ -238,18 +272,32 @@ public sealed class NetBufferWriter : IBufferWriter<byte>, IDisposable
     /// <summary>Writes 3 × float32 (12 bytes).</summary>
     public void Write(in Vector3 value)
     {
-        Write(value.X);
-        Write(value.Y);
-        Write(value.Z);
+        var span = Reserve(12);
+        if (BitConverter.IsLittleEndian)
+        {
+            MemoryMarshal.Write(span, in value); // in one go
+            return;
+        }
+
+        BinaryPrimitives.WriteSingleLittleEndian(span, value.X);
+        BinaryPrimitives.WriteSingleLittleEndian(span[4..], value.Y);
+        BinaryPrimitives.WriteSingleLittleEndian(span[8..], value.Z);
     }
 
     /// <summary>Writes 4 × float32 (16 bytes), X Y Z W.</summary>
     public void Write(in Quaternion value)
     {
-        Write(value.X);
-        Write(value.Y);
-        Write(value.Z);
-        Write(value.W);
+        var span = Reserve(16);
+        if (BitConverter.IsLittleEndian)
+        {
+            MemoryMarshal.Write(span, in value);
+            return;
+        }
+
+        BinaryPrimitives.WriteSingleLittleEndian(span, value.X);
+        BinaryPrimitives.WriteSingleLittleEndian(span[4..], value.Y);
+        BinaryPrimitives.WriteSingleLittleEndian(span[8..], value.Z);
+        BinaryPrimitives.WriteSingleLittleEndian(span[12..], value.W);
     }
 
     /// <summary>Writes a value through its <see cref="INetworkTransferable.NetworkWrite"/>. No boxing for structs.</summary>

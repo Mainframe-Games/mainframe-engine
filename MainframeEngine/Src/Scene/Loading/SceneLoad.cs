@@ -94,6 +94,8 @@ public sealed class SceneLoad
     private volatile int _stage;
     private PackedScene? _packed;
     private Node? _root;
+    private EntityScene? _entities; // instead of the two above
+    private bool _entered;
     private volatile ImagePrefetch? _prefetch;
     private int _warmFrames;
     private float _progress;
@@ -139,7 +141,7 @@ public sealed class SceneLoad
     /// <summary>Why the load failed (null otherwise).</summary>
     public Exception? Error { get; private set; }
 
-    /// <summary>The new scene's root once it entered the tree (<see cref="SceneLoadStage.Entering"/> on), else null.</summary>
+    /// <summary>The new scene's root once it entered the tree (<see cref="SceneLoadStage.Entering"/> on), else null; always null for a scene of entities.</summary>
     public Node? Scene { get; private set; }
 
     /// <summary>Overall progress, 0–1, monotonic (updated by the main thread each frame).</summary>
@@ -159,6 +161,9 @@ public sealed class SceneLoad
 
     /// <summary>Time since the load started.</summary>
     public TimeSpan Elapsed => _watch.Elapsed;
+
+    /// <summary>Called on the main thread once the scene is current, before anything of it runs. What it throws is not a failure of the load.</summary>
+    internal Action? Entered { get; set; }
 
     /// <summary>Raised on the main thread when the load completes (done, failed or cancelled).</summary>
     public event Action<SceneLoad>? Completed;
@@ -206,6 +211,17 @@ public sealed class SceneLoad
         var token = _cancel.Token;
         _prefetch?.CollectOnCurrentFlow(); // the textures this flow (and the tasks it starts) creates decode ahead
         SetStage(SceneLoadStage.Loading);
+        if (ChangesScene && ResourceLoader.IsEntityScene(Path))
+        {
+            _entities = ResourceLoader.Load<EntityScene>(Path); // reading it makes the prefab, meshes and materials: there is nothing left to instantiate
+            SetStage(SceneLoadStage.Preparing);
+            Ecs.Terrains.Prepare(_entities.Prefab, token);
+            Ecs.TreeInstances.Prepare(_entities.Prefab, token);
+            Ecs.Forests.Prepare(_entities.Prefab, token);
+            Decode(token);
+            return;
+        }
+
         _packed = ResourceLoader.Load<PackedScene>(Path);
         token.ThrowIfCancellationRequested();
 
@@ -231,6 +247,11 @@ public sealed class SceneLoad
             token.ThrowIfCancellationRequested();
         }
 
+        Decode(token);
+    }
+
+    private void Decode(CancellationToken token)
+    {
         SetStage(SceneLoadStage.Decoding);
         _prefetch?.WhenAll().Wait(token);
         token.ThrowIfCancellationRequested();
@@ -276,6 +297,10 @@ public sealed class SceneLoad
         }
 
         UpdateProgress();
+        if (!_entered)
+            return;
+        _entered = false;
+        Entered?.Invoke();
     }
 
     private void AdvanceCore()
@@ -325,6 +350,32 @@ public sealed class SceneLoad
     private void Enter()
     {
         SetStage(SceneLoadStage.Entering);
+        if (_entities is { } entities)
+        {
+            _entities = null;
+            _tree.EnterLoadedScene(entities);
+        }
+        else
+        {
+            EnterNodes();
+        }
+
+        // PaceWarmUp: textures the scene's first frames use that no load prepared (process-wide caches made them earlier)
+        // decode on the pool too, and new GPU resources spread over frames; the warm-up waits for both.
+        if (Options.PaceWarmUp)
+        {
+            _prefetch?.AcceptLateTextures();
+            SceneLoadPacing.Begin(); // the renderer spreads the new GPU resources over the warm-up frames
+            _pacing = true;
+        }
+
+        SetStage(SceneLoadStage.WarmingUp);
+        _entered = true;
+        Log.Info($"[Scene] '{Path}' entered the tree after {_watch.Elapsed.TotalSeconds:0.00} s; warming up.");
+    }
+
+    private void EnterNodes()
+    {
         var root = _root!;
         var packed = _packed!;
         _root = null;
@@ -340,17 +391,6 @@ public sealed class SceneLoad
         CollectLoadables(root, loadables, _isScript);
         foreach (var loadable in loadables)
             _warming.Add((loadable, new SceneLoadProgress(_cancel.Token, Weight(loadable), _editMode)));
-        // PaceWarmUp: textures the scene's first frames use that no load prepared (process-wide caches made them earlier)
-        // decode on the pool too, and new GPU resources spread over frames; the warm-up waits for both.
-        if (Options.PaceWarmUp)
-        {
-            _prefetch?.AcceptLateTextures();
-            SceneLoadPacing.Begin(); // the renderer spreads the new GPU resources over the warm-up frames
-            _pacing = true;
-        }
-
-        SetStage(SceneLoadStage.WarmingUp);
-        Log.Info($"[Scene] '{Path}' entered the tree after {_watch.Elapsed.TotalSeconds:0.00} s; warming up.");
     }
 
     private void Complete(SceneLoadStage stage, Exception? error)
@@ -396,6 +436,12 @@ public sealed class SceneLoad
         {
             _packed = null;
             packed.Release();
+        }
+
+        if (_entities is { } entities)
+        {
+            _entities = null;
+            entities.Release();
         }
     }
 

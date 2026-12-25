@@ -1,0 +1,408 @@
+using System.Numerics;
+
+namespace MainframeEngine;
+
+/// <summary>How a <see cref="TreeStand"/> is cut up, drawn and stood on: the settings of a <see cref="TreeScatter"/> and of a <see cref="Ecs.Forest"/>.</summary>
+internal readonly record struct TreeStandSettings
+{
+    public float ChunkSize { get; init; }
+    public float Lod1Distance { get; init; }
+    public float Lod2Distance { get; init; }
+    public float MaxDistance { get; init; }
+    public float ImpostorDistance { get; init; }
+    public float ImpostorShadowDensity { get; init; }
+    public int ImpostorFrames { get; init; }
+    public int ImpostorResolution { get; init; }
+    public TreeLodSelection LodSelection { get; init; }
+    public float LodFadeMargin { get; init; }
+    public float InstanceValueJitter { get; init; }
+    public float InstanceHueJitter { get; init; }
+    public bool CastShadows { get; init; }
+    public int ShadowMaxLod { get; init; }
+    public int ShadowCoarseLod { get; init; }
+    public bool Collision { get; init; }
+
+    public bool HasImpostors => ImpostorDistance > 0f;
+
+    public bool Varies => InstanceValueJitter > 0f || InstanceHueJitter > 0f;
+
+    /// <summary>The distances between which level <paramref name="lod"/> of <paramref name="count"/> is drawn; <see cref="TreeScatter.LevelRange"/>.</summary>
+    public (float Begin, float End) LevelRange(int lod, int count, bool impostor)
+    {
+        if (!impostor)
+            return TreeMesh.LodRange(lod, count, Lod1Distance, Lod2Distance, MaxDistance);
+        if (lod == count - 1)
+            return (ImpostorDistance, MaxDistance);
+        var (begin, end) = TreeMesh.LodRange(lod, count - 1, Lod1Distance, Lod2Distance, ImpostorDistance);
+        return begin < ImpostorDistance ? (begin, end <= 0f ? ImpostorDistance : MathF.Min(end, ImpostorDistance)) : (float.MaxValue, float.MaxValue);
+    }
+
+    /// <summary>Where the coarse level takes over in the shadow passes near the camera; <see cref="TreeScatter.ShadowHandOff"/>.</summary>
+    public float ShadowHandOff(int levels, bool impostor)
+    {
+        var last = Math.Min(Math.Min(ShadowMaxLod, ShadowCoarseLod - 1), levels - 1);
+        var handOff = 0f;
+        for (var lod = 0; lod <= last; lod++)
+        {
+            var (begin, end) = LevelRange(lod, levels, impostor);
+            if (begin == float.MaxValue)
+                continue; // an empty level (its switches coincide)
+            if (end <= 0f)
+                return float.MaxValue; // a finer level casts at every distance: the coarse level never takes over
+            handOff = MathF.Max(handOff, end);
+        }
+
+        return handOff;
+    }
+
+    public bool IsCoarseShadowLevel(int lod) => ShadowCoarseLod >= 0 && lod == ShadowCoarseLod;
+
+    /// <summary>Whether what was built for <paramref name="other"/> only needs new numbers, not new batches.</summary>
+    public bool BuildsSame(in TreeStandSettings other) =>
+        ChunkSize == other.ChunkSize && HasImpostors == other.HasImpostors && LodSelection == other.LodSelection && Collision == other.Collision &&
+        (!HasImpostors || (ImpostorFrames == other.ImpostorFrames && ImpostorResolution == other.ImpostorResolution));
+}
+
+/// <summary>The trees of one species variant in one chunk at one level of detail, drawn together.</summary>
+internal sealed class TreeBatch : IMultiMeshRange
+{
+    public Vector2I Chunk { get; init; }
+    public int Species { get; init; }
+    public int Variant { get; init; }
+    public int Lod { get; init; }
+
+    /// <summary>Levels of the variant, its impostor included.</summary>
+    public int LodCount { get; init; }
+    public bool IsImpostor { get; init; }
+    public bool HasImpostorLevel { get; init; }
+    public MultiMesh Trees { get; init; } = new();
+
+    /// <summary>What is around all levels, so that they measure one distance and switch together.</summary>
+    public Aabb Bounds { get; init; } = Aabb.Empty;
+
+    /// <summary>For surface 0: the bark, or the impostor.</summary>
+    public Material? Bark { get; init; }
+    public Material? Leaves { get; init; }
+
+    /// <summary>Where the trees stand when each picks its own level (ADR 0172); null when the chunk picks one.</summary>
+    public Vector3[]? Origins { get; init; }
+
+    public float Begin { get; private set; }
+    public float End { get; private set; }
+    public bool CastsShadows { get; private set; }
+    public ShadowCasterLod CasterLod { get; private set; }
+
+    /// <summary>From where the coarse level casts into the shadow passes near the camera (ADR 0179); negative: where it is drawn.</summary>
+    public float ShadowBegin { get; private set; } = -1f;
+
+    /// <inheritdoc/>
+    public bool HasShadowRange => ShadowBegin >= 0f;
+
+    private float _margin;
+
+    public void Apply(in TreeStandSettings settings)
+    {
+        (Begin, End) = settings.LevelRange(Lod, LodCount, HasImpostorLevel);
+        _margin = MathF.Max(settings.LodFadeMargin, 0f);
+        ShadowBegin = settings.IsCoarseShadowLevel(Lod) ? settings.ShadowHandOff(LodCount, HasImpostorLevel) : -1f;
+        if (settings.ShadowCoarseLod < 0)
+            (CastsShadows, CasterLod) = (settings.CastShadows && Lod <= settings.ShadowMaxLod, ShadowCasterLod.All);
+        else if (Lod == settings.ShadowCoarseLod)
+            (CastsShadows, CasterLod) = (settings.CastShadows, ShadowCasterLod.Coarse);
+        else
+            (CastsShadows, CasterLod) = (settings.CastShadows && Lod < settings.ShadowCoarseLod && Lod <= settings.ShadowMaxLod, ShadowCasterLod.Fine);
+    }
+
+    /// <summary>Whether a tree of it is in the range of the level and its fades (exact, so a chunk draws only the levels its trees use), or the middle of the chunk.</summary>
+    public bool IsDrawn(Vector3 camera, in Matrix4x4 model, in Aabb bounds)
+    {
+        if (Origins is not { } origins)
+            return GeometryInstance3D.IsInVisibilityRange(Vector3.Distance(camera, bounds.Center), Begin, End);
+        if (Begin >= float.MaxValue)
+            return false;
+        var near = Begin > 0f ? MathF.Max(Begin - _margin, 0f) : 0f;
+        var far = End > 0f ? End + _margin : float.PositiveInfinity;
+        return AnyIn(origins, camera, model, near * near, far * far);
+    }
+
+    /// <summary>Whether a tree of it, or the middle of the chunk, is where the finer levels no longer cast. The vertex shader switches each tree exactly there.</summary>
+    public bool Casts(Vector3 camera, in Matrix4x4 model, in Aabb bounds) => Origins is { } origins
+        ? AnyIn(origins, camera, model, ShadowBegin * ShadowBegin, float.PositiveInfinity)
+        : Vector3.Distance(camera, bounds.Center) >= ShadowBegin;
+
+    private static bool AnyIn(Vector3[] origins, Vector3 camera, in Matrix4x4 model, float near2, float far2)
+    {
+        foreach (var origin in origins)
+        {
+            var d2 = Vector3.DistanceSquared(camera, Vector3.Transform(origin, model));
+            if (d2 >= near2 && d2 < far2)
+                return true;
+        }
+
+        return false;
+    }
+}
+
+/// <summary>The trunks of a chunk: a capsule and where it stands for every tree.</summary>
+internal sealed record TreeTrunks(Vector2I Chunk, CapsuleShape3D[] Shapes, Transform3D[] Places);
+
+/// <summary>
+/// Many trees without a node or an entity: the placements in chunks, a <see cref="TreeBatch"/> for each species variant and level of a chunk, and its trunks. A
+/// <see cref="TreeScatter"/> shows one with nodes, and an entity's <see cref="Ecs.Forest"/> with attached entities. It can be built on another thread.
+/// </summary>
+internal sealed class TreeStand
+{
+    private readonly Dictionary<(FoliageMaterial3D, int, bool, int), FoliageMaterial3D> _levelMaterials = [];
+    private readonly Dictionary<TreeImpostor, ImpostorMaterial3D> _impostorMaterials = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Material, (int Lod, int Levels, bool Impostor)> _levels = new(ReferenceEqualityComparer.Instance);
+    private bool _built;
+
+    /// <summary>In chunk, species, variant, level order.</summary>
+    public List<TreeBatch> Batches { get; } = [];
+
+    public List<TreeTrunks> Trunks { get; } = [];
+
+    /// <summary>Chunks with at least one tree.</summary>
+    public int ChunkCount { get; private set; }
+
+    public TreeStandSettings Settings { get; private set; }
+
+    /// <summary>Takes new settings; false when they need another <see cref="Build"/>, which is then up to the caller.</summary>
+    public bool Apply(in TreeStandSettings settings)
+    {
+        if (_built && settings == Settings)
+            return true;
+        if (!_built || !settings.BuildsSame(Settings))
+            return false;
+        if (settings.Varies && _levelMaterials.Count == 0 && _impostorMaterials.Count == 0 && Batches.Count > 0)
+            return false; // the batches still draw the species' shared materials: they need copies
+        Settings = settings;
+        Tune();
+        return true;
+    }
+
+    /// <summary>Generates the variants and makes every batch and the trunks. The old ones are forgotten.</summary>
+    /// <param name="species">What <see cref="TreePlacement.Species"/> refers to.</param>
+    /// <param name="placements">The trees, <see cref="TreeScatter.PlacementStride"/> numbers each.</param>
+    /// <param name="settings">How.</param>
+    /// <param name="progress">Told how much is done, 0 to 1: half for the variants, half for the batches, whose first use of a variant bakes its impostor.</param>
+    public void Build(TreeSpecies[] species, float[] placements, in TreeStandSettings settings, Action<float>? progress = null)
+    {
+        Clear();
+        Settings = settings;
+        _built = true;
+        var count = placements.Length / TreeScatter.PlacementStride;
+        if (count == 0 || species.Length == 0)
+            return;
+
+        var variants = Generate(species, progress);
+        var buckets = new SortedDictionary<(int Cz, int Cx, int Species, int Variant), List<int>>();
+        var chunks = new HashSet<Vector2I>();
+        for (var i = 0; i < count; i++)
+        {
+            var p = TreeScatter.PlacementAt(placements, i);
+            if ((uint)p.Species >= (uint)species.Length || variants[p.Species].Length == 0)
+                continue;
+            var variant = TreeScatter.VariantOf(p.Position, variants[p.Species].Length);
+            if (variants[p.Species][variant] is null)
+                continue;
+            var chunk = TreeScatter.ChunkOf(p.Position, MathF.Max(settings.ChunkSize, 1f));
+            chunks.Add(chunk);
+            var key = (chunk.Y, chunk.X, p.Species, variant);
+            if (!buckets.TryGetValue(key, out var list))
+                buckets.Add(key, list = []);
+            list.Add(i);
+        }
+
+        ChunkCount = chunks.Count;
+        var trunks = new Dictionary<Vector2I, (List<CapsuleShape3D> Shapes, List<Transform3D> Places)>();
+        var done = 0;
+        foreach (var ((cz, cx, s, v), indices) in buckets)
+        {
+            progress?.Invoke(0.5f + 0.5f * done++ / buckets.Count);
+            var mesh = variants[s][v]!;
+            var chunk = new Vector2I(cx, cz);
+            var places = new Transform3D[indices.Count];
+            for (var k = 0; k < places.Length; k++)
+            {
+                var p = TreeScatter.PlacementAt(placements, indices[k]);
+                places[k] = Transform3D.FromTrs(p.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw), new Vector3(p.Scale));
+            }
+
+            AddBatches(chunk, species[s], s, v, mesh, places);
+            if (!settings.Collision || mesh.TrunkShape is not { } trunk)
+                continue;
+            if (!trunks.TryGetValue(chunk, out var solid))
+                trunks.Add(chunk, solid = ([], []));
+            foreach (var index in indices)
+            {
+                var p = TreeScatter.PlacementAt(placements, index);
+                solid.Shapes.Add(trunk);
+                solid.Places.Add(Transform3D.FromTrs(p.Position + new Vector3(0f, trunk.Height * 0.5f * p.Scale, 0f), Quaternion.Identity, new Vector3(p.Scale)));
+            }
+        }
+
+        foreach (var (chunk, solid) in trunks)
+            Trunks.Add(new TreeTrunks(chunk, [.. solid.Shapes], [.. solid.Places]));
+        Tune();
+    }
+
+    private static TreeMesh?[][] Generate(TreeSpecies[] species, Action<float>? progress)
+    {
+        var generator = new Trees.TreeGenerator();
+        var variants = new TreeMesh?[species.Length][];
+        var total = 0;
+        foreach (var kind in species)
+            total += kind?.VariantCount ?? 0;
+        var done = 0;
+        for (var s = 0; s < species.Length; s++)
+        {
+            variants[s] = species[s] is { } kind ? new TreeMesh?[kind.VariantCount] : [];
+            for (var v = 0; v < variants[s].Length; v++)
+            {
+                variants[s][v] = species[s].GetVariant(v, generator);
+                progress?.Invoke(0.5f * ++done / Math.Max(1, total));
+            }
+        }
+
+        return variants;
+    }
+
+    private void AddBatches(Vector2I chunk, TreeSpecies species, int s, int v, TreeMesh mesh, Transform3D[] places)
+    {
+        var settings = Settings;
+        var bark = species.ResolveBarkMaterial(mesh);
+        var impostor = settings.HasImpostors && mesh.Style == Trees.TreeStyle.Realistic
+            ? mesh.GetImpostor(bark, species.ResolveLeafMaterial(mesh), new TreeImpostorOptions // which bakes level 0
+            {
+                Frames = Math.Clamp(settings.ImpostorFrames, 2, 16),
+                CellSize = Math.Clamp(settings.ImpostorResolution, 16, 512),
+            })
+            : null;
+        var meshLevels = mesh.Lods.Length;
+        var levels = meshLevels + (impostor is null ? 0 : 1);
+        var origins = Array.ConvertAll(places, static p => p.Origin);
+        var trees = new MultiMesh[levels];
+        var bounds = Aabb.Empty;
+        for (var lod = 0; lod < levels; lod++)
+        {
+            trees[lod] = new MultiMesh { Mesh = lod < meshLevels ? mesh.Lods[lod] : impostor!.Mesh, InstanceCount = places.Length };
+            trees[lod].SetTransforms(places);
+            bounds = bounds.Merge(trees[lod].GetAabb());
+        }
+
+        for (var lod = 0; lod < levels; lod++)
+        {
+            var isImpostor = lod >= meshLevels;
+            Material? trunk = isImpostor ? ImpostorMaterial(impostor!, species, mesh, lod, levels) : LevelMaterial(bark, s, lod, levels, impostor is not null);
+            var perTree = settings.LodSelection == TreeLodSelection.PerInstance && trunk is FoliageMaterial3D { InstanceVisibility: true } or ImpostorMaterial3D;
+            var batch = new TreeBatch
+            {
+                Chunk = chunk,
+                Species = s,
+                Variant = v,
+                Lod = lod,
+                LodCount = levels,
+                IsImpostor = isImpostor,
+                HasImpostorLevel = impostor is not null,
+                Trees = trees[lod],
+                Bounds = bounds,
+                Bark = trunk,
+                Leaves = isImpostor ? null : LevelMaterial(species.ResolveLeafMaterial(mesh, lod), s, lod, levels, impostor is not null),
+                Origins = perTree ? origins : null,
+            };
+            (trees[lod].CustomAabb, trees[lod].Range) = (bounds, batch);
+            Batches.Add(batch);
+        }
+    }
+
+    // When each tree picks its level (ADR 0172), or its colour (ADR 0175): a copy of the material, which draws only the trees in the level's range.
+    private Material? LevelMaterial(Material? material, int species, int lod, int levels, bool impostor)
+    {
+        var perInstance = Settings.LodSelection == TreeLodSelection.PerInstance;
+        if ((!perInstance && !Settings.Varies) || material is not FoliageMaterial3D foliage)
+            return material;
+        var key = (foliage, species, impostor, lod);
+        if (!_levelMaterials.TryGetValue(key, out var copy))
+        {
+            copy = (FoliageMaterial3D)foliage.Duplicate();
+            copy.ResourceName = $"{foliage.ResourceName} (level {lod})";
+            copy.InstanceVisibility = perInstance;
+            _levelMaterials.Add(key, copy);
+        }
+
+        _levels[copy] = (lod, levels, impostor);
+        return copy;
+    }
+
+    private ImpostorMaterial3D ImpostorMaterial(TreeImpostor impostor, TreeSpecies species, TreeMesh mesh, int lod, int levels)
+    {
+        if (!_impostorMaterials.TryGetValue(impostor, out var material))
+        {
+            material = impostor.CreateMaterial();
+            if (species.ResolveLeafMaterial(mesh) is FoliageMaterial3D leaves)
+            {
+                material.Translucency = leaves.Translucency;
+                material.TranslucencyColor = leaves.TranslucencyColor;
+                material.TranslucencyScatter = leaves.TranslucencyScatter;
+                material.LeafRoughness = leaves.Roughness;
+            }
+
+            material.InstanceVisibility = Settings.LodSelection == TreeLodSelection.PerInstance;
+            _impostorMaterials.Add(impostor, material);
+        }
+
+        _levels[material] = (lod, levels, true);
+        return material;
+    }
+
+    // The numbers of the settings, on the batches and on the materials that are its own.
+    private void Tune()
+    {
+        var settings = Settings;
+        foreach (var batch in Batches)
+            batch.Apply(settings);
+
+        var margin = MathF.Max(settings.LodFadeMargin, 0f);
+        foreach (var (material, (lod, levels, impostor)) in _levels)
+        {
+            var (begin, end) = settings.LevelRange(lod, levels, impostor);
+            begin = begin == float.MaxValue ? 0f : begin;
+            end = end == float.MaxValue ? 0f : end;
+            // The coarse level's shadow near the camera: from the hand-off on, without end (-1: where it is drawn).
+            var (shadowBegin, shadowEnd) = settings.IsCoarseShadowLevel(lod) ? (settings.ShadowHandOff(levels, impostor), 0f) : (-1f, -1f);
+            switch (material)
+            {
+                case FoliageMaterial3D foliage:
+                    foliage.InstanceVisibilityBegin = begin;
+                    foliage.InstanceVisibilityEnd = end;
+                    foliage.InstanceVisibilityMargin = margin;
+                    foliage.InstanceShadowBegin = shadowBegin;
+                    foliage.InstanceShadowEnd = shadowEnd;
+                    foliage.InstanceValueJitter = settings.InstanceValueJitter;
+                    foliage.InstanceHueJitter = settings.InstanceHueJitter;
+                    break;
+                case ImpostorMaterial3D far:
+                    far.InstanceVisibilityBegin = begin;
+                    far.InstanceVisibilityEnd = end;
+                    far.InstanceVisibilityMargin = margin;
+                    far.InstanceShadowBegin = shadowBegin;
+                    far.InstanceShadowEnd = shadowEnd;
+                    far.InstanceValueJitter = settings.InstanceValueJitter;
+                    far.InstanceHueJitter = settings.InstanceHueJitter;
+                    far.ShadowDensity = settings.ImpostorShadowDensity;
+                    break;
+            }
+        }
+    }
+
+    private void Clear()
+    {
+        Batches.Clear();
+        Trunks.Clear();
+        _levelMaterials.Clear();
+        _impostorMaterials.Clear();
+        _levels.Clear();
+        ChunkCount = 0;
+    }
+}

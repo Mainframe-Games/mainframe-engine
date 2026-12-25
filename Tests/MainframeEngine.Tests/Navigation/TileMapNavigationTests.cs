@@ -13,9 +13,9 @@ public sealed class TileMapNavigationTests
 {
     // 16 px tiles: (0,0) wall (collision on physics layer 0), (1,0) fence (collision on layer 1), (2,0) rock ("solid" true),
     // (3,0) mud ("weight" 3), (4,0) floor (nothing).
-    private static readonly Vector2I Wall = new(0, 0), Fence = new(1, 0), Rock = new(2, 0), Mud = new(3, 0), Floor = new(4, 0);
+    internal static readonly Vector2I Wall = new(0, 0), Fence = new(1, 0), Rock = new(2, 0), Mud = new(3, 0), Floor = new(4, 0);
 
-    private static TileSet MakeTileSet(CustomDataType solidType = CustomDataType.Bool)
+    internal static TileSet MakeTileSet(CustomDataType solidType = CustomDataType.Bool)
     {
         var source = new TileSetAtlasSource { Texture = Texture2D.FromPixels(80, 16, new byte[80 * 16 * 4]) };
         for (var x = 0; x < 5; x++)
@@ -32,6 +32,15 @@ public sealed class TileMapNavigationTests
         source.GetOrCreateTileData(Mud).SetCustomData(weight, 3.0);
         set.NotifyChanged();
         return set;
+    }
+
+    internal static TileMap Map(Rect2I floor)
+    {
+        var map = new TileMap { TileSet = MakeTileSet() };
+        for (var y = floor.Position.Y; y < floor.End.Y; y++)
+            for (var x = floor.Position.X; x < floor.End.X; x++)
+                map.SetCell(new Vector2I(x, y), 0, Floor);
+        return map;
     }
 
     // A width × height floor at (x0, y0) on a layer without bodies (navigation reads tile data, not bodies).

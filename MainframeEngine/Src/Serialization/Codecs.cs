@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using MainframeEngine.Ecs;
 using DrawingColor = System.Drawing.Color;
 
 namespace MainframeEngine.Serialization;
@@ -10,6 +11,9 @@ public abstract class SerializationContext
 {
     /// <summary>Registers <paramref name="resource"/> in the file's resource table and returns its key.</summary>
     public abstract string AddResource(Resource resource);
+
+    /// <summary>What the file calls <paramref name="entity"/>; null when it is not in the file.</summary>
+    public virtual string? IdOf(Entity entity) => throw new NotSupportedException("Only the components of a scene can refer to entities.");
 }
 
 /// <summary>Resolves resource references while reading a scene or resource file.</summary>
@@ -17,6 +21,9 @@ public abstract class DeserializationContext
 {
     /// <summary>The resource stored under <paramref name="key"/> in the file's resource table.</summary>
     public abstract Resource GetResource(string key);
+
+    /// <summary>The entity that the file calls <paramref name="id"/>.</summary>
+    public virtual Entity FindEntity(string id) => throw new NotSupportedException("Only the components of a scene can refer to entities.");
 
     /// <summary>
     /// A new inline resource from a value written as <c>{"type": …, "props": {…}}</c> (only migrations produce these:
@@ -101,6 +108,9 @@ public static class Codecs
         Cache<Color>.Value = new FloatArrayCodec<Color>(4, static (c, d) => { d[0] = c.R; d[1] = c.G; d[2] = c.B; d[3] = c.A; },
             static s => new Color(s[0], s[1], s[2], s[3]));
         Cache<NodePath>.Value = new NodePathCodec();
+        Cache<Entity>.Value = new EntityCodec();
+        Cache<AudioBusName>.Value = new AudioBusNameCodec();
+        Cache<StringName>.Value = new StringNameCodec();
         Cache<ShaderParameter>.Value = new ShaderParameter.Codec(); // ShaderMaterial values (ADR 0205)
         // ADR 0223: [texture, x, y, w, h, duration], one line per frame.
         Cache<SpriteFrame>.Value = new FloatArrayCodec<SpriteFrame>(6,
@@ -156,6 +166,15 @@ public static class Codecs
 
     /// <summary>Resource references (<c>{"res": "key"}</c> or null).</summary>
     public static ValueCodec<TResource?> ResourceOf<TResource>() where TResource : Resource => ResourceCache<TResource>.Value;
+
+    /// <summary>The resource of a handle, as <see cref="ResourceOf{TResource}"/> has it.</summary>
+    public static ValueCodec<ResourceHandle<TResource>> HandleOf<TResource>() where TResource : Resource => HandleCodec<TResource>.Instance;
+
+    /// <summary>A value, or null.</summary>
+    public static ValueCodec<T?> NullableOf<T>(ValueCodec<T> value) where T : struct => new NullableCodec<T>(value);
+
+    /// <summary>A struct as an object with the fields that differ from a new one.</summary>
+    public static ValueCodec<T> StructOf<T>(Func<T> create, ComponentField<T>[] fields) where T : struct => new StructCodec<T>(create, fields);
 
     /// <summary>A JSON array of <paramref name="element"/> values; null lists are written as null.</summary>
     public static ValueCodec<List<T>> ListOf<T>(ValueCodec<T> element) => new ListCodec<T>(element);
@@ -243,6 +262,80 @@ public static class Codecs
         }
 
         public override string Read(JsonElement element, DeserializationContext context) => element.GetString()!;
+    }
+
+    private sealed class EntityCodec : ValueCodec<Entity>
+    {
+        public override void Write(Utf8JsonWriter writer, Entity value, SerializationContext context)
+        {
+            if (value.IsNull || context.IdOf(value) is not { } id)
+                writer.WriteNullValue();
+            else
+                writer.WriteStringValue(id);
+        }
+
+        public override Entity Read(JsonElement element, DeserializationContext context) =>
+            element.ValueKind == JsonValueKind.Null ? default : context.FindEntity(element.GetString()!);
+    }
+
+    private sealed class AudioBusNameCodec : ValueCodec<AudioBusName>
+    {
+        public override void Write(Utf8JsonWriter writer, AudioBusName value, SerializationContext context) => writer.WriteStringValue(value.Value);
+        public override AudioBusName Read(JsonElement element, DeserializationContext context) => AudioBusName.Of(element.GetString()!);
+    }
+
+    private sealed class StringNameCodec : ValueCodec<StringName>
+    {
+        public override void Write(Utf8JsonWriter writer, StringName value, SerializationContext context) => writer.WriteStringValue(value.Value);
+        public override StringName Read(JsonElement element, DeserializationContext context) => StringName.Of(element.GetString()!);
+    }
+
+    private sealed class HandleCodec<TResource> : ValueCodec<ResourceHandle<TResource>> where TResource : Resource
+    {
+        public static readonly HandleCodec<TResource> Instance = new();
+
+        public override void Write(Utf8JsonWriter writer, ResourceHandle<TResource> value, SerializationContext context) =>
+            ResourceOf<TResource>().Write(writer, value.Value, context);
+
+        public override ResourceHandle<TResource> Read(JsonElement element, DeserializationContext context)
+        {
+            if (ResourceOf<TResource>().Read(element, context) is not { } resource)
+                return default;
+            resource.AddReference(); // a handle keeps its resource, also after the scene that named it is unloaded
+            return ResourceHandle.Of(resource);
+        }
+    }
+
+    private sealed class NullableCodec<T>(ValueCodec<T> inner) : ValueCodec<T?> where T : struct
+    {
+        public override void Write(Utf8JsonWriter writer, T? value, SerializationContext context)
+        {
+            if (value is { } some)
+                inner.Write(writer, some, context);
+            else
+                writer.WriteNullValue();
+        }
+
+        public override T? Read(JsonElement element, DeserializationContext context) =>
+            element.ValueKind == JsonValueKind.Null ? null : inner.Read(element, context);
+
+        public override bool ValueEquals(T? a, T? b) => a is { } x && b is { } y ? inner.ValueEquals(x, y) : a.HasValue == b.HasValue;
+    }
+
+    private sealed class StructCodec<T>(Func<T> create, ComponentField<T>[] fields) : ValueCodec<T> where T : struct
+    {
+        public override void Write(Utf8JsonWriter writer, T value, SerializationContext context) =>
+            StructFields.Write(fields, writer, value, create(), context);
+
+        public override T Read(JsonElement element, DeserializationContext context)
+        {
+            var value = create();
+            foreach (var field in element.EnumerateObject())
+                StructFields.Read(fields, field.Name, field.Value, ref value, context, typeof(T).Name);
+            return value;
+        }
+
+        public override bool ValueEquals(T a, T b) => Array.TrueForAll(fields, field => field.Same(a, b));
     }
 
     private sealed class NodePathCodec : ValueCodec<NodePath>
@@ -347,6 +440,8 @@ public static class Codecs
             // An unknown type (removed or not loaded yet) leaves the member empty; the resource table already warned.
             if (resource is MissingResource && !typeof(TResource).IsAssignableFrom(typeof(MissingResource)))
                 return null;
+            if (typeof(TResource) == typeof(EntityScene) && resource is PackedScene packed)
+                return (TResource)(Resource)packed.Entities;
             return resource as TResource
                    ?? throw new JsonException($"Resource '{key.GetString()}' is a {resource.GetType().Name}, not a {typeof(TResource).Name}.");
         }

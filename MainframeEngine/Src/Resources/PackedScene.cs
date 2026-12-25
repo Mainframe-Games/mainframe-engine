@@ -34,24 +34,46 @@ public sealed class PackedScene : Resource
     {
     }
 
-    // Imported scenes (models): a node tree cloned by Instantiate instead of a parsed document.
-    private Node? _template;
+    // Imported scenes (models): what the file has, instead of a parsed document.
+    private ModelPart? _model;
 
     /// <summary>True once the scene has content.</summary>
-    public bool CanInstantiate => _document is not null || _template is not null;
+    public bool CanInstantiate => _document is not null || _model is not null;
 
-    /// <summary>True for scenes produced by an importer (models): instances are clones of an imported node tree.</summary>
-    public bool IsImported => _template is not null;
+    /// <summary>True for scenes produced by an importer (models): their instances are made from what was imported.</summary>
+    public bool IsImported => _model is not null;
 
-    /// <summary>
-    /// A scene whose instances are copies of <paramref name="template"/> (exported properties copied, resources
-    /// shared); used by importers. The template must stay outside the scene tree.
-    /// </summary>
-    internal static PackedScene FromTemplate(Node template)
+    private readonly Lock _entitiesLock = new();
+    private EntityScene? _entities;
+    private Dictionary<ModelPart, int> _numbers = [];
+
+    /// <summary>A model as entities; made when it is first asked for. The meshes, materials and clips are the same resources.</summary>
+    /// <exception cref="InvalidDataException">It is not a model.</exception>
+    internal EntityScene Entities
     {
-        ArgumentNullException.ThrowIfNull(template);
-        return new PackedScene { _template = template };
+        get
+        {
+            lock (_entitiesLock)
+            {
+                if (_entities is not null)
+                    return _entities;
+                if (_model is null)
+                    throw new InvalidDataException($"'{ResourcePath}' is a scene of nodes, not of entities. Convert it with: mfe scene upgrade {ResourcePath}");
+                var scene = _model.ToEntities(out _numbers);
+                (scene.ResourcePath, scene.Uid, scene.Model) = (ResourcePath, Uid, this);
+                return _entities = scene;
+            }
+        }
     }
+
+    /// <summary>What a model was read as; null for a scene.</summary>
+    internal ModelPart? Model => _model;
+
+    /// <summary>The parts of a model by the numbers that their entities have in the prefab of <see cref="Entities"/>, which was asked for before.</summary>
+    internal IReadOnlyDictionary<ModelPart, int> Numbers => _numbers;
+
+    /// <summary>A scene of what an importer read.</summary>
+    internal static PackedScene FromModel(ModelPart model) => new() { _model = model };
 
     /// <summary>The JSON this scene was parsed from.</summary>
     public ReadOnlyMemory<byte> Json { get; private set; }
@@ -90,9 +112,9 @@ public sealed class PackedScene : Resource
     /// </summary>
     public Node Instantiate()
     {
-        if (_template is not null && _document is null)
+        if (_model is not null && _document is null)
         {
-            var copy = ModelImporter.Clone(_template);
+            var copy = _model.ToNodes();
             copy.SceneFilePath = ResourcePath;
             return copy;
         }

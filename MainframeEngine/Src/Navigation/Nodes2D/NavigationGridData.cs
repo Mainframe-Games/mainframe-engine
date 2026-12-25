@@ -4,7 +4,7 @@ using System.Globalization;
 namespace MainframeEngine;
 
 /// <summary>
-/// The baked state of a <see cref="NavigationGrid2D"/> (inline in the scene or a <c>.mfres</c>): the region it was baked
+/// The cells of a <see cref="NavigationGrid2D"/>, and of the entities with a <see cref="Ecs.WalkableGrid2D"/> or <see cref="Ecs.WalkableGrid3D"/>, baked or set by code (inline in the scene or a <c>.mfres</c>): the region it was baked
 /// for, the solid cells and the weight scales as compact strings, so a large grid stays a few lines of JSON. Solid cells
 /// are <c>rle1:</c> + base64 of LEB128 run lengths alternating walkable and solid runs (walkable first), in row-major order;
 /// weights are <c>rle1:</c> + base64 of (skip, run, float32 little-endian) triples for the cells whose scale is not 1.
@@ -15,14 +15,43 @@ public sealed class NavigationGridData : Resource
 {
     private const string Prefix = "rle1:";
 
+    private string _solid = "";
+    private string _weights = "";
+    private int _solidCount;
+    private int _weightedCount;
+    private AStarGrid2D? _cells; // once they are edited
+    private bool _stale; // newer than the strings
+
     /// <summary>The cell region this data was baked for (the grid's <see cref="NavigationGrid2D.Region"/>).</summary>
-    [Export] public Rect2I Region { get; set; }
+    [Export]
+    public Rect2I Region
+    {
+        get;
+        set
+        {
+            if (value == field)
+                return;
+            field = value;
+            (_cells, _stale) = (null, false);
+            Version++;
+        }
+    }
 
     /// <summary>The solid cells (RLE, see the type's summary); empty: every cell walkable.</summary>
-    [Export] public string Solid { get; set; } = "";
+    [Export]
+    public string Solid
+    {
+        get => Written(ref _solid);
+        set => Set(ref _solid, value);
+    }
 
     /// <summary>The cells whose weight scale is not 1 (RLE, see the type's summary); empty: all 1.</summary>
-    [Export] public string Weights { get; set; } = "";
+    [Export]
+    public string Weights
+    {
+        get => Written(ref _weights);
+        set => Set(ref _weights, value);
+    }
 
     /// <summary>Where the cells came from.</summary>
     [Export] public NavigationGridSource BakedFrom { get; set; }
@@ -31,10 +60,95 @@ public sealed class NavigationGridData : Resource
     [Export] public string SourceHash { get; set; } = "";
 
     /// <summary>The number of solid cells (counted at encode time, for status lines).</summary>
-    [Export] public int SolidCount { get; set; }
+    [Export]
+    public int SolidCount
+    {
+        get => Written(ref _solidCount);
+        set => _solidCount = value;
+    }
 
     /// <summary>The number of weighted cells (counted at encode time).</summary>
-    [Export] public int WeightedCount { get; set; }
+    [Export]
+    public int WeightedCount
+    {
+        get => Written(ref _weightedCount);
+        set => _weightedCount = value;
+    }
+
+    /// <summary>Goes up whenever a cell changes.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>Makes a cell solid or walkable, for a door or a wall that falls. Every entity with this grid follows at the next fixed step, and agents look for new paths.</summary>
+    /// <param name="cell">In cell coordinates, as <see cref="Region"/>.</param>
+    /// <param name="solid">True for solid.</param>
+    public void SetCellSolid(Vector2I cell, bool solid)
+    {
+        var cells = Cells();
+        if (cells.IsPointSolid(cell) == solid)
+            return;
+        cells.SetPointSolid(cell, solid);
+        Edited();
+    }
+
+    /// <summary>Sets how much slower a cell is to cross: 1 is the usual, more is avoided.</summary>
+    /// <param name="cell">In cell coordinates, as <see cref="Region"/>.</param>
+    /// <param name="weightScale">Finite, and not negative.</param>
+    public void SetCellWeight(Vector2I cell, float weightScale)
+    {
+        var cells = Cells();
+        if (cells.GetPointWeightScale(cell) == weightScale)
+            return;
+        cells.SetPointWeightScale(cell, weightScale);
+        Edited();
+    }
+
+    /// <summary>Whether a cell is solid.</summary>
+    /// <param name="cell">In cell coordinates, as <see cref="Region"/>.</param>
+    public bool IsCellSolid(Vector2I cell) => Cells().IsPointSolid(cell);
+
+    /// <summary>How much slower a cell is to cross: 1 is the usual.</summary>
+    /// <param name="cell">In cell coordinates, as <see cref="Region"/>.</param>
+    public float GetCellWeight(Vector2I cell) => Cells().GetPointWeightScale(cell);
+
+    // The cells to edit. The strings are written again when someone reads them.
+    private AStarGrid2D Cells()
+    {
+        if (_cells is null)
+        {
+            var cells = new AStarGrid2D { Region = Region };
+            cells.Update();
+            if (!TryApply(cells, out var error))
+                Log.Warning($"[Navigation] A grid's cells could not be read ({error}): all are walkable.");
+            _cells = cells;
+        }
+
+        return _cells;
+    }
+
+    private void Edited()
+    {
+        _stale = true;
+        Version++;
+        EmitChanged();
+    }
+
+    private ref T Written<T>(ref T field)
+    {
+        if (_stale)
+        {
+            _stale = false;
+            Write(_cells!);
+        }
+
+        return ref field;
+    }
+
+    private void Set(ref string field, string value)
+    {
+        Written(ref field) = value;
+        _cells = null;
+        Version++;
+    }
 
     /// <summary>Encodes <paramref name="grid"/>'s cells (allocates; edit time or level load).</summary>
     public static NavigationGridData FromGrid(AStarGrid2D grid, NavigationGridSource bakedFrom = NavigationGridSource.Manual)
@@ -51,6 +165,14 @@ public sealed class NavigationGridData : Resource
     public void Encode(AStarGrid2D grid)
     {
         ArgumentNullException.ThrowIfNull(grid);
+        (_cells, _stale) = (null, false);
+        Region = grid.Region;
+        Write(grid);
+        Version++;
+    }
+
+    private void Write(AStarGrid2D grid)
+    {
         var cells = grid.Width * grid.Height;
         var bytes = new List<byte>(64);
         var current = false;
@@ -70,8 +192,8 @@ public sealed class NavigationGridData : Resource
 
         if (run > 0 && (current || bytes.Count > 0))
             WriteVarint(bytes, run);
-        Solid = grid.SolidCount == 0 ? "" : Prefix + Convert.ToBase64String([.. bytes]);
-        SolidCount = grid.SolidCount;
+        _solid = grid.SolidCount == 0 ? "" : Prefix + Convert.ToBase64String([.. bytes]);
+        _solidCount = grid.SolidCount;
 
         bytes.Clear();
         Span<byte> f = stackalloc byte[4];
@@ -101,9 +223,8 @@ public sealed class NavigationGridData : Resource
             }
         }
 
-        Weights = bytes.Count == 0 ? "" : Prefix + Convert.ToBase64String([.. bytes]);
-        WeightedCount = grid.WeightedCount;
-        Region = grid.Region;
+        _weights = bytes.Count == 0 ? "" : Prefix + Convert.ToBase64String([.. bytes]);
+        _weightedCount = grid.WeightedCount;
     }
 
     /// <summary>
@@ -122,6 +243,20 @@ public sealed class NavigationGridData : Resource
         }
 
         var cells = grid.Width * grid.Height;
+        if (_cells is { } edited)
+        {
+            for (var i = 0; i < cells; i++)
+            {
+                if (edited.IsSolid(i))
+                    grid.SetSolid(i, true);
+                if (edited.HasWeights && edited.WeightAt(i) != 1f)
+                    grid.SetWeight(i, edited.WeightAt(i));
+            }
+
+            grid.BumpVersion();
+            return true;
+        }
+
         if (!TryDecodeSolid(grid, cells, out error) || !TryDecodeWeights(grid, cells, out error))
         {
             grid.ClearCells();

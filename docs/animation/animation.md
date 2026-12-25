@@ -83,6 +83,9 @@ joint bending towards a pole. It plants a foot while kneeling or on stairs, or r
   animated poses. A partial influence is then stable frame after frame.
 - **Order:** `ProcessPriority` 900, after the `AnimationPlayer` and before a `PhysicalBoneSimulator3D` (1000); in the
   editor only inside a running Simulate. 0 B per frame.
+- **On all cores** (#368, [ADR 0334](../../memory/decisions/0334-ik-with-the-poses-ragdoll-drives-with-jolt.md)): on a skeleton the node only notes the target, the pole and the weight in its update. The chain
+  is solved with the poses that wait (below), after the clip's pose and before the matrices. `AnimationBenchmarks.LegIk1k`, 500
+  characters with both feet on targets: 0.55 ms on a 4-core cloud machine, 1.85 ms before.
 
 ## AnimationPlayer
 
@@ -150,6 +153,11 @@ in) and stop it when the animation stops.
   slots shared by every animation of the player. Each frame finds the key from a per-track cursor, interpolates and
   calls the typed setter. Steady playback, crossfades, events, value tracks and method keys allocate nothing
 (`AnimationHeadlessTests`, `ValueTrackTests`' 1 000-node gate; `AnimationBenchmarks`).
+- **Poses on all cores** (#366, ADR 0332). An update moves the playhead, collects events and root motion and writes nodes and
+  values at once. For a skeleton it only notes which clips are at which time (`SkeletonPoser.Request`). The first read or write of any
+  bone then works out every waiting pose of the tree as one job (`SkeletonPoseQueue`), skeleton-space matrices included; the end of the
+  frame's process does it at the latest. Nobody can see an old pose, so nothing changes for game code. To get all cores, let the players
+  update first and read bones after them (`SkeletonUpdated`, a later node), not one player and its bones after the other.
 - **Physics bodies:** animate an `AnimatableBody3D`/`2D` with `CallbackModeProcess = Physics`; its motion becomes a
   velocity for the step and characters standing on it ride along ([Paths → Moving platforms](../navigation/paths.md#moving-platforms-g135)). The editor
   warns about a `StaticBody3D` moved by a track (it teleports) and a body animated outside the physics callback.
@@ -349,13 +357,17 @@ The first step of [animation authoring](../proposals/animation-authoring.md) (G1
   the rig lacks pass their rotation on to the next mapped bone); `RestKind` (T, A, other), `RestArmAngle`,
   `Proportions` (metres) and `MetresPerUnit` describe the rig. `ApplyPose(pose)` and `ReadPose(into)` allocate nothing
   (scratch owned by the rig), so a gait can run them every frame (G1g.1).
+- **Bones without a node ([ADR 0401](../../memory/decisions/0401-clips-are-made-on-bones.md)):** `new HumanoidRig(rig.CreatePose(), map)` binds the bones of a
+  `Rig`, as entities have them, and `HumanoidRig.Pose` is the pose it reads and writes. The authoring tools (baker, edits,
+  describe, checks, motion databases, BVH import) work on that pose, so a clip bakes to the same keys either way.
+  `ModelImporter.ImportEntities(path)` gives a tool the model's entities, its `Rig` and its clips.
 - **Rigs of nodes (G1g.1):** `HumanoidRig(jointsRoot, map, legEndOffset)` binds a humanoid made of `Node3D` joints with
   no `Skeleton3D` (MOTH's robots, #347): the map's names are node paths from the root, the joints are the mapped nodes
   and their ancestors, and the rest pose is their local transforms at construction. Hips and both upper and lower legs
   are required. A leg with no foot node ends at a virtual joint `legEndOffset` from its lower leg (lower-leg local space;
   default the upper leg's length along the hip-to-knee direction), which takes no writes. Whole-pose writes set only
   mapped joints, so an unmapped ancestor (a game's body node, its bob or crouch) stays the game's. `JointsRoot`,
-  `GetJointNode` and `GetJointGlobalPose` read the joints; `Skeleton` throws on such a rig, so the skeleton-only
+  `GetJointNode` and `GetJointGlobalPose` read the joints; `Skeleton` and `Pose` throw on such a rig, so the skeleton-only
   authoring tools (baker, describe, checks) refuse it. `HumanoidMap.Detect(jointsRoot, overrides, out report)` detects
   one: the joints are the descendants whose type is exactly `Node3D` (meshes and bodies hung on them are not), names are
   matched on each node's own name, legs may end at the knee, and a rig with no toes to tell is taken to face −Z (a
@@ -536,8 +548,7 @@ it will stand (where the head lay face down, towards the feet face up), puts the
 `GetUpMotion` (`Animation/Procedural/`). That is canonical key poses, eased: face down a push-up, hands and knees, a
 kneel and up (2.6 s); face up sitting up, feet tucked under, a squat and up. The hips' height is fitted each frame so
 the lowest part of the body (feet, knees, hands, pelvis, chest, head) touches the ground. At the end both feet plant at
-their rest spots and the gait takes over (`GotUp`), walking on to any target it had. The tests check outcomes only (Jolt
-replaces Jitter2 in engine 2.0): a 400 N·s shove knocks it down and it lies on the ground (`LargeShoveFalls`); standing,
+their rest spots and the gait takes over (`GotUp`), walking on to any target it had. The tests check outcomes only: a 400 N·s shove knocks it down and it lies on the ground (`LargeShoveFalls`); standing,
 it falls the way it is pushed; standing or walking, it gets up the way it lies, ends with both feet planted and its head
 up, and the recorded get-up has no `spike` (`GetsUpFromFaceUpAndFaceDown`).
 
@@ -577,16 +588,21 @@ Walkers with `UseJobs` (the default) update together: the tree's `LocomotionCrow
 holds every walker that enters it, and the first of them to process each frame updates them all, at its own place in
 the frame (priority 900).
 
-1. **Main thread, per walker:** the level of detail, the body's motion, the style, `GaitCore`'s clock, the feet and
-   their ground probes. Signals (`FootPlanted`, `Stopped`, …) fire here, so game code never runs on a worker. The
-   walker then copies what the pose maths reads of the nodes: the rig's world transform, the facing, the body's height.
-2. **Job ([Jobs](../engine/jobs.md)):** the pose maths of every walker, 8 walkers a chunk (marker `Locomotion: poses`): pelvis,
-   legs, the feet's roll, spine, head, look-at and arms. It touches no node, and its temporaries are on the stack. A
-   batch of one chunk runs on the main thread, where it costs less than waking a worker.
-3. **Main thread, per walker:** the inertializer and the rig writes (`HumanoidRig.ApplyPose`).
+1. **Main thread, per walker:** the level of detail, the body's motion and the style, with their signals (`Arrived`, `GaitChanged`, …).
+2. **Job (marker `Locomotion: feet`):** `GaitCore`'s clock, the feet and their ground probes, five rays for
+   a foot in the air ([ADR 0345](../../memory/decisions/0345-walkers-feet-on-the-workers.md)).
+3. **Main thread, per walker:** `FootPlanted` and `Stopped`, so game code never runs on a worker. The walker then copies what the pose maths
+   reads of the nodes: the rig's world transform, the facing, the body's height.
+4. **Job ([Jobs](../engine/jobs.md)):** the pose maths of every walker, 8 walkers a chunk (marker `Locomotion: poses`): pelvis,
+   legs, the feet's roll, spine, head, look-at and arms. On a skeleton it goes on to the inertializer, the write of the
+   bones (`HumanoidRig.ApplyPose`) and their matrices (#367, ADR 0333), which a skinned mesh then only copies. It touches no
+   other node, and its temporaries are on the stack. A batch of one chunk runs on the main thread, where it costs less
+   than waking a worker.
+5. **Main thread, per walker:** the inertializer and the writes of rigs made of nodes, and of a second walker on a skeleton that
+   another walker of the frame wrote.
 
 The poses are the same as with `UseJobs` off, each walker in its own `OnProcess`
-(`JobsAndTheMainThreadWriteIdenticalPoses` compares every written joint of twelve walkers over 420 frames). A walker
+(`JobsAndTheMainThreadWriteIdenticalPoses` compares every written joint of twelve walkers over 420 frames, on both physics libraries). A walker
 with a `Simulator`, and every walker in the editor, updates on its own.
 
 **Level of detail:** `Detail` (`LocomotionDetail`) follows the body's distance to its viewport's active camera, read
@@ -814,7 +830,7 @@ database from 100STYLE. The engine ships none of 100STYLE: a game downloads it a
   (`Zrotation Xrotation Yrotation` is Rz·Rx·Ry). Position channels replace the joint's offset. `GuessScale` reads a
   skeleton over 10 units tall as centimetres. Damaged text throws `InvalidDataException` with the line number. The code
   has no dependency.
-- **The skeleton.** `BvhImport.ToSkeleton` makes a `Skeleton3D` of the joints at rest, in metres. `ToAnimation` turns
+- **The skeleton.** `BvhImport.ToRig` makes a `Rig` of the joints at rest, in metres, and `ToSkeleton` a `Skeleton3D` of the same. `ToAnimation` turns
   the frames into a clip on that skeleton. `Map` gives the humanoid map. When every XSens joint is present, the map is
   `BvhImport.XsensMap`; otherwise names are detected. Name detection would misread XSens: its `RightShoulder` is the
   upper arm, its `RightHip` the thigh, and four `ChestN` joints all match "chest". `Chest2` has no canonical bone, so
@@ -954,10 +970,21 @@ not in `baseline.json` yet (recorded on a quiet machine only).
 G1g.2d gave the benchmark a `UseJobs` parameter (no camera: every walker `Full`). On a loaded Apple M5 (short run, after
 G1g.2's stairs, whose step-up made each capsule's `MoveAndSlide` dearer), one frame of 1, 100 and 1 000 walkers takes
 13.8, 800 and 22 500 µs on the main thread, and 13.8, 717 and 20 500 µs with jobs: about 20 µs a walker at 1 000,
-0 B either way. Physics is most of it (about 16 ms at 1 000, single-threaded Jitter2). Of the node's own 3–4 µs a
+0 B either way. Physics is most of it (about 16 ms at 1 000, on Jitter2 with one thread). Of the node's own 3–4 µs a
 walker, the pose maths on the job is the smaller part; the feet's probes and the rig writes stay on the main thread.
 `ProceduralCrowdAllocatesNothing` gates 0 B, on the main thread and on the workers, for 1 000 walkers on the job path
 over 600 frames, with a camera in a corner of the crowd so all four levels of detail are in use.
+
+#367 took the frame of 1 000 walkers with jobs down in three steps, measured on a 4-core cloud machine:
+
+| Step | Frame | Of it the crowd's update |
+|---|---|---|
+| Before | 44 ms | 9.5 ms |
+| Physics queries no longer go through every character that moved since the step (more than half of the frame) | 18.5 ms | 9.5 ms |
+| The job writes the skeletons; a rig works out only the bones it has, not all 55 | 11 ms | 4.6 ms |
+
+`LocomotionCrowdBenchmarks.Frame1k` measures the walking itself: 1 000 walkers whose bodies are plain nodes, so no character
+controller is in the frame.
 
 ### Changes from the proposal
 
@@ -1141,7 +1168,7 @@ the current directory; a game project runs `dotnet run --project <engine checkou
 | `mfe anim render <library> <clip> --model <m> -o <png> [--frames n] [--views …] [--size px] [--frame t] [--flat]` | A contact sheet ([below](#contact-sheets-g1c)). Takes `check`'s `--root`, `--start`, `--end` and `--tolerance` for its report. |
 | `mfe anim motiondb build <library>[:clip,…]\|<file.bvh>\|<folder>… --model <model> -o <db.mfres> [--styles a,b] [--tag style] [--mirror] [--credit text]`, `mfe anim motiondb describe <db.mfres>` | Builds a `MotionDatabase` (G1g.4) from checked clips and retargeted BVH takes (errors cut out); describes one: frames, clips (with each one's step asymmetry), tags, size, weights, credit. |
 | `mfe anim bvh <file.bvh> --model <model> -o <library> [--from s] [--seconds s] [--name clip] [--replace] [--no-link]` | Retargets a BVH take (100STYLE's XSens skeleton, or bones mapped by name) onto the model into a root-motion library clip, then runs the checks ([BVH import](#bvh-import-and-retargeting-g1g4d)). |
-| `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope\|steps] [--name clip] [--replace] [--no-link]` | Walks the model with `ProceduralLocomotion3D` in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m; `steps`: twelve 17 cm by 28 cm stairs up from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks against that ground ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
+| `mfe anim gait <model> -o <library> [--style walk\|run\|sneak\|limp\|<style.mfres>] [--speed m/s] [--seconds 4] [--terrain flat\|slope\|steps] [--name clip] [--replace] [--no-link]` | Walks the model, an entity with a `Walker` on a `Character3D`, in headless physics, straight ahead after a second's warm-up (`slope`: a 10° incline from 2 m; `steps`: twelve 17 cm by 28 cm stairs up from 2 m), records `--seconds` at 60 Hz into a root-motion clip and runs the checks against that ground ([below](#procedural-locomotion-g1g)). The model's `.mfmeta` humanoid map is used. |
 
 - **Project:** `--project <dir>`, else the nearest `project.mfproj` above the working directory. A run points
   `ContentPaths.ProjectDirectory` and `AssetDatabase.Current` at it and restores both. Models and libraries are project
@@ -1200,11 +1227,14 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
   extraction), `RootMotionCharacterTests` (the character's jump and circle moving a turned `CharacterBody3D`; 0 B with
   crossfades, `MoveAndSlide` and palettes for four walkers), `ValueTrackTests` (value kinds and sub-components, discrete
   values, cubic and transitions, loop wrap, bezier, method keys across loops, backwards and ping-pong, deferred and
-  immediate, audio keys, blend times, sync state, value crossfades, `.mfres` round trip, 0 B over 1 000 nodes). Generator:
+  immediate, audio keys, blend times, sync state, value crossfades, `.mfres` round trip, 0 B over 1 000 nodes). `SkeletonPoseTests` (40 characters with crossfades,
+  interrupted ones and stops for 40 frames: poses worked out together on 0, 3 and 7 workers equal those read one by one; a waiting pose is
+  not lost to another clip; 0 B). Generator:
   `AnimationMethodsGetInvokersAndInvalidOnesAreReported` (MFG011). Benchmark: `AnimationBenchmarks`.
 - **Runtime IK** (`TwoBoneIk3DTests`): a node chain reaching its target with the knee towards the pole and the bones'
   lengths kept, a target out of reach, a partial influence that does not feed on itself and a re-posed hip, influence 0
-  and the target's rotation, skeleton bones, and 0 B a frame.
+  and the target's rotation, skeleton bones, 40 characters' chains solved together the same as one by one, a clip under an IK, bones
+  assigned anew, and 0 B a frame.
 - **Rigs of nodes** (`NodeRigTests`, `HumanoidRigAllocationTests`, G1g.1): the `NodeRobot` test asset (MOTH's
   robot shape, built in code) measured, posed and read back within 0.5°, a knee flex bending its node backwards, the rest
   pose restoring every joint, unmapped joints left to the game, missing joints named, detection of its hips and legs, and
@@ -1236,10 +1266,7 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 - **Render** (`SkinnedTests`): `skinned` (two posed characters with CSM and point shadows, an outline overlay and a
   hand-attached hammer and torch; self-checks the dispatch count, a pick on the raised hand and the torch position;
   golden), `skinned-crowd` (12 characters crossfading: 0 B with the prepass and TAA, and the 120 fps budget).
-- **Demo:** the `animation_3d` scene ([Demo](../tools/demo.md)): a second character on a `RootMotionWalker` body walks half
-  circles and jumps around a closed loop (`Animation3DSceneTests` checks that it closes), and a workshop animated by
-  tracks alone: an `AnimatableBody3D` lift on the physics tick, a door that a method key unlocks (`DoorLatch`), swings
-  open and shut and locks again, a lamp flickering on a cubic value track and a chime on an audio track.
+- **Demo:** the `animation_3d` scene ([Demo](../tools/demo.md)) plays the same clips on [entities](entities.md).
 
 ## Known issues
 

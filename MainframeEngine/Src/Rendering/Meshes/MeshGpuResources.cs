@@ -43,6 +43,9 @@ internal sealed class MeshGpu
     /// <summary>Dense id for draw sort keys.</summary>
     public int Id { get; }
 
+    /// <summary>Its place in the renderer's table of meshes, reused after its release.</summary>
+    public int Slot { get; init; }
+
     public int RefCount { get; set; }
 
     /// <summary>Frame of the last <see cref="Update"/> (meshes are checked once per frame).</summary>
@@ -659,7 +662,7 @@ internal sealed class TextureGpu
     // frame's), a 2D view's canvas target (drawn after it: the previous frame's). Null before the view's first frame.
     private static GpuImage? ViewportImage(SubViewport viewport) =>
         viewport.Disable3D
-            ? viewport.Tree?.Servers.Get<CanvasServer>()?.Renderer?.SampleSubViewport(viewport)
+            ? viewport.CanvasRenderer?.SampleSubViewport(viewport)
             : viewport.Targets?.Presented;
 
     public void Release()
@@ -930,7 +933,7 @@ internal sealed class MaterialGpu
     public Material Material { get; }
 
     /// <summary>The terrain whose weight maps a splat material binds (ADR 0296: one entry per terrain); null otherwise.</summary>
-    public Terrain3D? Terrain { get; init; }
+    public TerrainData? Terrain { get; init; }
 
     public int Id { get; }
     public int RefCount { get; set; }

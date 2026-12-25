@@ -230,8 +230,9 @@ camera values, `time`, and the outputs `albedo` (1), `alpha` (1), `alphaScissorT
 (1), `specular` (0.5, Blinn-Phong only), `ao` (1), `emission` (0), `normalMap` + `normalMapDepth` (a tangent frame from
 screen derivatives, as `material.slang`; the colour pass applies them only when the code names `normalMap`) and
 `lightVertex` (the position lights are computed at; used only when the code names it). Matrices are the C# values:
-`mul(v, M)`, `m[3].xyz` the translation. In the shadow passes "view space" is world space (`viewMatrix` = identity), so
-`mul(float4(s.vertex, 1.0), s.invViewMatrix)` is still the world position. Godot built-ins the engine ignored (rim,
+`mul(v, M)`, `m[3].xyz` the translation. In the shadow passes "view space" has the axes of the world (`viewMatrix` only
+moves), so `mul(float4(s.vertex, 1.0), s.invViewMatrix)` is still the world position. More than 1 km from the origin, view space is
+exact and world space steps by millimetres ([render origin](../rendering/render-origin.md#a-games-own-shaders)). Godot built-ins the engine ignored (rim,
 clearcoat, anisotropy, SSS, backlight, fog, radiance, irradiance, tangents, point size) are not declared, so using one is a
 compile error. `mainframe.math` adds PI, TAU, E and GLSL's `mod` (Slang's `fmod` rounds towards zero).
 

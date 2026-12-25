@@ -1,0 +1,206 @@
+using System.Diagnostics;
+
+namespace MainframeEngine;
+
+/// <content>Draws <see cref="Ecs.MeshInstance"/>s: the GPU side of their looks, and those that are drawn one by one.</content>
+internal sealed unsafe partial class MeshRenderer : IEntityLooks
+{
+    void IEntityLooks.Update(EntityLook look)
+    {
+        look.Changed = false;
+        var ready = look.Ready;
+        look.Ready = Resolve(look);
+        if (look.Ready && !look.Owner.IsNull)
+            SyncSkin(look);
+        look.Changed |= look.Ready != ready;
+    }
+
+    int IEntityLooks.SetOf(EntityLook look, bool mirrored) =>
+        ((mirrored ? look.MirroredSet : look.Set) ?? AddSet(look, mirrored)).Slot;
+
+    void IEntityLooks.Release(EntityLook look)
+    {
+        if (!_disposed) // which has destroyed everything already
+            Release(look);
+    }
+
+    void IEntityLooks.Skin(EntityLook look)
+    {
+        if (look.Skin is not { } skin || look.Pose is not { JointCount: > 0 } pose)
+            return;
+        skin.Pose = pose;
+        if (skin.DoneVersion == pose.Version && skin.DoneFrames >= 2) // this frame's vertices and those of the last are the same: they stay
+            skin.LastFrame = CurrentFrame >> 16;
+        else
+            _skinner!.Queue(skin, CurrentFrame);
+    }
+
+    // The vertices of an entity's own that its skeleton moves.
+    private void SyncSkin(EntityLook look)
+    {
+        var mesh = look.Gpu!;
+        var skin = look.Skin ??= (_skinner ??= new MeshSkinner(_ctx)).Create(mesh, _nextMeshId++);
+        look.Pose ??= new SkinState();
+        if (skin.SourceGeneration == mesh.Generation)
+            return;
+        skin.SourceGeneration = mesh.Generation;
+        skin.View.SyncFromSource();
+        skin.DoneVersion = -1;
+    }
+
+    private RenderSet AddSet(EntityLook look, bool mirrored)
+    {
+        var set = AcquireSet(look.Skin?.View ?? look.Gpu!, look.Materials, look.Extras, mirrored);
+        if (mirrored)
+            look.MirroredSet = set;
+        else
+            look.Set = set;
+        return set;
+    }
+
+    // As Sync for a node; false when there is nothing to draw.
+    private bool Resolve(EntityLook look)
+    {
+        var mesh = look.Source;
+        if (!ReferenceEquals(mesh, look.ResolvedMesh))
+            Release(look);
+        if (mesh is null)
+            return false;
+
+        if (look.Gpu is null)
+        {
+            var started = SceneLoadPacing.IsActive ? Stopwatch.GetTimestamp() : 0;
+            if (started != 0 && Stopwatch.GetElapsedTime(0, _creationTicks) >= LoadCreationBudget)
+            {
+                _deferredCreations++;
+                return false;
+            }
+
+            look.ResolvedMesh = mesh;
+            look.Gpu = AcquireMesh(mesh);
+            var created = Refresh(look, mesh, look.Gpu);
+            EndCreation(started);
+            return created;
+        }
+
+        return Refresh(look, mesh, look.Gpu);
+    }
+
+    private bool Refresh(EntityLook look, Mesh mesh, MeshGpu gpu)
+    {
+        UpdateMesh(gpu, CurrentFrame);
+        if (!gpu.HasGeometry)
+            return false;
+        var material = look.Material.Value;
+        var overlay = look.Overlay.Value;
+        if (look.ResolvedGeneration == gpu.Generation && look.ResolvedChainGeneration == Material.ChainGeneration
+            && ReferenceEquals(look.ResolvedMaterial, material) && ReferenceEquals(look.ResolvedOverlay, overlay))
+            return true;
+
+        look.ResolvedChainGeneration = Material.ChainGeneration;
+        _surfaceMaterials.Clear();
+        for (var s = 0; s < gpu.Surfaces.Length; s++)
+            _surfaceMaterials.Add(material is SurfaceMaterials each ? each.Of(mesh, s) : material ?? mesh.GetSurfaceMaterial(s) ?? StandardMaterial3D.Default);
+        var (materials, extras) = AcquireMaterials(overlay, mesh.Ground); // before the old ones go, so that shared ones stay
+        ReleaseSets(look);
+        ReleaseMaterials(look.Materials, look.Extras);
+        (look.Materials, look.Extras) = (materials, extras);
+        (look.ResolvedMaterial, look.ResolvedOverlay) = (material, overlay);
+        look.ResolvedGeneration = look.MeshGeneration = gpu.Generation;
+        look.MeshSlot = gpu.Slot;
+        look.Bounds = gpu.Bounds;
+        look.Changed = true;
+        return true;
+    }
+
+    private void ReleaseSets(EntityLook look)
+    {
+        if (look.Set is { } set)
+            ReleaseSet(set);
+        if (look.MirroredSet is { } mirrored)
+            ReleaseSet(mirrored);
+        look.Set = look.MirroredSet = null;
+    }
+
+    private void Release(EntityLook look)
+    {
+        ReleaseSets(look);
+        ReleaseMaterials(look.Materials, look.Extras);
+        (look.Materials, look.Extras) = ([], []);
+        if (look.Skin is { } skin)
+            _skinner?.Release(skin);
+        look.Skin = null;
+        if (look.GpuMulti is { } multi)
+            Release(multi);
+        look.GpuMulti = null;
+        if (look.Gpu is { } gpu)
+            ReleaseMesh(gpu);
+        look.Gpu = null;
+        look.ResolvedMesh = null;
+        look.ResolvedGeneration = -1;
+    }
+
+    // The multimeshes of entities, for one view.
+    private void AddMultiMeshes(EntityMultiMeshes multis, in ViewPass pass)
+    {
+        var origin = pass.View.Origin;
+        foreach (var item in multis.Shown)
+        {
+            var look = item.Look!;
+            Stats.Instances++;
+            if (SyncMultiMesh(ref look.GpuMulti, look.Multi!, look.Gpu!, item.Model, item.ObjectId, origin) is not { } multi)
+                continue;
+            var bounds = multi.WorldBounds;
+            var range = look.Multi!.Range;
+            var inRange = GeometryInstance3D.IsInVisibilityRange(System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center), item.Range.Begin, item.Range.End)
+                && range?.IsDrawn(pass.Lens.CameraPosition, item.Model, bounds) != false;
+            var hasShadowRange = range?.HasShadowRange == true;
+            PrepareMaterials(look.Materials, look.Extras, CurrentFrame);
+            var drawn = new InstanceLook
+            {
+                Place = -1,
+                ObjectId = item.ObjectId,
+                Materials = look.Materials,
+                Extras = look.Extras,
+                CasterPasses = pass.Lens.CollectCasters && item.Given.CastsShadows
+                    ? CasterPasses(item.Given.ShadowCasterLod, hasShadowRange ? range!.Casts(pass.Lens.CameraPosition, item.Model, bounds) : inRange)
+                    : (byte)0,
+                ShadowRange = hasShadowRange,
+            };
+            AddInstance(pass, drawn, look.Gpu!, item.Model, bounds, multi, IsMirrored(item.Model), inRange, new System.Numerics.Vector2(1f, 0f), LodSelection.MaxScale(item.Model), item.Given.LodBias);
+        }
+    }
+
+    // An entity's instance that is not in a batch: a blended material, one that fades, or one that faces the camera. colourOnly: its shadow is in one.
+    private void AddFromRow(int row, in RenderInstance instance, bool colourOnly, in ViewPass pass)
+    {
+        var set = _setTable[instance.Set]!;
+        var model = Culling.Rows.Model(row);
+        var bounds = Culling.Rows.Bounds(row);
+        var faces = (instance.Flags & RenderInstanceFlags.FacesCamera) != 0;
+        if (faces)
+        {
+            model = Billboard.Face(model, pass.Entities!.FacesAt(~instance.Node), pass.ViewMatrix);
+            bounds = set.Mesh.Bounds.Transform(model);
+        }
+
+        ref readonly var range = ref Culling.Rows.Range(row);
+        var distance = System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center);
+        var inRange = colourOnly || GeometryInstance3D.IsInVisibilityRange(distance, range.Begin, range.End);
+        var fades = inRange && !colourOnly && (instance.Flags & RenderInstanceFlags.Fades) != 0;
+        var fade = fades ? pass.Entities!.RangeAt(~instance.Node).FadeAt(distance) : new System.Numerics.Vector2(1f, 0f);
+        PrepareMaterials(set.Materials, set.Extras, CurrentFrame);
+        var look = new InstanceLook
+        {
+            Place = instance.Node,
+            ObjectId = instance.ObjectId,
+            Materials = set.Materials,
+            Extras = set.Extras,
+            CasterPasses = !colourOnly && pass.Lens.CollectCasters && (instance.Flags & RenderInstanceFlags.CastsShadows) != 0
+                ? CasterPasses(instance.CasterLod, inRange)
+                : (byte)0,
+            FacesCamera = faces,
+        };
+        AddInstance(pass, look, set.Mesh, model, bounds, null, set.Mirrored, inRange, fade, range.MaxScale, range.LodBias, row);
+    }
+}

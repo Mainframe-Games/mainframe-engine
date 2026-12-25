@@ -15,7 +15,8 @@ then.
 | `OnReady` | A system over `Added<T>`, or a `Startup` system | Runs when the command buffer applies, not mid-frame | |
 | `OnProcess(gameTime)` | An `Update` system, `Res<Time>` | Order was tree order and `ProcessPriority`; now schedule order | [MF2003](#MF2003) |
 | `OnPhysicsProcess(delta)` | A `FixedUpdate` system | Same 60 Hz tick, same step cap | [MF2003](#MF2003) |
-| `OnInput(event)` | A system reading the input events resource | The UI still consumes events first | |
+| `OnInput(event)`, `OnUnhandledInput(event)` | A system reading [`ActionInput`](../../engine/ecs.md#input) events | The UI and nodes still consume events first; a button needs an action in the input map; read in the next `Update`, not at once | |
+| `GetWorld3D().DirectSpaceState`, `Camera3D.ProjectRayOrigin` in a node | `ResMut<PhysicsDirectSpaceState3D>`, `Res<SceneView>` | The camera is the last frame's | |
 | `[Signal]` events | `Events<T>` queues, or change detection | Signals fired at once; events are read later in the frame | [MF2005](#MF2005) |
 | Groups | Tag components | Query order differs from group order | [MF2006](#MF2006) |
 | `GetNode<T>(path)`, `NodePath` exports | `Entity` fields set by the converter | A path resolved at run time to a node added later needs a lookup system | [MF2004](#MF2004) |
@@ -24,9 +25,37 @@ then.
 | `QueueFree`, `CallDeferred` | `Commands.Despawn`, commands at the stage end | Same end-of-frame timing as today's deferred pass | |
 | Autoloads | Resources (singletons) | Created before the first scene, as today | |
 | `Timer` node | A timer component and system | Ticks in the same schedule the node used | |
-| `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same Jitter2 queries in the same order | |
-| `AnimationPlayer`, `ProceduralLocomotion3D` | Animation components | Clip time and phase must carry over | |
-| `UiLayer`, `UiDocument`, data models | Unchanged until the last ECS phase | None | |
+| `CharacterBody3D.MoveAndSlide` | A character controller component and system | Same queries in the same order, on Jolt | |
+| `PhysicsSettings3D.SolverIterations`, `RelaxationIterations`, `MultiThreaded`, `Deterministic` | `VelocitySteps`, `PositionSteps`; the last two are gone | 3D physics is Jolt: bodies rest, stack and spring a little differently | [MF2010](#MF2010) |
+| `Collider` of `RayHit3D`, `ShapeCastHit3D`, `KinematicCollision3D` and their 2D twins | The same, null for the body of an entity | None while all bodies are nodes | [MF2011](#MF2011) |
+| `AnimationPlayer` | [`Animator`](../../animation/entities.md#clips) | A system writes the clip's name. Property tracks set [fields of components](../../animation/entities.md#values), audio tracks play the target's emitter, method tracks are `ClipEvent`s for a system to read | `mfe scene upgrade` |
+| `TwoBoneIk3D` | [`BoneIk`](../../animation/entities.md#ik), an entity per limb | Solved after `PostUpdate`; chains of nodes are gone | `mfe scene upgrade` |
+| `ProceduralLocomotion3D` | [`Walker`](../../animation/entities.md#walking) on the body, `WalkerSettings` | The same steps; signals are events; it falls with the `Ragdoll` of its skeleton, which nothing has to link | `mfe scene upgrade` |
+| `UiLayer`, `UiDocument`, data models | [`UiPage`](../../ui/ui-of-entities.md), values that systems set, `UiAction` events; the nodes work until the last ECS phase | Elements get an `action` attribute instead of a handler; the data model is called `page` | `mfe scene upgrade` |
+| `PhysicalBoneSimulator3D`, `PhysicalBone3D` | [`Ragdoll`](../../animation/entities.md#ragdolls) on the skeleton, a body entity with a `RagdollBone` per bone | `Simulated` in place of start and stop; joint limits are measured from the rest pose | `mfe scene upgrade` |
+| `SpineNode` | [`SpineFigure`](../../2d/spine-of-entities.md) with a `SpineModel`; `SkeletonOf` and `StateOf` of the resource `SpineFigures` | A system writes the clip's name; signals are `ClipEvent` and `ClipFinished`; drawn far to near, not in tree order | `mfe scene upgrade` |
+| `Label3D` | [`TextLabel`](../../ui/labels-of-entities.md) with a `LabelStyle`; text made up at run time in `LabelTexts` | None for unshaded labels; no light and no shadow | `mfe scene upgrade` |
+| `Joint3D`, `Joint2D` and their types | [`BodyJoint3D`, `BodyJoint2D`](../../physics/physics-joints.md#joints-of-entities) with a `Kind`; `JointAxes3D` for six axes, `JointPull2D` for a `MotorJoint2D` or a soft weld | Paths are entities, angles radians; `Broken` is a field and `JointBroke` an event, `Rebuild()` is `Broken = false`; measured values are in a `JointState` | `mfe scene upgrade` |
+| `DayNightCycle` | [`DayCycle`](../../rendering/lights-of-entities.md#day-and-night) with the entities of its sun and moon | `DayAmbient` is a setting instead of read from the environment | `mfe scene upgrade` |
+| `AudioListener3D` | [`AudioListener`](../../audio/audio.md#the-listener-as-an-entity) with a `Priority` | `MakeCurrent()` is `Enabled` or a higher `Priority` | `mfe scene upgrade` |
+| `AdaptiveMusicPlayer` | [`MusicPlayer`](../../audio/adaptive-music.md#music-as-an-entity); parameters, sections and stingers through the resource `MusicPlayers` | `Autoplay` is `Playing`; signals are `MusicEvent`s | `mfe scene upgrade` |
+| `MultiMeshInstance3D` | [`MultiMeshInstance`](../../rendering/render-world.md#multimeshes); the `MultiMesh` stays | None | `mfe scene upgrade` |
+| `Sprite2D`, `ZIndex`, `YSortEnabled` | [`Sprite`](../../2d/sprites-of-entities.md) with a `DrawOrder`; material, filter and light mask in a `CanvasLook` | Colour, visibility, z and material are not taken from a parent | `mfe scene upgrade` |
+| `AnimatedSprite2D` | [`SpriteAnimator`](../../2d/sprites-of-entities.md#animation) beside the `Sprite` | A system writes the animation's name; signals are events | `mfe scene upgrade` |
+| `Camera2D` | [`CameraView2D`](../../2d/sprites-of-entities.md#camera); the mouse on the canvas through `CanvasView` | Moves once a frame, after transforms; no `DragHorizontalOffset` | `mfe scene upgrade` |
+| `CanvasLayer` | `DrawOrder.Layer`; an entity to move what is on it | None, but for `FollowViewportEnabled`, which has no counterpart | `mfe scene upgrade` |
+| `OnDraw` of a `Node2D` | A [`CanvasDrawing`](../../2d/sprites-of-entities.md#drawings) class with the same `OnDraw`, shown by a `Drawing` | Its properties do not redraw it: call `QueueRedraw` | |
+| `Polygon2D`, `Label2D` | `Drawing` with a `PolygonDrawing`; [`TextLabel`](../../2d/sprites-of-entities.md#text) with a `LabelStyle` | No skeleton for polygons; centred text may be a pixel off | `mfe scene upgrade` |
+| `TileMapLayer` | [`TileLayer`](../../2d/tile-maps.md#entities) with a `TileMap`, which has the methods for cells | Entities that share a map share what is painted; hits name the entity | `mfe scene upgrade` |
+| `GpuParticles2D` | [`ParticleEmitter2D`](../../2d/sprites-of-entities.md#particles) with a `ParticleEffect2D` | With `Seed` 0 each one looks different; `Finished` is true for one frame instead of a signal | `mfe scene upgrade` |
+| `NavigationRegion2D`, `NavigationRegion3D`, `NavigationLink2D` | [`WalkableArea2D`, `WalkableArea3D`, `PathLink2D`](../../navigation/navigation.md#ground-of-entities) | `Bake()` is [`GroundBaker.Bake`](../../navigation/navigation.md#baking-from-entities), with a query instead of a group; `LinkReached` is `PathAgent2D.Link` | `mfe scene upgrade` |
+| `NavigationGrid2D`, `NavigationGrid3D` | [`WalkableGrid2D`, `WalkableGrid3D`, for a tile map `WalkableTiles2D`](../../navigation/navigation.md#ground-of-entities) | Doors are changed in the `NavigationGridData`, for all grids that share it; no `BakeOnReady`: bake when the level is there | `mfe scene upgrade` |
+| `NavigationAgent2D`, `NavigationAgent3D` | [`PathAgent2D`, `PathAgent3D`](../../navigation/navigation.md#paths-of-entities) on the body itself; `AvoidanceAgent2D` | `State` instead of signals. Converted ones without a target start with `Active` off | `mfe scene upgrade` |
+| `NavigationObstacle2D` | [`AvoidanceObstacle2D`](../../navigation/navigation.md#avoidance-of-entities), with an `Outline` for `Vertices` | `AffectNavigationMesh` is `CutsGround` | `mfe scene upgrade` |
+| `PointLight2D`, `CanvasModulate`, `CanvasEnvironment` | [`CanvasLight`](../../2d/sprites-of-entities.md#lights); `SceneEnvironment.Canvas` | The tint is for layer 0 only | `mfe scene upgrade` |
+| `UiMarkerHost`, `UiMarker3D` | A page with a [`MarkerBoard`](../../ui/ui-of-entities.md#markers), `UiMarker` with a `MarkerStyle` | A marker that moves an element of a page has no counterpart | `mfe scene upgrade` |
+| `SettingsMenu`, `LoadingScreen`, `CrashPrompt` as nodes | The same classes without a node; systems use `SettingsScreen` | None | [MF2012](#MF2012) |
+| `UiPanel3D` | A page with a [`UiPanel`](../../ui/ui-of-entities.md#panels) | One document each; `PanelInputMode.Manual` has no counterpart | `mfe scene upgrade` |
 | `Tr`, `SaveServer`, `AudioServer`, `ContentFiles`, `Jobs` | Unchanged | Save payloads that store node paths need a step in the game's `SaveSchema` | |
 | `Engine.OnUpdate`, `OnShadowPass`, `OnRenderMainPass` | Removed; nodes in 1.3 | Hook order differs from node order | [MF2008](#MF2008) |
 
@@ -270,3 +299,99 @@ AddChild(bullet);
 
 **Sameness:** a spawned entity appears at the next sync point, not on the next line. Set its starting values in the
 spawn command, and do not read it back in the same system.
+
+## Changes without a 1.3 replacement
+
+<a id="MF2010"></a>
+
+### MF2010: 3D physics runs on Jolt
+
+**Why:** Jitter2 made one shape per terrain triangle, had a thread pool of its own and could not promise the same result on two machines. Jolt
+([Physics › Jolt](../../physics/physics.md#jolt)) steps on the engine's job workers, is ready with a large terrain in milliseconds and gives the same
+result on every platform.
+
+**Before:**
+
+```csharp
+settings.Physics.Physics3D.SolverIterations = 9;
+settings.Physics.Physics3D.RelaxationIterations = 4;
+settings.Physics.Physics3D.Deterministic = true;
+```
+
+**After:**
+
+```csharp
+settings.Physics.Physics3D.VelocitySteps = 15;
+settings.Physics.Physics3D.PositionSteps = 2;
+```
+
+**Automated:** `mfe upgrade` converts `project.mfproj` (format 9): 6 solver iterations become 10 velocity steps and 4 relaxation iterations become 2 position
+steps, other numbers in proportion. Code that sets them is changed by hand. Bodies, shapes, joints, queries and signals keep their names and meaning.
+
+**Sameness:** a body's path matches until it touches something; piles and thrown props end up elsewhere. What to look at:
+
+- resting bodies sink up to 2 cm into what they rest on (1 cm before);
+- `SubstepCount` above 1, set for ragdolls or strong springs, is often no longer needed: try 1;
+- joint springs, breaking forces and ragdoll strengths tuned to the last percent.
+
+<a id="MF2011"></a>
+
+### MF2011: A physics hit can be an entity
+
+**Why:** entities can have bodies in 2.0 ([Bodies of entities](../../physics/physics.md#bodies-of-entities)), in the same space as the nodes'. A ray that hits one has no
+node to name.
+
+**Before:**
+
+```csharp
+if (space.RayCast(from, to, out var hit))
+    Log.Info(hit.Collider.Name);
+```
+
+**After:**
+
+```csharp
+if (space.RayCast(from, to, out var hit) && hit.Collider is { } body)
+    Log.Info(body.Name);
+```
+
+**Automated:** no; the compiler warns (CS8602) where `Collider` is used without a check. Code that tests its type (`hit.Collider is Enemy enemy`) needs no change. The same
+goes for `ShapeCastHit3D`, `KinematicCollision3D` and the 2D types.
+
+**Sameness:** a game without `Body3D` or `Body2D` components never sees null.
+
+<a id="MF2012"></a>
+
+### MF2012: The settings menu, the loading screen and the crash prompt are no nodes
+
+**Why:** nodes go in 2.0, and games of systems need these screens too ([Screens of the engine](../../ui/game-ui.md#screens-of-the-engine)). Opening, closing and following them
+is as before. What they had from `UiDocument`, `UiLayer` and `Node` moved.
+
+**Before:**
+
+```csharp
+var menu = SettingsMenu.Open(Tree);
+menu.GetElementById("settings");
+menu.Layer!.ScaleMode = UiScaleMode.Dpi;
+
+var screen = new LoadingScreen { Source = "Assets/UI/loading.rml", Title = "My Game" };
+Tree.Root.AddChild(screen);
+screen.TreeExited += Begin;
+```
+
+**After:**
+
+```csharp
+var menu = SettingsMenu.Open(Tree);
+menu.View.GetElementById("settings");
+menu.Screen.ScaleMode = UiScaleMode.Dpi;
+
+var screen = new LoadingScreen("Assets/UI/loading.rml") { Title = "My Game" };
+screen.ShowIn(Tree);
+screen.Closed += Begin;
+```
+
+**Automated:** no; the compiler reports each use. `SettingsMenu.LayerName` and `CrashPrompt.LayerName` are gone: use `SettingsMenu.Find`. `LoadingScreen` can no longer be
+derived from: restyle its document. A scene file cannot contain one any more.
+
+**Sameness:** they look the same. They now see input before every node, also before one with `InputBeforeUi`.

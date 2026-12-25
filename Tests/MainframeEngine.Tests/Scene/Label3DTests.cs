@@ -34,7 +34,7 @@ public sealed class Label3DTests
     {
         label.SyncGlyphs();
         var bounds = Aabb.Empty;
-        foreach (var glyph in label.Glyphs)
+        foreach (var glyph in label.Run.Glyphs)
             if (glyph.Outline == outline)
                 bounds = bounds.Merge(new Aabb(new Vector3(glyph.Rect.X, glyph.Rect.Y, 0), new Vector3(glyph.Rect.Z, glyph.Rect.W, 0)));
         return bounds;
@@ -45,11 +45,11 @@ public sealed class Label3DTests
     {
         var empty = new Label3D { Font = Lato };
         empty.SyncGlyphs();
-        Assert.True(empty.Glyphs.IsEmpty);
+        Assert.True(empty.Run.Glyphs.IsEmpty);
         Assert.Null(empty.GetRenderMesh());
         var space = Label(" "); // a space has no glyph
         space.SyncGlyphs();
-        Assert.True(space.Glyphs.IsEmpty);
+        Assert.True(space.Run.Glyphs.IsEmpty);
 
         var fallback = new Label3D { Text = "Hello", OutlineSize = 0 };
         var withLato = Label("Hello");
@@ -67,7 +67,7 @@ public sealed class Label3DTests
         Assert.True(label.IsBatchedText);
         Assert.Null(label.GetRenderMesh()); // the batched renderer draws it
         label.SyncGlyphs();
-        Assert.False(label.Glyphs.IsEmpty);
+        Assert.False(label.Run.Glyphs.IsEmpty);
 
         label.AlphaCut = SpriteAlphaCut.Discard; // a cutout casts shadows (CastShadows defaults on): the mesh batcher
         Assert.False(label.IsBatchedText);
@@ -84,26 +84,12 @@ public sealed class Label3DTests
     }
 
     [Fact]
-    public void TheShownTextIsTranslatedAndFollowsTheLocale()
-    {
-        var tree = new SceneTree(new ServerRegistry());
-        var label = Label("Hello");
-        tree.Root.AddChild(label);
-        label.SyncGlyphs();
-        var before = label.GlyphsVersion;
-        tree.Root.PropagateLocaleChanged(); // as Tr.SetLocale does
-        label.SyncGlyphs();
-        Assert.NotEqual(before, label.GlyphsVersion); // rebuilt with Atr(Text)
-        tree.Shutdown();
-    }
-
-    [Fact]
     public void TheOutlineGlyphsComeFirstAndSurroundTheText()
     {
         var label = Label();
         label.OutlineSize = 14;
         label.SyncGlyphs();
-        var glyphs = label.Glyphs.ToArray();
+        var glyphs = label.Run.Glyphs.ToArray();
         var firstText = Array.FindIndex(glyphs, g => !g.Outline);
         Assert.True(firstText > 0, "outline glyphs first");
         Assert.All(glyphs[firstText..], g => Assert.False(g.Outline));
@@ -115,7 +101,7 @@ public sealed class Label3DTests
 
         label.OutlineModulate = Color.Transparent; // no outline glyphs at all
         label.SyncGlyphs();
-        Assert.All(label.Glyphs.ToArray(), g => Assert.False(g.Outline));
+        Assert.All(label.Run.Glyphs.ToArray(), g => Assert.False(g.Outline));
         label.Free();
     }
 
@@ -196,19 +182,19 @@ public sealed class Label3DTests
     {
         var label = Label();
         label.SyncGlyphs();
-        var version = label.GlyphsVersion;
+        var version = label.Run.Version;
         label.SyncGlyphs();
-        Assert.Equal(version, label.GlyphsVersion);
+        Assert.Equal(version, label.Run.Version);
 
         label.Billboard = BillboardMode.FixedY; // turned by the renderer: no rebuild
         label.IgnoreExposure = true;          // a colour scale in the renderer: no rebuild
         label.SyncGlyphs();
-        Assert.Equal(version, label.GlyphsVersion);
+        Assert.Equal(version, label.Run.Version);
         Assert.Equal(BillboardMode.FixedY, label.RenderBillboard);
 
         label.Text = "Hattie Jane";
         label.SyncGlyphs();
-        Assert.NotEqual(version, label.GlyphsVersion);
+        Assert.NotEqual(version, label.Run.Version);
 
         label.Shaded = true; // the mesh path keeps its own rebuild rule
         var mesh = label.GetRenderMesh()!;

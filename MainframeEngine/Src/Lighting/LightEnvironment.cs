@@ -253,8 +253,9 @@ public class LightEnvironment
     /// <summary>
     /// <see cref="WriteUbo(Span{byte}, in Vector3, bool)"/>; <paramref name="directLights"/> false writes no lights at all
     /// (counts 0, every slot zeroed), only the ambient header: <see cref="RenderDebugView.IndirectLight"/> (ADR 0275).
+    /// Positions are written relative to <paramref name="origin"/>.
     /// </summary>
-    internal void WriteUbo(Span<byte> destination, in Vector3 cameraPosition, bool shadows, bool directLights)
+    internal void WriteUbo(Span<byte> destination, in Vector3 cameraPosition, bool shadows, bool directLights, Vector3 origin = default)
     {
         if (destination.Length < UboSize)
             throw new ArgumentException($"Lights UBO needs {UboSize} bytes.", nameof(destination));
@@ -271,7 +272,8 @@ public class LightEnvironment
         // Header
         var ambient = _ambientLinear * AmbientEnergy;
         f[0] = ambient.X; f[1] = ambient.Y; f[2] = ambient.Z; f[3] = AmbientEnergy;
-        f[4] = cameraPosition.X; f[5] = cameraPosition.Y; f[6] = cameraPosition.Z; f[7] = EnvironmentFlags;
+        var camera = cameraPosition - origin;
+        f[4] = camera.X; f[5] = camera.Y; f[6] = camera.Z; f[7] = EnvironmentFlags;
         i[8] = numDir; i[9] = numPoint; i[10] = numSpot; i[11] = shadows ? 0 : 1;
 
         var o = UboHeaderSize / sizeof(float);
@@ -288,7 +290,8 @@ public class LightEnvironment
         for (int n = 0; n < numPoint; n++, o += PointStride / sizeof(float))
         {
             var l = PointLights[n];
-            f[o + 0] = l.Position.X; f[o + 1] = l.Position.Y; f[o + 2] = l.Position.Z;
+            var position = l.Position - origin;
+            f[o + 0] = position.X; f[o + 1] = position.Y; f[o + 2] = position.Z;
             f[o + 3] = l.Range;
             f[o + 4] = l.LinearColor.X; f[o + 5] = l.LinearColor.Y; f[o + 6] = l.LinearColor.Z;
             f[o + 7] = l.Intensity;
@@ -298,7 +301,8 @@ public class LightEnvironment
         for (int n = 0; n < numSpot; n++, o += SpotStride / sizeof(float))
         {
             var l = SpotLights[n];
-            f[o + 0] = l.Position.X; f[o + 1] = l.Position.Y; f[o + 2] = l.Position.Z;
+            var position = l.Position - origin;
+            f[o + 0] = position.X; f[o + 1] = position.Y; f[o + 2] = position.Z;
             f[o + 3] = l.Range;
             f[o + 4] = l.Direction.X; f[o + 5] = l.Direction.Y; f[o + 6] = l.Direction.Z;
             f[o + 7] = l.Intensity;
@@ -329,6 +333,14 @@ public class LightEnvironment
                 SpotLights.Add(sl);
                 break;
         }
+    }
+
+    /// <summary>Makes a light that was added the first of its kind, which is the one of a physical sky's sun.</summary>
+    internal void PutFirst(DirectionalLight light)
+    {
+        if (ReferenceEquals(DirectionalLights[0], light) || !DirectionalLights.Remove(light))
+            return;
+        DirectionalLights.Insert(0, light);
     }
 
     /// <summary>Removes a light added with <see cref="AddLight"/>; returns false if it was not present.</summary>

@@ -307,15 +307,22 @@ public sealed class Curve2D : Resource
     // Baking
     // ------------------------------------------------------------------------------------------------
 
+    // Followers on several workers may be the first to sample a changed curve: one bakes, the others wait.
     private void EnsureBaked()
     {
-        if (_dirty)
+        if (!Volatile.Read(ref _dirty))
+            return;
+        lock (_baker)
+        {
+            if (!_dirty)
+                return;
             Bake();
+            Volatile.Write(ref _dirty, false);
+        }
     }
 
     private void Bake()
     {
-        _dirty = false;
         var count = PointCount;
         if (count == 0)
             _baker.BakeEmpty();

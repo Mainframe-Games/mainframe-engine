@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// Issue #312 (ADR 0308): global shader parameters. Two quads facing the camera in front of a dark wall, lit by a sun from
 /// the camera's side: <c>spatial_globals.slang</c> (globals only) on the left, <c>spatial_globals_textured.slang</c> (a
@@ -93,8 +95,8 @@ public sealed class SpatialGlobalsScene(HostOptions host, bool animate = false) 
             {
                 if (!task.IsCompletedSuccessfully)
                     Fail($"pick '{what}' did not complete ({task.Status})");
-                else if (!ReferenceEquals(task.Result.Node, expected))
-                    Fail($"pick '{what}': expected {expected.Name}, got {task.Result.Node?.Name ?? "nothing"} (id {task.Result.ObjectId})");
+                else if (task.Result.Entity != Shown[expected])
+                    Fail($"pick '{what}': expected {expected.Name}, got {task.Result.Entity} (id {task.Result.ObjectId})");
             }
         }
     }

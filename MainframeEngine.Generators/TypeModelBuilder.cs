@@ -18,11 +18,11 @@ internal static class TypeModelBuilder
     private const string SignalAttribute = "MainframeEngine.SignalAttribute";
     private const string ToolAttribute = "MainframeEngine.ToolAttribute";
     private const string EditorIconAttribute = "MainframeEngine.EditorIconAttribute";
-    private const string TypeNameAttribute = "MainframeEngine.TypeNameAttribute";
-    private const string SerializedVersionAttribute = "MainframeEngine.SerializedVersionAttribute";
-    private const string SerializedMigrationAttribute = "MainframeEngine.SerializedMigrationAttribute";
+    internal const string TypeNameAttribute = "MainframeEngine.TypeNameAttribute";
+    internal const string SerializedVersionAttribute = "MainframeEngine.SerializedVersionAttribute";
+    internal const string SerializedMigrationAttribute = "MainframeEngine.SerializedMigrationAttribute";
     private const string PropertyBagType = "MainframeEngine.Serialization.PropertyBag";
-    private const string ReplicatedAttribute = "MainframeEngine.ReplicatedAttribute";
+    internal const string ReplicatedAttribute = "MainframeEngine.ReplicatedAttribute";
     private const string RpcAttribute = "MainframeEngine.RpcAttribute";
     private const string AnimationMethodAttribute = "MainframeEngine.AnimationMethodAttribute";
     private const string TransferableInterface = "MainframeEngine.Networking.INetworkTransferable";
@@ -342,7 +342,7 @@ internal static class TypeModelBuilder
         return new SignalModel(evt.Name, delegateType.ToDisplayString(TypeFormat), new EquatableArray<string>(parameters), canForward);
     }
 
-    private static ReplicatedModel? BuildReplicated(ISymbol member, AttributeData attribute, List<DiagnosticInfo> diagnostics)
+    internal static ReplicatedModel? BuildReplicated(ISymbol member, AttributeData attribute, List<DiagnosticInfo> diagnostics)
     {
         var location = LocationInfo.From(member.Locations.FirstOrDefault());
         ITypeSymbol valueType;
@@ -554,7 +554,7 @@ internal static class TypeModelBuilder
         return null;
     }
 
-    private static bool IsInterpolatable(ITypeSymbol type) =>
+    internal static bool IsInterpolatable(ITypeSymbol type) =>
         type.SpecialType is SpecialType.System_Single or SpecialType.System_Double
         || InterpolatableTypes.Contains(type.OriginalDefinition.ToDisplayString());
 
@@ -574,7 +574,7 @@ internal static class TypeModelBuilder
         return string.Join("_", parts);
     }
 
-    private static MigrationModel? BuildMigration(IMethodSymbol method, AttributeData attribute, List<DiagnosticInfo> diagnostics)
+    internal static MigrationModel? BuildMigration(IMethodSymbol method, AttributeData attribute, List<DiagnosticInfo> diagnostics)
     {
         var valid = method.IsStatic && method.ReturnsVoid && IsAccessible(method) && method.Parameters.Length == 1
                     && method.Parameters[0].Type.ToDisplayString() == PropertyBagType && !method.IsGenericMethod;
@@ -602,7 +602,7 @@ internal static class TypeModelBuilder
     private static bool IsAccessible(ISymbol symbol) =>
         symbol.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.ProtectedOrInternal;
 
-    private static bool IsAccessibleFromAssembly(INamedTypeSymbol type)
+    internal static bool IsAccessibleFromAssembly(INamedTypeSymbol type)
     {
         for (var t = type; t is not null; t = t.ContainingType)
             if (!IsAccessible(t))
@@ -610,7 +610,7 @@ internal static class TypeModelBuilder
         return true;
     }
 
-    private static bool IsGenericOrInGeneric(INamedTypeSymbol type)
+    internal static bool IsGenericOrInGeneric(INamedTypeSymbol type)
     {
         for (var t = type; t is not null; t = t.ContainingType)
             if (t.TypeParameters.Length > 0)
@@ -618,7 +618,7 @@ internal static class TypeModelBuilder
         return false;
     }
 
-    private static AttributeData? GetAttribute(ISymbol symbol, string attributeName) =>
+    internal static AttributeData? GetAttribute(ISymbol symbol, string attributeName) =>
         symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == attributeName);
 
     private static bool HasAttribute(ISymbol symbol, string attributeName) => GetAttribute(symbol, attributeName) is not null;

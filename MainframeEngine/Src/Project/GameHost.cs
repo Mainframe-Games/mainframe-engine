@@ -229,7 +229,16 @@ public class GameHost : Engine
     /// rotating file in the user data folder, and runs until the window closes. Returns the process exit code (2 for a
     /// bad command line, 1 for a failed start).
     /// </summary>
-    public static int Run(string[] args, params Assembly[] gameAssemblies)
+    public static int Run(string[] args, params Assembly[] gameAssemblies) => Run(args, null, gameAssemblies);
+
+    /// <summary>
+    /// <see cref="Run(string[], Assembly[])"/> for a game of systems (docs/engine/project-and-gamehost.md#a-game-of-systems):
+    /// <paramref name="setup"/> adds the systems and spawns the first entities. The project needs no main scene.
+    /// </summary>
+    /// <param name="args">The command line.</param>
+    /// <param name="setup">Called once, before the first frame.</param>
+    /// <param name="gameAssemblies">The game's assemblies, as <c>typeof(GameSystems).Assembly</c>.</param>
+    public static int Run(string[] args, Action<GameSetup>? setup, params Assembly[] gameAssemblies)
     {
         ArgumentNullException.ThrowIfNull(args);
         NativeAppBundle.Apply(); // a NativeAOT executable in a macOS bundle: Contents/MonoBundle is its base directory (ADR 0259)
@@ -269,7 +278,7 @@ public class GameHost : Engine
 
         try
         {
-            options = options.WithInputReplay(settings); // --replay-input: the file's fps, seed and scene
+            options = options.WithInputReplay(); // --replay-input: the file's fps, seed and scene
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -298,7 +307,7 @@ public class GameHost : Engine
             Log.AddSink(fileLog);
         InstallCrashReporter(settings, fileLog, options.Headless);
         if (options.Headless)
-            return RunHeadless(settings, options, gameAssemblies, fileLog);
+            return RunHeadless(settings, options, setup, gameAssemblies, fileLog);
 
         // The player's settings.json, before the window exists: VSync, the windowed size and the language patch the engine
         // options; the session applies the rest when it starts (after the file log, so a damaged file is reported there).
@@ -312,6 +321,7 @@ public class GameHost : Engine
         {
             GameSession.LoadGameAssemblies(settings, gameAssemblies);
             host = new GameHost(settings, options, gameAssemblies, userSettings);
+            host.Session.Setup = setup;
             exit = (int)host.Run();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -396,7 +406,7 @@ public class GameHost : Engine
     /// <summary>Whether the running game is headless (<c>--headless</c>: <see cref="HeadlessHost"/>; Godot's "headless" display server).</summary>
     public static bool IsHeadless { get; private set; }
 
-    private static int RunHeadless(ProjectSettings settings, GameHostOptions options, Assembly[] gameAssemblies, FileLogSink? fileLog)
+    private static int RunHeadless(ProjectSettings settings, GameHostOptions options, Action<GameSetup>? setup, Assembly[] gameAssemblies, FileLogSink? fileLog)
     {
         IsHeadless = true;
         HeadlessHost? host = null;
@@ -407,6 +417,7 @@ public class GameHost : Engine
             GameSession.LoadGameAssemblies(settings, gameAssemblies);
             host = new HeadlessHost(settings, options);
             CrashReporter.UploadConsent = host.UserSettings.CrashUploadConsent;
+            host.Session.Setup = setup;
             exit = (int)host.Run();
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -491,7 +502,7 @@ public class GameHost : Engine
     // G15: what a crash report reads at crash time (never per frame).
     private void SetCrashContext()
     {
-        CrashContext.Scene = () => Tree.CurrentScene?.SceneFilePath;
+        CrashContext.Scene = () => Tree.CurrentScenePath;
         CrashContext.RenderedFrames = () => RenderedFrameCount;
         CrashContext.ProcessFrames = () => (long)Tree.ProcessFrames;
         CrashContext.Settings = () => CrashSettingsSnapshot(Settings, Renderer as IVulkanContext, UserSettings);
@@ -577,7 +588,7 @@ public class GameHost : Engine
             Renderer as IFrameStreamSource,
             Servers.Get<AudioServer>(),
             HostOptions.RecordOffline ? HostOptions.FixedFps : 0,
-            new CaptureInfoSource(Settings.Name, () => Tree.CurrentScene?.SceneFilePath ?? "", EngineInfo.Version));
+            new CaptureInfoSource(Settings.Name, () => Tree.CurrentScenePath ?? "", EngineInfo.Version));
         Session.AttachRecorder(recorder);
         recorder.Started += () => DevOverlayVisible = false; // F12 still brings it back, into the recording
         if (HostOptions.RecordPath is not null)
@@ -728,6 +739,7 @@ public class GameHost : Engine
         var load = _startLoad = Session.StartAsync(new SceneLoadOptions { HoldSeconds = HostOptions.LoadingHoldSeconds });
         if (load is null)
             return;
+
         load.Completed += l =>
         {
             if (l.Stage == SceneLoadStage.Failed)
@@ -737,7 +749,7 @@ public class GameHost : Engine
         if (Ui is not null && source.Length > 0)
         {
             LoadingScreen = MainframeEngine.LoadingScreen.Show(Tree, load, source, Settings.Name);
-            LoadingScreen.TreeExited += () => LoadingScreen = null;
+            LoadingScreen.Closed += () => LoadingScreen = null;
         }
     }
 

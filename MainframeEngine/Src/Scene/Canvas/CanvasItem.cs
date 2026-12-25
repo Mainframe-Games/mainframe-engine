@@ -394,7 +394,7 @@ public abstract class CanvasItem : Node
     {
         EnsureDrawing(nameof(DrawString));
         ArgumentNullException.ThrowIfNull(font);
-        font.Draw(this, position, text, alignment, width, fontSize, 0, modulate ?? White);
+        font.Draw(_drawList, position, text, alignment, width, fontSize, 0, modulate ?? White);
     }
 
     /// <summary>The stroke around a line of text (Godot's <c>draw_string_outline</c>); draw the text over it.</summary>
@@ -404,7 +404,7 @@ public abstract class CanvasItem : Node
         EnsureDrawing(nameof(DrawStringOutline));
         ArgumentNullException.ThrowIfNull(font);
         if (size > 0)
-            font.Draw(this, position, text, alignment, width, fontSize, size, modulate ?? White);
+            font.Draw(_drawList, position, text, alignment, width, fontSize, size, modulate ?? White);
     }
 
     // ── Canvas registration ──────────────────────────────────────────────────────────────────────────────────

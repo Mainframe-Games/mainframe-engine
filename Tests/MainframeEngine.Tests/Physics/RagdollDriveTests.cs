@@ -8,12 +8,13 @@ namespace MainframeEngine.Tests.Physics;
 /// </summary>
 public sealed class RagdollDriveTests : IDisposable
 {
-    private readonly PhysicsHarness3D _h = new();
+    private readonly PhysicsHarness3D _h;
     private readonly Ragdoll3D _ragdoll;
     private readonly RigidBody3D _shoulder, _upper, _fore;
 
     public RagdollDriveTests()
     {
+        _h = new PhysicsHarness3D();
         _ragdoll = Arm(_h);
         _shoulder = _ragdoll.GetNode<RigidBody3D>("Shoulder");
         _upper = _ragdoll.GetNode<RigidBody3D>("Upper");
@@ -54,7 +55,7 @@ public sealed class RagdollDriveTests : IDisposable
     private float ElbowError(Quaternion? target = null)
     {
         var relative = Quaternion.Conjugate(_upper.GlobalTransform.Basis.GetRotation()) * _fore.GlobalTransform.Basis.GetRotation();
-        return float.RadiansToDegrees(PoseDrive.RotationError(Quaternion.Normalize(relative), target ?? Quaternion.Identity).Length());
+        return float.RadiansToDegrees(JointMath.AngleBetween(Quaternion.Normalize(relative), target ?? Quaternion.Identity));
     }
 
     [Fact]

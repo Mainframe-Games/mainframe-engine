@@ -4,20 +4,18 @@ namespace MainframeEngine.Tests.Physics;
 
 /// <summary>
 /// The physics allocation gate: steady-state physics frames over ~500 bodies (stepping, interpolation, contact
-/// monitors, areas, characters, debug draw, queries) allocate no managed memory on the main thread. Single-threaded,
-/// everything (Jitter2 included) must allocate nothing; multi-threaded, Jitter2's worker pool rarely allocates 56 B
-/// inside <c>World.Step</c> (about once per 5 000 steps), so that run excludes what the library allocated inside its
-/// steps. Runs alone: it allocates heavily while setting up, which would disturb other tests' allocation gates.
+/// monitors, areas, characters, debug draw, queries) allocate no managed memory on the main thread, with
+/// and without job workers. Runs alone: it allocates heavily while setting up, which would disturb other tests' allocation gates.
 /// </summary>
 [Collection(nameof(SerialAllocationGates))]
 public sealed class PhysicsAllocationTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SteadyState3DPhysicsDoesNotAllocate(bool multiThreaded)
+    [InlineData(0)]
+    [InlineData(3)]
+    public void SteadyState3DPhysicsDoesNotAllocate(int workers)
     {
-        using var h = new PhysicsHarness3D(new PhysicsSettings3D { MultiThreaded = multiThreaded });
+        using var h = new PhysicsHarness3D(new PhysicsSettings3D { MaxWorkers = workers });
         h.Server.DebugDrawEnabled = true;
         h.AddFloor(size: 200);
         // 480 boxes in a loose grid falling onto the floor and stacking a little; some monitor contacts.
@@ -62,26 +60,13 @@ public sealed class PhysicsAllocationTests
         for (var i = 0; i < 240; i++)
             Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
 
-        PhysicsSpace3D.MeasureLibraryAllocations = multiThreaded;
-        try
+        var allocated = AllocationGate.SmallestWindow(() =>
         {
-            // Single-threaded, nothing is excluded: the library's bytes are only counted when it steps multi-threaded.
-            var allocated = AllocationGate.SmallestWindow(
-                () =>
-                {
-                    for (var i = 0; i < 120; i++)
-                        Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
-                },
-                excluded: () => h.Space.LibraryAllocatedBytes);
+            for (var i = 0; i < 120; i++)
+                Frame(i % 3 == 0 ? 1f / 90 : 1f / 40);
+        });
 
-            Assert.True(allocated == 0, $"steady-state 3D physics frames allocated {allocated} bytes outside Jitter2's step");
-        }
-        finally
-        {
-            PhysicsSpace3D.MeasureLibraryAllocations = false;
-        }
-
-
+        Assert.True(allocated == 0, $"steady-state 3D physics frames allocated {allocated} bytes");
         Assert.True(h.Space.ObjectCount > 480);
     }
 }
@@ -94,9 +79,6 @@ public sealed class PhysicsAllocationTests
 [Collection(nameof(SerialAllocationGates))]
 public sealed class JointAllocationTests
 {
-    // One thread: with Jitter2's thread pool the gate sees 0 or ~100 B per run even without the 6-DOF joints (pool
-    // bookkeeping, not joint code); the 3D physics gate covers multi-threaded stepping, Joints3DTests the 6-DOF
-    // constraints on worker threads.
     [Fact]
     public void SteadyState3DJointsDoNotAllocate()
     {

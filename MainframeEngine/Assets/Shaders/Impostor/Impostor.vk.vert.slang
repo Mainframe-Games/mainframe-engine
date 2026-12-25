@@ -54,7 +54,7 @@ VsOut main(VsIn input)
     o.outRow2 = normalize(input.inModel2.xyz);
     o.outView = float4(v.viewWorld, v.radiusWorld);
     o.outDistance = v.distance;
-    o.outTint = instanceTint(input.inModel3.xyz);
+    o.outTint = instanceTint(originToWorld(input.inModel3.xyz));
     o.position = distanceFadeVisible(material.foliage1, v.distance) ? mul(v.worldPos, frame.viewProjection) : kCollapsedPosition;
     return o;
 }

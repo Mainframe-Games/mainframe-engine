@@ -103,6 +103,9 @@ public sealed class MultiMesh : Resource
         }
     } = Aabb.Empty;
 
+    /// <summary>From where it is seen, for an entity's <see cref="Ecs.MultiMeshInstance"/>, besides its <see cref="Ecs.VisibilityRange"/>. Not saved.</summary>
+    internal IMultiMeshRange? Range { get; set; }
+
     /// <summary>
     /// Every instance's transform (Godot's <c>buffer</c>, as transforms). Assigning sets <see cref="InstanceCount"/> to
     /// the array's length; after editing the array in place call <see cref="NotifyChanged"/>.

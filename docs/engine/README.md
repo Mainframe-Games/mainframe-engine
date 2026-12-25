@@ -13,6 +13,9 @@ then node processing, then rendering. Heavy work runs on a job system with dedic
 | [Scene graph and nodes](scene-graph-and-nodes.md) | `Node`, `SceneTree`, transforms, groups, signals and servers |
 | [Projects and GameHost](project-and-gamehost.md) | `project.mfproj`, `GameHost` and its flags, the editor link and code reload |
 | [Jobs](jobs.md) | The job system: scheduling, dependencies and worker threads |
+| [ECS](ecs.md) | The data-oriented core for 2.0: worlds, entities, archetype chunks, queries, commands, systems and schedules (what is built so far) |
+| [Transforms in the ECS](transforms.md) | `LocalTransform`, `GlobalTransform` and `Parent`, the hierarchy index and the parallel propagation |
+| [ECS comparison](ecs-comparison.md) | How the ECS measured against Friflo.Engine.ECS and Arch, and why 2.0 keeps its own |
 | [Making games without the editor](making-games-without-the-editor.md) | Creating, running, debugging and exporting a game with the engine alone |
 | [Repository split](repo-split.md) | Why the editor and the showcase games live in their own repositories |
 
@@ -22,6 +25,9 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 
 - [Editor phase-out](../proposals/editor-phase-out.md): the plan for the editor's Game, Music and Video modes
 - [Project icons](../proposals/project-icons.md): icons in the Project Manager
+- [ECS migration](../proposals/ecs-migration.md): moving the engine from the node tree to a data-oriented ECS in 2.0
+- [Engine scaling](../proposals/engine-scaling.md): Jobs v2, world cells, GPU culling, the pipelined frame and streaming beside the ECS
+- [World coordinates](../proposals/world-coordinates.md): cells, offsets and the render origin for worlds of any size
 
 ## Related
 

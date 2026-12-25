@@ -52,13 +52,13 @@ VsOut main(VsIn input)
     float4x4 model = float4x4(input.inModel0, input.inModel1, input.inModel2, input.inModel3);
     float4 worldPos = mul(float4(input.inPosition, 1.0), model);
     worldPos.xyz = windPosition(worldPos.xyz, model, input.inCustom0, input.inCustom1, input.inCustom2, input.inUV, frame.wind,
-                                frame.windParams, frame.clip.z, foliageWindStrength(), foliageBranchBend(), foliageTrunkSway());
+                                frame.windParams, frame.clip.z, foliageWindStrength(), foliageBranchBend(), foliageTrunkSway(), frame.renderOrigin.xyz);
 
     float4x4 prevModel = float4x4(input.inPrevModel0, input.inPrevModel1, input.inPrevModel2, input.inPrevModel3);
     float4 prevWorldPos = mul(float4(input.inPosition, 1.0), prevModel);
     prevWorldPos.xyz = windPosition(prevWorldPos.xyz, prevModel, input.inCustom0, input.inCustom1, input.inCustom2, input.inUV,
                                     frame.prevWind, frame.prevWindParams, frame.temporal.x, foliageWindStrength(), foliageBranchBend(),
-                                    foliageTrunkSway());
+                                    foliageTrunkSway(), frame.renderOrigin.xyz);
 
     o.outUV = input.inUV;
     o.outAlpha = input.inColor.a;

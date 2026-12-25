@@ -36,9 +36,9 @@ Decisions: [project file + GameHost](../../memory/decisions/0090-project-file-an
 ```text
 MyGame/                      ← dotnet new mfgame -n MyGame --engine-version X.Y.Z (the MainframeEngine package)
 ├─ project.mfproj            ← ProjectSettings (copied next to the app)
-├─ Assets/Scenes/Main.mfscene
-├─ MyGame/MyGame.csproj      ← class library: node/resource types (generator as analyzer)
-├─ MyGame.Desktop/           ← exe: return GameHost.Run(args, typeof(MyGame.Spinner).Assembly);
+├─ Assets/                   ← icon, audio buses, a sample shader
+├─ MyGame/MyGame.csproj      ← class library: components, systems, Game.Setup (generator as analyzer)
+├─ MyGame.Desktop/           ← exe: return GameHost.Run(args, MyGame.Game.Setup, typeof(MyGame.Game).Assembly);
 ├─ Directory.Build.props     ← TargetFramework, warnings as errors, MainframeEnginePath
 ├─ MyGame.slnx · global.json · .gitignore · .gitattributes (LFS rules)
 ```
@@ -69,8 +69,8 @@ commas tolerated). Only values that differ from the defaults are written, except
   "window": { "title": "Space!", "width": 1920, "height": 1080, "vsync": false, "maxFps": 144, "icon": "Assets/icon.png" },
   "physics": {
     "ticksPerSecond": 120, "maxStepsPerFrame": 8,
-    "3d": { "gravity": [0, -20, 0], "substeps": 2, "solverIterations": 8, "relaxationIterations": 3,
-            "allowDeactivation": false, "multiThreaded": false, "deterministic": true },
+    "3d": { "gravity": [0, -20, 0], "substeps": 2, "velocitySteps": 12, "positionSteps": 3,
+            "allowDeactivation": false },
     "2d": { "gravity": [0, -500], "pixelsPerMeter": 64, "substeps": 8, "allowSleep": false, "continuous": false }
   },
   "input": {
@@ -223,7 +223,8 @@ name (new projects set it). The editor's Project Settings already edit `name` an
 
 ```csharp
 // MyGame.Desktop/Program.cs
-return GameHost.Run(args, typeof(MyGame.Spinner).Assembly);
+return GameHost.Run(args, MyGame.Game.Setup, typeof(MyGame.Game).Assembly);   // systems and entities
+return GameHost.Run(args, typeof(MyNode).Assembly);                           // or nodes: mainScene in project.mfproj
 ```
 
 `GameHost.Run` parses the command line, loads the project (`--project`, else `project.mfproj` next to the app),
@@ -278,11 +279,29 @@ The profiler's settings are `EngineOptions.Profiler` (`ProfilerOptions`: `Record
 [Profiler → Options](../tools/profiler.md#options)). The `--profile*` flags set `RecordFromStart` and grow `HistoryFrames` and
 `EventCapacity` to hold the trace's frames.
 
+### A game of systems
+
+A game without nodes hands `Run` a setup ([ADR 0351](../../memory/decisions/0351-a-game-of-systems.md)). It is called once, after the input map, the player's settings and the autoloads are in place and before the
+first frame, also with `--headless`:
+
+```csharp
+return GameHost.Run(args, static game =>
+{
+    PlayerSystems.AddSystems(game.Schedules);
+    EnemySystems.AddSystems(game.Schedules);
+    Level.Spawn(game.World);
+}, typeof(PlayerSystems).Assembly);
+```
+
+`GameSetup` has the `World`, its `Schedules`, the `ProjectSettings` and the `Tree`, for what is still a node (UI, 2D drawing). The project needs no `mainScene`. With a scene of nodes, it starts after the setup.
+With a [scene of entities](../assets/entity-scenes.md), the setup waits until it is loaded and finds them in the world: `game.World.Resource<SceneEntities>()["player"]`.
+Systems read the input and quit through [resources of the world](ecs.md#in-a-scene-tree).
+
 ### Async loading and the loading screen (ADR 0183)
 
 The start scene loads asynchronously by default, so the window shows a loading screen from its first frame instead of
 staying black and unresponsive (macOS's beachball) until the scene is ready. On the first update `GameHost` calls
-`GameSession.StartAsync` (input map and autoloads at once, then `SceneTree.ChangeSceneToFileAsync`) and adds a
+`GameSession.StartAsync` (input map and autoloads at once, then `SceneTree.ChangeSceneToFileAsync`) and shows a
 `LoadingScreen` (`loading.screen`, else the engine's branded one) over everything:
 
 ```mermaid
@@ -291,7 +310,7 @@ flowchart LR
     P --> D["ImagePrefetch: decode images, build coverage mips (thread pool)"]
     D --> E["main: the scene replaces the current one (OnReady)"]
     E --> U["main: warm-up frames behind the screen (GPU resources, pipelines; PollLoaded)"]
-    U --> F["Done: the screen fades out and frees itself"]
+    U --> F["Done: the screen fades out and closes"]
 ```
 
 Meanwhile the main loop runs normally (window events, audio, the screen's RCSS animations); only the warm-up frames,
@@ -427,6 +446,8 @@ if (Input.IsActionJustPressed("jump")) Jump();
 var move = Input.GetVector("move_left", "move_right", "move_up", "move_down"); // length ≤ 1
 protected override void OnUnhandledInput(InputEvent e) { if (e.IsActionPressed("pause")) ... }
 ```
+
+Systems get `ActionInput` events instead of `OnUnhandledInput` ([Input of systems](ecs.md#input)).
 
 - Strength: 1 for keys/buttons; axes past the deadzone rescale 0..1; an action takes the strongest of its inputs.
 - "Just pressed/released" follow Godot 4: true in the process frame after the change, and in `OnPhysicsProcess` only
@@ -607,6 +628,8 @@ sequenceDiagram
         G-->>E: Recording (Started · Stopped · Failed)
         G-->>E: ProfileMarkers · ProfileFrame · ProfileDropped (between ProfilerStart and ProfilerStop)
         E-->>G: Command: WatchMusic · UnwatchMusic · SetMusicParameter · TriggerMusicStinger · GoToMusicSection · ReloadMusic (protocol 6)
+        E-->>G: Command: RequestArchetypes · RequestEntities · RequestEntity (protocol 7)
+        G-->>E: Archetypes · Entities · Entity (each on request)
         G-->>E: Music (playing adaptive music, while watched: ≤ 10 Hz, on change)
     end
     G->>E: Status Stopping · Goodbye (exit code)
@@ -614,7 +637,7 @@ sequenceDiagram
 
 - **Wire format** (`EditorLinkProtocol`): `u32 length` (type byte + payload, ≤ 1 MiB) · `u8 type` · payload,
   little-endian; strings `u32` byte count + UTF-8 (strict). Oversized log text is truncated to fit. A malformed frame
-  closes the connection. `EditorLinkProtocol.Version` is checked from the hello (version 3 added the welcome, version 4 the recording commands and message, version 5 the crash report and the profiler messages and commands, version 6 adaptive music).
+  closes the connection. `EditorLinkProtocol.Version` is checked from the hello (version 3 added the welcome, version 4 the recording commands and message, version 5 the crash report and the profiler messages and commands, version 6 adaptive music, version 7 entities).
 - **Game side** (`EditorLinkClient`): a background thread connects (and reconnects with back-off when the editor goes
   away), sends a hello per connection and waits for the editor's welcome; only then does the connection count
   (`IsConnected`, `ConnectionCount`) and drain queued logs (batched up to 64 KB), the latest status and the goodbye.
@@ -667,6 +690,10 @@ sequenceDiagram
   reads the new bake from the editor's project folder on a worker and switches each player at its next pass. A
   version 5 game drops its link on an unknown command, so the editor sends these only to games whose hello reports 6
   or later (`PlayInstance.CanMusic`).
+- **Entities** (protocol version 7). What the dev overlay's [Entities panel](../tools/dev-overlay.md#entities) shows, on request. Editor → game: `RequestArchetypes = 17`; `RequestEntities = 18`
+  (`archetype\nskip`: an archetype's id, or -1 for all entities, and how many to pass over); `RequestEntity = 19` (`Entity.Bits` as a decimal number). Game → editor: `Archetypes = 14` (at most 200: id, entities, chunks,
+  bytes, component names), `Entities = 15` (at most 1000: handle and name in the scene file) and `Entity = 17` (the components and their fields as text; none when it has gone). The latest answer of each kind waits next to the
+  status. An argument that makes no sense is answered with nothing in it. Ask only games whose hello reports `EntitiesVersion` (7) or later: older ones drop their link on a command they do not know.
 - **Sockets inherited by child processes.** macOS has no `SOCK_CLOEXEC`/`accept4`: .NET calls `socket()`/`accept()`
   and then sets `FD_CLOEXEC` separately, and `Process.Start` forks, so a child started in between (the editor runs
   `dotnet build`, whose build servers outlive it, and games) holds the socket for its whole life. Two consequences
@@ -736,16 +763,19 @@ A new game's `project.mfproj` spells out the defaults it starts from: a 1280×72
 `en` as the source locale with catalogs in `Assets/locale` (the desktop project sets `LocaleContentRoot=../Content` for
 `Localization.targets`, from the package or imported from the checkout, so a `.po` added there is compiled and shipped) and `High` shadows.
 
-The game library has a `SaveGame` autoload (`MyGame/Src/SaveGame.cs`, registered in `autoloads`) showing the
+The game library is a [game of systems](#a-game-of-systems): `Game.Setup` adds the systems. The level is a [scene of entities](../assets/entity-scenes.md), `Assets/Scenes/Main.mfscene` (a camera, a light, a floor, a spinner that the arrow keys
+speed up), and `Crate.mfscene` is what Space drops copies of. It has no nodes.
+
+Its `SaveGame` (`MyGame/Src/SaveGame.cs`, a world resource) shows the
 [save API](#save-games) in about 60 lines: a `SaveData` record with a source-generated `JsonSerializerContext` (no
 reflection: trimming- and AOT-safe) and a `SaveSchema`, `Save()` (`SaveAsync`) and `Load()` over
-`Tree.Servers.GetRequired<SaveServer>()` into its `Data`, a load in `OnReady`, a blocking `Save` of the `autosave` slot
-on `SceneTree.CloseRequested`, and `Flush` when it leaves the tree. M12's `OnApplicationPause` is where it will also
+`Tree.Servers.GetRequired<SaveServer>()` into its `Data`, a load when it is made, and a blocking `Save` of the `autosave` slot
+on `SceneTree.CloseRequested`. Saves still queued when the game ends are written first. M12's `OnApplicationPause` is where it will also
 save on mobile.
 
 `just template-smoke` (`build/template-smoke.sh`) installs the template into a private hive, creates `SmokeGame`
 against the checkout, builds it warnings-as-errors and runs it for 30 hidden frames with `--screenshot`, failing on any
-`[ERROR]` in its log or a missing screenshot. `just template-smoke-package` does the same with both NuGet packages
+`[ERROR]` in its log, a missing screenshot, or a spinner or crate that its systems and the physics did not move. `just template-smoke-package` does the same with both NuGet packages
 packed into a local feed: the template comes from the packed `MainframeEngine.Templates` and the game references
 `MainframeEngine` ([Distribution via NuGet](../export/distribution-nuget.md#tests)). CI's `template` job runs both on lavapipe.
 

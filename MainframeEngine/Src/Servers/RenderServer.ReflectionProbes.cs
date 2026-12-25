@@ -23,7 +23,7 @@ public sealed partial class RenderServer
             return;
         }
 
-        var environment = world.Environment;
+        var environment = world.ActiveEnvironment;
         var skyMaps = environment?.SkyLightingMaps;
         var sky = skyMaps is null ? null : environment!.Radiance;
         var size = sky?.Size ?? environment?.Radiance?.Size ?? SkyRadiance.DefaultSize;
@@ -58,10 +58,10 @@ public sealed partial class RenderServer
         EnsureResources(world);
         frame.Environment = world.GetFrameEnvironment();
         BindSkyLighting(frame, world, atlas.Draws);
-        frame.EnvironmentMaps = world.Environment?.SkyLightingMaps; // the capture reflects the sky, never the probes
+        frame.EnvironmentMaps = world.ActiveEnvironment?.SkyLightingMaps; // the capture reflects the sky, never the probes
         frame.ReflectionProbes = null;
         frame.Begin(camera, world.Lights, shadows: false);
-        var meshes = world.GeometryList.Count > 0 ? Meshes : null;
+        var meshes = world.HasGeometry ? Meshes : null;
         meshes?.Prepare(atlas.Draws, world, camera, collectCasters: false, extent.Height);
         Span<ClearValue> clears = [new ClearValue { Color = default }, new ClearValue { DepthStencil = DepthConvention.Clear }];
         target.Begin(cb, clears);

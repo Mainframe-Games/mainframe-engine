@@ -5,7 +5,20 @@ using VkBuffer = Silk.NET.Vulkan.Buffer;
 
 namespace MainframeEngine;
 
-/// <summary>What one <see cref="GpuParticles3D"/> holds in the <see cref="ParticleRenderer"/>: its draw pass mesh, materials and scratch arrays.</summary>
+/// <summary>What the renderer asks an emitter for when it draws it: a <see cref="GpuParticles3D"/>, or an entity (<see cref="ParticleEmitters"/>).</summary>
+internal readonly struct ParticleDrawSource
+{
+    public required ParticleSimulation3D Simulation { get; init; }
+    public required Matrix4x4 Model { get; init; }
+    public required Aabb VisibilityAabb { get; init; }
+    public required bool LocalCoords { get; init; }
+    public required GpuParticles3D.DrawOrderEnum DrawOrder { get; init; }
+    public required ParticleProcessMaterial? ProcessMaterial { get; init; }
+    public required float Lifetime { get; init; }
+    public required float Interpolation { get; init; }
+}
+
+/// <summary>What one emitter holds in the <see cref="ParticleRenderer"/>: its draw pass mesh, materials and scratch arrays.</summary>
 internal sealed class ParticleDrawState
 {
     public Mesh? Mesh;
@@ -239,12 +252,12 @@ internal sealed unsafe class ParticleRenderer : IDisposable
     }
 
     /// <summary>
-    /// Draws <paramref name="node"/>'s live particles into the current scene pass for <paramref name="camera"/>, culled by
+    /// Draws <paramref name="source"/>'s live particles into the current scene pass for <paramref name="camera"/>, culled by
     /// its visibility box, one instanced draw per surface. A GPU-simulated emitter draws the instances this frame's
     /// <see cref="ParticleSimulator.Dispatch"/> wrote, through its indirect arguments; otherwise the live particles are
     /// ordered and written into this frame's instance ring.
     /// </summary>
-    public void Draw(ParticleDrawState state, GpuParticles3D node, ICamera camera)
+    public void Draw(ParticleDrawState state, in ParticleDrawSource source, ICamera camera)
     {
         if (_disposed || !_ctx.FrameStarted || state.MeshEntry is not { } meshEntry || !meshEntry.Gpu.HasGeometry ||
             meshEntry.Gpu.Vertices is not { } vertices || meshEntry.Gpu.Indices is not { } indices || state.Materials.Length == 0)
@@ -252,17 +265,17 @@ internal sealed unsafe class ParticleRenderer : IDisposable
         var gpu = state.Gpu;
         if (gpu is not null && (gpu.WrittenFrame != _ctx.FrameNumber || gpu.Instances is null || gpu.Args is null || gpu.ArgsCount <= 0))
             return; // culled (or not simulated) this frame
-        var simulation = node.Simulation;
+        var simulation = source.Simulation;
         if (gpu is null && (simulation.LiveCount == 0 || state.Order.Length < simulation.Particles.Length))
             return;
 
-        var model = node.ModelMatrix;
+        var model = source.Model;
         var view = camera.ViewMatrix;
-        var box = node.VisibilityAabb;
+        var box = source.VisibilityAabb;
         if (!box.IsEmpty && !new Frustum(view * camera.ProjectionMatrix).Intersects(box.Transform(model)))
             return;
 
-        var local = node.LocalCoords;
+        var local = source.LocalCoords;
         var toWorld = local ? model : Matrix4x4.Identity;
         GpuBuffer buffer;
         uint first = 0;
@@ -278,7 +291,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
         }
         else
         {
-            count = WriteCpuInstances(state, node, simulation, camera, view, toWorld, out buffer, out first);
+            count = WriteCpuInstances(state, source, simulation, camera, view, toWorld, out buffer, out first);
             if (count == 0)
                 return;
         }
@@ -294,7 +307,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
 
         var reactive = frame.CurrentView == 0; // ADR 0166: the main view's blended surfaces mark TAA's reactive mask
         var processFlags = 0u;
-        if (node.ProcessMaterial is { } process)
+        if (source.ProcessMaterial is { } process)
         {
             if (process.ParticleFlagAlignY)
                 processFlags |= ParticlePush.AlignY;
@@ -318,7 +331,7 @@ internal sealed unsafe class ParticleRenderer : IDisposable
             var set = material.Set;
             vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _layout, MaterialSetIndex, 1, &set, 0, null);
             var push = material.Push;
-            push.Model = toWorld;
+            push.Model = RenderOrigin.Model(toWorld, frame.Origin);
             push.Flags |= processFlags;
             vk.CmdPushConstants(cb, _layout, FrameContext.PushConstantStages, 0, (uint)sizeof(ParticlePush), &push);
             if (gpu is not null)
@@ -338,16 +351,16 @@ internal sealed unsafe class ParticleRenderer : IDisposable
     }
 
     // The CPU path: the live particles ordered (back to front only when a surface mixes) into this frame's instance ring.
-    private int WriteCpuInstances(ParticleDrawState state, GpuParticles3D node, ParticleSimulation3D simulation, ICamera camera,
+    private int WriteCpuInstances(ParticleDrawState state, in ParticleDrawSource source, ParticleSimulation3D simulation, ICamera camera,
         in Matrix4x4 view, in Matrix4x4 toWorld, out GpuBuffer buffer, out uint first)
     {
         // The camera's forward from the view matrix (row-vector: its columns are the camera's axes, +Z pointing back).
         var forward = -new Vector3(view.M13, view.M23, view.M33);
-        var order = node.DrawOrder == GpuParticles3D.DrawOrderEnum.ViewDepth && !state.Mixed
+        var order = source.DrawOrder == GpuParticles3D.DrawOrderEnum.ViewDepth && !state.Mixed
             ? GpuParticles3D.DrawOrderEnum.Index // additive and opaque passes need no back-to-front order
-            : node.DrawOrder;
+            : source.DrawOrder;
         var destination = _instances.Allocate(simulation.LiveCount, out buffer, out first);
-        return ParticleInstances.Write(simulation.Particles, simulation.Tables, node.Lifetime, node.InterpolationFraction,
+        return ParticleInstances.Write(simulation.Particles, simulation.Tables, source.Lifetime, source.Interpolation,
             order, toWorld, camera.Position, forward, state.Order, state.Keys, destination);
     }
 

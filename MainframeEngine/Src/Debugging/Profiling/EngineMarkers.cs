@@ -13,8 +13,12 @@ internal static class EngineMarkers
     public static readonly ProfilerMarker Process = Cpu("Process", ProfilerCategory.Script);
     public static readonly ProfilerMarker Deferred = Cpu("Deferred");
     public static readonly ProfilerMarker TransformSync = Cpu("Transform sync");
+    public static readonly ProfilerMarker Transforms = Cpu("Transforms");
     public static readonly ProfilerMarker Render = Cpu("Render", ProfilerCategory.Render);
     public static readonly ProfilerMarker PrepareFrame = Cpu("PrepareFrame", ProfilerCategory.Render);
+    public static readonly ProfilerMarker Culling = Cpu("Culling", ProfilerCategory.Render);
+    public static readonly ProfilerMarker InstanceWrites = Cpu("Instance writes", ProfilerCategory.Render);
+    public static readonly ProfilerMarker LightClusters = Cpu("Light clusters", ProfilerCategory.Render);
     public static readonly ProfilerMarker BeginFrame = Cpu("BeginFrame", ProfilerCategory.Render);
     public static readonly ProfilerMarker WaitFence = Cpu("Wait (fence)", ProfilerCategory.Render);
     public static readonly ProfilerMarker Acquire = Cpu("Acquire", ProfilerCategory.Render);
@@ -147,7 +151,6 @@ internal static class EngineCounters
         {
             bodies += space3D.ObjectCount;
             awake += space3D.ActiveBodyCount;
-            physicsAllocated += space3D.LibraryAllocatedBytes;
         }
 
         if (servers.Get<PhysicsServer2D>()?.FindSpace(root.World2D) is { } space2D)

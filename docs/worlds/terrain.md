@@ -21,6 +21,8 @@ painted foliage density, and [worlds of several terrains](#tiles-several-terrain
 material. Not yet: the objects' `MultiMesh` render mode, the foliage build radius,
 `CollisionMode.NearBodies` (a stub that builds every chunk) and sub-rectangle texture uploads.
 
+The same terrain can be an entity: [Terrains of entities](#terrains-of-entities).
+
 ## Key types
 
 All in [`Src/Scene/Nodes3D/Terrain/`](../../MainframeEngine/Src/Scene/Nodes3D/Terrain/).
@@ -29,6 +31,8 @@ All in [`Src/Scene/Nodes3D/Terrain/`](../../MainframeEngine/Src/Scene/Nodes3D/Te
 |---|---|
 | `TerrainData : Resource` | knobs (exported) + layers (in memory, PNG on disk); quantising, load/save, edits |
 | `Terrain3D : Node3D` | `[Tool]` node: builds chunks and collision, LOD in `OnProcess`, queries, edit forwarding, `Changed` |
+| `TerrainGround` | the terrain itself, without a node or an entity: meshes, levels, collision shapes, queries, edits. `Terrain3D.Ground`, `Terrains.Of(entity)` |
+| `Terrain` (component), `Terrains` (world resource) | a terrain that is an entity ([below](#terrains-of-entities); in `Terrain/Entities/`) |
 | `TerrainChunk3D : GeometryInstance3D` | one LOD level of one chunk; internal, unowned, unsaved |
 | `TerrainGrid` (struct) | the grid maths: diagonal rule, `HeightAt`, normals, `Raycast` (2D DDA over chunks, then quads) |
 | `TerrainEdit`, `TerrainEditRecord`, `TerrainEditTile` | `Begin(layers)` / `End()`: before/after chunk tiles, `Undo()` / `Redo()` |
@@ -235,6 +239,31 @@ terrain's maps; without one, or on a Faceted terrain, layer 0 covers everything.
   chunk's layers (weight over 8/255 in some cell), rebuilt lazily after splat writes. With streaming on and block
   compression, the three arrays stream whole as one entry, resident from the finest layer request, from per-layer KTX2
   (each layer's own chain or one cache encode, heights from their own entry) and hold no managed pixels.
+
+## Terrains of entities
+
+An entity with a `LocalTransform` and a `Terrain` is a terrain ([ADR 0394](../../memory/decisions/0394-the-ground-is-neither-node-nor-entity.md)). Its place is the corner of the map; it is never turned or scaled.
+
+```csharp
+world.Spawn(new LocalTransform(new Vector3(-128, 0, -128)),
+    new Terrain(ResourceHandle.Of(data), ResourceHandle.Of<Material>(splat)) { MacroTexture = true });
+
+[System]
+private static void KeepOnTheGround(ref LocalTransform place, in Sheep sheep, Res<Terrains> terrains)
+{
+    if (terrains.Value.TryGetHeight(place.Translation.X, place.Translation.Z, out var height))
+        place.Translation.Y = height;
+}
+```
+
+- **`Terrains`** is in the world of every scene tree. `Of(entity)` gives the `TerrainGround` with all the [queries](#queries) and [edits](#edits), `At(x, z)` the one whose map is over a place, and `TryGetHeight` its height. A system that edits asks for
+  `ResMut<Terrains>`, so that no other one reads meanwhile.
+- **When**: a terrain is there from the start of the frame after it was spawned, before the first step of physics, and one spawned in `Update` from the end of that phase. Until then `Of` gives null. An edit shows in the same frame, and its collision is there in the next step.
+- **Its chunks, water and plants are entities** attached to it, made and despawned by the engine. They are not part of a saved scene. `Visible = false` hides them, and the ground stays solid.
+- **Terrains of one size that stand edge to edge** are [neighbours](#tiles-several-terrains-one-material) by themselves.
+- **Objects**: `ScatterObjectType.Prefabs` are the variants as `EntityScene`s, each with one entity that has no parent; without any, the models in `Scenes` are used. That entity gets a `ScatteredObject` with the id and the terrain. Objects are not attached to the terrain,
+  so one with a dynamic body moves freely. `Terrains.ObjectOf(terrain, id)` finds one, and `Of(terrain).Data.RemoveObject(id)` takes it away.
+- **Scenes**: `mfe scene upgrade` turns a `Terrain3D` into one, saving writes the layers beside the scene, and a scene that loads behind a loading screen builds the ground on the loading thread.
 
 ## Tiles: several terrains, one material
 
@@ -483,18 +512,17 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
 |---|---|
 | Generate heights (`SetHeightsFrom`) | ≈ 30 ms |
 | Build chunks (4 levels each) | ≈ 40 ms |
-| First physics step (Jitter2 builds 524k `TriangleShape`s) | ≈ 2.1 s, then ≈ 0.65 s over the next 60 steps; ≈ 0.03 ms per step after |
+| Collision, from entering the tree to the end of the first step | 24 ms, on the job workers |
 | `HeightAt` | ≈ 23 ns, 0 B |
 | `Raycast` across the map | ≈ 1 µs, 0 B |
-| A 20 × 20 vertex `SetHeights` | ≈ 3 ms (+ ≈ 0.2 s for the next step's Jitter2 rebuild of the touched chunks) |
+| A 20 × 20 vertex `SetHeights` | ≈ 3 ms (+ the touched chunks' collision meshes, made on the job workers) |
 | Steady-state frame | 0 B (unit gate with a walking character; render gate with an orbiting camera through LOD switches) |
 | Foliage: place 472k instances (grass 7/m² in 16 m tiles, ferns, pebbles; 384 tiles) | ≈ 0.2–0.3 s at load |
 | Foliage: per-frame thinning over 384 tiles | ≈ 8 µs, 0 B |
 | Foliage: a 20 × 20 vertex `SetHeights` (terrain + foliage tiles) | ≈ 7–11 ms |
 | Foliage drawn around a walker (grass to 45 m) | ≈ 27k clumps, 46 draws; GPU-bound ≈ 8.7 ms per frame at 1920 × 1080, ≈ 10.2 ms at 2560 × 1440 (≈ 8.3 ms display-capped without foliage) |
 
-The collision load cost is Jitter2's per-triangle shapes; `CollisionMode.NearBodies` (building only chunks near moving
-bodies) is the planned fix for larger maps.
+`CollisionMode.NearBodies` (building only chunks near moving bodies) is planned for larger maps.
 
 ## Testing
 
@@ -534,6 +562,8 @@ bodies) is the planned fix for larger maps.
 - Render ([`TerrainRenderTests`](../../Tests/MainframeEngine.RenderTests/TerrainRenderTests.cs), scene `terrain`): a
   64 m noise hill at 0.5 m lit and shadowed by a low sun, golden at frame 10 (moltenvk, lavapipe), self-checks (one
   level per chunk, coarser far chunks, ray = `HeightAt`), and a 0 B allocation gate while the camera orbits.
+- Entities: `EntityTerrainTests` (levels and heights as the node's, solid from the first step, edits, water, neighbours, objects, nothing left behind, not in saved scenes, 0 B frames), `TerrainSaveTests` (saved and loaded, the ground built beforehand), and `EntityLightingTests`: the
+  terrain scenes give the picture of the nodes.
 - Render, scene `terrain-splat` (`TerrainSplatScene`): rolling ground, a mound and a plateau behind a steep cliff,
   four layers generated in code (grass, dirt with pebbles, layered rock, moss; height in the albedo alpha): a
   triplanar rock face, a dirt path and moss patches height-blended into the grass, the far band behind. Golden at

@@ -117,7 +117,7 @@ public class SceneViewport : Node
     public bool IsTreeRoot { get; }
 
     /// <summary>The 3D world (render scenario) of this viewport.</summary>
-    public World3D World3D { get; } = new();
+    public World3D World3D { get; internal set; } = new();
 
     /// <summary>The 2D world of this viewport.</summary>
     public World2D World2D { get; } = new();
@@ -170,8 +170,20 @@ public class SceneViewport : Node
     /// </summary>
     public Camera3D? ActiveCamera3D { get; private set; }
 
-    /// <summary>The active 2D camera (used when there is no <see cref="ActiveCamera3D"/>).</summary>
+    /// <summary>The camera of an entity (<see cref="Ecs.CameraView"/>), used when there is no <see cref="ActiveCamera3D"/>; the root viewport's only.</summary>
+    internal EntityCamera? EntityCamera { get; set; }
+
+    /// <summary>What the 3D world is seen through: <see cref="ActiveCamera3D"/>, else the camera of an entity.</summary>
+    internal IViewCamera? ViewCamera => ActiveCamera3D as IViewCamera ?? EntityCamera;
+
+    /// <summary>The active 2D camera (used when there is no 3D camera).</summary>
     public Camera2D? ActiveCamera2D { get; private set; }
+
+    /// <summary>The 2D camera of an entity (<see cref="Ecs.CameraView2D"/>) while it is the one in use; the root viewport's only.</summary>
+    internal EntityCamera2D? EntityCamera2D { get; set; }
+
+    /// <summary>What the entities show on this viewport's canvas; null for none. Of an <see cref="OffscreenView"/>; the root's are found by the canvas server.</summary>
+    internal CanvasEntities? CanvasEntities { get; set; }
 
     /// <summary>True once a node handled the event being routed by <see cref="SceneTree.PushInput"/>.</summary>
     public bool IsInputHandled { get; private set; }

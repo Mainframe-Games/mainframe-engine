@@ -67,9 +67,8 @@ dotnet new install mainframe-engine/Templates/MainframeEngine.Templates/content/
 dotnet new mfgame -n MyGame --engine-source project --engine-path "$PWD/mainframe-engine"
 ```
 
-This creates `MyGame/` (your node types — start from `Src/Spinner.cs`), `MyGame.Desktop/`
-(`GameHost.Run(args, ...)`), `project.mfproj` (main scene, window, physics, input actions, autoloads, …) and
-`Assets/Scenes/Main.mfscene`. Read input through actions (`Input.IsActionPressed("spin_faster")`), and see
+This creates `MyGame/` (your components and systems: start from `Src/Game.cs`), `MyGame.Desktop/`
+(`GameHost.Run(args, ...)`), `project.mfproj` (window, physics, input actions, …) and `Assets/`. The [recipes](engine/making-games-without-the-editor.md#recipes) show the next steps; see
 [Projects & GameHost](engine/project-and-gamehost.md) for the project file, `GameHost` flags
 (`--scene`, `--max-frames`, `--hidden`, `--editor-port`) and the editor link, and
 [Distribution via NuGet](export/distribution-nuget.md) for the packages.
@@ -301,7 +300,7 @@ mainframe-engine/
 │   │   ├── Rendering/           # Vulkan renderer, GPU memory, meshes/materials/textures, sky, shadows, post, Spine
 │   │   ├── Lighting/            # LightEnvironment and the lights behind the light nodes
 │   │   ├── UI/                  # RmlUi binding, VulkanUiRenderer, UiServer/UiLayer/UiDocument
-│   │   ├── Physics/             # PhysicsServer3D (Jitter2) / PhysicsServer2D (Box2D.NET), bodies, shapes, queries
+│   │   ├── Physics/             # PhysicsServer3D (Jolt) / PhysicsServer2D (Box2D.NET), bodies, shapes, queries
 │   │   ├── Audio/               # AudioServer, buses, audio nodes, streams, decoders (SoundFlow)
 │   │   ├── Recording/           # GameRecorder: gameplay recording through an ffmpeg child process
 │   │   ├── Networking/          # MultiplayerApi replication, messages, transports, pooled buffers

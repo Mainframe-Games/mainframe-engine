@@ -1,59 +1,47 @@
-using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
 [Collection(nameof(SerialRmlUi))]
-public sealed class Audio3DSceneTests : IDisposable
+public sealed class Audio3DSceneTests() : SceneTest("audio_3d")
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private uint _frame;
-
-    public Audio3DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(Audio3DScene.Build());
-    }
-
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private void Tick() => TestTime.Tick(_tree, ref _frame);
-
-    [Fact]
-    public void TheListenerIsCurrent() => Assert.True(Scene.GetNode<AudioListener3D>("Listener").Current);
-
     [Fact]
     public void TheEmitterLoopsAStreamedSoundOnTheSfxBusWithInverseAttenuation()
     {
-        var emitter = Scene.GetNode<AudioPlayer3D>("Orbit/Emitter");
-        Assert.Equal(AttenuationModel.Inverse, emitter.AttenuationModel);
-        Assert.Equal("SFX", emitter.Bus);
-        Assert.Equal(AudioLoadMode.Stream, emitter.Stream!.LoadMode);
-        Assert.True(emitter.Stream.Loop);
-        Assert.Equal("Assets/Audio/ambient_hum.ogg", emitter.Stream.File);
+        var emitter = Read<AudioEmitter3D>("speaker");
+        Assert.Equal((AttenuationModel.Inverse, "SFX", true), (emitter.AttenuationModel, emitter.Bus.Value, emitter.Loop));
+        Assert.Equal((AudioLoadMode.Stream, "Assets/Audio/ambient_hum.ogg"), (emitter.Stream.Value!.LoadMode, emitter.Stream.Value.File));
+        Assert.True(Read<AudioListener>("listener").Enabled);
     }
 
     [Fact]
-    public void TheOrbiterStaysOnItsCircleAndMoves()
+    public void TheSpeakerStaysOnItsCircleAndMoves()
     {
-        var orbit = Scene.GetNode<Orbiter>("Orbit");
-        var start = orbit.Position;
+        var start = Read<LocalTransform>("speaker").Translation;
         for (var i = 0; i < 30; i++)
         {
             Tick();
-            var p = orbit.Position;
-            Assert.Equal(orbit.Radius, MathF.Sqrt(p.X * p.X + p.Z * p.Z), 3);
+            var p = Read<LocalTransform>("speaker").Translation;
+            Assert.Equal(6f, MathF.Sqrt(p.X * p.X + p.Z * p.Z), 3);
             Assert.Equal(start.Y, p.Y);
         }
 
-        Assert.NotEqual(start, orbit.Position);
+        Assert.NotEqual(start, Read<LocalTransform>("speaker").Translation);
+        Assert.True(Tree.Root.DebugLines.LineCount > 0, "the rings");
+    }
+
+    [Fact]
+    public void TheControlsSetTheEmitter()
+    {
+        Panel.Set("model", (int)AttenuationModel.Linear);
+        Panel.Set("lowpass", false);
+        Panel.Set("doppler", false);
+        Panel.Set("speed", 0f);
+        Tick();
+        var (emitter, place) = (Read<AudioEmitter3D>("speaker"), Read<LocalTransform>("speaker"));
+        Assert.Equal((AttenuationModel.Linear, 0f, false), (emitter.AttenuationModel, emitter.LowPassAtMaxDistance, emitter.DopplerTracking));
+        Tick(5);
+        Assert.Equal(place.Translation, Read<LocalTransform>("speaker").Translation);
     }
 }

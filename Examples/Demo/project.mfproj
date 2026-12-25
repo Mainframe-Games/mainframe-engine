@@ -1,5 +1,5 @@
 {
-  "format": 8,
+  "format": 9,
   "name": "Mainframe Demo",
   "userDataName": "MainframeDemo",
   "engineVersion": "0.0.0-dev",
@@ -24,8 +24,7 @@
         0,
         -9.81,
         0
-      ],
-      "substeps": 2
+      ]
     }
   },
   "input": {
@@ -77,6 +76,21 @@
       "label": "Rain crates",
       "group": "physics"
     },
+    "jump": {
+      "bindings": [
+        "key:Space",
+        "pad:A"
+      ],
+      "label": "Jump",
+      "group": "paths"
+    },
+    "click": {
+      "bindings": [
+        "mouse:Left"
+      ],
+      "label": "Click in the scene",
+      "group": "scenes"
+    },
     "move_left": {
       "bindings": [
         "key:A",
@@ -113,12 +127,27 @@
       "label": "Walk down",
       "group": "tiles"
     },
+    "shove": {
+      "bindings": [
+        "mouse:Left"
+      ],
+      "label": "Shove a character",
+      "group": "animation"
+    },
     "use": {
       "bindings": [
         "key:E",
         "pad:A"
       ],
       "label": "Use the terminal",
+      "group": "world_ui"
+    },
+    "aim": {
+      "bindings": [
+        "key:Tab",
+        "pad:Back"
+      ],
+      "label": "Aim at the terminal",
       "group": "world_ui"
     }
   },

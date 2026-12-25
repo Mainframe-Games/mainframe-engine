@@ -4,7 +4,7 @@ namespace MainframeEngine;
 
 /// <summary>
 /// The <see cref="DevOverlay"/>'s built-in panels: frame, renderer, shadows (with the shadow-map images), GPU memory, textures,
-/// audio mixer, adaptive music (<see cref="DevOverlayMusic"/>, once some plays), physics and network. Each one reads its numbers from the servers of the overlay's tree through a
+/// audio mixer, adaptive music (<see cref="DevOverlayMusic"/>, once some plays), physics, network and entities. Each one reads its numbers from the servers of the overlay's tree through a
 /// snapshot (<c>DevOverlayStats.cs</c>) filled at the refresh rate; a panel whose server is not registered shows "—".
 /// </summary>
 internal static class DevOverlayPanels
@@ -25,6 +25,7 @@ internal static class DevOverlayPanels
         DevOverlayMusic.Watch(overlay, sources); // adaptive music: added once some plays
         AddPhysics(overlay, sources);
         AddNetwork(overlay, sources);
+        DevOverlayEntities.Add(overlay); // collapsed
     }
 
     // Runs the snapshot refresh at the overlay's rate and marks every value of the panel changed (the views only touch
@@ -277,7 +278,7 @@ internal static class DevOverlayPanels
         var panel = overlay.AddPanel("network", "Network", """
             <div data-if="active">
               <div class="dev-row"><span>Mode</span><span class="v">{{mode}}</span></div>
-              <div class="dev-row"><span>Tick / networked nodes</span><span class="v">{{tick}} / {{nodes}}</span></div>
+              <div class="dev-row"><span>Tick / networked nodes / entities</span><span class="v">{{tick}} / {{nodes}} / {{entities}}</span></div>
               <div class="dev-row"><span>Clients</span><span class="v">{{clients}}</span></div>
               <div class="dev-row"><span>Out / in</span><span class="v">{{outBps | format(0)}} / {{inBps | format(0)}} B/s</span></div>
             </div>
@@ -287,6 +288,7 @@ internal static class DevOverlayPanels
             .Bind("mode", stats, static s => s.Mode)
             .Bind("tick", stats, static s => s.Tick)
             .Bind("nodes", stats, static s => s.Nodes)
+            .Bind("entities", stats, static s => s.Entities)
             .Bind("clients", stats, static s => s.Clients)
             .Bind("outBps", stats, static s => s.OutBps)
             .Bind("inBps", stats, static s => s.InBps));

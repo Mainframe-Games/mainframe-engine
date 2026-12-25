@@ -1,3 +1,4 @@
+using System.Numerics;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
@@ -380,10 +381,11 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         }
 
         var camera = _mainCamera!;
-        var view = camera.ViewMatrix;
         var projection = camera.ProjectionMatrix;
         ref readonly var history = ref Frame.History(0);
         var current = history.Frame == _frameNumber;
+        var origin = current ? history.Origin : Vector3.Zero;
+        var view = RenderOrigin.View(camera.ViewMatrix, camera.Position, origin);
         var (near, far) = FrameData.ClipPlanes(projection);
         context.Camera = new PostCamera(view, projection,
             TemporalJitter.Apply(projection, current ? history.Jitter : default),
@@ -392,7 +394,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
             current ? history.Jitter : default,
             current ? history.PreviousJitter : default,
             current && history.HistoryValid,
-            camera.Position, near, far);
+            camera.Position - origin, near, far);
         return context;
     }
 

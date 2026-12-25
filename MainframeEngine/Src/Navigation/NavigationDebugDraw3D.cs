@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -26,10 +27,10 @@ internal static class NavigationDebugDraw3D
     {
         if (all)
         {
-            var regions = map.RegionList;
+            var regions = map.Grids;
             for (var i = 0; i < regions.Count; i++)
                 DrawGrid(lines, regions[i]);
-            var meshes = map.MeshRegionList;
+            var meshes = map.Meshes;
             for (var i = 0; i < meshes.Count; i++)
                 DrawMesh(lines, meshes[i]);
         }
@@ -40,13 +41,26 @@ internal static class NavigationDebugDraw3D
                 DrawAgent(lines, agents[i]);
     }
 
-    private static void DrawGrid(DebugLines lines, NavigationGrid3D region)
+    /// <summary>The paths of entities, as those of nodes.</summary>
+    public static void DrawEntities(World world, NavigationServer3D server, DebugLines lines)
     {
-        var grid = region.LiveGrid;
+        foreach (var chunk in world.Query<PathAgent3D, LocalTransform>())
+        {
+            foreach (ref readonly var agent in chunk.ReadColumn<PathAgent3D>())
+            {
+                if (server.PathOf(agent) is { } path)
+                    DrawPath(lines, path.Points, agent.State == PathAgentState.Following ? agent.PathIndex : -1, agent.Target, agent.TargetDesiredDistance);
+            }
+        }
+    }
+
+    private static void DrawGrid(DebugLines lines, MapGrid region)
+    {
+        var grid = region.Grid;
         var r = grid.Region;
         if (grid.IsDirty || r.Size.X <= 0 || r.Size.Y <= 0)
             return;
-        var y = region.PlacedHeight + Lift;
+        var y = region.Height + Lift;
         var cell = grid.CellSize;
         var origin = grid.Offset;
         Vector3 At(float x, float z) => new(origin.X + x * cell.X, y, origin.Y + z * cell.Y);
@@ -78,9 +92,9 @@ internal static class NavigationDebugDraw3D
     }
 
     /// <summary>G3.12: a navmesh region's polygons (edges, faded while disabled), a few millimetres above them.</summary>
-    private static void DrawMesh(DebugLines lines, NavigationRegion3D region)
+    private static void DrawMesh(DebugLines lines, MapMesh3D region)
     {
-        if (region.NavigationMesh is not { } mesh || !region.Runtime.IsLoaded)
+        if (region.Mesh is not { } mesh || !region.Runtime.IsLoaded)
             return;
         var color = NavigationDebugColors.Region;
         if (!region.Enabled)
@@ -102,19 +116,21 @@ internal static class NavigationDebugDraw3D
         }
     }
 
-    private static void DrawAgent(DebugLines lines, NavigationAgent3D agent)
+    private static void DrawAgent(DebugLines lines, NavigationAgent3D agent) =>
+        DrawPath(lines, agent.GetCurrentNavigationPath(), agent.IsNavigationFinishedNoUpdate ? -1 : agent.GetCurrentNavigationPathIndex(), agent.TargetPosition, agent.TargetDesiredDistance);
+
+    // The point it heads for and the target only while it is on its way: with an index from 0.
+    private static void DrawPath(DebugLines lines, ReadOnlySpan<Vector3> path, int index, Vector3 goal, float arrives)
     {
-        var path = agent.GetCurrentNavigationPath();
         var lift = new Vector3(0f, Lift, 0f);
         var color = NavigationDebugColors.Path;
         for (var i = 1; i < path.Length; i++)
             lines.AddLine(path[i - 1] + lift, path[i] + lift, color);
-        if (path.Length == 0 || agent.IsNavigationFinishedNoUpdate)
+        if (path.Length == 0 || index < 0)
             return;
-        var index = Math.Clamp(agent.GetCurrentNavigationPathIndex(), 0, path.Length - 1);
-        Cross(lines, path[index] + lift, 0.25f, NavigationDebugColors.NextPosition);
-        var target = agent.TargetPosition + lift;
-        var radius = MathF.Max(agent.TargetDesiredDistance, 0.1f);
+        Cross(lines, path[Math.Min(index, path.Length - 1)] + lift, 0.25f, NavigationDebugColors.NextPosition);
+        var target = goal + lift;
+        var radius = MathF.Max(arrives, 0.1f);
         lines.AddCircle(Transform3D.Identity, target, Vector3.UnitX, Vector3.UnitZ, radius, NavigationDebugColors.Target);
         Cross(lines, target, radius * 0.6f, NavigationDebugColors.Target);
     }

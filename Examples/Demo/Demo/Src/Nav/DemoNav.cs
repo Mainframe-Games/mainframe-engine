@@ -1,4 +1,5 @@
 using MainframeEngine;
+using MainframeEngine.Ecs;
 using MainframeEngine.Localization;
 using MainframeEngine.UI.Rml;
 using Silk.NET.Input;
@@ -33,15 +34,17 @@ public sealed class DemoNavLayer : UiLayer
     public const string CleanArg = "--clean";
 
     private bool _clean;
-    private Node? _cleaned;
+    private string? _cleaned;
 
     protected override void OnProcess(in GameTime gameTime)
     {
         base.OnProcess(gameTime);
-        if (!_clean || Tree?.CurrentScene is not { } scene || ReferenceEquals(scene, _cleaned))
+        if (!_clean || Tree is not { } tree || DemoScenes.CurrentIn(tree) is not { } scene || scene.Id == _cleaned)
             return;
-        _cleaned = scene;
-        scene.GetNodeOrNull<UiDocument>("Ui/Panel")?.Hide(); // every scene's info panel (DemoScenes)
+        _cleaned = scene.Id;
+        // Every scene's info panel (DemoScenes).
+        if (tree.World.Resource<SceneEntities>().Find("panel") is { IsNull: false } panel)
+            tree.World.Get<UiPage>(panel).Visible = false;
     }
 }
 
@@ -70,7 +73,7 @@ public sealed class DemoNav : UiDocument
     private readonly int[] _lastInCategory = new int[DemoScenes.Categories.Count];
     private readonly List<string> _locales = [];
     private RmlDataModel? _model;
-    private Node? _lastScene;
+    private DemoSceneInfo? _lastScene;
     private int _category = -1;
     private float _fpsTimer;
     private int _fps;
@@ -130,10 +133,10 @@ public sealed class DemoNav : UiDocument
                 OpenSettings();
         }
 
-        if (!ReferenceEquals(Tree?.CurrentScene, _lastScene))
+        var scene = Tree is { } tree ? DemoScenes.CurrentIn(tree) : null;
+        if (!ReferenceEquals(scene, _lastScene))
         {
-            _lastScene = Tree?.CurrentScene;
-            var scene = DemoScenes.ByRootName(_lastScene?.Name);
+            _lastScene = scene;
             ActiveId = scene?.Id ?? "";
             foreach (var tab in _sceneTabs)
                 tab.Active = DemoScenes.All[tab.Index].Id == ActiveId;

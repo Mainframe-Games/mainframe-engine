@@ -95,6 +95,7 @@ data-bound HUD, audio and a save. CI records and reproduces its baseline on ever
 | Spawn timing | An instantiated node exists at once; a spawned entity appears at the next sync point | Do not read a spawned object's state in the same frame unless you set it ([MF2007](patterns.md#MF2007)) |
 | Asynchronous loads | A load finishes on another frame from run to run | Record and compare with `--sync-load` |
 | Wall clock | `DateTime.Now` and stopwatch reads in gameplay differ every run | Use the `GameTime` the callbacks pass |
+| 3D physics after a contact | 2.0 runs on Jolt: piles and thrown props end up elsewhere | Watch what the game decides (a goal reached, a door open), not where a crate stopped ([MF2010](patterns.md#MF2010)) |
 | Float sums | Parallel systems may add floats in another order | Compare with a tolerance, never exact equality |
 
 ## Tolerances

@@ -2,6 +2,8 @@
 
 ## Purpose
 
+> Games made of systems draw with [sprites of entities](sprites-of-entities.md), on the same canvas.
+
 Godot-compatible 2D drawing: canvas items (`Node2D`, `Sprite2D`, custom `OnDraw`), canvases and layers, draw order,
 modulation and blending exactly as Godot 4.7's `RendererCanvasCull` + `RendererCanvasRenderRD` with `hdr_2d` off, so a
 game ported from Godot draws the same pixels. Built for the Crash Site Defense port (its `docs/porting.md`, rows E2/E3);
@@ -187,6 +189,8 @@ turbulence. See [Particles → 2D on the same kernels](../rendering/particles-3d
 
 A canvas `ShaderMaterial` without a `vertex()` function draws GPU particles with its fragment function; one with a
 `vertex()` function draws them with the default shader, since its vertex stage does not run on GPU particles.
+
+Entities emit with a [`ParticleEmitter2D`](sprites-of-entities.md#particles).
 
 ## Lights (ADR 0117)
 

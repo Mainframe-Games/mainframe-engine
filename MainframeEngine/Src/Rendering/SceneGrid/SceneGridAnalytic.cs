@@ -21,6 +21,7 @@ internal sealed class SceneGridAnalytic : IDisposable
     private struct Push
     {
         public Vector4 Params; // x = pixel scale, y = plane height, z = base cell size
+        public Vector4 Origin; // the render origin: xy = its X and Z, zw = the same modulo 1000 cells
     }
 
     public SceneGridAnalytic(IRenderer renderer)
@@ -74,7 +75,13 @@ internal sealed class SceneGridAnalytic : IDisposable
         PipelineBuilder.SetViewport(vk, cb, ctx.Frame.Extent, flipY: true);
         vk.CmdBindPipeline(cb, PipelineBindPoint.Graphics, pipeline);
         ctx.Frame.Bind(cb, _layout);
-        var push = new Push { Params = new Vector4(MathF.Max(PixelScale, 0.25f), PlaneY, MathF.Max(CellSize, 1e-4f), 0f) };
+        var cell = MathF.Max(CellSize, 1e-4f);
+        var origin = ctx.Frame.Origin;
+        var push = new Push
+        {
+            Params = new Vector4(MathF.Max(PixelScale, 0.25f), PlaneY, cell, 0f),
+            Origin = new Vector4(origin.X, origin.Z, (float)Math.IEEERemainder(origin.X, 1000.0 * cell), (float)Math.IEEERemainder(origin.Z, 1000.0 * cell)),
+        };
         vk.CmdPushConstants(cb, _layout, FrameContext.PushConstantStages, 0, (uint)sizeof(Push), &push);
         vk.CmdDraw(cb, 6, 1, 0, 0);
     }

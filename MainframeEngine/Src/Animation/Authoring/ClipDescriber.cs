@@ -143,19 +143,19 @@ public static class ClipDescriber
     {
         ArgumentNullException.ThrowIfNull(clip);
         ArgumentNullException.ThrowIfNull(rig);
-        var skeleton = rig.Skeleton;
+        var skeleton = rig.Pose;
         var keyTimes = KeyTimes(clip, skeletonPath);
         var tracks = SkeletonTracks(clip, skeletonPath).ToList();
         var saved = SavePose(skeleton);
         try
         {
-            skeleton.ResetBonePoses();
+            skeleton.Reset();
             var ground = Ground(rig);
             var described = new List<ClipDescriptionTime>();
             foreach (var time in times ?? keyTimes)
             {
                 var t = Math.Clamp(time, 0f, clip.Length);
-                skeleton.ResetBonePoses();
+                skeleton.Reset();
                 ClipSampler.Apply(clip, skeleton, skeletonPath, t);
                 var effectors = new Dictionary<IkEffector, EffectorState>();
                 foreach (var effector in Effectors)
@@ -235,11 +235,11 @@ public static class ClipDescriber
     public static float Ground(HumanoidRig rig)
     {
         ArgumentNullException.ThrowIfNull(rig);
-        rig.Skeleton.ResetBonePoses();
+        rig.Pose.Reset();
         var ground = float.PositiveInfinity;
         foreach (var bone in new[] { HumanoidBone.LeftFoot, HumanoidBone.RightFoot, HumanoidBone.LeftToes, HumanoidBone.RightToes })
             if (rig.GetRigBone(bone) is var index and >= 0)
-                ground = MathF.Min(ground, rig.ToCharacterSpace(rig.Skeleton.GetBoneGlobalPose(index).Origin).Y);
+                ground = MathF.Min(ground, rig.ToCharacterSpace(rig.Pose.GlobalOf(index).Origin).Y);
         return float.IsFinite(ground) ? ground : 0f;
     }
 
@@ -248,7 +248,7 @@ public static class ClipDescriber
         var end = rig.GetRigBone(EndBone(effector));
         if (end < 0)
             return null;
-        var position = rig.ToCharacterSpace(rig.Skeleton.GetBoneGlobalPose(end).Origin);
+        var position = rig.ToCharacterSpace(rig.Pose.GlobalOf(end).Origin);
         var lowest = position.Y;
         var toes = effector switch
         {
@@ -257,7 +257,7 @@ public static class ClipDescriber
             _ => (HumanoidBone?)null,
         };
         if (toes is { } t && rig.GetRigBone(t) is var toeIndex and >= 0)
-            lowest = MathF.Min(lowest, rig.ToCharacterSpace(rig.Skeleton.GetBoneGlobalPose(toeIndex).Origin).Y);
+            lowest = MathF.Min(lowest, rig.ToCharacterSpace(rig.Pose.GlobalOf(toeIndex).Origin).Y);
         var height = lowest - ground;
         return new EffectorState(position, height, height <= ContactDistance);
     }
@@ -273,22 +273,22 @@ public static class ClipDescriber
         _ => "",
     };
 
-    internal static (Vector3 Position, Quaternion Rotation, Vector3 Scale)[] SavePose(Skeleton3D skeleton)
+    internal static (Vector3 Position, Quaternion Rotation, Vector3 Scale)[] SavePose(SkeletonPose skeleton)
     {
-        var count = skeleton.GetBoneCount();
+        var count = skeleton.BoneCount;
         var saved = new (Vector3, Quaternion, Vector3)[count];
         for (var i = 0; i < count; i++)
-            saved[i] = (skeleton.GetBonePosePosition(i), skeleton.GetBonePoseRotation(i), skeleton.GetBonePoseScale(i));
+            saved[i] = (skeleton.GetPosition(i), skeleton.GetRotation(i), skeleton.GetScale(i));
         return saved;
     }
 
-    internal static void RestorePose(Skeleton3D skeleton, (Vector3 Position, Quaternion Rotation, Vector3 Scale)[] saved)
+    internal static void RestorePose(SkeletonPose skeleton, (Vector3 Position, Quaternion Rotation, Vector3 Scale)[] saved)
     {
         for (var i = 0; i < saved.Length; i++)
         {
-            skeleton.SetBonePosePosition(i, saved[i].Position);
-            skeleton.SetBonePoseRotation(i, saved[i].Rotation);
-            skeleton.SetBonePoseScale(i, saved[i].Scale);
+            skeleton.SetPosition(i, saved[i].Position);
+            skeleton.SetRotation(i, saved[i].Rotation);
+            skeleton.SetScale(i, saved[i].Scale);
         }
     }
 }

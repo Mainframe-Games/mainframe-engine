@@ -39,6 +39,11 @@ The rules it keeps:
 ([Node patterns in 2.0](patterns.md)). The build raises the info-level ids to warnings for that one build only, and
 changes no file of the project.
 
+## Scenes of entities
+
+Scenes of nodes load in this engine as before. A game that moves to systems turns them into scenes of entities with `mfe scene upgrade`, which lists what has no component:
+[Scenes of entities](../../assets/entity-scenes.md#from-nodes).
+
 ## The FileFormats table
 
 `FileFormats` (in `MainframeEngine/Src/Serialization/FileFormats.cs`) is the one list of the file kinds the engine
@@ -46,7 +51,7 @@ writes, with each kind's current version and the steps from every past version:
 
 | Kind | File | Current | Upgraded by |
 |---|---|---|---|
-| `project` | `project.mfproj` | 8 | `mfe upgrade`, and the engine on load |
+| `project` | `project.mfproj` | 9 | `mfe upgrade`, and the engine on load |
 | `scene` | `.mfscene` | 2 | `mfe upgrade`, and the engine on load |
 | `resource` | `.mfres` | 2 | `mfe upgrade`, and the engine on load |
 | `meta` | `.mfmeta` | 2 | `mfe upgrade`, and the engine on load |
@@ -63,7 +68,8 @@ What the steps do to 1.x files:
 - **Resources, 1 → 2:** only the number changes.
 - **Model sidecars (`.mfmeta`), 1 → 2:** a model without a `"shading"` value gets `"shading": "blinnPhong"`, the
   shading it was authored for, so it looks the same under the PBR default.
-- **`project.mfproj`:** the settings' own migrations, one per version.
+- **`project.mfproj`:** the settings' own migrations, one per version. 8 → 9 turns the 3D physics' `solverIterations` and `relaxationIterations` into
+  Jolt's `velocitySteps` and `positionSteps`, and drops `multiThreaded` and `deterministic` ([MF2010](patterns.md#MF2010)).
 
 ### Adding a version
 

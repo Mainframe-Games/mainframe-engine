@@ -112,6 +112,8 @@ How it works:
   whose 8 corners, projected with the view's jittered projection, give the tiles (Persson's per-slice bounds). The box is
   conservative, so a fragment a light reaches always finds it in its cluster (`LightClusterTests` checks this against the
   shader's lookup). The same code works for orthographic cameras.
+- **Workers.** Each light's tiles per depth slice are worked out on the [job](../engine/jobs.md) workers, 64 lights at a time
+  (#363); the lists are then built on the main thread in light order, so they do not depend on the worker count.
 - **Lists.** A counting sort: pass 1 gives each visible light its index and data and counts the lights per cluster, a
   prefix sum gives the offsets, pass 2 writes 16-bit indices. Each cluster record is `offset | count << 20`.
   Allocation-free (`ABuildAllocatesNothing`, the render test's allocation gate).
@@ -122,7 +124,8 @@ How it works:
   shadow, × the direct-light AO (`ssaoDirect`). The water's specular glints include them.
 - **When.** `FrameContext.WriteCamera` keeps the view's matrices; `WriteLights` (from `Begin`) bins with them, so every
   view (sub-viewports, sky captures) has its own lists. Binning costs about 8 projections per light per depth slice it
-  covers, on the main thread.
+  covers. 2,000 lights take about 0.12 ms on an M5 and 0.3 ms on a
+  4-core cloud machine, where it was 0.7 ms before the workers (`LightClusterBenchmarks`).
 
 Buffer layout (bytes): 0 the view-projection (16 floats, row-major), 64 the depth row (view depth = dot(world, 1)), 80
 (log2 slice scale, bias, 0, 0), 96 the light count (uint); 128 the lights, 64 bytes each in the `SpotLight` layout
@@ -262,7 +265,8 @@ warning. A background bake reads the scene on the main thread only as far as `Pr
 proxies on its task ([ADR 0238](../../memory/decisions/0238-editor-async-loading.md); before, ≈ 4.7 s on the main
 thread). **Baking:** the editor's Bake Lighting button on the volume's inspector (background, cancellable; saves
 `<scene>-lighting.mfres` next to the scene, or over the existing data, as one undoable change of `Data`), `Bake()` in
-code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every volume of the start scene, saves under
+code, or `--bake-lighting` on a game (`GameSession.BakeLighting`: bakes every volume of the start scene, nodes and
+[entities](lights-of-entities.md#baking-probes), saves under
 `--project`'s folder, quits; works with `--headless`).
 
 **Shading** (`include/probes.slang`, `include/indirect.slang`). Set 0 binding 6 holds the volume

@@ -52,6 +52,8 @@ public readonly record struct AnimationSyncState(string Animation, double Positi
 /// <para>Tracks bind once per animation (node and bone lookups, by path and name) when it first plays; each frame then finds
 /// the key segment from a cursor, interpolates and writes <see cref="Node3D"/> transforms or <see cref="Skeleton3D"/> bone
 /// poses through typed calls. Steady playback, crossfades and events allocate nothing.</para>
+/// <para>Bones are not written during the update but when their skeleton is next read, at the latest at the end of the frame's
+/// process, with those of the tree's other players on all cores (#366). The result is the same.</para>
 /// <para>Playback is deterministic: the pose and the events depend only on the clip and the time, so peers that start the
 /// same clips from replicated state agree without replicating the player. It runs on dedicated servers too
 /// (<see cref="HeadlessHost"/>): nothing here needs a renderer.</para>
@@ -67,14 +69,16 @@ public readonly record struct AnimationSyncState(string Animation, double Positi
 [EditorIcon("player-play")]
 public class AnimationPlayer : Node
 {
-    private const byte HasFrom = 1, HasTo = 2;
-    private const byte KindPosition = 0, KindRotation = 1, KindScale = 2, KindValue = 3, KindBezier = 4;
+    private const byte HasFrom = PoseMixer.HasFrom, HasTo = PoseMixer.HasTo;
+    private const byte KindPosition = PoseMixer.KindPosition, KindRotation = PoseMixer.KindRotation, KindScale = PoseMixer.KindScale;
+    private const byte KindValue = 3, KindBezier = 4;
     private const int MaxValueComponents = 16;
 
     private AnimationCallbackMode _callbackMode = AnimationCallbackMode.Idle;
     private Dictionary<Animation, BoundAnimation>? _bound;
     private Slot[] _slots = [];
     private int _slotCount;
+    private readonly List<SkeletonPoser> _posers = []; // the skeletons its animations move
     private readonly Playback _first = new();
     private readonly Playback _second = new();
     private Playback? _current;
@@ -544,74 +548,18 @@ public class AnimationPlayer : Node
         var animation = playback.Bound!.Animation;
         var length = Math.Max((double)animation.Length, 0);
         var step = delta * SpeedScale * playback.Speed;
-        var previous = playback.Position;
-        var next = previous + step;
         var inclusive = playback.FireStart;
         playback.FireStart = false;
         playback.RootPosition = Vector3.Zero;
         playback.RootYaw = 0f;
         var bound = events ? playback.Bound : null;
-        var finished = false;
-        switch (animation.LoopMode)
-        {
-            case AnimationLoopMode.None:
-                if (step > 0 && next >= length)
-                {
-                    next = length;
-                    finished = true;
-                }
-                else if (step < 0 && next <= 0)
-                {
-                    next = 0;
-                    finished = true;
-                }
+        var stretches = new Stretches(this, playback, bound);
+        return ClipClock.Advance(ref playback.Position, ref playback.Speed, step, length, animation.LoopMode, inclusive, ref stretches);
+    }
 
-                Pass(playback, bound, previous, next, inclusive, true);
-                break;
-            case AnimationLoopMode.Linear when length > 0:
-                if (step >= 0)
-                {
-                    while (next >= length)
-                    {
-                        Pass(playback, bound, previous, length, inclusive, false);
-                        previous = 0;
-                        inclusive = true;
-                        next -= length;
-                    }
-                }
-                else
-                {
-                    while (next < 0)
-                    {
-                        Pass(playback, bound, previous, 0, inclusive, true);
-                        previous = length;
-                        inclusive = false;
-                        next += length;
-                    }
-                }
-
-                Pass(playback, bound, previous, next, inclusive, true);
-                break;
-            case AnimationLoopMode.PingPong when length > 0:
-                for (var bounces = 0; (next > length || next < 0) && bounces < 64; bounces++)
-                {
-                    var edge = next > length ? length : 0;
-                    Pass(playback, bound, previous, edge, inclusive, true);
-                    next = 2 * edge - next;
-                    previous = edge;
-                    inclusive = false;
-                    playback.Speed = -playback.Speed;
-                }
-
-                Pass(playback, bound, previous, next, inclusive, true);
-                break;
-            default:
-                next = 0;
-                break;
-        }
-
-        playback.Position = next;
-        return finished;
+    private readonly struct Stretches(AnimationPlayer player, Playback playback, BoundAnimation? events) : IClipStretches
+    {
+        public void Pass(double from, double to, bool includeFrom, bool includeTo) => player.Pass(playback, events, from, to, includeFrom, includeTo);
     }
 
     // One stretch of clip time without a wrap: its events and its root motion.
@@ -636,7 +584,7 @@ public class AnimationPlayer : Node
             for (var k = 0; k < count; k++)
             {
                 var i = forward ? k : count - 1 - k;
-                if (Crosses(times[i], from, to, forward, includeFrom, includeTo))
+                if (ClipClock.Crosses(times[i], from, to, forward, includeFrom, includeTo))
                     AddPending(new Pending { Animation = bound.Name, Event = track.Names[i] });
             }
         }
@@ -649,7 +597,7 @@ public class AnimationPlayer : Node
             for (var k = 0; k < count; k++)
             {
                 var i = forward ? k : count - 1 - k;
-                if (track.Infos[i] is not { } info || !Crosses(times[i], from, to, forward, includeFrom, includeTo))
+                if (track.Infos[i] is not { } info || !ClipClock.Crosses(times[i], from, to, forward, includeFrom, includeTo))
                     continue;
                 if (CallbackModeMethod == AnimationMethodCallMode.Immediate)
                     Call(track.Target, info, track.Arguments[i]);
@@ -666,15 +614,11 @@ public class AnimationPlayer : Node
             for (var k = 0; k < count; k++)
             {
                 var i = forward ? k : count - 1 - k;
-                if (Crosses(times[i], from, to, forward, includeFrom, includeTo))
+                if (ClipClock.Crosses(times[i], from, to, forward, includeFrom, includeTo))
                     AddPending(new Pending { Target = track.Target, AudioTrack = track.Track, AudioKey = i });
             }
         }
     }
-
-    private static bool Crosses(double t, double from, double to, bool forward, bool includeFrom, bool includeTo) => forward
-        ? (includeFrom ? t >= from : t > from) && (includeTo ? t <= to : t < to)
-        : (includeFrom ? t <= from : t < from) && (includeTo ? t >= to : t > to);
 
     private void AddPending(in Pending pending)
     {
@@ -812,47 +756,56 @@ public class AnimationPlayer : Node
             var hasFrom = (slot.Flags & HasFrom) != 0;
             if (slot.Kind == KindRotation)
             {
-                var q = hasTo ? hasFrom ? Quaternion.Slerp(slot.FromQ, slot.ToQ, weight) : slot.ToQ : Quaternion.Slerp(slot.FromQ, slot.BaseQ, weight);
-                if (slot.Bone >= 0)
-                {
-                    if (slot.Bone == _rootBone && ReferenceEquals(target, _rootSkeleton))
-                        q = WithoutRootYaw(q);
-                    if (slot.Bone < ((Skeleton3D)target).GetBoneCount())
-                        ((Skeleton3D)target).SetBonePoseRotation(slot.Bone, q);
-                }
-                else
-                {
-                    target.Rotation = q;
-                }
+                target.Rotation = hasTo ? hasFrom ? Quaternion.Slerp(slot.FromQ, slot.ToQ, weight) : slot.ToQ : Quaternion.Slerp(slot.FromQ, slot.BaseQ, weight);
             }
             else
             {
                 var v = hasTo ? hasFrom ? Vector3.Lerp(slot.FromV, slot.ToV, weight) : slot.ToV : Vector3.Lerp(slot.FromV, slot.BaseV, weight);
-                if (slot.Bone >= 0)
-                {
-                    var skeleton = (Skeleton3D)target;
-                    if (slot.Bone >= skeleton.GetBoneCount())
-                        continue;
-                    if (slot.Kind == KindPosition)
-                        skeleton.SetBonePosePosition(slot.Bone, slot.Bone == _rootBone && ReferenceEquals(skeleton, _rootSkeleton) ? WithoutRootMotion(v) : v);
-                    else
-                        skeleton.SetBonePoseScale(slot.Bone, v);
-                }
-                else if (slot.Kind == KindPosition)
-                {
+                if (slot.Kind == KindPosition)
                     target.Position = v;
-                }
                 else
-                {
                     target.Scale = v;
-                }
             }
+        }
+
+        foreach (var poser in _posers)
+        {
+            if (poser.Skeleton.IsFreed)
+            {
+                stale = true;
+                continue;
+            }
+
+            var from = _fromSnapshot || _from is null ? default : LayerOf(_from, poser);
+            var to = LayerOf(_current, poser);
+            poser.Request(from, to, _from is not null, _from is not null && _fromSnapshot, weight, RootOf(poser.Skeleton));
         }
 
         stale |= ApplyValues(values, weight);
         if (stale)
             InvalidateBindings(); // a target was freed: bind again on the next Play
     }
+
+    // What an animation does to one skeleton at its playhead; without tracks when it does not move it.
+    private static PoseMixer.Layer LayerOf(Playback playback, SkeletonPoser poser)
+    {
+        if (playback.Bound is not { } bound)
+            return default;
+        foreach (var bones in bound.Bones)
+            if (ReferenceEquals(bones.Poser, poser))
+                return new PoseMixer.Layer
+                {
+                    Tracks = bones.Tracks,
+                    Time = playback.Position,
+                    Length = bound.Animation.Length,
+                    Loops = bound.Animation.LoopMode != AnimationLoopMode.None,
+                };
+        return default;
+    }
+
+    private PoseMixer.RootBone RootOf(Skeleton3D skeleton) => ReferenceEquals(skeleton, _rootSkeleton)
+        ? new PoseMixer.RootBone { Bone = _rootBone, RestPosition = _rootRestPosition, RestYaw = _rootRestYaw, Vertical = RootMotionVertical }
+        : new PoseMixer.RootBone { Bone = -1 };
 
     // Mixes and writes the value slots (G1.2): floats lerp, discrete values switch at half the blend.
     private bool ApplyValues(Span<ValueSlot> values, float weight)
@@ -962,21 +915,13 @@ public class AnimationPlayer : Node
             ref var slot = ref _slots[i];
             if (slot.Target is not { IsFreed: false } target)
                 continue;
-            if (slot.Bone >= 0)
-            {
-                var skeleton = (Skeleton3D)target;
-                if (slot.Bone >= skeleton.GetBoneCount())
-                    continue;
-                skeleton.GetBoneRest(slot.Bone).Decompose(out var position, out var rotation, out var scale);
-                slot.BaseV = slot.Kind == KindScale ? scale : position;
-                slot.BaseQ = rotation;
-            }
-            else
-            {
-                slot.BaseV = slot.Kind == KindScale ? target.Scale : target.Position;
-                slot.BaseQ = target.Rotation;
-            }
+            slot.BaseV = slot.Kind == KindScale ? target.Scale : target.Position;
+            slot.BaseQ = target.Rotation;
         }
+
+        foreach (var poser in _posers)
+            if (!poser.Skeleton.IsFreed)
+                poser.CaptureBases();
     }
 
     // The value slots' bases: what each property holds when a crossfade starts.
@@ -1007,27 +952,14 @@ public class AnimationPlayer : Node
             slot.HasSnapshot = false;
             if (slot.Target is not { IsFreed: false } target)
                 continue;
-            if (slot.Bone >= 0)
-            {
-                var skeleton = (Skeleton3D)target;
-                if (slot.Bone >= skeleton.GetBoneCount())
-                    continue;
-                slot.SnapshotV = slot.Kind switch
-                {
-                    KindPosition => skeleton.GetBonePosePosition(slot.Bone),
-                    KindScale => skeleton.GetBonePoseScale(slot.Bone),
-                    _ => default,
-                };
-                slot.SnapshotQ = skeleton.GetBonePoseRotation(slot.Bone);
-            }
-            else
-            {
-                slot.SnapshotV = slot.Kind == KindScale ? target.Scale : target.Position;
-                slot.SnapshotQ = target.Rotation;
-            }
-
+            slot.SnapshotV = slot.Kind == KindScale ? target.Scale : target.Position;
+            slot.SnapshotQ = target.Rotation;
             slot.HasSnapshot = true;
         }
+
+        foreach (var poser in _posers)
+            if (!poser.Skeleton.IsFreed)
+                poser.CaptureSnapshot();
     }
 
     // ── Root motion (ADR 0210) ─────────────────────────────────────────────────
@@ -1066,7 +998,7 @@ public class AnimationPlayer : Node
         _rootSkeleton = skeleton;
         _rootBone = bone;
         skeleton.GetBoneRest(bone).Decompose(out _rootRestPosition, out var restRotation, out _);
-        _rootRestYaw = Yaw(restRotation);
+        _rootRestYaw = RootMotionTracks.Yaw(restRotation);
     }
 
     private static int FirstRootBone(Skeleton3D skeleton)
@@ -1077,123 +1009,39 @@ public class AnimationPlayer : Node
         return -1;
     }
 
-    // The root bone's position and rotation tracks of an animation (rescanned after a binding or resolution change), and
-    // the clip's whole turn: the sum of its key-to-key turns, so a clip that turns more than half a circle loops right.
+    // The root bone's position and rotation tracks of an animation (rescanned after a binding or resolution change).
     private void ResolveRootTracks(BoundAnimation bound)
     {
         if (bound.RootGeneration == _rootGeneration)
             return;
         bound.RootGeneration = _rootGeneration;
-        bound.RootPosition = null;
-        bound.RootRotation = null;
-        bound.FullYaw = 0f;
+        bound.Root = default;
         if (_rootSkeleton is not { } skeleton)
             return;
 
         var root = RootNode.IsEmpty ? this : GetNodeOrNull(RootNode);
         var boneName = skeleton.GetBoneName(_rootBone);
+        Position3DTrack? moves = null;
+        Rotation3DTrack? turns = null;
         foreach (var track in bound.Animation.Tracks)
         {
             if (track is not (Position3DTrack or Rotation3DTrack) || !track.Enabled || root?.GetNodeOrNull(track.Path) != skeleton)
                 continue;
             if (track is Position3DTrack position && position.Bone == boneName)
-                bound.RootPosition = position;
+                moves = position;
             else if (track is Rotation3DTrack rotation && rotation.Bone == boneName)
-                bound.RootRotation = rotation;
+                turns = rotation;
         }
 
-        if (bound.RootRotation is { } turns)
-        {
-            var length = (double)bound.Animation.Length;
-            var cursor = -1;
-            var previous = RootYawAt(turns, 0, ref cursor);
-            var times = turns.Times;
-            for (var k = 0; k < times.Length; k++)
-            {
-                if (times[k] <= 0 || times[k] >= length)
-                    continue;
-                var yaw = RootYawAt(turns, times[k], ref cursor);
-                bound.FullYaw += WrapAngle(yaw - previous);
-                previous = yaw;
-            }
-
-            bound.FullYaw += WrapAngle(RootYawAt(turns, length, ref cursor) - previous);
-        }
+        bound.Root = new RootMotionTracks(moves, turns, _rootRestYaw, bound.Animation.Length);
     }
 
-    // The root motion of one stretch of clip time without a wrap, added to the playback's motion of this update: the turn,
-    // and the movement turned from the clip's facing at `from` into the character's facing (its turn so far this update).
+    // The root motion of one stretch of clip time without a wrap, added to the playback's motion of this update.
     private void AccumulateRootMotion(Playback playback, double from, double to)
     {
         var bound = playback.Bound!;
         ResolveRootTracks(bound);
-        if (bound.RootPosition is null && bound.RootRotation is null)
-            return;
-
-        var yawFrom = 0f;
-        var turn = 0f;
-        if (bound.RootRotation is { } rotation)
-        {
-            yawFrom = RootYawAt(rotation, from, ref bound.RootRotationCursor);
-            var length = (double)bound.Animation.Length;
-            if (from == 0 && to == length)
-                turn = bound.FullYaw;
-            else if (from == length && to == 0)
-                turn = -bound.FullYaw;
-            else
-                turn = WrapAngle(RootYawAt(rotation, to, ref bound.RootRotationCursor) - yawFrom);
-        }
-
-        if (bound.RootPosition is { } position)
-        {
-            var moved = position.Sample(to, ref bound.RootPositionCursor) - position.Sample(from, ref bound.RootPositionCursor);
-            if (!RootMotionVertical)
-                moved.Y = 0f;
-            playback.RootPosition += RotateY(moved, playback.RootYaw - yawFrom);
-        }
-
-        playback.RootYaw += turn;
-    }
-
-    // The clip's facing at `time`: the bone's yaw relative to its rest.
-    private float RootYawAt(Rotation3DTrack track, double time, ref int cursor) =>
-        WrapAngle(Yaw(track.Sample(time, ref cursor)) - _rootRestYaw);
-
-    // The root bone's pose position without the motion: horizontally (and vertically with RootMotionVertical) at its rest.
-    private Vector3 WithoutRootMotion(Vector3 position) =>
-        new(_rootRestPosition.X, RootMotionVertical ? _rootRestPosition.Y : position.Y, _rootRestPosition.Z);
-
-    // The root bone's pose rotation without its turn: the yaw (twist about the parent's up axis) back at the rest's.
-    private Quaternion WithoutRootYaw(Quaternion rotation)
-    {
-        var turn = WrapAngle(Yaw(rotation) - _rootRestYaw);
-        return turn == 0f ? rotation : Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, -turn) * rotation);
-    }
-
-    /// <summary>The twist of <paramref name="rotation"/> about +Y, in radians (−π, π]; the same whichever side the swing is on.</summary>
-    internal static float Yaw(Quaternion rotation)
-    {
-        if (rotation.W < 0)
-            rotation = -rotation;
-        return rotation.Y == 0f && rotation.W == 0f ? 0f : WrapAngle(2f * MathF.Atan2(rotation.Y, rotation.W));
-    }
-
-    private static float WrapAngle(float radians)
-    {
-        if (radians > MathF.PI)
-            radians -= MathF.Tau;
-        else if (radians <= -MathF.PI)
-            radians += MathF.Tau;
-        return radians;
-    }
-
-    // Turns `v` by `radians` about +Y (counter-clockwise seen from above: +Z towards +X).
-    private static Vector3 RotateY(Vector3 v, float radians)
-    {
-        if (radians == 0f)
-            return v;
-        var (sin, cos) = MathF.SinCos(radians);
-        return new Vector3(cos * v.X + sin * v.Z, v.Y, cos * v.Z - sin * v.X);
+        bound.Root.Accumulate(from, to, RootMotionVertical, ref playback.RootPosition, ref playback.RootYaw);
     }
 
     // ── Binding ────────────────────────────────────────────────────────────────
@@ -1244,6 +1092,7 @@ public class AnimationPlayer : Node
         bound.RootGeneration = -1;
         var root = RootNode.IsEmpty ? this : GetNodeOrNull(RootNode);
         var tracks = new List<BoundTrack>(animation.Tracks.Count);
+        var bones = new List<(SkeletonPoser Poser, List<BoundTrack> Tracks)>();
         var events = new List<EventTrack>();
         var methods = new List<BoundMethodTrack>();
         var audio = new List<BoundAudioTrack>();
@@ -1304,12 +1153,27 @@ public class AnimationPlayer : Node
                 continue;
             }
 
-            tracks.Add(new BoundTrack { Track = track, Slot = SlotFor(target, boneIndex, kind), Cursor = -1 });
+            if (boneIndex < 0)
+            {
+                tracks.Add(new BoundTrack { Track = track, Slot = SlotFor(target, kind), Cursor = -1, Kind = kind });
+                continue;
+            }
+
+            var poser = PoserFor((Skeleton3D)target);
+            var index = bones.FindIndex(b => ReferenceEquals(b.Poser, poser));
+            if (index < 0)
+            {
+                index = bones.Count;
+                bones.Add((poser, []));
+            }
+
+            bones[index].Tracks.Add(new BoundTrack { Track = track, Slot = poser.SlotFor(boneIndex, kind), Cursor = -1, Kind = kind });
         }
 
         if (missing > 0)
             Log.Warning($"[AnimationPlayer] '{Name}': {missing} track(s) of '{name}' have no target under '{RootNode}'; they are skipped.");
         bound.Tracks = [.. tracks];
+        bound.Bones = [.. bones.Select(b => new BoundBones(b.Poser, [.. b.Tracks]))];
         bound.Events = [.. events];
         bound.Methods = [.. methods];
         bound.Audio = [.. audio];
@@ -1387,14 +1251,26 @@ public class AnimationPlayer : Node
         return new BoundMethodTrack { Track = track, Target = target, Infos = infos, Arguments = arguments };
     }
 
-    private int SlotFor(Node3D target, int bone, byte kind)
+    private SkeletonPoser PoserFor(Skeleton3D skeleton)
+    {
+        foreach (var poser in _posers)
+            if (ReferenceEquals(poser.Skeleton, skeleton))
+                return poser;
+        if (_posers.RemoveAll(p => p.Skeleton.IsFreed) > 0)
+            InvalidateBindings(); // other animations may still refer to them
+        var added = new SkeletonPoser(skeleton);
+        _posers.Add(added);
+        return added;
+    }
+
+    private int SlotFor(Node3D target, byte kind)
     {
         for (var i = 0; i < _slotCount; i++)
-            if (ReferenceEquals(_slots[i].Target, target) && _slots[i].Bone == bone && _slots[i].Kind == kind)
+            if (ReferenceEquals(_slots[i].Target, target) && _slots[i].Kind == kind)
                 return i;
         if (_slotCount == _slots.Length)
             Array.Resize(ref _slots, Math.Max(16, _slots.Length * 2));
-        _slots[_slotCount] = new Slot { Target = target, Bone = bone, Kind = kind, BaseQ = Quaternion.Identity, BaseV = kind == KindScale ? Vector3.One : Vector3.Zero };
+        _slots[_slotCount] = new Slot { Target = target, Kind = kind, BaseQ = Quaternion.Identity, BaseV = kind == KindScale ? Vector3.One : Vector3.Zero };
         return _slotCount++;
     }
 
@@ -1422,26 +1298,17 @@ public class AnimationPlayer : Node
         public string Name = animation.ResourceName;
         public int Version = -1;
         public BoundTrack[] Tracks = [];
+        public BoundBones[] Bones = [];
         public EventTrack[] Events = [];
         public BoundMethodTrack[] Methods = [];
         public BoundAudioTrack[] Audio = [];
 
-        // Root motion (ADR 0210): the root bone's tracks, their own cursors, and the clip's whole turn.
         public int RootGeneration = -1;
-        public Position3DTrack? RootPosition;
-        public Rotation3DTrack? RootRotation;
-        public int RootPositionCursor = -1;
-        public int RootRotationCursor = -1;
-        public float FullYaw;
+        public RootMotionTracks Root;
     }
 
-    private struct BoundTrack
-    {
-        public AnimationTrack Track;
-        public int Slot;   // into _slots, or _values for value and bezier tracks
-        public int Cursor;
-        public byte Kind;
-    }
+    // The tracks of one skeleton's bones.
+    private readonly record struct BoundBones(SkeletonPoser Poser, BoundTrack[] Tracks);
 
     private sealed class BoundMethodTrack
     {
@@ -1480,11 +1347,10 @@ public class AnimationPlayer : Node
         public bool HasSnapshot;
     }
 
-    // One animated channel (a node's or a bone's position, rotation or scale) shared by every animation that animates it.
+    // One animated channel (a node's position, rotation or scale) shared by every animation that animates it.
     private struct Slot
     {
         public Node3D? Target;
-        public int Bone;
         public byte Kind;
         public byte Flags;
         public Vector3 FromV, ToV, BaseV, SnapshotV;

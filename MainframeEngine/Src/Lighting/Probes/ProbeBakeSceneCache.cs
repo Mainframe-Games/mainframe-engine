@@ -1,15 +1,24 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 using MainframeEngine.Trees;
 
 namespace MainframeEngine;
 
 internal sealed partial class ProbeBakeSceneBuilder
 {
+    /// <summary>What an input was read from: a node, or an entity of the world beside the tree.</summary>
+    internal readonly record struct Source(Node? Node, Entity Entity)
+    {
+        public static implicit operator Source(Node node) => new(node, default);
+
+        public static implicit operator Source(Entity entity) => new(null, entity);
+    }
+
     /// <summary>
     /// What the re-bakes of one volume keep between captures (#485), so a re-bake costs about what changed, not the scene:
     /// <list type="bullet">
     /// <item>the terrain's copies and proxy (<see cref="Terrain"/>);</item>
-    /// <item>one <see cref="Captured"/> input per node (its instances' world transforms), read again only when the
+    /// <item>one <see cref="Captured"/> input per node or entity (its instances' world transforms), read again only when the
     /// node's stamp moved: its mesh, material, transform or visibility, a multimesh's <see cref="MultiMesh.Version"/>, a
     /// scatter's placements or species;</item>
     /// <item>the proxies (mesh triangles and BVHs, tree capsules and leaf grids), rebuilt when the
@@ -24,7 +33,7 @@ internal sealed partial class ProbeBakeSceneBuilder
     /// </summary>
     internal sealed class SceneCache
     {
-        private readonly Dictionary<Node, Captured> _nodes = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<Source, Captured> _nodes = [];
         private readonly Dictionary<(Mesh, Material?), MeshKey> _meshKeys = [];
         private readonly Dictionary<(TreeMesh, Material?, Material?), TreeKey> _treeKeys = [];
         private int _capture, _nodesSeen, _meshKeysSeen, _treeKeysSeen;
@@ -84,7 +93,7 @@ internal sealed partial class ProbeBakeSceneBuilder
             return item;
         }
 
-        private Captured Read(Node node, Captured item, int instances)
+        private Captured Read(Source node, Captured item, int instances)
         {
             _nodes[node] = item;
             NodesRead++;
@@ -125,7 +134,7 @@ internal sealed partial class ProbeBakeSceneBuilder
         }
 
         /// <summary>A mesh instance's input (<paramref name="multimesh"/>: every drawn instance of it).</summary>
-        public Captured Meshes(Node node, Mesh mesh, Material? materialOverride, in Transform3D global, MultiMesh? multimesh)
+        public Captured Meshes(Source node, Mesh mesh, Material? materialOverride, in Transform3D global, MultiMesh? multimesh)
         {
             var kept = _nodes.GetValueOrDefault(node) as CapturedMeshes;
             var key = kept is not null && ReferenceEquals(kept.Key.Mesh, mesh) && ReferenceEquals(kept.Key.Override, materialOverride) ? kept.Key : null;
@@ -153,23 +162,19 @@ internal sealed partial class ProbeBakeSceneBuilder
         }
 
         /// <summary>One tree's input.</summary>
-        public Captured Tree(Tree3D tree, TreeMesh mesh)
+        public Captured Tree(Source tree, TreeMesh mesh, Material? bark, Material? leaves, in Transform3D global)
         {
-            var key = KeyOf(mesh, tree.BarkMaterial, tree.LeafMaterial);
+            var key = KeyOf(mesh, bark, leaves);
             var content = Check(key);
-            var global = tree.GlobalTransform;
             if (_nodes.GetValueOrDefault(tree) is CapturedTrees { Placements: null } kept && ReferenceEquals(kept.Slots[0].Key, key) &&
                 kept.Slots[0].Content == content && kept.Global == global)
                 return Seen(kept);
             return Read(tree, new CapturedTrees(null, [], global, [new TreeSlot(0, 0, 0, key, content)], [0], [global]), 1);
         }
 
-        /// <summary>A scatter's input: every placement's variant and world transform, as <see cref="AddScatter"/> adds them.</summary>
-        public Captured Scatter(TreeScatter scatter, TreeGenerator generator)
+        /// <summary>The input of many trees: every placement's variant and world transform, as <see cref="AddScatter"/> adds them.</summary>
+        public Captured Scatter(Source scatter, TreeSpecies[] species, float[] data, in Transform3D global, TreeGenerator generator)
         {
-            var global = scatter.GlobalTransform;
-            var species = scatter.Species;
-            var data = scatter.PlacementData;
             if (_nodes.GetValueOrDefault(scatter) is CapturedTrees kept && ReferenceEquals(kept.Placements, data) &&
                 kept.Species.AsSpan().SequenceEqual(species) && kept.Global == global)
             {
@@ -186,7 +191,7 @@ internal sealed partial class ProbeBakeSceneBuilder
                     return Seen(kept);
             }
 
-            var count = scatter.PlacementCount;
+            var count = data.Length / TreeScatter.PlacementStride;
             var slotOf = new int[species.Length][]; // per species and variant: its slot + 1
             var slots = new List<TreeSlot>();
             var kindOf = new int[count];
@@ -194,7 +199,7 @@ internal sealed partial class ProbeBakeSceneBuilder
             var n = 0;
             for (var i = 0; i < count; i++)
             {
-                var p = scatter.GetPlacement(i);
+                var p = TreeScatter.PlacementAt(data, i);
                 if ((uint)p.Species >= (uint)species.Length || species[p.Species] is not { } s)
                     continue;
                 var variants = slotOf[p.Species] ??= new int[s.VariantCount];

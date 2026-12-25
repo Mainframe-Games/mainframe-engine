@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    What of the 1.x engine is still needed to bring its games to 2.0 (ADR 0403, docs/assets/entity-scenes.md#from-nodes): the node types
+    as data, the reader of scenes of nodes, and the converter to scenes of entities. `mfe scene upgrade` runs it; no game references it.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>MainframeEngine.Upgrade</RootNamespace>
+    <!-- CA1515: public on purpose. CA1716: `Timer` and the like are the names that scenes have. -->
+    <NoWarn>$(NoWarn);CA1515;CA1716</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\MainframeEngine\MainframeEngine.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="mfe" />
+    <InternalsVisibleTo Include="MainframeEngine.Tests" />
+    <InternalsVisibleTo Include="MainframeEngine.RenderTests.Host" />
+  </ItemGroup>
+
+</Project>

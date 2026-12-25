@@ -1,72 +1,117 @@
 {
-  "format": 2,
-  "uid": "scn_5ea7a1e00001",
+  "format": 3,
+  "uid": "scn_5d1c07a94e3b",
   "resources": {
-    "Sky_5kj71": {
-      "type": "Sky"
-    },
-    "PlaneMesh_dcv7g": {
-      "type": "PlaneMesh",
+    "crate": { "ref": "scn_b82f6e0d713c", "path": "Assets/Scenes/Crate.mfscene" },
+    "environment": {
+      "type": "SceneEnvironment",
       "props": {
-        "Size": [10, 10]
+        "Sky": { "res": "sky" }
       }
     },
-    "StandardMaterial3D_4ymgq": {
+    "floorShape": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [10, 0.2, 10]
+      }
+    },
+    "floorMesh": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [10, 0.2, 10]
+      }
+    },
+    "floorPaint": {
       "type": "StandardMaterial3D",
+      "v": 2,
       "props": {
-        "AlbedoColor": [0.9019608, 0.47058824, 0.3137255, 1]
+        "AlbedoColor": [0.827451, 0.827451, 0.827451, 1]
       }
     },
-    "BoxMesh_4ymgq": {
+    "spinnerShape": {
+      "type": "BoxShape3D"
+    },
+    "spinnerMesh": {
       "type": "BoxMesh"
+    },
+    "spinnerPaint": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [1, 0.49803922, 0.3137255, 1]
+      }
+    },
+    "sky": {
+      "type": "Sky"
     }
   },
-  "nodes": [
+  "environment": { "res": "environment" },
+  "entities": [
     {
-      "name": "Main",
-      "type": "Node3D"
-    },
-    {
-      "name": "Camera",
-      "parent": ".",
-      "type": "Camera3D",
-      "props": {
-        "Position": [0, 2.5, 5],
-        "RotationDegrees": [-26.565054, 0, 0]
+      "id": "camera",
+      "components": {
+        "CameraView": {},
+        "LocalTransform": {
+          "Translation": [0, 2.5, 5],
+          "Rotation": [-0.2292004, 0, 0, 0.97337925]
+        }
       }
     },
     {
-      "name": "Environment",
-      "parent": ".",
-      "type": "WorldEnvironment",
-      "props": {
-        "Sky": { "res": "Sky_5kj71" }
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {},
+        "LocalTransform": {
+          "Rotation": [-0.4082179, 0.23456971, 0.10938165, 0.87542605]
+        }
       }
     },
     {
-      "name": "Sun",
-      "parent": ".",
-      "type": "DirectionalLight3D",
-      "props": {
-        "RotationDegrees": [-50, 30, 0]
+      "id": "floor",
+      "components": {
+        "Body3D": {
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "floorShape" }
+        },
+        "LocalTransform": {
+          "Translation": [0, -0.1, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "floorMesh" },
+          "Material": { "res": "floorPaint" }
+        }
       }
     },
     {
-      "name": "Floor",
-      "parent": ".",
-      "type": "MeshInstance3D",
-      "props": {
-        "Mesh": { "res": "PlaneMesh_dcv7g" }
+      "id": "spinner",
+      "components": {
+        "Body3D": {
+          "Mode": "Kinematic"
+        },
+        "Collider3D": {
+          "Shape": { "res": "spinnerShape" }
+        },
+        "LocalTransform": {
+          "Translation": [0, 0.5, 0]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "spinnerMesh" },
+          "Material": { "res": "spinnerPaint" }
+        },
+        "Spinner": {
+          "DegreesPerSecond": 45
+        }
       }
     },
     {
-      "name": "Spinner",
-      "parent": ".",
-      "type": "Spinner",
-      "props": {
-        "Position": [0, 0.5, 0],
-        "MaterialOverride": { "res": "StandardMaterial3D_4ymgq" },
-        "Mesh": { "res": "BoxMesh_4ymgq" }
+      "id": "crate",
+      "scene": { "res": "crate" },
+      "components": {
+        "LocalTransform": {
+          "Translation": [1.6, 2, 0.4]
+        }
       }
     }
   ]

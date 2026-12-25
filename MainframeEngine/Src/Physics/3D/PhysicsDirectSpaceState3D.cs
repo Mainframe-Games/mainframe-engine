@@ -1,31 +1,37 @@
 using System.Numerics;
-using Jitter2.Collision;
-using Jitter2.Collision.Shapes;
-using Jitter2.LinearMath;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
 /// <summary>A ray hit from <see cref="PhysicsDirectSpaceState3D.RayCast"/>.</summary>
-/// <param name="Collider">The body hit.</param>
+/// <param name="Collider">The body hit; null for the body of an entity.</param>
 /// <param name="Shape">The <see cref="CollisionShape3D"/> hit, when known.</param>
 /// <param name="Position">Hit point (world space).</param>
 /// <param name="Normal">Surface normal at the hit (zero when the ray starts inside the shape).</param>
 /// <param name="Fraction">Where along <c>from → to</c> the hit is (0..1).</param>
-public readonly record struct RayHit3D(CollisionObject3D Collider, CollisionShape3D? Shape, Vector3 Position, Vector3 Normal, float Fraction);
+public readonly record struct RayHit3D(CollisionObject3D? Collider, CollisionShape3D? Shape, Vector3 Position, Vector3 Normal, float Fraction)
+{
+    /// <summary>The entity whose <see cref="Body3D"/> was hit; null for the body of a node.</summary>
+    public Entity Entity { get; init; }
+}
 
 /// <summary>The first contact of a swept shape from <see cref="PhysicsDirectSpaceState3D.ShapeCast"/>.</summary>
-/// <param name="Collider">The body hit.</param>
+/// <param name="Collider">The body hit; null for the body of an entity.</param>
 /// <param name="Shape">The <see cref="CollisionShape3D"/> hit, when known.</param>
 /// <param name="Position">Contact point on the hit body (world space).</param>
 /// <param name="Normal">Surface normal of the hit body at the contact (zero when the shape starts overlapping).</param>
 /// <param name="Fraction">Safe fraction of the motion (0..1) before contact.</param>
-public readonly record struct ShapeCastHit3D(CollisionObject3D Collider, CollisionShape3D? Shape, Vector3 Position, Vector3 Normal, float Fraction);
+public readonly record struct ShapeCastHit3D(CollisionObject3D? Collider, CollisionShape3D? Shape, Vector3 Position, Vector3 Normal, float Fraction)
+{
+    /// <summary>The entity whose <see cref="Body3D"/> was hit; null for the body of a node.</summary>
+    public Entity Entity { get; init; }
+}
 
 /// <summary>
 /// Immediate queries against a <see cref="World3D"/>'s physics (Godot's <c>PhysicsDirectSpaceState3D</c>): raycasts,
 /// shape casts and overlap tests. Obtain it from <see cref="World3D.DirectSpaceState"/>. Queries see the bodies as of
 /// the last physics step plus node moves made since (pushed before the query); kinematic and character moves apply at
-/// the next step. Areas are never reported. Main thread only; queries do not allocate.
+/// the next step. The bodies of entities are as of the last step. Areas are never reported. Main thread only; queries do not allocate.
 /// </summary>
 public sealed class PhysicsDirectSpaceState3D
 {
@@ -45,59 +51,45 @@ public sealed class PhysicsDirectSpaceState3D
     /// <paramref name="hitFromInside"/> is false (Godot's default for <c>intersect_ray</c> and <see cref="RayCast3D"/>).
     /// </summary>
     public bool RayCast(Vector3 from, Vector3 to, out RayHit3D hit, uint collisionMask = CollisionLayers.All, CollisionObject3D? exclude = null,
-        bool hitFromInside = true)
+        bool hitFromInside = true) => RayCast(from, to, out hit, collisionMask, JoltBackend3D.IdOf(exclude?.Record), hitFromInside);
+
+    /// <summary>As above, skipping the body of an entity.</summary>
+    public bool RayCast(Vector3 from, Vector3 to, Entity exclude, out RayHit3D hit, uint collisionMask = CollisionLayers.All,
+        bool hitFromInside = true) => RayCast(from, to, out hit, collisionMask, IdOf(exclude), hitFromInside);
+
+    private bool RayCast(Vector3 from, Vector3 to, out RayHit3D hit, uint mask, uint exclude, bool hitFromInside)
     {
         hit = default;
         var direction = to - from;
         if (Space is not { } space || direction.LengthSquared() < 1e-14f)
             return false;
         space.FlushForQuery();
-        var filters = space.Filters;
-        filters.Begin(collisionMask, exclude?.Record?.Body);
-        try
-        {
-            if (!space.Tree.RayCast(from.ToJ(), direction.ToJ(), 1f, filters.RayPre, hitFromInside ? null : filters.RayPostOutside, out var proxy, out var normal, out var lambda) ||
-                proxy is not RigidBodyShape { RigidBody.Tag: BodyRecord3D record })
-                return false;
-            hit = new RayHit3D(record.Node, space.FindShapeOwner(proxy), from + direction * lambda, normal.ToNumerics(), lambda);
-            return true;
-        }
-        finally
-        {
-            filters.End();
-        }
+        return space.Backend.RayCast(from, direction, out hit, mask, exclude, hitFromInside);
     }
+
+    private uint IdOf(Entity entity) => Space?.Entities?.BodyOf(entity) ?? MfJolt.NoBody;
 
     /// <summary>
     /// Sweeps <paramref name="shape"/> (convex; at scale 1) from <paramref name="from"/> along <paramref name="motion"/>
     /// and returns the first body it would touch.
     /// </summary>
     public bool ShapeCast(Shape3D shape, in Transform3D from, Vector3 motion, out ShapeCastHit3D hit,
-        uint collisionMask = CollisionLayers.All, CollisionObject3D? exclude = null)
+        uint collisionMask = CollisionLayers.All, CollisionObject3D? exclude = null) =>
+        ShapeCast(shape, from, motion, out hit, collisionMask, JoltBackend3D.IdOf(exclude?.Record));
+
+    /// <summary>As above, skipping the body of an entity.</summary>
+    public bool ShapeCast(Shape3D shape, in Transform3D from, Vector3 motion, Entity exclude, out ShapeCastHit3D hit,
+        uint collisionMask = CollisionLayers.All) => ShapeCast(shape, from, motion, out hit, collisionMask, IdOf(exclude));
+
+    private bool ShapeCast(Shape3D shape, in Transform3D from, Vector3 motion, out ShapeCastHit3D hit, uint mask, uint exclude)
     {
         ArgumentNullException.ThrowIfNull(shape);
         hit = default;
         if (Space is not { } space || motion.LengthSquared() < 1e-14f)
             return false;
-        var query = shape.GetQueryShape();
         space.FlushForQuery();
         from.Decompose(out var position, out var rotation, out _);
-        var filters = space.Filters;
-        filters.Begin(collisionMask, exclude?.Record?.Body);
-        try
-        {
-            if (!space.Tree.SweepCast(query, rotation.ToJ(), position.ToJ(), motion.ToJ(), 1f, filters.SweepPre, null,
-                    out var proxy, out _, out var pointB, out var normal, out var lambda) ||
-                proxy is not RigidBodyShape { RigidBody.Tag: BodyRecord3D record })
-                return false;
-            var surface = normal.ToNumerics() == Vector3.Zero ? Vector3.Zero : Vector3.Normalize(-normal.ToNumerics());
-            hit = new ShapeCastHit3D(record.Node, space.FindShapeOwner(proxy), pointB.ToNumerics(), surface, lambda);
-            return true;
-        }
-        finally
-        {
-            filters.End();
-        }
+        return space.Backend.ShapeCast(shape, position, rotation, motion, out hit, mask, exclude);
     }
 
     /// <summary>
@@ -111,14 +103,24 @@ public sealed class PhysicsDirectSpaceState3D
         ArgumentNullException.ThrowIfNull(results);
         if (Space is not { } space)
             return 0;
-        var query = shape.GetQueryShape();
         space.FlushForQuery();
         transform.Decompose(out var position, out var rotation, out _);
-        var positionJ = position.ToJ();
-        var rotationJ = rotation.ToJ();
-        query.CalculateBoundingBox(rotationJ, positionJ, out var box);
-        return Collect(space, box, results, collisionMask, exclude, (query, positionJ, rotationJ),
-            static (state, other, otherBody) => NarrowPhase.Overlap(state.query, other, state.rotationJ, otherBody.Orientation, state.positionJ, otherBody.Position));
+        return space.Backend.IntersectShape(shape, position, rotation, results, collisionMask, exclude?.Record);
+    }
+
+    /// <summary>
+    /// Adds the entities whose bodies overlap <paramref name="shape"/> to <paramref name="results"/>, as above for nodes: call both when
+    /// there are bodies of both.
+    /// </summary>
+    public int IntersectShape(Shape3D shape, in Transform3D transform, List<Entity> results, uint collisionMask = CollisionLayers.All)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        ArgumentNullException.ThrowIfNull(results);
+        if (Space is not { } space)
+            return 0;
+        space.FlushForQuery();
+        transform.Decompose(out var position, out var rotation, out _);
+        return space.Backend.IntersectShape(shape, position, rotation, results, collisionMask);
     }
 
     /// <summary>Adds the bodies containing <paramref name="point"/> to <paramref name="results"/>; returns how many were added.</summary>
@@ -128,40 +130,6 @@ public sealed class PhysicsDirectSpaceState3D
         if (Space is not { } space)
             return 0;
         space.FlushForQuery();
-        var p = point.ToJ();
-        var box = new JBoundingBox(p - new JVector(1e-4f), p + new JVector(1e-4f));
-        return Collect(space, box, results, collisionMask, exclude, p,
-            static (state, other, otherBody) =>
-                NarrowPhase.PointTest(other, JMatrix.CreateFromQuaternion(otherBody.Orientation), otherBody.Position, state));
-    }
-
-    private static int Collect<TState>(PhysicsSpace3D space, in JBoundingBox box, List<CollisionObject3D> results, uint mask,
-        CollisionObject3D? exclude, TState state, Func<TState, RigidBodyShape, Jitter2.Dynamics.RigidBody, bool> test)
-    {
-        var proxies = space.ProxyScratch;
-        proxies.Clear();
-        var sink = new PhysicsSpace3D.ProxySink(proxies);
-        space.Tree.Query(ref sink, box);
-        var excluded = exclude?.Record?.Body;
-        var added = 0;
-        try
-        {
-            foreach (var proxy in proxies)
-            {
-                if (proxy is not RigidBodyShape { RigidBody: { } body } shape || ReferenceEquals(body, excluded) ||
-                    body.Tag is not BodyRecord3D { Removed: false } record || (record.Layer & mask) == 0 || results.Contains(record.Node))
-                    continue;
-                if (!test(state, shape, body))
-                    continue;
-                results.Add(record.Node);
-                added++;
-            }
-        }
-        finally
-        {
-            proxies.Clear();
-        }
-
-        return added;
+        return space.Backend.IntersectPoint(point, results, collisionMask, exclude?.Record);
     }
 }

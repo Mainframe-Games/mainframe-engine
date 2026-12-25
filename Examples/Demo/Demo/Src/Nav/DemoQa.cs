@@ -81,7 +81,7 @@ public sealed class DemoQa : Node
             case 10:
                 {
                     var index = tree.Input.Map.Actions.ToList().FindIndex(a => a.Name == "rain");
-                    var buttons = SettingsMenu.Find(tree)!.Document.AsElement().QuerySelectorAll("button.binding");
+                    var buttons = SettingsMenu.Find(tree)!.View.Document.AsElement().QuerySelectorAll("button.binding");
                     if (index < 0 || buttons.Length <= index * 3)
                         return Fail("no binding button for 'rain'");
                     buttons[index * 3].Click(); // the first key slot
@@ -136,17 +136,16 @@ public sealed class DemoQa : Node
 
     private bool Saves(SceneTree tree)
     {
-        var panel = tree.CurrentScene?.GetNodeOrNull<Physics3DPanel>("Ui/Panel");
-        if (panel is null)
+        if (Physics3D.PileOf(tree.World).IsNull)
             return Fail("run the saves QA on the Physics 3D scene");
+        var saves = tree.World.Resource<CrateSaves>(); // the first slot is selected
         switch (_step)
         {
             case 0:
             case 1:
                 if (_save is null)
                 {
-                    panel.SelectedSlot = 0;
-                    _save = panel.SaveAsync();
+                    _save = saves.Save(tree.World);
                     return false;
                 }
 
@@ -160,13 +159,13 @@ public sealed class DemoQa : Node
             case 2:
                 {
                     // A crash mid-write: the newest file is cut short.
-                    var file = GameHost.UserDataPath("saves/" + Physics3DPanel.SlotNames[0] + SaveServer.FileExtension);
+                    var file = GameHost.UserDataPath("saves/" + CrateSaves.SlotNames[0] + SaveServer.FileExtension);
                     var bytes = File.ReadAllBytes(file);
                     File.WriteAllBytes(file, bytes[..(bytes.Length / 2)]);
-                    Expect(panel.Load(), LoadStatus.RecoveredFromBackup, "load after damage");
+                    Expect(saves.Load(tree.World), LoadStatus.RecoveredFromBackup, "load after damage");
                     if (Directory.GetFiles(Path.GetDirectoryName(file)!, "*.corrupt-*").Length == 0)
                         Fail("the damaged file was not kept as .corrupt-*");
-                    Expect(panel.Load(), LoadStatus.Ok, "load after recovery");
+                    Expect(saves.Load(tree.World), LoadStatus.Ok, "load after recovery");
                     return true;
                 }
             default:

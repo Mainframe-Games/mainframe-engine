@@ -48,8 +48,8 @@ msgstr "[Mûsîç ~]"
 msgid "Animation 3D"
 msgstr "[Åñîmåtîöñ 3Ð ~~~]"
 
-msgid "A skinned glTF character: 31 bones, ten clips, crossfades, events, a torch on its hand and a physical skeleton that can stay active under physics. Behind it, root motion walks and jumps a body, and keyframe tracks run a workshop: a lift, a latched door, a flickering lamp and a chime."
-msgstr "[Å skîññéð glTF çhåråçtér: 31 böñés, téñ çlîps, çrössfåðés, évéñts, å törçh öñ îts håñð åñð å phýsîçål skélétöñ thåt çåñ ståý åçtîvé ûñðér phýsîçs. Béhîñð ît, rööt mötîöñ wålks åñð jûmps å böðý, åñð kéýfråmé tråçks rûñ å wörkshöp: å lîft, å låtçhéð ðöör, å flîçkérîñg låmp åñð å çhîmé. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "A skinned glTF character: 31 bones, ten clips, crossfades, events, a torch on its hand and a physical skeleton that can stay active under physics. Behind it, root motion walks and jumps a body, and one clip runs a workshop: a lift, a latched door, a flickering lamp and a chime."
+msgstr "[Å skîññéð glTF çhåråçtér: 31 böñés, téñ çlîps, çrössfåðés, évéñts, å törçh öñ îts håñð åñð å phýsîçål skélétöñ thåt çåñ ståý åçtîvé ûñðér phýsîçs. Béhîñð ît, rööt mötîöñ wålks åñð jûmps å böðý, åñð öñé çlîp rûñs å wörkshöp: å lîft, å låtçhéð ðöör, å flîçkérîñg låmp åñð å çhîmé. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Clip"
 msgstr "[Çlîp ~]"
@@ -276,17 +276,14 @@ msgstr "[Çhébýshév ~~]"
 msgid "Jump point search"
 msgstr "[Jûmp pöîñt séårçh ~~~~]"
 
-msgid "Async paths"
-msgstr "[Åsýñç påths ~~]"
-
 msgid "Click adds walls"
 msgstr "[Çlîçk åððs wålls ~~~~]"
 
 msgid "Particles"
 msgstr "[Pårtîçlés ~~]"
 
-msgid "GpuParticles3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
-msgstr "[GpûPårtîçlés3Ð: åððîtîvé HÐR flåmés åñð spårks thåt glöw, lît smöké sörtéð båçk tö fröñt, åñð å råîñ böx öf vélöçîtý-ålîgñéð stréåks. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "ParticleEmitter3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
+msgstr "[PårtîçléÉmîttér3Ð: åððîtîvé HÐR flåmés åñð spårks thåt glöw, lît smöké sörtéð båçk tö fröñt, åñð å råîñ böx öf vélöçîtý-ålîgñéð stréåks. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Rain"
 msgstr "[Råîñ ~]"
@@ -300,8 +297,8 @@ msgstr "[Bûrst öf spårks ~~~]"
 msgid "Paths 2D"
 msgstr "[Påths 2Ð ~~]"
 
-msgid "Path2D curves with PathFollow2D followers: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
-msgstr "[Påth2Ð çûrvés wîth PåthFöllöw2Ð föllöwérs: çårs låppîñg å çlöséð tråçk, å lîft thåt pîñg-pöñgs, åñð å gûårð wålkîñg å påtröl röûté. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Curves with PathFollower2D entities on them: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
+msgstr "[Çûrvés wîth PåthFöllöwér2Ð éñtîtîés öñ thém: çårs låppîñg å çlöséð tråçk, å lîft thåt pîñg-pöñgs, åñð å gûårð wålkîñg å påtröl röûté. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Pause"
 msgstr "[Påûsé ~]"
@@ -309,8 +306,8 @@ msgstr "[Påûsé ~]"
 msgid "Paths 3D"
 msgstr "[Påths 3Ð ~~]"
 
-msgid "Platforms on Path3D followers carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
-msgstr "[Plåtförms öñ Påth3Ð föllöwérs çårrý thé çåpsûlé: rîðé thé lîft, thé férrý ör thé tûrñtåblé. WÅSÐ wålks, Spåçé jûmps. ~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Platforms on PathFollower3Ds carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgstr "[Plåtförms öñ PåthFöllöwér3Ðs çårrý thé çåpsûlé: rîðé thé lîft, thé férrý ör thé tûrñtåblé. WÅSÐ wålks, Spåçé jûmps. ~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Ride the camera rail"
 msgstr "[Rîðé thé çåmérå råîl ~~~~~]"
@@ -339,8 +336,8 @@ msgstr "[Rését ~]"
 msgid "Physics 3D"
 msgstr "[Phýsîçs 3Ð ~~]"
 
-msgid "Jitter2 rigid bodies, a ramp, a character body and joints: a rope bridge, a breakable sign, a ragdoll, and a gimbal and drawer on 6-DOF joints. Click the floor to drop a crate."
-msgstr "[Jîttér2 rîgîð böðîés, å råmp, å çhåråçtér böðý åñð jöîñts: å röpé brîðgé, å bréåkåblé sîgñ, å rågðöll, åñð å gîmbål åñð ðråwér öñ 6-ÐÖF jöîñts. Çlîçk thé flöör tö ðröp å çråté. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Rigid bodies, a ramp, a character body and joints: a rope bridge, a breakable sign, a ragdoll, and a gimbal and drawer on 6-DOF joints. Click the floor to drop a crate."
+msgstr "[Rîgîð böðîés, å råmp, å çhåråçtér böðý åñð jöîñts: å röpé brîðgé, å bréåkåblé sîgñ, å rågðöll, åñð å gîmbål åñð ðråwér öñ 6-ÐÖF jöîñts. Çlîçk thé flöör tö ðröp å çråté. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Rain crates"
 msgstr "[Råîñ çråtés ~~]"
@@ -353,6 +350,12 @@ msgstr "[Löåð ~]"
 
 msgid "Save"
 msgstr "[Såvé ~]"
+
+msgid "Procedural gait"
+msgstr "[Pröçéðûrål gåît ~~~~]"
+
+msgid "Motion matching"
+msgstr "[Mötîöñ måtçhîñg ~~~~]"
 
 msgid ""
 "NOODLES\n"
@@ -483,8 +486,8 @@ msgstr "[Éñåbléð ~~]"
 msgid "Sprites 2D"
 msgstr "[Sprîtés 2Ð ~~]"
 
-msgid "AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals."
-msgstr "[ÅñîmåtéðSprîté2Ð: flîpböök åñîmåtîöñs slîçéð fröm öñé sprîté shéét îñtö SprîtéFråmés, wîth Göðöt's tîmîñg åñð sîgñåls. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "SpriteAnimator: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing."
+msgstr "[SprîtéÅñîmåtör: flîpböök åñîmåtîöñs slîçéð fröm öñé sprîté shéét îñtö SprîtéFråmés, wîth Göðöt's tîmîñg. ~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Play backwards"
 msgstr "[Plåý båçkwårðs ~~~]"
@@ -501,8 +504,8 @@ msgstr "[Lööps ~]"
 msgid "Tiles 2D"
 msgstr "[Tîlés 2Ð ~~]"
 
-msgid "TileMapLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
-msgstr "[TîléMåpLåýér: çhûñkéð tîlé låýérs påîñtéð fröm öñé TîléSét, wîth pér-çhûñk çöllîsîöñ böðîés, ý-sörtéð röws åñð çûstöm ðåtå. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "TileLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
+msgstr "[TîléLåýér: çhûñkéð tîlé låýérs påîñtéð fröm öñé TîléSét, wîth pér-çhûñk çöllîsîöñ böðîés, ý-sörtéð röws åñð çûstöm ðåtå. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Show collision"
 msgstr "[Shöw çöllîsîöñ ~~~]"
@@ -528,8 +531,8 @@ msgstr "[Sûrfåçé ~~]"
 msgid "Wall cells"
 msgstr "[Wåll çélls ~~]"
 
-msgid "A shadow chases the hero on a navigation grid read from the walls layer. Click the map to add or remove a wall. WASD or the arrow keys walk."
-msgstr "[Å shåðöw çhåsés thé hérö öñ å ñåvîgåtîöñ grîð réåð fröm thé wålls låýér. Çlîçk thé måp tö åðð ör rémövé å wåll. WÅSÐ ör thé årröw kéýs wålk. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "A shadow chases the hero on a navigation grid read from the walls. Click the map to add or remove a wall. WASD or the arrow keys walk."
+msgstr "[Å shåðöw çhåsés thé hérö öñ å ñåvîgåtîöñ grîð réåð fröm thé wålls. Çlîçk thé måp tö åðð ör rémövé å wåll. WÅSÐ ör thé årröw kéýs wålk. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "UI showcase"
 msgstr "[ÛÎ shöwçåsé ~~]"
@@ -603,8 +606,8 @@ msgstr "[Rösé ~]"
 msgid "World UI"
 msgstr "[Wörlð ÛÎ ~~]"
 
-msgid "Signs are Label3D text in the scene; nameplates, the prompt and the waypoint are UiMarker3D rows on one HUD document."
-msgstr "[Sîgñs åré Låbél3Ð téxt îñ thé sçéñé; ñåméplåtés, thé prömpt åñð thé wåýpöîñt åré ÛîMårkér3Ð röws öñ öñé HÛÐ ðöçûméñt. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Signs are TextLabels in the scene; nameplates, the prompt and the waypoint are UiMarker rows on one HUD document."
+msgstr "[Sîgñs åré TéxtLåbéls îñ thé sçéñé; ñåméplåtés, thé prömpt åñð thé wåýpöîñt åré ÛîMårkér röws öñ öñé HÛÐ ðöçûméñt. ~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Hide markers behind buildings"
 msgstr "[Hîðé mårkérs béhîñð bûîlðîñgs ~~~~~~~]"
@@ -618,8 +621,8 @@ msgstr "[Fîxéð-sîzé ðébûg tågs ~~~~~]"
 msgid "Orbit the camera"
 msgstr "[Örbît thé çåmérå ~~~~]"
 
-msgid "The terminal is a UiPanel3D: click its button to open the gate. Tab aims a crosshair at it instead."
-msgstr "[Thé térmîñål îs å ÛîPåñél3Ð: çlîçk îts bûttöñ tö öpéñ thé gåté. Tåb åîms å çrösshåîr åt ît îñstéåð. ~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "The terminal is a UiPanel: click its button to open the gate. Tab aims a crosshair at it instead."
+msgstr "[Thé térmîñål îs å ÛîPåñél: çlîçk îts bûttöñ tö öpéñ thé gåté. Tåb åîms å çrösshåîr åt ît îñstéåð. ~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Gate control"
 msgstr "[Gåté çöñtröl ~~~]"
@@ -694,15 +697,21 @@ msgstr "[Såvéð. ~]"
 msgid "The game could not be saved."
 msgstr "[Thé gåmé çöûlð ñöt bé såvéð. ~~~~~~]"
 
-#, csharp-format
-msgid "Slot {0}"
-msgstr "[Slöt {0} ~]"
-
 msgid "Empty"
 msgstr "[Émptý ~]"
 
 msgid "Unreadable"
 msgstr "[Ûñréåðåblé ~~]"
+
+#, csharp-format
+msgid "Slot {0}"
+msgstr "[Slöt {0} ~]"
+
+msgid "Aim at the terminal"
+msgstr "[Åîm åt thé térmîñål ~~~~]"
+
+msgid "Click in the scene"
+msgstr "[Çlîçk îñ thé sçéñé ~~~~]"
 
 msgid "Drop crate"
 msgstr "[Ðröp çråté ~~]"
@@ -718,6 +727,9 @@ msgstr "[Qûît ~]"
 
 msgid "Settings"
 msgstr "[Séttîñgs ~~]"
+
+msgid "Shove a character"
+msgstr "[Shövé å çhåråçtér ~~~~]"
 
 msgid "Use the terminal"
 msgstr "[Ûsé thé térmîñål ~~~~]"

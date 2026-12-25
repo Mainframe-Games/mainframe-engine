@@ -55,8 +55,8 @@ internal sealed unsafe partial class MeshRenderer
 
     private static float NearPlane(ICamera camera) => camera is PerspectiveCamera perspective ? perspective.Near : 0f;
 
-    // One visible node: every texture its surfaces' materials sample, at the node's distance (Prepare, after culling).
-    private void RequestTextures(GeometryInstance3D node, MeshGpu mesh, MaterialGpu?[] materials, in Matrix4x4 model, in Aabb bounds,
+    // One visible instance (node: null for an entity's): every texture its surfaces' materials sample, at the node's distance (Prepare, after culling).
+    private void RequestTextures(GeometryInstance3D? node, MeshGpu mesh, MaterialGpu?[] materials, in Matrix4x4 model, in Aabb bounds,
         Vector3 cameraPosition, float pixelScale, bool perspective, float near)
     {
         var distance = TextureMipRequest.LookaheadDistance(LodSelection.Distance(cameraPosition, bounds), near, TextureRequestSpeed);
@@ -70,7 +70,7 @@ internal sealed unsafe partial class MeshRenderer
                 continue;
             if (material is { Splat: { } splat, Material: TerrainSplatMaterial3D terrain })
             {
-                RequestLayers(splat.Arrays, terrain, material.Terrain ?? terrain.Terrain, node, distance, pixelsPerMetre, frame);
+                RequestLayers(splat.Arrays, terrain, material.Terrain ?? terrain.Ground, mesh.Mesh, distance, pixelsPerMetre, frame);
                 continue;
             }
 
@@ -115,12 +115,11 @@ internal sealed unsafe partial class MeshRenderer
     // A terrain chunk asks for each layer painted on it (its terrain's layer mask; tiles sharing the material, ADR 0296,
     // ask into the same arrays); another mesh with a splat material asks for layer 0 (what it shows without a terrain)
     // or, under a terrain, every layer.
-    private static void RequestLayers(TerrainSplatArrays arrays, TerrainSplatMaterial3D material, Terrain3D? terrain, GeometryInstance3D node,
+    private static void RequestLayers(TerrainSplatArrays arrays, TerrainSplatMaterial3D material, TerrainData? data, Mesh mesh,
         float distance, float pixelsPerMetre, ulong frame)
     {
-        var data = terrain?.Data;
-        var mask = node is TerrainChunk3D chunk && data is { Profile: TerrainProfile.Realistic } && ReferenceEquals(chunk.Terrain, terrain)
-            ? data.ChunkLayerMask(chunk.ChunkX, chunk.ChunkZ)
+        var mask = data is { Profile: TerrainProfile.Realistic } && ReferenceEquals(mesh.Ground, data)
+            ? data.ChunkLayerMask(mesh.GroundChunk.X, mesh.GroundChunk.Y)
             : data is null ? 1 : (1 << TerrainData.MaxLayers) - 1;
         var size = arrays.LayerSize > 0 ? arrays.LayerSize : TerrainLayerPacker.WholeSize(material);
         var levels = TextureMipRequest.Levels(size, size);

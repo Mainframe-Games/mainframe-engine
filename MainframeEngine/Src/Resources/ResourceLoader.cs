@@ -27,6 +27,19 @@ public static partial class ResourceLoader
         var resource = Load(pathOrUid);
         if (resource is T typed)
             return typed;
+        if (typeof(T) == typeof(EntityScene) && resource is PackedScene { IsImported: true } model)
+        {
+            try
+            {
+                return (T)(Resource)model.Entities; // which is released through the model
+            }
+            catch
+            {
+                model.Release();
+                throw;
+            }
+        }
+
         resource.Release();
         throw new InvalidCastException($"'{pathOrUid}' is a {resource.GetType().Name}, not a {typeof(T).Name}.");
     }
@@ -58,6 +71,16 @@ public static partial class ResourceLoader
         var assets = AssetDatabase.Current;
         var path = AssetUid.IsUid(pathOrUid) ? assets.GetPath(pathOrUid) : pathOrUid;
         return path is not null && (ContentFiles.Exists(assets.ToAbsolutePath(path)) || Texture2D.IsCookedSource(assets.ToAbsolutePath(path)));
+    }
+
+    /// <summary>Whether <paramref name="pathOrUid"/> is a scene of entities (<see cref="EntityScene"/>). False also when there is no such file.</summary>
+    internal static bool IsEntityScene(string pathOrUid)
+    {
+        var assets = AssetDatabase.Current;
+        if ((AssetUid.IsUid(pathOrUid) ? assets.GetPath(pathOrUid) : pathOrUid) is not { } path || !FileExtensions.Matches(path, SceneFormat.SceneExtension))
+            return false;
+        var fullPath = assets.ToAbsolutePath(path);
+        return ContentFiles.Exists(fullPath) && EntityScene.IsEntityScene(ContentFiles.ReadAllBytes(fullPath));
     }
 
     /// <summary>True if the resource with <paramref name="uid"/> is cached.</summary>
@@ -109,7 +132,7 @@ public static partial class ResourceLoader
                     continue;
                 }
 
-                if (resource.GetType().Assembly != assembly && resource.Dependencies?.References(assembly) != true)
+                if (resource is not EntityScene && resource.GetType().Assembly != assembly && resource.Dependencies?.References(assembly) != true)
                     continue;
                 Cache.Remove(key);
                 if (!evicted.Contains(resource))
@@ -137,12 +160,17 @@ public static partial class ResourceLoader
     {
         PackedScene[] scenes;
         lock (Gate)
+        {
+            // Scenes of entities hold copies of the scenes in them, so they are all read again when they are next loaded.
+            foreach (var (key, _) in Cache.Where(static pair => pair.Value is EntityScene).ToArray())
+                Cache.Remove(key);
             scenes =
             [
                 .. Cache.Values.OfType<PackedScene>()
                     .Where(s => s.ResourcePath?.EndsWith(SceneFormat.SceneExtension, StringComparison.OrdinalIgnoreCase) == true)
                     .Distinct(),
             ]; // imported models are PackedScenes too, but are not .mfscene files
+        }
 
         var assets = AssetDatabase.Current;
         var refreshed = 0;
@@ -262,6 +290,8 @@ public static partial class ResourceLoader
     // thread's Load can neither lose a reference nor evict a resource that Load has just handed out.
     internal static void Release(Resource resource)
     {
+        if (resource is EntityScene { Model: { } model })
+            resource = model; // it lives as long as the model does
         lock (Gate)
         {
             if (resource.DropReference() > 0)
@@ -300,6 +330,13 @@ public static partial class ResourceLoader
         var bytes = ContentFiles.ReadAllBytes(fullPath);
         if (FileExtensions.Matches(fullPath, SceneFormat.SceneExtension))
         {
+            if (EntityScene.IsEntityScene(bytes))
+            {
+                var entities = new EntityScene { ResourcePath = pathKey };
+                entities.SetContent(bytes, pathKey);
+                return entities;
+            }
+
             var scene = new PackedScene { ResourcePath = pathKey };
             scene.SetContent(bytes, pathKey);
             return scene;

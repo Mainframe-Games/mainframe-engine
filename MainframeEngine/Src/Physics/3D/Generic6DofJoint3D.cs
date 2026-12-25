@@ -1,5 +1,4 @@
 using System.Numerics;
-using static MainframeEngine.SixDofMath;
 
 namespace MainframeEngine;
 
@@ -23,9 +22,8 @@ public enum JointAxisMode
 /// angles (so the Y angle's limits are within −90°…90°). The default locks every axis: a weld. Everything is live.
 /// </summary>
 /// <remarks>
-/// Built on the engine's own Jitter2 constraints (ADR 0234): locks and limits use Jitter2's softness and bias like the
-/// other joints; springs are soft rows in the solver (frequency and damping ratio, independent of mass); motors are
-/// velocity rows capped by their force or torque.
+/// Locks and limits hold as the other joints' do; springs are soft rows in the solver (frequency and damping ratio, independent of mass); motors
+/// are velocity rows capped by their force or torque.
 /// </remarks>
 [EditorIcon("arrows-move", Family = EditorIconFamily.Physics)]
 public class Generic6DofJoint3D : Joint3D
@@ -603,7 +601,7 @@ public class Generic6DofJoint3D : Joint3D
             return Vector3.Zero;
         record.GetFrameA(out _, out var rotationA);
         record.GetFrameB(out _, out var rotationB);
-        return EulerXYZ(Relative(rotationA, rotationB));
+        return JointMath.EulerXYZ(JointMath.Relative(rotationA, rotationB));
     }
 
     /// <summary><see cref="GetAngularOffset"/> in degrees.</summary>
@@ -662,9 +660,9 @@ public class Generic6DofJoint3D : Joint3D
         var angles = GetAngularOffset();
         for (var i = 0; i < 3; i++)
         {
-            var axis = Axis(i);
-            var u = Axis((i + 1) % 3);
-            var v = Axis((i + 2) % 3);
+            var axis = JointMath.Axis(i);
+            var u = JointMath.Axis((i + 1) % 3);
+            var v = JointMath.Axis((i + 2) % 3);
             lines.AddLine(frame, Vector3.Zero, axis * axisLength, color);
             if (GetLinearMode(i) == JointAxisMode.Limited)
             {
@@ -685,71 +683,5 @@ public class Generic6DofJoint3D : Joint3D
                 lines.AddLine(frame, Vector3.Zero, (u * MathF.Cos(angles[i]) + v * MathF.Sin(angles[i])) * radius * 1.3f, color);
             }
         }
-    }
-
-    internal override void CreateConstraints(JointRecord3D record) => record.Space.CreateSixDof(record);
-
-    internal override void ApplyLive(JointRecord3D record)
-    {
-        if (record.SixDofLinear is { IsValid: true } linear)
-        {
-            ref var data = ref linear.Data;
-            data.Modes = Modes(LinearXMode, LinearYMode, LinearZMode);
-            SetLimit(ref data.Rows[0], LinearXLower, LinearXUpper);
-            SetLimit(ref data.Rows[1], LinearYLower, LinearYUpper);
-            SetLimit(ref data.Rows[2], LinearZLower, LinearZUpper);
-        }
-
-        if (record.SixDofAngular is { IsValid: true } angular)
-        {
-            ref var data = ref angular.Data;
-            data.Modes = Modes(AngularXMode, AngularYMode, AngularZMode);
-            SetLimit(ref data.Rows[0], AngularXLower, AngularXUpper);
-            SetLimit(ref data.Rows[1], AngularYLower, AngularYUpper);
-            SetLimit(ref data.Rows[2], AngularZLower, AngularZUpper);
-        }
-
-        if (record.SixDofLinearDrive is { IsValid: true } linearDrive)
-        {
-            ref var data = ref linearDrive.Data;
-            data.Flags = DriveFlags(LinearXMotorEnabled, LinearYMotorEnabled, LinearZMotorEnabled, LinearXSpringEnabled && LinearXSpringFrequency > 0f,
-                LinearYSpringEnabled && LinearYSpringFrequency > 0f, LinearZSpringEnabled && LinearZSpringFrequency > 0f);
-            SetDrive(ref data.Rows[0], LinearXMotorTargetVelocity, LinearXMotorMaxForce, LinearXSpringTarget, LinearXSpringFrequency, LinearXSpringDampingRatio);
-            SetDrive(ref data.Rows[1], LinearYMotorTargetVelocity, LinearYMotorMaxForce, LinearYSpringTarget, LinearYSpringFrequency, LinearYSpringDampingRatio);
-            SetDrive(ref data.Rows[2], LinearZMotorTargetVelocity, LinearZMotorMaxForce, LinearZSpringTarget, LinearZSpringFrequency, LinearZSpringDampingRatio);
-        }
-
-        if (record.SixDofAngularDrive is { IsValid: true } angularDrive)
-        {
-            ref var data = ref angularDrive.Data;
-            data.Flags = DriveFlags(AngularXMotorEnabled, AngularYMotorEnabled, AngularZMotorEnabled, AngularXSpringEnabled && AngularXSpringFrequency > 0f,
-                AngularYSpringEnabled && AngularYSpringFrequency > 0f, AngularZSpringEnabled && AngularZSpringFrequency > 0f);
-            SetDrive(ref data.Rows[0], AngularXMotorTargetVelocity, AngularXMotorMaxTorque, AngularXSpringTarget, AngularXSpringFrequency,
-                AngularXSpringDampingRatio);
-            SetDrive(ref data.Rows[1], AngularYMotorTargetVelocity, AngularYMotorMaxTorque, AngularYSpringTarget, AngularYSpringFrequency,
-                AngularYSpringDampingRatio);
-            SetDrive(ref data.Rows[2], AngularZMotorTargetVelocity, AngularZMotorMaxTorque, AngularZSpringTarget, AngularZSpringFrequency,
-                AngularZSpringDampingRatio);
-        }
-    }
-
-    private static uint Modes(JointAxisMode x, JointAxisMode y, JointAxisMode z) => Set(Set(Set(0u, 0, (uint)x), 1, (uint)y), 2, (uint)z);
-
-    private static void SetLimit(ref SixDofLimitRow row, float lower, float upper)
-    {
-        row.Lower = lower;
-        row.Upper = upper;
-    }
-
-    private static uint DriveFlags(bool motorX, bool motorY, bool motorZ, bool springX, bool springY, bool springZ) =>
-        (motorX ? 1u : 0u) | (motorY ? 2u : 0u) | (motorZ ? 4u : 0u) | (springX ? 8u : 0u) | (springY ? 16u : 0u) | (springZ ? 32u : 0u);
-
-    private static void SetDrive(ref SixDofDriveRow row, float velocity, float maxForce, float target, float frequency, float dampingRatio)
-    {
-        row.MotorVelocity = velocity;
-        row.MotorMaxForce = maxForce;
-        row.SpringTarget = target;
-        row.SpringFrequency = frequency;
-        row.SpringDampingRatio = dampingRatio;
     }
 }

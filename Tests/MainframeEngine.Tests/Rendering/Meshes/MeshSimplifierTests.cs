@@ -112,21 +112,15 @@ public sealed class MeshSimplifierTests
         var skinnedMesh = new ArrayMesh();
         skinnedMesh.AddSurface(skinned);
 
-        var root = new Node3D { Name = "Root" };
-        root.AddChild(new MeshInstance3D { Name = "A", Mesh = shared });
-        root.AddChild(new MeshInstance3D { Name = "B", Mesh = shared }); // the same mesh: generated once
-        root.AddChild(new MeshInstance3D { Name = "Authored", Mesh = authored });
-        root.AddChild(new MeshInstance3D { Name = "Skinned", Mesh = skinnedMesh });
-        try
-        {
-            Assert.Equal(1, ModelLods.Generate(root, "test"));
-            Assert.NotEmpty(shared.GetSurface(0).Lods);
-            Assert.Single(authored.GetSurface(0).Lods);
-            Assert.Empty(skinned.Lods);
-        }
-        finally
-        {
-            root.Free();
-        }
+        var root = new ModelPart(ModelPartKind.Place, "Root");
+        root.Add(new ModelPart(ModelPartKind.Mesh, "A") { Mesh = shared });
+        root.Add(new ModelPart(ModelPartKind.Mesh, "B") { Mesh = shared }); // the same mesh: generated once
+        root.Add(new ModelPart(ModelPartKind.Mesh, "Authored") { Mesh = authored });
+        root.Add(new ModelPart(ModelPartKind.Mesh, "Skinned") { Mesh = skinnedMesh });
+
+        Assert.Equal(1, ModelLods.Generate(root, "test"));
+        Assert.NotEmpty(shared.GetSurface(0).Lods);
+        Assert.Single(authored.GetSurface(0).Lods);
+        Assert.Empty(skinned.Lods);
     }
 }

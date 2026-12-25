@@ -63,6 +63,35 @@ public sealed class ExtractionTests
     }
 
     [Fact]
+    public void ExtractsFromEntities()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.mfscene");
+        File.WriteAllText(file, """
+            { "format": 3, "entities": [
+              { "id": "sign", "components": { "TextLabel": { "Text": "The inn" },
+                "LocalTransform": { "Translation": [0, 1, 0] } } },
+              { "id": "east", "scene": { "res": "house" },
+                "overrides": { "door": { "TextLabel": { "Text": "Closed" } } } }
+            ] }
+            """);
+        try
+        {
+            var builder = new TemplateBuilder();
+            var extractor = new SceneExtractor(TranslatablePropertyIndex.FromRegistry([], []), Project);
+            Assert.Equal(2, extractor.Extract(file, "Inn.mfscene", builder));
+            var entries = Extracted(builder);
+            Assert.Equal(["entity sign (TextLabel.Text)"], entries["The inn"].ExtractedComments);
+            Assert.Equal(["entity east/door (TextLabel.Text)"], entries["Closed"].ExtractedComments);
+            Assert.Equal(["Inn.mfscene:5"], entries["Closed"].References);
+            Assert.Empty(extractor.UnknownTypes);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void ExtractsFromFlatNodeLists()
     {
         // Format 2 (Level.mfscene): a flat "nodes" list with parent paths, a node added inside an instance, and an

@@ -3,28 +3,33 @@ using MainframeEngine.UI.Rml;
 namespace MainframeEngine;
 
 /// <summary>
-/// An owner of one RmlUi context and the <see cref="UiDocument"/>s below it (G11.5): a screen <see cref="UiLayer"/> or a
-/// world-space <see cref="UiPanel3D"/>. Documents attach to the nearest host above them; data model names are unique per
-/// host.
+/// An owner of one RmlUi context and the <see cref="UiView"/>s in it (G11.5): a <see cref="UiScreen"/> or a world-space <see cref="UiPanel3D"/>. Data model
+/// names are unique per host.
 /// </summary>
 internal interface IUiContextHost
 {
-    /// <summary>The host's context while it is in a tree with a UI server.</summary>
+    /// <summary>The host's context while the UI server has it.</summary>
     RmlContext? Context { get; }
 
     /// <summary>The UI server owning <see cref="Context"/>.</summary>
     UiServer? Server { get; }
 
-    /// <summary>The host node's name (log messages).</summary>
+    /// <summary>What it is called in the log.</summary>
     string Name { get; }
 
-    /// <summary>The documents attached to the host, in attach order.</summary>
-    List<UiDocument> DocumentList { get; }
+    /// <summary>The documents on it, in the order they came.</summary>
+    List<UiView> Views { get; }
 
-    void AddDocument(UiDocument document);
+    /// <summary>One of <see cref="Views"/> loaded or reloaded (panels in the editor render again).</summary>
+    void OnLoaded(UiView view);
+}
 
-    void RemoveDocument(UiDocument document);
+/// <summary>A node that <see cref="UiDocument"/>s below it are shown on.</summary>
+internal interface IUiHostNode
+{
+    /// <summary>What has the context.</summary>
+    IUiContextHost Host { get; }
 
-    /// <summary>A document of the host loaded or reloaded (panels in the editor render again).</summary>
-    void OnDocumentLoaded(UiDocument document);
+    /// <summary>The nodes on it, in the order they came.</summary>
+    List<UiDocument> Documents { get; }
 }

@@ -18,6 +18,7 @@ Valve's (see [Steamworks SDK redistributables](#steamworks-sdk-redistributables)
 | [ThorVG](https://github.com/thorvg/thorvg) (the copy vendored by Godot 4.7.2, `thirdparty/thorvg`) | 1.0.3 | MIT | `Native/Svg/thorvg` | `mfsvg` native library (static) |
 | [meshoptimizer](https://github.com/zeux/meshoptimizer) (Arseny Kapoulkine; the simplifier and vertex cache optimiser) | 1.3 | MIT | `Native/MeshOpt/external/meshoptimizer` (submodule) | `mfmeshopt` native library (static) |
 | [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo) (Richard Geldreich, Jr.; the portable `bc7enc`, `rgbcx` and `bc7decomp`; `bc7e.ispc`, Apache-2.0, is not built) | b9438627 | MIT (or Unlicense) | `Native/Bcn/external/bc7enc_rdo` (submodule) | `mfbcn` native library (static) |
+| [Jolt Physics](https://github.com/jrouwe/JoltPhysics) (Jorrit Rouwe) | 5.7.0 | MIT | `Native/Jolt/external/JoltPhysics` (submodule) | `mfjolt` native library (static) |
 | [Godot Engine](https://godotengine.org) (algorithms ported to C#: canvas ordering/tessellation, Camera2D, window stretch, SVG loading, `fix_alpha_edges`, `BitMap` (as `BitMask`) and `Geometry2D`'s Clipper2 settings; GodotSharp's C# math: `Mathf`, `Vector2I`, `Rect2I`, `Color`/`Colors`, the `Vector2` helpers; tonemap and glow shaders ported to Slang, with Godot 4.4's linear, Reinhard, filmic and AgX curves) | 4.7.2 (4.4 for the curves) | MIT | `MainframeEngine/Src/Scene/Canvas`, `Rendering/Canvas`, `Scene/ContentScale.cs`, `Imaging/Svg.cs`, `Imaging/BitMask.cs`, `Math/`, `Assets/Shaders/Post/TonemapPost`, `GlowBlur` | engine |
 | robin_hood, itlib (bundled in RmlUi Core) | — | MIT | inside RmlUi | `mfrmlui` native library (static) |
 | Courier Prime Code font (embedded in the RmlUi Debugger) | — | SIL OFL 1.1 | inside RmlUi | `mfrmlui` native library (static) |
@@ -45,7 +46,7 @@ Valve's (see [Steamworks SDK redistributables](#steamworks-sdk-redistributables)
 | [Clipper2](https://github.com/AngusJohnson/Clipper2) (Angus Johnson; polygon booleans and offsets for `Geometry2D`, ADR 0203) | 1.5.4 | Boost Software License 1.0 | NuGet package `Clipper2` | engine: `Clipper2Lib.dll` |
 | [DotRecast](https://github.com/ikpil/DotRecast) (ikpil; the C# port of Mikko Mononen's Recast & Detour: 3D navigation mesh baking and queries, ADR 0264) | 2026.3.1 | zlib | NuGet packages `DotRecast.Recast`, `DotRecast.Detour` (and their `DotRecast.Core`) | engine: `DotRecast.*.dll` |
 
-Managed NuGet dependencies (Silk.NET, StbImageSharp, Jitter2 and Box2D.NET — both MIT, Clipper2 — Boost, DotRecast — zlib, …) carry their own licence files in
+Managed NuGet dependencies (Silk.NET, StbImageSharp, Box2D.NET — MIT, Clipper2 — Boost, DotRecast — zlib, …) carry their own licence files in
 their packages and are not repeated here.
 
 ## FreeType
@@ -371,6 +372,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## Jolt Physics
+
+The 3D physics library `mfjolt` (ADR 0341) statically links Jolt Physics 5.7.0.
+
+```
+Copyright 2021 Jorrit Rouwe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
 ## bc7enc_rdo

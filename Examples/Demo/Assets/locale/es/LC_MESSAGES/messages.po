@@ -66,20 +66,20 @@ msgstr "Golpe"
 #. RML <span>
 #: Examples/Demo/Assets/AdaptiveMusic/panel.rml:26
 #: Examples/Demo/Assets/Audio/panel2d.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:266
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:290
 msgid "Music"
 msgstr "Música"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Animation3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:263
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:287
 msgid "Animation 3D"
 msgstr "Animación 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Animation3D/panel.rml:9
-msgid "A skinned glTF character: 31 bones, ten clips, crossfades, events, a torch on its hand and a physical skeleton that can stay active under physics. Behind it, root motion walks and jumps a body, and keyframe tracks run a workshop: a lift, a latched door, a flickering lamp and a chime."
-msgstr "Un personaje glTF con esqueleto: 31 huesos, diez clips, fundidos, eventos, una antorcha en la mano y un esqueleto físico que puede seguir activo bajo la física. Detrás, el movimiento raíz hace caminar y saltar a un cuerpo, y pistas de fotogramas clave mueven un taller: un elevador, una puerta con pestillo, una lámpara que parpadea y una campanilla."
+msgid "A skinned glTF character: 31 bones, ten clips, crossfades, events, a torch on its hand and a physical skeleton that can stay active under physics. Behind it, root motion walks and jumps a body, and one clip runs a workshop: a lift, a latched door, a flickering lamp and a chime."
+msgstr "Un personaje glTF con esqueleto: 31 huesos, diez clips, fundidos, eventos, una antorcha en la mano y un esqueleto físico que puede seguir activo bajo la física. Detrás, el movimiento raíz hace caminar y saltar a un cuerpo, y un solo clip mueve un taller: un elevador, una puerta con pestillo, una lámpara que parpadea y una campanilla."
 
 #. RML <span>
 #: Examples/Demo/Assets/Animation3D/panel.rml:10
@@ -178,7 +178,7 @@ msgstr "Empujar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:264
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:288
 msgid "Audio 2D"
 msgstr "Audio 2D"
 
@@ -209,7 +209,7 @@ msgstr "Distancia máxima"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:265
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:289
 msgid "Audio 3D"
 msgstr "Audio 3D"
 
@@ -270,7 +270,7 @@ msgstr "Velocidad de órbita"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:251
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:275
 msgid "Basic 2D"
 msgstr "2D básico"
 
@@ -291,7 +291,7 @@ msgstr "Pausar animación"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:247
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:271
 msgid "Basic 3D"
 msgstr "3D básico"
 
@@ -342,7 +342,7 @@ msgstr "F12"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:260
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:284
 msgid "Navigation 3D"
 msgstr "Navegación 3D"
 
@@ -363,13 +363,13 @@ msgstr "Navegación visible"
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:11
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:11
 #: Examples/Demo/Assets/Navigation/navmesh_panel.rml:16
-#: Examples/Demo/Assets/Navigation/panel.rml:29
+#: Examples/Demo/Assets/Navigation/panel.rml:28
 msgid "Arrived"
 msgstr "Llegados"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:285
 msgid "Navigation Mesh 3D"
 msgstr "Malla de navegación 3D"
 
@@ -380,7 +380,7 @@ msgstr "Una malla de navegación horneada con Recast sobre un terreno irregular:
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:255
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:279
 msgid "Navigation Mesh 2D"
 msgstr "Malla de navegación 2D"
 
@@ -417,7 +417,7 @@ msgstr "Cruces en transbordador"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:254
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:278
 msgid "Navigation 2D"
 msgstr "Navegación 2D"
 
@@ -483,24 +483,19 @@ msgstr "Búsqueda por puntos de salto"
 
 #. RML <span>
 #: Examples/Demo/Assets/Navigation/panel.rml:27
-msgid "Async paths"
-msgstr "Caminos asíncronos"
-
-#. RML <span>
-#: Examples/Demo/Assets/Navigation/panel.rml:28
 msgid "Click adds walls"
 msgstr "Clic añade muros"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Particles/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:248
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:272
 msgid "Particles"
 msgstr "Partículas"
 
 #. RML <p>
 #: Examples/Demo/Assets/Particles/panel.rml:9
-msgid "GpuParticles3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
-msgstr "GpuParticles3D: llamas y chispas HDR aditivas que brillan, humo iluminado ordenado de atrás hacia delante y una caja de lluvia con estelas alineadas con la velocidad."
+msgid "ParticleEmitter3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
+msgstr "ParticleEmitter3D: llamas y chispas HDR aditivas que brillan, humo iluminado ordenado de atrás hacia delante y una caja de lluvia con estelas alineadas con la velocidad."
 
 #. RML <span>
 #: Examples/Demo/Assets/Particles/panel.rml:10
@@ -519,14 +514,14 @@ msgstr "Ráfaga de chispas"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:256
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:280
 msgid "Paths 2D"
 msgstr "Trayectorias 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths2D/panel.rml:9
-msgid "Path2D curves with PathFollow2D followers: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
-msgstr "Curvas Path2D con seguidores PathFollow2D: coches que dan vueltas a un circuito cerrado, un elevador que va y viene y un guardia que recorre su ronda."
+msgid "Curves with PathFollower2D entities on them: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
+msgstr "Curvas con entidades PathFollower2D: coches que dan vueltas a un circuito cerrado, un elevador que va y viene y un guardia que recorre su ronda."
 
 #. RML <span>
 #: Examples/Demo/Assets/Paths2D/panel.rml:11
@@ -537,14 +532,14 @@ msgstr "Pausa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:259
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:283
 msgid "Paths 3D"
 msgstr "Trayectorias 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths3D/panel.rml:9
-msgid "Platforms on Path3D followers carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
-msgstr "Las plataformas sobre seguidores Path3D llevan la cápsula: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
+msgid "Platforms on PathFollower3Ds carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgstr "Las plataformas sobre PathFollower3D llevan la cápsula: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
 
 #. RML <span>
 #: Examples/Demo/Assets/Paths3D/panel.rml:12
@@ -553,15 +548,16 @@ msgstr "Recorrer el riel de cámara"
 
 #. RML <button>
 #. RML <option>
+#. project.mfproj input action "jump"
 #: Examples/Demo/Assets/Paths3D/panel.rml:13
 #: Examples/Demo/Assets/Spine/panel.rml:15
-#: Examples/Demo/Assets/Sprites2D/panel.rml:14
+#: Examples/Demo/Assets/Sprites2D/panel.rml:14 Examples/Demo/project.mfproj
 msgid "Jump"
 msgstr "Saltar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:257
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:281
 msgid "Physics 2D"
 msgstr "Física 2D"
 
@@ -596,14 +592,14 @@ msgstr "Reiniciar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:258
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:282
 msgid "Physics 3D"
 msgstr "Física 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Physics/panel3d.rml:9
-msgid "Jitter2 rigid bodies, a ramp, a character body and joints: a rope bridge, a breakable sign, a ragdoll, and a gimbal and drawer on 6-DOF joints. Click the floor to drop a crate."
-msgstr "Cuerpos rígidos de Jitter2, una rampa, un cuerpo de personaje y articulaciones: un puente colgante, un cartel que se rompe, un muñeco de trapo, y un cardán y un cajón sobre articulaciones de 6 grados de libertad. Haz clic en el suelo para soltar una caja."
+msgid "Rigid bodies, a ramp, a character body and joints: a rope bridge, a breakable sign, a ragdoll, and a gimbal and drawer on 6-DOF joints. Click the floor to drop a crate."
+msgstr "Cuerpos rígidos, una rampa, un cuerpo de personaje y articulaciones: un puente colgante, un cartel que se rompe, un muñeco de trapo, y un cardán y un cajón sobre articulaciones de 6 grados de libertad. Haz clic en el suelo para soltar una caja."
 
 #. RML <button>
 #. project.mfproj input action "rain"
@@ -626,8 +622,18 @@ msgstr "Cargar"
 msgid "Save"
 msgstr "Guardar"
 
-#. node world_ui/MenuSign (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:364
+#. entity walkerTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1529
+msgid "Procedural gait"
+msgstr "Marcha procedural"
+
+#. entity matcherTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1542
+msgid "Motion matching"
+msgstr "Motion matching"
+
+#. entity menuSign (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:361
 msgid ""
 "NOODLES\n"
 "Ramen  9\n"
@@ -637,99 +643,99 @@ msgstr ""
 "Ramen  9\n"
 "Udon  7"
 
-#. node world_ui/MarketSign (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:377
+#. entity marketSign (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:374
 msgid "Market"
 msgstr "Mercado"
 
-#. node world_ui/Notice (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:391
+#. entity notice (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:387
 msgid "Please keep the gate closed after dark"
 msgstr "Por favor, cierre la verja al anochecer"
 
-#. node world_ui/Walkers/Nell/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:427
+#. entity nell (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:408
 msgid "Nell"
 msgstr "Nell"
 
-#. node world_ui/Walkers/Nell/Nameplate (UiMarker3D.Subtext)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:428
+#. entity nell (UiMarker.Subtext)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:409
 msgid "Trader"
 msgstr "Comerciante"
 
-#. node world_ui/Walkers/Nell/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:442
+#. entity nellTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:424
 msgid "#1 walk"
 msgstr "#1 camina"
 
-#. node world_ui/Walkers/Whitlock/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:475
+#. entity whitlock (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:445
 msgid "Whitlock"
 msgstr "Whitlock"
 
-#. node world_ui/Walkers/Whitlock/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:489
+#. entity whitlockTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:460
 msgid "#2 walk"
 msgstr "#2 camina"
 
-#. node world_ui/Walkers/Ada/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:522
+#. entity ada (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:481
 msgid "Ada"
 msgstr "Ada"
 
-#. node world_ui/Walkers/Ada/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:536
+#. entity adaTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:496
 msgid "#3 walk"
 msgstr "#3 camina"
 
-#. node world_ui/Walkers/Brann/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:569
+#. entity brann (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:517
 msgid "Brann"
 msgstr "Brann"
 
-#. node world_ui/Walkers/Brann/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:583
+#. entity brannTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:532
 msgid "#4 walk"
 msgstr "#4 camina"
 
-#. node world_ui/Walkers/Corin/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:616
+#. entity corin (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:553
 msgid "Corin"
 msgstr "Corin"
 
-#. node world_ui/Walkers/Corin/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:630
+#. entity corinTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:568
 msgid "#5 walk"
 msgstr "#5 camina"
 
-#. node world_ui/Walkers/Maeve/Nameplate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:663
+#. entity maeve (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:589
 msgid "Maeve"
 msgstr "Maeve"
 
-#. node world_ui/Walkers/Maeve/DebugTag (Label3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:677
+#. entity maeveTag (TextLabel.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:604
 msgid "#6 walk"
 msgstr "#6 camina"
 
-#. node world_ui/Crate/Prompt (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:717
+#. entity crate (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:627
 msgid "Open"
 msgstr "Abrir"
 
-#. node world_ui/Crate/Prompt (UiMarker3D.Subtext)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:718
+#. entity crate (UiMarker.Subtext)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:628
 msgid "E"
 msgstr "E"
 
-#. node world_ui/Gate (UiMarker3D.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:730
+#. entity waypoint (UiMarker.Text)
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:641
 msgid "Gate"
 msgstr "Verja"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Shaders/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:249
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:273
 msgid "Shaders"
 msgstr "Shaders"
 
@@ -761,7 +767,7 @@ msgstr "Golpear los objetos"
 
 #. RML <h1>
 #: Examples/Demo/Assets/SkyClouds/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:250
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:274
 msgid "Sky & Clouds"
 msgstr "Cielo y nubes"
 
@@ -788,7 +794,7 @@ msgstr "Sombras"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Spine/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:286
 msgid "Spine"
 msgstr "Spine"
 
@@ -805,7 +811,7 @@ msgstr "Cámara 2D"
 #. RML <span>
 #: Examples/Demo/Assets/Spine/panel.rml:11
 #: Examples/Demo/Assets/Sprites2D/panel.rml:10
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:239
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:263
 msgid "Animation"
 msgstr "Animación"
 
@@ -842,14 +848,14 @@ msgstr "Activado"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:252
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:276
 msgid "Sprites 2D"
 msgstr "Sprites 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:9
-msgid "AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals."
-msgstr "AnimatedSprite2D: animaciones fotograma a fotograma recortadas de una hoja de sprites en SpriteFrames, con la temporización y las señales de Godot."
+msgid "SpriteAnimator: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing."
+msgstr "SpriteAnimator: animaciones fotograma a fotograma recortadas de una hoja de sprites en SpriteFrames, con los tiempos de Godot."
 
 #. RML <span>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:17
@@ -873,14 +879,14 @@ msgstr "Vueltas"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:253
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:277
 msgid "Tiles 2D"
 msgstr "Mosaicos 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:9
-msgid "TileMapLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
-msgstr "TileMapLayer: capas de mosaicos por bloques pintadas con un TileSet, con cuerpos de colisión por bloque, filas ordenadas por Y y datos personalizados."
+msgid "TileLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
+msgstr "TileLayer: capas de tiles por bloques pintadas con un TileSet, con cuerpos de colisión por bloque, filas ordenadas por Y y datos propios."
 
 #. RML <span>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:10
@@ -924,8 +930,8 @@ msgstr "Celdas de muro"
 
 #. RML <p>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:18
-msgid "A shadow chases the hero on a navigation grid read from the walls layer. Click the map to add or remove a wall. WASD or the arrow keys walk."
-msgstr "Una sombra persigue al héroe por una cuadrícula de navegación leída de la capa de muros. Haz clic en el mapa para añadir o quitar un muro. WASD o las flechas caminan."
+msgid "A shadow chases the hero on a navigation grid read from the walls. Click the map to add or remove a wall. WASD or the arrow keys walk."
+msgstr "Una sombra persigue al héroe por una cuadrícula de navegación leída de los muros. Haz clic en el mapa para añadir o quitar un muro. WASD o las flechas caminan."
 
 #. RML <title>
 #: Examples/Demo/Assets/UI/showcase.rml:3
@@ -1052,14 +1058,14 @@ msgstr "Rosa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/panel.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:268
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:292
 msgid "World UI"
 msgstr "UI en el mundo"
 
 #. RML <p>
 #: Examples/Demo/Assets/WorldUi/panel.rml:13
-msgid "Signs are Label3D text in the scene; nameplates, the prompt and the waypoint are UiMarker3D rows on one HUD document."
-msgstr "Los letreros son texto Label3D en la escena; las placas de nombre, el aviso y el punto de ruta son filas UiMarker3D de un solo documento del HUD."
+msgid "Signs are TextLabels in the scene; nameplates, the prompt and the waypoint are UiMarker rows on one HUD document."
+msgstr "Los letreros son TextLabel en la escena; las placas de nombre, el aviso y el punto de ruta son filas UiMarker de un solo documento del HUD."
 
 #. RML <span>
 #: Examples/Demo/Assets/WorldUi/panel.rml:14
@@ -1083,8 +1089,8 @@ msgstr "Orbitar la cámara"
 
 #. RML <p>
 #: Examples/Demo/Assets/WorldUi/panel.rml:18
-msgid "The terminal is a UiPanel3D: click its button to open the gate. Tab aims a crosshair at it instead."
-msgstr "La terminal es un UiPanel3D: haz clic en su botón para abrir la verja. Tab apunta a ella con una mira."
+msgid "The terminal is a UiPanel: click its button to open the gate. Tab aims a crosshair at it instead."
+msgstr "La terminal es un UiPanel: haz clic en su botón para abrir la verja. Tab apunta a ella con una mira."
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/terminal.rml:24
@@ -1121,89 +1127,99 @@ msgstr "Tab: apuntar con una mira"
 msgid "Crosshair: aim and press E · Tab: mouse"
 msgstr "Mira: apunta y pulsa E · Tab: ratón"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:161
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:185
 msgid "Effects"
 msgstr "Efectos"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:161
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:185
 msgid "Interface"
 msgstr "Interfaz"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:236
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:260
 msgid "3D"
 msgstr "3D"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:237
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261
 msgid "2D"
 msgstr "2D"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:238
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
 msgid "Physics"
 msgstr "Física"
 
 #. RML <button>
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:240
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:264
 #: MainframeEngine/Assets/UI/settings/settings.rml:28
 msgid "Audio"
 msgstr "Audio"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:241
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:267
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:265
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:291
 msgid "UI"
 msgstr "Interfaz"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:139
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:49
 #, csharp-format
 msgid "{0} crate"
 msgid_plural "{0} crates"
 msgstr[0] "{0} caja"
 msgstr[1] "{0} cajas"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:140
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:50
 msgid "Saving…"
 msgstr "Guardando…"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:155
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:65
 msgid "Loaded."
 msgstr "Cargada."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:156
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:66
 #, csharp-format
 msgid "The save was damaged: restored the copy from {0}."
 msgstr "La partida estaba dañada: se restauró la copia de las {0}."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:157
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:67
 msgid "This slot is empty."
 msgstr "Esta ranura está vacía."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:158
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:68
 msgid "This save comes from a newer version of the game."
 msgstr "Esta partida es de una versión más reciente del juego."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:159
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:69
 msgid "The save could not be loaded."
 msgstr "No se pudo cargar la partida."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:169
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:102
 msgid "Saved."
 msgstr "Guardada."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:169
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:102
 msgid "The game could not be saved."
 msgstr "No se pudo guardar la partida."
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:180
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:125
+msgid "Empty"
+msgstr "Vacía"
+
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:125
+msgid "Unreadable"
+msgstr "Ilegible"
+
+#: Examples/Demo/Demo/Src/Physics/CrateSaves.cs:127
 #, csharp-format
 msgid "Slot {0}"
 msgstr "Ranura {0}"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:185
-msgid "Empty"
-msgstr "Vacía"
+#. project.mfproj input action "aim"
+#: Examples/Demo/project.mfproj
+msgid "Aim at the terminal"
+msgstr "Apuntar a la terminal"
 
-#: Examples/Demo/Demo/Src/Physics/Physics3DPanel.cs:188
-msgid "Unreadable"
-msgstr "Ilegible"
+#. project.mfproj input action "click"
+#: Examples/Demo/project.mfproj
+msgid "Click in the scene"
+msgstr "Hacer clic en la escena"
 
 #. project.mfproj input action "drop"
 #: Examples/Demo/project.mfproj
@@ -1233,6 +1249,11 @@ msgstr "Salir"
 #: MainframeEngine/Assets/UI/settings/settings.rml:23
 msgid "Settings"
 msgstr "Ajustes"
+
+#. project.mfproj input action "shove"
+#: Examples/Demo/project.mfproj
+msgid "Shove a character"
+msgstr "Empujar a un personaje"
 
 #. project.mfproj input action "use"
 #: Examples/Demo/project.mfproj
@@ -1833,131 +1854,159 @@ msgctxt "input"
 msgid "RS Down"
 msgstr "RS abajo"
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:109
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:102
 #, csharp-format
 msgctxt "crash"
 msgid "{0} closed unexpectedly last time"
 msgstr "{0} se cerró inesperadamente la última vez"
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:111
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:104
 #, csharp-format
 msgid "There is {0} earlier report in the same folder."
 msgid_plural "There are {0} earlier reports in the same folder."
 msgstr[0] "Hay {0} informe anterior en la misma carpeta."
 msgstr[1] "Hay {0} informes anteriores en la misma carpeta."
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:117
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:110
 msgctxt "crash"
 msgid "The graphics driver stopped responding."
 msgstr "El controlador gráfico dejó de responder."
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:118
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:111
 msgctxt "crash"
 msgid "The game stopped without saying why (a native crash, a forced quit or a power loss)."
 msgstr "El juego se detuvo sin indicar el motivo (un fallo nativo, un cierre forzado o un corte de corriente)."
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:119
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:112
 msgctxt "crash"
 msgid "The game stopped responding."
 msgstr "El juego dejó de responder."
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:142
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:135
 #, csharp-format
 msgctxt "crash"
 msgid "The folder could not be opened: {0}"
 msgstr "No se pudo abrir la carpeta: {0}"
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:154
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:147
 msgctxt "crash"
 msgid "The report was copied."
 msgstr "Se copió el informe."
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:190
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:183
 msgctxt "crash"
 msgid "Sending…"
 msgstr "Enviando…"
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:203
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:196
 msgctxt "crash"
 msgid "The report was sent. Thank you!"
 msgstr "Se envió el informe. ¡Gracias!"
 
-#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:208
+#: MainframeEngine/Src/UI/Crash/CrashPrompt.cs:201
 #, csharp-format
 msgctxt "crash"
 msgid "The report could not be sent: {0}"
 msgstr "No se pudo enviar el informe: {0}"
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:320
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:608
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:294
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:583
 #, csharp-format
 msgid "Reverting in {0} second"
 msgid_plural "Reverting in {0} seconds"
 msgstr[0] "Se revierte en {0} segundo"
 msgstr[1] "Se revierte en {0} segundos"
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:420
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:395
 #, csharp-format
 msgctxt "settings"
 msgid "{0} cannot be changed."
 msgstr "{0} no se puede cambiar."
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:428
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:403
 msgctxt "settings"
 msgid "Press a gamepad button. Back cancels."
 msgstr "Pulsa un botón del mando. Back cancela."
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:429
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:404
 msgctxt "settings"
 msgid "Press a key or mouse button. Esc cancels, Backspace clears."
 msgstr "Pulsa una tecla o un botón del ratón. Esc cancela, Retroceso borra."
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:444
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:419
 #, csharp-format
 msgctxt "settings"
 msgid "{0} is used by {1}."
 msgstr "{0} ya lo usa {1}."
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:445
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:420
 #, csharp-format
 msgctxt "settings"
 msgid "{0} was swapped with {1}."
 msgstr "{0} se intercambió con {1}."
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:719
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:694
 msgctxt "settings"
 msgid "Unlimited"
 msgstr "Sin límite"
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:725
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:700
 msgctxt "settings"
 msgid "Master"
 msgstr "General"
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:726
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:701
 msgctxt "settings"
 msgid "Music"
 msgstr "Música"
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:727
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:702
 msgctxt "settings"
 msgid "Effects"
 msgstr "Efectos"
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:728
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:703
 msgctxt "settings"
 msgid "Interface"
 msgstr "Interfaz"
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:729
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:704
 msgctxt "settings"
 msgid "Voice"
 msgstr "Voz"
 
-#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:730
+#: MainframeEngine/Src/UI/Settings/SettingsMenu.cs:705
 msgctxt "settings"
 msgid "Ambience"
 msgstr "Ambiente"
+
+#. RML <span>
+#~ msgid "Async paths"
+#~ msgstr "Caminos asíncronos"
+
+#. RML <p>
+#~ msgid "AnimatedSprite2D: flipbook animations sliced from one sprite sheet into SpriteFrames, with Godot's timing and signals."
+#~ msgstr "AnimatedSprite2D: animaciones fotograma a fotograma recortadas de una hoja de sprites en SpriteFrames, con la temporización y las señales de Godot."
+
+#. RML <p>
+#~ msgid "TileMapLayer: chunked tile layers painted from one TileSet, with per-chunk collision bodies, y-sorted rows and custom data."
+#~ msgstr "TileMapLayer: capas de mosaicos por bloques pintadas con un TileSet, con cuerpos de colisión por bloque, filas ordenadas por Y y datos personalizados."
+
+#. RML <p>
+#~ msgid "A shadow chases the hero on a navigation grid read from the walls layer. Click the map to add or remove a wall. WASD or the arrow keys walk."
+#~ msgstr "Una sombra persigue al héroe por una cuadrícula de navegación leída de la capa de muros. Haz clic en el mapa para añadir o quitar un muro. WASD o las flechas caminan."
+
+#. RML <p>
+#~ msgid "GpuParticles3D: additive HDR flames and sparks that glow, lit smoke sorted back to front, and a rain box of velocity-aligned streaks."
+#~ msgstr "GpuParticles3D: llamas y chispas HDR aditivas que brillan, humo iluminado ordenado de atrás hacia delante y una caja de lluvia con estelas alineadas con la velocidad."
+
+#. RML <p>
+#~ msgid "Path2D curves with PathFollow2D followers: cars lapping a closed track, a lift that ping-pongs, and a guard walking a patrol route."
+#~ msgstr "Curvas Path2D con seguidores PathFollow2D: coches que dan vueltas a un circuito cerrado, un elevador que va y viene y un guardia que recorre su ronda."
+
+#. RML <p>
+#~ msgid "Platforms on Path3D followers carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+#~ msgstr "Las plataformas sobre seguidores Path3D llevan la cápsula: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
 
 #. RML <h1>
 #~ msgid "Sound FX"

@@ -69,8 +69,38 @@ internal static class Diagnostics
         "'{0}' declares {1} [Replicated] members; a type may declare at most 64 (move some to a base or child node)",
         NetCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private const string EcsCategory = "MainframeEngine.Ecs";
+
+    public static readonly DiagnosticDescriptor InvalidSystem = new(
+        "MFG013", "Invalid [System] method",
+        "[System] method '{0}' {1}",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidSystemParameter = new(
+        "MFG014", "Invalid [System] parameter",
+        "[System] parameter '{0}' {1}",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor CapturingLambdaInSystem = new(
+        "MFG015", "Capturing lambda in a system",
+        "The lambda in system '{0}' captures '{1}', which allocates on every call; make it static and pass what it needs, or write the loop out",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor TagWithFields = new(
+        "MFG016", "Tag with data",
+        "Tag '{0}' has the field '{1}', but tags store no data and its value would be lost; remove the field, or remove ITag to make it a component",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
+    public static readonly DiagnosticDescriptor InvalidComponent = new(
+        "MFG017", "Invalid [Component] struct",
+        "[Component] '{0}' {1}",
+        EcsCategory, DiagnosticSeverity.Error, isEnabledByDefault: true);
+
     public static DiagnosticDescriptor ById(string id) => id switch
     {
+        "MFG013" => InvalidSystem,
+        "MFG014" => InvalidSystemParameter,
+        "MFG017" => InvalidComponent,
         "MFG007" => InvalidReplicated,
         "MFG008" => InvalidRpc,
         "MFG009" => TooManyReplicated,

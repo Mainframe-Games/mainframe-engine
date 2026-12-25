@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -11,8 +12,9 @@ namespace MainframeEngine;
 /// keeps its joints: they are re-created at the authored frames, with limits measured from the authored pose.
 /// </summary>
 /// <remarks>
-/// Jitter2 keeps no constraint between two bodies that are not dynamic: such a joint waits (<see cref="IsActive"/>
-/// false) until one of them is dynamic again. Every Jitter2 call is in <see cref="PhysicsSpace3D"/> and the joint types.
+/// A joint between two bodies that are not dynamic does nothing, so it waits (<see cref="IsActive"/>
+/// false) until one of them is dynamic again. A joint type describes itself (<see cref="Describe"/>); the engine's own
+/// constraint in the solver does the rest (ADR 0344).
 /// </remarks>
 [EditorIcon("link", Family = EditorIconFamily.Physics)]
 public abstract class Joint3D : Node3D
@@ -197,20 +199,15 @@ public abstract class Joint3D : Node3D
         localRotation = Quaternion.Normalize(inverse * rotation);
     }
 
-    /// <summary>Creates the type's Jitter2 constraints into <paramref name="record"/> (bodies and frames are set).</summary>
-    internal abstract void CreateConstraints(JointRecord3D record);
+    /// <summary>What the joint holds, limits and drives, for <see cref="JoltBackend3D"/>; every axis comes in free.</summary>
+    internal void Describe(JointRecord3D record, ref JoltJointDesc joint) =>
+        BodyJoint3D.From(this).Describe(this is Generic6DofJoint3D axes ? JointAxes3D.From(axes) : default, record.AuthoredLength, ref joint);
 
-    /// <summary>Applies the properties Jitter2 can change in place (limits, motors).</summary>
-    internal virtual void ApplyLive(JointRecord3D record)
+    /// <summary>The angle (−π…π) about <paramref name="axis"/> of <paramref name="rotation"/>, whatever else it turns.</summary>
+    internal static float AngleAbout(Quaternion rotation, Vector3 axis)
     {
-    }
-
-    /// <summary>The joint has a spring the space applies before each step (<see cref="ApplySpring"/>).</summary>
-    internal virtual bool HasSpring => false;
-
-    /// <summary>Applies the joint's spring for one step of <paramref name="delta"/> seconds.</summary>
-    internal virtual void ApplySpring(JointRecord3D record, float delta)
-    {
+        var angle = 2f * MathF.Atan2(Vector3.Dot(new Vector3(rotation.X, rotation.Y, rotation.Z), axis), rotation.W);
+        return angle > MathF.PI ? angle - MathF.Tau : angle < -MathF.PI ? angle + MathF.Tau : angle;
     }
 
     /// <summary>Where body B is anchored, given the joint's global pose (the joint's origin unless a type says otherwise).</summary>
@@ -232,7 +229,7 @@ public abstract class Joint3D : Node3D
     }
 
     /// <summary>Small crosses at both anchors and the segment between them when they separate.</summary>
-    private protected static void DrawAnchors(DebugLines lines, in Transform3D frame, Vector3 anchorB, Vector4 color, float size = 0.06f)
+    internal static void DrawAnchors(DebugLines lines, in Transform3D frame, Vector3 anchorB, Vector4 color, float size = 0.06f)
     {
         var a = frame.Origin;
         lines.AddLine(a - Vector3.UnitX * size, a + Vector3.UnitX * size, color);

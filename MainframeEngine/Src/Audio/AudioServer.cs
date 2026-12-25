@@ -1,5 +1,6 @@
 using System.Numerics;
 using MainframeEngine.Audio;
+using MainframeEngine.Ecs;
 using SoundFlow.Structs;
 
 namespace MainframeEngine;
@@ -91,6 +92,9 @@ public sealed partial class AudioServer : IFrameServer
     private readonly AudioStreamer _streamer = new();
     private readonly List<AudioGraph> _retiring = [];
     private readonly List<AudioListener3D> _listeners = [];
+    private readonly EmitterVoicesAnywhere _emitters = new();
+    private readonly EmitterVoices3D _emitters3D = new();
+    private readonly EmitterVoices2D _emitters2D = new();
 
     private AudioGraph _graph;
     private AudioBus[] _buses = [];
@@ -113,7 +117,10 @@ public sealed partial class AudioServer : IFrameServer
     private Transform2D _canvasTransform2D = Transform2D.Identity;
     private Vector2 _screenSize2D;
     private bool _listenerInitialized;
-    private Node? _listenerSource;
+    private World? _listenerWorld;
+    private Query? _listenerQuery;
+    private Entity _listenerEntity; // null: a node is heard from
+    private object? _listenerSource;
 
     private AudioServer(AudioOutput output, AudioBusLayout layout, SceneTree? tree, in AudioOptions options)
     {
@@ -749,6 +756,7 @@ public sealed partial class AudioServer : IFrameServer
         UpdateBusGains();
 
         var paused = Tree?.Paused ?? false;
+        UpdateEmitters(paused);
         for (var i = 0; i < _slots.Length; i++)
         {
             ref var slot = ref _slots[i];
@@ -797,6 +805,16 @@ public sealed partial class AudioServer : IFrameServer
             // G15: the game plays on in silence; a non-fatal report says why (once per exception type).
             CrashReporter.ReportError(fault, CrashKind.AudioThread, "The audio mixer stopped after an error on the audio thread; the game kept running without sound.");
         }
+    }
+
+    // Entities with a sound (docs/audio/audio.md#emitters-as-entities). In edit mode they are silent, as the nodes are.
+    private void UpdateEmitters(bool paused)
+    {
+        var world = Tree is { EditMode: false } tree ? tree.WorldOrNull : null;
+        _emitters.Update(this, world, paused);
+        _emitters3D.Update(this, world, paused);
+        _emitters2D.Update(this, world, paused);
+        world?.MusicPlayers.Update(this, paused);
     }
 
     private static bool CanProcess(ProcessMode mode, bool paused) => mode switch
@@ -855,13 +873,18 @@ public sealed partial class AudioServer : IFrameServer
     private void UpdateListener(float delta)
     {
         Transform3D listener;
-        Node? source = null;
+        object? source = null;
         if (_currentListener is { } node && node.IsInsideTree)
         {
             listener = node.GlobalTransform;
             source = node;
         }
-        else if (Tree?.Root.ActiveCamera3D is { } camera)
+        else if (TryFindListener(out var entity, out listener))
+        {
+            _listenerInitialized &= entity == _listenerEntity;
+            _listenerEntity = entity;
+        }
+        else if (Tree?.Root.ViewCamera is { } camera)
         {
             listener = camera.GlobalTransform;
             source = camera;
@@ -869,6 +892,7 @@ public sealed partial class AudioServer : IFrameServer
         else
         {
             listener = Transform3D.Identity;
+            _listenerInitialized = false;
         }
 
         // Velocity (doppler) only from consecutive positions of the same listener: switching listeners would
@@ -888,6 +912,31 @@ public sealed partial class AudioServer : IFrameServer
             _listener2D = _canvasTransform2D.AffineInverse().TransformPoint(_screenSize2D * 0.5f);
         }
         _listenerInitialized = true;
+    }
+
+    // The listener among the entities.
+    private bool TryFindListener(out Entity found, out Transform3D place)
+    {
+        (found, place) = (default, Transform3D.Identity);
+        if (Tree is not { EditMode: false } tree || tree.WorldOrNull is not { } world)
+            return false;
+        if (!ReferenceEquals(world, _listenerWorld))
+            (_listenerWorld, _listenerQuery) = (world, world.Query<AudioListener, LocalTransform>());
+        var best = int.MinValue;
+        foreach (var chunk in _listenerQuery!)
+        {
+            var listeners = chunk.ReadColumn<AudioListener>();
+            for (var i = 0; i < listeners.Length; i++)
+            {
+                var entity = chunk.Entities[i];
+                if (!listeners[i].Enabled || (!found.IsNull && (listeners[i].Priority < best || (listeners[i].Priority == best && entity != _listenerEntity))))
+                    continue;
+                (found, best) = (entity, listeners[i].Priority);
+                place = EntityPlace.Transform3D(chunk, i, tree.Root.World3D.OriginCell);
+            }
+        }
+
+        return !found.IsNull;
     }
 
     private void UpdateMeters()
@@ -1251,7 +1300,7 @@ public sealed partial class AudioServer : IFrameServer
     }
 }
 
-/// <summary>A node that plays voices through the <see cref="AudioServer"/> (the audio player nodes).</summary>
+/// <summary>What plays voices through the <see cref="AudioServer"/>: the audio player nodes, and the entities' <see cref="EmitterVoice"/>s.</summary>
 internal interface IAudioVoiceOwner
 {
     /// <summary>Whether the owner's voices may play now (process mode vs pause, <c>StreamPaused</c>).</summary>

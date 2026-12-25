@@ -18,6 +18,8 @@ public static class SceneFormat
 
     internal static JsonElement UpgradeFile(JsonElement root, int format, string source)
     {
+        if (format == EntityScene.Format)
+            throw new InvalidDataException($"'{source}' is a scene of entities, not of nodes: load it as an EntityScene.");
         if (format > Current)
             throw new InvalidDataException($"'{source}' has format {format}; this engine reads up to {Current}. Update the engine.");
         if (format < 1)

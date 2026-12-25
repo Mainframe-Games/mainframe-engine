@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -122,7 +124,7 @@ public static class ParticleFx
         Preprocess = 4f,
         UseFixedSeed = true,
         Seed = seed,
-        DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+        DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
         MaterialOverride = new StandardMaterial3D
         {
             ShadingMode = ShadingMode.BlinnPhong,
@@ -166,7 +168,7 @@ public static class ParticleFx
         Preprocess = 1f,
         UseFixedSeed = true,
         Seed = seed,
-        DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+        DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
         VisibilityAabb = new Aabb(-extents - new Vector3(1f, 9f, 1f), extents + Vector3.One),
         DrawPass1 = new QuadMesh { Size = new Vector2(0.015f, 0.4f) },
         MaterialOverride = new StandardMaterial3D
@@ -234,10 +236,10 @@ public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(hos
         var sprite = ParticleFx.SoftDisc();
         var fire = new Node3D { Name = "Campfire", Position = new Vector3(0f, 0.2f, 0f) };
         scene.AddChild(fire);
-        fire.AddChild(ParticleFx.Flames(sprite));
-        fire.AddChild(ParticleFx.Embers());
         var smoke = ParticleFx.Smoke(sprite);
         smoke.Position = new Vector3(0f, 0.65f, 0f);
+        fire.AddChild(ParticleFx.Flames(sprite));
+        fire.AddChild(ParticleFx.Embers());
         fire.AddChild(smoke);
 
         scene.AddChild(new WorldEnvironment
@@ -256,7 +258,7 @@ public sealed class ParticleCampfireScene(HostOptions host) : RenderTestGame(hos
             },
         });
         Renderer.SetClearColor(0.015f, 0.02f, 0.04f);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)
@@ -290,7 +292,7 @@ public sealed class ParticleSortedSmokeScene(HostOptions host) : RenderTestGame(
             UseFixedSeed = true,
             Seed = 21,
             Position = new Vector3(0f, 0.6f, 0f),
-            DrawOrder = GpuParticles3D.DrawOrderEnum.ViewDepth,
+            DrawOrder = MainframeEngine.GpuParticles3D.DrawOrderEnum.ViewDepth,
             DrawPass1 = new QuadMesh { Size = new Vector2(0.35f, 0.35f) },
             MaterialOverride = new StandardMaterial3D
             {
@@ -320,7 +322,7 @@ public sealed class ParticleSortedSmokeScene(HostOptions host) : RenderTestGame(
             },
         });
         Renderer.SetClearColor(0.03f, 0.03f, 0.04f);
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     protected override void UpdateScene(in GameTime gameTime)

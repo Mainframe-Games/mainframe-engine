@@ -52,8 +52,8 @@ internal sealed class NavigationQueryScratch
     /// <summary>Grows to every grid and the mesh of <paramref name="map"/> now (main thread, no query running).</summary>
     public void Prepare(NavigationMap2D map)
     {
-        foreach (var region in map.RegionList)
-            GridFor(region.LiveGrid);
+        foreach (var region in map.Grids)
+            GridFor(region.Grid);
         if (map.Mesh.PolyCount > 0)
             Mesh.Reset(map.Mesh);
     }

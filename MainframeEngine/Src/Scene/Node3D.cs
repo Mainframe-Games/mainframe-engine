@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -20,7 +21,7 @@ namespace MainframeEngine;
 /// </para>
 /// </remarks>
 [EditorIcon("axis-x", Family = EditorIconFamily.Space3D)]
-public class Node3D : Node, ITransformNotifiable
+public class Node3D : Node, ITransformNotifiable, ILinkedNode<LocalTransform>
 {
     [Flags]
     private enum Dirty : byte
@@ -34,6 +35,10 @@ public class Node3D : Node, ITransformNotifiable
         // propagation loop reads one field.
         TrackGlobal = 8,
         TrackLocal = 16,
+
+        // The node has an entity (NodeEntities), and its transform was set since the entity got it.
+        Linked = 32,
+        Moved = 64,
     }
 
     private Vector3 _position;
@@ -47,6 +52,7 @@ public class Node3D : Node, ITransformNotifiable
     private bool _visible = true;
     private bool _notifyTransform;
     private bool _notificationQueued;
+    private int _entitySlot;
 
     /// <summary>Position relative to the parent.</summary>
     [Export]
@@ -159,7 +165,7 @@ public class Node3D : Node, ITransformNotifiable
         }
     }
 
-    /// <summary>World position.</summary>
+    /// <summary>World position, relative to the middle of <see cref="World3D.OriginCell"/>, which is the world's origin unless a game set it.</summary>
     public Vector3 GlobalPosition
     {
         get
@@ -172,6 +178,16 @@ public class Node3D : Node, ITransformNotifiable
             var parent = ParentNode3D;
             Position = parent is null ? value : parent.GlobalTransform.AffineInverse().TransformPoint(value);
         }
+    }
+
+    /// <summary>
+    /// Where the node is in a world of any size (docs/engine/transforms.md#cells): <see cref="GlobalPosition"/> with the
+    /// <see cref="World3D.OriginCell"/> it is relative to.
+    /// </summary>
+    public WorldPosition GlobalWorldPosition
+    {
+        get => new WorldPosition(GetWorld3D()?.OriginCell ?? default, GlobalPosition).Normalized();
+        set => GlobalPosition = value.RelativeTo(GetWorld3D()?.OriginCell ?? default);
     }
 
     /// <summary>World rotation.</summary>
@@ -191,6 +207,69 @@ public class Node3D : Node, ITransformNotifiable
             UpdateGlobal();
             return _globalMatrix;
         }
+    }
+
+    /// <summary>
+    /// The node's entity in the tree's ECS world (docs/engine/transforms.md#nodes): add components to it for systems to work on, and
+    /// attach entities to it with <see cref="Ecs.Parent"/>. The first use creates the world; <see cref="Ecs.Entity.Null"/> outside a tree.
+    /// The node's transform and the entity's <see cref="LocalTransform"/> are made the same around every schedule. It is despawned
+    /// when the node leaves the tree.
+    /// </summary>
+    public Entity Entity
+    {
+        get
+        {
+            if (Tree is { } tree)
+                _ = tree.World;
+            return LinkedEntity;
+        }
+    }
+
+    private Entity LinkedEntity { get; set; }
+
+    Entity ILinkedNode<LocalTransform>.LinkedEntity => LinkedEntity;
+
+    Entity ILinkedNode<LocalTransform>.ParentEntity => ParentNode3D?.LinkedEntity ?? default;
+
+    LocalTransform ILinkedNode<LocalTransform>.Local => new(_position, _rotation, _scale);
+
+    void ILinkedNode<LocalTransform>.Link(World world, int slot)
+    {
+        ILinkedNode<LocalTransform> node = this;
+        var cell = GetWorld3D()?.OriginCell ?? default;
+        LinkedEntity = node.ParentEntity is { IsNull: false } parent
+            ? world.Spawn(node.Local, default(GlobalTransform), cell, new NodeLink(slot), new Parent(parent))
+            : world.Spawn(node.Local, default(GlobalTransform), cell, new NodeLink(slot));
+        _entitySlot = slot;
+        _dirty = (_dirty | Dirty.Linked) & ~Dirty.Moved;
+    }
+
+    int ILinkedNode<LocalTransform>.Unlink()
+    {
+        LinkedEntity = default;
+        _dirty &= ~(Dirty.Linked | Dirty.Moved);
+        return _entitySlot;
+    }
+
+    bool ILinkedNode<LocalTransform>.TakeMoved()
+    {
+        var moved = (_dirty & Dirty.Moved) != 0;
+        _dirty &= ~Dirty.Moved;
+        return moved;
+    }
+
+    void ILinkedNode<LocalTransform>.TakeFromEntity(in LocalTransform local)
+    {
+        if ((_dirty & Dirty.Moved) != 0 || (local.Translation == _position && local.Rotation == _rotation && local.Scale == _scale))
+            return;
+        if (local.Rotation != _rotation)
+            _dirty |= Dirty.Euler;
+        _position = local.Translation;
+        _rotation = local.Rotation;
+        _scale = local.Scale;
+        _dirty |= Dirty.Moved; // the entity has it already: do not queue the node
+        MarkLocalDirty();
+        _dirty &= ~Dirty.Moved;
     }
 
     /// <summary>The parent if it is a <see cref="Node3D"/> (transforms only chain through 3D parents).</summary>
@@ -302,6 +381,12 @@ public class Node3D : Node, ITransformNotifiable
         _dirty |= Dirty.Local;
         if ((_dirty & Dirty.TrackLocal) != 0)
             OnLocalTransformChanged();
+        if ((_dirty & (Dirty.Linked | Dirty.Moved)) == Dirty.Linked)
+        {
+            _dirty |= Dirty.Moved;
+            Tree!.OnNodeMoved(this);
+        }
+
         InvalidateGlobal();
     }
 

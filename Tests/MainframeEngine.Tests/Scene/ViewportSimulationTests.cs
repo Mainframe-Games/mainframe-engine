@@ -13,7 +13,7 @@ namespace MainframeEngine.Tests.Scene;
 public sealed class ViewportSimulationTests : IDisposable
 {
     private readonly SceneTree _tree;
-    private readonly PhysicsServer3D _physics = new(new PhysicsSettings3D { MultiThreaded = false });
+    private readonly PhysicsServer3D _physics = new(new PhysicsSettings3D());
 
     public ViewportSimulationTests()
     {

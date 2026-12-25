@@ -30,7 +30,7 @@ internal sealed class WatchRun : IDisposable
     private readonly List<(long Tick, string Kind, string Name)> _events = [];
     private readonly AudioServer? _audio;
     private readonly SaveServer? _saves;
-    private Node? _scene;
+    private object? _scene;
     private int _updates;
 
     private WatchRun(SceneTree tree, Stream file, List<(string, string[])>? watch)
@@ -102,12 +102,12 @@ internal sealed class WatchRun : IDisposable
     public void Update()
     {
         var tick = _tree.Input.InputTick;
-        var scene = _tree.CurrentScene;
+        var scene = _tree.CurrentSceneObject;
         if (!ReferenceEquals(scene, _scene))
         {
             _scene = scene;
             if (scene is not null)
-                _events.Add((tick, "scene", scene.SceneFilePath ?? scene.Name));
+                _events.Add((tick, "scene", _tree.CurrentScenePath ?? _tree.CurrentScene?.Name ?? ""));
         }
 
         foreach (var (at, kind, name) in _events)
@@ -124,12 +124,12 @@ internal sealed class WatchRun : IDisposable
         _json.WriteStartObject();
         _json.WriteNumber("tick", tick);
         _json.WriteStartObject("values");
-        if (scene is not null)
+        if (_tree.CurrentScene is { } nodes)
         {
             if (_watch is null)
-                WriteBodies(scene, scene);
+                WriteBodies(nodes, nodes);
             else
-                WriteWatched(scene);
+                WriteWatched(nodes);
         }
 
         _json.WriteEndObject();

@@ -3,6 +3,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// PCSS (ADR 0167): a top-down camera over a white floor. A plank 6.5 m up (above the camera, out of view) and a thin wall
 /// 1 m tall standing on the floor cast shadows side by side; with the sun's <see cref="DirectionalLight3D.LightAngularDistance"/>

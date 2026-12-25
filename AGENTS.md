@@ -31,7 +31,7 @@ just publish-local    # the Demo zip and the NuGet packages like the release wor
 just export [args]    # mf-export: a game's export presets from project.mfproj (--preset, --all, --list, --pack-list; G5, docs/export/game-export.md)
 just export-smoke     # the Demo exported packed (Assets.mfpak) vs its loose Release build, screenshots compared (needs a display, magick)
 just l10n-check       # committed .mo files match their .po (CI runs it)
-just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`; `mfe upgrade [--check]`: old files and legacy names brought current, the MF2xxx list)
+just mfe <group> …    # mfe, the engine CLI, in the current directory (G1c: `mfe anim rig|poses|bake|describe|check|list|render|gait`; `mfe sfx list|render`; `mfe upgrade [--check]`: old files and legacy names brought current, the MF2xxx list; `mfe scene upgrade [--check]`: scenes of nodes to scenes of entities)
 just upgrade-sample   # Examples/UpgradeSample/v1: its `mfe upgrade baseline` recorded and reproduced (CI job "template (demo)"; docs/upgrade/2.0/sameness.md)
 just l10n-engine      # the engine's own strings (settings menu, input names) → Assets/UI/settings/settings.pot
 just tidy [branch]    # remove local worktrees and branches whose PR has merged (build/tidy.sh; --dry-run lists; test: build/tidy-test.sh)
@@ -119,6 +119,27 @@ repo's `just forest` runs `Forest Demo.app`).
 - `MainframeEngine/Src/Scene/` — Godot-style node tree: `Node`, `SceneTree`, `Node3D`/`Node2D`, transforms, `NodePath`,
   camera/light/sky/grid nodes (`Nodes3D/`, `Nodes2D/`), input events
 - `MainframeEngine/Src/Nodes/` — drawable/network nodes: `SpineNode`, `NetworkNode` (meshes: `Scene/Nodes3D/GeometryInstance3D.cs`)
+- Render world (#361, ADR 0325, `docs/rendering/render-world.md`): `Rendering/Meshes/RenderWorld.cs`, one ECS entity per
+  `GeometryInstance3D` of a `World3D` with its model matrix, bounds and ranges in columns; `MeshRenderer.Extract` reads only
+  nodes that called `MarkRenderDirty`, so a new property the renderer reads must call it (`ReportsRenderChanges`); `RenderWorld.Areas.cs`/`.Chunks.cs`
+  (#441, ADR 0331) keep neighbours in the same chunks (blocks of 512 m, cells of 64 m) and what a chunk shares, so culling skips whole chunks; `RenderCulling.cs` (#362, ADR 0326) culls the
+  rows on the workers for a view or a shadow pass into batches of a `RenderSet` (mesh + materials,
+  `MeshRenderer.Batches.cs`): one `MeshDrawItem` per batch, its instances in `MeshViewDraws.Instances`;
+  `InstanceWriter.cs` (#363, ADR 0327) writes them from the columns into the instance buffer on the workers
+- Meshes of entities (#374, ADR 0350, `docs/rendering/render-world.md#entities`): `Rendering/Meshes/MeshComponents.cs` (`MeshInstance`, `VisibilityRange`), `EntityMeshes.cs` (changed chunks of the
+  game's world into the render world, on the workers), `MeshRenderer.Entities.cs` (`EntityLook`: mesh and materials that entities share), `EntityMultiMeshes.cs` (`MultiMeshInstance`, ADR 0368), `FacesCamera` (billboards, posed per view in `MeshRenderer.Entities.cs`)
+- A game of systems (#374, ADR 0351, `docs/rendering/camera-and-environment-of-entities.md`): `Rendering/Camera/` (`CameraView`; `IViewCamera`: engine code asks `SceneViewport.ViewCamera`, never `ActiveCamera3D`),
+  `Scene/SceneEnvironment.cs` (the settings and sky of a `WorldEnvironment` or a world resource; the renderer reads `World3D.ActiveEnvironment`), `Project/GameSetup.cs` (`GameHost.Run(args, setup, …)`, `GameExit`)
+- Views into a texture (ADR 0399, `docs/rendering/camera-and-environment-of-entities.md#views-into-a-texture`): `Rendering/Camera/OffscreenView.cs` (`OffscreenView`, `RendersTo`), `OffscreenViews.cs` (a `SubViewport` outside of the
+  tree for each; a world of its own is worked out there too, so what the tree does each frame to show its world must be done in `Studio` as well)
+- Lights, decals and probes of entities (#371, ADR 0340, `docs/rendering/lights-of-entities.md`): `Lighting/Entities/` (`OmniLightSource`, `SpotLightSource`,
+  `DirectionalLightSource`, `ReflectionProbe`, `LightProbes`; `EntityLighting` gathers all once a frame), `Rendering/Meshes/EntityDecals.cs`
+  (`DecalProjector` + `DecalSettings`); `LightProbeBake` and the world resource `LightProbeBakes` (ADR 0397), on `Lighting/Probes/ProbeBaking.cs`, which `LightProbeVolume` runs on too; `DayCycle` (ADR 0390, what the `DayNightCycle` node runs on too; `DayCycles` moves its lights before `PostUpdate`); `RENDER_ENTITIES=1` runs any render test with its nodes turned into entities
+- Render origin (#440, ADR 0323, `docs/rendering/render-origin.md`): `Rendering/RenderOrigin.cs`; whatever is written for a shader
+  is relative to `World3D.RenderOrigin` (`FrameContext.Origin`), CPU code stays in node coordinates;
+  shader patterns fixed to the world put it back (`originToWorld`, `renderOriginUv` in `include/frame.slang`); `RENDER_ORIGIN=1024,-2048` runs any render test
+  with one. Game surface shaders and compute passes keep world coordinates: `SurfaceShaderCompiler` and
+  `Mesh/InstancesRelative.vk.comp` convert
 - Rendering features (G6, `docs/rendering/rendering-features.md`): mesh levels of detail (ADR 0245: `MeshLod` in
   `Rendering/Resources/Mesh.cs`, `Rendering/Meshes/LodSelection.cs`, authored `_LODn` import in
   `Resources/Import/ModelLods.cs`), forward decals (ADR 0246: `Scene/Nodes3D/Decal.cs`, `Rendering/Meshes/DecalSelection.cs`
@@ -134,7 +155,8 @@ repo's `just forest` runs `Forest Demo.app`).
   `Rendering/Post/VolumetricClouds.cs`, `rendering.cloudQuality`; `docs/rendering/clouds.md`)
 - Particles (ADRs 0206, 0303): `Scene/Particles/` (`ParticleProcessMaterial`, shared 2D/3D; `ParticleSimulation3D`, the CPU
   target of both nodes (planar for 2D), with per-particle `ParticleRandom` streams and `ParticleCurveTables`;
-  `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`),
+  `ParticleEmitterDriver`, the clock and target switch both nodes share; `ParticleSimulationTarget`, `ParticleState`; `ParticleEffect3D` + `ParticleEmitter3D`, run by `ParticleEmitters`:
+  particles of entities, #370, ADR 0339; `ParticleEffect2D` + `ParticleEmitter2D` on the canvas, run by `ParticleEmitters2D`, ADR 0365; `ParticleQuads`, shared with `GpuParticles2D`),
   `Scene/Nodes3D/GpuParticles3D.cs`, `Scene/Nodes2D/GpuParticles2D.cs`, `Rendering/Particles/` (`ParticleRenderer`, its
   own pipelines, not `MeshRenderer`; `ParticleSimulator`: the GPU target's compute kernels
   `Assets/Shaders/Particles/ParticleSimulate`/`ParticleInstances`/`ParticleSort` (bitonic) with `include/particles.slang`,
@@ -143,22 +165,45 @@ repo's `just forest` runs `Forest Demo.app`).
 - Paths (ADRs 0215, 0242, 0243): `Scene/Nodes3D/Paths/` (`Path3D`, `PathFollow3D`: progress, rotation modes, `Speed`;
   `PathMotion`, `CurveTerrainFit`) and `Scene/Nodes2D/Paths/` (`Path2D`, `PathFollow2D`) over `Resources/Curve3D.cs`
   (`Closed`, tangents, `UpVectorEnabled`) and `Resources/Curve2D.cs`, both baked (with a closest-point grid) by
-  `Resources/CurveBaker.cs`; moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
+  `Resources/CurveBaker.cs`; followers as entities in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are `AnimatableBody3D`/`2D` with `CharacterBody*` platform riding; see
   `docs/navigation/paths.md`
+- Terrain (`docs/worlds/terrain.md`): `Scene/Nodes3D/Terrain/` (`TerrainGround`, the terrain without a node or an entity, with a host that shows it: `Terrain3D`, or `Entities/Terrains.cs` for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
+  materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
+- Water of entities (ADR 0395, `docs/worlds/water.md#water-of-entities`): `Scene/Nodes3D/Water/Entities/` (`River`, `Ocean`, `SprayCards`; `Rivers`), on the cores shared with the nodes: `RiverWater`, `RiverChannel` (carving), `OceanSurface`, `SprayMesh`
+- Trees of entities (ADR 0396, `docs/worlds/procedural-trees.md#trees-of-entities`): `Src/Trees/Entities/` (`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`), on `Src/Trees/TreeStand.cs`, which `TreeScatter` shows too;
+  `SurfaceMaterials` is a material per surface behind one handle, `MultiMesh.Range` who sees a batch, `Physics/3D/CompoundShape3D.cs` several shapes in one collider
 - Water (G8c, `docs/worlds/water.md`): `Scene/Nodes3D/Water/` (`River3D` with its builder and carver,
   `WaterQueries`; `Ocean3D`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298),
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`
   with `include/water.slang`, `include/ocean_waves.slang` and `include/hex_tiling.slang` (shared with the terrain splat)
 - `MainframeEngine/Src/Jobs/` — the job system (#242, ADR 0293): static `Jobs` (`Schedule`/`Run`/`CompleteAll`,
-  `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (one dependency, `Complete` helps), `IJobChunk` (thread
+  `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (`Combine` for fan-in, `Complete` helps), `JobLane` (frame before background), the internal
+  `JobGraph` (a fixed graph replayed each frame, ADR 0321), `IJobChunk` (thread
   index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the
   gates); navigation's async queries run on it; see `docs/engine/jobs.md`
+- `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; used by
+  the render world and beside the scene tree so far): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
+  structural and refused while a query iterates), `Archetype`s of native struct-of-arrays `Chunk`s (16 KB, then 128 KB), `Query` /
+  `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; `Commands` (structural changes
+  recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); `Prefab` (captured from a world, copied in
+  blocks by `World.Spawn(prefab, …)`, ADR 0330; `IEntityReferences` names a component's `Entity` fields); per-column change ticks per
+  chunk (`Column<T>`/`Get<T>` stamp, `ReadColumn<T>`/`Read<T>` do not; `ChunkView.HasChanged<T>`); `Systems/` (ADR 0320:
+  `[System]` static methods in partial classes, turned into `EcsSystem`s by `MainframeEngine.Generators/SystemGenerator.cs`,
+  MFG013/MFG014, mistakes caught by `EcsAnalyzer.cs`, MFG015/MFG016; `Events.cs`: `EventReader<T>`/`EventWriter<T>` parameters, a cursor per system, ADR 0352; `ref`/`in`/`Span` components, `Res<T>`/`ResMut<T>` world resources, `Commands`, `Lookup<T>`/`LookupMut<T>` for components of other entities (ADR 0391), `World` for a system that runs alone (ADR 0392); `Schedules` plans each
+  `Schedule` into a fixed `JobGraph` with sync points for commands (ADR 0321), the same world on any worker count); `Transforms/` (#364, ADR 0328, `docs/engine/transforms.md`:
+  `LocalTransform`, `GlobalTransform`, their `…2D` twins, `Parent`, `WorldCell`/`WorldPosition` (64 m cells, ADR 0323); `World.Hierarchy`, the breadth-first index derived from `Parent`;
+  `TransformPropagation`, the end of `Schedule.PostUpdate`); beside a scene tree since #365 (ADR 0329): `SceneTree.World` and
+  `SceneTree.Schedules` (`Scene/SceneTree.Ecs.cs`, run by `Tick`), `Node3D.Entity`/`Node2D.Entity` mirrored by `Scene/NodeEntities.cs`; `Timers/Countdown.cs` (the `Timer` node for an entity); `EntitySlots.cs` (what a server keeps on the heap for an entity); 0 B in steady state; see `docs/engine/ecs.md`
+- `MainframeEngine/Src/Ecs/Scenes/` — scenes of entities (#375, ADR 0354, `docs/assets/entity-scenes.md`): `EntityScene` (`.mfscene` format 3, a `Prefab` with names; `SceneEntities`; the tag `WithScene`: spawned beside a scene and despawned with it), `EntitySceneReader`,
+  `SceneWriter.Entities.cs`, `ComponentSchema` (generated for every `[Component]` struct by `MainframeEngine.Generators/ComponentGenerator.cs`, MFG017; new engine components need the attribute and a parameterless constructor with their defaults);
+  models load as `EntityScene`s made from the importer's `ModelPart`s (`Resources/Import/ModelPart.cs`, ADR 0402; `PackedScene.Entities`, ADR 0357) and stay references in files (`SceneInstance`)
 - `MainframeEngine/Src/Navigation/` — G3a ([ADRs 0227/0228](memory/decisions/0227-grid-navigation-core.md)): `AStarGrid2D` (Godot's grid
   A*, jump point search, span queries, 0 B, deterministic), `AStar2D`/`AStar3D`, `NavigationServer2D` (one map per
   `World2D`, synced after each fixed step), `Nodes2D/` (`NavigationGrid2D` + `NavigationGridData`, `NavigationAgent2D`),
   `Baking/` (`INavigationGridBaker` seam, the physics baker through queries only, `TileMapLayerBaker`: live grids from a
   `TileMapLayer`, G3.6), `Avoidance/` (G3.7, ADR 0250: `Orca2D`, an RVO2 port under Apache-2.0 with
-  `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`) with `Nodes2D/NavigationObstacle2D`; `Polygons/` (G3.9, ADR 0261:
+  `LICENSE-RVO2.txt`, and the per-map `AvoidanceSimulation2D`, a job from 384 bodies on, ADR 0335, shared with entities that have an
+  `AvoidanceAgent2D`) with `Nodes2D/NavigationObstacle2D`; `Polygons/` (G3.9, ADR 0261:
   `NavigationPolygon`, the Clipper2 bake and own convex `PolygonPartition`, the map's `NavMesh2D` + `NavMeshSearch`: polygon
   A* and the funnel) with `Nodes2D/NavigationRegion2D`, `NavigationLink2D` and `Baking/NavigationPolygonBaker2D`;
   `NavigationQueryWorkers` (G3.10, ADR 0262: `QueryPathAsync` in lanes on the shared job workers, delivered at the next
@@ -166,30 +211,34 @@ repo's `just forest` runs `Forest Demo.app`).
   `NavigationServer3D`/`NavigationMap3D` with `Nodes3D/` (`NavigationGrid3D`, `NavigationAgent3D`) and
   `Baking/GridPhysicsBaker3D` (G3.11, ADR 0263: grids on the XZ plane, the 2D grid code shared); `Meshes3D/`
   (G3.12, ADR 0264: `NavigationMesh`, `RecastBaker`, `DetourMesh3D` — the only DotRecast callers) with
-  `Nodes3D/NavigationRegion3D`; see
+  `Nodes3D/NavigationRegion3D`; `Entities/` (#369, ADR 0337: `PathAgent2D`/`PathAgent3D`, moved on by the servers after the sync as a job,
+  paths in slots; `PathOf(agent)`; ADR 0366: ground of entities, `WalkableArea2D`/`3D`, `WalkableGrid2D`/`3D`, `WalkableTiles2D`, `PathLink2D`, compared with the map's parts
+  (`MapParts.cs`, which nodes fill too) before each sync by `WalkableEntities`; ADR 0367: `Baking/GroundBaker.cs` bakes it from components, without physics); see
   `docs/navigation/navigation.md`
 - `MainframeEngine/Src/Animation/` — `Animation` (transform, value, bezier, method, audio and event tracks; cubic, transitions),
-  `AnimationLibrary`, `AnimationPlayer` (ADRs 0207, 0244), `PropertyBinding`/`AnimationValueOps` (typed property writes),
+  `AnimationLibrary`, `AnimationPlayer` (ADRs 0207, 0244), `SkeletonPoser` + `SkeletonPoseQueue` (#366, ADR 0332: a player asks for a
+  skeleton's pose, the first reader has all of the tree's worked out as one job; `Skeleton3D.FinishPose`), `SkeletonPose` (bones and pose, of nodes and entities),
+  `Entities/` (ADR 0355, `docs/animation/entities.md`: `Skeleton` of a `Rig`, `Skinned`, `BoneAttachment`; `Skeletons` has the poses, finished at the start of the transform propagation; ADR 0356: `Animator`, `AnimationTarget`, `ClipEvent`, played by `Animators` before `PostUpdate`; `ClipClock`, `PoseMixer` and `RootMotionTracks` are shared with `AnimationPlayer`; ADR 0400: `EntityValues.cs`, value tracks into component fields through `ComponentSchema`; ADR 0358: `BoneIk`, an entity per limb, `BoneChain` shared with `TwoBoneIk3D`; ADR 0359: `Walker`, `WalkerJoint`, `WalkerSettings`, walked by `Walkers`), `PropertyBinding`/`AnimationValueOps` (typed property writes),
   `[AnimationMethod]` (generated invokers, MFG011); `Humanoid/` (G1c, ADR 0281: `HumanoidBone` (VRM set), `JointAngles`,
   `HumanoidMap.Detect` (names, structure, `.mfmeta` `humanoid` overrides), `HumanoidRig` (canonical angles ↔ rig rotations),
-  `HumanoidLimits`, `HumanoidPoses`); `Authoring/` (G1.13, ADR 0282: `PoseScript` + `PoseScriptParser`, `TwoBoneIk`,
+  `HumanoidLimits`, `HumanoidPoses`); `Authoring/` (on `HumanoidRig.Pose`, bones with or without a node: `Rig.CreatePose`, ADR 0401; G1.13, ADR 0282: `PoseScript` + `PoseScriptParser`, `TwoBoneIk`,
   `PoseBaker` (sparse cubic keys, refinement), `ClipSampler`, `AnimationHash` → `Animation.BakedHash`, `PoseLibrary`
   (library `.mfres` write and the `.mfmeta` `libraries` link the importer reads); G1.14: `ClipDescriber` (clips read back
   in canonical terms), `PoseEditScript` + `PoseScriptParser.ParseEdit`, `PoseEditor` (edits on top of the keys), `TrackKeys`; G1.15: `AnimationChecks` (ground, foot slide, range, flips,
   spikes, loop, start/end, root, physics; `AnimationCheckReport`, named tolerances)); `Procedural/` (G1g.1:
   `GaitStyle` (built-ins `walk`, `run`, `sneak`, `limp` in code), `GaitCore` (phase clock, foot timing, landing
   prediction; structs), `LocomotionRecorder` (node output → clip for the checks and `mfe anim gait`); G1g.2: `Inertializer` (switches); stairs through `GaitStyle.StepHeight` and
-  `CharacterBody3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `LocomotionCrowd` (G1g.2d: a tree's walkers updated
-  together, the pose maths as one job between main-thread feet and rig writes; the camera for the levels of detail);
+  `CharacterBody3D.MaxStepHeight`, `AnimationCheckOptions.Ground`; `WalkerCore` (the walker itself, of nodes and entities through a `WalkerHost`, ADR 0359); `LocomotionCrowd` (G1g.2d: a tree's walkers updated
+  together: the feet (on Jolt, ADR 0345), then the pose maths and the skeletons' writes (ADR 0333), one job each; the camera for the levels of detail);
   G1g.3: `Balance` (capture point, support), `GetUpMotion` (canonical get-up from face up or down)); `Matching/` (G1g.4a:
   `MotionDatabase` + `.mfmotiondb` frames, `MotionFeatures`, `MotionDatabaseBuilder`; `mfe anim motiondb`; G1g.4b:
   `MotionSearch` (SIMD brute force) + `MotionSearchBounds` (block boxes), `MotionDatabase.Search`; G1g.4c:
-  `ProceduralLocomotion3D.Database`, playback in `Scene/Nodes3D/ProceduralLocomotion3D.Matching.cs`); `Import/` (G1g.4d:
+  `ProceduralLocomotion3D.Database`, playback in `Procedural/WalkerCore.Matching.cs`); `Import/` (G1g.4d:
   `BvhFile`, `BvhImport`: retarget onto any rig, 100STYLE's XSens map; `mfe anim bvh`, BVH in `mfe anim motiondb build`) with
   `Scene/Nodes3D/ProceduralLocomotion3D.cs` (clip-free walking on skeletons and `Node3D` joint rigs: planted, rolling feet,
   `DriveBody`, `MoveTo`, `WriteMask` with clip layers handed over both ways, `LookAt`; `UseJobs` and `Detail`
   (`LocomotionDetail`: Full, Reduced, Far, Off by camera distance); `ApplyImpulse`: staggers, sway, the upper body active through `Simulator`, falls and get-up; `Injure`/`GetInjury`: per-leg injury, limps); `HumanoidRig` also over `Node3D` joints (`RigJoints`: `SkeletonJoints`, `NodeJoints`);
-  `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
+  `Scene/Nodes3D/{Skeleton3D,Skin,BoneAttachment3D,TwoBoneIk3D}.cs` (runtime two-bone IK on bones or node chains, ADR 0311; on bones solved with the waiting poses, `Skeleton3D.RunWaiting`, ADR 0334); compute pre-skinning in `Rendering/Meshes/MeshSkinning.cs`; skinned
   glTF/FBX import (ADR 0208). See `docs/animation/animation.md`
 - `MainframeEngine/Src/Rendering/Resources/`, `Rendering/Meshes/` — `Mesh`/primitives, `StandardMaterial3D`, `Texture2D`;
   `MeshRenderer` batching, `PipelineStateCache`, picking, sub-viewports; `Src/Resources/Import/` — texture/model (Assimp) importers;
@@ -203,7 +252,8 @@ repo's `just forest` runs `Forest Demo.app`).
   global parameters from `struct Globals` (ADR 0308: `RenderServer.SetGlobalShaderParameter`, `GlobalShaderParameters`)
 - `MainframeEngine/Src/Servers/` — `ServerRegistry`, `RenderServer`
 - `MainframeEngine/Src/Audio/` — `AudioServer` (SoundFlow; null device when there is no audio device), buses,
-  `AudioStream`, audio nodes (`AudioPlayer`/`2D`/`3D`, `AudioListener3D`); adaptive music in `Music/` (`MusicDirector`,
+  `AudioStream`, audio nodes (`AudioPlayer`/`2D`/`3D`, `AudioListener3D`), sounds of entities in `Emitters/` (#370, ADR 0338: `AudioEmitter3D`/`2D`, `AudioEmitter` without a place,
+  `AudioBusName`, `AudioListener`, and `MusicPlayer` + `MusicPlayers` for adaptive music, ADR 0390; gathered by `AudioServer.Process`); adaptive music in `Music/` (`MusicDirector`,
   `.mfmusic`, ADR 0196, shared with the editor's songs; the runtime: `AdaptiveMusic` resource, `AdaptiveMusicInstance`,
   `AdaptiveMusicPlayer` node, `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with the editor in
   `Dsp/` (`Svf`); audio-thread code in `Graph/`, lock-free
@@ -212,11 +262,21 @@ repo's `just forest` runs `Forest Demo.app`).
 - `MainframeEngine/Src/Recording/` — gameplay recording (ADR 0190): `GameRecorder` (`SceneTree.Recorder`: `Start`/`Stop`/`Mark`/`Keep`/`Skip`),
   an ffmpeg child process for the encode and mux (the engine never links an encoder), a float WAV, and the `.mfcap.json` sidecar
   Cutback reads; fed by the renderer's `IFrameStreamSource` and the audio server's capture tap. See `docs/tools/recording.md`
-- `MainframeEngine/Src/Physics/` — M6 physics: `PhysicsServer3D` (Jitter2) / `PhysicsServer2D` (Box2D.NET), spaces, body
+- `MainframeEngine/Src/Physics/` — M6 physics: `PhysicsServer3D` (Jolt) / `PhysicsServer2D` (Box2D.NET), spaces, body
   nodes (`StaticBody*`, `RigidBody*`, `CharacterBody*`, `Area*`), `CollisionShape*`, shape resources, queries; joints
-  (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; `Generic6DofJoint3D` on the engine's own Jitter2
-  constraints in `3D/Constraints/`, ADR 0234) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
+  (`Joint3D`/`Joint2D` + their types, `PhysicsSpace*.Joints.cs`; the 3D ones
+  on one constraint of the engine's in Jolt's solver, `Native/Jolt/shim/joints.cpp`, ADR 0344) and ragdolls (`Ragdoll/`: `Ragdoll3D`,
   `PhysicalBone3D`, `PhysicalBoneSimulator3D`; ADR 0211/0212; `Ragdoll3D` drives and partial simulation, ADR 0311, `docs/physics/physics-joints.md`)
+- `MainframeEngine/Src/Physics/3D/Jolt/` — the only code that calls Jolt (ADRs 0313, 0341, 0343, 0344, 0347; large shapes made on the workers when their body enters, ADR 0346): `MfJolt` (the
+  `mfjolt` C ABI), `JoltShape`, `JoltWorld` (bodies, poses and rays in arrays; steps on the job workers), `JoltBackend3D` + `JoltShapes` (what `PhysicsSpace3D` runs on); joints in `JoltWorld.Joints.cs`
+- `MainframeEngine/Src/Physics/3D/Entities/` — bodies of entities (#372, ADR 0348): `Body3D`, `Collider3D`, `BodyVelocity3D`, `Character3D` (moved together by `EntityBodies3D.Characters.cs` with `CharacterMover3D`, shared with `CharacterBody3D`); `EntityBodies3D` syncs written chunks into Jolt and awake
+  bodies out of it; `TransformPropagation` draws them between two steps; `docs/physics/physics.md#bodies-of-entities`
+- `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `CharacterMover2D`
+  is shared with `CharacterBody2D`; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
+- Joints of entities (ADR 0369, `docs/physics/physics-joints.md#joints-of-entities`): `Physics/JointComponents.cs` (`JointAxis`, `JointState`, `JointBroke`), `BodyJoint3D`/`BodyJoint2D` and what they hold with in
+  `EntityJoints3D`/`EntityJoints2D`; nodes are described through the same components (`BodyJoint3D.Describe`, `JointMaker2D`)
+- `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body), `TriggerEntered`/`TriggerExited`
+  (`Trigger3D`, `Trigger2D`); `EntityPairs` compares steps; `EntityBodies*.Contacts.cs`
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, `PackedScene`, loader/savers, `AssetDatabase`;
   `[Export]`/`[Signal]` attributes, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator registering node/resource types (referenced as an analyzer)
@@ -238,6 +298,15 @@ repo's `just forest` runs `Forest Demo.app`).
   exposure read back in `Rendering/Post/AutoExposure.cs`, `PostExposure`)
 - `MainframeEngine/Src/UI/` — game UI (M8): `Rml/` managed RmlUi binding over the `mfrmlui` C ABI, `Rendering/`
   `VulkanUiRenderer`, `UiServer`/`UiLayer`/`UiDocument`/`UiElement`; widget library and fonts in `Assets/UI/`
+- Input, rays and the camera for systems (ADR 0373, `docs/engine/ecs.md#input`): `Scene/Input/ActionInput.cs` (events sent by `SceneTree.PushInput` when nobody took the input), `Rendering/Camera/SceneView.cs`, `PhysicsDirectSpaceState3D`/`2D` as world resources (`Scene/SceneTree.Ecs.cs`), `Scene/Input/InputRebinding.cs` ("press a key", on `InputCapture` as the `InputRebinder` node)
+- Ragdolls of entities (ADR 0371, `docs/animation/entities.md#ragdolls`): `Animation/Entities/RagdollComponents.cs` (`Ragdoll`, `RagdollBone`), `Physics/3D/Entities/EntityRagdolls3D.cs` (bodies, joints and drives around a step), `Physics/Ragdoll/RagdollPose.cs`, `RagdollPart.cs` (shared with `PhysicalBoneSimulator3D`); walkers fall with them through `Animation/Procedural/WalkerRagdoll.cs` (ADR 0372)
+- Spine of entities (ADR 0370, `docs/2d/spine-of-entities.md`): `Animation/Entities/SpineFigure.cs`, `SpineFigures.cs` (clips, vertices on the workers, drawing), `Rendering/Spine/SpineModel.cs`, `SpineAtlasTextures.cs` (shared with `SpineNode`), `SpineCanvas.cs` (triangles on the 2D canvas, shared with `SpineSprite`)
+- 2D of entities (ADRs 0362 to 0365, `docs/2d/sprites-of-entities.md`): `Rendering/Canvas/Entities/` (`Sprite`, `DrawOrder`, `CanvasLook`; `EntityCanvas` culls, sorts and writes them on the workers into the nodes' `CanvasFrame`; `SpriteAnimator`,
+  `SpriteClock` shared with `AnimatedSprite2D`; `Drawing` of a `CanvasDrawing` (`PolygonDrawing`), `TileLayer` of a `TileMap`, the resource that `TileMapLayer` nodes have inside (`Scene/Nodes2D/Tiles/TileMap.cs`), `CanvasLabel` for `TextLabel`s, `CanvasLight`, `CanvasProfile` in `SceneEnvironment.Canvas`; ADR 0398: `SpriteGroup` for groups and clips, `CanvasBone` + `CanvasSkin` in `CanvasBones.cs`, with `PolygonSkin` shared with `Polygon2D`), `Rendering/Camera/` (`CameraView2D`, the `CanvasView` resource; `CameraScroll2D` shared with `Camera2D`)
+- Screens of the engine without nodes (ADR 0381, `docs/ui/game-ui.md#screens-of-the-engine`): `UI/UiOverlay.cs` (`SettingsMenu`, `LoadingScreen`, `CrashPrompt`), run by `Scene/SceneTree.Overlays.cs`
+- UI of entities (ADR 0360, `docs/ui/ui-of-entities.md`): `UI/Entities/` (`UiPage`, `UiPages` + `UiValues`, `UiAction`), shown by `SceneTree.Tick` before the frame servers;
+  `UiScreen` and `UiView` are a layer and a document without nodes, which `UiLayer` and `UiDocument` forward to; `GamePause` (`Project/GameSetup.cs`);
+  in the world (ADR 0361): `UiMarker` + `MarkerBoard` (`MarkerRows`, shared with `UiMarkerHost`), `UiPanel` (`PanelHost`, shared with `UiPanel3D`); `Rendering/Text/` `TextLabel`, `LabelStyle`, `LabelTexts` (`LabelRun`, shared with `Label3D`; `docs/ui/labels-of-entities.md`)
 - `MainframeEngine/Src/Text/` — canvas text (ADR 0118): `Font` (.ttf), managed `TrueTypeFont` reader and `GlyphRasterizer`
 - `MainframeEngine/Src/Lighting/` — `LightEnvironment`, `DirectionalLight`, `PointLight`, `SpotLight`; `LightClusters` (ADR
   0306: unshadowed omni/spot lights binned on the CPU into froxels, set 0 binding 11, `include/light_clusters.slang`; the
@@ -245,7 +314,8 @@ repo's `just forest` runs `Forest Demo.app`).
   volumes, ADR 0170; `ProbeRelighter`: the bounce follows a `DayNightCycle`, ADR 0300; `ReflectionProbe3D`, ADR 0307: captured
   by `Rendering/Sky/ReflectionProbeAtlas.cs` one face a frame from `Servers/RenderServer.ReflectionProbes.cs`, bound at set 0
   binding 2 as cubes 1..N after the sky's cube 0; `docs/rendering/reflection-probes.md`)
-- `MainframeEngine/Src/Networking/` — messages, transports, `MultiplayerApi` replication (`[Replicated]`/`[Rpc]`, generated by `MainframeEngine.Generators`)
+- `MainframeEngine/Src/Networking/` — messages, transports, `MultiplayerApi` replication (`[Replicated]`/`[Rpc]`, generated by `MainframeEngine.Generators`); entities with a `Networked` in `Replication/Entities/` (ADR 0393,
+  `docs/networking/replication-of-entities.md`: slots shared by all peers, change ticks, `IReplicationCodec<T>` from `ReplicatedComponentGenerator.cs`)
 - `MainframeEngine/Src/Steamworks/` — Steam API wrappers over Facepunch.Steamworks via the `MainframeEngine.Steamworks` shim
   (`SteamworksLoader` loads this OS's shim build; see `docs/networking/steamworks.md`)
 - `MainframeEngine/Src/Debugging/` — `Log` + `ILogSink` sinks (console, rotating file, memory ring); `DevOverlay/` — the F12 developer
@@ -267,8 +337,8 @@ repo's `just forest` runs `Forest Demo.app`).
   host's seed, recording or replay), `InputState.DeviceRecorder`/`DevicesIgnored` (read by `InputRouter`),
   `MainframeEngine.Generators/UnseededRandomAnalyzer.cs` (MF2001)
 - `MainframeEngine/Src/Project/` — `ProjectSettings` (`project.mfproj`), `UserSettings` (`settings.json`), `GameHost`/`GameSession`, `GameAssemblyLoader`
-  (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — game ↔ editor protocol (version 6: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`), client and server
-- `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template, the `MainframeEngine.Templates` NuGet package
+  (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — game ↔ editor protocol (version 7: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`; entities through `Ecs/WorldInspector.cs`, which the overlay's Entities panel shows too), client and server
+- `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template (a game of systems: `Game.Setup`, a level of entities in `Assets/Scenes`, no nodes), the `MainframeEngine.Templates` NuGet package
   (the editor ships a copy too; defaults to the `MainframeEngine` package of its own version, `--engine-source project`
   for a checkout; `build/template-smoke.sh`)
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
@@ -282,6 +352,8 @@ repo's `just forest` runs `Forest Demo.app`).
   submodule (ADR 0289); `build/check-moved-paths.sh` (CI) fails on a project, script, recipe or workflow that names them
 - The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
   submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
+- `Tools/MainframeEngine.Upgrade/` — scenes of 1.x (ADR 0403, `docs/assets/entity-scenes.md#from-nodes`): the node types as data without behaviour (`Nodes/`; `NodeTypes` reads them by reflection), `NodeScene` (formats 1 and 2, models),
+  `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry) with `ComponentsOfNodes`; tests that compare live nodes with entities go through `NodeTwins` (`Tests/MainframeEngine.RenderTests.Host`)
 - `Tools/MainframeEngine.Cli/` — `mfe`, the engine CLI (`MfeCli`, `MfeProject`; `anim` commands for G1c animation
   authoring and `mfe anim gait` (G1g.1, `AnimCommands.Gait.cs`), docs/animation/animation.md#the-mfe-cli; `ContactSheet/`: `mfe anim render`, an `Engine` with a hidden window,
   G1.17; `sfx` commands: placeholder `.wav`s rendered with SoundFlow, `Sfx/`, docs/audio/audio.md#placeholder-sounds-mfe-sfx;
@@ -305,7 +377,7 @@ repo's `just forest` runs `Forest Demo.app`).
 - `Tests/` — shared test assets (`Tests/Content`: showcase fixture scene, glTF/Spine/sky/audio, render-test catalogs), unit tests, render tests (+ host; goldens per driver in
   `Tests/MainframeEngine.RenderTests/Goldens/{moltenvk,lavapipe}`), benchmarks (`baseline.json`); see `docs/tools/testing.md`
 - `Native/` — in-house native shims and their sources (`mfrmlui` over RmlUi + FreeType, `mfsvg` over ThorVG, `mfmeshopt`
-  over meshoptimizer, `mfbcn` over bc7enc_rdo, ENet), built per platform by
+  over meshoptimizer, `mfbcn` over bc7enc_rdo, `mfjolt` over Jolt Physics, ENet), built per platform by
   `.github/workflows/natives.yml`; the binaries are committed under `MainframeEngine/runtimes/<rid>/native`
   (`Native/natives.lock`, `docs/export/natives.md`)
 - `build/` — scripts shared by `justfile` and CI: `shaders.sh` (+ `Shaders.targets`), `Localization.targets`,
@@ -329,8 +401,8 @@ repo's `just forest` runs `Forest Demo.app`).
 **Game projects (M10):** no `Engine` subclass. Games reference the `MainframeEngine` NuGet package (engine, generator,
 natives, content; `docs/export/distribution-nuget.md`). `dotnet new mfgame -n MyGame --engine-version X.Y.Z` (or
 `--engine-source project --engine-path <checkout>`; template in `Templates/`, `just template-smoke[-package]`) creates
-`MyGame` (node library + generator), `MyGame.Desktop`
-(`return GameHost.Run(args, typeof(SomeNode).Assembly);`) and `project.mfproj` (`ProjectSettings`: main scene, window,
+`MyGame` (components, systems, `Game.Setup` + generator), `MyGame.Desktop`
+(`return GameHost.Run(args, Game.Setup, typeof(Game).Assembly);`; a game of nodes passes no setup and has a `mainScene`) and `project.mfproj` (`ProjectSettings`: main scene, window,
 physics, input map, audio, localization, rendering, Steam, autoloads; versioned JSON with migrations). Steam demo
 builds: `isDemo` in `project.mfproj` (or `-p:MainframeDemo=true`) defines `DEMO` for game code (`#if DEMO`) through
 `build/MainframeGame.props`, which the template's `Directory.Build.props` imports; `GameHost.IsDemo` at run time. `GameHost` flags:
@@ -387,12 +459,12 @@ namespaces — qualify the latter.
 
 ### Physics
 
-`PhysicsServer3D` (Jitter2 2.15.1) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
+`PhysicsServer3D` (Jolt 5.7.0 through `mfjolt`) and `PhysicsServer2D` (Box2D.NET 3.1.654, nodes in pixels,
 `EngineOptions.Physics2D.PixelsPerMeter` = 100) are registered in `base.OnLoad()` and step on the tree's fixed tick.
 Bodies are nodes with `CollisionShape3D/2D` children holding `Shape3D/2D` resources; move characters with
 `CharacterBody*.MoveAndSlide()` from `OnPhysicsProcess`; query through `GetWorld3D().DirectSpaceState`. Moving bodies'
 transforms are interpolated render poses outside `OnPhysicsProcess`. Signals fire after the step on the main thread.
-Keep every Jitter2/Box2D call inside `Src/Physics` (pinned versions; APIs change between minors). Box2D.NET allocates
+Keep every Jolt/Box2D call inside `Src/Physics`. Box2D.NET allocates
 inside its own step; engine code must not. See `docs/physics/physics.md`.
 
 ### Frame Order
@@ -489,7 +561,7 @@ The engine uses `unsafe` for Vulkan buffer/matrix operations. This is expected �
   optional; only active if Steam is running)
 - StbImageSharp — texture/image loading
 - SoundFlow 1.4.2 (audio device/mixer, miniaudio natives in the package) and NVorbis 0.10.5 (OGG) — audio (M7)
-- Jitter2 (3D) and Box2D.NET (2D) — physics (pinned exactly)
+- Jolt Physics 5.7.0 (3D, a submodule built into `mfjolt`) and Box2D.NET (2D, pinned exactly) — physics
 - Clipper2 1.5.4 (Boost licence) — `Geometry2D` polygon booleans and offsets, as Godot's (ADR 0203)
 - DotRecast 2026.3.1 (zlib; `DotRecast.Recast`, `DotRecast.Detour`) — 3D navigation mesh baking and queries, every call
   inside `Src/Navigation/Meshes3D` (ADR 0264)

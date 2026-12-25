@@ -97,18 +97,23 @@ public sealed class JobSchedulerTests
         var data = new float[64 * 1024];
         var chain = new Chain(jobs, data);
         chain.Rounds(200); // warm-up: the slot table, the workers, the JIT
+        var rounds = 200;
 
         long caller = long.MaxValue, workers = long.MaxValue;
         for (var attempt = 0; attempt < AllocationGate.MaxWindows && (caller != 0 || workers != 0); attempt++)
         {
             var workersBefore = jobs.WorkerAllocatedBytes;
-            caller = Math.Min(caller, AllocationGate.SmallestWindow(() => chain.Rounds(100)));
+            caller = Math.Min(caller, AllocationGate.SmallestWindow(() =>
+            {
+                chain.Rounds(100);
+                rounds += 100; // the gate may need more than one window
+            }));
             workers = Math.Min(workers, jobs.WorkerAllocatedBytes - workersBefore);
         }
 
         Assert.Equal(0, caller);
         Assert.Equal(0, workers);
-        Assert.Equal(300f * 3, data[12345]); // every round added 1 three times
+        Assert.Equal(rounds * 3f, data[12345]); // every round added 1 three times
     }
 
     [Fact]
@@ -116,19 +121,23 @@ public sealed class JobSchedulerTests
     {
         // Jobs scheduled now and then (texture streaming's reads) reach some workers long after the others; a worker's first
         // job must not show its start-up bytes in that window.
-        using var jobs = new JobScheduler(8, "Test job worker");
-        var job = new Noop();
-        jobs.Schedule(1, job, default, default).Complete(); // starts the workers; the caller may run the chunk itself
-        Thread.Sleep(200); // the threads start: their start-up bytes are reported before the window
-        var before = jobs.WorkerAllocatedBytes;
-        for (var round = 0; round < 40; round++)
+        // A scenario of its own each time: under load the runtime's counter is off by up to 8 KB a thread, and there are eight.
+        Assert.Equal(0, AllocationGate.SmallestScenario(static () =>
         {
-            var handle = jobs.Schedule(16, job, default, default);
-            Thread.Sleep(1); // the caller waits, so every worker gets chunks
-            handle.Complete();
-        }
+            using var jobs = new JobScheduler(8, "Test job worker");
+            var job = new Noop();
+            jobs.Schedule(1, job, default, default).Complete(); // starts the workers; the caller may run the chunk itself
+            Thread.Sleep(200); // the threads start: their start-up bytes are reported before the window
+            var before = jobs.WorkerAllocatedBytes;
+            for (var round = 0; round < 40; round++)
+            {
+                var handle = jobs.Schedule(16, job, default, default);
+                Thread.Sleep(1); // the caller waits, so every worker gets chunks
+                handle.Complete();
+            }
 
-        Assert.Equal(0, jobs.WorkerAllocatedBytes - before);
+            return jobs.WorkerAllocatedBytes - before;
+        }));
     }
 
     [Fact]

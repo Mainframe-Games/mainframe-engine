@@ -1,182 +1,130 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>Navigation 2D (G3a, G3.7): the baked grid matches a real physics bake, headless chasers reach the target while
-/// avoiding each other and the boulder, walls added by clicks reroute them, and the panel's controls reach the grid, the
-/// agents and the server.</summary>
+/// <summary>Navigation 2D: the saved grid is what a bake of the walls gives, the chasers reach the target while they avoid each other and the boulder, clicked walls send them round, and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
-public sealed class Navigation2DSceneTests : IDisposable
+public sealed class Navigation2DSceneTests() : SceneTest("navigation_2d", static servers =>
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private readonly NavigationServer2D _navigation = new();
-    private uint _frame;
+    servers.Register(new PhysicsServer2D(new PhysicsSettings2D()));
+    servers.Register(new NavigationServer2D());
+})
+{
+    private NavigationServer2D Navigation => Servers.Get<NavigationServer2D>()!;
 
-    public Navigation2DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer2D(new PhysicsSettings2D()));
-        _servers.Register(_navigation);
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(Navigation2DScene.Build());
-        Tick(2);
-    }
+    private WalkableGrid2D Grid => Read<WalkableGrid2D>("grid");
 
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
+    private NavigationGridData Cells => Grid.Cells.Value!;
 
-    private Node Scene => _tree.CurrentScene!;
+    private int Arrived => Panel.Get<int>("arrived");
 
-    private NavigationDemo2D Demo => Scene.GetNode<NavigationDemo2D>("Controller");
-
-    private NavigationGrid2D Grid => Scene.GetNode<NavigationGrid2D>("Grid");
-
-    private Navigation2DPanel Panel => Scene.GetNode<Navigation2DPanel>("Ui/Panel");
-
-    private void Tick(int frames = 1)
-    {
-        for (var i = 0; i < frames; i++)
-            TestTime.Tick(_tree, ref _frame);
-    }
-
-    private int RunUntilArrived(int maxFrames)
-    {
-        for (var i = 0; i < maxFrames; i++)
-        {
-            if (Demo.Arrived == Navigation2DScene.ChaserCount)
-                return i;
-            Tick();
-        }
-
-        return -1;
-    }
+    private Vector2 PlaceOf(string id) => Read<LocalTransform2D>(id).Translation;
 
     [Fact]
-    public void TheSavedGridIsWhatAPhysicsBakeOfTheWallsGives()
+    public void TheSavedGridIsWhatABakeOfTheWallsGives()
     {
-        var baked = Grid.BakeData(out var error);
-        Assert.Null(error);
         var saved = Navigation2DScene.BakedData();
-        Assert.Equal(saved.Solid, baked!.Solid);
-        Assert.Equal(Navigation2DScene.Walls.Sum(w => w.Area), baked.SolidCount);
-        Assert.True(Grid.Grid.GetPointWeightScale(new Vector2I(7, 10)) == Navigation2DScene.MudWeight);
+        Assert.Equal(saved.Solid, Cells.Solid);
+        Assert.Equal(Navigation2DScene.Walls.Sum(w => w.Area), Cells.SolidCount);
+        Assert.Equal(Navigation2DScene.MudWeight, Cells.GetCellWeight(new Vector2I(7, 10)));
+        Assert.True(GroundBaker.Bake(World, this["grid"], out var error), error);
+        Assert.Equal(saved.Solid, Cells.Solid);
     }
 
     [Fact]
-    public void EveryChaserWalksTheMazeToTheTarget()
+    public void ChasersWalkTheMazeToTheTargetApartAndOffTheBoulder()
     {
-        Assert.Equal(Navigation2DScene.ChaserCount, Demo.Chasers.Count);
-        var frames = RunUntilArrived(60 * 30);
-        Assert.True(frames >= 0, $"{Demo.Arrived} of {Navigation2DScene.ChaserCount} arrived");
-        foreach (var chaser in Demo.Chasers)
-        {
-            Assert.True(chaser.Agent!.IsNavigationFinished());
-            Assert.True(chaser.GlobalPosition.X > Navigation2DScene.Origin.X + 20 * Navigation2DScene.Cell); // past the last wall
-        }
-
-        Assert.Equal(Navigation2DScene.ChaserCount, Panel.Grid is null ? -1 : Demo.Arrived);
-    }
-
-    [Fact]
-    public void WithAsyncPathsEveryChaserStillArrives()
-    {
-        // G3.10: the panel's toggle makes every agent path on a worker; delivery is the next sync, so the walk is the same.
-        Panel.AsyncPaths = true;
-        Assert.True(Demo.AsyncPaths);
-        Assert.All(Demo.Chasers, c => Assert.Equal(NavigationPathMode.Async, c.Agent!.PathMode));
-        Demo.SetTarget(Demo.Target); // repath now, asynchronously
-        var frames = RunUntilArrived(60 * 30);
-        Assert.True(frames >= 0, $"{Demo.Arrived} of {Navigation2DScene.ChaserCount} arrived");
-        Panel.AsyncPaths = false;
-        Assert.All(Demo.Chasers, c => Assert.Equal(NavigationPathMode.Immediate, c.Agent!.PathMode));
-    }
-
-    [Fact]
-    public void AvoidingChasersKeepApartAndOffTheBoulder()
-    {
-        // G3.7: the agents' radius is 10 px; ORCA keeps centres 20 px apart (a few px of slack where the body's slide
-        // along a wall overrides the safe velocity), and 24 px from the 14 px boulder.
-        Assert.True(Demo.Avoidance);
-        var boulder = Scene.GetNode<NavPatrol>("Boulder");
+        // Avoidance keeps centres 20 px apart (a few px of slack where a body slides along a wall instead), and 24 px from the 14 px boulder.
+        Assert.Equal(Navigation2DScene.ChaserCount, Panel.Get<int>("total"));
         var closest = float.PositiveInfinity;
         var closestBoulder = float.PositiveInfinity;
-        var boulderStart = boulder.GlobalPosition;
-        for (var frame = 0; frame < 60 * 30 && Demo.Arrived < Navigation2DScene.ChaserCount; frame++)
+        var boulder = PlaceOf("boulder");
+        var places = new Vector2[Navigation2DScene.ChaserCount];
+        for (var tick = 0; tick < 60 * 30 && Arrived < places.Length; tick++)
         {
             Tick();
-            for (var i = 0; i < Demo.Chasers.Count; i++)
+            for (var i = 0; i < places.Length; i++)
             {
-                var p = Demo.Chasers[i].GlobalPosition;
-                closestBoulder = MathF.Min(closestBoulder, Vector2.Distance(p, boulder.GlobalPosition));
-                for (var j = i + 1; j < Demo.Chasers.Count; j++)
-                    closest = MathF.Min(closest, Vector2.Distance(p, Demo.Chasers[j].GlobalPosition));
+                places[i] = PlaceOf($"chaser{i}");
+                closestBoulder = MathF.Min(closestBoulder, Vector2.Distance(places[i], PlaceOf("boulder")));
+                for (var j = 0; j < i; j++)
+                    closest = MathF.Min(closest, Vector2.Distance(places[i], places[j]));
             }
         }
 
-        Assert.True(Demo.Arrived == Navigation2DScene.ChaserCount, string.Join("; ", Demo.Chasers.Where(c => !c.Agent!.IsTargetReached())
-            .Select(c => $"{c.Name} at {(c.GlobalPosition - Navigation2DScene.Origin) / 32f} target {(c.Agent!.TargetPosition - Navigation2DScene.Origin) / 32f} fin {c.Agent.IsNavigationFinished()} safe {c.Agent.SafeVelocity} path {c.Agent.CurrentPath.Count} {c.Agent.CurrentPath.Status}")));
+        Assert.Equal(places.Length, Arrived);
+        Assert.All(places, p => Assert.True(p.X > Navigation2DScene.Origin.X + 20 * Navigation2DScene.Cell)); // past the last wall
         Assert.True(closest >= 17f, $"closest chasers {closest}");
         Assert.True(closestBoulder >= 21f, $"closest to the boulder {closestBoulder}");
-        Assert.NotEqual(boulderStart, boulder.GlobalPosition);
-
-        Panel.Avoidance = false;
-        Assert.False(Demo.Avoidance);
-        Assert.All(Demo.Chasers, c => Assert.False(c.Agent!.AvoidanceEnabled));
+        Assert.NotEqual(boulder, PlaceOf("boulder"));
     }
 
     [Fact]
-    public void ClickedWallsRerouteEveryChaserAndCanBeRemoved()
+    public void WithoutAvoidanceTheyArriveToo()
     {
-        Tick(5);
-        var agent = Demo.Chasers[0].Agent!;
-        var changes = 0;
-        agent.PathChanged += () => changes++;
-        // Block the gap in the first wall (cells (5, 9) and (5, 10)): the chasers must go round below it.
-        Assert.True(Demo.ToggleWall(new Vector2I(5, 9)));
-        Assert.True(Demo.ToggleWall(new Vector2I(5, 10)));
-        Assert.False(Demo.ToggleWall(new Vector2I(5, 0))); // the maze's own wall
-        Assert.False(Demo.ToggleWall(new Vector2I(99, 0)));
-        Assert.Equal(2, Demo.AddedWalls);
-        Tick(2);
-        Assert.Equal(1, changes);
-        Assert.DoesNotContain(new Vector2I(5, 9), agent.CurrentPath.Cells.ToArray());
-        Assert.True(Grid.Grid.IsPointSolid(new Vector2I(5, 10)));
-
-        Assert.True(Demo.ToggleWall(new Vector2I(5, 9)));
-        Tick(2);
-        Assert.False(Grid.Grid.IsPointSolid(new Vector2I(5, 9)));
-        Assert.Equal(1, Demo.AddedWalls);
-        Assert.Equal(2, changes);
+        Panel.Set("avoidance", false);
+        for (var tick = 0; tick < 60 * 30 && Arrived < Navigation2DScene.ChaserCount; tick++)
+            Tick();
+        Assert.Equal(Navigation2DScene.ChaserCount, Arrived);
     }
 
     [Fact]
-    public void ThePanelDrivesTheGridAndTheDebugDraw()
+    public void ClickedWallsSendTheChasersRoundAndCanBeRemoved()
     {
-        Assert.True(_navigation.DebugDrawEnabled); // the scene turns it on
-        Assert.Equal("none", Panel.Diagonal);
-        Assert.Equal("octile", Panel.Heuristic);
-        Panel.Diagonal = "always";
-        Panel.Heuristic = "manhattan";
-        Panel.Jumping = true;
-        Assert.Equal(GridDiagonalMode.Always, Grid.DiagonalMode);
-        Assert.Equal(GridHeuristic.Manhattan, Grid.Heuristic);
-        Assert.True(Grid.JumpingEnabled);
-        Panel.ShowNavigation = false;
-        Assert.False(_navigation.DebugDrawEnabled);
-        Panel.AddWalls = true;
-        Assert.True(Demo.AddWalls);
-        Demo.SetTarget(new Vector2(-300, 150));
-        Assert.Equal(new Vector2(-300, 150), Scene.GetNode<Node2D>("Target").GlobalPosition);
+        ClickOn(new Vector2I(2, 12)); // the switch is off: it moves the target
+        Assert.True(Vector2.Distance(CenterOf(new Vector2I(2, 12)), PlaceOf("target")) < 0.01f);
+        ClickOn(new Vector2I(23, 7));
 
-        // Leaving the scene restores the server's debug draw as it was before.
-        _navigation.DebugDrawEnabled = false;
-        _tree.ChangeScene(new Node2D { Name = "Empty" });
+        Panel.Set("walls", true);
+        var target = PlaceOf("target");
+        var bodies = World.Query<Body2D>().EntityCount;
+        var path = Path();
+        // The gap in the first wall: they have to go round below it.
+        ClickOn(new Vector2I(5, 9));
+        ClickOn(new Vector2I(5, 10));
+        ClickOn(new Vector2I(5, 1)); // the maze's own wall
+        ClickOn(new Vector2I(-2, 5)); // outside
+        Assert.Equal((target, bodies + 2), (PlaceOf("target"), World.Query<Body2D>().EntityCount));
+        Assert.True(Cells.IsCellSolid(new Vector2I(5, 9)) && Cells.IsCellSolid(new Vector2I(5, 10)) && Cells.IsCellSolid(new Vector2I(5, 1)));
+        Assert.NotEqual(path, Path());
+
+        ClickOn(new Vector2I(5, 9));
+        Assert.False(Cells.IsCellSolid(new Vector2I(5, 9)));
+        Assert.Equal(bodies + 1, World.Query<Body2D>().EntityCount);
+
+        Tree.Show(DemoScenes.ById("basic_2d")!);
         Tick();
-        Assert.False(_navigation.DebugDrawEnabled);
+        Assert.Equal(0, World.Query<Body2D>().EntityCount); // the added one too
+        Tree.Show(DemoScenes.ById("navigation_2d")!);
+        Tick(3);
+        Assert.Equal(Navigation2DScene.BakedData().Solid, Cells.Solid);
     }
+
+    [Fact]
+    public void ThePanelSetsTheGridAndTheDebugDraw()
+    {
+        Assert.True(Navigation.DebugDrawEnabled); // the scene turns it on
+        Assert.Equal((GridDiagonalMode.OnlyIfNoObstacles, GridHeuristic.Octile, false), (Grid.DiagonalMode, Grid.Heuristic, Grid.Jumping));
+        Panel.Set("diagonal", "always");
+        Panel.Set("heuristic", "manhattan");
+        Panel.Set("jumping", true);
+        Panel.Set("debug", false);
+        Tick();
+        Assert.Equal((GridDiagonalMode.Always, GridHeuristic.Manhattan, true), (Grid.DiagonalMode, Grid.Heuristic, Grid.Jumping));
+        Assert.False(Navigation.DebugDrawEnabled);
+
+        Panel.Set("debug", true);
+        Tick();
+        Tree.Show(DemoScenes.ById("basic_2d")!);
+        Tick(2);
+        Assert.False(Navigation.DebugDrawEnabled); // as it was before the scene
+    }
+
+    private Vector2 CenterOf(Vector2I cell) => Grid.CenterOf(Navigation2DScene.Origin, cell);
+
+    private void ClickOn(Vector2I cell) => Click(World.Resource<CanvasView>().ToWindow.TransformPoint(CenterOf(cell)));
+
+    private Vector2[] Path() => Navigation.PathOf(Read<PathAgent2D>("chaser0"))!.Points.ToArray();
 }

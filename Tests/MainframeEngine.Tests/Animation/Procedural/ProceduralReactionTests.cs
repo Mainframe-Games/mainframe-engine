@@ -36,7 +36,7 @@ public class ProceduralReactionTests
         Assert.Equal(MathF.Exp(-omega * Balance.UnsupportedDecay), Balance.Settle(push, omega, false, 1f).X, 1e-5f);
     }
 
-    // Outcomes, not numbers tuned to the solver (the owner, 2026-12-21: Jolt replaces Jitter2 in engine 2.0): a foot steps
+    // Outcomes, not numbers tuned to the solver: a foot steps
     // towards the push, it recovers within a few steps, it walks on, both feet are never off the ground at once.
     [Theory]
     [InlineData(false)]
@@ -180,7 +180,7 @@ public class ProceduralReactionTests
     [InlineData(false, true)]
     public void GetsUpFromFaceUpAndFaceDown(bool fromBehind, bool walking)
     {
-        using var scene = WithRagdoll(out _);
+        using var scene = WithRagdoll(out var simulator);
         if (walking)
             scene.Legs.SetDirection(Vector3.UnitZ);
         scene.Run(walking ? 2f : 0.5f);
@@ -211,6 +211,7 @@ public class ProceduralReactionTests
         });
         Assert.True(got, "it never got up");
         Assert.Equal(lyingFaceDown, scene.Legs.GotUpFromFaceDown);
+        Assert.Equal((1f, 1f), (simulator.DriveStrength, simulator.HoldStrength)); // ready for the next hit
         if (!walking)
             Assert.Equal(fromBehind, lyingFaceDown);
 

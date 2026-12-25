@@ -1,0 +1,44 @@
+{
+  "format": 3,
+  "uid": "scn_b82f6e0d713c",
+  "resources": {
+    "shape": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [0.5, 0.5, 0.5]
+      }
+    },
+    "mesh": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [0.5, 0.5, 0.5]
+      }
+    },
+    "paint": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.27450982, 0.50980395, 0.7058824, 1]
+      }
+    }
+  },
+  "entities": [
+    {
+      "id": "crate",
+      "components": {
+        "Body3D": {
+          "Mass": 5
+        },
+        "Collider3D": {
+          "Shape": { "res": "shape" }
+        },
+        "Crate": {},
+        "LocalTransform": {},
+        "MeshInstance": {
+          "Mesh": { "res": "mesh" },
+          "Material": { "res": "paint" }
+        }
+      }
+    }
+  ]
+}

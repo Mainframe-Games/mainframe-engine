@@ -265,6 +265,9 @@ public sealed partial class SceneTree
     /// <summary>The procedural walkers that update together (G1g.2d), made by the first one to enter.</summary>
     internal LocomotionCrowd? LocomotionCrowd { get; set; }
 
+    /// <summary>Skeleton poses the tree's animation players asked for, worked out together (#366).</summary>
+    internal SkeletonPoseQueue? SkeletonPoses { get; set; }
+
     /// <summary>Fixed physics steps run so far.</summary>
     public ulong PhysicsFrames { get; private set; }
 
@@ -358,6 +361,7 @@ public sealed partial class SceneTree
 
         if (_pendingScene is { } replaced && !ReferenceEquals(replaced, scene))
             replaced.Free();
+        DropPendingEntityScene();
         _pendingScene = scene;
     }
 
@@ -367,13 +371,18 @@ public sealed partial class SceneTree
     // Godot's SceneTree::process: _process, the message queue flush, then _flush_scene_change, then timers.
     private void FlushPendingScene()
     {
-        if (_pendingScene is null)
+        if (_pendingScene is null && _pendingEntityScene is null)
             return;
         FlushDeferredCalls();
         if (_pendingScene is { } scene) // (a deferred call may have changed it again)
         {
             _pendingScene = null;
             ChangeSceneNow(scene);
+        }
+        else if (_pendingEntityScene is { } entities)
+        {
+            _pendingEntityScene = null;
+            ChangeSceneNow(entities);
         }
     }
 
@@ -386,10 +395,17 @@ public sealed partial class SceneTree
 
     /// <summary>
     /// Loads a scene by path or UID (<see cref="ResourceLoader"/>) and makes it current. The tree holds the
-    /// loader reference (and so the scene's external resources) until the scene is replaced or unloaded.
+    /// loader reference (and so the scene's external resources) until the scene is replaced or unloaded. A file of
+    /// entities is <see cref="ChangeScene(EntityScene)"/>.
     /// </summary>
     public void ChangeSceneToFile(string pathOrUid)
     {
+        if (ResourceLoader.IsEntityScene(pathOrUid))
+        {
+            ChangeScene(ResourceLoader.Load<EntityScene>(pathOrUid));
+            return;
+        }
+
         var scene = ResourceLoader.Load<PackedScene>(pathOrUid);
         Node root;
         try
@@ -406,7 +422,7 @@ public sealed partial class SceneTree
         _currentSceneResources.Add((root, scene));
     }
 
-    /// <summary>Frees the current scene (and cancels an asynchronous scene change in progress).</summary>
+    /// <summary>Frees the current scene, of nodes or of entities (and cancels an asynchronous scene change in progress).</summary>
     public void UnloadCurrentScene()
     {
         CancelSceneLoad();
@@ -418,6 +434,7 @@ public sealed partial class SceneTree
         CurrentScene?.Free();
         CurrentScene = null;
         ReleaseSceneResources();
+        DespawnEntityScene();
     }
 
     // Loader references taken by ChangeSceneToFile, released once their scene root is gone.
@@ -441,6 +458,7 @@ public sealed partial class SceneTree
         if (_pendingScene is { } pending && !ReferenceEquals(pending, scene))
             pending.Free(); // an immediate change outranks one still waiting for the frame
         _pendingScene = null;
+        DropPendingEntityScene();
         FreeCurrentScene();
         Root.AddChild(scene);
         CurrentScene = scene;
@@ -474,6 +492,8 @@ public sealed partial class SceneTree
         _inTick = true;
         try
         {
+            if (_world is not null)
+                SyncScenery(_world); // there before the first step of physics
             var step = 1.0 / PhysicsTicksPerSecond;
             var clamped = Math.Clamp(gameTime.DeltaTime, 0f, MaxFrameDelta);
             var dropped = (double)gameTime.DeltaTime - clamped;
@@ -506,8 +526,11 @@ public sealed partial class SceneTree
             PhysicsProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(physicsStart).TotalSeconds;
             PhysicsInterpolationFraction = (float)Math.Clamp(_accumulator / step, 0, 1);
             if (stepServers)
+            {
+                _world?.StepFraction = PhysicsInterpolationFraction;
                 foreach (var server in Servers.FixedStepServers)
                     server.AfterFixedSteps(PhysicsInterpolationFraction);
+            }
 
             // Godot's rule (main.cpp, Main::iteration): process sees the frame's time minus the physics steps it dropped, so a
             // long hitch (a load, the first frame) reads as at most the steps physics ran, not the whole stall.
@@ -518,13 +541,33 @@ public sealed partial class SceneTree
                 FlushDeferredCallsMaybeGuarded(); // Godot's process: the message queue flushes before the callbacks (calls queued by ready, input)
             var processStart = System.Diagnostics.Stopwatch.GetTimestamp();
             using (EngineMarkers.Process.Auto())
+            {
                 RunProcess(processTime);
+                ProcessOverlays(processTime.DeltaTime);
+                _rebinding?.Process(processTime.DeltaTime);
+            }
+
+            if (!Paused && !EditMode)
+            {
+                RunSchedule(Ecs.Schedule.Update, processTime.DeltaTime);
+                DriftClouds(processTime.DeltaTime);
+            }
+
             ProcessSeconds = System.Diagnostics.Stopwatch.GetElapsedTime(processStart).TotalSeconds;
             using (EngineMarkers.Deferred.Auto())
                 FlushDeferredMaybeGuarded();
             using (EngineMarkers.TransformSync.Auto())
+            {
+                PostUpdateWorld(processTime.DeltaTime);
                 FlushTransformNotifications();
+                RunSchedule(Ecs.Schedule.Extract, processTime.DeltaTime);
+                MoveCanvas(processTime.DeltaTime);
+                GatherLighting(processTime.DeltaTime);
+                ProcessParticles(processTime.DeltaTime);
+                ProcessViews(processTime.DeltaTime);
+            }
 
+            _world?.UiPages.Show(this);
             var frameServers = Servers.FrameServers;
             var frameMarkers = Servers.FrameServerMarkers;
             for (var i = 0; i < frameServers.Length; i++)
@@ -662,10 +705,29 @@ public sealed partial class SceneTree
 
         // TimeScale 0: no game time passes, so the physics servers don't step. In edit mode only a running simulation
         // steps them, and they step only its spaces (G7.5).
+        if (!paused && !editMode && delta > 0f)
+        {
+            Animate(delta, fixedStep: true);
+            RunSchedule(Ecs.Schedule.FixedUpdate, delta);
+            _world?.Walkers.Drive(this, delta);
+        }
+
         if (!paused && (!editMode || _runningSimulations > 0) && delta > 0f)
         {
             var fixedServers = Servers.FixedStepServers;
             var fixedMarkers = Servers.FixedStepServerMarkers;
+            if (_world is not null)
+            {
+                if (Servers.Get<PhysicsServer3D>() is { } physics3D)
+                    physics3D.Tree = this;
+                if (Servers.Get<PhysicsServer2D>() is { } physics2D)
+                    physics2D.Tree = this;
+                if (Servers.Get<NavigationServer2D>() is { } navigation2D)
+                    navigation2D.Tree = this;
+                if (Servers.Get<NavigationServer3D>() is { } navigation3D)
+                    navigation3D.Tree = this;
+            }
+
             for (var i = 0; i < fixedServers.Length; i++)
             {
                 using var serverScope = fixedMarkers[i].Auto(); // "PhysicsServer3D.FixedStep", ...
@@ -741,21 +803,30 @@ public sealed partial class SceneTree
     /// Routes an input event: the <see cref="IInputServer"/>s first (the game UI — a consumed event stops there),
     /// then <see cref="Node.OnInput"/> then <see cref="Node.OnUnhandledInput"/>, each in reverse tree order,
     /// stopping once <see cref="SceneViewport.SetInputAsHandled"/> is called. Nodes that cannot process (pause) are
-    /// skipped. Returns true if the event was handled.
+    /// skipped. An event that nobody handled reaches the systems as <see cref="ActionInput"/>s. Returns true if the event was handled.
     /// </summary>
     public bool PushInput(InputEvent inputEvent)
     {
         ArgumentNullException.ThrowIfNull(inputEvent);
+        var first = _actionInputs.Count;
+        var forSystems = _world is not null && !Paused && !EditMode; // as for a node, which gets none while it cannot process
         _inputDepth++;
         try
         {
-            return DispatchInput(inputEvent);
+            var handled = DispatchInput(inputEvent);
+            for (var i = first; i < _actionInputs.Count && forSystems && !handled; i++)
+                _world?.SendEvent(_actionInputs[i]);
+            return handled;
         }
         finally
         {
             _inputDepth--;
+            _actionInputs.RemoveRange(first, _actionInputs.Count - first);
         }
     }
+
+    // The actions that the events being dispatched pressed or released; those of a nested one come last, and are gone before the outer one goes on.
+    private readonly List<ActionInput> _actionInputs = [];
 
     // Input dispatches running (PushInput can nest: a handler may push an event); scene changes made inside wait.
     private int _inputDepth;
@@ -763,11 +834,17 @@ public sealed partial class SceneTree
     private bool DispatchInput(InputEvent inputEvent)
     {
         // Polled state sees every event, even ones the UI consumes below, so a released key never sticks.
-        Input.ProcessEvent(inputEvent);
+        Input.ProcessEvent(inputEvent, _actionInputs);
         Recorder?.ObserveInput(inputEvent); // before the UI can consume it: menus clicked while recording are still play
         var paused = Paused;
         var editMode = EditMode;
         Root.BeginInput();
+
+        if (PushInputToOverlays(inputEvent) || _rebinding?.Handle(inputEvent) == true)
+        {
+            Root.SetInputAsHandled();
+            return true;
+        }
 
         // Godot's _input stage for the nodes that ask for it (InputBeforeUi), then the UI, then everyone else.
         var nodes = _input.Snapshot(this);
@@ -1103,6 +1180,8 @@ public sealed partial class SceneTree
             AddToGroup(group.Name, node);
         if (node is ITransformNotifiable notifiable)
             notifiable.OnEnteredTree();
+        if (_world is not null)
+            AddEntity(node);
         MarkStructureChanged();
         NodeAdded?.Invoke(node);
     }
@@ -1110,6 +1189,8 @@ public sealed partial class SceneTree
     internal void OnNodeExited(Node node)
     {
         _nodesById.Remove(node.Id);
+        if (_world is not null)
+            RemoveEntity(node);
         _process.Remove(node);
         _physics.Remove(node);
         _input.Remove(node);
@@ -1183,9 +1264,11 @@ public sealed partial class SceneTree
             return;
 
         ShutdownSceneLoads();
+        CloseOverlays();
         CurrentScene = null;
         _pendingScene?.Free();
         _pendingScene = null;
+        DropPendingEntityScene();
         while (Root.ChildCount > 0)
             Root.GetChild(Root.ChildCount - 1).Free();
         FlushDeferred();
@@ -1194,6 +1277,7 @@ public sealed partial class SceneTree
         Root.Free();
         _timers.Clear();
         _transformQueue.Clear();
+        DisposeWorld();
         _shutDown = true;
         Localization.Tr.Untrack(this);
     }
@@ -1228,6 +1312,7 @@ public sealed partial class SceneTree
         if (_shutDown)
             return;
         Root.PropagateLocaleChanged();
+        RetranslateOverlays();
         LocaleChanged?.Invoke();
     }
 

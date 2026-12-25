@@ -1,3 +1,4 @@
+using MainframeEngine.Ecs;
 using Silk.NET.Core.Native;
 using Silk.NET.Maths;
 using Silk.NET.Vulkan;
@@ -89,6 +90,10 @@ public abstract class RenderTestGame : Engine
             render.ForceProjectionJitter = _host.Jitter;
             if (_host.VelocityView)
                 render.DebugView = RenderDebugView.Velocity;
+            // RENDER_ORIGIN=1024,-2048 runs any render test with that render origin (docs/rendering/render-origin.md#tests).
+            if (System.Environment.GetEnvironmentVariable("RENDER_ORIGIN")?.Split(',') is [var x, var z])
+                render.ForcedOrigin = new System.Numerics.Vector3(float.Parse(x, System.Globalization.CultureInfo.InvariantCulture), 0f,
+                    float.Parse(z, System.Globalization.CultureInfo.InvariantCulture));
         }
 
         if (_host.AntiAliasing is { } antiAliasing)
@@ -129,6 +134,26 @@ public abstract class RenderTestGame : Engine
         }
 
         LoadScene();
+    }
+
+    private EntityTwins? _twins;
+    private readonly List<ShownScene> _shown = [];
+
+    /// <summary>The world of the entities.</summary>
+    protected World World => Tree.World;
+
+    /// <summary>The environment that the main view is drawn with.</summary>
+    private protected SceneEnvironment? ActiveEnvironment => Tree.Root.World3D.ActiveEnvironment;
+
+    /// <summary>The scene that was shown last.</summary>
+    private protected ShownScene Shown => _shown[^1];
+
+    /// <summary>Shows a scene described with the node types of 1.x as entities.</summary>
+    private protected ShownScene Show(MainframeEngine.Upgrade.Node root)
+    {
+        var scene = new ShownScene(Tree.World, root);
+        _shown.Add(scene);
+        return scene;
     }
 
     protected abstract void LoadScene();
@@ -221,7 +246,12 @@ public abstract class RenderTestGame : Engine
         RunMinimizeScript(frame);
         RunRenderOnDemandScript(frame);
 
+        if (EntityTwins.Wanted)
+            _twins ??= new EntityTwins(Tree);
         UpdateScene(gameTime);
+        _twins?.Follow();
+        foreach (var scene in _shown)
+            scene.Follow();
 
         if (_host.NoShadows && frame <= 2)
         {
@@ -429,6 +459,7 @@ public abstract class RenderTestGame : Engine
 
         StopWakeTimer();
         _onDemandWorker?.Join();
+        _checkFailures.AddRange(_shown.SelectMany(static scene => scene.LeftBehind()));
         DisposeScene();
         base.OnClose(); // destroys the device: leaks and in-use destruction are reported here
 

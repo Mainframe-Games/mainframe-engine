@@ -52,7 +52,7 @@ public sealed partial class PhysicsSpace2D
     public long BrokenJointTotal { get; private set; }
 
     /// <summary>Joints in the space (created or waiting for their bodies).</summary>
-    public int JointCount => _joints.Count;
+    public int JointCount => _joints.Count + (Entities?.Joints.Count.All ?? 0);
 
     /// <summary>Joints that exist in Box2D now.</summary>
     public int ActiveJointCount
@@ -63,9 +63,12 @@ public sealed partial class PhysicsSpace2D
             foreach (var joint in _joints)
                 if (joint.HasJoint)
                     n++;
-            return n;
+            return n + (Entities?.Joints.Count.Holding ?? 0);
         }
     }
+
+    /// <summary>A joint of an entity broke.</summary>
+    internal void CountBrokenJoint() => BrokenJointTotal++;
 
     internal JointRecord2D AddJoint(Joint2D node)
     {
@@ -215,9 +218,7 @@ public sealed partial class PhysicsSpace2D
         def.bodyIdB = bodyB;
         def.localFrameA = record.FrameA;
         def.localFrameB = record.FrameB;
-        def.collideConnected = !node.DisableCollision;
         def.userData = B2UserData.Ref(record);
-        ApplyBase(ref def, node, PixelsPerMeter);
         record.Id = node.CreateJoint(_world, def, PixelsPerMeter);
         record.HasJoint = true;
         record.A = a;
@@ -227,14 +228,6 @@ public sealed partial class PhysicsSpace2D
         if (b is not null)
             (b.Joints ??= []).Add(record);
         record.LoggedError = false;
-    }
-
-    internal static void ApplyBase(ref B2JointDef def, Joint2D node, float ppm)
-    {
-        def.constraintHertz = node.ConstraintHertz;
-        def.constraintDampingRatio = node.ConstraintDampingRatio;
-        def.forceThreshold = node.BreakForce > 0f ? node.BreakForce / ppm : float.MaxValue;
-        def.torqueThreshold = node.BreakTorque > 0f ? node.BreakTorque / (ppm * ppm) : float.MaxValue;
     }
 
     // False: the path names something that cannot be joined yet (missing, not in this space, not a body).
@@ -269,7 +262,7 @@ public sealed partial class PhysicsSpace2D
         Log.Error(message);
     }
 
-    private B2BodyId WorldBody()
+    internal B2BodyId WorldBody()
     {
         if (_hasWorldBody)
             return _worldBody;
@@ -349,6 +342,8 @@ public sealed partial class PhysicsSpace2D
             var color = node.IsStretched(AnchorDistance(joint)) ? StretchedJointColor : JointColor;
             DrawJoint(joint, lines, color);
         }
+
+        Entities?.Joints.DrawDebug(lines, JointColor);
     }
 
     private float AnchorDistance(JointRecord2D joint)
@@ -397,7 +392,7 @@ public sealed partial class PhysicsSpace2D
         node.DrawDebugShape(lines, frame, anchor, 0f, color);
     }
 
-    private static void DrawAnchors(DebugLines lines, Vector2 a, Vector2 b, Vector4 color)
+    internal static void DrawAnchors(DebugLines lines, Vector2 a, Vector2 b, Vector4 color)
     {
         lines.AddLine2D(Transform2D.Identity, a, b, color);
         lines.AddCircle2D(Transform2D.Identity, a, 3f, color);

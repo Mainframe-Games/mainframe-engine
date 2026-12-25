@@ -1,4 +1,3 @@
-using DrawingColor = System.Drawing.Color;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
@@ -79,9 +78,9 @@ public struct Text3DStats
 }
 
 /// <summary>
-/// Draws every unshaded <see cref="Label3D"/> of a world in a handful of instanced draws (ADR 0258; the proposal's
+/// Draws every unshaded <see cref="Label3D"/> and <see cref="Ecs.TextLabel"/> of a world in a handful of instanced draws (ADR 0258; the proposal's
 /// <c>Text3DRenderer</c>), beside the mesh batcher like <see cref="ParticleRenderer"/>. Each label keeps a glyph run that is
-/// rebuilt only when it changes (<see cref="Label3D.SyncGlyphs"/>); the font atlas pages it uses take slots in groups of
+/// rebuilt only when it changes (<see cref="LabelRun"/>); the font atlas pages it uses take slots in groups of
 /// eight (one descriptor set per group: a sampler and eight images, so glyphs of different pages and fonts share a draw).
 /// Per view, labels are posed on the CPU (<see cref="Billboard.Face"/>, <see cref="Billboard.FixedSize"/>), culled by
 /// their bounds and visibility range, and ordered: cutouts, then blended labels by <see cref="Label3D.TextRenderPriority"/>
@@ -142,6 +141,13 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         public bool Dirty = true;
     }
 
+    private struct Drawn
+    {
+        public LabelRun Run;
+        public LabelLook Look;
+        public Matrix4x4 Model;
+    }
+
     private struct Run
     {
         public int Pipeline;
@@ -170,8 +176,7 @@ internal sealed unsafe class Text3DRenderer : IDisposable
     private readonly List<PageGroup> _groups = [];
 
     // Per-view scratch (grow-only).
-    private Label3D[] _visible = new Label3D[64];
-    private Matrix4x4[] _models = new Matrix4x4[64];
+    private Drawn[] _visible = new Drawn[64];
     private double[] _keys = new double[64];
     private int[] _order = new int[64];
     private Run[] _runs = new Run[16];
@@ -232,17 +237,24 @@ internal sealed unsafe class Text3DRenderer : IDisposable
             var label = labels[i];
             if (!label.IsBatchedText)
             {
-                if (label.TextState is { Count: > 0 })
-                    Release(label); // turned lit, or into a shadow-casting cutout: the mesh batcher draws it now
+                Release(label.Run); // turned lit, or into a shadow-casting cutout: the mesh batcher draws it now
                 continue;
             }
 
             if (!label.IsVisibleInTree())
                 continue;
             label.SyncGlyphs();
-            var state = label.TextState ??= new LabelState();
-            if (state.Version != label.GlyphsVersion)
-                AssignSlots(label, state);
+            AssignSlots(label.Run);
+        }
+
+        if (world.EntityLabels is { } entities)
+        {
+            entities.TakeOver(this);
+            foreach (ref readonly var row in entities.Rows)
+            {
+                row.Label.Sync();
+                AssignSlots(row.Label.Run);
+            }
         }
 
         // Pages whose pixels changed (new glyphs) re-upload; their group's set takes the new image.
@@ -263,20 +275,24 @@ internal sealed unsafe class Text3DRenderer : IDisposable
                 WriteGroup(g);
     }
 
-    /// <summary>Returns <paramref name="label"/>'s page references (it left the tree, was freed, or turned unbatched).</summary>
-    public void Release(Label3D label)
+    /// <summary>Returns the page references of <paramref name="run"/> (its label is gone, or drawn as a mesh now).</summary>
+    public void Release(LabelRun run)
     {
-        if (_disposed || label.TextState is not { } state)
+        if (_disposed || run.State is not { } state)
             return;
         for (var i = 0; i < state.Count; i++)
             ReleaseSlot(state.Slots[i]);
         state.Count = 0;
         state.Version = -1;
+        state.MainModelFrame = ulong.MaxValue;
     }
 
-    private void AssignSlots(Label3D label, LabelState state)
+    private void AssignSlots(LabelRun run)
     {
-        var glyphs = label.Glyphs;
+        var state = run.State ??= new LabelState();
+        if (state.Version == run.Version)
+            return;
+        var glyphs = run.Glyphs;
         if (_staging.Length < glyphs.Length)
             _staging = new int[Math.Max(glyphs.Length, _staging.Length * 2)];
         // Acquire the new pages before releasing the old ones, so a page both runs use keeps its slot.
@@ -288,7 +304,7 @@ internal sealed unsafe class Text3DRenderer : IDisposable
             state.Slots = new int[Math.Max(glyphs.Length, state.Slots.Length * 2)];
         Array.Copy(_staging, state.Slots, glyphs.Length);
         state.Count = glyphs.Length;
-        state.Version = label.GlyphsVersion;
+        state.Version = run.Version;
     }
 
     private int AcquireSlot(Texture2D page)
@@ -384,7 +400,7 @@ internal sealed unsafe class Text3DRenderer : IDisposable
 
     private void Record(World3D world, ICamera camera, CommandBuffer cb, float exposure, bool ids, bool mainView = false)
     {
-        if (_disposed || !_ctx.FrameStarted || world.LabelList.Count == 0)
+        if (_disposed || !_ctx.FrameStarted || !world.HasLabels)
             return;
         Prepare(world); // a no-op after PrepareFrame
         ResetStatsIfNewFrame();
@@ -396,39 +412,41 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         var records = _records.Allocate(count, out var recordBuffer, out var firstRecord);
         var glyphs = _glyphs.Allocate(glyphCount, out var glyphBuffer, out var firstGlyph);
         var invExposure = exposure > 1e-6f ? 1f / exposure : 1f;
+        var origin = _ctx.Frame.Origin;
         var runCount = 0;
         var written = 0;
         for (var k = 0; k < count; k++)
         {
             var n = _order[k];
-            var label = _visible[n];
-            var state = label.TextState!;
-            var scale = label.IgnoreExposure ? invExposure : 1f;
+            ref readonly var label = ref _visible[n];
+            ref readonly var look = ref label.Look;
+            var state = label.Run.State!;
+            var scale = look.IgnoreExposure ? new Vector4(invExposure, invExposure, invExposure, 1f) : Vector4.One;
             // Last frame's pose in the main view; a label it did not draw then (new, was hidden or culled, a skipped
             // frame) has no motion.
-            var previous = mainView && state.MainModelFrame + 1 == _ctx.FrameNumber ? state.MainModel : _models[n];
+            var previous = mainView && state.MainModelFrame + 1 == _ctx.FrameNumber ? state.MainModel : label.Model;
             if (mainView)
             {
-                state.MainModel = _models[n];
+                state.MainModel = label.Model;
                 state.MainModelFrame = _ctx.FrameNumber;
             }
 
             records[k] = new Text3DLabelRecord
             {
-                Model = _models[n],
-                Color = Linear(label.Modulate, scale),
-                OutlineColor = Linear(label.OutlineModulate, scale),
-                ObjectId = label.ObjectId,
-                PreviousModel = previous,
+                Model = RenderOrigin.Model(label.Model, origin),
+                Color = look.Color * scale,
+                OutlineColor = look.OutlineColor * scale,
+                ObjectId = look.ObjectId,
+                PreviousModel = RenderOrigin.Model(previous, origin),
             };
 
-            var depthTest = !label.NoDepthTest;
-            var cutout = label.AlphaCut == SpriteAlphaCut.Discard;
-            var cull = label.DoubleSided ? 0 : MeshRenderer.Determinant3(_models[n]) < 0f ? 2 : 1;
+            var depthTest = !look.NoDepthTest;
+            var cutout = look.Cutout;
+            var cull = look.DoubleSided ? 0 : MeshRenderer.Determinant3(label.Model) < 0f ? 2 : 1;
             var pipeline = (depthTest ? 1 : 0) | (cutout ? 2 : 0) | (cull << 2);
             var record = firstRecord + (uint)k;
-            var run = label.Glyphs;
-            var textFirst = label.OutlineRenderPriority > label.TextRenderPriority;
+            var run = label.Run.Glyphs;
+            var textFirst = look.OutlinePriority > look.Priority;
             for (var pass = 0; pass < 2; pass++)
             {
                 var outlines = pass == 0 != textFirst;
@@ -572,11 +590,12 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         var forward = -new Vector3(view.M13, view.M23, view.M33);
         var pixelScale = LodSelection.PixelScale(projection, _ctx.Frame.Extent.Height);
         var perspective = LodSelection.IsPerspective(projection);
-        if (_visible.Length < labels.Count)
+        var rows = world.EntityLabels is { } entities ? entities.Rows : default;
+        var most = labels.Count + rows.Length;
+        if (_visible.Length < most)
         {
-            var size = Math.Max(labels.Count, _visible.Length * 2);
-            _visible = new Label3D[size];
-            _models = new Matrix4x4[size];
+            var size = Math.Max(most, _visible.Length * 2);
+            _visible = new Drawn[size];
             _keys = new double[size];
             _order = new int[size];
         }
@@ -585,36 +604,55 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         for (var i = 0; i < labels.Count; i++)
         {
             var label = labels[i];
-            if (!label.IsBatchedText || !label.IsVisibleInTree() || label.TextState is not { } state ||
-                state.Version != label.GlyphsVersion || state.Count == 0)
+            if (!label.IsBatchedText || !label.IsVisibleInTree() || !IsReady(label.Run))
                 continue;
-            var model = Billboard.Face(label.ModelMatrix, label.Billboard, view);
-            if (label.FixedSize)
-                model = Billboard.FixedSize(model, label.PixelSize, view, pixelScale, perspective);
-            var bounds = label.RunBounds.Transform(model);
-            if (!label.IsInVisibilityRange(cameraPosition, bounds) || !frustum.Intersects(bounds))
-            {
+            var look = label.Look;
+            var model = Pose(label.ModelMatrix, look);
+            var bounds = label.Run.Bounds.Transform(model);
+            if (label.IsInVisibilityRange(cameraPosition, bounds) && frustum.Intersects(bounds))
+                Add(label.Run, look, model, ref glyphCount);
+            else
                 _stats.Culled++;
-                continue;
-            }
+        }
 
-            // Cutouts first (any order), blended by priority then farthest first, no-depth-test labels last the same way.
-            var category = label.NoDepthTest ? 2 : label.AlphaCut == SpriteAlphaCut.Discard ? 0 : 1;
-            var depth = Vector3.Dot(new Vector3(model.M41, model.M42, model.M43) - cameraPosition, forward);
-            var key = category * 1e15;
-            if (category != 0)
-                key += (Math.Clamp(label.TextRenderPriority, -128, 127) + 128) * 1e9 + (1e8 - Math.Clamp(depth, -1e8 + 1, 1e8 - 1));
-            _visible[count] = label;
-            _models[count] = model;
-            _keys[count] = key + count * 1e-7; // equal keys keep the tree order
-            _order[count] = count;
-            glyphCount += state.Count;
-            count++;
+        foreach (ref readonly var row in rows)
+        {
+            if (!IsReady(row.Label.Run))
+                continue;
+            var model = Pose(row.Model, row.Look);
+            var bounds = row.Label.Run.Bounds.Transform(model);
+            if (GeometryInstance3D.IsInVisibilityRange(Vector3.Distance(cameraPosition, bounds.Center), row.Begin, row.End) && frustum.Intersects(bounds))
+                Add(row.Label.Run, row.Look, model, ref glyphCount);
+            else
+                _stats.Culled++;
         }
 
         if (count > 1)
             _keys.AsSpan(0, count).Sort(_order.AsSpan(0, count));
         return count;
+
+        static bool IsReady(LabelRun run) => run.State is { Count: > 0 } state && state.Version == run.Version;
+
+        Matrix4x4 Pose(in Matrix4x4 model, in LabelLook look)
+        {
+            var faced = Billboard.Face(model, look.Billboard, view);
+            return look.FixedPixelSize > 0f ? Billboard.FixedSize(faced, look.FixedPixelSize, view, pixelScale, perspective) : faced;
+        }
+
+        void Add(LabelRun run, in LabelLook look, in Matrix4x4 model, ref int glyphs)
+        {
+            // Cutouts first (any order), blended by priority then farthest first, no-depth-test labels last the same way.
+            var category = look.NoDepthTest ? 2 : look.Cutout ? 0 : 1;
+            var depth = Vector3.Dot(new Vector3(model.M41, model.M42, model.M43) - cameraPosition, forward);
+            var key = category * 1e15;
+            if (category != 0)
+                key += (Math.Clamp(look.Priority, -128, 127) + 128) * 1e9 + (1e8 - Math.Clamp(depth, -1e8 + 1, 1e8 - 1));
+            _visible[count] = new Drawn { Run = run, Look = look, Model = model };
+            _keys[count] = key + count * 1e-7; // equal keys keep the tree order
+            _order[count] = count;
+            glyphs += run.State!.Count;
+            count++;
+        }
     }
 
     private DescriptorSet RecordSet(GpuBuffer buffer)
@@ -640,9 +678,6 @@ internal sealed unsafe class Text3DRenderer : IDisposable
         _recordSetBuffer[slot] = buffer;
         return set;
     }
-
-    private static Vector4 Linear(DrawingColor c, float scale) =>
-        new(ColorSpace.SrgbToLinear(c.R / 255f) * scale, ColorSpace.SrgbToLinear(c.G / 255f) * scale, ColorSpace.SrgbToLinear(c.B / 255f) * scale, c.A / 255f);
 
     private void ResetStatsIfNewFrame()
     {

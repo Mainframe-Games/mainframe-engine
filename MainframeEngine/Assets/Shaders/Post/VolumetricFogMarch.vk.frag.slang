@@ -52,7 +52,8 @@ float densityAt(float3 p, float3 drift)
     float h = exp(-pc.height.y * max(p.y - pc.height.x, 0.0));
     if (pc.noise.y > 0.0)
     {
-        float n = noiseVolume.SampleLevel((p - drift) * pc.noise.x, 0.0).r;
+        float3 originUv = float3(renderOriginUv(pc.noise.x), 0.0).xzy; // the noise stays with the world (frame.slang)
+        float n = noiseVolume.SampleLevel((p - drift) * pc.noise.x + originUv, 0.0).r;
         h *= max(1.0 + pc.noise.y * (2.0 * n - 1.0), 0.0);
     }
     return h;

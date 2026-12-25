@@ -112,6 +112,8 @@ model.Dirty("health");                                                      // v
 
 ## `UiServer`, `UiLayer`, `UiDocument`
 
+A `UiLayer` has a `UiScreen` and a `UiDocument` a `UiView`: the layer and the document themselves, which [pages of entities](ui-of-entities.md) use without nodes.
+
 | Type | Role |
 |---|---|
 | `UiServer` ([UiServer.cs](../../MainframeEngine/Src/UI/UiServer.cs)) | `IFrameServer` + `IInputServer` registered by `Engine`. Owns RmlUi (init, shutdown), the render interface, fonts (every `.ttf`/`.otf` in `Assets/UI/fonts`), the system and file interfaces, one context per layer, input routing, hot reload, the debugger (F8), `engine://` textures (`RegisterTexture`), the `Translator` hook ([Localization](../localization/localization.md#game-ui-rmlui)) |
@@ -316,13 +318,19 @@ focused button); handling the event stops it, otherwise the UI and the remaining
 - **Developer overlay:** an RmlUi layer on top of every other layer: `Engine.DevOverlayVisible`, toggled with F12
   (`EngineOptions.DevOverlayVisible`); see [Developer overlay](../tools/dev-overlay.md).
 
+## Screens of the engine
+
+The loading screen, the settings menu and the crash prompt are `UiOverlay`s ([ADR 0381](../../memory/decisions/0381-the-engines-own-screens-without-nodes.md)): a
+[`UiScreen` and a `UiView`](ui-of-entities.md#more) without nodes, for games of nodes and of systems alike. `Screen` has the layer and the scale, `View` the document and its elements.
+They go on while the tree is paused and see input before the game's UI. `Closed` is raised once, when one closes.
+
 ## Loading screen (ADR 0183)
 
-`LoadingScreen : UiLayer` (layer 10 000, `ProcessMode.Always`) shows a document over everything while a `SceneLoad`
-runs, then fades out (`FadeSeconds`, 0.45 s) and frees itself; `GameHost` shows one for the start scene
+`LoadingScreen` ([no node](#screens-of-the-engine), layer 10 000) shows a document over everything while a `SceneLoad`
+runs, then fades out (`FadeSeconds`, 0.45 s) and closes; `GameHost` shows one for the start scene
 ([Async loading](../engine/project-and-gamehost.md#async-loading-and-the-loading-screen-adr-0183)), games call
-`LoadingScreen.Show(tree, load, source, title)` for their own `ChangeSceneToFileAsync`, or set `Progress`/`Stage`
-themselves and call `FadeOut()`. The document is modal while loading (the game gets no input) and not while fading.
+`LoadingScreen.Show(tree, load, source, title)` for their own `ChangeSceneToFileAsync`, or make one, set `Progress`/`Stage`
+themselves, call `ShowIn(tree)` and at the end `FadeOut()`. The document is modal while loading (the game gets no input) and not while fading.
 
 - The **`loading` data model**: `title` (string), `stage` (string), `progress` (0–1, eased towards the load's value so
   the bar glides; it never goes back) and `percent` (0–100). For example
@@ -338,7 +346,7 @@ themselves and call `FadeOut()`. The document is modal while loading (the game g
 
 ## Settings menu (G4)
 
-`SettingsMenu : UiDocument` ([`Src/UI/Settings/`](../../MainframeEngine/Src/UI/Settings/SettingsMenu.cs)) is the engine's
+`SettingsMenu` ([no node](#screens-of-the-engine), [`Src/UI/Settings/`](../../MainframeEngine/Src/UI/Settings/SettingsMenu.cs)) is the engine's
 drop-in options screen over [`UserSettings`](../engine/project-and-gamehost.md#user-settings), laid out by
 [`Assets/UI/settings/settings.rml`](../../MainframeEngine/Assets/UI/settings/settings.rml) with the widget library only
 (`.panel`, `.tabs`, sliders, checkboxes, dropdowns, buttons).
@@ -346,20 +354,20 @@ drop-in options screen over [`UserSettings`](../engine/project-and-gamehost.md#u
 ```csharp
 SettingsMenu.Open(Tree, new SettingsMenuOptions
 {
-    PauseTree = true,                    // Tree.Paused while open (the menu's layer is ProcessMode.Always)
+    PauseTree = true,                    // Tree.Paused while open
     Tabs = SettingsTabs.All,             // or Audio | Controls
     HiddenBuses = ["Voice"],
-    BusLabels = { ["SFX"] = "Effects" }, // shown through Atr (the game's catalog)
+    BusLabels = { ["SFX"] = "Effects" }, // translated with the game's catalog
 }).Closed += () => { /* resume */ };
 ```
 
-- `Open` adds a `UiLayer` named `SettingsMenu` (layer 90, under the developer overlay) below the root, or returns the
-  open one (`SettingsMenu.Find`). The document is modal and `InputBeforeUi`: LB/RB switch tabs, Escape or gamepad B
-  closes it (or reverts a pending display change).
+- `Open` shows the menu (layer 90, under the developer overlay), or returns the open one (`SettingsMenu.Find`). It is modal and
+  sees input before the UI: LB/RB switch tabs, Escape or gamepad B closes it (or reverts a pending display change).
+- A system opens it with [`SettingsScreen`](ui-of-entities.md#the-settings-menu).
 - **Audio:** one row per `AudioServer` bus (Master always): a slider for `AudioBus.UserVolume` and a mute button.
 - **Controls:** every action of the tree's `InputMap`, two keyboard/mouse slots and one gamepad slot
-  (`InputMap.GetBinding`), labelled with `InputAction.Label` (through `Atr`) and `InputBinding.DisplayName()`. A click
-  starts an `InputRebinder` child (Esc cancels, Backspace clears); the binding goes through `InputMap.Rebind` (`Swap`),
+  (`InputMap.GetBinding`), labelled with `InputAction.Label` (translated) and `InputBinding.DisplayName()`. A click
+  captures as an [`InputRebinder`](../input/cameras-and-input.md) does (Esc cancels, Backspace clears); the binding goes through `InputMap.Rebind` (`Swap`),
   conflicts are reported ("F was swapped with Jump", "Esc is used by Pause"), locked actions cannot be changed, and
   `UserSettings.StoreInput` records the overrides. "Reset controls" restores `UserSettings.DefaultInput`.
 - **Display:** window mode and size (desktop only; common 16:9/16:10 sizes that fit the screen), VSync, max FPS

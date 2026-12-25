@@ -1,5 +1,6 @@
 using System.Numerics;
 using BenchmarkDotNet.Attributes;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.Benchmarks;
 
@@ -16,6 +17,8 @@ public class DecalAssignBenchmarks
     private readonly DecalSelection _selection = new();
     private List<Decal> _decals = [];
     private Frustum _frustum;
+    private readonly SceneTree _tree = new();
+    private Query _places = null!;
     private readonly Vector3 _camera = new(0, 30, 60);
 
     [GlobalSetup]
@@ -36,6 +39,30 @@ public class DecalAssignBenchmarks
         var view = Matrix4x4.CreateLookAt(_camera, Vector3.Zero, Vector3.UnitY);
         _frustum = new Frustum(view * Matrix4x4.CreatePerspectiveFieldOfView(1f, 16f / 9f, 0.1f, 500f));
         Assign32x10k();
+
+        var settings = ResourceHandle.Of(new DecalSettings { TextureAlbedo = texture });
+        for (var i = 0; i < 5000; i++)
+        {
+            var place = new LocalTransform(new Vector3(i % 100, 0, i / 100));
+            _tree.World.Spawn(place, new OmniLightSource());
+            _tree.World.Spawn(place, new DecalProjector(settings));
+        }
+
+        _places = _tree.World.Query<LocalTransform>();
+        Tick10kLightAndDecalEntities();
+    }
+
+    /// <summary>The scene tick with 5,000 moving omni lights and 5,000 decals of entities (#371).</summary>
+    [Benchmark]
+    public void Tick10kLightAndDecalEntities()
+    {
+        foreach (var chunk in _places)
+        {
+            foreach (ref var place in chunk.Column<LocalTransform>())
+                place.Translation.Y += 0.01f;
+        }
+
+        _tree.Tick(new GameTime { DeltaTime = 1f / 60f, FrameCount = 1 });
     }
 
     /// <summary>Select the view's decals, then one mask per instance.</summary>

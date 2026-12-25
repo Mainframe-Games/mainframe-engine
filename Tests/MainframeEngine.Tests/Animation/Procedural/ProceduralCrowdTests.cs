@@ -18,7 +18,7 @@ public sealed class ProceduralCrowdTests
             Assert.True(onTheMainThread[i].Equals(onJobs[i]), $"value {i} of {onJobs.Count}: {onTheMainThread[i]} on the main thread, {onJobs[i]} on jobs");
     }
 
-    // Twelve walkers, two chunks of the job (skeletons and robots of nodes) walking, turning, running, stopping, shoved, handing their arms over
+    // Twelve walkers (thirteen nodes: one skeleton has two), two chunks of the job (skeletons and robots of nodes) walking, turning, running, stopping, shoved, handing their arms over
     // and looking at a point, over a kerb; every written joint's rotation and the hips' position, every frame.
     private static List<Vector4> Record(bool jobs)
     {
@@ -34,6 +34,13 @@ public sealed class ProceduralCrowdTests
             var (body, legs) = GaitScene.Character($"Walker{i}", robot: i % 2 == 1);
             body.Position = new Vector3(i * 3f - 16f, 0f, 0f);
             legs.UseJobs = jobs;
+            if (i == 6)
+            {
+                // A second walker for the arms of the same skeleton: only one of them may be written on a worker.
+                legs.WriteMask = LocomotionParts.All & ~LocomotionParts.Arms;
+                body.AddChild(new ProceduralLocomotion3D { Name = "Arms", Skeleton = "../Skeleton", DriveBody = false, WriteMask = LocomotionParts.Arms, UseJobs = jobs });
+            }
+
             harness.Add(body);
             walkers[i] = legs;
         }
@@ -78,14 +85,60 @@ public sealed class ProceduralCrowdTests
                     }
 
                 values.Add(new Vector4(rig.PosePosition(rig.GetRigBone(HumanoidBone.Hips)), 0f));
+                if (rig.JointsRoot is null) // the matrices the job solved
+                    values.Add(new Vector4(rig.Skeleton.GetBoneGlobalPose(rig.GetRigBone(HumanoidBone.LeftHand)).Origin, rig.Skeleton.GetBoneGlobalPose(rig.GetRigBone(HumanoidBone.LeftFoot)).Origin.Y));
             }
         }
 
         foreach (var walker in walkers)
             Assert.True(walker.ParentNode3D!.GlobalPosition.Z > 3f, $"{walker.ParentNode3D.Name} did not walk");
-        // One pose job a frame on the job path (the first frames initialise), none on the main thread.
-        Assert.InRange(scheduler.ScheduledCount, jobs ? 400 : 0, jobs ? 420 : 0);
+        // One job of the feet and one of the poses a frame on the job path (the first frames initialise); none on the main thread.
+        var each = jobs ? 2 : 0;
+        Assert.InRange(scheduler.ScheduledCount, 400 * each, 420 * each);
         return values;
+    }
+
+    [Fact]
+    public void AFootPlantedHandlerRunsOnTheMainThreadAndMayFreeAWalker()
+    {
+        using var scheduler = new JobScheduler(3, "Test job worker");
+        using var harness = new PhysicsHarness3D();
+        harness.AddFloor(size: 200f);
+        LocomotionCrowd.Of(harness.Tree).Scheduler = scheduler;
+        var bodies = new Node3D[20];
+        var thread = Environment.CurrentManagedThreadId;
+        var planted = 0;
+        for (var i = 0; i < bodies.Length; i++)
+        {
+            var (body, legs) = GaitScene.Character($"Walker{i}", robot: false);
+            body.Position = new Vector3(i * 3f - 30f, 0f, 0f);
+            var next = i + 1;
+            legs.FootPlanted += (_, position, normal) =>
+            {
+                Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                Assert.InRange(position.Y, -0.01f, 0.01f);
+                Assert.Equal(1f, normal.Y, 3);
+                planted++;
+                if (next % 4 == 1 && bodies[next].Tree is not null)
+                    bodies[next].Free(); // it stepped in the same job
+            };
+            harness.Add(body);
+            bodies[i] = body;
+        }
+
+        harness.Run(30);
+        foreach (var body in bodies)
+            body.GetNode<ProceduralLocomotion3D>("Locomotion").SetDirection(Vector3.UnitZ);
+        harness.RunSeconds(2f);
+
+        Assert.True(planted > 40, $"{planted} steps");
+        for (var i = 0; i < bodies.Length; i++)
+        {
+            if (i % 4 == 1)
+                Assert.Null(bodies[i].Tree);
+            else
+                Assert.True(bodies[i].GlobalPosition.Z > 1f, $"{bodies[i].Name} did not walk");
+        }
     }
 
     [Fact]

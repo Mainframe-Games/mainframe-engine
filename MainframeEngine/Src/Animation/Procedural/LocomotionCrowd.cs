@@ -5,22 +5,17 @@ namespace MainframeEngine;
 /// <summary>
 /// The <see cref="ProceduralLocomotion3D"/> walkers of one tree that update together (G1g.2d,
 /// <see cref="ProceduralLocomotion3D.UseJobs"/>, docs/animation/animation.md#crowds-g1g2d). The first of them to process
-/// each frame updates them all: on the main thread the body's motion, the style, the feet and their ground probes
-/// (signals fire there); then the pose maths of every walker as one job, a few walkers a chunk, touching no node; then, on
-/// the main thread again, the rig writes. So a walker's pose is the same with or without the job. Also caches the camera
-/// the levels of detail are measured from, once a frame.
+/// each frame updates them all: on the main thread the body's motion and the style; then the feet and their ground probes as
+/// one job (ADR 0345); their signals on the main thread; then the pose maths of every walker as one job, a few walkers a chunk, which also writes the
+/// skeletons (#367, ADR 0333); then, on the main thread again, the writes to rigs made of nodes. So a walker's pose is the
+/// same with or without the job. Also caches the camera the levels of detail are measured from, once a frame.
 /// </summary>
-internal sealed class LocomotionCrowd : IJobChunk
+internal sealed class LocomotionCrowd
 {
-    // A walker's pose maths takes a few microseconds: a chunk of 8 is worth a claim (docs/engine/jobs.md).
-    private const int WalkersPerChunk = 8;
-    private static readonly ProfilerMarker PosesMarker = new("Locomotion: poses");
-
     private readonly SceneTree _tree;
     private readonly List<ProceduralLocomotion3D?> _members = [];
     private int _holes;
-    private ProceduralLocomotion3D[] _batch = new ProceduralLocomotion3D[16];
-    private int _count;
+    private readonly WalkerBatch _batch = new();
     private ulong _frame = ulong.MaxValue;
     private bool _running;
 
@@ -61,6 +56,7 @@ internal sealed class LocomotionCrowd : IJobChunk
         _frame = _tree.ProcessFrames;
         Compact();
         _running = true;
+        _tree.SkeletonPoses?.Run(); // clips' poses the walkers start from
         try
         {
             var paused = _tree.Paused;
@@ -68,42 +64,17 @@ internal sealed class LocomotionCrowd : IJobChunk
             for (var i = 0; i < _members.Count; i++)
             {
                 if (_members[i] is not { } walker || !walker.InCrowd || !ReferenceEquals(walker.Tree, _tree) ||
-                    walker.IsQueuedForDeletion || !walker.WantsProcess || !walker.CanProcess(paused) || !walker.Prepare(delta))
+                    walker.IsQueuedForDeletion || !walker.WantsProcess || !walker.CanProcess(paused) || !walker.Core.Prepare(delta))
                     continue;
-                if (_count == _batch.Length)
-                    Array.Resize(ref _batch, _count * 2);
-                _batch[_count++] = walker;
+                _batch.Add(walker.Core);
             }
 
-            if (_count == 0)
-                return;
-            // One chunk is cheaper here than waking a worker for it.
-            var chunks = (_count + WalkersPerChunk - 1) / WalkersPerChunk;
-            if (chunks == 1)
-                ((IJobChunk)this).Execute(0, 0);
-            else
-                (Scheduler ?? Jobs.Shared).Schedule(chunks, this, default, PosesMarker).Complete();
-            for (var i = 0; i < _count; i++)
-            {
-                var walker = _batch[i];
-                walker.Show(walker.Rig!, walker.FrameDelta);
-            }
+            _batch.Run(_frame, Scheduler);
         }
         finally
         {
-            Array.Clear(_batch, 0, _count);
-            _count = 0;
+            _batch.Clear();
             _running = false;
-        }
-    }
-
-    void IJobChunk.Execute(int chunk, int thread)
-    {
-        var end = Math.Min(_count, (chunk + 1) * WalkersPerChunk);
-        for (var i = chunk * WalkersPerChunk; i < end; i++)
-        {
-            var walker = _batch[i];
-            walker.BuildPose(walker.FrameDelta);
         }
     }
 
@@ -114,12 +85,12 @@ internal sealed class LocomotionCrowd : IJobChunk
         {
             _cameraFrame = _tree.ProcessFrames;
             _viewport = viewport;
-            var camera = viewport.ActiveCamera3D;
+            var camera = viewport.ViewCamera;
             _hasCamera = camera is not null;
             if (camera is not null)
             {
-                _camera = camera.GlobalPosition;
-                _frustum = camera.GetFrustum();
+                _camera = camera.Eye;
+                _frustum = camera.ViewFrustum();
             }
         }
 

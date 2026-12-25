@@ -2,14 +2,14 @@ using System.Numerics;
 
 namespace MainframeEngine.Tests.Physics;
 
-/// <summary>A headless scene tree with a single-threaded 3D physics server, stepped at a fixed 60 Hz.</summary>
+/// <summary>A headless scene tree with a 3D physics server, stepped at a fixed 60 Hz.</summary>
 internal sealed class PhysicsHarness3D : IDisposable
 {
     public const float Step = 1f / 60f;
 
     public PhysicsHarness3D(PhysicsSettings3D? settings = null)
     {
-        Server = new PhysicsServer3D(settings ?? new PhysicsSettings3D { MultiThreaded = false });
+        Server = new PhysicsServer3D(settings ?? new PhysicsSettings3D());
         var servers = new ServerRegistry();
         servers.Register(Server);
         Tree = new SceneTree(servers);

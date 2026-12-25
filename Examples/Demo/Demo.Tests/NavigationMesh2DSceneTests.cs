@@ -1,131 +1,88 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>
-/// Navigation Mesh 2D (G3.9): the saved polygons are what a bake of the scene gives, headless chasers cross a ferry and
-/// reach the far bank without entering the walls or the river, the pond is carved or not, and the panel's controls reach
-/// the controller and the server.
-/// </summary>
+/// <summary>Navigation Mesh 2D: the saved ground is what a bake of the scene gives, the chasers cross a ferry and reach the far bank without wading, the pond is cut out or not, and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
-public sealed class NavigationMesh2DSceneTests : IDisposable
+public sealed class NavigationMesh2DSceneTests() : SceneTest("navmesh_2d", static servers =>
 {
-    private readonly ServerRegistry _servers = new();
-    private readonly SceneTree _tree;
-    private readonly NavigationServer2D _navigation = new();
-    private uint _frame;
+    servers.Register(new PhysicsServer2D(new PhysicsSettings2D()));
+    servers.Register(new NavigationServer2D());
+})
+{
+    private NavigationServer2D Navigation => Servers.Get<NavigationServer2D>()!;
 
-    public NavigationMesh2DSceneTests()
-    {
-        _servers.Register(new UiServer(options: new UiServerOptions { HotReload = false }));
-        _servers.Register(new PhysicsServer2D(new PhysicsSettings2D()));
-        _servers.Register(_navigation);
-        _tree = new SceneTree(_servers);
-        _tree.ChangeScene(NavigationMesh2DScene.Build());
-        Tick(2);
-    }
+    private NavigationMap2D Map => Navigation.GetMap(Tree.Root.World2D);
 
-    public void Dispose()
-    {
-        _tree.Shutdown();
-        _servers.Dispose();
-    }
-
-    private Node Scene => _tree.CurrentScene!;
-
-    private NavigationMeshDemo2D Demo => Scene.GetNode<NavigationMeshDemo2D>("Controller");
-
-    private NavigationMesh2DPanel Panel => Scene.GetNode<NavigationMesh2DPanel>("Ui/Panel");
-
-    private void Tick(int frames = 1)
-    {
-        for (var i = 0; i < frames; i++)
-            TestTime.Tick(_tree, ref _frame);
-    }
-
-    private static bool InRiver(Vector2 p) => p.X > NavigationMesh2DScene.River.Position.X + 2f && p.X < NavigationMesh2DScene.River.End.X - 2f;
+    private NavigationPolygon Mesh(string id) => Read<WalkableArea2D>(id).Mesh.Value!;
 
     [Fact]
-    public void TheSavedPolygonsAreWhatABakeOfTheSceneGives()
+    public void TheSavedGroundIsWhatABakeOfTheSceneGives()
     {
-        foreach (var name in new[] { "Hall", "Bank" })
+        foreach (var id in new[] { "hall", "bank" })
         {
-            var region = Scene.GetNode<NavigationRegion2D>(name);
-            var saved = region.NavigationPolygon!;
-            var baked = region.BakeData(out var error);
-            Assert.Null(error);
-            Assert.Equal(saved.Vertices, baked!.Value.Vertices);
-            Assert.Equal(saved.Polygons.Length, baked.Value.Polygons.Length);
-            Assert.True(saved.PolygonCount > 0);
+            var (vertices, count) = (Mesh(id).Vertices, Mesh(id).PolygonCount);
+            Assert.True(count > 0);
+            Assert.True(GroundBaker.Bake(World, this[id], out var error), error);
+            Assert.Equal(vertices, Mesh(id).Vertices);
+            Assert.Equal(count, Mesh(id).PolygonCount);
         }
 
-        Assert.True(_navigation.GetMap(_tree.Root.World2D).PolygonCount > 10);
-        foreach (var link in Scene.Children.OfType<NavigationLink2D>())
-            Assert.True(link.IsConnected(), $"{link.Name} joins both regions");
+        Assert.Equal(Mesh("hall").PolygonCount + Mesh("bank").PolygonCount, Panel.Get<int>("polygons"));
+        Assert.True(Map.IsLinkConnected(this["ferry0"]) && Map.IsLinkConnected(this["ferry1"]));
     }
 
     [Fact]
     public void EveryChaserFerriesAcrossToTheTarget()
     {
-        Assert.Equal(NavigationMesh2DScene.ChaserCount, Demo.Chasers.Count);
-        var wet = 0;
-        var where = "";
-        for (var i = 0; i < 60 * 40 && Demo.Arrived < NavigationMesh2DScene.ChaserCount; i++)
+        for (var tick = 0; tick < 60 * 40 && Panel.Get<int>("arrived") < NavigationMesh2DScene.ChaserCount; tick++)
         {
             Tick();
-            foreach (var chaser in Demo.Chasers)
-                if (InRiver(chaser.GlobalPosition))
-                {
-                    wet++;
-                    if (where.Length < 400)
-                        where += $"{i}:{chaser.Name}@{chaser.GlobalPosition} ";
-                }
+            for (var i = 0; i < NavigationMesh2DScene.ChaserCount; i++)
+            {
+                var x = Read<LocalTransform2D>($"chaser{i}").Translation.X;
+                Assert.False(x > NavigationMesh2DScene.River.Position.X + 2f && x < NavigationMesh2DScene.River.End.X - 2f, $"chaser {i} in the river at tick {tick}"); // they hop it
+            }
         }
 
-        Assert.Equal(NavigationMesh2DScene.ChaserCount, Demo.Arrived);
-        Assert.True(Demo.Crossings >= NavigationMesh2DScene.ChaserCount, $"{Demo.Crossings} crossings");
-        Assert.True(wet == 0, where); // they hop the river, never wade it
-        foreach (var chaser in Demo.Chasers)
-            Assert.True(chaser.GlobalPosition.X > NavigationMesh2DScene.River.End.X);
+        Assert.Equal((NavigationMesh2DScene.ChaserCount, NavigationMesh2DScene.ChaserCount), (Panel.Get<int>("total"), Panel.Get<int>("arrived")));
+        Assert.True(Panel.Get<int>("crossings") >= NavigationMesh2DScene.ChaserCount, $"{Panel.Get<int>("crossings")} crossings");
+        for (var i = 0; i < NavigationMesh2DScene.ChaserCount; i++)
+            Assert.True(Read<LocalTransform2D>($"chaser{i}").Translation.X > NavigationMesh2DScene.River.End.X);
     }
 
     [Fact]
-    public void ThePondIsCarvedOrNot()
+    public void ThePondIsCutOutOrNot()
     {
-        var map = _navigation.GetMap(_tree.Root.World2D);
         var inPond = new Vector2(-330, 150);
-        Assert.NotEqual(inPond, map.GetClosestPoint(inPond));
-        Panel.PondCarved = false;
+        Assert.NotEqual(inPond, Map.GetClosestPoint(inPond));
+        Panel.Set("pond", false);
         Tick(2);
-        Assert.Equal(inPond, map.GetClosestPoint(inPond));
-        Assert.True(Demo.LastBakeMilliseconds > 0);
-        Panel.PondCarved = true;
-        Tick(2);
-        Assert.NotEqual(inPond, map.GetClosestPoint(inPond));
-    }
+        Assert.Equal(inPond, Map.GetClosestPoint(inPond));
+        Assert.EndsWith(" ms", Panel.Get<string>("bake"));
 
-    [Fact]
-    public void ThePanelDrivesTheDebugDrawAndAvoidanceAndRestoresTheServer()
-    {
-        Assert.True(Panel.ShowNavigation);
-        Assert.True(_navigation.DebugDrawEnabled);
-        Assert.True(Panel.Avoidance);
-        Panel.Avoidance = false;
-        Assert.All(Demo.Chasers, c => Assert.False(c.Agent!.AvoidanceEnabled));
-        Panel.ShowNavigation = false;
-        Assert.False(_navigation.DebugDrawEnabled);
-        _tree.ChangeScene(new Node2D { Name = "Elsewhere" });
-        Tick(2);
-        Assert.False(_navigation.DebugDrawEnabled); // back to what it was before the scene
+        Tree.Show(DemoScenes.ById("basic_2d")!);
+        Tick();
+        Tree.Show(DemoScenes.ById("navmesh_2d")!); // starts with the ground of its file
+        Tick(3);
+        Assert.NotEqual(inPond, Map.GetClosestPoint(inPond));
+        Assert.Equal("", Panel.Get<string>("bake") ?? "");
+        Press("rebake");
+        Assert.EndsWith(" ms", Panel.Get<string>("bake"));
+        Assert.NotEqual(inPond, Map.GetClosestPoint(inPond));
     }
 
     [Fact]
     public void AClickSendsTheChasersThere()
     {
-        Demo.SetTarget(new Vector2(-300, -150));
-        Assert.Equal(new Vector2(-300, -150), Demo.Target);
-        Assert.Equal(new Vector2(-300, -150), Demo.Chasers[0].Agent!.TargetPosition);
-        Assert.Equal(new Vector2(-300, -150), Scene.GetNode<Node2D>("Target").GlobalPosition);
+        var there = new Vector2(-100, 0);
+        Click(World.Resource<CanvasView>().ToWindow.TransformPoint(there));
+        Assert.True(Vector2.Distance(there, Read<LocalTransform2D>("target").Translation) < 0.01f);
+        Assert.Equal(Read<LocalTransform2D>("target").Translation + Read<Chaser2D>("chaser3").Spot, Read<PathAgent2D>("chaser3").Target);
+        Panel.Set("debug", false);
+        Tick();
+        Assert.False(Navigation.DebugDrawEnabled);
     }
 }

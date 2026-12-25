@@ -4,4 +4,4 @@ using MainframeEngine;
 // --fixed-fps, --no-vsync, --editor-port, --screenshot). `--write-scenes <dir>` regenerates the scene files.
 if (args is ["--write-scenes", var directory])
     return Demo.SceneWriter.WriteAll(Path.GetFullPath(directory));
-return GameHost.Run(args, typeof(Demo.DemoScenes).Assembly);
+return GameHost.Run(args, Demo.DemoSystems.Setup, typeof(Demo.DemoScenes).Assembly);

@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
@@ -103,6 +104,19 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 
     private bool Rebake => Host.Count is 8 or 9;
 
+    // The volume's, or its twin's when the scene runs on entities.
+    private ProbeBaking Baking
+    {
+        get
+        {
+            if (Tree.WorldOrNull is not { } world)
+                return _volume.Baking;
+            foreach (var chunk in world.Query<LightProbeBake>())
+                return world.Resource<LightProbeBakes>().BakingOf(chunk.Entities[0]);
+            return _volume.Baking;
+        }
+    }
+
     /// <summary>The bake the scene made at load (tests).</summary>
     public ProbeBakeResult? Bake { get; private set; }
 
@@ -205,17 +219,29 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         }
 
         if (Host.Count == 6 && gameTime.FrameCount == RelightNoonFrame + 1)
+        {
             _cycle!.TimeOfDay = 17f;
+            if (Tree.WorldOrNull is { } world)
+            {
+                foreach (var chunk in world.Query<DayCycle>())
+                    chunk.Column<DayCycle>()[0].TimeOfDay = 17f;
+            }
+        }
+
         if (Rebake && gameTime.FrameCount == (Host.Count == 8 ? RebakeTowerFrame : 2u))
         {
             // #311: a tower beside the open floor, and the probes near it re-baked.
             _scene.AddChild(new MeshInstance3D { Name = "Tower", Position = TowerCentre, Mesh = new BoxMesh { Size = TowerSize }, MaterialOverride = _plaster });
             _volume.RebakeProbesPerFrame = Host.Count == 9 ? 4 : 64;
-            _volume.Invalidate(new Aabb(TowerCentre - TowerSize * 0.5f, TowerCentre + TowerSize * 0.5f));
+            var tower = new Aabb(TowerCentre - TowerSize * 0.5f, TowerCentre + TowerSize * 0.5f);
+            if (Baking == _volume.Baking)
+                _volume.Invalidate(tower); // which the node has to hear of
+            else
+                Baking.Invalidate(tower);
         }
 
         // The allocation run measures frames 60…300: the re-bake must be tracing through them.
-        if (Host.Count == 9 && gameTime.FrameCount is 70 or 290 && _volume.Rebaker is not { IsIdle: false })
+        if (Host.Count == 9 && gameTime.FrameCount is 70 or 290 && Baking.Rebaker is not { IsIdle: false })
             Fail($"Frame {gameTime.FrameCount}: the re-bake is not running.");
         _checking = Host.Count is not (3 or 7 or 9) && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
         if (_checking)
@@ -287,7 +313,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
     // wall is redder in the evening, when the low sun lights the wall's face, than at noon.
     private void CheckRelight(FrameCapture capture)
     {
-        if (_volume.Relighter is not { IsIdle: true } relighter)
+        if (Baking.Relighter is not { IsIdle: true } relighter)
         {
             Fail($"Frame {_captureFrame}: the relight has not settled.");
             return;
@@ -321,7 +347,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
             return;
         }
 
-        if (_volume.IsRebaking)
+        if (Baking.IsRebaking)
         {
             Fail($"Frame {_captureFrame}: the re-bake is not done.");
             return;
@@ -331,7 +357,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         var ratio = Luminance(beside) / MathF.Max(Luminance(outside), 1e-5f);
         var expected = Luminance(Predicted(BesideTower)) / Luminance(Predicted(Outside));
         Log.Info($"Probes re-bake: beside the tower {Luminance(beside):F4} (before {_beforeTower:F4}), ratio to open floor {ratio:F3}, " +
-                 $"predicted {expected:F3}; {_volume.Rebaker?.BatchesScheduled} batches");
+                 $"predicted {expected:F3}; {Baking.Rebaker?.BatchesScheduled} batches");
         if (MathF.Abs(ratio - expected) > RatioTolerance * expected)
             Fail($"Beside the tower / open floor {ratio:F3}, the re-baked probes predict {expected:F3} (± {RatioTolerance:P0}).");
         if (!(Luminance(beside) < (1f - RebakeDarkening) * _beforeTower))
@@ -365,7 +391,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         var visibility = Math.Clamp(SphericalHarmonics.L1Irradiance(c[0], new Vector3(c[1], c[2], c[3]), n), 0f, 1f);
         var bentDirection = new Vector3(c[1], c[2], c[3]);
         var bent = Vector3.Normalize(n + (bentDirection.Length() > 1e-3f ? Vector3.Normalize(bentDirection) * 0.5f : Vector3.Zero));
-        var sky = ProbeBakeSceneBuilder.SkyFrom(_environment, Vector3.UnitY, Vector3.Zero).Irradiance(bent);
+        var sky = ProbeBakeSceneBuilder.SkyFrom(_environment.Settings, Vector3.UnitY, Vector3.Zero).Irradiance(bent);
         var skyLight = new Vector3(visibility) + (1f - visibility) * (1f - Math.Clamp(_volume.SkyOcclusion, 0f, 1f)) * _volume.OcclusionTintLinear;
         var bounce = Vector3.Max(Vector3.Zero, new Vector3(
             SphericalHarmonics.L1Irradiance(c[4], new Vector3(c[5], c[6], c[7]), n),

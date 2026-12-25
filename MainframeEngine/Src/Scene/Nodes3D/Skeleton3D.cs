@@ -12,6 +12,8 @@ namespace MainframeEngine;
 /// <remarks>
 /// <para>Global poses (bone → skeleton space) are recomputed once when read after a change, parents first. The bone
 /// arrays are what a scene saves (the rest pose); poses are not saved and start at the rest.</para>
+/// <para>A playing <see cref="AnimationPlayer"/> only asks for its pose. The first read has it worked out, together with those of the
+/// tree's other skeletons on all cores (#366).</para>
 /// <para>Setting a pose inside a tree queues one deferred update per frame, which moves the attachments and raises
 /// <see cref="SkeletonUpdated"/>; it allocates nothing.</para>
 /// </remarks>
@@ -23,13 +25,13 @@ public class Skeleton3D : Node3D
     private string[] _names = [];
     private int[] _parents = [];
     private Transform3D[] _rests = [];
-    private Vector3[] _posePosition = [];
-    private Quaternion[] _poseRotation = [];
-    private Vector3[] _poseScale = [];
-    private Matrix4x4[] _global = [];
+    private readonly SkeletonPose _pose = new();
     private bool _bonesDirty = true;
-    private bool _globalDirty = true;
     private bool _updateQueued;
+    private SkeletonPoseQueue? _poseQueue; // something waits to be worked out: a player's pose, IK chains on it, or both
+    private SkeletonPoser? _waitingPoser;
+    private TwoBoneIk3D[] _waitingIk = [];
+    private int _ikCount;
     private readonly List<BoneAttachment3D> _attachments = [];
 
     /// <summary>The bone names (unique; bone tracks and skins find bones by name).</summary>
@@ -39,6 +41,7 @@ public class Skeleton3D : Node3D
         get => _names;
         set
         {
+            FinishPose();
             _names = value ?? [];
             _bonesDirty = true;
         }
@@ -51,6 +54,7 @@ public class Skeleton3D : Node3D
         get => _parents;
         set
         {
+            FinishPose();
             _parents = value ?? [];
             _bonesDirty = true;
         }
@@ -63,16 +67,17 @@ public class Skeleton3D : Node3D
         get => _rests;
         set
         {
+            FinishPose();
             _rests = value ?? [];
             _bonesDirty = true;
         }
     }
 
     /// <summary>Bumped whenever a pose or the bone set changes (skinned meshes and tools compare it).</summary>
-    public int PoseVersion { get; private set; }
+    public int PoseVersion => _pose.Version;
 
     /// <summary>Bumped when the bones themselves change (names, parents, rests): skins re-match their bones.</summary>
-    public int BonesVersion { get; private set; }
+    public int BonesVersion => _pose.BonesVersion;
 
     /// <summary>Raised after the pose changed, once per frame at the end of process (Godot's <c>skeleton_updated</c>).</summary>
     [Signal]
@@ -132,46 +137,46 @@ public class Skeleton3D : Node3D
     public Vector3 GetBonePosePosition(int bone)
     {
         EnsureBones();
-        return _posePosition[bone];
+        return _pose.GetPosition(bone);
     }
 
     public Quaternion GetBonePoseRotation(int bone)
     {
         EnsureBones();
-        return _poseRotation[bone];
+        return _pose.GetRotation(bone);
     }
 
     public Vector3 GetBonePoseScale(int bone)
     {
         EnsureBones();
-        return _poseScale[bone];
+        return _pose.GetScale(bone);
     }
 
     /// <summary>The bone's pose relative to its parent.</summary>
     public Transform3D GetBonePose(int bone)
     {
         EnsureBones();
-        return Transform3D.FromTrs(_posePosition[bone], _poseRotation[bone], _poseScale[bone]);
+        return Transform3D.FromTrs(_pose.GetPosition(bone), _pose.GetRotation(bone), _pose.GetScale(bone));
     }
 
     public void SetBonePosePosition(int bone, Vector3 position)
     {
         EnsureBones();
-        _posePosition[bone] = position;
+        _pose.Positions[bone] = position;
         PoseChanged();
     }
 
     public void SetBonePoseRotation(int bone, Quaternion rotation)
     {
         EnsureBones();
-        _poseRotation[bone] = rotation;
+        _pose.Rotations[bone] = rotation;
         PoseChanged();
     }
 
     public void SetBonePoseScale(int bone, Vector3 scale)
     {
         EnsureBones();
-        _poseScale[bone] = scale;
+        _pose.Scales[bone] = scale;
         PoseChanged();
     }
 
@@ -179,7 +184,7 @@ public class Skeleton3D : Node3D
     public void SetBonePose(int bone, Transform3D pose)
     {
         EnsureBones();
-        pose.Decompose(out _posePosition[bone], out _poseRotation[bone], out _poseScale[bone]);
+        pose.Decompose(out _pose.Positions[bone], out _pose.Rotations[bone], out _pose.Scales[bone]);
         PoseChanged();
     }
 
@@ -187,9 +192,8 @@ public class Skeleton3D : Node3D
     public void ResetBonePoses()
     {
         EnsureBones();
-        for (var i = 0; i < _names.Length; i++)
-            _rests[i].Decompose(out _posePosition[i], out _poseRotation[i], out _poseScale[i]);
-        PoseChanged();
+        _pose.Reset();
+        QueueUpdate();
     }
 
     /// <summary>The bone's posed transform in skeleton space (Godot's <c>get_bone_global_pose</c>).</summary>
@@ -199,26 +203,19 @@ public class Skeleton3D : Node3D
     public Transform3D GetBoneGlobalRest(int bone)
     {
         EnsureBones();
-        var global = _rests[bone];
-        for (var parent = _parents[bone]; parent >= 0; parent = _parents[parent])
-            global = _rests[parent] * global;
-        return global;
+        return _pose.GlobalRestOf(bone);
     }
 
     /// <summary>The bone's posed transform in skeleton space as a row-vector matrix.</summary>
-    internal Matrix4x4 GetBoneGlobalPoseMatrix(int bone)
-    {
-        EnsureGlobals();
-        return _global[bone];
-    }
+    internal Matrix4x4 GetBoneGlobalPoseMatrix(int bone) => Pose.Globals[bone];
 
-    /// <summary>Every bone's posed skeleton-space matrix (valid until the pose changes).</summary>
-    internal ReadOnlySpan<Matrix4x4> GlobalPoses
+    /// <summary>The bones and how they stand, once everything that waits is worked out.</summary>
+    internal SkeletonPose Pose
     {
         get
         {
-            EnsureGlobals();
-            return _global;
+            EnsureBones();
+            return _pose;
         }
     }
 
@@ -248,43 +245,123 @@ public class Skeleton3D : Node3D
 
     private void PoseChanged()
     {
-        _globalDirty = true;
-        PoseVersion++;
+        _pose.Changed();
+        QueueUpdate();
+    }
+
+    private void QueueUpdate()
+    {
         if (_updateQueued)
             return;
         _updateQueued = true;
         Tree?.CallDeferred(DeferredUpdate, this);
     }
 
+    // ── Poses asked for by animation players (#366) ─────────────────────────────
+
+    /// <summary>The pose as it is, for those that work out what waits.</summary>
+    internal SkeletonPose UnfinishedPose => _pose;
+
+    /// <summary><paramref name="poser"/> writes the pose when it is read, or at the end of the frame's process; at once outside a tree.</summary>
+    internal void PoseRequested(SkeletonPoser poser)
+    {
+        Wait();
+        _waitingPoser = poser;
+        PoseChanged();
+        if (_poseQueue is null)
+            RunWaiting();
+    }
+
+    /// <summary><see cref="BonesVersion"/> with bones assigned just now counted, without finishing a pose that waits.</summary>
+    internal int UpToDateBonesVersion
+    {
+        get
+        {
+            if (_bonesDirty)
+                EnsureBones();
+            return BonesVersion;
+        }
+    }
+
+    /// <summary>IK chains wait to be solved.</summary>
+    internal bool IkWaits => _ikCount > 0;
+
+    /// <summary><paramref name="ik"/> solves its chain on the pose as it is now, when the pose is read (#368); chains go in the order they ask.</summary>
+    internal void IkRequested(TwoBoneIk3D ik)
+    {
+        Wait();
+        if (_ikCount == _waitingIk.Length)
+            Array.Resize(ref _waitingIk, Math.Max(4, _ikCount * 2));
+        _waitingIk[_ikCount++] = ik;
+        PoseChanged();
+        if (_poseQueue is null)
+            RunWaiting();
+    }
+
+    private void Wait()
+    {
+        if (_poseQueue is not null)
+            return;
+        EnsureBones();
+        if (Tree is { } tree)
+            (_poseQueue = SkeletonPoseQueue.Of(tree)).Add(this);
+    }
+
+    /// <summary>Works out what waits. On any thread, while no other uses the skeleton.</summary>
+    internal void RunWaiting()
+    {
+        _waitingPoser?.Run();
+        _waitingPoser = null;
+        for (var i = 0; i < _ikCount; i++)
+            _waitingIk[i].SolveBones(this);
+        Array.Clear(_waitingIk, 0, _ikCount);
+        _ikCount = 0;
+        _poseQueue = null;
+        _pose.SolveGlobals();
+    }
+
+    /// <summary>Has a requested pose worked out now, with all others of the tree.</summary>
+    internal void FinishPose() => _poseQueue?.Run();
+
+    // ── Whole poses written by a rig (#367) ─────────────────────────────────────
+
+    /// <summary>The crowd's frame that last had a walker write this skeleton on a worker (one walker a frame may).</summary>
+    internal ulong WalkerFrame { get; set; } = ulong.MaxValue;
+
+    /// <summary>The pose arrays, up to date, for a writer that calls <see cref="PoseWritten"/> after it.</summary>
+    internal (Vector3[] Positions, Quaternion[] Rotations) OpenPose()
+    {
+        EnsureBones();
+        return (_pose.Positions, _pose.Rotations);
+    }
+
+    internal void PoseWritten() => PoseChanged();
+
+    /// <summary>
+    /// Does on the main thread what a write needs of the tree (a requested pose worked out, the end of frame update queued),
+    /// so that the write itself can be on a worker.
+    /// </summary>
+    internal void ExpectWrite()
+    {
+        EnsureBones();
+        PoseChanged();
+    }
+
     private void FlushPose()
     {
         _updateQueued = false;
-        EnsureGlobals();
+        _ = Pose.Globals;
         var attachments = _attachments;
         for (var i = 0; i < attachments.Count; i++)
             attachments[i].Follow(this);
         SkeletonUpdated?.Invoke();
     }
 
-    private void EnsureGlobals()
-    {
-        EnsureBones();
-        if (!_globalDirty)
-            return;
-        _globalDirty = false;
-        var parents = _parents;
-        for (var i = 0; i < _names.Length; i++)
-        {
-            var local = Matrix4x4.CreateScale(_poseScale[i]) * Matrix4x4.CreateFromQuaternion(_poseRotation[i]);
-            local.Translation = _posePosition[i];
-            var parent = parents[i];
-            _global[i] = parent >= 0 ? local * _global[parent] : local;
-        }
-    }
-
     // Sizes the pose arrays to the bones (after the bone arrays were assigned) and resets the poses to the rests.
+    // Every read and write of the pose comes through here, so it also waits for a requested one.
     private void EnsureBones()
     {
+        FinishPose();
         if (!_bonesDirty)
             return;
         _bonesDirty = false;
@@ -308,13 +385,7 @@ public class Skeleton3D : Node3D
             }
         }
 
-        _posePosition = new Vector3[count];
-        _poseRotation = new Quaternion[count];
-        _poseScale = new Vector3[count];
-        _global = new Matrix4x4[count];
-        for (var i = 0; i < count; i++)
-            _rests[i].Decompose(out _posePosition[i], out _poseRotation[i], out _poseScale[i]);
-        BonesVersion++;
-        PoseChanged();
+        _pose.SetBones(_names, _parents, _rests);
+        QueueUpdate();
     }
 }

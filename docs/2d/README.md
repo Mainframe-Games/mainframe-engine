@@ -10,9 +10,11 @@ and [Navigation](../navigation/README.md).
 | Page | What it covers |
 |---|---|
 | [2D canvas](canvas.md) | `Node2D`, `Sprite2D`, custom `OnDraw`, canvas layers, draw order, batching, 2D lights and text |
+| [Sprites of entities](sprites-of-entities.md) | 2D without nodes: `Sprite`, `DrawOrder`, animations, drawings, text, lights and `CameraView2D` |
 | [Animated sprites](animated-sprites.md) | `SpriteFrames` and `AnimatedSprite2D`: frame animations from sprite sheets |
-| [Tile maps](tile-maps.md) | `TileSet` and `TileMapLayer`: atlases, chunks, y-sorting and collision |
+| [Tile maps](tile-maps.md) | `TileSet` and `TileMap`, shown by `TileMapLayer` nodes or `TileLayer` entities: atlases, chunks, y-sorting and collision |
 | [Spine](spine.md) | `SpineNode`: Spine skeletons, their animations and shadows |
+| [Spine characters of entities](spine-of-entities.md) | `SpineFigure` and `SpineModel`: Spine without nodes, on all cores |
 
 ## Planned
 

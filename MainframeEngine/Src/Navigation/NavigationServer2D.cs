@@ -12,6 +12,8 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
     private readonly Dictionary<World2D, NavigationMap2D> _maps = [];
     private readonly List<NavigationMap2D> _mapList = [];
     private readonly NavigationQueryWorkers _workers = new();
+    private readonly PathAgents2D _pathAgents = new();
+    private readonly WalkableEntities2D _walkable = new();
     private bool _syncedThisFrame;
     private bool _disposed;
 
@@ -42,6 +44,9 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
     /// </summary>
     public bool AsyncAgentsByDefault { get; set; }
 
+    /// <summary>The tree whose ECS world's agents this server moves; the tree sets it once it has a world.</summary>
+    internal SceneTree? Tree { get; set; }
+
     /// <summary>The job system the query lanes run on (tests set a private one).</summary>
     internal JobScheduler QueryScheduler
     {
@@ -62,6 +67,15 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
         tree.Servers.Register(server);
         return server;
     }
+
+    /// <summary>The path an entity's agent follows, for its points and what they lie on; null when it has none. Do not change or keep it.</summary>
+    public NavigationPath2D? PathOf(in Ecs.PathAgent2D agent)
+    {
+        var copy = agent;
+        return _pathAgents.PathOf(ref copy);
+    }
+
+    internal PathAgents2D PathAgents => _pathAgents;
 
     /// <summary>The map of <paramref name="world"/>, created on first use.</summary>
     public NavigationMap2D GetMap(World2D world)
@@ -89,20 +103,34 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
 
     public void FixedStep(float delta)
     {
-        for (var i = 0; i < _mapList.Count; i++)
-            _mapList[i].Sync();
+        SyncMaps();
         _syncedThisFrame = true;
+        // Entities have no viewport: they are on the map of the tree's root, with its nodes.
+        var entities = Tree?.WorldOrNull;
+        if (entities is not null && _pathAgents.HasAgents(entities))
+            _pathAgents.Step(entities, MapOf(Tree!.Root));
         // G3.7: avoidance after every map synced (an agent's signal handler may move its body or set a new target).
+        var entityMap = entities is not null && AvoidanceSimulation2D.IsIn(entities) ? MapOf(Tree!.Root) : null;
         for (var i = 0; i < _mapList.Count; i++)
-            _mapList[i].StepAvoidance(delta);
+            _mapList[i].StepAvoidance(delta, ReferenceEquals(_mapList[i], entityMap) ? entities : null);
+    }
+
+    private void SyncMaps()
+    {
+        var world = Tree?.WorldOrNull;
+        var entityMap = _walkable.IsIn(world) ? MapOf(Tree!.Root) : null;
+        for (var i = 0; i < _mapList.Count; i++)
+        {
+            _mapList[i].Entities = ReferenceEquals(_mapList[i], entityMap) ? _walkable : null;
+            _mapList[i].Sync();
+        }
     }
 
     /// <summary>Per frame: syncs maps when no fixed step did; releases maps of worlds that left the tree; debug draws.</summary>
     public void Process(in GameTime gameTime)
     {
         if (!_syncedThisFrame)
-            for (var i = 0; i < _mapList.Count; i++)
-                _mapList[i].Sync();
+            SyncMaps();
         _syncedThisFrame = false;
 
         for (var i = _mapList.Count - 1; i >= 0; i--)
@@ -125,6 +153,8 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
             {
                 using var scope = NavigationMarkers.DebugDraw.Auto();
                 NavigationDebugDraw.Draw(map, viewport, DebugDrawEnabled);
+                if (DebugDrawEnabled && ReferenceEquals(viewport, Tree?.Root) && Tree.WorldOrNull is { } entities)
+                    NavigationDebugDraw.DrawEntities(entities, this, viewport.DebugLines);
             }
         }
     }
@@ -135,6 +165,7 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
             return;
         _disposed = true;
         _workers.Dispose();
+        Tree = null;
         foreach (var map in _mapList)
             if (ReferenceEquals(map.World.NavigationMap, map))
                 map.World.NavigationMap = null;
@@ -150,6 +181,9 @@ internal static class NavigationMarkers
     public static readonly ProfilerMarker Query = new("Navigation query", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker Bake = new("Navigation bake", ProfilerCategory.Loading, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker Avoidance = new("Navigation avoidance", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
+    public static readonly ProfilerMarker AvoidanceJob = new("Navigation avoidance job", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
+    public static readonly ProfilerMarker PathAgents = new("Navigation path agents", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
+    public static readonly ProfilerMarker PathAgentsJob = new("Navigation path agents job", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker AsyncWait = new("Navigation async wait", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker AsyncLane = new("Navigation async queries", ProfilerCategory.Engine, ProfilerMarkerKind.Cpu, "", 0);
     public static readonly ProfilerMarker DebugDraw = new("Navigation debug draw", ProfilerCategory.Render, ProfilerMarkerKind.Cpu, "", 0);

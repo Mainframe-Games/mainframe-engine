@@ -58,11 +58,14 @@ public struct CanvasLightData
     public int TextureSlot;
 }
 
-/// <summary>
-/// The canvas server's output for one frame: every visible canvas of a viewport flattened into one vertex/index stream
-/// and an ordered batch list, in target pixels (origin top-left, Y down). Reused frame to frame; no allocation once
-/// warmed up.
-/// </summary>
+/// <summary>What a 2D light lights: the items that share a bit with the mask and have a z in the range.</summary>
+internal readonly record struct CanvasLightRange(uint Mask, int ZMin, int ZMax)
+{
+    public static CanvasLightRange Of(PointLight2D light) => new(light.RangeItemCullMask, light.RangeZMin, light.RangeZMax);
+
+    public bool Affects(uint lightMask, int z) => (lightMask & Mask) != 0 && z >= ZMin && z <= ZMax;
+}
+
 /// <summary>
 /// One render target's share of a <see cref="CanvasFrame"/>: a 2D <see cref="SubViewport"/>'s target (drawn first, in
 /// order) or the main canvas layer (<see cref="Viewport"/> null, always last).
@@ -73,6 +76,9 @@ public struct CanvasPass
 
     /// <summary>A clip-children group's pass (its own target the canvas's size), drawn before the main canvas.</summary>
     public CanvasItem? ClipOwner;
+
+    /// <summary>Whose group this is: the <see cref="ClipOwner"/>, or what an <see cref="Ecs.SpriteGroup"/> has. Null for another pass.</summary>
+    internal object? Group;
     public int FirstBatch;
     public int BatchCount;
     public Vector2 Size;
@@ -85,6 +91,11 @@ public struct CanvasPass
     public int PostSplit;
 }
 
+/// <summary>
+/// The canvas server's output for one frame: every visible canvas of a viewport flattened into one vertex/index stream
+/// and an ordered batch list, in target pixels (origin top-left, Y down). Reused frame to frame; no allocation once
+/// warmed up.
+/// </summary>
 public sealed class CanvasFrame
 {
     private readonly List<CanvasPass> _passes = new(8);
@@ -126,7 +137,14 @@ public sealed class CanvasFrame
     public void BeginPass(SubViewport? viewport, Vector2 size, Vector4? clearColor, CanvasItem? clipOwner = null)
     {
         _passStart = _batches.Count;
-        _passes.Add(new CanvasPass { Viewport = viewport, ClipOwner = clipOwner, FirstBatch = _passStart, Size = size, ClearColor = clearColor, PostSplit = -1 });
+        _passes.Add(new CanvasPass { Viewport = viewport, ClipOwner = clipOwner, Group = clipOwner, FirstBatch = _passStart, Size = size, ClearColor = clearColor, PostSplit = -1 });
+    }
+
+    /// <summary>Starts the pass of a group of entities, on a target of its own.</summary>
+    internal void BeginGroup(object group, Vector2 size)
+    {
+        BeginPass(null, size, Vector4.Zero);
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_passes)[^1].Group = group;
     }
 
     /// <summary>
@@ -179,14 +197,18 @@ public sealed class CanvasFrame
 
     /// <summary>Appends the commands of every culled item (in order) under one canvas's modulate and transform.</summary>
     public void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse) =>
-        Append(items, canvasModulate, canvasTransform, canvasInverse, null, 0);
+        Append(items, canvasModulate, canvasTransform, canvasInverse, (List<CanvasLightRange>?)null, 0);
 
     /// <summary>
     /// As above, with the canvas's <paramref name="lights"/> (frame light indices <paramref name="lightBase"/> onwards): each
     /// item gets the bits of the lights that affect its light mask and z.
     /// </summary>
     public void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse,
-        IReadOnlyList<PointLight2D>? lights, int lightBase)
+        IReadOnlyList<PointLight2D>? lights, int lightBase) =>
+        Append(items, canvasModulate, canvasTransform, canvasInverse, lights?.Select(CanvasLightRange.Of).ToList(), lightBase);
+
+    internal void Append(List<CulledCanvasItem> items, Vector4 canvasModulate, in Transform2D canvasTransform, in Transform2D canvasInverse,
+        List<CanvasLightRange>? lights, int lightBase)
     {
         for (var i = 0; i < items.Count; i++)
         {
@@ -228,14 +250,10 @@ public sealed class CanvasFrame
 
             VertexCount += src.Length;
 
-            var blend = culled.Material is CanvasItemMaterial cim ? cim.BlendMode : culled.Material is ShaderMaterial sm ? sm.Shader?.BlendMode ?? CanvasBlendMode.Mix : CanvasBlendMode.Mix;
+            var blend = BlendOf(culled.Material);
             if (culled.ClipGroup is { } owner && owner is not CanvasGroup && !ReferenceEquals(owner, culled.Item))
                 blend = CanvasBlendMode.Atop;   // inside a clip-children group: only where the owner drew
-            var lightMask = 0u;
-            if (lights is not null)
-                for (var l = 0; l < lights.Count && lightBase + l < MaxLights; l++)
-                    if (lights[l].Affects(culled.Item.LightMask, culled.Z))
-                        lightMask |= 1u << (lightBase + l);
+            var lightMask = lights is null ? 0u : LightsOf(lights, lightBase, culled.Item.LightMask, culled.Z);
             var indices = list.Indices;
             for (var c = 0; c < commands.Length; c++)
             {
@@ -302,9 +320,42 @@ public sealed class CanvasFrame
         }
     }
 
+    internal static CanvasBlendMode BlendOf(Material? material) => material switch
+    {
+        CanvasItemMaterial item => item.BlendMode,
+        ShaderMaterial { Shader: { } shader } => shader.BlendMode,
+        _ => CanvasBlendMode.Mix,
+    };
+
+    /// <summary>The bits of the <paramref name="lights"/> that light what has a light mask and a z.</summary>
+    internal static uint LightsOf(List<CanvasLightRange> lights, int lightBase, uint lightMask, int z)
+    {
+        var mask = 0u;
+        for (var l = 0; l < lights.Count && lightBase + l < MaxLights; l++)
+            if (lights[l].Affects(lightMask, z))
+                mask |= 1u << (lightBase + l);
+        return mask;
+    }
+
+    /// <summary>Makes room for <paramref name="items"/> items that are written from several threads. Returns the first vertex and index.</summary>
+    internal (int Vertex, int Index) Reserve(int vertices, int indices, int items)
+    {
+        var first = (VertexCount, IndexCount);
+        EnsureVertices(VertexCount + vertices);
+        EnsureIndices(IndexCount + indices);
+        VertexCount += vertices;
+        IndexCount += indices;
+        ItemCount += items;
+        return first;
+    }
+
+    internal Span<CanvasVertex> VerticesFrom(int first) => _vertices.AsSpan(first, VertexCount - first);
+
+    internal Span<uint> IndicesFrom(int first) => _indices.AsSpan(first, IndexCount - first);
+
     // The group target is already modulated and lit; the composite only places it (Godot's clip_children material keeps the
     // group's colours under the owner's alpha; the target holds premultiplied owner + clipped children).
-    private static readonly CanvasItemMaterial ClipCompositeMaterial = new() { BlendMode = CanvasBlendMode.PremultAlpha, LightMode = CanvasLightMode.Unshaded };
+    internal static readonly CanvasItemMaterial ClipCompositeMaterial = new() { BlendMode = CanvasBlendMode.PremultAlpha, LightMode = CanvasLightMode.Unshaded };
 
     /// <summary>A clip-children owner's composite: its drawn bounds (target pixels) textured with its group target.</summary>
     private void AppendClipComposite(in CulledCanvasItem culled, CanvasDrawList list, Vector4 canvasModulate) =>

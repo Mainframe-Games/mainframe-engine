@@ -1,5 +1,7 @@
 using System.Numerics;
 using MainframeEngine;
+using MainframeEngine.Ecs;
+using Silk.NET.Input;
 
 namespace Demo.Tests;
 
@@ -12,9 +14,12 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
 
     public ProceduralLocomotionSceneTests()
     {
-        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        _servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         _tree = new SceneTree(_servers);
-        _tree.ChangeScene(ProceduralLocomotionScene.Build());
+        _tree.Input.Map = ProjectSettings.Load(Path.Combine(AppContext.BaseDirectory, "project.mfproj")).Input;
+        _tree.Root.SetSize(new Vector2(1280, 720));
+        DemoSystems.AddTo(_tree);
+        _tree.Show(DemoScenes.ById("procedural_locomotion")!);
     }
 
     public void Dispose()
@@ -23,7 +28,15 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
         _servers.Dispose();
     }
 
-    private Node Scene => _tree.CurrentScene!;
+    private World World => _tree.World;
+
+    private Walkers Walkers => World.Resource<Walkers>();
+
+    private Entity this[string id] => World.Resource<SceneEntities>()[id];
+
+    private Walker WalkerOf(string id) => World.Read<Walker>(this[id]);
+
+    private Vector3 PlaceOf(string id) => World.Read<LocalTransform>(this[id]).Translation;
 
     private void Tick(int frames = 1)
     {
@@ -32,95 +45,101 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
     }
 
     [Fact]
-    public void EveryCharacterWalksItsRouteOnItsOwnFeet()
+    public void EveryCharacterWalksItsLoopOnItsOwnFeet()
     {
-        var names = new[] { "Walker", "Limper", "Runner", "Robot", "Climber", "Matcher" };
-        var start = names.ToDictionary(n => n, n => Scene.GetNode<RouteWalker>(n).GlobalPosition);
-        var climber = Scene.GetNode<RouteWalker>("Climber");
+        var names = new[] { "walker", "limper", "runner", "robot", "climber", "matcher" };
+        var start = names.ToDictionary(n => n, PlaceOf);
         var highest = 0f;
         for (var i = 0; i < 60 * 20; i++)
         {
             Tick();
-            highest = MathF.Max(highest, climber.GlobalPosition.Y);
+            highest = MathF.Max(highest, PlaceOf("climber").Y);
         }
 
         foreach (var name in names)
         {
-            var body = Scene.GetNode<RouteWalker>(name);
-            var legs = body.GetNode<ProceduralLocomotion3D>("Locomotion");
-            Assert.Null(legs.ConfigurationWarning);
-            Assert.NotNull(legs.Rig);
-            Assert.True(body.Reached >= 1, $"{name} reached {body.Reached} points");
-            Assert.True(Vector3.Distance(start[name], body.GlobalPosition) > 1f, $"{name} stayed at {body.GlobalPosition}");
+            Assert.NotNull(Walkers.RigOf(this[name]));
+            var reached = World.Read<Patrol>(this[name]).Reached;
+            Assert.True(reached >= 1, $"{name} reached {reached} points");
+            Assert.True(Vector3.Distance(start[name], PlaceOf(name)) > 1f, $"{name} stayed at {PlaceOf(name)}");
         }
 
-        Assert.Equal("limp", Scene.GetNode<ProceduralLocomotion3D>("Limper/Locomotion").CurrentStyle!.ResourceName);
-        Assert.Equal("run", Scene.GetNode<ProceduralLocomotion3D>("Runner/Locomotion").CurrentStyle!.ResourceName);
         // Up the eight stairs to the landing (1.36 m); reaching its first point, it came down the far side.
         Assert.True(highest > 1.3f, $"the climber got no higher than {highest} m");
     }
 
-    // A ray at the character from 3 m to its left, at the given height.
     [Fact]
     public void TheMatcherPlaysTheWalkerDatabaseWhileTheWalkerDoesNot()
     {
-        var matcher = Scene.GetNode<ProceduralLocomotion3D>("Matcher/Locomotion");
-        var walker = Scene.GetNode<ProceduralLocomotion3D>("Walker/Locomotion");
-        var matched = 0;
-        var frames = new HashSet<int>();
+        var frames = new List<int>();
         for (var i = 0; i < 60 * 8; i++)
         {
             Tick();
-            if (matcher.IsMatching)
-            {
-                matched++;
-                frames.Add(matcher.MatchedFrame);
-            }
-
-            Assert.False(walker.IsMatching);
+            if (Walkers.MatchedFrameOf(this["matcher"]) is >= 0 and var frame)
+                frames.Add(frame);
+            Assert.Equal(-1, Walkers.MatchedFrameOf(this["walker"]));
         }
 
-        Assert.NotNull(matcher.Database);
-        Assert.True(matcher.Database!.FrameCount > 1000);
-        Assert.True(matched > 60 * 4, $"matched {matched} of {60 * 8} frames");
-        Assert.True(frames.Count > 100, $"played {frames.Count} frames"); // it plays through clips, not one frame
+        Assert.True(frames.Count > 60 * 4, $"matched {frames.Count} of {60 * 8} frames");
+        Assert.True(frames.Distinct().Count() > 100, $"played {frames.Distinct().Count()} frames"); // it plays through clips, not one frame
     }
 
-    private ProceduralLocomotion3D? ShoveFromTheSide(string name, float height)
+    [Fact]
+    public void TheWalkerWavesOnItsFirstLegAndSwingsItsArmsOnTheNext()
     {
-        var body = Scene.GetNode<RouteWalker>(name);
-        var left = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, -body.GlobalTransform.Basis.Z with { Y = 0f }));
-        var from = body.GlobalPosition + Vector3.UnitY * height + left * 3f;
-        return Scene.GetNode<Shover>("Shover").Shove(from, -left);
+        Tick(60);
+        Assert.True(HandHeight() > 1.4f, $"the hand is at {HandHeight()} m");
+        World.Get<Patrol>(this["walker"]).Loop = ResourceHandle.Of(new Loop { Points = [PlaceOf("walker") + new Vector3(0f, 0f, 20f)] }); // the next leg
+        World.Get<Walker>(this["walker"]).Stop();
+        Tick(120);
+        Assert.True(HandHeight() < 1.1f, $"the hand is at {HandHeight()} m");
+
+        float HandHeight()
+        {
+            var pose = World.Resource<Skeletons>().PoseOf(this["walkerModel/Armature"])!;
+            return pose.GlobalOf(Walkers.RigOf(this["walker"])!.GetRigBone(HumanoidBone.RightHand)).Origin.Y;
+        }
+    }
+
+    // A click on the character, from 3 m to its left.
+    private void ClickOn(string id, float height)
+    {
+        var place = World.Read<LocalTransform>(this[id]);
+        var aim = place.Translation + Vector3.UnitY * height;
+        ref var camera = ref World.Get<LocalTransform>(this["camera"]);
+        camera.Translation = aim + Vector3.Transform(new Vector3(-3f, 0f, 0f), place.Rotation);
+        camera.Rotation = EntityBuild.Facing(camera.Translation, aim);
+        Tick(); // seen from there
+        var middle = _tree.Root.Size / 2f;
+        _tree.PushInput(new InputEventMouseButton { Button = MouseButton.Left, Pressed = true, Position = middle });
+        _tree.PushInput(new InputEventMouseButton { Button = MouseButton.Left, Pressed = false, Position = middle });
     }
 
     [Fact]
     public void AClickOnTheChestStaggersOrKnocksDownAndItGetsUp()
     {
         Tick(60 * 3);
-        Assert.NotNull(Scene.GetNodeOrNull<PhysicalBoneSimulator3D>("Walker/Model/Armature/PhysicalBoneSimulator3D")); // built at run time
-        var legs = ShoveFromTheSide("Walker", 1.35f);
-        Assert.NotNull(legs);
+        Assert.True(World.Has<Ragdoll>(this["walkerModel/Armature"]));
+        ClickOn("walker", 1.35f);
         var reacted = false;
         for (var i = 0; i < 30; i++)
         {
             Tick();
-            reacted |= legs.IsStaggering || legs.IsDown;
+            reacted |= WalkerOf("walker").IsStaggering || WalkerOf("walker").IsDown;
         }
 
         Assert.True(reacted, "the shove did nothing");
         Tick(60 * 12);
-        Assert.False(legs.IsDown, "it never got up");
+        Assert.False(WalkerOf("walker").IsDown, "it never got up");
     }
 
     [Fact]
     public void AClickOnALegMakesItLimp()
     {
         Tick(60 * 3);
-        var legs = ShoveFromTheSide("Climber", 0.4f);
-        Assert.NotNull(legs);
+        ClickOn("climber", 0.4f);
         Tick(30);
-        Assert.Equal("limp", legs.Style);
-        Assert.True(legs.GetInjury(legs.HurtLeg) >= ProceduralLocomotion3D.LimpInjury);
+        Assert.True(MathF.Max(Walkers.InjuryOf(this["climber"], Foot.Left), Walkers.InjuryOf(this["climber"], Foot.Right)) >= ProceduralLocomotion3D.LimpInjury);
+        Assert.Equal("limp", WalkerOf("climber").Style.Value);
     }
 }

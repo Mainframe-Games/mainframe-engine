@@ -1,4 +1,6 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
+using MainframeEngine.RenderTests.Host;
 
 namespace MainframeEngine.Tests.Navigation;
 
@@ -16,7 +18,7 @@ public sealed class NavigationMesh3DTests : IDisposable
     public NavigationMesh3DTests()
     {
         var servers = new ServerRegistry();
-        servers.Register(new PhysicsServer3D(new PhysicsSettings3D { MultiThreaded = false }));
+        servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
         servers.Register(_navigation);
         _tree = new SceneTree(servers);
         _tree.ChangeScene(_scene);
@@ -69,6 +71,83 @@ public sealed class NavigationMesh3DTests : IDisposable
     }
 
     [Fact]
+    public void AreasAndGridsOfEntitiesAreGroundToo()
+    {
+        var region = Level();
+        var mesh = region.NavigationMesh!;
+        var expected = Query(new Vector3(-8, 0, 0), new Vector3(8, 0, 0)).Points.ToArray();
+        region.QueueFree();
+        var world = _tree.World;
+        var area = world.Spawn(new LocalTransform(new Vector3(100, 5, 0)), new WalkableArea3D(ResourceHandle.Of(mesh)));
+        var cells = new NavigationGridData { Region = new Rect2I(0, 0, 10, 10) };
+        for (var z = 0; z < 9; z++)
+            cells.SetCellSolid(new Vector2I(5, z), true);
+        var grid = world.Spawn(new LocalTransform(new Vector3(-50, 2, 0)), new WalkableGrid3D(ResourceHandle.Of(cells), Vector2.One));
+        Run(2);
+        Assert.Equal(GridPathStatus.InvalidPoint, Query(new Vector3(-8, 0, 0), new Vector3(8, 0, 0)).Status);
+        var moved = Query(new Vector3(92, 5, 0), new Vector3(108, 5, 0));
+        Assert.Equal(expected.Length, moved.Count);
+        for (var i = 0; i < expected.Length; i++)
+            Assert.True(Vector3.Distance(expected[i] + new Vector3(100, 5, 0), moved.Points[i]) < 1e-3f);
+        Assert.Equal((area, null), (moved.OwnerEntities[0], moved.Owners[0]));
+
+        var round = Query(new Vector3(-49.5f, 2, 0.5f), new Vector3(-40.5f, 2, 0.5f));
+        Assert.Equal((GridPathStatus.Found, grid), (round.Status, round.OwnerEntities[^1]));
+        Assert.Contains(round.Points.ToArray(), p => p.Z > 9f && p.Y == 2f);
+        var component = world.Read<WalkableGrid3D>(grid);
+        Assert.Equal(new Vector2I(5, 0), component.CellAt(new Vector3(-50, 2, 0), new Vector3(-44.5f, 0, 0.5f)));
+        Assert.Equal(new Vector3(-44.5f, 2, 0.5f), component.CenterOf(new Vector3(-50, 2, 0), new Vector2I(5, 0)));
+        var iteration = Map.IterationId;
+        Run(3);
+        Assert.Equal(iteration, Map.IterationId);
+        world.Despawn(area);
+        world.Despawn(grid);
+        Run(2);
+        Assert.Equal(GridPathStatus.InvalidPoint, Query(new Vector3(92, 5, 0), new Vector3(108, 5, 0)).Status);
+        Assert.Equal(GridPathStatus.InvalidPoint, Query(new Vector3(-49.5f, 2, 0.5f), new Vector3(-40.5f, 2, 0.5f)).Status);
+    }
+
+    [Fact]
+    public void EntitiesAreBakedLikeTheirNodes()
+    {
+        var region = Level();
+        region.AddChild(new MeshInstance3D { Name = "Crate", Position = new Vector3(-6, 0.5f, -6), Mesh = new BoxMesh { Size = Vector3.One } });
+        var pillar = new StaticBody3D { Name = "Column", Position = new Vector3(-4, 1, 5) };
+        pillar.AddChild(new CollisionShape3D { Name = "Shape", Shape = new CylinderShape3D { Radius = 0.8f, Height = 2f } });
+        region.AddChild(pillar);
+        var ball = new StaticBody3D { Name = "Ball", Position = new Vector3(5, 0.5f, -5) };
+        ball.AddChild(new CollisionShape3D { Name = "Shape", Shape = new SphereShape3D { Radius = 1.5f } });
+        region.AddChild(ball);
+        var grid = new NavigationGrid3D { Name = "Grid", Position = new Vector3(-10, 0, -10), Region = new Rect2I(0, 0, 40, 40), CellSize = new Vector2(0.5f), AgentRadius = 0.3f };
+        _scene.AddChild(grid);
+        foreach (var body in region.Children.OfType<StaticBody3D>())
+            body.GetChild(0).Name = "Shape";
+        Run(2);
+        var scene = NodeTwins.Convert(_scene, out var problems);
+        Assert.Empty(problems);
+        using var world = new World();
+        var ids = EntityScene.Parse(scene!.ToJson()).Spawn(world);
+
+        Assert.True(region.Bake());
+        Assert.True(GroundBaker.Bake(world, ids["Region"], out var error), error);
+        Assert.Equal(region.NavigationMesh!.DetourData, world.Read<WalkableArea3D>(ids["Region"]).Mesh.Value!.DetourData);
+
+        grid.Bake();
+        Assert.True(GroundBaker.Bake(world, ids["Grid"], out error), error);
+        var cells = world.Read<WalkableGrid3D>(ids["Grid"]).Cells.Value!;
+        var different = 0;
+        for (var z = 0; z < 40; z++)
+        {
+            for (var x = 0; x < 40; x++)
+                different += cells.IsCellSolid(new Vector2I(x, z)) != grid.Data!.IsCellSolid(new Vector2I(x, z)) ? 1 : 0;
+        }
+
+        Assert.InRange(cells.SolidCount, 150, 600);
+        Assert.InRange(different, 0, 6); // round shapes have corners here
+        Assert.True(cells.IsCellSolid(new Vector2I(20, 20))); // the middle of the pillar, which touches none of its faces
+    }
+
+    [Fact]
     public void ABakeCarvesObstaclesByTheAgentRadius()
     {
         var region = Level();
@@ -108,6 +187,38 @@ public sealed class NavigationMesh3DTests : IDisposable
         Assert.Equal(GridPathStatus.Partial, partial.Status);
         Assert.True(partial.Points[^1].Y < 0.5f);
         Assert.Equal(GridPathStatus.NotFound, Query(new Vector3(-6, 0, 6), new Vector3(7, 1.5f, 6), partial: false).Status);
+    }
+
+    // #369: entities on the mesh, on one thread and on six.
+    [Fact]
+    public void EntitiesWalkUpTheRampTheSameOnAnyNumberOfWorkers()
+    {
+        Level();
+        PathWalkSystems.AddSystems(_tree.Schedules);
+        var world = _tree.World;
+        List<Vector3> Walk(int workers)
+        {
+            using var scheduler = new JobScheduler(workers, "Path agent test");
+            _navigation.PathAgents.Scheduler = scheduler;
+            var entities = new List<Entity>();
+            for (var i = 0; i < 100; i++)
+                entities.Add(world.Spawn(new LocalTransform(new Vector3(-8 + i % 10 * 0.5f, 0.9f, -8 + i / 10)), new PathAgent3D(new Vector3(7, 1.5f, 6)) { HeightOffset = 0.9f }));
+            Run(1);
+            var agent = world.Read<PathAgent3D>(entities[0]);
+            Assert.Equal(Query(new Vector3(-8, 0, -8), new Vector3(7, 1.5f, 6)).Points.ToArray(), _navigation.PathOf(agent)!.Points.ToArray());
+            Run(600);
+            var at = entities.ConvertAll(e => world.Read<LocalTransform>(e).Translation);
+            Assert.All(entities, e => Assert.Equal(PathAgentState.Arrived, world.Read<PathAgent3D>(e).State));
+            Assert.All(at, p => Assert.InRange(p.Y, 1.8f, 2.9f));
+            entities.ForEach(e => world.Despawn(e));
+            Run(1);
+            _navigation.PathAgents.Scheduler = null;
+            return at;
+        }
+
+        var alone = Walk(0);
+        Assert.Equal(alone, Walk(5));
+        Assert.Equal(0, _navigation.PathAgents.PathsInUse);
     }
 
     [Fact]

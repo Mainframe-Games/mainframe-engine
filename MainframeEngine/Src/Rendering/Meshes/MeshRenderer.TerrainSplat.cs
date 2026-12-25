@@ -76,7 +76,7 @@ internal sealed unsafe partial class MeshRenderer
 
         // The terrain's weight maps as one array (painting re-uploads it; a third map, layers 8–11, comes as a new array).
         var rewrite = false;
-        var data = (gpu.Terrain ?? material.Terrain)?.Data;
+        var data = gpu.Terrain ?? material.Ground;
         var weights = data is { Profile: TerrainProfile.Realistic } ? data.GetSplatArray() : null;
         if (!ReferenceEquals(splat.Weights?.Texture, weights))
         {

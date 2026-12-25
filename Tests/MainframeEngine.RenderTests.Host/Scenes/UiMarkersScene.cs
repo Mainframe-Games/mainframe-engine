@@ -2,6 +2,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 /// <summary>
 /// <see cref="UiMarker3D"/>s on the engine's marker document (G11.4, ADR 0254): three nameplates over posts (one with a
 /// title, bars full, half and a quarter), a health bar, an interaction prompt over a crate, a waypoint ahead and one

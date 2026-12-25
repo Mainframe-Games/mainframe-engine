@@ -3,6 +3,8 @@ using System.Numerics;
 
 namespace MainframeEngine.RenderTests.Host.Scenes;
 
+using MainframeEngine.Upgrade;
+
 using Color = System.Drawing.Color;
 
 /// <summary>
@@ -75,7 +77,7 @@ public sealed class GlowScene(HostOptions host) : RenderTestGame(host)
                 GlowMapStrength = 1f,
             },
         });
-        Tree.ChangeScene(scene);
+        Show(scene);
     }
 
     // 16 × 4: black columns 0–7, white 8–15, clamped and point-sampled so the edge is the screen's middle.

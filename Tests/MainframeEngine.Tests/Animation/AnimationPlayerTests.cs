@@ -339,9 +339,9 @@ public sealed class AnimationPlayerTests
         skeleton.AddBone("Arm", 0, Transform3D.FromTrs(new Vector3(0, 1, 0), Quaternion.Identity, Vector3.One));
         skeleton.AddBone("Hand", 1, Transform3D.FromTrs(new Vector3(1, 0, 0), Quaternion.Identity, Vector3.One));
         var state = new SkinState();
-        Assert.True(state.Update(mesh, null, skeleton, Matrix4x4.Identity)); // no skin: joint i is bone i at its rest
+        Assert.True(state.Update(mesh, null, skeleton.Pose, Matrix4x4.Identity)); // no skin: joint i is bone i at its rest
         skeleton.SetBonePosePosition(0, new Vector3(0, 3, 0));
-        Assert.True(state.Update(mesh, null, skeleton, Matrix4x4.Identity));
+        Assert.True(state.Update(mesh, null, skeleton.Pose, Matrix4x4.Identity));
         var surface = mesh.GetSurface(0);
         AssertNear(surface.Positions[0] + new Vector3(0, 3, 0), state.SkinPoint(surface.Positions[0], surface.Joints.AsSpan(0, 4), surface.Weights[0]));
         AssertNear(surface.Positions[3], state.SkinPoint(surface.Positions[3], surface.Joints.AsSpan(12, 4), surface.Weights[3])); // zero weights

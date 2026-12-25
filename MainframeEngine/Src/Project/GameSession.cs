@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Reflection;
+using MainframeEngine.Ecs;
 using MainframeEngine.EditorLink;
 using MainframeEngine.Serialization;
 
@@ -50,6 +52,9 @@ public sealed class GameSession : IDisposable
 
     /// <summary>The scene started by <see cref="Start"/>: <c>--scene</c>, else <see cref="ProjectSettings.MainScene"/>.</summary>
     public string? StartScene => Options.Scene ?? Settings.MainScene;
+
+    /// <summary>What <see cref="Start"/> calls after the autoloads and before a start scene of nodes, or after one of entities: a game of systems fills its world here.</summary>
+    public Action<GameSetup>? Setup { get; set; }
 
     /// <summary>The autoload nodes, in project order.</summary>
     public IReadOnlyList<Node> Autoloads => _autoloads;
@@ -110,8 +115,14 @@ public sealed class GameSession : IDisposable
     {
         Prepare();
         var ok = true;
-        if (StartScene is { Length: > 0 } scene)
+        if (StartScene is { Length: > 0 } level && ResourceLoader.IsEntityScene(level))
         {
+            ok = SpawnScene(level, "start");
+            CallSetup();
+        }
+        else if (StartScene is { Length: > 0 } scene)
+        {
+            CallSetup();
             try
             {
                 Tree.ChangeSceneToFile(scene);
@@ -124,6 +135,7 @@ public sealed class GameSession : IDisposable
         }
         else
         {
+            CallSetup();
             WarnNoScene();
         }
 
@@ -142,7 +154,13 @@ public sealed class GameSession : IDisposable
         SceneLoad? load = null;
         if (StartScene is { Length: > 0 } scene)
         {
+            // The setup of a game finds the entities of its scene (SpawnScene), so it waits for them; for one of nodes it comes first.
+            var isOfEntities = ResourceLoader.IsEntityScene(scene);
+            if (!isOfEntities)
+                CallSetup();
             load = Tree.ChangeSceneToFileAsync(scene, options);
+            if (isOfEntities)
+                load.Entered = CallSetup;
             load.Completed += l =>
             {
                 if (l.Stage == SceneLoadStage.Failed)
@@ -152,6 +170,7 @@ public sealed class GameSession : IDisposable
         }
         else
         {
+            CallSetup();
             WarnNoScene();
         }
 
@@ -159,11 +178,32 @@ public sealed class GameSession : IDisposable
         return load;
     }
 
+    // A scene of entities goes into the world whole: nothing of it runs before the first frame. Before the game's setup, which
+    // then finds its entities (the SceneEntities resource) and has the last word on the environment.
+    private bool SpawnScene(string pathOrUid, string what)
+    {
+        try
+        {
+            Tree.ChangeSceneToFile(pathOrUid);
+            return true;
+        }
+        catch (Exception e) when (IsLoadError(e))
+        {
+            Log.Error($"[Project] Could not {what} scene '{pathOrUid}': {e.Message}");
+            return false;
+        }
+    }
+
+    private void CallSetup() => Setup?.Invoke(new GameSetup(Tree, Settings));
+
     private static bool IsLoadError(Exception e) => e is IOException or InvalidDataException or InvalidOperationException or InvalidCastException
         or NotSupportedException or System.Text.Json.JsonException;
 
-    private void WarnNoScene() =>
-        Log.Warning($"[Project] '{Settings.Name}' has no main scene (set \"mainScene\" in {ProjectSettings.FileName} or pass --scene).");
+    private void WarnNoScene()
+    {
+        if (Setup is null)
+            Log.Warning($"[Project] '{Settings.Name}' has no main scene (set \"mainScene\" in {ProjectSettings.FileName} or pass --scene).");
+    }
 
     // What both starts do before the scene: the input map, the root's content scale, the canvas colour and the autoloads.
     private void Prepare()
@@ -173,6 +213,7 @@ public sealed class GameSession : IDisposable
             Log.Warning($"[Project] '{Settings.Name}' was made with engine {Settings.EngineVersion}; this is {EngineInfo.Version}. Upgrade the project if something misbehaves.");
 
         Tree.Input.Map = Settings.Input;
+        Tree.LoadingScreenLook = (Settings.Loading.Screen, Settings.Name);
         Tree.MaxPhysicsStepsPerFrame = Settings.Physics.MaxStepsPerFrame;
         var window = Settings.Window;
         Tree.Root.ContentScaleMode = window.StretchMode;
@@ -215,18 +256,27 @@ public sealed class GameSession : IDisposable
     }
 
     /// <summary>
-    /// <c>--bake-lighting</c> (ADR 0170): bakes every <see cref="LightProbeVolume"/> in the tree and saves each one's data
-    /// where its <see cref="LightProbeVolume.Data"/> already lives, else next to the scene as <c>&lt;scene&gt;-lighting.mfres</c>
+    /// <c>--bake-lighting</c> (ADR 0170): bakes every <see cref="LightProbeVolume"/> and every entity with a <see cref="LightProbeBake"/>, and saves
+    /// each one's data where the last bake (<see cref="LightProbeVolume.Data"/>) already lives, else next to the scene as <c>&lt;scene&gt;-lighting.mfres</c>
     /// (plus its <c>.mfprobes</c> file), under <see cref="ProjectSettings.ProjectDirectory"/> (pass <c>--project</c> with the
     /// source folder to write the files to commit). False when there was nothing to bake or a save failed.
     /// </summary>
     public bool BakeLighting()
     {
-        var volumes = new List<LightProbeVolume>();
-        Collect(Tree.Root, volumes);
+        var volumes = new List<(string Name, LightProbeData? Data, Func<ProbeBakeResult> Bake)>();
+        Collect(Tree.Root);
+        if (Tree.WorldOrNull is { } world)
+        {
+            foreach (var entity in world.LightProbeBakes.Volumes())
+            {
+                var data = world.TryGet<LightProbes>(entity, out var probes) ? probes.Data.Value : null;
+                volumes.Add(($"entity {entity}", data, () => world.LightProbeBakes.Bake(entity)));
+            }
+        }
+
         if (volumes.Count == 0)
         {
-            Log.Error("[Bake] --bake-lighting: the scene has no LightProbeVolume.");
+            Log.Error("[Bake] --bake-lighting: the scene has no LightProbeVolume and no LightProbeBake.");
             return false;
         }
 
@@ -234,8 +284,8 @@ public sealed class GameSession : IDisposable
         var ok = true;
         for (var i = 0; i < volumes.Count; i++)
         {
-            var volume = volumes[i];
-            var target = volume.Data?.ResourcePath;
+            var (name, data, bake) = volumes[i];
+            var target = data?.ResourcePath;
             if (string.IsNullOrEmpty(target))
             {
                 var stem = string.IsNullOrEmpty(scene) ? "scene" : Path.ChangeExtension(scene, null);
@@ -246,28 +296,28 @@ public sealed class GameSession : IDisposable
             // otherwise resolves against the application's folder, a build output copy.
             if (!Path.IsPathRooted(target) && Settings.ProjectDirectory is { } projectDirectory)
                 target = Path.GetFullPath(target, projectDirectory);
-            var result = volume.Bake();
+            var result = bake();
             try
             {
                 result.Data.Save(target);
-                Log.Info($"[Bake] '{volume.Name}': {result.Probes} probes in {result.Elapsed.TotalSeconds:0.00} s, saved to {target} " +
+                Log.Info($"[Bake] '{name}': {result.Probes} probes in {result.Elapsed.TotalSeconds:0.00} s, saved to {target} " +
                          $"(hash {result.Data.BakeHash[..12]}).");
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Log.Error($"[Bake] '{volume.Name}': could not save {target}: {e.Message}");
+                Log.Error($"[Bake] '{name}': could not save {target}: {e.Message}");
                 ok = false;
             }
         }
 
         return ok;
 
-        static void Collect(Node node, List<LightProbeVolume> into)
+        void Collect(Node node)
         {
             if (node is LightProbeVolume volume)
-                into.Add(volume);
+                volumes.Add((volume.Name, volume.Data, () => volume.Bake()));
             foreach (var child in node.Children)
-                Collect(child, into);
+                Collect(child);
         }
     }
 
@@ -362,6 +412,15 @@ public sealed class GameSession : IDisposable
             case EditorCommandKind.RequestTree:
                 Link?.SendTree(SnapshotTree(Tree.Root, out var truncated), truncated);
                 break;
+            case EditorCommandKind.RequestArchetypes:
+                Link?.SendArchetypes(Tree.WorldOrNull is { } world ? WorldInspector.Archetypes(world) : []);
+                break;
+            case EditorCommandKind.RequestEntities:
+                Link?.SendEntities(ListEntities(command.Argument));
+                break;
+            case EditorCommandKind.RequestEntity:
+                Link?.SendEntity(DescribeEntity(command.Argument));
+                break;
             case EditorCommandKind.StartRecording:
                 StartRecording(command.Argument);
                 break;
@@ -384,6 +443,26 @@ public sealed class GameSession : IDisposable
         }
 
         ReportStatus(force: true);
+    }
+
+    private EditorLinkEntity[] ListEntities(string argument)
+    {
+        if (Tree.WorldOrNull is not { } world || argument.Split('\n') is not [var first, var second]
+            || !int.TryParse(first, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var archetype)
+            || !int.TryParse(second, NumberStyles.None, CultureInfo.InvariantCulture, out var skip))
+            return [];
+        var entities = new Entity[EditorLinkProtocol.MaxEntities];
+        var count = WorldInspector.Entities(world, archetype, skip, entities);
+        return Array.ConvertAll(entities[..count], entity => new EditorLinkEntity(entity, WorldInspector.NameOf(world, entity)));
+    }
+
+    private EditorLinkEntityValues DescribeEntity(string argument)
+    {
+        _ = ulong.TryParse(argument, NumberStyles.None, CultureInfo.InvariantCulture, out var bits); // 0, the null entity, if it is no number
+        var entity = Entity.FromBits(bits);
+        return Tree.WorldOrNull is { } world
+            ? new EditorLinkEntityValues(entity, WorldInspector.NameOf(world, entity), WorldInspector.Describe(world, entity))
+            : new EditorLinkEntityValues(entity, "", []);
     }
 
     /// <summary>
@@ -421,7 +500,7 @@ public sealed class GameSession : IDisposable
     /// </summary>
     public bool ReloadScene(string? pathOrUid = null)
     {
-        var target = pathOrUid ?? Tree.CurrentScene?.SceneFilePath ?? StartScene;
+        var target = pathOrUid ?? Tree.CurrentScenePath ?? StartScene;
         if (string.IsNullOrEmpty(target))
         {
             Log.Warning("[Project] Reload scene: no scene to reload.");
@@ -429,6 +508,14 @@ public sealed class GameSession : IDisposable
         }
 
         ResourceLoader.RefreshCachedScenes();
+        if (ResourceLoader.IsEntityScene(target))
+        {
+            if (!SpawnScene(target, "reload"))
+                return false;
+            Log.Info($"[Project] Reloaded scene '{target}'.");
+            return true;
+        }
+
         try
         {
             Tree.ChangeSceneToFile(target);
@@ -553,7 +640,7 @@ public sealed class GameSession : IDisposable
         link.ReportStatus(new EditorLinkStatus(state, Tree.ProcessFrames, _framesPerSecond, CurrentScenePath()));
     }
 
-    private string CurrentScenePath() => Tree.CurrentScene?.SceneFilePath ?? string.Empty;
+    private string CurrentScenePath() => Tree.CurrentScenePath ?? string.Empty;
 }
 
 /// <summary>

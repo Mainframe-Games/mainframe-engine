@@ -1,7 +1,7 @@
 # ADR 0234 — The engine owns custom Jitter2 constraints (Generic6DofJoint3D)
 
 - **Date:** 2026-11-03
-- **Status:** accepted
+- **Status:** superseded by [ADR 0344](0344-3d-joints-on-jolt.md) and [ADR 0347](0347-jolt-is-the-3d-physics.md)
 - **Docs:** docs/physics/physics-joints.md#custom-constraints, docs/design/future/physics-joints-g9-10.md
 
 ## Context

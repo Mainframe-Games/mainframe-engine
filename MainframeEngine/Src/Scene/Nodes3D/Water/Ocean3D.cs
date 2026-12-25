@@ -27,31 +27,11 @@ namespace MainframeEngine;
 public class Ocean3D : Node3D, IWaterBody3D
 {
     /// <summary>The most levels a grid has.</summary>
-    public const int MaxLevels = 24;
+    public const int MaxLevels = OceanSurface.MaxLevels;
 
-    private const int Variants = 5; // 0 = full patch, 1-4 = rings with the hole at (+0|+1, +0|+1) cells
-
-    private static WaterMaterial3D? _defaultMaterial;
-
-    private readonly MultiMesh[] _multimeshes = new MultiMesh[Variants];
-    private readonly MultiMeshInstance3D?[] _instances = new MultiMeshInstance3D?[Variants];
-    private readonly Transform3D[][] _transforms = new Transform3D[Variants][];
-    private readonly int[] _counts = new int[Variants];
+    private readonly OceanSurface _surface = new();
+    private readonly MultiMeshInstance3D?[] _instances = new MultiMeshInstance3D?[OceanSurface.Variants];
     private World3D? _world;
-    private int _meshQuads;
-    private float _meshDepth = float.NaN;
-    private Vector2 _centre;
-    private int _firstLevel = -1;
-    private int _levelCount;
-
-    public Ocean3D()
-    {
-        for (var v = 0; v < Variants; v++)
-        {
-            _multimeshes[v] = new MultiMesh { InstanceCount = MaxLevels, VisibleInstanceCount = 0 };
-            _transforms[v] = new Transform3D[MaxLevels];
-        }
-    }
 
     /// <summary>
     /// The sea's material; null: a shared default with the ocean's settings (waves of 1.5 m Hs displaced, hex-tiled
@@ -90,65 +70,40 @@ public class Ocean3D : Node3D, IWaterBody3D
     public float LodBias { get; set; } = 1f;
 
     /// <summary>The ocean's default material, shared by every <see cref="Ocean3D"/> without one.</summary>
-    public static WaterMaterial3D DefaultMaterial => _defaultMaterial ??= CreateDefaultMaterial();
+    public static WaterMaterial3D DefaultMaterial => OceanSurface.DefaultMaterial;
 
     /// <summary>The first level drawn this frame (finer ones are skipped), or −1 before the grid's first update.</summary>
-    public int FirstDrawnLevel => _firstLevel;
+    public int FirstDrawnLevel => _surface.FirstLevel;
 
     /// <summary>Levels in the grid (drawn or skipped).</summary>
-    public int LevelCount => _levelCount;
+    public int LevelCount => _surface.LevelCount;
 
     /// <summary>The material drawn: <see cref="Material"/> or <see cref="DefaultMaterial"/>.</summary>
     public WaterMaterial3D EffectiveMaterial => Material ?? DefaultMaterial;
 
-    /// <summary>A new material with the ocean's defaults (the "ocean default" column of docs/worlds/water.md).</summary>
-    public static WaterMaterial3D CreateDefaultMaterial() => new()
-    {
-        ResourceName = "Ocean (default)",
-        RefractionEnabled = true,
-        WaveHeight = 1.5f,
-        WaveDisplacement = true,
-        AntiTiling = true,
-        MacroVariation = 0.35f,
-        SurfFoamDepth = 1.2f,
-        RibbonEdgeFoam = false,
-    };
+    /// <inheritdoc cref="OceanSurface.CreateDefaultMaterial"/>
+    public static WaterMaterial3D CreateDefaultMaterial() => OceanSurface.CreateDefaultMaterial();
 
     /// <inheritdoc />
-    public Aabb WaterBounds
+    public Aabb WaterBounds => Surface.WaterBounds;
+
+    /// <inheritdoc />
+    public bool TrySample(Vector3 position, out WaterSample sample) => Surface.TrySample(position, out sample);
+
+    /// <summary>The drawn surface's world Y above world XZ <paramref name="xz"/> (sea level when the material does not displace).</summary>
+    public float SurfaceHeightAt(Vector2 xz) => Surface.SurfaceHeightAt(xz);
+
+    // The sea as it is now, whoever asks.
+    private OceanSurface Surface
     {
         get
         {
-            var y = GlobalPosition.Y;
-            var c = GridCentre();
-            var top = y + MathF.Max(EffectiveMaterial.WaveHeight, 0f) * 2f;
-            return new Aabb(new Vector3(c.X - Extent, y - FallbackDepth, c.Y - Extent), new Vector3(c.X + Extent, top, c.Y + Extent));
+            _surface.Material = EffectiveMaterial;
+            _surface.Settings = new OceanSettings(BaseSpacing, PatchQuads, Extent, FallbackDepth, LodBias);
+            _surface.Place = IsInsideTree ? GlobalTransform : Transform;
+            (_surface.Tree, _surface.World) = (Tree, _world);
+            return _surface;
         }
-    }
-
-    /// <inheritdoc />
-    public bool TrySample(Vector3 position, out WaterSample sample)
-    {
-        var c = GridCentre();
-        if (MathF.Abs(position.X - c.X) > Extent || MathF.Abs(position.Z - c.Y) > Extent)
-        {
-            sample = default;
-            return false;
-        }
-
-        sample = new WaterSample(SurfaceHeightAt(new Vector2(position.X, position.Z)), FallbackDepth, Vector3.Zero);
-        return true;
-    }
-
-    /// <summary>The drawn surface's world Y above world XZ <paramref name="xz"/> (sea level when the material does not displace).</summary>
-    public float SurfaceHeightAt(Vector2 xz)
-    {
-        var level = GlobalPosition.Y;
-        var material = EffectiveMaterial;
-        if (!material.WaveDisplacement || !(material.WaveHeight > 0f))
-            return level;
-        var time = Tree?.ShaderTime ?? 0.0;
-        return level + OceanWaves.From(material, _world?.Environment).HeightAt(xz, time);
     }
 
     protected override void OnEnterTree()
@@ -161,14 +116,14 @@ public class Ocean3D : Node3D, IWaterBody3D
     protected override void OnReady()
     {
         base.OnReady();
-        for (var v = 0; v < Variants; v++)
+        for (var v = 0; v < OceanSurface.Variants; v++)
         {
             if (_instances[v] is not null)
                 continue;
             _instances[v] = new MultiMeshInstance3D
             {
                 Name = v == 0 ? "Patch" : $"Ring{v}",
-                Multimesh = _multimeshes[v],
+                Multimesh = _surface.Part(v),
             };
             AddChild(_instances[v]!); // unowned: generated, never saved
         }
@@ -200,14 +155,6 @@ public class Ocean3D : Node3D, IWaterBody3D
         }
     }
 
-    private Vector2 GridCentre()
-    {
-        if (_firstLevel >= 0)
-            return _centre;
-        var p = IsInsideTree ? GlobalPosition : Position;
-        return new Vector2(p.X, p.Z);
-    }
-
     /// <summary>
     /// Moves the grid under the viewport's active camera: snaps each level, picks each ring's variant, skips levels finer
     /// than the pixel and rewrites the instances that changed. Called every process frame; 0 B.
@@ -216,169 +163,12 @@ public class Ocean3D : Node3D, IWaterBody3D
     {
         if (!IsInsideTree)
             return;
-        var quads = Math.Clamp(PatchQuads, 4, 128);
-        if (quads != _meshQuads || FallbackDepth != _meshDepth)
-            BuildMeshes(quads);
-
-        var camera = GetViewport()?.ActiveCamera3D;
-        var global = GlobalTransform;
-        var seaLevel = global.Origin.Y;
-        var eye = camera?.GlobalPosition ?? global.Origin;
-        var cells = 4 * quads;
-        var spacing = MathF.Max(BaseSpacing, 1e-3f);
-
-        // Levels until the ring's half size reaches the extent.
-        var levels = 1;
-        while (levels < MaxLevels && cells / 2 * spacing * (1 << (levels - 1)) < Extent)
-            levels++;
-
-        // Skip levels whose cells are under a quarter of a pixel straight below the camera.
-        var first = 0;
-        if (camera is not null && LodBias > 0f)
-        {
-            var height = GetViewport()?.Size.Y ?? 0f;
-            if (!(height > 0f))
-                height = 1080f;
-            var pixel = 2f * MathF.Tan(camera.Fov * (MathF.PI / 360f)) / height;
-            var below = MathF.Abs(eye.Y - seaLevel) * pixel;
-            while (first < levels - 1 && spacing * (1 << first) < 0.25f * LodBias * below)
-                first++;
-        }
-
-        _firstLevel = first;
-        _levelCount = levels;
-        Array.Clear(_counts);
-        var toLocal = global.AffineInverse();
-        double previousX = 0, previousZ = 0;
-        for (var level = first; level < levels; level++)
-        {
-            double s = spacing * (double)(1L << level);
-            var cx = Math.Floor(eye.X / (2 * s)) * 2 * s;
-            var cz = Math.Floor(eye.Z / (2 * s)) * 2 * s;
-            int variant;
-            if (level == first)
-            {
-                variant = 0;
-                _centre = new Vector2((float)cx, (float)cz);
-            }
-            else
-            {
-                var ox = (int)Math.Round((previousX - cx) / s); // 0 or 1 cell: where the finer level sits in the hole
-                var oz = (int)Math.Round((previousZ - cz) / s);
-                variant = 1 + Math.Clamp(ox, 0, 1) + 2 * Math.Clamp(oz, 0, 1);
-            }
-
-            previousX = cx;
-            previousZ = cz;
-            var world = new Transform3D(new Basis(new Vector3((float)s, 0, 0), new Vector3(0, (float)s, 0), new Vector3(0, 0, (float)s)),
-                new Vector3((float)cx, seaLevel, (float)cz));
-            _transforms[variant][_counts[variant]++] = toLocal * world;
-        }
-
-        var outer = spacing * (1 << (levels - 1)) * (cells / 2 + 2);
-        var amplitude = MathF.Max(EffectiveMaterial.WaveHeight, 0f) * 2f + spacing * (1 << (levels - 1));
-        var bounds = new Aabb(new Vector3(-outer, -amplitude, -outer), new Vector3(outer, amplitude, outer));
-        var centreLocal = toLocal.TransformPoint(new Vector3(_centre.X, seaLevel, _centre.Y));
-        bounds = new Aabb(bounds.Min + centreLocal, bounds.Max + centreLocal);
-        for (var v = 0; v < Variants; v++)
-        {
-            var multimesh = _multimeshes[v];
-            var count = _counts[v];
-            if (!Same(multimesh.Transforms.AsSpan(0, count), _transforms[v].AsSpan(0, count)))
-                multimesh.SetTransforms(_transforms[v].AsSpan(0, count));
-            // An unused variant is hidden, not emptied: a multimesh drawing 0 instances has no render mesh, and the
-            // renderer would free its GPU mesh and upload it again when the variant comes back.
-            _instances[v]!.Visible = count > 0;
-            if (count == 0)
-                continue;
-            multimesh.VisibleInstanceCount = count;
-            multimesh.CustomAabb = bounds;
-        }
+        var camera = GetViewport()?.ViewCamera;
+        Surface.Update(camera?.Eye, camera?.Fov ?? 0f, GetViewport()?.Size.Y ?? 0f);
+        for (var v = 0; v < OceanSurface.Variants; v++)
+            _instances[v]!.Visible = _surface.IsUsed(v);
     }
 
-    private static bool Same(ReadOnlySpan<Transform3D> a, ReadOnlySpan<Transform3D> b)
-    {
-        for (var i = 0; i < a.Length; i++)
-        {
-            if (!a[i].Equals(b[i]))
-                return false;
-        }
-
-        return true;
-    }
-
-    private void BuildMeshes(int quads)
-    {
-        _meshQuads = quads;
-        _meshDepth = FallbackDepth;
-        var cells = 4 * quads;
-        _multimeshes[0].Mesh = BuildPatch(cells, -1, -1, FallbackDepth);
-        for (var v = 1; v < Variants; v++)
-        {
-            var ox = (v - 1) & 1;
-            var oz = (v - 1) >> 1;
-            _multimeshes[v].Mesh = BuildPatch(cells, cells / 4 + ox, cells / 4 + oz, FallbackDepth);
-        }
-    }
-
-    /// <summary>
-    /// A patch of <paramref name="cells"/>² unit cells centred on the origin at y = 0, without the
-    /// <paramref name="cells"/> / 2 square hole starting at cell (<paramref name="holeX"/>, <paramref name="holeZ"/>)
-    /// (−1: no hole). The patch morphs into the next coarser level towards its outer edge (as Crest's lodAlpha): each
-    /// vertex's normal is (0, 1 + w, 0), w rising from 0 at a quarter of the way out past the hole's edge to 1 at the
-    /// outer edge, and the water vertex shader filters the waves at (1 + w) cells, so the outer edge's waves are the
-    /// coarser level's at its hole edge (w = 0 there). The outer edge's odd vertices move onto their even neighbour, a
-    /// vertex of the coarser grid (the level is snapped to twice its spacing), so both sides of a seam are the same
-    /// vertices displaced by the same waves: no crack, no step, and no skirt to show through the blended water (#296).
-    /// </summary>
-    internal static ArrayMesh BuildPatch(int cells, int holeX, int holeZ, float column)
-    {
-        var side = cells + 1;
-        var hole = cells / 2;
-        var vertexCount = side * side;
-        var positions = new Vector3[vertexCount];
-        var normals = new Vector3[vertexCount];
-        var uvs = new Vector2[vertexCount];
-        var custom = new Vector4[vertexCount];
-        var half = cells / 2;
-        var morphStart = half / 2 + 2f; // past the hole's edge, which is up to a cell off centre
-        for (var j = 0; j < side; j++)
-        {
-            for (var i = 0; i < side; i++)
-            {
-                var x = i - half;
-                var z = j - half;
-                var w = Math.Clamp((Math.Max(Math.Abs(x), Math.Abs(z)) - morphStart) / (half - morphStart), 0f, 1f);
-                if ((j == 0 || j == cells) && (i & 1) != 0)
-                    x--;
-                if ((i == 0 || i == cells) && (j & 1) != 0)
-                    z--;
-                var v = j * side + i;
-                positions[v] = new Vector3(x, 0f, z);
-                normals[v] = new Vector3(0f, 1f + w, 0f);
-                uvs[v] = new Vector2(0.5f, 0f); // no ribbon-edge band
-                custom[v] = new Vector4(column, 0f, 0f, 0f);
-            }
-        }
-
-        var indices = new List<int>(cells * cells * 6);
-        for (var j = 0; j < cells; j++)
-        {
-            for (var i = 0; i < cells; i++)
-            {
-                if (holeX >= 0 && i >= holeX && i < holeX + hole && j >= holeZ && j < holeZ + hole)
-                    continue;
-                var a = j * side + i;
-                var b = a + 1;
-                var c = a + side;
-                var d = c + 1;
-                // Counter-clockwise seen from above (+Y).
-                indices.AddRange([a, c, b, b, c, d]);
-            }
-        }
-
-        var mesh = new ArrayMesh();
-        mesh.AddSurface(new MeshSurface(positions, normals, uvs, [.. indices]) { Custom0 = custom });
-        return mesh;
-    }
+    /// <inheritdoc cref="OceanSurface.BuildPatch"/>
+    internal static ArrayMesh BuildPatch(int cells, int holeX, int holeZ, float column) => OceanSurface.BuildPatch(cells, holeX, holeZ, column);
 }

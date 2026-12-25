@@ -1,9 +1,9 @@
 using System.Buffers;
 using System.Numerics;
 using Box2D.NET;
+using MainframeEngine.Ecs;
 using static Box2D.NET.B2Bodies;
 using static Box2D.NET.B2Geometries;
-using static Box2D.NET.B2Manifolds;
 using static Box2D.NET.B2MathFunction;
 using static Box2D.NET.B2Shapes;
 using static Box2D.NET.B2Types;
@@ -15,7 +15,6 @@ namespace MainframeEngine;
 internal struct ShapeEntry2D
 {
     public B2ShapeId Id;
-    public ShapeGeometry2D Geometry;
 
     /// <summary>The shape node (null for a tile layer's shapes).</summary>
     public CollisionShape2D? Owner;
@@ -63,12 +62,16 @@ internal sealed class BodyRecord2D
     public bool TransformDirty;
     public bool ShapesDirty;
     public bool InDirtyList;
+
+    /// <summary>A kinematic move that waits for the step (it is in the space's list of them).</summary>
+    public bool MoveWaits;
     public bool Interpolated;
     public bool RenderAtCurrent = true;
     public bool HasTarget;
     public bool WasSleeping;
     public bool LoggedConcave;
     public readonly List<ShapeEntry2D> Shapes = [];
+    public readonly List<ShapeGeometry2D> Geometry = []; // of each of Shapes
     public Vector2 Scale = Vector2.One;
     public Vector2 PreviousPosition, CurrentPosition, TargetPosition; // pixels
     public float PreviousRotation, CurrentRotation, TargetRotation;   // radians
@@ -95,6 +98,18 @@ internal sealed class BodyRecord2D
 
     /// <summary>Joints attached to this body (ADR 0201); Box2D destroys them with it.</summary>
     public List<JointRecord2D>? Joints;
+
+    public void ClearShapes()
+    {
+        Shapes.Clear();
+        Geometry.Clear();
+    }
+
+    public void AddShape(B2ShapeId id, in ShapeGeometry2D geometry, CollisionShape2D? owner)
+    {
+        Shapes.Add(new ShapeEntry2D { Id = id, Owner = owner });
+        Geometry.Add(geometry);
+    }
 
     public bool IsMoving => Kind is PhysicsBodyKind.Dynamic or PhysicsBodyKind.Kinematic or PhysicsBodyKind.Character;
 
@@ -320,17 +335,13 @@ internal sealed class BodyRecord2D
 /// </remarks>
 public sealed partial class PhysicsSpace2D : IDisposable
 {
-    // Static callbacks: one delegate each, no per-call allocation. The context object is the space.
     private static readonly b2CustomFilterFcn CustomFilter = ShouldCollide;
-    private static readonly b2CastResultFcn RayCallback = OnRayHit;
-    private static readonly b2CastResultFcn CastCallback = OnCastHit;
-    private static readonly b2OverlapResultFcn OverlapCallback = OnOverlap;
-    private static readonly b2OverlapResultFcn AreaOverlapCallback = OnAreaOverlap;
 
     private readonly B2WorldId _world;
     private readonly PhysicsSettings2D _settings;
     private readonly List<BodyRecord2D> _records = [];
     private readonly List<BodyRecord2D> _dirty = [];
+    private readonly List<BodyRecord2D> _waitingMoves = []; // kinematic moves: a query does not go through them again
     private readonly List<BodyRecord2D> _moving = [];
     private readonly List<BodyRecord2D> _areas = [];
     private readonly List<BodyRecord2D> _monitors = [];
@@ -338,21 +349,12 @@ public sealed partial class PhysicsSpace2D : IDisposable
     private List<PhysicsEvent<BodyRecord2D>> _dispatching = [];
     private readonly Dictionary<ulong, ShapeRef> _shapes = [];
     private readonly List<ShapeGeometry2D> _geometryScratch = [];
-    private readonly List<B2ShapeId> _shapeScratch = [];
     private B2ContactData[] _contactScratch = new B2ContactData[16];
     private B2ShapeId[] _visitorScratch = new B2ShapeId[16];
     private int _dispatchIndex = -1;
     private long _sequence;
     private long _step;
     private bool _disposed;
-
-    // Query state read by the static callbacks.
-    private BodyRecord2D? _queryExclude;
-    private float _queryFraction;
-    private B2ShapeId _queryShape;
-    private B2Vec2 _queryPoint;
-    private B2Vec2 _queryNormal;
-    private bool _queryHit;
 
     private readonly record struct ShapeRef(BodyRecord2D Record, CollisionShape2D? Owner, int Index);
 
@@ -377,12 +379,36 @@ public sealed partial class PhysicsSpace2D : IDisposable
     /// <summary>The conversion factor used by this space (fixed when it was created).</summary>
     public float PixelsPerMeter { get; }
 
-    public int ObjectCount => _records.Count + _tileLayers.Count;
+    /// <summary>Collision objects, tile layers and bodies of entities in the space.</summary>
+    public int ObjectCount => _records.Count + _tileLayers.Count + (Entities?.Count ?? 0);
 
     /// <summary>Bodies currently awake (simulated).</summary>
     public int ActiveBodyCount => b2World_GetAwakeBodyCount(_world);
 
     public long StepCount => _step;
+
+    internal B2WorldId Box2D => _world;
+
+    /// <summary>The bodies of the tree's entities; null in a space without any.</summary>
+    internal EntityBodies2D? Entities { get; private set; }
+
+    /// <summary>The space takes the <see cref="Body2D"/>s of <paramref name="world"/> from the next step on.</summary>
+    internal void AddEntities(World world) => Entities ??= new EntityBodies2D(world, this);
+
+    /// <summary>
+    /// Pushes an entity's dynamic body once, now, by <paramref name="impulse"/> (kg·px/s) at a point of the world, or at its centre of mass; its
+    /// <see cref="BodyVelocity2D"/> changes with it. False when it has none in this space yet: a body is made in the first fixed step.
+    /// </summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="impulse">In kg·px/s.</param>
+    /// <param name="position">Where, in the world (px); null for its centre of mass.</param>
+    public bool ApplyImpulse(Entity entity, Vector2 impulse, Vector2? position = null) => Entities?.ApplyImpulse(entity, impulse, position) ?? false;
+
+    /// <summary>As <see cref="ApplyImpulse"/>, with a force (kg·px/s²) that acts during the next step.</summary>
+    /// <param name="entity">The entity.</param>
+    /// <param name="force">In kg·px/s².</param>
+    /// <param name="position">Where, in the world (px); null for its centre of mass.</param>
+    public bool ApplyForce(Entity entity, Vector2 force, Vector2? position = null) => Entities?.ApplyForce(entity, force, position) ?? false;
 
     /// <summary>Gravity in px/s².</summary>
     public Vector2 Gravity
@@ -498,7 +524,7 @@ public sealed partial class PhysicsSpace2D : IDisposable
         _monitors.Remove(record);
         foreach (var shape in record.Shapes)
             _shapes.Remove(Key(shape.Id));
-        record.Shapes.Clear();
+        record.ClearShapes();
         DetachJoints(record);
         if (record.HasBody && !_disposed)
             b2DestroyBody(record.Body);
@@ -562,7 +588,8 @@ public sealed partial class PhysicsSpace2D : IDisposable
     internal void MarkTransformDirty(BodyRecord2D record)
     {
         record.TransformDirty = true;
-        AddDirty(record);
+        if (!record.MoveWaits || !WaitsForStep(record))
+            AddDirty(record);
     }
 
     internal void MarkShapesDirty(BodyRecord2D record)
@@ -670,36 +697,42 @@ public sealed partial class PhysicsSpace2D : IDisposable
 
     private void FlushBodies(bool stepping)
     {
-        if (_dirty.Count == 0)
-            return;
-        var keep = 0;
         for (var i = 0; i < _dirty.Count; i++)
         {
             var record = _dirty[i];
-            if (record.Removed)
+            if (!record.Removed)
             {
-                record.InDirtyList = false;
-                continue;
-            }
-
-            if (record.ShapesDirty)
-                RebuildShapes(record);
-            if (record.TransformDirty)
-            {
-                if (!stepping && record.Kind is PhysicsBodyKind.Kinematic or PhysicsBodyKind.Character)
+                if (record.ShapesDirty)
+                    RebuildShapes(record);
+                if (record.TransformDirty && (stepping || !WaitsForStep(record)))
                 {
-                    _dirty[keep++] = record;
-                    continue;
+                    PushTransform(record);
                 }
-
-                PushTransform(record);
+                else if (record is { TransformDirty: true, MoveWaits: false })
+                {
+                    record.MoveWaits = true;
+                    _waitingMoves.Add(record);
+                }
             }
 
             record.InDirtyList = false;
         }
 
-        _dirty.RemoveRange(keep, _dirty.Count - keep);
+        _dirty.Clear();
+        if (!stepping)
+            return;
+        foreach (var record in _waitingMoves)
+        {
+            record.MoveWaits = false;
+            if (record is { Removed: false, TransformDirty: true })
+                PushTransform(record);
+        }
+
+        _waitingMoves.Clear();
     }
+
+    // A kinematic move becomes a velocity at the step.
+    private static bool WaitsForStep(BodyRecord2D record) => record.Kind is PhysicsBodyKind.Kinematic or PhysicsBodyKind.Character;
 
     internal void FlushForQuery() => Flush(stepping: false);
 
@@ -774,17 +807,19 @@ public sealed partial class PhysicsSpace2D : IDisposable
 
     private static Vector2 Rotate(Vector2 v, float sin, float cos) => new(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
 
-    private void WakeTouching(BodyRecord2D record)
+    private void WakeTouching(BodyRecord2D record) => WakeTouching(record.Body);
+
+    internal void WakeTouching(B2BodyId body)
     {
-        var capacity = b2Body_GetContactCapacity(record.Body);
+        var capacity = b2Body_GetContactCapacity(body);
         if (capacity > _contactScratch.Length)
             _contactScratch = new B2ContactData[Math.Max(capacity, _contactScratch.Length * 2)];
-        var count = b2Body_GetContactData(record.Body, _contactScratch, _contactScratch.Length);
+        var count = b2Body_GetContactData(body, _contactScratch, _contactScratch.Length);
         for (var i = 0; i < count; i++)
         {
             ref var contact = ref _contactScratch[i];
             var other = b2Shape_GetBody(contact.shapeIdA);
-            if (other.Equals(record.Body))
+            if (other.Equals(body))
                 other = b2Shape_GetBody(contact.shapeIdB);
             if (b2Body_GetType(other) != B2BodyType.b2_staticBody)
                 b2Body_SetAwake(other, true);
@@ -802,7 +837,7 @@ public sealed partial class PhysicsSpace2D : IDisposable
             b2DestroyShape(shape.Id, false);
         }
 
-        record.Shapes.Clear();
+        record.ClearShapes();
         var node = record.Node;
         var scale = record.Scale;
         var scaleTransform = new Transform2D(new Vector2(scale.X, 0), new Vector2(0, scale.Y), Vector2.Zero);
@@ -840,20 +875,14 @@ public sealed partial class PhysicsSpace2D : IDisposable
             foreach (var geometry in _geometryScratch)
             {
                 var g = geometry;
-                var id = g.Type switch
-                {
-                    B2ShapeType.b2_circleShape => b2CreateCircleShape(record.Body, def, g.Circle),
-                    B2ShapeType.b2_capsuleShape => b2CreateCapsuleShape(record.Body, def, g.Capsule),
-                    B2ShapeType.b2_segmentShape => b2CreateSegmentShape(record.Body, def, g.Segment),
-                    _ => b2CreatePolygonShape(record.Body, def, g.Polygon),
-                };
+                var id = CreateShape(record.Body, def, g);
                 if (id.index1 == 0) // B2_IS_NULL: Box2D refused the geometry (degenerate at this scale)
                 {
                     Log.Error($"[Physics2D] '{node.Name}/{owner.Name}': {shape.GetType().Name} is too small for Box2D; ignored.");
                     continue;
                 }
 
-                record.Shapes.Add(new ShapeEntry2D { Id = id, Geometry = g, Owner = owner });
+                record.AddShape(id, g, owner);
                 _shapes[Key(id)] = new ShapeRef(record, owner, record.Shapes.Count - 1);
             }
         }
@@ -861,24 +890,37 @@ public sealed partial class PhysicsSpace2D : IDisposable
         _geometryScratch.Clear();
         if (record.Kind == PhysicsBodyKind.Dynamic && node is RigidBody2D body)
         {
-            b2Body_ApplyMassFromShapes(record.Body);
-            var mass = b2Body_GetMassData(record.Body);
-            if (mass.mass > 0)
-            {
-                var factor = body.Mass / mass.mass;
-                mass.rotationalInertia *= factor;
-                mass.mass = body.Mass;
-            }
-            else
-            {
-                mass = new B2MassData(body.Mass, default, body.Mass * 0.1f);
-            }
-
-            b2Body_SetMassData(record.Body, mass);
+            SetMass(record.Body, body.Mass);
         }
 
         if (record.Kind != PhysicsBodyKind.Static)
             b2Body_SetAwake(record.Body, true);
+    }
+
+    internal static B2ShapeId CreateShape(B2BodyId body, in B2ShapeDef def, in ShapeGeometry2D g) => g.Type switch
+    {
+        B2ShapeType.b2_circleShape => b2CreateCircleShape(body, def, g.Circle),
+        B2ShapeType.b2_capsuleShape => b2CreateCapsuleShape(body, def, g.Capsule),
+        B2ShapeType.b2_segmentShape => b2CreateSegmentShape(body, def, g.Segment),
+        _ => b2CreatePolygonShape(body, def, g.Polygon),
+    };
+
+    /// <summary>Gives a body its mass, spread over its shapes.</summary>
+    internal static void SetMass(B2BodyId body, float kilograms)
+    {
+        b2Body_ApplyMassFromShapes(body);
+        var mass = b2Body_GetMassData(body);
+        if (mass.mass > 0)
+        {
+            mass.rotationalInertia *= kilograms / mass.mass;
+            mass.mass = kilograms;
+        }
+        else
+        {
+            mass = new B2MassData(kilograms, default, kilograms * 0.1f);
+        }
+
+        b2Body_SetMassData(body, mass);
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -951,6 +993,7 @@ public sealed partial class PhysicsSpace2D : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         Flush(stepping: true);
         PreStep(delta);
+        Entities?.Push(delta);
         if (MeasureLibraryAllocations)
         {
             var before = GC.GetAllocatedBytesForCurrentThread();
@@ -962,11 +1005,13 @@ public sealed partial class PhysicsSpace2D : IDisposable
             b2World_Step(_world, delta, _settings.SubstepCount);
         }
 
+        Entities?.WriteBack();
         _step++;
         PostStep();
         ReadJointEvents();
         ScanContacts();
         ScanAreas();
+        Entities?.SendContacts();
         Dispatch();
         DispatchJointBreaks();
     }
@@ -1109,20 +1154,15 @@ public sealed partial class PhysicsSpace2D : IDisposable
         if (!area.HasBody)
             return;
         var transform = b2Body_GetTransform(area.Body);
-        foreach (var shape in area.Shapes)
+        foreach (var geometry in area.Geometry)
         {
-            var proxy = shape.Geometry.MakeProxy(transform.p, transform.q);
-            _shapeScratch.Clear();
-            b2World_OverlapShape(_world, ref proxy, QueryFilter(area.Mask), AreaOverlapCallback, this);
-            foreach (var otherId in _shapeScratch)
+            foreach (var otherId in SpaceQuery2D.Own.Overlap(_world, geometry.MakeProxy(transform.p, transform.q), area.Mask, area.Body, areas: true))
             {
                 if (TryGetShape(otherId, out var other) && !ReferenceEquals(other.Record, area) &&
                     other.Record.Owner is Area2D { Monitorable: true })
                     Touch(area, overlaps, other.Record, PhysicsEventKind.AreaAreaEntered);
             }
         }
-
-        _shapeScratch.Clear();
     }
 
     private void Touch(BodyRecord2D receiver, Dictionary<BodyRecord2D, long> set, BodyRecord2D other, PhysicsEventKind entered)
@@ -1214,305 +1254,6 @@ public sealed partial class PhysicsSpace2D : IDisposable
     }
 
     // ------------------------------------------------------------------------------------------------------------
-    // Queries (pixels in, pixels out)
-    // ------------------------------------------------------------------------------------------------------------
-
-    private static B2QueryFilter QueryFilter(uint mask) => new(ulong.MaxValue, mask);
-
-    private static float OnRayHit(B2ShapeId shapeId, B2Vec2 point, B2Vec2 normal, float fraction, object context)
-    {
-        var space = (PhysicsSpace2D)context;
-        if (!space.TryGetShape(shapeId, out var shape) || shape.Record.Kind == PhysicsBodyKind.Area ||
-            ReferenceEquals(shape.Record, space._queryExclude))
-            return -1f; // ignore and continue
-        if (fraction < space._queryFraction)
-        {
-            space._queryHit = true;
-            space._queryFraction = fraction;
-            space._queryShape = shapeId;
-            space._queryPoint = point;
-            space._queryNormal = normal;
-        }
-
-        return fraction; // clip to the closest so far
-    }
-
-    private static float OnCastHit(B2ShapeId shapeId, B2Vec2 point, B2Vec2 normal, float fraction, object context) =>
-        OnRayHit(shapeId, point, normal, fraction, context);
-
-    private static bool OnOverlap(B2ShapeId shapeId, object context)
-    {
-        var space = (PhysicsSpace2D)context;
-        if (space.TryGetShape(shapeId, out var shape) && shape.Record.Kind != PhysicsBodyKind.Area &&
-            !ReferenceEquals(shape.Record, space._queryExclude))
-            space._shapeScratch.Add(shapeId);
-        return true;
-    }
-
-    private static bool OnAreaOverlap(B2ShapeId shapeId, object context)
-    {
-        var space = (PhysicsSpace2D)context;
-        if (space.TryGetShape(shapeId, out var shape) && shape.Record.Kind == PhysicsBodyKind.Area)
-            space._shapeScratch.Add(shapeId);
-        return true;
-    }
-
-    private void BeginQuery(BodyRecord2D? exclude)
-    {
-        _queryExclude = exclude;
-        _queryFraction = float.MaxValue;
-        _queryHit = false;
-    }
-
-    internal bool RayCast(Vector2 from, Vector2 to, out RayHit2D hit, uint mask, CollisionObject2D? exclude)
-    {
-        hit = default;
-        var translation = (to - from) / PixelsPerMeter;
-        if (translation.LengthSquared() < 1e-14f)
-            return false;
-        FlushForQuery();
-        BeginQuery(exclude?.Record);
-        b2World_CastRay(_world, ToB2(from / PixelsPerMeter), ToB2(translation), QueryFilter(mask), RayCallback, this);
-        _queryExclude = null;
-        if (!_queryHit || !TryGetShape(_queryShape, out var shape))
-            return false;
-        hit = new RayHit2D(shape.Record.Owner, shape.Owner, ToNumerics(_queryPoint) * PixelsPerMeter, ToNumerics(_queryNormal), _queryFraction);
-        return true;
-    }
-
-    internal bool ShapeCast(in B2ShapeProxy proxy, Vector2 motion, out ShapeCastHit2D hit, uint mask, CollisionObject2D? exclude)
-    {
-        hit = default;
-        if (motion.LengthSquared() < 1e-10f)
-            return false;
-        FlushForQuery();
-        var p = proxy;
-        BeginQuery(exclude?.Record);
-        b2World_CastShape(_world, ref p, ToB2(motion / PixelsPerMeter), QueryFilter(mask), CastCallback, this);
-        _queryExclude = null;
-        if (!_queryHit || !TryGetShape(_queryShape, out var shape))
-            return false;
-        hit = new ShapeCastHit2D(shape.Record.Owner, shape.Owner, ToNumerics(_queryPoint) * PixelsPerMeter, ToNumerics(_queryNormal), _queryFraction);
-        return true;
-    }
-
-    internal int IntersectShape(in B2ShapeProxy proxy, List<Node2D> results, uint mask, CollisionObject2D? exclude)
-    {
-        FlushForQuery();
-        var p = proxy;
-        BeginQuery(exclude?.Record);
-        _shapeScratch.Clear();
-        b2World_OverlapShape(_world, ref p, QueryFilter(mask), OverlapCallback, this);
-        _queryExclude = null;
-        var added = 0;
-        foreach (var id in _shapeScratch)
-        {
-            if (TryGetShape(id, out var shape) && !results.Contains(shape.Record.Owner))
-            {
-                results.Add(shape.Record.Owner);
-                added++;
-            }
-        }
-
-        _shapeScratch.Clear();
-        return added;
-    }
-
-    internal int IntersectPoint(Vector2 point, List<Node2D> results, uint mask, CollisionObject2D? exclude)
-    {
-        FlushForQuery();
-        var p = ToB2(point / PixelsPerMeter);
-        var box = new B2AABB(new B2Vec2(p.X - 1e-4f, p.Y - 1e-4f), new B2Vec2(p.X + 1e-4f, p.Y + 1e-4f));
-        BeginQuery(exclude?.Record);
-        _shapeScratch.Clear();
-        b2World_OverlapAABB(_world, box, QueryFilter(mask), OverlapCallback, this);
-        _queryExclude = null;
-        var added = 0;
-        foreach (var id in _shapeScratch)
-        {
-            if (TryGetShape(id, out var shape) && b2Shape_TestPoint(id, p) && !results.Contains(shape.Record.Owner))
-            {
-                results.Add(shape.Record.Owner);
-                added++;
-            }
-        }
-
-        _shapeScratch.Clear();
-        return added;
-    }
-
-    // ------------------------------------------------------------------------------------------------------------
-    // Character queries
-    // ------------------------------------------------------------------------------------------------------------
-
-    internal bool CastBody(BodyRecord2D record, Vector2 position, float rotation, Vector2 motion, out BodyCastHit2D hit)
-    {
-        hit = default;
-        if (!record.HasBody || motion.LengthSquared() < 1e-10f)
-            return false;
-        FlushForQuery();
-        var origin = ToB2(position / PixelsPerMeter);
-        var rot = b2MakeRot(rotation);
-        var translation = ToB2(motion / PixelsPerMeter);
-        var best = float.MaxValue;
-        var filter = QueryFilter(record.Mask);
-        foreach (var shape in record.Shapes)
-        {
-            var proxy = shape.Geometry.MakeProxy(origin, rot);
-            BeginQuery(record);
-            b2World_CastShape(_world, ref proxy, translation, filter, CastCallback, this);
-            if (!_queryHit || _queryFraction >= best || !TryGetShape(_queryShape, out var other))
-                continue;
-            best = _queryFraction;
-            hit.Fraction = _queryFraction;
-            hit.Point = ToNumerics(_queryPoint) * PixelsPerMeter;
-            hit.Collider = other.Record.Owner;
-            var normal = ToNumerics(_queryNormal);
-            if (normal.LengthSquared() < 1e-12f && Penetration(shape.Geometry, origin, rot, _queryShape, out var n, out _, out var point))
-            {
-                normal = n;
-                hit.Point = point * PixelsPerMeter;
-            }
-
-            hit.Normal = normal.LengthSquared() < 1e-12f ? Vector2.Zero : Vector2.Normalize(normal);
-        }
-
-        _queryExclude = null;
-        return best <= 1f;
-    }
-
-    internal int RecoverBody(BodyRecord2D record, ref Vector2 position, float rotation, float margin, Span<CharacterContact2D> contacts, out bool pushed)
-    {
-        pushed = false;
-        if (!record.HasBody)
-            return 0;
-        FlushForQuery();
-        if (record.Shapes.Count == 0)
-            return 0;
-        var rot = b2MakeRot(rotation);
-        var found = 0;
-        var contactDistance = margin * 2 / PixelsPerMeter;
-        foreach (var shape in record.Shapes)
-        {
-            var origin = ToB2(position / PixelsPerMeter);
-            var proxy = shape.Geometry.MakeProxy(origin, rot);
-            proxy.radius += contactDistance; // candidates within the contact distance
-            BeginQuery(record);
-            _shapeScratch.Clear();
-            b2World_OverlapShape(_world, ref proxy, QueryFilter(record.Mask), OverlapCallback, this);
-            _queryExclude = null;
-            foreach (var otherId in _shapeScratch)
-            {
-                if (!TryGetShape(otherId, out var other))
-                    continue;
-                if (!Penetration(shape.Geometry, ToB2(position / PixelsPerMeter), rot, otherId, out var normal, out var separation, out var point))
-                    continue;
-                var separationPx = separation * PixelsPerMeter;
-                if (separationPx >= margin * 2)
-                    continue;
-                var push = MathF.Max(0f, margin - separationPx);
-                position += normal * push;
-                pushed |= push > 0;
-                if (found < contacts.Length)
-                    contacts[found++] = new CharacterContact2D { Normal = normal, Point = point * PixelsPerMeter, Collider = other.Record.Owner };
-            }
-
-            _shapeScratch.Clear();
-        }
-
-        return found;
-    }
-
-    /// <summary>
-    /// Separation (metres; negative when penetrating) and the normal pushing our geometry away from shape
-    /// <paramref name="otherId"/>, from Box2D's manifold functions (which also report nearby, speculative contacts).
-    /// </summary>
-    private static bool Penetration(in ShapeGeometry2D own, B2Vec2 position, B2Rot rotation, B2ShapeId otherId,
-        out Vector2 normal, out float separation, out Vector2 point)
-    {
-        normal = default;
-        separation = 0;
-        point = default;
-        var xfB = new B2Transform(position, rotation);
-        var xfA = b2Body_GetTransform(b2Shape_GetBody(otherId));
-        var ownGeometry = own;
-        B2Manifold m;
-        var flip = false; // the functions put the other shape first (A); flipped calls put ours first
-        switch (b2Shape_GetType(otherId), own.Type)
-        {
-            case (B2ShapeType.b2_circleShape, B2ShapeType.b2_circleShape):
-                m = b2CollideCircles(b2Shape_GetCircle(otherId), xfA, own.Circle, xfB);
-                break;
-            case (B2ShapeType.b2_circleShape, B2ShapeType.b2_capsuleShape):
-                m = b2CollideCapsuleAndCircle(own.Capsule, xfB, b2Shape_GetCircle(otherId), xfA);
-                flip = true;
-                break;
-            case (B2ShapeType.b2_circleShape, B2ShapeType.b2_polygonShape):
-                m = b2CollidePolygonAndCircle(ref ownGeometry.Polygon, xfB, b2Shape_GetCircle(otherId), xfA);
-                flip = true;
-                break;
-            case (B2ShapeType.b2_capsuleShape, B2ShapeType.b2_circleShape):
-                m = b2CollideCapsuleAndCircle(b2Shape_GetCapsule(otherId), xfA, own.Circle, xfB);
-                break;
-            case (B2ShapeType.b2_capsuleShape, B2ShapeType.b2_capsuleShape):
-                m = b2CollideCapsules(b2Shape_GetCapsule(otherId), xfA, own.Capsule, xfB);
-                break;
-            case (B2ShapeType.b2_capsuleShape, B2ShapeType.b2_polygonShape):
-                m = b2CollidePolygonAndCapsule(ref ownGeometry.Polygon, xfB, b2Shape_GetCapsule(otherId), xfA);
-                flip = true;
-                break;
-            case (B2ShapeType.b2_polygonShape, B2ShapeType.b2_circleShape):
-                {
-                    var polygon = b2Shape_GetPolygon(otherId);
-                    m = b2CollidePolygonAndCircle(ref polygon, xfA, own.Circle, xfB);
-                    break;
-                }
-            case (B2ShapeType.b2_polygonShape, B2ShapeType.b2_capsuleShape):
-                {
-                    var polygon = b2Shape_GetPolygon(otherId);
-                    m = b2CollidePolygonAndCapsule(ref polygon, xfA, own.Capsule, xfB);
-                    break;
-                }
-            case (B2ShapeType.b2_polygonShape, B2ShapeType.b2_polygonShape):
-                {
-                    var polygon = b2Shape_GetPolygon(otherId);
-                    m = b2CollidePolygons(ref polygon, xfA, ref ownGeometry.Polygon, xfB);
-                    break;
-                }
-            case (B2ShapeType.b2_segmentShape, B2ShapeType.b2_circleShape):
-                m = b2CollideSegmentAndCircle(b2Shape_GetSegment(otherId), xfA, own.Circle, xfB);
-                break;
-            case (B2ShapeType.b2_segmentShape, B2ShapeType.b2_capsuleShape):
-                m = b2CollideSegmentAndCapsule(b2Shape_GetSegment(otherId), xfA, own.Capsule, xfB);
-                break;
-            case (B2ShapeType.b2_segmentShape, B2ShapeType.b2_polygonShape):
-                m = b2CollideSegmentAndPolygon(b2Shape_GetSegment(otherId), xfA, ref ownGeometry.Polygon, xfB);
-                break;
-            default:
-                return false; // segment characters and chain shapes are not supported
-        }
-
-        if (m.pointCount == 0)
-            return false;
-        separation = float.MaxValue;
-        for (var i = 0; i < m.pointCount; i++)
-        {
-            ref var p = ref m.points[i];
-            if (p.separation < separation)
-            {
-                separation = p.separation;
-                point = ToNumerics(p.point);
-            }
-        }
-
-        // The manifold normal points from shape A to shape B: from the other shape towards ours unless flipped.
-        normal = ToNumerics(m.normal);
-        if (flip)
-            normal = -normal;
-        return normal.LengthSquared() > 1e-12f;
-    }
-
-    // ------------------------------------------------------------------------------------------------------------
     // Debug draw
     // ------------------------------------------------------------------------------------------------------------
 
@@ -1548,6 +1289,7 @@ public sealed partial class PhysicsSpace2D : IDisposable
                     shape.DrawDebug(lines, owner.GlobalTransform, color);
         }
 
+        Entities?.DrawDebug(lines, StaticColor, DynamicColor, SleepingColor, KinematicColor);
         DrawJointsDebug(lines);
     }
 
@@ -1579,6 +1321,7 @@ public sealed partial class PhysicsSpace2D : IDisposable
         _areas.Clear();
         _monitors.Clear();
         _dirty.Clear();
+        _waitingMoves.Clear();
         _shapes.Clear();
         _joints.Clear();
         _dirtyJoints.Clear();

@@ -61,6 +61,20 @@ public static class TreePresets
     /// </summary>
     public static string PathOf(string name) => ContentPaths.Resolve($"{Folder}/{FileName(name)}.mfres", ContentPaths.BaseDirectory);
 
+    private static readonly Lock s_gate = new();
+    private static readonly Dictionary<string, TreeOptions> s_shared = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The preset <paramref name="name"/>, one for all who only read it.</summary>
+    internal static TreeOptions Shared(string name)
+    {
+        lock (s_gate)
+        {
+            if (!s_shared.TryGetValue(name, out var options))
+                s_shared.Add(name, options = Load(name));
+            return options;
+        }
+    }
+
     /// <summary>
     /// A fresh, editable copy of the preset <paramref name="name"/> (<see cref="TreeOptions.Clone"/>): edits never touch
     /// the preset file or other copies.

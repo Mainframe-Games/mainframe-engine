@@ -3,8 +3,8 @@ using System.Numerics;
 namespace MainframeEngine;
 
 /// <summary>
-/// G3.9: a map's navigation mesh, rebuilt at a sync from its <see cref="NavigationRegion2D"/>s and
-/// <see cref="NavigationLink2D"/>s. Polygons are put in global space with their vertices welded on the map's
+/// G3.9: a map's navigation mesh, rebuilt at a sync from its <see cref="MapMesh2D"/>s and
+/// <see cref="MapLink2D"/>s. Polygons are put in global space with their vertices welded on the map's
 /// <see cref="NavigationMap2D.CellSize"/> grid and wound counter-clockwise (maths sense), so two polygons with an edge on
 /// the same two welded vertices are connected — inside a region and across regions. Edges of different regions that
 /// still have no neighbour are connected where they run within <see cref="NavigationMap2D.EdgeConnectionMargin"/> of each
@@ -23,8 +23,8 @@ internal sealed class NavMesh2D
         public bool Reverse;  // a bidirectional link crossed from its end to its start
     }
 
-    private readonly List<NavigationRegion2D> _regionNodes = [];
-    private readonly List<NavigationLink2D> _linkNodes = [];
+    private readonly List<MapMesh2D> _regions = [];
+    private readonly List<MapLink2D> _links = [];
     private readonly Dictionary<(long, long), int> _weld = [];
     private readonly Dictionary<long, int> _halfEdges = [];
     private readonly List<(int From, Connection C)> _pending = [];
@@ -48,7 +48,7 @@ internal sealed class NavMesh2D
     internal Connection[] Conns = new Connection[256];
     internal int ConnCount;
 
-    // Per region (index): layers, costs, node.
+    // Per region (index): layers, costs.
     internal uint[] RegionLayers = new uint[8];
     internal float[] RegionEnter = new float[8];
     internal float[] RegionTravel = new float[8];
@@ -72,20 +72,20 @@ internal sealed class NavMesh2D
     internal int[] GridStart = new int[2];
     internal int[] GridItems = new int[64];
 
-    public IReadOnlyList<NavigationRegion2D> Regions => _regionNodes;
+    public List<MapMesh2D> Regions => _regions;
 
-    public IReadOnlyList<NavigationLink2D> Links => _linkNodes;
+    public List<MapLink2D> Links => _links;
 
     /// <summary>Bumped by every build (search scratch re-sizes against it).</summary>
     public int Generation { get; private set; }
 
     public NavMeshSearch Search { get; } = new();
 
-    public void Build(NavigationMap2D map, List<NavigationRegion2D> regions, List<NavigationLink2D> links)
+    public void Build(NavigationMap2D map, List<MapMesh2D> regions, List<MapLink2D> links)
     {
         Generation++;
-        _regionNodes.Clear();
-        _linkNodes.Clear();
+        _regions.Clear();
+        _links.Clear();
         _weld.Clear();
         _halfEdges.Clear();
         _pending.Clear();
@@ -100,17 +100,18 @@ internal sealed class NavMesh2D
 
         foreach (var region in regions)
         {
-            if (!region.Enabled || !region.IsInsideTree || region.NavigationPolygon is not { } mesh)
+            var settings = region.Settings;
+            if (settings.Mesh is not { } mesh)
                 continue;
-            var r = _regionNodes.Count;
-            _regionNodes.Add(region);
+            var r = _regions.Count;
+            _regions.Add(region);
             Grow(ref RegionLayers, r + 1);
             Grow(ref RegionEnter, r + 1);
             Grow(ref RegionTravel, r + 1);
-            RegionLayers[r] = region.NavigationLayers;
-            RegionEnter[r] = region.EnterCost;
-            RegionTravel[r] = region.TravelCost;
-            var transform = region.GlobalTransform;
+            RegionLayers[r] = settings.Layers;
+            RegionEnter[r] = settings.EnterCost;
+            RegionTravel[r] = settings.TravelCost;
+            var transform = settings.Place;
             var source = mesh.Vertices;
             foreach (var polygon in mesh.Polygons)
             {
@@ -237,7 +238,7 @@ internal sealed class NavMesh2D
         {
             var e1 = _sorted[i].Id;
             var p = EdgePoly[e1];
-            if (!_regionNodes[PolyRegion[p]].UseEdgeConnections)
+            if (!_regions[PolyRegion[p]].Settings.ConnectsEdges)
                 continue;
             var (u1, v1) = EdgeOf(e1);
             Vector2 a1 = Vertices[u1], b1 = Vertices[v1];
@@ -246,7 +247,7 @@ internal sealed class NavMesh2D
             {
                 var e2 = _sorted[j].Id;
                 var q = EdgePoly[e2];
-                if (PolyRegion[q] == PolyRegion[p] || !_regionNodes[PolyRegion[q]].UseEdgeConnections)
+                if (PolyRegion[q] == PolyRegion[p] || !_regions[PolyRegion[q]].Settings.ConnectsEdges)
                     continue;
                 var (u2, v2) = EdgeOf(e2);
                 Vector2 a2 = Vertices[u2], b2 = Vertices[v2];
@@ -313,35 +314,34 @@ internal sealed class NavMesh2D
         }
     }
 
-    private void ConnectLinks(NavigationMap2D map, List<NavigationLink2D> links)
+    private void ConnectLinks(NavigationMap2D map, List<MapLink2D> links)
     {
         var radius = map.LinkConnectionRadius;
         foreach (var link in links)
         {
-            if (!link.Enabled || !link.IsInsideTree)
-                continue;
-            var l = _linkNodes.Count;
-            _linkNodes.Add(link);
+            var settings = link.Settings;
+            var l = _links.Count;
+            _links.Add(link);
             Grow(ref LinkStart, l + 1);
             Grow(ref LinkEnd, l + 1);
             Grow(ref LinkEnter, l + 1);
             Grow(ref LinkTravel, l + 1);
             Grow(ref LinkLayers, l + 1);
             Grow(ref LinkConnected, l + 1);
-            var start = link.GetGlobalStartPosition();
-            var end = link.GetGlobalEndPosition();
+            var start = settings.Start;
+            var end = settings.End;
             LinkStart[l] = start;
             LinkEnd[l] = end;
-            LinkEnter[l] = link.EnterCost;
-            LinkTravel[l] = link.TravelCost;
-            LinkLayers[l] = link.NavigationLayers;
+            LinkEnter[l] = settings.EnterCost;
+            LinkTravel[l] = settings.TravelCost;
+            LinkLayers[l] = settings.Layers;
             var from = Search.ClosestPolygon(this, start, uint.MaxValue, radius, out _);
             var to = Search.ClosestPolygon(this, end, uint.MaxValue, radius, out _);
             LinkConnected[l] = from >= 0 && to >= 0 && from != to;
             if (!LinkConnected[l])
                 continue;
             _pending.Add((from, new Connection { To = to, Left = start, Right = start, Link = l }));
-            if (link.Bidirectional)
+            if (settings.Bidirectional)
                 _pending.Add((to, new Connection { To = from, Left = end, Right = end, Link = l, Reverse = true }));
         }
     }

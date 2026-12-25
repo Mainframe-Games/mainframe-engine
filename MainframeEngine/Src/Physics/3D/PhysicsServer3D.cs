@@ -1,40 +1,21 @@
 namespace MainframeEngine;
 
 /// <summary>
-/// The 3D physics server (Jitter2 2.15): one <see cref="PhysicsSpace3D"/> (a Jitter2 <c>World</c>) per
+/// The 3D physics server (Jolt, ADR 0313): one <see cref="PhysicsSpace3D"/> per
 /// <see cref="World3D"/>, created when the first collision object enters that world. Ticked by the scene tree's fixed
 /// step (after <see cref="Node.OnPhysicsProcess"/>; frozen while paused); interpolates moving bodies for rendering;
 /// draws collision shapes into the viewport's <see cref="DebugLines"/> when <see cref="DebugDrawEnabled"/>.
 /// </summary>
 /// <remarks>
 /// <see cref="Engine"/> registers one with <see cref="EngineOptions.Physics3D"/>. Trees without one (tools, tests) get a
-/// default server registered by <see cref="For"/> when the first body enters. All Jitter2 calls stay inside the
-/// physics types (the API changes between minor versions; the package is pinned).
+/// default server registered by <see cref="For"/> when the first body enters. Jolt is called only from
+/// <c>Src/Physics/3D/Jolt</c>.
 /// </remarks>
 public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
 {
     private readonly Dictionary<World3D, PhysicsSpace3D> _spaces = [];
     private readonly List<PhysicsSpace3D> _spaceList = [];
     private bool _disposed;
-
-    static PhysicsServer3D()
-    {
-        Jitter2.Logger.Listener = static (level, message) =>
-        {
-            switch (level)
-            {
-                case Jitter2.Logger.LogLevel.Error:
-                    Log.Error($"[Jitter2] {message}");
-                    break;
-                case Jitter2.Logger.LogLevel.Warning:
-                    Log.Warning($"[Jitter2] {message}");
-                    break;
-                default:
-                    Log.Debug($"[Jitter2] {message}");
-                    break;
-            }
-        };
-    }
 
     public PhysicsServer3D(PhysicsSettings3D? settings = null)
     {
@@ -49,6 +30,9 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
 
     /// <summary>Draw the joints (ADR 0211) even while <see cref="DebugDrawEnabled"/> is off; on, it draws them anyway.</summary>
     public bool DebugDrawJoints { get; set; }
+
+    /// <summary>The tree whose ECS world's bodies are in the space of its root; the tree sets it once it has a world.</summary>
+    internal SceneTree? Tree { get; set; }
 
     /// <summary>The spaces created so far (one per world with physics objects).</summary>
     public IReadOnlyList<PhysicsSpace3D> Spaces => _spaceList;
@@ -71,10 +55,12 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
 
     internal JointRecord3D AddJoint(Joint3D node) => SpaceOf(node).AddJoint(node);
 
-    private PhysicsSpace3D SpaceOf(Node3D node)
+    private PhysicsSpace3D SpaceOf(Node3D node) =>
+        SpaceOf(node.GetViewport() ?? throw new InvalidOperationException($"'{node.Name}' is not inside a viewport."));
+
+    private PhysicsSpace3D SpaceOf(SceneViewport viewport)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        var viewport = node.GetViewport() ?? throw new InvalidOperationException($"'{node.Name}' is not inside a viewport.");
         if (!_spaces.TryGetValue(viewport.World3D, out var space))
         {
             space = new PhysicsSpace3D(viewport, Settings);
@@ -102,6 +88,10 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
 
     public void FixedStep(float delta)
     {
+        // Entities have no viewport: they are in the space of the tree's root, with its nodes.
+        if (Tree?.WorldOrNull is { } entities && Tree.Root.World3D.PhysicsSpace?.Entities is null && EntityBodies3D.AnyIn(entities))
+            SpaceOf(Tree.Root).AddEntities(entities);
+
         // Several worlds step one at a time.
         for (var i = 0; i < _spaceList.Count; i++)
         {
@@ -143,6 +133,7 @@ public sealed class PhysicsServer3D : IFixedStepServer, IFrameServer
         if (_disposed)
             return;
         _disposed = true;
+        Tree = null;
         foreach (var space in _spaceList)
             space.Dispose();
         _spaceList.Clear();

@@ -4,11 +4,13 @@ namespace MainframeEngine;
 /// G3.11: the 3D navigation server (Godot's <c>NavigationServer3D</c>): one <see cref="NavigationMap3D"/> per
 /// <see cref="World3D"/>, with the 2D server's timing — maps sync after every fixed step (registered after
 /// <see cref="PhysicsServer3D"/>), or in <see cref="Process"/> on frames without one, which also debug-draws.
-/// Navigation never calls Jitter2: bakes read collision through <see cref="PhysicsDirectSpaceState3D"/>.
+/// Navigation never calls the physics library: bakes read collision through <see cref="PhysicsDirectSpaceState3D"/>.
 /// </summary>
 public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
 {
     private readonly List<NavigationMap3D> _maps = [];
+    private readonly PathAgents3D _pathAgents = new();
+    private readonly WalkableEntities3D _walkable = new();
     private bool _syncedThisFrame;
     private bool _disposed;
 
@@ -16,6 +18,18 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
     public bool DebugDrawEnabled { get; set; }
 
     public IReadOnlyList<NavigationMap3D> Maps => _maps;
+
+    /// <summary>The tree whose ECS world's agents this server moves; the tree sets it once it has a world.</summary>
+    internal SceneTree? Tree { get; set; }
+
+    internal PathAgents3D PathAgents => _pathAgents;
+
+    /// <summary>The path an entity's agent follows, for its points and what they lie on; null when it has none. Do not change or keep it.</summary>
+    public NavigationPath3D? PathOf(in Ecs.PathAgent3D agent)
+    {
+        var copy = agent;
+        return _pathAgents.PathOf(ref copy);
+    }
 
     /// <summary>The tree's 3D navigation server, registering a default one if there is none.</summary>
     public static NavigationServer3D For(SceneTree tree)
@@ -52,16 +66,33 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
 
     public void FixedStep(float delta)
     {
-        for (var i = 0; i < _maps.Count; i++)
-            _maps[i].Sync();
+        SyncMaps();
         _syncedThisFrame = true;
+        // Entities have no viewport: they are on the map of the tree's root, with its nodes.
+        if (Tree?.WorldOrNull is { } entities && _pathAgents.HasAgents(entities))
+            _pathAgents.Step(entities, MapOf(Tree.Root), Tree.Root.World3D.OriginCell);
+    }
+
+    private void SyncMaps()
+    {
+        NavigationMap3D? entityMap = null;
+        if (_walkable.IsIn(Tree?.WorldOrNull))
+        {
+            entityMap = MapOf(Tree!.Root);
+            _walkable.Origin = Tree.Root.World3D.OriginCell;
+        }
+
+        for (var i = 0; i < _maps.Count; i++)
+        {
+            _maps[i].Entities = ReferenceEquals(_maps[i], entityMap) ? _walkable : null;
+            _maps[i].Sync();
+        }
     }
 
     public void Process(in GameTime gameTime)
     {
         if (!_syncedThisFrame)
-            for (var i = 0; i < _maps.Count; i++)
-                _maps[i].Sync();
+            SyncMaps();
         _syncedThisFrame = false;
 
         for (var i = _maps.Count - 1; i >= 0; i--)
@@ -83,6 +114,8 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
             {
                 using var scope = NavigationMarkers.DebugDraw.Auto();
                 NavigationDebugDraw3D.Draw(map, viewport.DebugLines, DebugDrawEnabled);
+                if (DebugDrawEnabled && ReferenceEquals(viewport, Tree?.Root) && Tree.WorldOrNull is { } entities)
+                    NavigationDebugDraw3D.DrawEntities(entities, this, viewport.DebugLines);
             }
         }
     }
@@ -92,6 +125,7 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         if (_disposed)
             return;
         _disposed = true;
+        Tree = null;
         foreach (var map in _maps)
             if (ReferenceEquals(map.World.NavigationMap, map))
                 map.World.NavigationMap = null;

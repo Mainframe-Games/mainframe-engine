@@ -24,6 +24,16 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "AnimationBenchmarks.LegIk1k",
+      "MeanNs": 221900,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "AnimationBenchmarks.SkeletonPoses10k",
+      "MeanNs": 137000,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "AudioBenchmarks.AttenuationCurvesAllModels",
       "MeanNs": 1171.086,
       "AllocatedBytes": 0
@@ -54,6 +64,16 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "AvoidanceBenchmarks.Avoid2560AgentsTick",
+      "MeanNs": 530170,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "AvoidanceBenchmarks.Avoid2560EntitiesTick",
+      "MeanNs": 446950,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "AvoidanceBenchmarks.Avoid64AgentsTick",
       "MeanNs": 36704.634,
       "AllocatedBytes": 0
@@ -76,6 +96,21 @@
     {
       "Name": "CameraBenchmarks.Node3DModelMatrix",
       "MeanNs": 10.143,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "CellCullBenchmarks.Cull100k",
+      "MeanNs": 77005.615,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "CellCullBenchmarks.Cull100kMoving",
+      "MeanNs": 231061.687,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "CellCullBenchmarks.CullShadowPass100k",
+      "MeanNs": 49044.652,
       "AllocatedBytes": 0
     },
     {
@@ -129,6 +164,86 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "EcsBenchmarks.FortySystems([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.FortySystems([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.Integrate([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.Integrate([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.SpawnAndDespawn([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EcsBenchmarks.SpawnAndDespawn([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.CaptureChanges([EntityCount=10000])",
+      "MeanNs": 100178.040,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.CaptureChanges([EntityCount=1000])",
+      "MeanNs": 10586.460,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.CaptureNothing([EntityCount=10000])",
+      "MeanNs": 104.270,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.CaptureNothing([EntityCount=1000])",
+      "MeanNs": 56.710,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.DecodeSnapshot([EntityCount=10000])",
+      "MeanNs": 197728.290,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.DecodeSnapshot([EntityCount=1000])",
+      "MeanNs": 18853.910,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.EncodeNothing([EntityCount=10000])",
+      "MeanNs": 1371.040,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.EncodeNothing([EntityCount=1000])",
+      "MeanNs": 153.480,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.EncodeSnapshot([EntityCount=10000])",
+      "MeanNs": 138116.380,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "EntityReplicationBenchmarks.EncodeSnapshot([EntityCount=1000])",
+      "MeanNs": 14475.090,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "GpuAllocatorBenchmarks.AllocateFreeBuffer",
       "MeanNs": 333.553,
       "AllocatedBytes": 0
@@ -136,6 +251,21 @@
     {
       "Name": "GpuAllocatorBenchmarks.ChurnMixedKinds",
       "MeanNs": 114.496,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.ComputeFor([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.ComputeFor([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.ComputeFor([Workers=1])",
+      "MeanNs": 0,
       "AllocatedBytes": 0
     },
     {
@@ -151,6 +281,21 @@
     {
       "Name": "JobBenchmarks.EmptyJob([Workers=1])",
       "MeanNs": 83.818,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.GraphReplay([Workers=-1])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.GraphReplay([Workers=0])",
+      "MeanNs": 0,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "JobBenchmarks.GraphReplay([Workers=1])",
+      "MeanNs": 0,
       "AllocatedBytes": 0
     },
     {
@@ -194,6 +339,11 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "LightClusterBenchmarks.Bin2000",
+      "MeanNs": 122800,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "LightUboBenchmarks.PackAllSlots",
       "MeanNs": 89.543,
       "AllocatedBytes": 0
@@ -234,23 +384,33 @@
       "AllocatedBytes": 144
     },
     {
-      "Name": "MeshDrawListBenchmarks.BuildAndSortOpaque10k",
-      "MeanNs": 154637.916,
-      "AllocatedBytes": 0
-    },
-    {
-      "Name": "MeshDrawListBenchmarks.BuildAndSortOpaqueWithLod10k",
-      "MeanNs": 173650.431,
-      "AllocatedBytes": 0
-    },
-    {
       "Name": "MeshDrawListBenchmarks.BuildAndSortTransparent10k",
-      "MeanNs": 153239.322,
+      "MeanNs": 148000,
       "AllocatedBytes": 0
     },
     {
-      "Name": "MeshDrawListBenchmarks.WriteInstances10k",
-      "MeanNs": 51298.246,
+      "Name": "MeshDrawListBenchmarks.CullShadowPass",
+      "MeanNs": 132000,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "MeshDrawListBenchmarks.CullView",
+      "MeanNs": 157000,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "MeshDrawListBenchmarks.CullViewAllSeen",
+      "MeanNs": 193400,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "MeshDrawListBenchmarks.WriteInstances",
+      "MeanNs": 142200,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "MeshDrawListBenchmarks.WriteInstancesAndPrevious",
+      "MeanNs": 283000,
       "AllocatedBytes": 0
     },
     {
@@ -374,6 +534,16 @@
       "AllocatedBytes": 0
     },
     {
+      "Name": "PathBenchmarks.Tick10kFollowerEntities",
+      "MeanNs": 168750,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PathBenchmarks.Tick10kFollowers",
+      "MeanNs": 456490,
+      "AllocatedBytes": 0
+    },
+    {
       "Name": "PhysicsBenchmarks.Raycast10k3D",
       "MeanNs": 1007532.307,
       "AllocatedBytes": 0
@@ -386,6 +556,21 @@
     {
       "Name": "PhysicsBenchmarks.Step1kRigidBodies3D",
       "MeanNs": 280187.254,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PrefabBenchmarks.Level",
+      "MeanNs": 749643.092,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PrefabBenchmarks.Singles",
+      "MeanNs": 1153942.954,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "PrefabBenchmarks.Trees",
+      "MeanNs": 1081844.388,
       "AllocatedBytes": 0
     },
     {
@@ -496,6 +681,56 @@
     {
       "Name": "TileMapBenchmarks.TileMapLayerFrameBuild",
       "MeanNs": 913308.653,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.AllMovedFlat([Workers=-1])",
+      "MeanNs": 196151.406,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.AllMovedFlat([Workers=0])",
+      "MeanNs": 374595.834,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.AllMovedTrees([Workers=-1])",
+      "MeanNs": 181766.049,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.AllMovedTrees([Workers=0])",
+      "MeanNs": 521095.697,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.Attached([Workers=-1])",
+      "MeanNs": 1925572.382,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.Attached([Workers=0])",
+      "MeanNs": 2266670.937,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.NothingMoved([Workers=-1])",
+      "MeanNs": 1870.182,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.NothingMoved([Workers=0])",
+      "MeanNs": 1868.67,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.OneTreeMoved([Workers=-1])",
+      "MeanNs": 2182.848,
+      "AllocatedBytes": 0
+    },
+    {
+      "Name": "TransformBenchmarks.OneTreeMoved([Workers=0])",
+      "MeanNs": 2178.415,
       "AllocatedBytes": 0
     },
     {

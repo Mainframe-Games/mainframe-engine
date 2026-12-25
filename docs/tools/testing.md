@@ -107,7 +107,7 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 | `PhysicsSerializationTests` | every 3D/2D body and shape round-trips through `.mfscene` (shared resources stay shared), a loaded 2D scene simulates, every type is registered |
 | `Navigation/` suites (G3a) | grid A* and JPS (optimality against Dijkstra on 200 seeded grids, golden maze), point graphs, maps and sync points, the physics bake, the RLE data, agents; `NavigationAllocationTests`: **0 bytes** over 300 ticks of 64 agents chasing moving targets on a 128 × 128 grid with cell edits and the debug draw ([Navigation → Tests](../navigation/navigation.md#tests)) |
 | `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, monitors, areas, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
-| `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `Ragdoll3DTests`, `PhysicalBonesTests`, `JointAllocationTests` | joints, breaking, ragdolls and physical bones ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints (parts collide only with the floor: new contact pairs make Jitter2 allocate) |
+| `Joints3DTests`, `JointBreakTests`, `Physics2DJointTests`, `Ragdoll3DTests`, `PhysicalBonesTests`, `JointAllocationTests` | joints, breaking, ragdolls and physical bones ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
 | `JobSystem/` (#242) | the [job system](../engine/jobs.md): every chunk once, dependencies, completion on the caller, failures, stale handles, the thread index, worker-count changes, profiler zones per thread; `ScheduleAndCompleteAllocateNothing`: **0 bytes** on the caller and the workers (`JobScheduler.WorkerAllocatedBytes`: `GC.GetAllocatedBytesForCurrentThread` sees one thread) over 100 rounds of a three-job chain |
 | `DebugDrawTests`, `FixedStepHookTests` | `DebugLines` primitives and cap, server debug draw; `BeforeFixedSteps`/`AfterFixedSteps` order and pause |
 
@@ -181,7 +181,10 @@ sequenceDiagram
   output folder; the runner launches it with `DOTNET_HOST_PATH`.
 - **Deterministic frames.** `EngineOptions.FixedDeltaTime` gives every update the same delta, so frame
   *N* always shows the same pose. `CapturesAreDeterministicAcrossRuns` checks two runs are bit-identical.
-- **Scenes** (in the host, built as node trees that the engine's scene tree and render server draw):
+- **Scenes** (in the host). Most are described with the 1.x node types of `Tools/MainframeEngine.Upgrade`, which are data, and shown as the
+  entities that `mfe scene upgrade` makes of them (`RenderTestGame.Show`, `ShownScene`): the scene class moves the data nodes and `ShownScene`
+  writes their places to the entities, and `Shown.Get<T>(node)` is a component of a node's entity. A scene whose nodes have no counterpart
+  fails (`LeftBehind`). The others are still trees of engine nodes:
   `lit-shapes` (procedural sky, grid, floor quad,
   two boxes, one shadow-casting directional light), `multi-light` (same geometry, directional + spot +
   point shadow casters; self-checks that every shadow sub-pass's ring slot holds its own matrix),
@@ -193,10 +196,9 @@ sequenceDiagram
   `spine-billboard-yaw` (a `FixedY` and an `Enabled` + `FlipX` skeleton from two camera yaws; `--count 1` edge-on),
   `showcase` (mirrors the showcase fixture scene: the dev overlay with every panel expanded and a
   test panel, the light and axis screen gizmos, the audio bus mixer panel and the RmlUi HUD with bindings dirtied every frame, a
-  streamed ambience and an orbiting doppler voice, and self-checks that both play, plus a stack of physics crates on
-  single-threaded Jitter2; not used for goldens because it shows timings), `color-pipeline` (a solid-colour sRGB
+  streamed ambience and an orbiting doppler voice, and self-checks that both play, plus a stack of physics crates; not used for goldens because it shows timings), `color-pipeline` (a solid-colour sRGB
   panorama fills the frame; screen-gizmo rectangles; exposure changes on frame 8), `physics` (crates and a ball dropped on a
-  floor and ramp; Jitter2's deterministic solver on one thread so frames reproduce), `physics-debug` (the same with
+  floor and ramp), `physics-debug` (the same with
   collision-shape debug lines, drawn into the HDR scene target with sRGB-authored colours converted to linear),
   `physics-joints` (ADR 0211: a hinged plank bridge, a cone-twist box mannequin and a shelf whose breakable weld a crate
   breaks, with the joint debug draw; frame 90),
@@ -445,10 +447,6 @@ set is at scale 2): layout, colours and effects must match, glyph rasterization 
   interpolated differently. Lavapipe shows the receding ones dashed; MoltenVK hides them.
 - **Texture LOD.** Lavapipe picks mip levels slightly differently, so the high-frequency normal map on the
   `materials` sphere shades differently on ~0.7 % of the pixels (the bumps look the same).
-- **Physics after contact.** `physics` frame 150 and `physics-debug` (2–3 %): CI runs on x64/glibc, Macs on
-  arm64/macOS, and the float results of the two (math library, SIMD code generation) differ in the last bits, which a
-  stack of colliding crates amplifies into slightly different resting poses. Frame 30 (before contact) matches;
-  each platform is deterministic run to run (`PhysicsCapturesAreDeterministicAcrossRuns`).
 
 Before the grid clipped its lines in the vertex shader ([Scene grid](../rendering/scene-grid.md#clipping-in-the-vertex-shader)),
 lavapipe also dropped grid lines whose endpoints projected far off-screen and drew stray fragments that
@@ -601,7 +599,7 @@ in `artifacts/bench`. Baselines are machine-specific (the file records machine a
 compare on the machine that recorded them; refresh with `just bench-baseline` when a change is
 intentionally slower or a new benchmark is added, and commit the file.
 
-Whether code allocates does not depend on the machine. `just bench-allocations` (`--allocations-only`) runs every
+Whether code allocates does not depend on the machine. A benchmark that seems to is measured twice more and the smallest count holds: BenchmarkDotNet counts the whole process, whose threads get memory in blocks of 8 KB. `just bench-allocations` (`--allocations-only`) runs every
 benchmark on a short job (1 launch, 3 warm-ups, 3 iterations of 100 ms, set on the host's own job: BenchmarkDotNet's
 `--job short` replaces the toolchain that builds from the recorded project file) in the host's own process
 (`InProcessEmitToolchain`: no generated project to build, which took as long as the benchmarks on CI), and fails only
