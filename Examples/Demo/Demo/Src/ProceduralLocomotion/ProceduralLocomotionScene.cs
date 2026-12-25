@@ -63,6 +63,16 @@ public static class ProceduralLocomotionScene
         var capsule = new Collider3D(new CapsuleShape3D { Radius = 0.3f, Height = 1.8f }, new Vector3(0, 0.9f, 0), Quaternion.Identity);
         var model = ResourceLoader.Load<EntityScene>(Animation3DScene.CharacterPath);
 
+        // The hill and the stairs are stone, the ridges wood, and the floor has no tag: it sounds as the first of them.
+        foreach (var (id, entity) in ids)
+        {
+            if (world.Has<Body3D>(entity) && id != "floor")
+                world.Add(entity, new SurfaceTag(id.StartsWith("ridge", StringComparison.Ordinal) ? "wood" : "stone"));
+        }
+
+        var shoes = Steps(new(ImpactMaterial.Flesh, 0.35f), new(ImpactMaterial.Stone, 0.6f), new(ImpactMaterial.Wood, 1f));
+        var metalFeet = Steps(new(ImpactMaterial.Metal, 0.35f), new(ImpactMaterial.Metal, 0.25f), new(ImpactMaterial.Wood, 0.8f));
+
         var walker = Character("walker", new(0, 0, -1), loop, "walk", pause: 0.8f);
         world.Get<Patrol>(walker).Waves = true;
         world.Get<Animator>(ids["walkerModel"]) = new Animator(ResourceHandle.Of(WaveClips(world.Read<Skeleton>(models[0]["Armature"]).Rig.Value!)), "wave") { Skeleton = models[0]["Armature"] };
@@ -97,6 +107,7 @@ public static class ProceduralLocomotionScene
             world.Add(figure["character"], new Parent(body));
             world.Add(figure["Armature"], new Topples());
             world.Add(body, new Walker(figure["Armature"]) { Style = style });
+            world.Add(body, new Footsteps(shoes));
             return body;
         }
 
@@ -109,6 +120,7 @@ public static class ProceduralLocomotionScene
             var body = Body("robot", place, route, 0f, 3, new Body3D(BodyMode.Kinematic));
             world.Add(body, new Walker { Settings = ResourceHandle.Of(new WalkerSettings { LegEnd = new Vector3(0, -0.44f, 0) }) });
             world.Add(body, new LooksAtCamera());
+            world.Add(body, new Footsteps(metalFeet) { VolumeDb = -9f, Weight = 60f });
             var shell = Color.FromArgb(70, 130, 180);
             var joint = Color.FromArgb(40, 44, 52);
             var pelvis = Joint("pelvis", body, HumanoidBone.Hips, new(0, 0.95f, 0));
@@ -140,6 +152,13 @@ public static class ProceduralLocomotionScene
             void Part(Entity parent, Vector3 centre, Vector3 size, Color color) =>
                 world.Spawn(new LocalTransform(centre), new Parent(parent), Plain(new BoxMesh { Size = size }, color));
         }
+    }
+
+    private static ResourceHandle<StepSounds> Steps((ImpactMaterial Material, float Size) floor, (ImpactMaterial Material, float Size) stone, (ImpactMaterial Material, float Size) wood)
+    {
+        return ResourceHandle.Of(new StepSounds { Surfaces = [Surface("floor", floor), Surface("stone", stone), Surface("wood", wood)] });
+
+        static StepSurface Surface(string tag, (ImpactMaterial Material, float Size) hit) => new(tag, ImpactSound.Of(hit.Material, hit.Size, fullImpulse: 12f));
     }
 
     private static ResourceHandle<Loop> Around(params Vector3[] points) => ResourceHandle.Of(new Loop { Points = points });

@@ -191,7 +191,7 @@ public sealed class TileLayerTests : IDisposable
         var contacts = World.ReadEvents<ContactBegan>();
         _h.RunSeconds(2);
         Assert.InRange(World.Read<LocalTransform2D>(box).Translation.Y, -10.6f, -9.4f);
-        Assert.Contains(new ContactBegan(box, floor), contacts.Read().ToArray());
+        Assert.Contains(contacts.Read().ToArray(), it => it.Body == box && it.Other == floor);
         Assert.Equal(floor, At(new Vector2(-300, 0)));
         Assert.Equal(1 + 3, _h.Space.ObjectCount); // three chunks of 16
         Assert.True(World.Read<BodyVelocity2D>(box).Sleeping);
