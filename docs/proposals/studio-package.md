@@ -2,7 +2,7 @@
 
 **Status:** accepted (2026-12-21). The owner asked for it on a voice call and made every decision in
 [Decisions for the owner](#decisions-for-the-owner).
-No implementation starts until the 2.0 milestones reach it.
+Built so far: M1 ([Studio](../audio/studio.md), ADR 0425).
 **Milestone:** [Studio](https://github.com/Mainframe-Games/mainframe-engine/milestone/9) (2.0), issues #384–#390;
 [Studio VST3](https://github.com/Mainframe-Games/mainframe-engine/milestone/10) (after 2.0), issue #391.
 **Related:** [In-game editor](in-game-editor.md), [Agent-first tooling](agent-tooling.md),
@@ -272,7 +272,8 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
 ## Task list
 
 - [x] **M0: decide.** The owner's decisions below; the phase-out doc's Phase 2 now points here (2026-12-21).
-- [ ] **M1: move the core.** `MainframeEngine.Studio` project in this repo with the model, engine, synth, effects,
+- [x] **M1: move the core.** (The files were copied from the editor repo at `ff679a88`, since a squash
+  merge keeps no history.) `MainframeEngine.Studio` project in this repo with the model, engine, synth, effects,
   render, bake, validator, the plugin-host client (MIDI, Ogg encoding) and the MIDI service moved with history
   (`git filter-repo` of the editor's `Src/Music` minus the UI files and `Plugins/`); `mfplughost` sources into
   `Native/PluginHost`, built without VST3, its binaries and lock into the
