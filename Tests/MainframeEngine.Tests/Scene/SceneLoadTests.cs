@@ -266,4 +266,79 @@ public sealed class SceneLoadTests : IDisposable
         Assert.Equal(SceneLoadStage.Done, plain.Stage);
         SceneLoadPacing.ReportDeferred(0);
     }
+
+    private static EntityScene BuildPart(SceneBuildProgress progress)
+    {
+        using var world = new World();
+        progress.Report(0.5f, "Raising hills");
+        var hill = world.Spawn(new LocalTransform(Vector3.One));
+        var tree = world.Spawn(new LocalTransform(Vector3.UnitY), new Parent(hill));
+        return EntityScene.FromWorld(world, new Dictionary<string, Entity> { ["hill"] = hill, ["tree"] = tree });
+    }
+
+    [Fact]
+    public void APartMadeByCodeJoinsTheSceneAndLeavesWithIt()
+    {
+        _tree.ChangeSceneToFile(SaveLevel("Level"));
+        var worker = 0;
+        var load = _tree.AddToSceneAsync("hills", progress =>
+        {
+            worker = Environment.CurrentManagedThreadId;
+            return BuildPart(progress);
+        });
+        Assert.True(_tree.IsLoading);
+        Assert.Null(load.Added);
+
+        var seen = RunToCompletion(load);
+
+        Assert.True(load.IsDone, load.Error?.ToString());
+        Assert.False(_tree.IsLoading);
+        Assert.NotEqual(Environment.CurrentManagedThreadId, worker);
+        for (var i = 1; i < seen.Count; i++)
+            Assert.True(seen[i].Progress >= seen[i - 1].Progress);
+        Assert.Equal("Assets/Level.mfscene", _tree.CurrentScenePath);
+        var hill = load.Added!["hill"];
+        Assert.Equal(hill, _tree.World.Read<Parent>(load.Added["tree"]).Value);
+
+        _tree.UnloadCurrentScene();
+        Tick();
+        Assert.False(_tree.World.IsAlive(hill));
+        Assert.False(_tree.World.IsAlive(load.Added["tree"]));
+    }
+
+    [Fact]
+    public void APartThatFailsLeavesTheSceneAsItWas()
+    {
+        _tree.ChangeSceneToFile(SaveLevel("Level"));
+        var load = _tree.AddToSceneAsync("hills", static _ => throw new InvalidOperationException("no hills"));
+        RunToCompletion(load);
+
+        Assert.Equal(SceneLoadStage.Failed, load.Stage);
+        Assert.Equal("no hills", load.Error!.Message);
+        Assert.Equal("Assets/Level.mfscene", _tree.CurrentScenePath);
+        Assert.False(_tree.IsLoading);
+    }
+
+    [Fact]
+    public void AnotherSceneCancelsAPartThatIsStillMade()
+    {
+        _tree.ChangeSceneToFile(SaveLevel("Level"));
+        using var started = new ManualResetEventSlim();
+        var load = _tree.AddToSceneAsync("hills", progress =>
+        {
+            started.Set();
+            while (true)
+            {
+                progress.Report(0.1f);
+                Thread.Sleep(1);
+            }
+        });
+        Assert.True(started.Wait(Timeout, TestContext.Current.CancellationToken));
+        _tree.ChangeSceneToFile(SaveLevel("Next"));
+        RunToCompletion(load);
+
+        Assert.Equal(SceneLoadStage.Canceled, load.Stage);
+        Assert.Null(load.Added);
+        Assert.False(_tree.IsLoading);
+    }
 }

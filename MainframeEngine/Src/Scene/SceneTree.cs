@@ -217,7 +217,7 @@ public sealed partial class SceneTree
 
         // M9: a locale change made on another thread is applied here, on the tree's own thread.
         _threadId = Environment.CurrentManagedThreadId;
-        if (_sceneLoad is not null || _retiredLoads.Count > 0)
+        if (_sceneLoad is not null || _parts.Count > 0 || _retiredLoads.Count > 0)
         {
             RenderLane.Join();
             using var loadScope = EngineMarkers.SceneLoad.Auto();
