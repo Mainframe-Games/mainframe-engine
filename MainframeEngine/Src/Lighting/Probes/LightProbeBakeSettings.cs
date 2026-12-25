@@ -37,6 +37,13 @@ public sealed class LightProbeBakeSettings : Resource
     public int Bounces { get; set; } = 3;
 
     /// <summary>
+    /// Threads that a bake may use; 0 is one for every core. A bake while the game runs (<see cref="Relight"/>) takes time from its frames: with fewer threads it
+    /// takes longer and leaves cores free for them. What is baked is the same.
+    /// </summary>
+    [Export(Range = "0,256,1")]
+    public int MaxThreads { get; set; }
+
+    /// <summary>
     /// Whether the bounce follows the sun of a day and night cycle, a few probes in each frame, on all cores. What it needs for that is only in memory, so the probes are
     /// baked when the scene loads.
     /// </summary>
