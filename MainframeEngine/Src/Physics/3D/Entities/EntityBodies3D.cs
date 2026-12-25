@@ -95,24 +95,32 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         return slot >= 0 && _backend.IsBodyOf(slot, entity);
     }
 
-    /// <summary>A number that changes when a static body is moved, or gets another shape or surface; 0 for one that is not static.</summary>
-    internal int HashOfStatic(Entity entity)
+    /// <summary>A number that changes when a wall is moved, or gets another shape, surface or layer; 0 for what is no wall. Walls are static bodies, and kinematic ones, such as doors, but no characters.</summary>
+    internal int HashOfWall(Entity entity, out bool isStatic)
     {
-        if (!TryFind(entity, out var slot) || _given[slot] is not { Body.Mode: BodyMode.Static, Shape: { } shape })
+        isStatic = false;
+        if (!TryFind(entity, out var slot) || _given[slot] is not { Body.Mode: not BodyMode.Dynamic, Character: false, Shape: { } shape })
             return 0;
+        isStatic = _given[slot].Body.Mode == BodyMode.Static;
         _backend.Read(slot, out var position, out var rotation, out _, out _);
+        if (!isStatic) // a small move of a door changes little
+            (position, rotation) = (Round(position * 10f), new Quaternion(MathF.Round(rotation.X * 20f), MathF.Round(rotation.Y * 20f), MathF.Round(rotation.Z * 20f), 0f));
         var surface = _world.TryGet<SoundReflection>(entity, out var own) ? own : new SoundReflection();
-        return HashCode.Combine(entity, RuntimeHelpers.GetHashCode(shape), position, rotation, surface.Low, surface.Middle, surface.High, surface.Scattering);
+        return HashCode.Combine(entity, RuntimeHelpers.GetHashCode(shape), position, rotation, surface.Low, surface.Middle, surface.High, HashCode.Combine(surface.Scattering, _given[slot].Body.Layer));
     }
 
-    /// <summary>The shape of a static body, and where that is as the physics has it.</summary>
-    internal bool TryGetStatic(Entity entity, [NotNullWhen(true)] out Shape3D? shape, out Transform3D place, out SoundReflection surface)
+    private static Vector3 Round(Vector3 v) => new(MathF.Round(v.X), MathF.Round(v.Y), MathF.Round(v.Z));
+
+    /// <summary>The shape of a wall, and where that is as the physics has it.</summary>
+    internal bool TryGetWall(Entity entity, [NotNullWhen(true)] out Shape3D? shape, out Transform3D place, out SoundReflection surface, out uint layer, out bool isStatic)
     {
-        (shape, place, surface) = (null, default, default);
-        if (!TryFind(entity, out var slot) || _given[slot] is not { Body.Mode: BodyMode.Static, Shape: not null } given || given.Collider.Shape.Value is not { } own)
+        (shape, place, surface, layer, isStatic) = (null, default, default, 0, false);
+        if (!TryFind(entity, out var slot) || _given[slot] is not { Body.Mode: not BodyMode.Dynamic, Character: false, Shape: not null } given || given.Collider.Shape.Value is not { } own)
             return false;
         _backend.Read(slot, out var position, out var rotation, out _, out _);
         shape = own;
+        layer = given.Body.Layer;
+        isStatic = given.Body.Mode == BodyMode.Static;
         place = GlobalTransform.From(new LocalTransform(position, rotation) { Scale = given.Scale }).ToTransform3D() *
             GlobalTransform.From(new LocalTransform(given.Collider.Offset, given.Collider.Rotation)).ToTransform3D();
         surface = _world.TryGet<SoundReflection>(entity, out var reflection) ? reflection : new SoundReflection();

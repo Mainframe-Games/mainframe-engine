@@ -565,7 +565,7 @@ public sealed partial class AudioServer : IFrameServer
         var parameters = VoiceParams.Default;
         ComputeOneShot(volume, pitch, position, ref parameters);
         var wall = position is { } place && HasOccluders ? WallBefore(place, from) : default;
-        wall.Apply(ref parameters);
+        wall.Apply(ref parameters, _listener3D, position ?? default);
         stream.GetLoopFrames(source, out var loopStart, out var loopEnd);
         var handle = Play(source, _buses[busIndex], priority, stream.Loop, loopStart, loopEnd, position.HasValue, parameters, whilePaused, stream.PitchRandomness, hit);
         if (!handle.IsValid)
@@ -804,7 +804,7 @@ public sealed partial class AudioServer : IFrameServer
     private void ComputeOneShot(ref VoiceSlot slot, ref VoiceParams parameters)
     {
         ComputeOneShot(slot.OneShotVolume, slot.OneShotPitch, slot.Positional ? slot.OneShotPosition : null, ref parameters);
-        slot.OneShotWall.Apply(ref parameters);
+        slot.OneShotWall.Apply(ref parameters, _listener3D, slot.OneShotPosition);
     }
 
     // One-shots: volume and pitch, plus (when positioned) inverse attenuation with unit size 1 and full panning.

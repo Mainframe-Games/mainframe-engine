@@ -12,6 +12,8 @@ namespace MainframeEngine.Benchmarks;
 [MemoryDiagnoser]
 public class AudioBenchmarks : IDisposable
 {
+    private readonly SoundPaths _paths = new();
+    private readonly Vector3[] _walls = new Vector3[2400];
     private const int Emitters = 32;
 
     private readonly SpscRing<AudioCommand> _ring = new(4096);
@@ -88,6 +90,14 @@ public class AudioBenchmarks : IDisposable
             _walledTree.World.Spawn(new LocalTransform(new Vector3(i % 20 * 10 - 95, 0, i / 20 * 10 - 95)), new Body3D(BodyMode.Static), new Collider3D(wall));
         for (var i = 0; i < 64; i++)
             _walledTree.World.Spawn(new LocalTransform(new Vector3(i % 8 * 20 - 71, 0, i / 8 * 20 - 71)), new AudioEmitter3D(sound) { Bus = "SFX", Loop = true });
+
+        for (var i = 0; i < 400; i++)
+        {
+            var middle = new Vector3(i % 20 * 10 - 95, 0, i / 20 * 10 - 95);
+            var (left, right, up) = (middle - new Vector3(3, 2, 0), middle + new Vector3(3, -2, 0), new Vector3(0, 4, 0));
+            Vector3[] quad = [left, right, right + up, left, right + up, left + up];
+            quad.CopyTo(_walls, i * 6);
+        }
 
         // One texture with about 24 grains at a time, alone on its server.
         _granularServer = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null });
@@ -210,6 +220,10 @@ public class AudioBenchmarks : IDisposable
         _walledTree.Tick(_time);
         _walledServer.RenderNullDevice(1);
     }
+
+    /// <summary>The ways of sound around corners from one place among 400 walls, on the thread of the acoustics (ADR 0424).</summary>
+    [Benchmark]
+    public void SoundPathsAmong400Walls() => _paths.Build(_walls, new Vector3(3f, 1f, 3f));
 
     /// <summary>The audio thread mixing one device block (480 frames = 10 ms at 48 kHz) of 32 voices through the bus graph.</summary>
     [Benchmark]

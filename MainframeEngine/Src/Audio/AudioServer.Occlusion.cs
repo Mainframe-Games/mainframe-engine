@@ -74,7 +74,7 @@ public sealed partial class AudioServer
         foreach (var voice in voices)
         {
             voice.Wall += (voice.WallTo - voice.Wall) * ease;
-            voice.Wall.Apply(ref voice.Params);
+            voice.Wall.Apply(ref voice.Params, _listener3D, voice.Track.Position);
             voice.Loudness = LoudnessOf(voice, voice.Params.Gain);
             if (!voice.Handle.IsValid)
                 Offer(voice);
@@ -111,7 +111,11 @@ public sealed partial class AudioServer
         side = side.LengthSquared() > 1e-6f * length * length ? Vector3.Normalize(side) : Vector3.UnitX;
         Cast(ear, place + side * SideStep, world, emitter, out var left);
         Cast(ear, place - side * SideStep, world, emitter, out var right);
-        return (wall + left + right) * (1f / 3f);
+        var through = (wall + left + right) * (1f / 3f);
+        if (!FindWay(place, out var corner, out var along, out var turn))
+            return through;
+        var around = Wall.Around(length, along, turn, corner - ear);
+        return around.Loudness > through.Loudness ? around with { Aside = around.Aside - way } : through;
     }
 
     private bool Cast(Vector3 from, Vector3 to, World? world, Entity emitter, out Wall wall)
@@ -129,18 +133,38 @@ public sealed partial class AudioServer
     /// <summary>What a wall does to a sound. Both add up and mix evenly, as they are on scales of hearing.</summary>
     /// <param name="Db">How much quieter.</param>
     /// <param name="Octaves">How far the cutoff is below <see cref="OpenHz"/>.</param>
-    internal readonly record struct Wall(float Db, float Octaves)
+    /// <param name="Aside">How far from its place it is heard, in metres: at the corner that it comes around, but as far away as it is.</param>
+    internal readonly record struct Wall(float Db, float Octaves, Vector3 Aside = default)
     {
+        private const float DbForATurn = -8f; // of 90°
+        private const float OctavesForATurn = 2f; // down to 5 kHz
+
+        /// <summary>For the choice between two ways: an octave less is about 1.5 dB.</summary>
+        public float Loudness => Db - 1.5f * Octaves;
+
+        /// <summary>What is left of a sound that goes around a corner. <see cref="Aside"/> is from the ear.</summary>
+        /// <param name="distance">To the sound, in a straight line.</param>
+        /// <param name="along">The length of the way.</param>
+        /// <param name="turn">How far that turns, in radians.</param>
+        /// <param name="corner">Where the ear hears it from.</param>
+        public static Wall Around(float distance, float along, float turn, Vector3 corner)
+        {
+            var turns = turn / (MathF.PI / 2f);
+            return new Wall(Math.Clamp(AudioMath.LinearToDb(distance / Math.Max(along, distance)) + DbForATurn * turns, AudioMath.SilenceDb, 0f),
+                Math.Min(OctavesForATurn * turns, 6f), corner / Math.Max(corner.Length(), 1e-3f) * distance);
+        }
+
         public static Wall Of(in SoundTransmission body) =>
             new(Math.Clamp(body.TransmissionDb, AudioMath.SilenceDb, 0f), MathF.Log2(OpenHz / Math.Clamp(body.LowPassHz, 20f, OpenHz)));
 
-        public static Wall operator +(Wall a, Wall b) => new(a.Db + b.Db, a.Octaves + b.Octaves);
+        public static Wall operator +(Wall a, Wall b) => new(a.Db + b.Db, a.Octaves + b.Octaves, a.Aside + b.Aside);
 
-        public static Wall operator -(Wall a, Wall b) => new(a.Db - b.Db, a.Octaves - b.Octaves);
+        public static Wall operator -(Wall a, Wall b) => new(a.Db - b.Db, a.Octaves - b.Octaves, a.Aside - b.Aside);
 
-        public static Wall operator *(Wall a, float by) => new(a.Db * by, a.Octaves * by);
+        public static Wall operator *(Wall a, float by) => new(a.Db * by, a.Octaves * by, a.Aside * by);
 
-        public void Apply(ref VoiceParams parameters)
+        /// <summary>Changes how a sound at a place is heard.</summary>
+        public void Apply(ref VoiceParams parameters, in Transform3D listener, Vector3 place)
         {
             if (Db < -0.01f)
                 parameters.Gain *= AudioMath.DbToLinear(Db);
@@ -148,6 +172,14 @@ public sealed partial class AudioServer
             {
                 var cutoff = OpenHz * MathF.Pow(2f, -Octaves);
                 parameters.LowPassHz = parameters.LowPassHz > 0f ? Math.Min(parameters.LowPassHz, cutoff) : cutoff;
+            }
+
+            if (Aside.LengthSquared() > 1e-4f && parameters.Direction != default)
+            {
+                var strength = parameters.Direction.Length();
+                AudioMath.ProjectToListener(listener, place + Aside, strength, out _, out var pan);
+                AudioMath.PanGains(pan, out parameters.PanLeft, out parameters.PanRight);
+                parameters.Direction = AudioMath.DirectionTo(listener, place + Aside, strength);
             }
         }
     }
