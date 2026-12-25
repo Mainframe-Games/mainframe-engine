@@ -8,6 +8,11 @@
 #ifdef MFPH_MIDI
 #include <RtMidi.h>
 
+#ifdef __APPLE__
+#include <CoreMIDI/CoreMIDI.h>
+void RtMidi_setCoreMidiClientSingleton(MIDIClientRef client); // in RtMidi.cpp, but not in its header
+#endif
+
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -217,6 +222,13 @@ bool midiSupported() {
 		std::lock_guard lock(m.mutex);
 		if (m.supported < 0) {
 			try {
+#ifdef __APPLE__
+				// Created here: when macOS refuses one, RtMidi throws out of a function declared throw(), which ends the helper.
+				MIDIClientRef client = 0;
+				if (MIDIClientCreate(CFSTR("Mainframe Engine"), nullptr, nullptr, &client) != noErr)
+					throw RtMidiError("CoreMIDI refused a client", RtMidiError::DRIVER_ERROR);
+				RtMidi_setCoreMidiClientSingleton(client);
+#endif
 				m.enumerator = std::make_unique<RtMidiIn>(RtMidi::UNSPECIFIED, "Mainframe Engine");
 				m.enumerator->setErrorCallback(ignoreErrors, nullptr);
 				m.supported = m.enumerator->getCurrentApi() != RtMidi::RTMIDI_DUMMY ? 1 : 0;
