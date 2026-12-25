@@ -23,6 +23,7 @@ internal static class MfeCli
           mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render, gait
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
           mfe music <command> …   Songs without a window: list, describe, edit, check, render, bake
+          mfe add studio          Studio, the music editor, put into the Debug builds of the game
           mfe upgrade [--check]   A project's files brought to the formats this engine writes; --check only lists them
           mfe upgrade --to 2.0    A 1.x game's scenes and node classes turned into entities, components and systems to fill
           mfe scene upgrade       Scenes of nodes turned into scenes of entities; --check only says what would not convert
@@ -64,6 +65,7 @@ internal static class MfeCli
                 "anim" => AnimCommands.Run(args[1..], output, error),
                 "sfx" => SfxCommands.Run(args[1..], output, error),
                 "music" => MusicCommands.Run(args[1..], output, error),
+                "add" => AddCommand.Run(args[1..], output, error),
                 "scene" => SceneCommands.Run(args[1..], output, error),
                 "upgrade" => Upgrade.UpgradeCommand.Run(args[1..], output, error),
                 _ => throw new UsageException($"unknown command group '{args[0]}'"),

@@ -13,8 +13,8 @@ namespace MainframeEngine.DevTools;
 [SuppressMessage("Performance", "CA1812", Justification = "The engine makes it, by name.")]
 internal sealed class EditMode : IEngineTool
 {
-    /// <summary>Under the dev overlay, over everything of the game.</summary>
-    public const int LayerOrder = DevOverlay.LayerOrder - 1;
+    /// <summary>Under the dev overlay and Studio, over everything of the game.</summary>
+    public const int LayerOrder = DevOverlay.LayerOrder - 2 * ToolShell.Layers;
 
     // A second click this near to the first, in window points, means the same thing.
     private const float SameSpot = 3f;
@@ -25,6 +25,7 @@ internal sealed class EditMode : IEngineTool
     private readonly bool[] _keys = new bool[(int)Key.Menu + 1];
     private EditPanels? _panels;
     private bool _closeRequested;
+    private bool _studioRequested;
 
     // What the game had, to give back.
     private bool _wasHeld;
@@ -83,10 +84,13 @@ internal sealed class EditMode : IEngineTool
     /// <summary>Its document; null until it was opened once.</summary>
     internal UiView? View => _panels?.View;
 
+    internal ToolTips? Tips => _panels?.Tips;
+
     public void Open()
     {
         if (IsOpen)
             return;
+        _tree.OpenTool?.Close();
         IsOpen = true;
         _closeRequested = false;
         (_wasHeld, _timeScale, _cameraOverride) = (_tree.IsHeld, _tree.TimeScale, _tree.Root.CameraOverride);
@@ -118,7 +122,7 @@ internal sealed class EditMode : IEngineTool
         _tree.TimeScale = _timeScale;
         Review.IsOpen = false;
         Review.Update();
-        _panels?.Update(); // a last time: how much is not kept is still to be seen in the game
+        _panels?.Update(0f); // a last time: how much is not kept is still to be seen in the game
         _panels?.Screen.Visible = Review.Rows.Count > 0;
         _tree.Servers.Get<UiServer>()?.ToolLayer = null;
         if (_wasHeld)
@@ -129,6 +133,9 @@ internal sealed class EditMode : IEngineTool
 
     /// <summary>Closes it at the next update: for the buttons in its own document.</summary>
     public void RequestClose() => _closeRequested = true;
+
+    /// <summary>Opens Studio in place of it at the next update.</summary>
+    public void RequestStudio() => (_closeRequested, _studioRequested) = (true, true);
 
     /// <summary>Lets the game's time go on, or holds it.</summary>
     public void TogglePlay()
@@ -163,6 +170,9 @@ internal sealed class EditMode : IEngineTool
         if (_closeRequested)
         {
             Close();
+            if (_studioRequested)
+                (_tree.Studio ??= StudioLink.Create(_tree))?.Open();
+            _studioRequested = false;
             return;
         }
 
@@ -177,12 +187,13 @@ internal sealed class EditMode : IEngineTool
         UpdateHandles();
         Inspector.Update(Selected, delta);
         Review.Update();
-        _panels?.Update();
+        _panels?.Update(delta);
         DrawSelection();
     }
 
     public void HandleInput(InputEvent inputEvent)
     {
+        _panels?.HandleInput(inputEvent);
         if (IsLooking && inputEvent is InputEventMouseMotion look)
         {
             Camera.Look(look.Relative);

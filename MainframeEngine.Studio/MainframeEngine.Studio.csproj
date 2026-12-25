@@ -12,10 +12,12 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CA1716;CS1573;CS1591</NoWarn>
     <IsPackable>false</IsPackable>
+    <PackageId>MainframeEngine.Studio.Core</PackageId> <!-- NuGet knows projects by it too, and the package MainframeEngine.Studio is packed by MainframeEngine.Studio.Daw -->
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
+    <InternalsVisibleTo Include="MainframeEngine.Studio.Daw" />
     <InternalsVisibleTo Include="MainframeEngine.Tests" />
   </ItemGroup>
 

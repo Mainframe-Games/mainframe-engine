@@ -126,6 +126,8 @@ that keeps working from a package cache.
 
 ### The host seam (what replaces `EditorWorkspace`)
 
+> Built without the interface: `DawWindow` is the one host, and `IMusicTarget` waits for the live game ([ADR 0428](../../memory/decisions/0428-studio-opens-over-the-game.md)).
+
 The DAW code asks its host for services through one interface instead of the editor workspace:
 
 ```csharp
@@ -133,16 +135,16 @@ public interface IMusicHost
 {
     AudioServer? Audio { get; }               // the game's server (null: no device)
     string ProjectRoot { get; }               // for File I/O and the song browser
-    IToolShell Shell { get; }                 // popups, tooltips, messages, file picker, modifiers, layout store
+    ToolShell Shell { get; }                  // popups, tooltips, messages, file picker, modifiers, layout store
     MusicSettings Settings { get; }           // MIDI inputs, plugin paths, layout; per user, outside the project
     IMusicTarget? FindTarget(string? path);   // a live AdaptiveMusicPlayer to drive, or null
     void ReloadResource(string path);         // after a bake: the game reloads the .mfmusic and its stems
 }
 ```
 
-- `IToolShell` and the shared pieces it wraps (`UndoRedo`, popup menu, tooltip, splitter, message dialog, file
+- `ToolShell` and the shared pieces it has (popup menu, tooltip, splitter, message dialog, file
   picker, the editor theme RCSS) live in `MainframeEngine.DevTools`, the Debug-only assembly the agent-tooling doc
-  proposes for the in-game editor and debug server. The in-game editor needs the same undo stack, popups and theme, so
+  proposes for the in-game editor and debug server. The in-game editor needs the same popups and theme, so
   they are copied in from `mainframe-editor` once and shared by both tools.
 - `EditorCanvas` and `EditorDocument` become `ToolCanvas` and `ToolDocument` in DevTools, unchanged in behaviour.
 - `EditorSettings.MidiInputs` and the layout move into `MusicSettings`, saved per user next to the engine's
@@ -222,8 +224,8 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
 - `.mfsong` files are authoring sources: `mf-export` leaves them out of `Assets.mfpak` and loose builds (a pack-list
   rule beside the other editor-only files), and so are VST3 state blobs inside them. Baked `.mfmusic` and stems ship
   as now.
-- A Release game that references the package still builds; the package's targets warn once that it is ignored in
-  Release.
+- A Release game that references the package still builds, and gets nothing from it. (No warning about it: games build with
+  warnings as errors, and every Release build would have it.)
 - `just template-smoke` asserts no `MainframeEngine.Studio*.dll` and no `mfplughost` in a Release publish of a template
   game created with `--studio`.
 
@@ -280,14 +282,15 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
   natives workflow; the non-UI tests with `FakePluginHost`. The editor references the package instead of its own copy
   until it is archived.
 - [x] **M2: `mfe music`.** `list`, `describe`, `render`, `bake`, `check`, `edit`, all `--json`.
-- [ ] **M3: DevTools shell.** `UndoRedo`, popups, tooltips, splitters, file picker, message dialog, theme,
-  `ToolCanvas`/`ToolDocument` copied into `MainframeEngine.DevTools` (shared with the in-game editor's Phase 1).
-- [ ] **M4: the DAW view.** `MainframeEngine.Studio.Daw`: the song tab with arrangement, piano roll and mixer, the panel, browser and synth window over
-  `IMusicHost`; `--music`, the overlay and edit-mode buttons; the `Music Tools` bus and dimming; UI tests and
-  goldens moved (`editor-music-*` → `music-*`).
-- [ ] **M5: open and external edits.** `mfe music open`, external-edit reload and banner, `snapshot`.
-- [ ] **M6: packaging.** The NuGet package, Debug-only props, `dotnet new mfgame --studio`, `mfe add studio`, export
-  exclusions, template smoke checks. Then remove Music mode from `mainframe-editor` (its VST3 code kept on a branch for M8).
+- [x] **M3: DevTools shell.** Popups, tooltips, splitters, file picker, message dialog, theme and icons, `ToolCanvas` and `ToolDocument` in
+  `MainframeEngine.DevTools`, shared with edit mode ([the shell](../tools/tool-shell.md), ADR 0427). `UndoRedo` stays in Studio's core.
+- [x] **M4: the DAW view.** `MainframeEngine.Studio.Daw`: arrangement, piano roll, mixer, browser, synth and effects in one
+  window ([Studio's window](../audio/daw.md), ADR 0428); `--music`, the overlay and edit-mode buttons; UI tests moved, goldens `studio-*`.
+  There is no `IMusicHost`, and no bus and dimming: the game's voices are paused.
+- [x] **M5: open and external edits.** `mfe music open`, external-edit reload and banner, `snapshot`
+  ([Changes from outside](../audio/daw.md#changes-from-outside)).
+- [x] **M6: packaging.** The NuGet package, Debug-only props, `dotnet new mfgame --studio`, `mfe add studio`, export
+  exclusions, template smoke checks ([Adding Studio to a game](../audio/daw.md#adding-studio-to-a-game), ADR 0429). Left: remove Music mode from `mainframe-editor` (its VST3 code kept on a branch for M8).
 - [ ] **M7: agents.** Debug-link `music.*` methods (with agent-tooling A3), the `compose` skill, a docs page.
 - [ ] **M8, after 2.0: VST3.** `PluginRack`, scanner, plugin window, the VST3 build of `mfplughost` and
   `PluginIntegrationTests`; confirm the pinned VST3 SDK is 3.8 or later (MIT).

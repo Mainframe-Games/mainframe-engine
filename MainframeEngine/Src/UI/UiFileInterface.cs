@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using MainframeEngine.UI.Rml;
 
@@ -18,6 +19,7 @@ namespace MainframeEngine;
 public sealed class UiFileInterface : RmlContentFileInterface
 {
     private readonly List<string> _sourceDirectories = [];
+    private readonly List<(string Folder, Assembly Assembly)> _embedded = [];
 
     /// <summary>
     /// Rewrites every <c>.rml</c> source before RmlUi parses it (the <see cref="UiServer"/> installs
@@ -32,16 +34,38 @@ public sealed class UiFileInterface : RmlContentFileInterface
         return DocumentPreprocessor is { } prepare ? prepare(source) : source;
     }
 
+    /// <summary>
+    /// Serves what is under <paramref name="folder"/> from the resources that <paramref name="assembly"/> embeds, whose logical names are the paths: the documents of
+    /// developer tools, of which no build has a file. Again with the same folder does nothing.
+    /// </summary>
+    internal void AddEmbedded(string folder, Assembly assembly)
+    {
+        if (!_embedded.Exists(e => e.Folder == folder + "/"))
+            _embedded.Add((folder + "/", assembly));
+    }
+
+    private Stream? OpenEmbedded(string path)
+    {
+        foreach (var (folder, assembly) in _embedded)
+        {
+            if (path.StartsWith(folder, StringComparison.Ordinal))
+                return assembly.GetManifestResourceStream(path);
+        }
+
+        return null;
+    }
+
     public override Stream? Open(string path)
     {
+        var embedded = OpenEmbedded(path);
         if (DocumentPreprocessor is null || !path.EndsWith(".rml", StringComparison.OrdinalIgnoreCase))
-            return base.Open(path);
-        var full = ResolvePath(path);
-        if (full is null)
+            return embedded ?? base.Open(path);
+        using var stream = embedded ?? base.Open(path);
+        if (stream is null)
             return null;
         // Documents load once (and on reload or a locale change), never per frame.
-        var prepared = PrepareDocument(ContentFiles.ReadAllText(full, Encoding.UTF8));
-        return new MemoryStream(Encoding.UTF8.GetBytes(prepared), writable: false);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return new MemoryStream(Encoding.UTF8.GetBytes(PrepareDocument(reader.ReadToEnd())), writable: false);
     }
 
     /// <summary>Directories standing in for <c>Assets/</c>, checked before the application's copy.</summary>

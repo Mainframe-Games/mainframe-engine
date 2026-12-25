@@ -49,7 +49,10 @@ public sealed class GameSession : IDisposable
     public GameHostOptions Options { get; }
 
     /// <summary>The scene started by <see cref="Start"/>: <c>--scene</c>, else <see cref="ProjectSettings.MainScene"/>.</summary>
-    public string? StartScene => Options.Scene ?? Settings.MainScene;
+    public string? StartScene => IsForMusic ? null : Options.Scene ?? Settings.MainScene;
+
+    // Studio is alone: neither a scene nor what the game sets up.
+    private bool IsForMusic => Options.MusicPath is not null;
 
     /// <summary>What <see cref="Start"/> calls once the start scene is there: a game of systems fills its world here.</summary>
     public Action<GameSetup>? Setup { get; set; }
@@ -166,14 +169,18 @@ public sealed class GameSession : IDisposable
         }
     }
 
-    private void CallSetup() => Setup?.Invoke(new GameSetup(Tree, Settings));
+    private void CallSetup()
+    {
+        if (!IsForMusic)
+            Setup?.Invoke(new GameSetup(Tree, Settings));
+    }
 
     private static bool IsLoadError(Exception e) => e is IOException or InvalidDataException or InvalidOperationException or InvalidCastException
         or NotSupportedException or System.Text.Json.JsonException;
 
     private void WarnNoScene()
     {
-        if (Setup is null)
+        if (Setup is null && !IsForMusic)
             Log.Warning($"[Project] '{Settings.Name}' has no main scene (set \"mainScene\" in {ProjectSettings.FileName} or pass --scene).");
     }
 
