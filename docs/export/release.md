@@ -81,13 +81,16 @@ flowchart LR
 
 ## Release notes
 
-`build/release-notes.sh <tag> [target] [previous-tag]` writes the release body: GitHub's generated notes (the PRs since
-the previous release, New Contributors, Full Changelog) with "What's Changed" grouped under headers by each PR title's
-`Area:` prefix, in a fixed order: Rendering (`Shaders`, `Vulkan`, …), Physics, Audio, Navigation, UI, Core (`Content`,
-`Gameplay toolkit`, …), Editor, Examples (`Demo`, `Forest`, `Neon`), Build & Tooling (`Build`, `Release`, `Tests`,
-`Tools`, `Workflow`, …), Docs (`Docs`, `Docs site`), Other (no prefix, or one not in the script's map). Bullets keep the
-prefix: `* Shaders: … by @user (#160)`. Name new PRs with a prefix from the map, or add the new prefix to it. Preview the
-next release's notes locally with `build/release-notes.sh v<next> main` (the tag need not exist).
+`build/release-notes.sh <tag> [target] [previous-tag]` writes the release body: GitHub's generated notes (the PRs
+since the previous release, also those that came in with a rebased branch and are only in the commits' titles, New
+Contributors, Full Changelog) with "What's Changed" grouped under headers by each PR title's `Area:` prefix, in a
+fixed order: ECS, Rendering (`Shaders`, `Vulkan`, …), Physics, Audio, Navigation, UI, Core (`Content`, `Gameplay
+toolkit`, …), Editor, Examples (`Demo`, `Forest`, `Neon`), Build & Tooling (`Build`, `Release`, `Tests`, `Tools`,
+`Workflow`, …), Docs (`Docs`, `Docs site`), Other. A title without a prefix from the script's map goes by its words. A
+release with something to explain has a summary in `build/release-notes/<tag>.md`, which is printed above the list
+([v2.0.0](../../build/release-notes/v2.0.0.md)). Bullets keep the prefix: `* Shaders: … by @user (#160)`. Name new PRs
+with a prefix from the map, or add the new prefix to it. Preview the next release's notes locally with
+`build/release-notes.sh v<next> main` (the tag need not exist).
 
 ## macOS app name
 
