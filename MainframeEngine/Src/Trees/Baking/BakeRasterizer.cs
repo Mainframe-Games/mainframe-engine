@@ -97,10 +97,12 @@ internal sealed class BakeRasterizer
     /// Draws an indexed triangle list. <paramref name="toSamples"/> maps object space to sample space (x right and y down
     /// in samples, z = depth, larger farther; System.Numerics row vectors); normals follow its rotation (it may scale
     /// uniformly and mirror y). Counter-clockwise triangles (in object space) face their normals. <paramref name="occlusion"/>
-    /// (optional, per vertex) is interpolated and kept with the nearest surface.
+    /// (optional, per vertex) is interpolated and kept with the nearest surface; <paramref name="colors"/> (optional, linear RGB per
+    /// vertex) is interpolated and multiplies the albedo.
     /// </summary>
     public void Draw(ReadOnlySpan<Vector3> positions, ReadOnlySpan<Vector3> normals, ReadOnlySpan<Vector2> uvs, ReadOnlySpan<int> indices,
-        in Matrix4x4 toSamples, in BakeMaterial material, ReadOnlySpan<float> occlusion = default)
+        in Matrix4x4 toSamples, in BakeMaterial material, ReadOnlySpan<float> occlusion = default,
+        ReadOnlySpan<Vector3> colors = default)
     {
         var groups = Math.Max(1, material.TrianglesPerGroup);
         var triangles = indices.Length / 3;
@@ -118,6 +120,7 @@ internal sealed class BakeRasterizer
                 Normal(normals, i0, faceObject, toSamples) * flip, Normal(normals, i1, faceObject, toSamples) * flip, Normal(normals, i2, faceObject, toSamples) * flip,
                 uvs.Length > 0 ? uvs[i0] : default, uvs.Length > 0 ? uvs[i1] : default, uvs.Length > 0 ? uvs[i2] : default,
                 occlusion.Length > 0 ? new Vector3(occlusion[i0], occlusion[i1], occlusion[i2]) : Vector3.One,
+                colors.Length > 0 ? colors[i0] : Vector3.One, colors.Length > 0 ? colors[i1] : Vector3.One, colors.Length > 0 ? colors[i2] : Vector3.One,
                 material, _groupBase + t / groups);
         }
 
@@ -132,7 +135,7 @@ internal sealed class BakeRasterizer
     }
 
     private void DrawTriangle(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 n0, Vector3 n1, Vector3 n2, Vector2 uv0, Vector2 uv1, Vector2 uv2,
-        Vector3 occlusion, in BakeMaterial material, int group)
+        Vector3 occlusion, Vector3 c0, Vector3 c1, Vector3 c2, in BakeMaterial material, int group)
     {
         var area = Edge(p0, p1, p2.X, p2.Y);
         if (MathF.Abs(area) < 1e-12f)
@@ -216,9 +219,10 @@ internal sealed class BakeRasterizer
                 }
 
                 _depth[s] = z;
-                _albedo[s * 3] = r;
-                _albedo[s * 3 + 1] = g;
-                _albedo[s * 3 + 2] = b;
+                var color = c0 * w0 + c1 * w1 + c2 * w2;
+                _albedo[s * 3] = r * color.X;
+                _albedo[s * 3 + 1] = g * color.Y;
+                _albedo[s * 3 + 2] = b * color.Z;
                 var n = n0 * w0 + n1 * w1 + n2 * w2;
                 _normal[s * 3] = n.X;
                 _normal[s * 3 + 1] = n.Y;
