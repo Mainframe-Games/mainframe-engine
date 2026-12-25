@@ -56,6 +56,36 @@ public sealed class SteamAudioTests : IDisposable
         return delay;
     }
 
+    // What each ear gets of a click, for when that is not as it should be.
+    private string Clicks()
+    {
+        var text = new System.Text.StringBuilder($"rms {AudioTestUtil.Rms(Heard(new Vector3(-1, 0, 0)), 0)} {AudioTestUtil.Rms(Heard(new Vector3(-1, 0, 0)), 1)}");
+        foreach (var smooth in (ReadOnlySpan<bool>)[true, false])
+        {
+            _server.Spatializer = new SteamAudioSpatializer { Interpolate = smooth };
+            foreach (var x in (ReadOnlySpan<float>)[-1f, 1f])
+            {
+                var samples = new float[9600];
+                samples[4800] = 1f;
+                var voice = _server.PlayOneShot(AudioStream.FromSamples(samples, 1, AudioTestUtil.Rate, "click"), position: new Vector3(x, 0, 0));
+                var all = new List<float>();
+                while (all.Count < 19200)
+                    all.AddRange(AudioTestUtil.Render(_server, 480, _tree));
+                _server.Stop(voice);
+                AudioTestUtil.Render(_server, 4800, _tree);
+                for (var ear = 0; ear < 2; ear++)
+                {
+                    var heard = Enumerable.Range(0, all.Count / 2).Select(i => all[2 * i + ear]).ToArray();
+                    var loudest = heard.Max(MathF.Abs);
+                    var top = heard.Select(static (v, i) => (v, i)).OrderByDescending(static it => MathF.Abs(it.v)).Take(6).Select(static it => $"{it.i - 4800}:{it.v:F3}");
+                    text.Append(System.Globalization.CultureInfo.InvariantCulture, $"; interpolate {smooth} x {x} ear {ear}: first {Array.FindIndex(heard, it => MathF.Abs(it) > loudest * 0.1f) - 4800}, {string.Join(' ', top)}");
+                }
+            }
+        }
+
+        return text.ToString();
+    }
+
     [Fact]
     public void TheNearEarHearsItLouderAndFirst()
     {
@@ -64,7 +94,7 @@ public sealed class SteamAudioTests : IDisposable
         var ahead = Heard(new Vector3(0, 0, -1));
         Assert.True(AudioTestUtil.Rms(left, 0) > 1.5f * AudioTestUtil.Rms(left, 1));
         Assert.True(AudioTestUtil.Rms(right, 1) > 1.5f * AudioTestUtil.Rms(right, 0));
-        Assert.InRange(Delay(left), 15, 45); // up to 0.9 ms around the head
+        Assert.True(Delay(left) is >= 15 and <= 45, $"{Delay(left)} {Delay(right)} {Delay(ahead)}; {Clicks()}"); // up to 0.9 ms around the head
         Assert.InRange(Delay(right), -45, -15);
         Assert.InRange(Delay(ahead), -3, 3);
         Assert.InRange(AudioTestUtil.Rms(ahead, 0), 0.03f, 0.3f); // about as loud as it is panned: 0.14
