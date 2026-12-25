@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace MainframeEngine;
 
@@ -14,6 +15,18 @@ internal sealed class TriangleSoup
     public readonly List<(float[] Footprint, float Bottom, float Top)> Solids = [];
 
     public int TriangleCount => Indices.Count / 3;
+
+    /// <summary>Forgets everything, for the next ones.</summary>
+    public void Clear()
+    {
+        _shapes.Clear();
+        Vertices.Clear();
+        Indices.Clear();
+        Solids.Clear();
+    }
+
+    /// <summary>The corners of all triangles, three for each.</summary>
+    public ReadOnlySpan<Vector3> Corners() => MemoryMarshal.Cast<float, Vector3>(CollectionsMarshal.AsSpan(Vertices)); // each triangle has its own
 
     private int Vertex(Vector3 v)
     {

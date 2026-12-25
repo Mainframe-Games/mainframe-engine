@@ -67,6 +67,9 @@ public readonly record struct AudioServerStats(
 
     /// <summary>Rays cast in the last frame for what is in the way of emitters (<see cref="AudioServer.OccluderLayers"/>).</summary>
     public int OcclusionRays { get; init; }
+
+    /// <summary>Triangles around the listener that the reverb is worked out with (<see cref="AudioServer.Acoustics"/>).</summary>
+    public int AcousticsTriangles { get; init; }
 }
 
 /// <summary>A playing (or finished) voice; invalid once the sound ends, is stopped or is stolen.</summary>
@@ -142,6 +145,7 @@ public sealed partial class AudioServer : IFrameServer
         OccluderLayers = options.OccluderLayers;
         _commands = new SpscRing<AudioCommand>(Math.Max(64, options.CommandQueueCapacity));
         _root = new AudioMixRoot(output.Engine, output.Format, _commands, _events);
+        _room = new RoomMix(output.Format.SampleRate);
         _graph = BuildGraph(layout);
         try
         {
@@ -307,6 +311,7 @@ public sealed partial class AudioServer : IFrameServer
                 VirtualVoices = _emitters.Playing + _emitters3D.Playing + _emitters2D.Playing - emitters,
                 Promotions = _promotions,
                 OcclusionRays = _rays,
+                AcousticsTriangles = _worker?.Triangles ?? 0,
             };
         }
     }
@@ -469,7 +474,7 @@ public sealed partial class AudioServer : IFrameServer
         Span<float> gains = stackalloc float[buses.Length];
         ComputeBusGains(gains);
         _busesDirty = false;
-        return AudioGraph.Build(_output.Engine, _output.Format, layout, gains);
+        return AudioGraph.Build(_output.Engine, _output.Format, layout, gains, _room);
     }
 
     private void ComputeBusGains(Span<float> gains)
@@ -560,7 +565,7 @@ public sealed partial class AudioServer : IFrameServer
         var parameters = VoiceParams.Default;
         ComputeOneShot(volume, pitch, position, ref parameters);
         var wall = position is { } place && HasOccluders ? WallBefore(place, from) : default;
-        wall.Apply(ref parameters);
+        wall.Apply(ref parameters, _listener3D, position ?? default);
         stream.GetLoopFrames(source, out var loopStart, out var loopEnd);
         var handle = Play(source, _buses[busIndex], priority, stream.Loop, loopStart, loopEnd, position.HasValue, parameters, whilePaused, stream.PitchRandomness, hit);
         if (!handle.IsValid)
@@ -768,6 +773,7 @@ public sealed partial class AudioServer : IFrameServer
             SendParams(i, ref slot, parameters, force: false);
         }
 
+        UpdateAcoustics();
         UpdateMusic(gameTime.DeltaTime);
         UpdateMeters();
         Flush();
@@ -798,7 +804,7 @@ public sealed partial class AudioServer : IFrameServer
     private void ComputeOneShot(ref VoiceSlot slot, ref VoiceParams parameters)
     {
         ComputeOneShot(slot.OneShotVolume, slot.OneShotPitch, slot.Positional ? slot.OneShotPosition : null, ref parameters);
-        slot.OneShotWall.Apply(ref parameters);
+        slot.OneShotWall.Apply(ref parameters, _listener3D, slot.OneShotPosition);
     }
 
     // One-shots: volume and pitch, plus (when positioned) inverse attenuation with unit size 1 and full panning.
@@ -809,14 +815,18 @@ public sealed partial class AudioServer : IFrameServer
         if (position is not { } p)
             return;
         AudioMath.ProjectToListener(_listener3D, p, 1f, out var distance, out var pan);
-        parameters.Gain *= AudioMath.Attenuation(AttenuationModel.Inverse, distance, 1f, 0f);
+        var attenuation = AudioMath.Attenuation(AttenuationModel.Inverse, distance, 1f, 0f);
+        parameters.Gain *= attenuation;
+        parameters.Room = AudioMath.RoomGain(attenuation);
         AudioMath.PanGains(pan, out parameters.PanLeft, out parameters.PanRight);
+        parameters.Direction = AudioMath.DirectionTo(_listener3D, p, 1f);
     }
 
     private void SendParams(int index, ref VoiceSlot slot, VoiceParams parameters, bool force)
     {
         if (!_buses[slot.Bus].DirectAudible)
             parameters.Gain = 0f;
+        PrepareSpatial(index, ref parameters);
         slot.Gain = parameters.Gain;
         if (!force && Close(slot.Last, parameters))
             return;
@@ -841,7 +851,8 @@ public sealed partial class AudioServer : IFrameServer
 
     private static bool Close(in VoiceParams a, in VoiceParams b) =>
         Math.Abs(a.Gain - b.Gain) < 1e-5f && Math.Abs(a.PanLeft - b.PanLeft) < 1e-5f && Math.Abs(a.PanRight - b.PanRight) < 1e-5f &&
-        Math.Abs(a.LowPassHz - b.LowPassHz) < 0.5f && Math.Abs(a.Pitch - b.Pitch) < 1e-5f;
+        Math.Abs(a.LowPassHz - b.LowPassHz) < 0.5f && Math.Abs(a.Pitch - b.Pitch) < 1e-5f &&
+        Vector3.DistanceSquared(a.Direction, b.Direction) < 1e-6f && Math.Abs(a.Room - b.Room) < 1e-3f;
 
     private void UpdateListener(float delta)
     {
@@ -1012,6 +1023,7 @@ public sealed partial class AudioServer : IFrameServer
             initial.Pitch = Math.Clamp(initial.Pitch * slot.PitchVariation, 0.01f, 16f);
         if (!bus.DirectAudible)
             initial.Gain = 0f;
+        PrepareSpatial(index, ref initial);
         slot.Gain = initial.Gain;
         slot.Last = initial;
 
@@ -1219,6 +1231,8 @@ public sealed partial class AudioServer : IFrameServer
             DisposeQuietly(_graph);
             foreach (var graph in _retiring)
                 DisposeQuietly(graph);
+            DisposeSpatializers();
+            DisposeAcoustics();
         }
         else
         {
