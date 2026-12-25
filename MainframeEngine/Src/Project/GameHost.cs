@@ -806,7 +806,7 @@ public class GameHost : Engine
     private void UpdateMusic(string song)
     {
         if (Tree.Studio is null)
-            OpenStudio(song);
+            OpenStudio(song, HostOptions.MusicView);
         else if (!Tree.Studio.IsOpen)
             Tree.Quit(); // not before the song is saved, or is not to be
     }

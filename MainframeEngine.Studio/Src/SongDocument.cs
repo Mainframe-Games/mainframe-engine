@@ -49,10 +49,11 @@ public sealed partial class SongDocument : IDisposable
     /// <summary>Opens <paramref name="path"/> (read-only when it is from a newer format).</summary>
     public static SongDocument Load(string path)
     {
-        var result = SongFormat.Load(path);
+        var content = File.ReadAllBytes(path);
+        var result = SongFormat.Parse(content, Path.GetFileName(path));
         if (result.Notice is not null)
             Log.Warning($"[Music] {result.Notice}");
-        return new SongDocument(result.Song, path, result.ReadOnly, result.Notice);
+        return new SongDocument(result.Song, path, result.ReadOnly, result.Notice) { _file = content };
     }
 
     /// <summary>Writes the song to <see cref="FilePath"/> and marks the history saved.</summary>
@@ -60,7 +61,7 @@ public sealed partial class SongDocument : IDisposable
     {
         if (IsReadOnly)
             throw new InvalidOperationException(ReadOnlyNotice ?? "The song is read-only.");
-        SongFormat.Save(Song, FilePath);
+        WriteFile();
         AssetDatabase.Current.Register(Song.Uid, FilePath);
         History.MarkSaved();
     }
@@ -70,6 +71,7 @@ public sealed partial class SongDocument : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(newPath);
         FilePath = Path.GetFullPath(newPath);
+        _file = null;
     }
 
     // --- tracks ---------------------------------------------------------------------------------

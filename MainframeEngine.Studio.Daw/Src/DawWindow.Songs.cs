@@ -5,6 +5,9 @@ namespace MainframeEngine.Studio.Daw;
 // Which song is open, and its file.
 internal sealed partial class DawWindow
 {
+    private SongViewRequest? _view;
+    private (ToolRect ArrangeRect, ToolRect RollRect) _viewSizes;
+
     private const string Pattern = "*" + SongFormat.Extension;
 
     /// <summary>Where new songs go.</summary>
@@ -19,6 +22,30 @@ internal sealed partial class DawWindow
             return;
         AskToSave(() => Guard($"Could not open {Path.GetFileName(full)}", () => Load(full)));
     }
+
+    /// <summary>Has what it names of the open song on the screen, from the next frame on.</summary>
+    public void ShowView(SongViewRequest request)
+    {
+        if (request.Pane is { } pane)
+            SetPane(pane);
+        _view = request;
+    }
+
+    // Once the canvases have their sizes: a new document is laid out for a window of some other size at first.
+    private void ApplyView()
+    {
+        if (_view is not { } request || Tab is not { } tab)
+            return;
+        var sizes = (SongPanel.ArrangeRect, SongPanel.RollRect);
+        var isSettled = sizes == _viewSizes && sizes.ArrangeRect.Width > 0f && (tab.Panel != SongBottomPanel.PianoRoll || sizes.RollRect.Width > 0f);
+        _viewSizes = sizes;
+        if (!isSettled)
+            return;
+        _view = null;
+        Apply(request, tab);
+    }
+
+    private void Apply(SongViewRequest request, SongTab tab) => Guard("Could not show that", () => request.ApplyTo(tab));
 
     private void Load(string full)
     {
@@ -38,6 +65,7 @@ internal sealed partial class DawWindow
         Tab = new SongTab(document, player);
         Tab.SetPanel(Settings.Pane);
         SongView.Attach(Tab);
+        Watch(Tab);
         SongPanel.InvalidateRecent();
     }
 
@@ -47,6 +75,7 @@ internal sealed partial class DawWindow
         if (Tab is not { } tab)
             return;
         SongView.Attach(null);
+        Watch(null);
         Tab = null;
         tab.Dispose();
         SongPanel.InvalidateRecent();
@@ -86,6 +115,9 @@ internal sealed partial class DawWindow
             return false;
         }
 
+        if (path is null && !MaySave(tab))
+            return false;
+
         try
         {
             if (path is not null)
@@ -98,6 +130,8 @@ internal sealed partial class DawWindow
             return false;
         }
 
+        if (path is not null)
+            Watch(tab);
         SongPanel.InvalidateRecent();
         Say($"Saved {Path.GetRelativePath(ProjectRoot, tab.FilePath)}");
         return true;

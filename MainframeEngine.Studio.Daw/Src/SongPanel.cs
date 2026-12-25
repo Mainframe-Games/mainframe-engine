@@ -113,6 +113,7 @@ internal sealed class SongPanel : DawDocument
     private bool _hasTab;
     private bool _readOnly;
     private string _notice = "";
+    private string _fileNotice = "";
     private int _midiVersion = -1;
     private bool _panelRoll = true;
     private bool _panelMixer;
@@ -151,6 +152,7 @@ internal sealed class SongPanel : DawDocument
             .Bind("has_tab", this, static p => p._hasTab)
             .Bind("readonly", this, static p => p._readOnly)
             .Bind("notice", this, static p => p._notice)
+            .Bind("file_notice", this, static p => p._fileNotice)
             .Bind("panel_roll", this, static p => p._panelRoll)
             .Bind("panel_mixer", this, static p => p._panelMixer)
             .Bind("panel_curves", this, static p => p._panelCurves)
@@ -379,6 +381,7 @@ internal sealed class SongPanel : DawDocument
         _readOnly = tab.Document.IsReadOnly;
         _adaptive = song.Adaptive is not null;
         _notice = tab.Document.ReadOnlyNotice ?? "";
+        _fileNotice = Daw.FileNotice ?? "";
         _panelRoll = tab.Panel == SongBottomPanel.PianoRoll;
         _panelMixer = tab.Panel == SongBottomPanel.Mixer;
         _panelCurves = tab.Panel == SongBottomPanel.Curves;
