@@ -59,6 +59,6 @@ These are of Steam Audio alone, in blocks of 480 samples and with its own distan
 `build/fetch-steam-audio.sh` downloads Valve's release into `artifacts/steam-audio`, checked against its hash. The project builds without it, but `SteamAudioTests` skip and `just pack` runs it. To take a new release, change the
 version and the hashes there, and `Phonon.Version`.
 
-## Not there yet
+## What it does not do
 
-Sounds that come through a doorway instead of through the wall, which is the next step of [Audio 2.0](../proposals/audio-2.md#ray-traced-acoustics-with-steam-audio).
+Sounds that come through a doorway are [the engine's](audio.md#sounds-around-corners) and need no package. With a spatializer they come from the doorway in 3D.

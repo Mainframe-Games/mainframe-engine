@@ -400,6 +400,17 @@ world.Spawn(new LocalTransform(at), new Body3D(BodyMode.Static) { Layer = Collis
 - `ThroughWalls` on an `AudioEmitter3D` leaves it alone, for a voice on the radio.
 - `AudioServer.Stats.OcclusionRays` and the dev overlay show the rays of a frame.
 
+### Sounds around corners
+
+A sound in the next room comes through the open door, not through the wall: it is heard from the doorway, a bit quieter and duller for the way there ([ADR 0424](../../memory/decisions/0424-sound-goes-around-corners-in-the-engine.md)). It needs nothing but `occluderLayers`, and nothing is baked.
+
+- **The louder way wins.** A sound behind a wall is heard through it, as above, or around it: the length of the way counts as distance, and each turn of 90° takes 8 dB and two octaves. Going around the corner of a house, a sound slides from the corner to its place.
+- **Doors count.** The ways go around static and kinematic bodies of the occluder layers, and are worked out again up to four times a second when one moves. Dynamic bodies are not in the way.
+- **It reaches** 32 m to each side of the listener and 6 m up and down, and ways of up to 48 m. A gap of half a metre or more lets sound through.
+- A thread of its own works the ways out, in about 45 ms, while the listener moves and there are sounds behind walls. Asking for one sound costs some microseconds. The first sound behind a wall for half a minute may start muffled.
+- `AudioServer.AroundCorners = false` turns it off.
+- The Demo's Audio 3D scene has a wall to hear it with.
+
 ## Pause and process mode
 
 An emitter holds while `SceneTree.Paused`, unless it `PlaysWhilePaused` (menu sounds), and while it is `Paused` itself.

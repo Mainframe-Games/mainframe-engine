@@ -28,5 +28,5 @@ rays through the physics or through a copy of the level.
 
 ## Consequences
 
-- A sound in the next room has the reverb of the listener's. Sound that comes through doorways is the next step.
+- A sound in the next room has the reverb of the listener's. Where that comes from is ADR 0424.
 - Bodies that move are not surfaces: a door of the kind has to be static while it is shut to count.

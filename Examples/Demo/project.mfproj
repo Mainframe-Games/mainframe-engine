@@ -204,7 +204,8 @@
     "thumbnails": true
   },
   "audio": {
-    "busLayout": "Assets/Settings/AudioBusLayout.mfres"
+    "busLayout": "Assets/Settings/AudioBusLayout.mfres",
+    "occluderLayers": 512
   },
   "localization": {
     "sourceLocale": "en",

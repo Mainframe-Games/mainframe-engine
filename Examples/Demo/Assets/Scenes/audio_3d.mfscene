@@ -58,6 +58,26 @@
         "ShadingMode": "BlinnPhong"
       }
     },
+    "BoxShape3D_5fg02": {
+      "type": "BoxShape3D",
+      "props": {
+        "Size": [6, 2.5, 0.3]
+      }
+    },
+    "BoxMesh_6ok0f": {
+      "type": "BoxMesh",
+      "props": {
+        "Size": [6, 2.5, 0.3]
+      }
+    },
+    "StandardMaterial3D_6ok0f": {
+      "type": "StandardMaterial3D",
+      "v": 2,
+      "props": {
+        "AlbedoColor": [0.5803922, 0.47058824, 0.3764706, 1],
+        "ShadingMode": "BlinnPhong"
+      }
+    },
     "Sky_je212": {
       "type": "Sky"
     }
@@ -132,6 +152,25 @@
         },
         "Orbiting": {
           "Radius": 6
+        }
+      }
+    },
+    {
+      "id": "wall",
+      "components": {
+        "Body3D": {
+          "Layer": 512,
+          "Mode": "Static"
+        },
+        "Collider3D": {
+          "Shape": { "res": "BoxShape3D_5fg02" }
+        },
+        "LocalTransform": {
+          "Translation": [0, 1.25, -3.5]
+        },
+        "MeshInstance": {
+          "Mesh": { "res": "BoxMesh_6ok0f" },
+          "Material": { "res": "StandardMaterial3D_6ok0f" }
         }
       }
     },

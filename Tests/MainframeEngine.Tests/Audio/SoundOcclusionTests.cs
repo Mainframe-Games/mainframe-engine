@@ -21,6 +21,7 @@ public sealed class SoundOcclusionTests : IDisposable
     {
         _server = AudioTestUtil.CreateServer(_h.Tree);
         _server.OccluderLayers = Walls;
+        _server.AroundCorners = false; // AroundCornersTests has that
     }
 
     public void Dispose()

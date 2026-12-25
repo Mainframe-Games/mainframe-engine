@@ -19,5 +19,5 @@ Sounds behind walls were as clear as those in the open (#403). docs/proposals/au
 
 ## Consequences
 
-- Sounds do not come round corners or through the door of a closed room: a wall between is a wall. Steam Audio's pathing (#404) is for that.
+- Sounds do not come round corners or through the door of a closed room: a wall between is a wall. ADR 0424 adds that.
 - It is in 3D only. In 2D a game sets the volume.

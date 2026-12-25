@@ -6,13 +6,14 @@ using static Demo.EntityBuild;
 
 namespace Demo;
 
-/// <summary>A looping emitter orbits the listener: panning, distance attenuation models, low-pass and Doppler. <see cref="Audio3D"/> has what moves and the controls.</summary>
+/// <summary>A looping emitter orbits the listener: panning, distance attenuation models, low-pass, Doppler, and a wall that the sound comes around. <see cref="Audio3D"/> has what moves and the controls.</summary>
 public static class Audio3DScene
 {
     public static EntityScene Build()
     {
         using var world = new World();
         var hum = new AudioStream { File = "Assets/Audio/ambient_hum.ogg", LoadMode = AudioLoadMode.Stream, Loop = true };
+        var wall = new Vector3(6f, 2.5f, 0.3f);
         var blue = Color.FromArgb(37, 99, 235);
         var ids = new Dictionary<string, Entity>
         {
@@ -26,6 +27,12 @@ public static class Audio3DScene
                 Shown(new BoxMesh { Size = new Vector3(0.8f, 1.1f, 0.8f) }, new StandardMaterial3D { ShadingMode = ShadingMode.BlinnPhong, AlbedoColor = blue, EmissionColor = blue, EmissionEnergy = 0.6f }),
                 new Orbiting { Radius = 6f },
                 new AudioEmitter3D(ResourceHandle.Of(hum)) { Bus = "SFX", Loop = true, VolumeDb = -6f, UnitSize = 2f, MaxDistance = 12f }),
+            // The speaker is muffled behind it, or heard from the edge it is about to come round.
+            ["wall"] = world.Spawn(
+                new LocalTransform(new(0, 1.25f, -3.5f)),
+                Plain(new BoxMesh { Size = wall }, Color.FromArgb(148, 120, 96)),
+                new Body3D(BodyMode.Static) { Layer = CollisionLayers.Layer(10) },
+                new Collider3D(new BoxShape3D { Size = wall })),
             ["panel"] = world.Spawn(Panel("Assets/Audio/panel3d.rml")),
         };
         var sky = PlainSky();

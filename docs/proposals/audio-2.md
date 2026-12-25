@@ -96,12 +96,12 @@ change.
 - **Thread:** the main thread after the physics step, through `PhysicsDirectSpaceState3D.RayCast`. Jobs only once
   Jitter2 queries are known to be safe across threads.
 - **2D games** skip it, or set an emitter's occlusion by hand.
-- Portals and propagation are left to Steam Audio's pathing (next section) or a game that needs more.
+- Portals and propagation were left to Steam Audio's pathing (next section); the engine has [ways around corners](../audio/audio.md#sounds-around-corners) now.
 
 ## Ray-traced acoustics with Steam Audio
 
 **HRTF is built** (AU3b, #404) in a package of its own instead of the engine: [Steam Audio](../audio/steam-audio.md) and [ADR 0422](../../memory/decisions/0422-steam-audio-is-a-package.md) say what differs from this text.
-**Reflections are built** for the listener's place instead of for each sound, and worked out while the game runs instead of baked ([ADR 0423](../../memory/decisions/0423-the-reverb-of-a-place.md)). Pathing is not there yet.
+**Reflections are built** for the listener's place instead of for each sound, and worked out while the game runs instead of baked ([ADR 0423](../../memory/decisions/0423-the-reverb-of-a-place.md)). **Pathing is built** in the engine itself, for every game and without a bake ([ADR 0424](../../memory/decisions/0424-sound-goes-around-corners-in-the-engine.md)).
 
 2.0 uses [Steam Audio](https://valvesoftware.github.io/steam-audio) (Valve, open source since 2024; latest v4.8.1 at
 the time of writing) for reverb that follows each room's shape and materials, sound that travels around corners and

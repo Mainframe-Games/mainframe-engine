@@ -28,7 +28,7 @@ public sealed partial class AudioServer
     // Before the command that has the direction, which publishes the voice's part to the audio thread.
     private void PrepareSpatial(int index, ref VoiceParams parameters)
     {
-        if (_worker is null)
+        if (_room.Acoustics is null)
             parameters.Room = 0f;
         if (parameters.Direction == default)
             return;
