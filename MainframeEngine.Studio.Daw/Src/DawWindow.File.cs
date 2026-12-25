@@ -56,6 +56,8 @@ internal sealed partial class DawWindow
 
         if (change is not null && tab.Document.IsSameAs(change))
             change = null;
+        if (change is not null)
+            CapturePlugins(onlyShown: true);
         if (change is not null && !tab.IsDirty)
         {
             Take(tab, change);

@@ -211,7 +211,7 @@ internal sealed class DawBar(DawWindow daw) : DawDocument(daw, "bar.rml")
     private void ShowUnderruns(SongTab? tab)
     {
         var isPlaying = tab?.Player.IsPlaying == true || tab?.IsPlayingAdaptive == true;
-        var total = tab?.Player.Underruns ?? 0;
+        var total = tab is null ? 0 : tab.Player.Underruns + tab.Player.PluginXruns;
         if (isPlaying && !_wasPlaying)
             _gapsBefore = total; // nobody hears those of a song that stands still, such as when it is opened
         _wasPlaying = isPlaying;

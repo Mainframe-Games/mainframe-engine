@@ -145,4 +145,55 @@ public sealed class MusicBrowserTests
             Assert.Empty(studio.RmlMessages);
         }
     }
+
+    [Fact]
+    public void TheComputersVst3PluginsAreInTheBrowserTheMenusAndTheMixer()
+    {
+        var (studio, tab) = Open();
+        using (studio)
+        {
+            using var host = new FakePluginHost();
+            var (synth, half) = (new FakePlugin("S1", "Synth", Instrument: true), new FakePlugin("H1", "Half", Gain: 0.5f));
+            host.Plugins[synth.ClassId] = synth;
+            host.Plugins[half.ClassId] = half;
+            var window = studio.Window;
+            window.Execute("music.browser");
+            window.SetPane(SongBottomPanel.Mixer);
+            studio.Tick(2);
+            var browser = window.SongPanel.Browser;
+            Assert.DoesNotContain("vst", browser.Ids); // only for who has some
+
+            var catalog = new PluginCatalog([new("S1", "Synth", "Fake", "1.0", "Instrument", true, "/fake/S1.vst3"), new("H1", "Half", "Fake", "1.0", "Fx", false, "/fake/H1.vst3")]);
+            (window.Catalog, window.PluginHost) = (() => catalog, () => host);
+            var track = tab.Document.Song.Tracks[0];
+            var gone = tab.Document.AddInsert(null, new PluginDescriptor { Format = "vst3", ClassId = "X", Name = "Gone" });
+            studio.Tick(2);
+            browser.DoubleClick(Row(browser, "vsti:S1"));
+            Assert.True(browser.Drop("strip:0", "vst:H1"));
+            Assert.False(browser.Drop("master", "vsti:S1"));
+            Assert.False(browser.Drop("track:0", "vst:X"));
+            studio.Tick(3);
+            Assert.Equal("S1", track.Instrument!.Plugin!.ClassId);
+            Assert.Equal("H1", Assert.Single(track.Inserts).Plugin!.ClassId);
+            Assert.Equal(2, host.LoadedInstances.Count);
+            Assert.Equal("missing plugin: Gone", Assert.Single(tab.Player.Plugins!.Instances, i => i.Error is not null).Error);
+            var mixer = Html(studio, "song-mixer");
+            Assert.Contains("Half (Fake)", mixer, StringComparison.Ordinal);
+            Assert.Contains("Gone — is not on this computer", mixer, StringComparison.Ordinal);
+            Assert.Empty(studio.RmlMessages);
+
+            // Its own window, a knob in it, and a save.
+            window.OpenPlugin(tab, track.Instrument);
+            Assert.StartsWith("Synth — ", host.LastEditorTitle);
+            Assert.True(window.Save());
+            Assert.False(window.HasUnsaved);
+            host.SetPluginState(host.LoadedInstances.First(), [7]);
+            window.CapturePlugins(onlyShown: true);
+            Assert.True(window.HasUnsaved);
+            Assert.Equal(Convert.ToBase64String([7]), track.Instrument.State);
+            studio.Tool.Close();
+            Assert.Equal(1, host.ClosedEditors);
+            tab.Document.RemoveInsert(null, gone);
+        }
+    }
 }

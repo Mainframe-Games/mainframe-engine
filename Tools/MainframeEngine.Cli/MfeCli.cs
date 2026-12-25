@@ -39,7 +39,7 @@ internal static class MfeCli
     {
         "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--mirror", "--help", "-h",
         "--check", "--force", "--no-code", "--no-build", "--headless", "--update", "--require-goldens", "--watch-code",
-        "--no-notes",
+        "--no-notes", "--rescan",
     };
 
     public static int Run(string[] args, TextWriter output, TextWriter error)

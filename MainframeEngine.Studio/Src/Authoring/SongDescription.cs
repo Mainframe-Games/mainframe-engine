@@ -16,7 +16,8 @@ public static class SongDescription
     /// their clip's start, in the song's order, and can be passed to <c>setNotes</c> as they are.
     /// </summary>
     /// <param name="notes">False leaves the notes out and gives their number.</param>
-    public static void Write(Utf8JsonWriter w, Song song, bool notes = true)
+    /// <param name="plugins">The plugins that can be played; null for none.</param>
+    public static void Write(Utf8JsonWriter w, Song song, bool notes = true, PluginCatalog? plugins = null)
     {
         ArgumentNullException.ThrowIfNull(w);
         ArgumentNullException.ThrowIfNull(song);
@@ -37,17 +38,17 @@ public static class SongDescription
         w.WriteEndObject();
         w.WritePropertyName("render");
         JsonSerializer.Serialize(w, song.Render, SongJsonContext.Default.SongRenderSettings);
-        WriteInserts(w, song.Master.Inserts);
+        WriteInserts(w, song.Master.Inserts, plugins);
 
         w.WriteStartArray("tracks");
         foreach (var track in song.Tracks)
-            WriteTrack(w, song, track, notes);
+            WriteTrack(w, song, track, notes, plugins);
         w.WriteEndArray();
         if (song.Adaptive is { } adaptive)
             WriteAdaptive(w, song, adaptive);
     }
 
-    private static void WriteTrack(Utf8JsonWriter w, Song song, SongTrack track, bool notes)
+    private static void WriteTrack(Utf8JsonWriter w, Song song, SongTrack track, bool notes, PluginCatalog? plugins)
     {
         w.WriteStartObject();
         w.WriteString("id", track.Id);
@@ -64,6 +65,8 @@ public static class SongDescription
         if (track.Kind == SongTrackKind.Instrument)
         {
             w.WriteString("instrument", track.Instrument?.DisplayName);
+            if (track.Instrument?.Plugin?.ClassId is { } classId)
+                w.WriteString("plugin", classId);
             if (track.Instrument?.Preset is { } preset)
                 w.WriteString("preset", preset);
             if (track.Instrument is { IsWavetable: true, Patch: { } patch })
@@ -73,9 +76,9 @@ public static class SongDescription
             }
         }
 
-        if (SongCheck.Unplayed(track) is { } unplayed)
+        if (SongCheck.Unplayed(track, plugins) is { } unplayed)
             w.WriteString("notPlayed", unplayed);
-        WriteInserts(w, track.Inserts);
+        WriteInserts(w, track.Inserts, plugins);
         w.WriteStartArray("clips");
         foreach (var clip in track.Clips)
             WriteClip(w, song, clip, notes);
@@ -83,7 +86,7 @@ public static class SongDescription
         w.WriteEndObject();
     }
 
-    private static void WriteInserts(Utf8JsonWriter w, List<PluginInsert> inserts)
+    private static void WriteInserts(Utf8JsonWriter w, List<PluginInsert> inserts, PluginCatalog? plugins)
     {
         w.WriteStartArray("inserts");
         foreach (var insert in inserts)
@@ -91,8 +94,10 @@ public static class SongDescription
             w.WriteStartObject();
             if (insert.Builtin is { } id)
                 w.WriteString("effect", id);
-            else
-                w.WriteString("notPlayed", insert.DisplayName);
+            else if (insert.Plugin?.ClassId is { } classId)
+                w.WriteString("plugin", classId);
+            if (insert.Builtin is null)
+                w.WriteString(SongCheck.IsUnplayed(insert, plugins) ? "notPlayed" : "name", insert.DisplayName);
             if (insert.Bypass)
                 w.WriteBoolean("bypass", true);
             if (insert.Params is { } values)
@@ -209,7 +214,7 @@ public static class SongDescription
     }
 
     /// <summary>The song as text; a note is <c>pitch@beat+beats</c>, on the line of its bar (a clip that is the same bar again and again says so).</summary>
-    public static string Text(Song song, string name, bool notes = true)
+    public static string Text(Song song, string name, bool notes = true, PluginCatalog? plugins = null)
     {
         ArgumentNullException.ThrowIfNull(song);
         var text = new StringBuilder();
@@ -221,7 +226,7 @@ public static class SongDescription
             text.AppendLine();
             var sound = track.Kind == SongTrackKind.Audio ? "audio" : track.Instrument?.DisplayName ?? "no instrument";
             Line(text, $"{track.Id} {track.Name}: {sound}, {track.VolumeDb:0.#} dB{(track.Pan == 0 ? "" : $", pan {track.Pan:0.##}")}{(track.Mute ? ", muted" : "")}{(track.Solo ? ", solo" : "")}{(track.Layer is { } layer ? $", layer {layer}" : "")}{Chain(track.Inserts)}");
-            if (SongCheck.Unplayed(track) is { } unplayed)
+            if (SongCheck.Unplayed(track, plugins) is { } unplayed)
                 Line(text, $"  not played: {unplayed}");
             for (var i = 0; i < track.Clips.Count; i++)
             {

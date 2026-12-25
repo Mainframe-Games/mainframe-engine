@@ -663,31 +663,56 @@ internal sealed class SongPanel : DawDocument
         });
     }
 
-    // The synth's window. What an older song has instead is silent, so it can be replaced here.
+    // The synth's window right away for who has nothing else to choose from.
     private void InstrumentMenu(int index, (float X, float Y) at) => Track(index, (tab, track) =>
     {
-        if (track.Instrument?.IsWavetable == true)
+        var instruments = Daw.Catalog().Instruments.ToList();
+        var isSynth = track.Instrument?.IsWavetable == true;
+        if (isSynth && instruments.Count == 0)
         {
             Daw.SynthWindow.Open(tab, track);
             return;
         }
 
-        List<MenuItem> items = [MenuItem.Header(track.Instrument is { } old ? $"{old.DisplayName} makes no sound any more" : "Instrument"), new(SynthParams.ProductName, "inst:wavetable", Enabled: !tab.Document.IsReadOnly, Icon: "wave-square")];
+        var editable = !tab.Document.IsReadOnly;
+        var current = track.Instrument?.Plugin?.ClassId;
+        List<MenuItem> items = [];
+        if (isSynth || current is not null)
+        {
+            items.Add(new MenuItem($"Open {track.Instrument!.DisplayName}…", "open", Icon: "app-window"));
+            items.Add(MenuItem.Separator);
+        }
+
+        items.Add(MenuItem.Header("Instrument"));
+        items.Add(new MenuItem(SynthParams.ProductName, "inst:wavetable", Enabled: editable && !isSynth, Css: isSynth ? "current" : null, Icon: "wave-square"));
+        foreach (var plugin in instruments)
+        {
+            var isCurrent = string.Equals(current, plugin.ClassId, StringComparison.OrdinalIgnoreCase);
+            items.Add(new MenuItem(plugin.DisplayName, "vsti:" + plugin.ClassId, Enabled: editable && !isCurrent, Css: isCurrent ? "current" : null, Icon: "piano"));
+        }
+
         Daw.Popup.Show(items, at.X, at.Y, command =>
         {
-            if (tab.Document.Song.Tracks.Contains(track))
+            if (!tab.Document.Song.Tracks.Contains(track))
+                return;
+            if (command != "open")
                 Browser.Apply(tab, command, track, null);
+            else if (track.Instrument is { IsWavetable: true })
+                Daw.SynthWindow.Open(tab, track);
+            else if (track.Instrument is { } instrument)
+                Daw.OpenPlugin(tab, instrument);
         });
     });
 
     // A strip's insert slots: name (a missing plugin or unknown effect marked), bypass and a tooltip.
-    private static List<SlotRow> Slots(SongTab tab, List<PluginInsert> inserts)
+    private List<SlotRow> Slots(SongTab tab, List<PluginInsert> inserts)
     {
+        var catalog = Daw.Catalog();
         var slots = new List<SlotRow>(inserts.Count);
         for (var i = 0; i < inserts.Count; i++)
         {
             var insert = inserts[i];
-            var missing = !insert.IsBuiltin || BuiltinEffects.Find(insert.Builtin!) is null;
+            var missing = insert.IsBuiltin ? BuiltinEffects.Find(insert.Builtin!) is null : catalog.Find(insert.Plugin?.ClassId) is null;
             var name = InsertName(insert);
             slots.Add(new SlotRow
             {
@@ -695,7 +720,7 @@ internal sealed class SongPanel : DawDocument
                 Name = name,
                 Bypass = insert.Bypass,
                 Missing = missing,
-                Tooltip = (missing ? $"{name} — is not in Studio, and passes the sound through" : $"{name} — click to open its window") +
+                Tooltip = (missing ? $"{name} — is not on this computer, and passes the sound through" : $"{name} — click to open its window") +
                           "; right-click: bypass, move, replace or remove",
             });
         }
@@ -718,9 +743,11 @@ internal sealed class SongPanel : DawDocument
     {
         if (insert.IsBuiltin)
             Daw.PluginWindow.Open(tab, track, insert);
+        else
+            Daw.OpenPlugin(tab, insert);
     });
 
-    // The empty slot: the effects by category.
+    // The empty slot: the effects by category, and the computer's.
     private void AddEffectMenu(int index, (float X, float Y) at)
     {
         if (_tab is not { } tab || index >= tab.Document.Song.Tracks.Count || tab.Document.IsReadOnly)
@@ -734,11 +761,21 @@ internal sealed class SongPanel : DawDocument
                 items.Add(new MenuItem(info.Name, "fx:" + info.Id, Icon: info.Icon));
         }
 
+        AddPluginItems(items, editable: true);
         Daw.Popup.Show(items, at.X, at.Y, command =>
         {
             if (command is not null && (track is null || tab.Document.Song.Tracks.Contains(track)))
                 Browser.Apply(tab, command, track, null);
         });
+    }
+
+    private void AddPluginItems(List<MenuItem> items, bool editable)
+    {
+        var effects = Daw.Catalog().Effects.ToList();
+        if (effects.Count > 0)
+            items.Add(MenuItem.Header("VST3"));
+        foreach (var plugin in effects)
+            items.Add(new MenuItem(plugin.DisplayName, "vst:" + plugin.ClassId, Enabled: editable, Icon: "plug"));
     }
 
     // A slot's right-click menu: open, bypass, move, replace (the add menu's effects) or remove.
@@ -755,7 +792,7 @@ internal sealed class SongPanel : DawDocument
         var items = new List<MenuItem>
         {
             MenuItem.Header($"{slot + 1}. {InsertName(insert)}"),
-            new("Open", "open", Enabled: insert.IsBuiltin, Icon: "app-window"),
+            new("Open", "open", Icon: "app-window"),
             new(insert.Bypass ? "Enable" : "Bypass", "bypass", Enabled: editable, Icon: "power"),
             new("Move Up", "up", Enabled: editable && slot > 0, Icon: "arrow-up"),
             new("Move Down", "down", Enabled: editable && slot < inserts.Count - 1, Icon: "arrow-down"),
@@ -764,7 +801,7 @@ internal sealed class SongPanel : DawDocument
         };
         foreach (var info in BuiltinEffects.All)
             items.Add(new MenuItem(info.Name, "fx:" + info.Id, Enabled: editable, Icon: info.Icon));
-
+        AddPluginItems(items, editable);
         Daw.Popup.Show(items, at.X, at.Y, command =>
         {
             if (command is null || !inserts.Contains(insert) || (track is not null && !tab.Document.Song.Tracks.Contains(track)))

@@ -149,6 +149,7 @@ public sealed partial class SongEngine
                 Sequence(song, frames);
         }
 
+        // Sources: built-in instruments and audio clips render here; plugin instruments in the batch below.
         foreach (var track in song.Tracks)
         {
             var rt = _runtimes[track.Slot];
@@ -156,15 +157,16 @@ public sealed partial class SongEngine
                 SortEvents(rt.Events.AsSpan(0, rt.EventCount));
         }
 
-        // The instruments, then the inserts in place.
+        // Built-in stages run in place; plugin stages at the same depth share one trip to the helper. A missed or failed trip plays those chains as silence.
         var context = new EffectContext(SampleRate, song.Tempo, _playing, blockStart);
         foreach (var track in song.Tracks)
         {
             var rt = _runtimes[track.Slot];
-            track.Instrument?.Process(track, rt.Events.AsSpan(0, rt.EventCount), rt.Buffer.AsSpan(0, frames * 2), context);
-            RunChain(track.Effects, rt.Buffer.AsSpan(0, frames * 2), context);
+            if (track.Instrument is not PluginInstrument)
+                track.Instrument?.Process(track, rt.Events.AsSpan(0, rt.EventCount), rt.Buffer.AsSpan(0, frames * 2), context);
         }
 
+        RunTrackChains(song, frames, context);
         var master = song.MasterGain;
         var masterPeak = 0f;
         // Adaptive playback: tracks sum into their layers' buses (mixed below); otherwise straight into the output.
@@ -202,12 +204,12 @@ public sealed partial class SongEngine
             AccumulatePeak(ref rt.PeakBits, peak);
         }
 
-        // Master inserts on the sum (they need every track's output). Adaptive
+        // Master inserts on the sum (they need every track's output), a trip for each run of plugins. Adaptive
         // playback bypasses them, as the bake does (each layer is a stem of its own).
         if (adaptive is not null)
             MixLayers(adaptive, output, frames);
         else
-            RunChain(song.MasterEffects, output, context);
+            RunMasterChain(song, output, frames, context);
 
         for (var i = 0; i < output.Length; i++)
         {
@@ -222,10 +224,90 @@ public sealed partial class SongEngine
 
     // --- insert chains ---------------------------------------------------------------------------
 
-    private static void RunChain(IEffect[] effects, Span<float> buffer, in EffectContext context)
+    private void RunTrackChains(SongSnapshot song, int frames, in EffectContext context)
     {
-        foreach (var effect in effects)
-            effect.Process(buffer, context);
+        var waiting = false;
+        foreach (var track in song.Tracks)
+        {
+            var rt = _runtimes[track.Slot];
+            rt.Stage = 0;
+            waiting |= RunBuiltins(track.Stages, ref rt.Stage, rt.Buffer.AsSpan(0, frames * 2), context);
+        }
+
+        var rack = song.Plugins;
+        while (waiting)
+        {
+            // Every track waiting at a plugin stage goes into this round; then each runs on to its next plugin stage.
+            rack?.BeginBatch();
+            foreach (var track in song.Tracks)
+            {
+                var rt = _runtimes[track.Slot];
+                rt.ChainSlot = -1;
+                if (rack is null || rt.Stage >= track.Stages.Length)
+                    continue;
+                var stage = track.Stages[rt.Stage];
+                rt.ChainSlot = rack.AddChain(rt.Stage == 0 ? track.Instrument as PluginInstrument : null, rt.Events.AsSpan(0, rt.EventCount),
+                    stage.Effects, rt.Buffer.AsSpan(0, frames * 2), frames);
+            }
+
+            var ok = rack is null || rack.RunBatch(frames, _playing, song.Tempo, context.PositionFrames) == PluginProcessResult.Ok;
+            waiting = false;
+            foreach (var track in song.Tracks)
+            {
+                var rt = _runtimes[track.Slot];
+                if (rt.Stage >= track.Stages.Length)
+                    continue;
+                if (rt.ChainSlot >= 0)
+                {
+                    if (ok)
+                        rack!.ReadOutput(rt.ChainSlot, rt.Buffer, frames);
+                    else
+                        rt.Buffer.AsSpan(0, frames * 2).Clear();
+                }
+
+                rt.Stage++;
+                waiting |= RunBuiltins(track.Stages, ref rt.Stage, rt.Buffer.AsSpan(0, frames * 2), context);
+            }
+        }
+    }
+
+    private static void RunMasterChain(SongSnapshot song, Span<float> output, int frames, in EffectContext context)
+    {
+        var stages = song.MasterStages;
+        var rack = song.Plugins;
+        var stage = 0;
+        while (RunBuiltins(stages, ref stage, output, context))
+        {
+            if (rack is not null)
+            {
+                rack.BeginBatch();
+                var slot = rack.AddChain(null, default, stages[stage].Effects, output, frames);
+                if (slot >= 0)
+                {
+                    if (rack.RunBatch(frames, context.Playing, context.Tempo, context.PositionFrames) == PluginProcessResult.Ok)
+                        rack.ReadOutput(slot, output, frames);
+                    else
+                        output.Clear();
+                }
+            }
+
+            stage++;
+        }
+    }
+
+    // Runs built-in stages from `stage` on; stops at the next plugin stage (returns true) or the chain's end (false).
+    private static bool RunBuiltins(EffectStage[] stages, ref int stage, Span<float> buffer, in EffectContext context)
+    {
+        for (; stage < stages.Length; stage++)
+        {
+            var s = stages[stage];
+            if (s.Plugin)
+                return true;
+            foreach (var effect in s.Effects)
+                effect.Process(buffer, context);
+        }
+
+        return false;
     }
 
     // --- sequencing ------------------------------------------------------------------------------
@@ -514,6 +596,8 @@ public sealed partial class SongEngine
         public float GainL = float.NaN;
         public float GainR = float.NaN;
         public int PeakBits;
+        public int ChainSlot = -1;
+        public int Stage;
         private float[]? _delay;
         private int _delayFrames;
         private int _delayPosition;
@@ -547,6 +631,7 @@ public sealed partial class SongEngine
         {
             Generation = generation;
             _delayFrames = 0;
+            ChainSlot = -1;
             EventCount = 0;
             HeldCount = 0;
             OverlayCount = 0;

@@ -202,13 +202,46 @@ public sealed class SongBakeTests : IDisposable
     }
 
     [Fact]
-    public void AStemThatNeedsAPluginFailsTheBakeInsteadOfBakingSilence()
+    public void PluginLatencyIsDroppedSoFrameZeroIsTheDownbeat()
     {
-        var song = Theme();
-        song.Tracks[0].Instrument = new InstrumentDescriptor { Plugin = new PluginDescriptor { Format = "vst3", ClassId = "S1", Name = "Synth" } };
-        var error = Assert.Throws<SongBakeException>(() => Bake(song));
-        Assert.Contains("Explore/Base", error.Details);
+        using var host = new FakePluginHost();
+        var synth = new FakePlugin("S1", "Synth", Instrument: true);
+        var delay = new FakePlugin("D1", "Delay", Latency: 100);
+        host.Plugins[synth.ClassId] = synth;
+        host.Plugins[delay.ClassId] = delay;
+        var song = NewSong();
+        song.Tracks.Clear();
+        var slow = AddInstrumentTrack(song, "slow", new InstrumentDescriptor { Plugin = synth.Descriptor });
+        slow.Inserts.Add(new PluginInsert { Plugin = delay.Descriptor });
+        slow.Layer = "slow";
+        AddClip(slow, 0, Bar, (60, 0, 480));
+        var fast = AddInstrumentTrack(song, "fast", new InstrumentDescriptor { Plugin = synth.Descriptor });
+        fast.Layer = "fast";
+        AddClip(fast, 0, Bar, (60, 0, 480));
+        song.Adaptive = new SongAdaptive
+        {
+            Start = "a",
+            TailSeconds = 0.1,
+            Sections = [new SongSection { Id = "a", Name = "A", Start = 0, End = Bar, Loop = true }],
+            Layers = [new SongLayer { Id = "slow", Name = "Slow" }, new SongLayer { Id = "fast", Name = "Fast" }],
+        };
+        var options = new SongBakeOptions { Plugins = rate => new PluginRack(() => host, rate, id => "/fake/" + id + ".vst3", offline: true) };
+
+        foreach (var layer in new[] { "slow", "fast" })
+        {
+            var stem = SongBaker.RenderStem(song, "a", layer, options, Ct);
+            Assert.Equal(1f, stem.Body[0], 5); // the impulse of the note on the downbeat
+            Assert.All(stem.Body.AsSpan(2, 400).ToArray(), s => Assert.Equal(0f, s));
+        }
+
+        // Without a plugin rack, a stem that needs plugins fails the bake (it never bakes silence instead).
+        var error = Assert.Throws<SongBakeException>(() => Bake(song, new SongBakeOptions()));
+        Assert.Contains("A/Slow", error.Details);
         Assert.False(File.Exists(Abs(Manifest)));
+
+        // The bake renders plugin stems through the same offline rack.
+        var result = Bake(song, new SongBakeOptions { Plugins = options.Plugins });
+        Assert.Equal(["a/slow", "a/fast"], result.Rendered);
     }
 
     [Fact]

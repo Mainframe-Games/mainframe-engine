@@ -53,6 +53,7 @@ Design: `docs/audio/studio-cli.md` (every edit), `docs/audio/daw.md` (the window
 - Tracks and sections go by name, clips by their index in the track as `describe` prints it.
 - To change notes: `setNotes` replaces a clip's, `addNotes`, `removeNotes`, `moveNotes` (`semitones`, `by`, `velocity`) and `quantizeNotes` take a range (`from`, `to`, `pitch`). Change what was asked for and leave the rest.
 - `mfe music presets` and `mfe music effects [<id>]` list sounds and parameters (`effects wavetable`: those of the synth, for `params`). `docs/audio/studio-cli.md` has every op.
+- `mfe music plugins` lists the computer's VST3 plugins; `"plugin": "<name>"` in `addTrack`, `setTrack` or `addInsert` uses one. Ask before you do: whoever works on the song needs it too. Its knobs are only in its own window.
 - There is no drum kit: use short notes of a synth (`Bass/Pluck Bass` low for a kick, `FX` presets), or an audio track with a sound of the project.
 
 ## Adaptive music

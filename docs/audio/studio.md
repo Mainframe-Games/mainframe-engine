@@ -5,8 +5,8 @@ synth, effects, rendering and baking. It has no window; the view that opens song
 [plan](../proposals/studio-package.md). A game never loads it: games play what it renders or bakes
 ([adaptive music](adaptive-music.md)). Decision: ADR 0425.
 
-It was Music mode of the frozen `mainframe-editor` and moved here as it was (from commit `ff679a88`). Not in it: VST3
-plugins, which come after 2.0, and ZzFX instruments, which are gone (ADR 0304).
+It was Music mode of the frozen `mainframe-editor` and moved here as it was (from commit `ff679a88`). Not in it: ZzFX
+instruments, which are gone (ADR 0304).
 
 | Page | What it covers |
 |---|---|
@@ -14,6 +14,7 @@ plugins, which come after 2.0, and ZzFX instruments, which are gone (ADR 0304).
 | [The command line](studio-cli.md) | `mfe music`: songs described, edited, checked, rendered and baked, for agents and CI |
 | [The synth](studio-synth.md) | the wavetable synth: patch, oscillators, filters, modulation, presets |
 | [The effects](studio-effects.md) | the fifteen built-in effects and how to add one |
+| [VST3 plugins](studio-plugins.md) | the computer's instruments and effects: finding, playing and baking them |
 
 | Type | Where | What it is |
 |---|---|---|
@@ -25,6 +26,7 @@ plugins, which come after 2.0, and ZzFX instruments, which are gone (ADR 0304).
 | `SongEdits`, `SongDescription`, `SongCheck` | `Src/Authoring/` | edits as data, the song in words, and what is wrong with it |
 | `SongMidiInput`, `MidiInputService` | `Src/Midi/` | playing and recording from a keyboard |
 | `PluginHostClient` | `Src/PluginHost/` | the helper program `mfplughost` |
+| `PluginRack`, `PluginScanner` | `Src/Plugins/` | the VST3 plugins of a song, and of the computer |
 
 ## The song file
 
@@ -54,8 +56,8 @@ A `.mfsong` is one JSON file with a format number and migrations, like the engin
 - **Time is in ticks**, 960 to a quarter note. A song has one tempo and one signature.
 - **Audio clips name their file by UID**, so a moved file is still found.
 - **What this version does not know is kept.** Unknown fields, effects and instruments are written back unchanged. A
-  VST3 instrument or insert of an older song stays in the file with its state, is silent or skipped, and the track says so.
-  So is a ZzFX instrument: give its track a wavetable sound (`setTrack` with a `preset`).
+  [VST3 plugin](studio-plugins.md) that is not on this computer stays in the file with its state, is silent or skipped, and the track says so.
+  So does a ZzFX instrument: give its track a wavetable sound (`setTrack` with a `preset`).
 - **A song of a newer format opens read-only.**
 - **Edits go through `SongDocument`**, each one an entry in its `UndoRedo`. Edits with the same merge key, such as a drag,
   become one entry.
@@ -84,16 +86,16 @@ the `AudioServer`'s Master bus.
 - A render that fails leaves the previous file as it was.
 
 `SongBaker` bakes an adaptive song: one stem for each layer of each section and the `.mfmusic` that names them. Only what
-changed is rendered again. A stem that needs a plugin fails the bake, instead of replacing a good stem with silence. See
+changed is rendered again. A stem whose plugin is missing fails the bake, instead of replacing a good stem with silence. See
 [adaptive music](adaptive-music.md#bake-job).
 
 ## The helper program
 
-`mfplughost` encodes Ogg Vorbis and reads MIDI ports, in a process of its own that `PluginHostClient` starts at the first
+`mfplughost` runs [VST3 plugins](studio-plugins.md), encodes Ogg Vorbis and reads MIDI ports, in a process of its own that `PluginHostClient` starts at the first
 request and talks to over a Unix domain socket. A crash or a missed deadline stops it, and the next request starts another,
 at most three times a minute. `MAINFRAME_PLUGIN_HOST` names one to use. It is built from
 `Native/PluginHost` ([natives](../export/natives.md)) and copied beside the program that references Studio. Without it, renders and
-bakes write `.wav` and there is no MIDI input.
+bakes write `.wav`, and there are no plugins and no MIDI input.
 
 MIDI events carry the time the helper got them. `SongMidiInput` maps it to the position that was heard then, so that a
 recording lands where it was played. The sustain pedal is recorded as longer notes.

@@ -215,6 +215,7 @@ internal sealed class SongView(DawWindow daw) : IDisposable
             return;
         }
 
+        daw.CapturePlugins(onlyShown: false);
         RenderJob = SongRenderJob.Start(tab.Document.Song, tab.FilePath, AssetDatabase.Current, Encoder());
         daw.Say($"Rendering {RenderJob.Name}…");
     }
@@ -230,6 +231,7 @@ internal sealed class SongView(DawWindow daw) : IDisposable
 
         if (tab.Document.Song.Adaptive is null)
             return;
+        daw.CapturePlugins(onlyShown: false);
         BakeJob = SongBakeJob.Start(tab.Document.Song, tab.FilePath, AssetDatabase.Current, Encoder());
         daw.Say($"Baking {BakeJob.Name}…");
     }

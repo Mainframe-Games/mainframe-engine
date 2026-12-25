@@ -20,7 +20,11 @@ public sealed class SongPlayer : IDisposable
     private AudioVoiceHandle _voice;
     private AudioStreamGeneratorPlayback? _playback;
     private SongDocument? _document;
+    private SongDocument? _commitDocument;
+    private Action<object, string?>? _commit;
+    private string? _namedPath;
     private int _version = -1;
+    private int _pluginVersion = -1;
     private long _pushedEnd;    // song frame at the end of the last block pushed to the generator (render thread writes)
     private int _pushSequence;  // odd while a push is in flight: the generator's queue and _pushedEnd disagree
     private long _anchor;       // where the last Play/Seek started: the heard position never shows earlier than this
@@ -37,13 +41,15 @@ public sealed class SongPlayer : IDisposable
     /// <param name="server">The audio server; null renders nothing audible (no audio device).</param>
     /// <param name="instrumentFactory">See <see cref="SongSnapshotBuilder"/>.</param>
     /// <param name="clipLoader">See <see cref="SongSnapshotBuilder"/>.</param>
+    /// <param name="plugins">Makes the rack that plays the song's VST3 plugins at a sample rate; null: they are not played.</param>
     public SongPlayer(AudioServer? server, Func<SongTrack, int, IInstrument?>? instrumentFactory = null,
-        Func<string, AudioStream?>? clipLoader = null)
+        Func<string, AudioStream?>? clipLoader = null, Func<int, PluginRack?>? plugins = null)
     {
         _server = server;
         var rate = server?.SampleRate ?? 48000;
         Engine = new SongEngine(rate);
-        _builder = new SongSnapshotBuilder(rate, instrumentFactory, clipLoader);
+        Plugins = plugins?.Invoke(rate);
+        _builder = new SongSnapshotBuilder(rate, instrumentFactory, clipLoader, Plugins);
         if (server is not null)
         {
             _stream = new AudioStreamGenerator { MixRate = rate, BufferSeconds = 0.1f, ResourceName = "Song" };
@@ -58,6 +64,12 @@ public sealed class SongPlayer : IDisposable
 
     /// <summary>The audio server (null without an audio device): the Baked audition plays on it too.</summary>
     public AudioServer? Server => _server;
+
+    /// <summary>The song's VST3 plugins (null: plugins are not played).</summary>
+    public PluginRack? Plugins { get; }
+
+    /// <summary>Blocks whose plugin round trip missed its deadline.</summary>
+    public int PluginXruns => Plugins?.Xruns ?? 0;
 
     public bool IsPlaying => Engine.IsPlaying;
 
@@ -167,19 +179,39 @@ public sealed class SongPlayer : IDisposable
     /// <summary>UI thread: the running built-in effect of <paramref name="insert"/> (plugin-window meters), or null.</summary>
     public BuiltinEffect? FindBuiltin(PluginInsert insert) => _builder.FindBuiltin(insert);
 
-    /// <summary>The track status messages of the current snapshot ("not played: …"), by track id.</summary>
+    /// <summary>The track status messages of the current snapshot ("missing plugin: …"), by track id.</summary>
     public string? GetTrackStatus(string trackId) => Engine.Current?.Find(trackId)?.Status;
 
     /// <summary>UI thread, every frame: follows <paramref name="document"/>'s edits (snapshot rebuilt when its version changed).</summary>
     public void Update(SongDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
-        if (!ReferenceEquals(document, _document) || document.Version != _version || WavetableCache.Version != _tableVersion)
+        if (Plugins is { } rack)
+        {
+            // The name and the commit delegate are made when the song (or its path, after Save As) changes, not every frame.
+            if (!ReferenceEquals(_namedPath, document.FilePath))
+            {
+                _namedPath = document.FilePath;
+                rack.SongName = document.Name;
+            }
+
+            if (!ReferenceEquals(_commitDocument, document))
+            {
+                _commitDocument = document;
+                _commit = document.SetPluginState;
+            }
+
+            rack.Maintain(document.IsReadOnly ? null : _commit);
+        }
+
+        if (!ReferenceEquals(document, _document) || document.Version != _version || (Plugins is not null && Plugins.Version != _pluginVersion) ||
+            WavetableCache.Version != _tableVersion)
         {
             _document = document;
             _version = document.Version;
             _tableVersion = WavetableCache.Version; // before the build: a table finishing during it rebuilds again
             Engine.SetSnapshot(_builder.Build(document.Song));
+            _pluginVersion = Plugins?.Version ?? 0; // after the build: loads during it are in this snapshot
         }
 
         if (_server is not null && !_server.IsPlaying(_voice))
@@ -242,10 +274,21 @@ public sealed class SongPlayer : IDisposable
 
     public float TakeMasterPeak() => Engine.TakeMasterPeak();
 
+    /// <summary>Reads every plugin's state into the song (undoable "Plugin State" edits): before saving and rendering.</summary>
+    /// <param name="onlyShown">See <see cref="PluginRack.CaptureStates"/>: to know whether there is something to save.</param>
+    public void CapturePluginStates(SongDocument document, bool onlyShown = false)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        if (Plugins is { } rack && !document.IsReadOnly)
+            rack.CaptureStates(document.SetPluginState, onlyShown);
+    }
+
     public void Dispose()
     {
         _running = false;
         _thread.Join();
+        _builder.ReleasePlugins();
+        Plugins?.Dispose();
         if (_server is not null && _server.IsPlaying(_voice))
             _server.Stop(_voice);
     }

@@ -3,9 +3,11 @@
 # For tools only: shipped from MainframeEngine.Studio/runtimes/<rid>/native/, never with games.
 #   mfplughost --encode <in.wav> <out.ogg> --quality <0..10>   WAV (16-bit PCM / 32-bit float) -> Ogg Vorbis
 #   mfplughost --serve <socket-path>                            the helper of a client (length-prefixed binary protocol)
+#   mfplughost --scan <bundle.vst3>                             one bundle's VST3 classes as JSON (one process per bundle)
 #   mfplughost --version
 # Third-party code is static: libogg 1.3.6 and libvorbis/libvorbisenc 1.3.7 (BSD-3-Clause), RtMidi 6.0.0 (MIT; CoreMIDI /
-# WinMM / ALSA), submodules in external/. VST3 hosting comes back after 2.0 (issue 391).
+# WinMM / ALSA), the VST 3 SDK 3.8.1 (MIT; base, pluginterfaces and the hosting part of public.sdk, no VSTGUI), submodules in
+# external/. The test plugins (tests/plugins) are never shipped.
 cmake_minimum_required(VERSION 3.25)
 
 project(mfplughost VERSION 0.1.0 LANGUAGES C CXX)
@@ -15,6 +17,7 @@ if(PROJECT_IS_TOP_LEVEL)
 endif()
 
 option(MF_NATIVES_WERROR "Treat warnings in our own (non third-party) native code as errors" ON)
+option(MF_PLUGINHOST_VST3 "Host VST3 plugins (VST 3 SDK 3.8, external/vst3sdk)" ON)
 option(MF_PLUGINHOST_MIDI "MIDI input devices (RtMidi 6, external/rtmidi)" ON)
 
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>") # static CRT (/MT)
@@ -62,6 +65,10 @@ foreach(lib mfph_ogg mfph_vorbis)
 	endif()
 endforeach()
 
+if(MF_PLUGINHOST_VST3)
+	include(vst3.cmake)
+endif()
+
 # RtMidi, static, one API per OS. Linux without the ALSA headers still builds: RtMidi falls back to its dummy API and
 # `hello` leaves CapabilityMidi out (as it does when ALSA fails to initialise at run time).
 if(MF_PLUGINHOST_MIDI)
@@ -100,9 +107,18 @@ add_library(mfph_core STATIC
 	src/protocol.hpp src/protocol.cpp
 	src/transport.hpp src/transport.cpp
 	src/server.hpp src/server.cpp
+	src/shm.hpp src/shm.cpp
 	src/mainthread.hpp
 	src/midi.hpp src/midi.cpp
+	src/plugins.hpp
 	src/version.hpp)
+if(MF_PLUGINHOST_VST3)
+	target_sources(mfph_core PRIVATE src/plugins.cpp)
+	target_link_libraries(mfph_core PUBLIC mfph_vst3_hosting)
+	target_compile_definitions(mfph_core PUBLIC MFPH_VST3=1)
+else()
+	target_sources(mfph_core PRIVATE src/plugins_none.cpp)
+endif()
 if(MF_PLUGINHOST_MIDI)
 	target_link_libraries(mfph_core PUBLIC mfph_rtmidi)
 	target_compile_definitions(mfph_core PUBLIC MFPH_MIDI=1)
@@ -145,5 +161,10 @@ if(BUILD_TESTING)
 	add_executable(mfplughost_tests tests/tests.cpp)
 	target_link_libraries(mfplughost_tests PRIVATE mfph_core)
 	target_compile_features(mfplughost_tests PRIVATE cxx_std_20)
+	if(MF_PLUGINHOST_VST3)
+		add_subdirectory(tests/plugins)
+		add_dependencies(mfplughost_tests mf_test_plugins)
+		target_compile_definitions(mfplughost_tests PRIVATE MFPH_TEST_PLUGINS="${MF_TEST_PLUGINS_BUNDLE}")
+	endif()
 	add_test(NAME mfplughost_tests COMMAND mfplughost_tests "$<TARGET_FILE:mfplughost>" "${CMAKE_CURRENT_BINARY_DIR}/test-output")
 endif()

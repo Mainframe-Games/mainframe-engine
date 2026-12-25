@@ -55,6 +55,10 @@ and `mfe music open Assets/Audio/Pan.mfres` starts with one. A sound takes the p
 
 Every edit can be undone, and Ctrl+S writes the file. A game that runs takes it over by [hot reload](../assets/hot-reload.md). Changes that others write to the file are loaded, as with songs. Sounds play on the `Master` bus, without the effects of the game's buses.
 
+## VST3 plugins
+
+The browser and the menus of instruments and effects also have the [VST3 plugins](studio-plugins.md) of the computer, when there are some. **Song › VST3 Plugins…** looks for them again.
+
 ## Changes from outside
 
 A person can listen while an agent writes: Studio watches the file of the open song, and loads what [`mfe music edit`](studio-cli.md#edits), a text editor or git writes to it.
@@ -110,6 +114,7 @@ Notes and clips go to the grid of **Snap**. The bar shows a count of gaps when t
 | `DawWindow.File`, `SongDocument.File`, `SongChanges` | Changes from outside: when they are looked at, what is taken or kept, and the differences in words |
 | `SongViewRequest` | `--music-view`: `pane=mixer&track=Bass&bar=5&fit` |
 | `SoundPanel`, `SoundDocument`, `SoundKnobs`, the canvases in `SoundCanvases.cs` | A sound in place of the song ([ADR 0436](../../memory/decisions/0436-sounds-in-studio.md)). Its document edits a copy of the resource, never the one that the game plays |
+| `DawWindow.Plugins` | The computer's [VST3 plugins](studio-plugins.md): scans, their menu, their own windows |
 | `DawSettings` | Where the panels are and which MIDI keyboards are listened to: `MainframeEngine/studio.json` in the folder for user data |
 
 - **Every edit is a step of the `SongDocument`**, as with `mfe music edit`. A drag is one step.

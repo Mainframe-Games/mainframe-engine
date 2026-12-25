@@ -4,7 +4,7 @@
 [Decisions for the owner](#decisions-for-the-owner).
 Built so far: M1 ([Studio](../audio/studio.md), ADR 0425) and M2 ([command line](../audio/studio-cli.md), ADR 0426).
 **Milestone:** [Studio](https://github.com/Mainframe-Games/mainframe-engine/milestone/9) (2.0), issues #384–#390;
-[Studio VST3](https://github.com/Mainframe-Games/mainframe-engine/milestone/10) (after 2.0), issue #391.
+[Studio VST3](https://github.com/Mainframe-Games/mainframe-engine/milestone/10) (in 2.0 after all: [VST3 plugins](../audio/studio-plugins.md)), issue #391.
 **Related:** [In-game editor](in-game-editor.md), [Agent-first tooling](agent-tooling.md),
 [ECS migration](ecs-migration.md), [Upgrade path](upgrade-path.md), [Editor phase-out](editor-phase-out.md) (ADR 0291),
 [Adaptive music](../audio/adaptive-music.md) (ADR 0196), the editor repo's `music-editor.md`, `music-effects.md`,
@@ -24,8 +24,8 @@ is not the main flow (owner, 2026-12-21).
   history. What changes is the thin layer that ties it to the editor shell (about 30 call sites on `EditorWorkspace`),
   which becomes a small host interface.
 - **Built-ins first (owner, 2026-12-21).** 2.0 ships the in-house wavetable synth and built-in effects, with full
-  piano roll and arrangement editing. VST3 hosting comes in a later release; its code stays in the editor repo until
-  then.
+  piano roll and arrangement editing. VST3 hosting was to come in a later release (it came
+  with M8, still in 2.0).
 - **Two assemblies in one package.** `MainframeEngine.Studio` (headless core: model, engine, synth, effects, render,
   bake, the plugin-host client) and `MainframeEngine.Studio.Daw` (the view). The core is what `mfe music` uses, so
   agents can describe, render, bake and check songs with no window or GPU.
@@ -88,7 +88,7 @@ touch the shell.
 ## Non-goals
 
 - Rewriting the DAW, or adding features during the move (same rule as the phase-out: features come after).
-- VST3 instruments and effects in 2.0. They come in a later release (M8 below). A VST3 instrument or insert in an
+- VST3 instruments and effects in 2.0 (as decided on 2026-12-21; changed on 2026-12-25, see M8 below). A VST3 instrument or insert in an
   older song is kept in the file untouched, bypassed on playback and render, and named in a notice.
 - Running instruments, sequencers or VST3 in shipped games. ADR 0196 stands: games play baked stems.
 - A standalone Music app or installer. The package is the product.
@@ -292,8 +292,8 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
 - [x] **M6: packaging.** The NuGet package, Debug-only props, `dotnet new mfgame --studio`, `mfe add studio`, export
   exclusions, template smoke checks ([Adding Studio to a game](../audio/daw.md#adding-studio-to-a-game), ADR 0429). Left: remove Music mode from `mainframe-editor` (its VST3 code kept on a branch for M8).
 - [x] **M7: agents.** Debug-link `music.*` methods ([Music](../tools/debug-link.md#music)), the `compose` skill, `mfe music new`.
-- [ ] **M8, after 2.0: VST3.** `PluginRack`, scanner, plugin window, the VST3 build of `mfplughost` and
-  `PluginIntegrationTests`; confirm the pinned VST3 SDK is 3.8 or later (MIT).
+- [x] **M8: VST3.** Done in 2.0 at the owner's request of 2026-12-25 ([VST3 plugins](../audio/studio-plugins.md), ADR 0438): `PluginRack`, scanner, plugin window, the VST3 build of `mfplughost` and
+  `PluginIntegrationTests`; the pinned VST3 SDK is 3.8.1 (MIT).
 - [ ] **Later, with ECS phases 4 and 7:** entity targets; canvases onto the post-node 2D overlay.
 
 ## Testing
