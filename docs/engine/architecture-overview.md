@@ -224,8 +224,8 @@ updates its entry here.
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, loader and saver, `AssetDatabase`;
   the `[Export]` attribute, `TypeRegistry`, JSON scene format
 - `MainframeEngine.Generators/` — Roslyn source generator for components, systems and resource types (referenced as an analyzer)
-- `MainframeEngine.SteamAudio/` — the only code that touches Steam Audio (`phonon`): an `AudioSpatializer` with an HRTF, as a NuGet package of its own; `build/fetch-steam-audio.sh`
-  downloads the library (ADR 0422, `docs/audio/steam-audio.md`). The engine's side is `Src/Audio/AudioSpatializer.cs` and `Graph/SpatialSmoother.cs`
+- `MainframeEngine.SteamAudio/` — the only code that touches Steam Audio (`phonon`): an `AudioSpatializer` with an HRTF and an `AudioAcoustics` for the reverb of a place, as a NuGet package of its own; `build/fetch-steam-audio.sh`
+  downloads the library (ADR 0422, `docs/audio/steam-audio.md`). The engine's side is `Src/Audio/AudioSpatializer.cs`, `AudioAcoustics.cs`, `AudioServer.Acoustics.cs`, `Threading/AcousticsWorker.cs` (surfaces, ADR 0423), `Graph/RoomMix.cs` and `Graph/SpatialSmoother.cs`
 - `MainframeEngine.Steamworks/` — the only code that touches Facepunch.Steamworks: `Src/` built twice under one assembly
   name (`Win64/`, `Posix/`, against Facepunch's two builds), copied to `<output>/steamworks/{win64,posix}/`
 - `MainframeEngine/Src/Rendering/` — Vulkan renderer, meshes/materials/textures, camera math, sky, shadows, scene grids,
