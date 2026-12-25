@@ -28,7 +28,7 @@ public readonly record struct NoteEvent(int Offset, int Pitch, int Velocity, boo
 }
 
 /// <summary>
-/// A track's sound source on the render thread: the built-in <see cref="WavetableSynth"/>; plugins come later. Implementations must not allocate in <see cref="Process"/> or <see cref="AllNotesOff"/>.
+/// A track's sound source on the render thread: the built-in <see cref="WavetableSynth"/>, or a VST3 <see cref="PluginInstrument"/>. Implementations must not allocate in <see cref="Process"/> or <see cref="AllNotesOff"/>.
 /// </summary>
 public interface IInstrument
 {
@@ -74,7 +74,7 @@ public interface IBuiltinInstrument : IInstrument
 }
 
 /// <summary>
-/// A track or master insert on the render thread: a <see cref="BuiltinEffect"/>. Must not allocate in <see cref="Process"/>.
+/// A track or master insert on the render thread: a <see cref="BuiltinEffect"/> in this process, or a VST3 <see cref="PluginEffect"/> in the helper. Must not allocate in <see cref="Process"/>.
 /// </summary>
 public interface IEffect
 {

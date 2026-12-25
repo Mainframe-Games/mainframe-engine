@@ -9,15 +9,14 @@ internal sealed class StudioTool : IStudio, IDebugMethods
     private readonly SceneTree _tree;
     private readonly string? _settingsPath;
     private readonly string? _projectRoot;
+    private readonly bool _scansPlugins; // not in tests
     private DawWindow? _window;
     private bool _wasHeld;
     private bool _wasAsked; // whether to save, and that has been on the screen
     private bool _mayQuit;
 
     public StudioTool(SceneTree tree)
-        : this(tree, null, DawSettings.DefaultPath)
-    {
-    }
+        : this(tree, null, DawSettings.DefaultPath) => _scansPlugins = true;
 
     /// <param name="tree">The game's.</param>
     /// <param name="projectRoot">The project's folder; null for where the game was built from.</param>
@@ -44,6 +43,8 @@ internal sealed class StudioTool : IStudio, IDebugMethods
             _tree.Input.ReleaseAll(); // the keys that are down are let go of in here
         _tree.Input.MouseModeOverride = MouseMode.Visible;
         _window.Show();
+        if (_scansPlugins && PluginScanner.IsFirstScan)
+            _window.ScanPlugins(force: false, isQuiet: true);
     }
 
     public void OpenSong(string path, string? view = null)
@@ -83,7 +84,10 @@ internal sealed class StudioTool : IStudio, IDebugMethods
     /// <summary>The game is about to end. False for not yet: it is asked whether to save the song. Whoever closes it again means it.</summary>
     public bool MayQuit()
     {
-        if (_mayQuit || _window is not { HasUnsaved: true } window)
+        if (_mayQuit)
+            return true;
+        _window?.CapturePlugins(onlyShown: true);
+        if (_window is not { HasUnsaved: true } window)
             return true;
         if (window.IsDialogOpen)
             return _wasAsked; // SDL tells of one click on the button of the window twice

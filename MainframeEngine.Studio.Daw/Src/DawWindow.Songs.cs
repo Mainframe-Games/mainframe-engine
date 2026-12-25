@@ -79,7 +79,7 @@ internal sealed partial class DawWindow
         SongPlayer player;
         try
         {
-            player = new SongPlayer(_tree.Servers.Get<AudioServer>());
+            player = new SongPlayer(_tree.Servers.Get<AudioServer>(), plugins: MakeRack);
         }
         catch
         {
@@ -146,6 +146,7 @@ internal sealed partial class DawWindow
 
         try
         {
+            CapturePlugins(onlyShown: false);
             if (path is not null)
                 Rename(tab, Path.GetFullPath(path));
             tab.Document.Save();
@@ -188,6 +189,7 @@ internal sealed partial class DawWindow
     /// <summary>Goes on once the sound and the song are saved, or are not to be. It does not when that is cancelled.</summary>
     public void AskToSave(Action then) => AskToSaveSound(() =>
     {
+        CapturePlugins(onlyShown: true);
         if (HasUnsavedSong)
             AskToSave(Tab!.DisplayName, () => Save(), then);
         else

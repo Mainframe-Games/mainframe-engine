@@ -308,6 +308,31 @@ public sealed class MusicCliTests : IDisposable
     }
 
     [Fact]
+    public void EditsTakeThePluginsOfTheComputer()
+    {
+        var catalog = new PluginCatalog([
+            new("S1", "Synth", "Fake", "1.0", "Instrument", true, "/fake/S1.vst3"), new("H1", "Half", "Fake", "1.0", "Fx", false, "/fake/H1.vst3"),
+            new("H2", "Half", "Other", "1.0", "Fx", false, "/fake/H2.vst3")]);
+        using var song = SongDocument.Load(Abs(Path));
+        void Apply(string edits)
+        {
+            using var json = JsonDocument.Parse(edits);
+            SongEdits.Apply(song, json.RootElement, plugins: catalog);
+        }
+
+        Apply("""[{ "op": "setTrack", "track": "Bass", "plugin": "synth" }, { "op": "addInsert", "track": "Bass", "plugin": "Half (Other)" }, { "op": "addInsert", "track": "master", "plugin": "H1", "bypass": true }]""");
+        var bass = song.Song.Tracks[0];
+        Assert.Equal(("S1", "vst3"), (bass.Instrument!.Plugin!.ClassId, bass.Instrument.Plugin.Format));
+        Assert.Equal("H2", Assert.Single(bass.Inserts).Plugin!.ClassId);
+        Assert.True(Assert.Single(song.Song.Master.Inserts).Bypass);
+        Assert.Null(SongCheck.Unplayed(bass, catalog));
+        Assert.Equal("Synth (Fake), Half", SongCheck.Unplayed(bass));
+        foreach (var (plugin, message) in new[] { ("Half", "several plugins"), ("Synth", "not an effect"), ("Gone", "mfe music plugins") })
+            Assert.Contains(message, Assert.Throws<SongEditException>(() => Apply($$"""[{ "op": "addInsert", "track": "Bass", "plugin": "{{plugin}}" }]""")).Message, StringComparison.Ordinal);
+        Assert.Throws<SongEditException>(() => Apply("""[{ "op": "setTrack", "track": "Bass", "plugin": "S1", "preset": "Bass/Sub Bass" }]"""));
+    }
+
+    [Fact]
     public void TheTextNamesTheNotesOfEachBarAndTheListsWhatThereIs()
     {
         Ok(Run("describe", Path));

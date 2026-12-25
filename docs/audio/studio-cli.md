@@ -17,6 +17,7 @@ ADR 0426.
 | `mfe music open [<song>]` | the [window](daw.md) with the song; it loads what `edit` saves meanwhile. Also takes the `.mfres` of an [impact or granular sound](daw.md#sounds), as `snapshot` does |
 | `mfe music snapshot <song> --out song.png [--track Bass] [--bar 5] [--pane mixer]` | a picture of the window: the tracks, and under them a track's notes, the mixer or the curves |
 | `mfe music presets`, `mfe music effects [<id>]` | the synth's presets; the effects, or the parameters of one (`wavetable`: the synth's) |
+| `mfe music plugins [--rescan] [--add-folder <dir>] [--remove-folder <dir>]` | this computer's [VST3 plugins](studio-plugins.md), and those that could not be loaded |
 
 `<song>` is a path in the project or a song's name. In this repository: `just mfe music list --project Examples/Demo`.
 
@@ -54,6 +55,7 @@ A JSON list of objects with an `op`, made in order through `SongDocument` like e
   an edit does not know is an error. `--check` makes the edits and saves nothing.
 - **Things are named** by id or by name (tracks, sections, markers, layers, parameters), or by their index at that point
   (clips, inserts, curves, transitions). The result lists what the edits made. `"master"` is the track of the master's inserts.
+- **A plugin** is named by its ID in `mfe music plugins`, its name, or its name and maker as in `"Vital (Vital Audio)"`.
 - **A position** is ticks (960 to a quarter note) or `"bar:beat"` from `"1:1"`, also `"3:2.5"` and `"3:2:480"`. In a
   note it counts from the clip's start.
 - **A length** is ticks, `"2 bars"`, `"1.5 beats"`, or a note value: `"1/8"`, dotted `"1/8."`, triplet `"1/8t"`.
@@ -61,8 +63,8 @@ A JSON list of objects with an `op`, made in order through `SongDocument` like e
 | Op | Properties |
 |---|---|
 | `setSong` | `tempo`, `timeSignature` `[4, 4]`, `volumeDb`, `loop` {`enabled`, `start`, `end`}, `render` {`output`, `sampleRate`, `quality`, `tailSeconds`, `seamlessLoop`, `sampleFormat`} |
-| `addTrack`, `setTrack`, `removeTrack` | `track`; `kind` (`instrument`, `audio`; new tracks), `name`, `volumeDb`, `pan`, `mute`, `solo`, `color`, `layer`, `index`; the synth: `preset`, or a whole `patch`, and `params` {name: value} |
-| `addInsert`, `setInsert`, `removeInsert` | `track`; `effect` (new ones) or `insert`; `params`, `bypass`, `index` |
+| `addTrack`, `setTrack`, `removeTrack` | `track`; `kind` (`instrument`, `audio`; new tracks), `name`, `volumeDb`, `pan`, `mute`, `solo`, `color`, `layer`, `index`; the synth: `preset`, or a whole `patch`, and `params` {name: value}; or a VST3 instrument: `plugin` |
+| `addInsert`, `setInsert`, `removeInsert` | `track`; `effect` or, for VST3, `plugin` (new ones), or `insert`; `params` (built-in effects), `bypass`, `index` |
 | `addClip` | `track`, `start`, `length`; `notes`, or on an audio track `file`, `offset`, `gainDb` |
 | `setClip`, `copyClip`, `removeClip` | `track`, `clip`; `start`, `length`, `toTrack`, `file`, `offset`, `gainDb`; a copy: `start`, `times`, `toTrack` |
 | `setNotes`, `addNotes` | `track`, `clip`, `notes` |
@@ -82,7 +84,7 @@ A JSON list of objects with an `op`, made in order through `SongDocument` like e
 | `adaptive` | the validator's findings: overlapping sections, rules that never fire, notes across a section's end |
 | `missing-sound`, `missing-stem` | a clip's sound, or a baked stem, that is not in the project (errors) |
 | `stale-bake` | the song changed since it was baked |
-| `not-played`, `sound` | an instrument or insert the engine does not have (VST3), or a wavetable that cannot be read |
+| `not-played`, `sound` | an instrument or insert that is not here, such as a VST3 plugin this computer does not have, or a wavetable that cannot be read |
 | `silent-track` | a track without clips, or whose clips never get above −60 dB |
 | `clipping` | samples over full scale, in the song or in a section |
 | `loop-click` | the sound jumps where the loop, or a looping section, starts again |

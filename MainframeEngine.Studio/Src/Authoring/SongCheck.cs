@@ -42,27 +42,40 @@ public static class SongCheck
     // How much larger than the steps around it the seam's must be; a loud high note has large steps everywhere.
     private const float ClickRatio = 4;
 
-    /// <summary>What of a track is left out of playing (VST3 plugins, unknown built-ins), or null when all of it plays.</summary>
-    public static string? Unplayed(SongTrack track)
+    /// <summary>What of a track is left out of playing (plugins this computer does not have, unknown built-ins), or null when all of it plays.</summary>
+    /// <param name="plugins">The plugins that can be played; null for none.</param>
+    public static string? Unplayed(SongTrack track, PluginCatalog? plugins = null)
     {
         ArgumentNullException.ThrowIfNull(track);
         var names = new List<string>();
-        if (track.Kind == SongTrackKind.Instrument && track.Instrument is { IsWavetable: false } instrument)
+        if (track.Kind == SongTrackKind.Instrument && track.Instrument is { IsWavetable: false } instrument && !Has(plugins, instrument.Plugin))
             names.Add(instrument.DisplayName);
-        names.AddRange(track.Inserts.Where(static i => !i.Bypass && (i.Builtin is null || BuiltinEffects.Find(i.Builtin) is null)).Select(static i => i.DisplayName));
+        names.AddRange(track.Inserts.Where(i => IsUnplayed(i, plugins)).Select(static i => i.DisplayName));
         return names.Count == 0 ? null : string.Join(", ", names);
     }
 
+    /// <summary>An insert that lets the sound through unchanged because its plugin or effect is not there.</summary>
+    public static bool IsUnplayed(PluginInsert insert, PluginCatalog? plugins)
+    {
+        ArgumentNullException.ThrowIfNull(insert);
+        return !insert.Bypass && (insert.Builtin is { } id ? BuiltinEffects.Find(id) is null : !Has(plugins, insert.Plugin));
+    }
+
+    private static bool Has(PluginCatalog? plugins, PluginDescriptor? plugin) => plugins?.Find(plugin?.ClassId) is not null;
+
     /// <summary>Checks <paramref name="song"/>, rendering it once and each section once.</summary>
+    /// <param name="plugins">See <see cref="SongBakeOptions.Plugins"/>; null: plugins are not played.</param>
+    /// <param name="catalog">The plugins that <paramref name="plugins"/> can play; null for <see cref="PluginCatalog.Current"/>.</param>
     public static SongCheckReport Run(Song song, string songName, AssetDatabase database, Func<SongTrack, int, IInstrument?>? instrumentFactory = null,
-        Func<string, AudioStream?>? clipLoader = null, CancellationToken cancellation = default)
+        Func<string, AudioStream?>? clipLoader = null, Func<int, PluginRack?>? plugins = null, PluginCatalog? catalog = null, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(song);
         ArgumentNullException.ThrowIfNull(database);
+        catalog = plugins is null ? null : catalog ?? PluginCatalog.Current;
         var problems = new List<SongProblem>();
         foreach (var p in SongAdaptiveValidator.Validate(song))
             problems.Add(new(p.Severity == AdaptiveProblemSeverity.Error ? SongProblemSeverity.Error : SongProblemSeverity.Warning, "adaptive", p.Message, p.Subject));
-        Tracks(song, database, problems);
+        Tracks(song, database, catalog, problems);
         var bake = SongBaker.StateOf(song, songName, database, out var missing);
         foreach (var path in missing)
             problems.Add(new(SongProblemSeverity.Error, "missing-stem", $"The baked stem {path} is gone; bake the song again.", path));
@@ -72,8 +85,8 @@ public static class SongCheck
         var levels = new List<SongLevel>();
         if (song.EndTick > 0)
         {
-            Whole(song, problems, levels, instrumentFactory, clipLoader, cancellation);
-            Sections(song, problems, levels, instrumentFactory, clipLoader, cancellation);
+            Whole(song, problems, levels, instrumentFactory, clipLoader, plugins, catalog, cancellation);
+            Sections(song, problems, levels, instrumentFactory, clipLoader, plugins, cancellation);
         }
         else
         {
@@ -92,12 +105,12 @@ public static class SongCheck
         return new SongLevel(name, samples.Length / 2.0 / rate, 20 * Math.Log10(Math.Max(peak, 1e-10)), LoudnessMeter.Integrated(samples, rate));
     }
 
-    private static void Tracks(Song song, AssetDatabase database, List<SongProblem> problems)
+    private static void Tracks(Song song, AssetDatabase database, PluginCatalog? catalog, List<SongProblem> problems)
     {
         foreach (var track in song.Tracks)
         {
-            if (Unplayed(track) is { } unplayed)
-                problems.Add(new(SongProblemSeverity.Warning, "not-played", $"{track.Name}: {unplayed} is not played, as the engine does not have it.", track.Id));
+            if (Unplayed(track, catalog) is { } unplayed)
+                problems.Add(new(SongProblemSeverity.Warning, "not-played", $"{track.Name}: {unplayed} is not played, as it is not here.", track.Id));
             foreach (var clip in track.Clips)
             {
                 if (clip is not AudioClip audio)
@@ -113,25 +126,25 @@ public static class SongCheck
 
         foreach (var insert in song.Master.Inserts)
         {
-            if (!insert.Bypass && (insert.Builtin is null || BuiltinEffects.Find(insert.Builtin) is null))
-                problems.Add(new(SongProblemSeverity.Warning, "not-played", $"Master: {insert.DisplayName} is not played, as the engine does not have it."));
+            if (IsUnplayed(insert, catalog))
+                problems.Add(new(SongProblemSeverity.Warning, "not-played", $"Master: {insert.DisplayName} is not played, as it is not here."));
         }
     }
 
     // The song from its start to its end once, whatever its loop, for the tracks' levels; then the seam of its loop.
     private static void Whole(Song song, List<SongProblem> problems, List<SongLevel> levels, Func<SongTrack, int, IInstrument?>? instrumentFactory,
-        Func<string, AudioStream?>? clipLoader, CancellationToken cancellation)
+        Func<string, AudioStream?>? clipLoader, Func<int, PluginRack?>? plugins, PluginCatalog? catalog, CancellationToken cancellation)
     {
         var once = song.Clone();
         once.Loop.Enabled = false;
         var tracks = new Dictionary<string, (float Peak, string? Status)>(StringComparer.Ordinal);
-        var samples = SongRenderer.RenderToBuffer(once, tracks, out _, instrumentFactory, clipLoader, cancellation);
+        var samples = SongRenderer.RenderToBuffer(once, tracks, out _, instrumentFactory, clipLoader, plugins, cancellation);
         var rate = SongBaker.RateOf(song);
         Level(song.Adaptive is null ? "song" : "song, start to end", samples, rate, problems, levels, clipping: song.Adaptive is null);
         var anySolo = song.Tracks.Exists(static t => t.Solo);
         foreach (var track in song.Tracks)
         {
-            if (Unplayed(track) is not null)
+            if (Unplayed(track, catalog) is not null)
                 continue;
             var (peak, status) = tracks.GetValueOrDefault(track.Id);
             if (status is not null)
@@ -146,17 +159,17 @@ public static class SongCheck
 
         if (song.Loop.Enabled && song.Loop.End > song.Loop.Start && song.Adaptive is null)
         {
-            var looped = SongRenderer.RenderToBuffer(song, out var loop, instrumentFactory, clipLoader, progress: null, cancellation);
+            var looped = SongRenderer.RenderToBuffer(song, out var loop, instrumentFactory, clipLoader, progress: null, plugins, cancellation);
             Seam(looped, looped, (int)Math.Round(loop.LoopStart * rate), "The song", null, problems);
         }
     }
 
     private static void Sections(Song song, List<SongProblem> problems, List<SongLevel> levels, Func<SongTrack, int, IInstrument?>? instrumentFactory,
-        Func<string, AudioStream?>? clipLoader, CancellationToken cancellation)
+        Func<string, AudioStream?>? clipLoader, Func<int, PluginRack?>? plugins, CancellationToken cancellation)
     {
         if (song.Adaptive is not { } adaptive)
             return;
-        var options = new SongBakeOptions { InstrumentFactory = instrumentFactory, ClipLoader = clipLoader };
+        var options = new SongBakeOptions { InstrumentFactory = instrumentFactory, ClipLoader = clipLoader, Plugins = plugins };
         foreach (var section in adaptive.Sections)
         {
             if (section.End <= section.Start)

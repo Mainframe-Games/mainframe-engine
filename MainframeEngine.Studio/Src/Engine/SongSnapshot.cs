@@ -14,10 +14,13 @@ public readonly record struct AudioClipSpan(long StartFrame, long EndFrame, long
 public sealed class SongSnapshot
 {
     internal SongSnapshot(int sampleRate, double tempo, int ppq, TrackSnapshot[] tracks, float masterGain, bool loopEnabled,
-        long loopStartFrame, long loopEndFrame, long endFrame, IEffect[]? masterEffects = null, AdaptiveSnapshot? adaptive = null)
+        long loopStartFrame, long loopEndFrame, long endFrame, EffectStage[]? masterStages = null, PluginRack? plugins = null,
+        AdaptiveSnapshot? adaptive = null)
     {
         Adaptive = adaptive;
-        MasterEffects = masterEffects ?? [];
+        MasterStages = masterStages ?? [];
+        MasterEffects = EffectStage.Flatten(MasterStages);
+        Plugins = plugins;
         SampleRate = sampleRate;
         Tempo = tempo;
         Ppq = ppq;
@@ -32,17 +35,27 @@ public sealed class SongSnapshot
         {
             AnySolo |= t.Solo;
             MaxTrackLatency = Math.Max(MaxTrackLatency, t.LatencyFrames);
+            HasTrackPlugins |= t.HasPlugins;
         }
     }
 
     /// <summary>The song's adaptive music (sections, layers, the director), or null when it has no sections.</summary>
     public AdaptiveSnapshot? Adaptive { get; }
 
-    /// <summary>The master's inserts in order, without VST3 ones (bypassed ones crossfade inside).</summary>
+    /// <summary>The master's inserts in order (bypassed VST3 inserts left out; bypassed built-ins crossfade inside).</summary>
     public IEffect[] MasterEffects { get; }
+
+    /// <summary>The master chain as runs of built-in (in process) and VST3 (one plugin-host round trip) inserts.</summary>
+    public EffectStage[] MasterStages { get; }
+
+    /// <summary>The rack batching the plugin chains, when the song has one.</summary>
+    public PluginRack? Plugins { get; }
 
     /// <summary>The slowest track chain's latency: every other track is delayed to it (plugin delay compensation).</summary>
     public int MaxTrackLatency { get; }
+
+    /// <summary>Any track has a plugin instrument or plugin insert.</summary>
+    public bool HasTrackPlugins { get; }
 
     public int SampleRate { get; }
     public double Tempo { get; }
@@ -76,6 +89,20 @@ public sealed class SongSnapshot
     }
 }
 
+/// <summary>
+/// A run of inserts of one kind: built-ins (<see cref="Plugin"/> false, processed in place on the render thread) or VST3
+/// plugins (processed in one plugin-host round trip with every other track's plugin stage at the same depth).
+/// </summary>
+public readonly record struct EffectStage(bool Plugin, IEffect[] Effects)
+{
+    internal static IEffect[] Flatten(EffectStage[] stages) => stages.Length switch
+    {
+        0 => [],
+        1 => stages[0].Effects,
+        _ => [.. stages.SelectMany(s => s.Effects)],
+    };
+}
+
 /// <summary>One track of a <see cref="SongSnapshot"/>.</summary>
 public sealed class TrackSnapshot
 {
@@ -102,13 +129,21 @@ public sealed class TrackSnapshot
     public AudioClipSpan[] AudioClips { get; internal set; } = [];
     public IInstrument? Instrument { get; internal set; }
 
-    /// <summary>The track's inserts in order, without VST3 ones (bypassed ones crossfade inside).</summary>
+    /// <summary>The track's inserts in order (bypassed VST3 inserts left out; bypassed built-ins crossfade inside).</summary>
     public IEffect[] Effects { get; internal set; } = [];
+
+    /// <summary>
+    /// The chain as runs of built-in and VST3 inserts, in order. A plugin instrument opens the first stage (a plugin stage,
+    /// maybe without effects), so it and the VST3 inserts after it share one round trip.
+    /// </summary>
+    public EffectStage[] Stages { get; internal set; } = [];
 
     /// <summary>The instrument's and inserts' latency in frames.</summary>
     public int LatencyFrames { get; internal set; }
 
-    /// <summary>A problem the track shows ("not played: …"), or null.</summary>
+    internal bool HasPlugins => Array.Exists(Stages, static s => s.Plugin);
+
+    /// <summary>A problem the track shows ("missing plugin: …", "not played: …"), or null.</summary>
     public string? Status { get; internal set; }
 
     /// <summary>Audible under the mute/solo rules: not muted, and soloed when any track is.</summary>
@@ -129,6 +164,8 @@ public sealed class SongSnapshotBuilder
     private readonly Dictionary<string, float[]?> _clips = new(StringComparer.Ordinal);
     private readonly Func<SongTrack, int, IInstrument?> _instrumentFactory;
     private readonly Func<string, AudioStream?> _clipLoader;
+    private readonly PluginRack? _plugins;
+    private readonly Dictionary<PluginInsert, PluginEffect> _effects = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<PluginInsert, BuiltinEffect> _builtins = new(ReferenceEqualityComparer.Instance);
     private int _generation;
 
@@ -138,9 +175,11 @@ public sealed class SongSnapshotBuilder
     /// <see cref="DefaultInstrument"/>.
     /// </param>
     /// <param name="clipLoader">Loads an audio clip's file (UID or project path); null uses <see cref="LoadClip"/>.</param>
+    /// <param name="plugins">Loads plugin instruments and inserts (null: plugins are not played).</param>
     public SongSnapshotBuilder(int sampleRate, Func<SongTrack, int, IInstrument?>? instrumentFactory = null,
-        Func<string, AudioStream?>? clipLoader = null)
+        Func<string, AudioStream?>? clipLoader = null, PluginRack? plugins = null)
     {
+        _plugins = plugins;
         ArgumentOutOfRangeException.ThrowIfLessThan(sampleRate, 8000);
         SampleRate = sampleRate;
         _instrumentFactory = instrumentFactory ?? DefaultInstrument;
@@ -201,7 +240,11 @@ public sealed class SongSnapshotBuilder
 
                 slot.Generation = ++_generation;
                 slot.InstrumentKey = instrumentKey;
-                slot.Instrument = track.Kind == SongTrackKind.Instrument ? _instrumentFactory(track, SampleRate) : null;
+                ReleaseInstrument(slot.Instrument);
+                slot.Instrument = track.Kind != SongTrackKind.Instrument ? null
+                    : _plugins is not null && track.Instrument is { Plugin: { } descriptor } instrument
+                        ? new PluginInstrument(_plugins.Acquire(instrument, descriptor, true, track.Name))
+                        : _instrumentFactory(track, SampleRate);
             }
 
             // A built-in instrument configured by its descriptor gets every edit pushed (no new instance, no lost state).
@@ -223,9 +266,12 @@ public sealed class SongSnapshotBuilder
                 BuildInstrumentTrack(track, snapshot, ToFrames);
             else
                 BuildAudioTrack(track, snapshot, ToFrames);
-            snapshot.Effects = Effects(track.Inserts, seenInserts, out var insertError);
+            snapshot.Stages = Stages(track.Inserts, track.Name, seenInserts, snapshot.Instrument is PluginInstrument, out var insertError);
+            snapshot.Effects = EffectStage.Flatten(snapshot.Stages);
             snapshot.LatencyFrames = (snapshot.Instrument?.LatencyFrames ?? 0) + snapshot.Effects.Sum(e => e.LatencyFrames);
-            if (snapshot.Instrument is IBuiltinInstrument { Status: { } builtinStatus })
+            if (snapshot.Instrument is PluginInstrument { Instance.Error: { } instrumentError })
+                snapshot.Status = instrumentError;
+            else if (snapshot.Instrument is IBuiltinInstrument { Status: { } builtinStatus })
                 snapshot.Status ??= builtinStatus;
             snapshot.Status ??= insertError;
             foreach (var clip in track.Clips)
@@ -237,12 +283,19 @@ public sealed class SongSnapshotBuilder
         foreach (var id in _slots.Keys.Where(id => !seen.Contains(id)).ToList())
         {
             _freeSlots.Push(_slots[id].Index);
+            ReleaseInstrument(_slots[id].Instrument);
             _slots.Remove(id);
         }
 
-        var masterEffects = Effects(song.Master.Inserts, seenInserts, out var masterError);
+        var masterStages = Stages(song.Master.Inserts, "Master", seenInserts, false, out var masterError);
         if (masterError is not null)
             Log.Warning($"[Music] Master insert: {masterError}");
+        foreach (var insert in _effects.Keys.Where(i => !seenInserts.Contains(i)).ToList())
+        {
+            _plugins?.Release(_effects[insert].Instance);
+            _effects.Remove(insert);
+        }
+
         foreach (var insert in _builtins.Keys.Where(i => !seenInserts.Contains(i)).ToList())
             _builtins.Remove(insert);
 
@@ -250,7 +303,23 @@ public sealed class SongSnapshotBuilder
         var loopValid = loop.Enabled && loop.End > loop.Start;
         var adaptive = AdaptiveSnapshot.Build(song, SampleRate, ToFrames, t => _slots.TryGetValue(t.Id, out var s) ? s.Index : -1);
         return new SongSnapshot(SampleRate, song.Tempo, song.Ppq, [.. tracks], AudioMath.DbToLinear(song.Master.VolumeDb), loopValid,
-            ToFrames(loop.Start), ToFrames(loop.End), end, masterEffects, adaptive);
+            ToFrames(loop.Start), ToFrames(loop.End), end, masterStages, _plugins, adaptive);
+    }
+
+    /// <summary>Unloads every plugin this builder loaded (the player or render is done).</summary>
+    public void ReleasePlugins()
+    {
+        foreach (var slot in _slots.Values)
+        {
+            ReleaseInstrument(slot.Instrument);
+            slot.Instrument = null;
+            slot.InstrumentKey = "";
+        }
+
+        foreach (var effect in _effects.Values)
+            _plugins?.Release(effect.Instance);
+        _effects.Clear();
+        _builtins.Clear();
     }
 
     /// <summary>UI thread: the instrument playing track <paramref name="trackId"/> (the synth window's displays), or null.</summary>
@@ -273,41 +342,84 @@ public sealed class SongSnapshotBuilder
         return null;
     }
 
-    // One instance for each insert object, kept while it exists; parameters are pushed on every build. VST3 inserts of older songs are left out (docs/proposals/studio-package.md, M8).
-    private IEffect[] Effects(List<PluginInsert> inserts, HashSet<PluginInsert> seen, out string? error)
+    private void ReleaseInstrument(IInstrument? instrument)
+    {
+        if (instrument is PluginInstrument plugin)
+            _plugins?.Release(plugin.Instance);
+    }
+
+    // A chain as stages: runs of built-ins (one instance per insert object, kept while it exists, parameters pushed on
+    // every build) and runs of VST3 inserts (bypassed ones left out; skipped without a plugin rack).
+    private EffectStage[] Stages(List<PluginInsert> inserts, string context, HashSet<PluginInsert> seen, bool pluginInstrument, out string? error)
     {
         error = null;
-        if (inserts.Count == 0)
+        if (inserts.Count == 0 && !pluginInstrument)
             return [];
-        var effects = new List<IEffect>();
+        var stages = new List<EffectStage>();
+        var run = new List<IEffect>();
+        var runIsPlugin = pluginInstrument;
+        var open = pluginInstrument;
         foreach (var insert in inserts)
         {
             if (!seen.Add(insert))
                 continue;
-            if (insert.Builtin is not { } id)
+            IEffect? effect;
+            if (insert.Builtin is { } id)
             {
-                if (insert.Plugin is not null && !insert.Bypass)
-                    error ??= "not played: insert " + insert.DisplayName + ", as there are no VST3 plugins here yet";
-                continue;
-            }
-
-            if (!_builtins.TryGetValue(insert, out var builtin) || !string.Equals(builtin.Info.Id, id, StringComparison.Ordinal))
-            {
-                if (BuiltinEffects.Find(id) is not { } info)
+                if (!_builtins.TryGetValue(insert, out var builtin) || !string.Equals(builtin.Info.Id, id, StringComparison.Ordinal))
                 {
-                    error ??= "unknown built-in effect: " + id;
+                    if (BuiltinEffects.Find(id) is not { } info)
+                    {
+                        error ??= "unknown built-in effect: " + id;
+                        continue;
+                    }
+
+                    builtin = info.Create(SampleRate);
+                    _builtins[insert] = builtin;
+                }
+
+                builtin.Apply(insert.Params, insert.Bypass);
+                effect = builtin;
+            }
+            else
+            {
+                if (insert.Plugin is not { } descriptor)
+                    continue;
+                if (_plugins is null)
+                {
+                    if (!insert.Bypass)
+                        error ??= "not played: insert " + insert.DisplayName + " is a VST3 plugin, and nothing here plays those";
                     continue;
                 }
 
-                builtin = info.Create(SampleRate);
-                _builtins[insert] = builtin;
+                if (!_effects.TryGetValue(insert, out var plugin))
+                {
+                    plugin = new PluginEffect(_plugins.Acquire(insert, descriptor, false, context));
+                    _effects[insert] = plugin;
+                }
+
+                if (!insert.Bypass && plugin.Instance.Error is { } e)
+                    error ??= "insert " + e;
+                if (insert.Bypass)
+                    continue;
+                effect = plugin;
             }
 
-            builtin.Apply(insert.Params, insert.Bypass);
-            effects.Add(builtin);
+            var isPlugin = effect is PluginEffect;
+            if (open && isPlugin != runIsPlugin)
+            {
+                stages.Add(new EffectStage(runIsPlugin, [.. run]));
+                run.Clear();
+            }
+
+            runIsPlugin = isPlugin;
+            open = true;
+            run.Add(effect);
         }
 
-        return [.. effects];
+        if (open)
+            stages.Add(new EffectStage(runIsPlugin, [.. run]));
+        return [.. stages];
     }
 
     private static void BuildInstrumentTrack(SongTrack track, TrackSnapshot snapshot, Func<double, long> toFrames)
@@ -334,7 +446,7 @@ public sealed class SongSnapshotBuilder
         if (snapshot.Instrument is null && track.Instrument is { } silent)
         {
             snapshot.Status = silent.Plugin is not null
-                ? "not played: " + silent.DisplayName + ", as there are no VST3 plugins here yet"
+                ? "not played: " + silent.DisplayName + " is a VST3 plugin, and nothing here plays those"
                 : "not played: there is no instrument " + silent.DisplayName;
         }
     }
@@ -403,7 +515,7 @@ public sealed class SongSnapshotBuilder
     private static string InstrumentKey(SongTrack track) => track.Instrument switch
     {
         null => "none",
-        { Plugin: { } p } => "plugin:" + p.ClassId,
+        { Plugin: { } p } => "plugin:" + p.ClassId + "#" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(track.Instrument), // its state is its own
         { Builtin: { } b } => "builtin:" + b,
         _ => "none",
     };

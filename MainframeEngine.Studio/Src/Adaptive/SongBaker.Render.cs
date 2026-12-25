@@ -24,7 +24,7 @@ public static partial class SongBaker
     /// Renders one section of <paramref name="song"/> in isolation, the way the bake does: only the tracks of layer
     /// <paramref name="layerId"/> (null: every layer, the section's mix), from a clean start at the section's downbeat,
     /// notes starting inside the section only, held notes cut at its end, master volume without master inserts, plugin
-    /// latency dropped. A stinger's body includes its tail. For tests and the bake; on the calling thread.
+    /// latency dropped. A stinger's body includes its tail. What cannot play is left out, and the log says so. On the calling thread.
     /// </summary>
     public static SongStemAudio RenderStem(Song song, string sectionId, string? layerId, SongBakeOptions? options = null,
         CancellationToken cancellation = default)
@@ -38,7 +38,8 @@ public static partial class SongBaker
         var length = grid.LengthFrames((int)Math.Round(section.Length / (double)song.TicksPerBar));
         var isolated = Isolate(song, section.Start, section.End,
             t => layerId is null || string.Equals(SongAdaptiveCompiler.LayerOf(song, t), layerId, StringComparison.Ordinal));
-        var samples = RenderRange(isolated, rate, length + TailFramesOf(song, rate), options, cancellation);
+        using var rack = options.Plugins?.Invoke(rate);
+        var samples = RenderRange(isolated, rate, length + TailFramesOf(song, rate), options, rack, problems: null, cancellation);
         return Split(samples, length, rate, section.Kind == MusicSectionKind.Stinger);
     }
 
@@ -183,45 +184,61 @@ public static partial class SongBaker
     /// <summary>
     /// Renders <paramref name="frames"/> frames of an isolated song from its tick 0 with a fresh engine and fresh
     /// instruments. The chain's plugin-delay-compensation latency is rendered first and dropped, so frame 0 is the
-    /// downbeat.
+    /// downbeat. <paramref name="problems"/> gets the tracks whose plugins cannot play, and nothing is rendered then; without it they are left out.
     /// </summary>
-    internal static float[] RenderRange(Song isolated, int rate, long frames, SongBakeOptions options, CancellationToken cancellation)
+    internal static float[] RenderRange(Song isolated, int rate, long frames, SongBakeOptions options, PluginRack? rack,
+        List<string>? problems, CancellationToken cancellation)
     {
         if (frames * 2 > Array.MaxLength)
             throw new InvalidOperationException("The section is too long to bake.");
-        var builder = new SongSnapshotBuilder(rate, options.InstrumentFactory, options.ClipLoader);
-        // Built-in synths start building their wavetables on the first build: wait for them, then build again.
-        var snapshot = builder.Build(isolated);
-        WavetableCache.WaitForPending();
-        snapshot = builder.Build(isolated);
-        foreach (var track in snapshot.TrackList)
+        var builder = new SongSnapshotBuilder(rate, options.InstrumentFactory, options.ClipLoader, rack);
+        try
         {
-            if (track.Status is not { } status || isolated.FindTrack(track.Id) is not { } source)
-                continue;
-            Log.Warning($"[Music] Bake: track {source.Name}: {status}");
-        }
+            // Built-in synths start building their wavetables on the first build: wait for them, then build again.
+            var snapshot = builder.Build(isolated);
+            WavetableCache.WaitForPending();
+            snapshot = builder.Build(isolated);
+            foreach (var track in snapshot.TrackList)
+            {
+                if (track.Status is not { } status || isolated.FindTrack(track.Id) is not { } source)
+                    continue;
+                if (problems is not null && UsesPlugins(source))
+                    problems.Add($"{source.Name}: {status}");
+                else
+                    Log.Warning($"[Music] Bake: track {source.Name}: {status}");
+            }
 
-        var latency = Math.Min(snapshot.MaxTrackLatency, SongEngine.MaxCompensationFrames);
-        var engine = new SongEngine(rate);
-        engine.SetSnapshot(snapshot);
-        engine.SeekFrames(0);
-        engine.Play();
-        var result = new float[frames * 2];
-        var block = new float[SongEngine.BlockFrames * 2];
-        var total = latency + frames;
-        for (long done = 0; done < total;)
+            if (problems is { Count: > 0 })
+                return [];
+
+            var latency = Math.Min(snapshot.MaxTrackLatency, SongEngine.MaxCompensationFrames);
+            var engine = new SongEngine(rate);
+            engine.SetSnapshot(snapshot);
+            engine.SeekFrames(0);
+            engine.Play();
+            var result = new float[frames * 2];
+            var block = new float[SongEngine.BlockFrames * 2];
+            var total = latency + frames;
+            for (long done = 0; done < total;)
+            {
+                cancellation.ThrowIfCancellationRequested();
+                var count = (int)Math.Min(SongEngine.BlockFrames, total - done);
+                var span = block.AsSpan(0, count * 2);
+                engine.Process(span);
+                if (rack is { Xruns: > 0 })
+                    throw new PluginHostException($"A plugin did not finish a block within {PluginRack.OfflineBlockTimeout.TotalSeconds:0} s; the bake stopped.");
+                // Keep the frames from `latency` on: the compensated chain's downbeat.
+                var keepFrom = Math.Max(done, latency);
+                if (done + count > keepFrom)
+                    span[(int)((keepFrom - done) * 2)..].CopyTo(result.AsSpan((int)((keepFrom - latency) * 2)));
+                done += count;
+            }
+
+            return result;
+        }
+        finally
         {
-            cancellation.ThrowIfCancellationRequested();
-            var count = (int)Math.Min(SongEngine.BlockFrames, total - done);
-            var span = block.AsSpan(0, count * 2);
-            engine.Process(span);
-            // Keep the frames from `latency` on: the compensated chain's downbeat.
-            var keepFrom = Math.Max(done, latency);
-            if (done + count > keepFrom)
-                span[(int)((keepFrom - done) * 2)..].CopyTo(result.AsSpan((int)((keepFrom - latency) * 2)));
-            done += count;
+            builder.ReleasePlugins();
         }
-
-        return result;
     }
 }

@@ -19,7 +19,8 @@ public static class SongEdits
 {
     /// <summary>Makes every edit of <paramref name="edits"/>: a list, or an object with a list <c>ops</c>.</summary>
     /// <param name="projectRoot">Where <c>preset</c> finds the project's own synth presets; null: only the factory's.</param>
-    public static IReadOnlyList<SongEditCreated> Apply(SongDocument document, JsonElement edits, string? projectRoot = null)
+    /// <param name="plugins">What <c>plugin</c> finds; null for <see cref="PluginCatalog.Current"/>.</param>
+    public static IReadOnlyList<SongEditCreated> Apply(SongDocument document, JsonElement edits, string? projectRoot = null, PluginCatalog? plugins = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         if (edits.ValueKind == JsonValueKind.Object && edits.TryGetProperty("ops", out var list))
@@ -35,7 +36,7 @@ public static class SongEdits
             {
                 var reader = new SongEditReader(element, document.Song);
                 op = reader.String("op");
-                new Edit(document, reader, projectRoot, (kind, id) => created.Add(new SongEditCreated(index, kind, id))).Run(op);
+                new Edit(document, reader, projectRoot, plugins, (kind, id) => created.Add(new SongEditCreated(index, kind, id))).Run(op);
             }
             catch (Exception e) when (e is SongEditException or ArgumentException or InvalidOperationException)
             {
@@ -57,7 +58,7 @@ public static class SongEdits
         return message.TrimEnd('.');
     }
 
-    private readonly struct Edit(SongDocument document, SongEditReader read, string? projectRoot, Action<string, string> created)
+    private readonly struct Edit(SongDocument document, SongEditReader read, string? projectRoot, PluginCatalog? plugins, Action<string, string> created)
     {
         private const string MasterName = "master";
 
@@ -188,12 +189,14 @@ public static class SongEdits
             var (mute, solo) = (read.Bool("mute"), read.Bool("solo"));
             var (color, hasColor) = (read.OptionalString("color"), read.Has("color"));
             var (layer, hasLayer) = (read.OptionalString("layer"), read.Has("layer"));
-            var preset = read.OptionalString("preset");
+            var (preset, plugin) = (read.OptionalString("preset"), read.OptionalString("plugin"));
             var patch = read.Object("patch", SongJsonContext.Default.SynthPatch);
             var values = read.Numbers("params");
             Done();
             if (preset is not null && patch is not null)
                 throw new SongEditException("give a preset or a patch, not both");
+            if (plugin is not null && (preset is not null || patch is not null || values is not null))
+                throw new SongEditException("a preset, a patch and params are the wavetable synth's; a track with a plugin has none");
             if (name is not null)
                 document.RenameTrack(track, name);
             if (volume is { } db)
@@ -210,6 +213,13 @@ public static class SongEdits
                 document.SetTrackLayer(track, layer is null or SongLayer.MainId ? null : Layer(layer).Id);
             if (preset is not null || patch is not null)
                 SetPatch(track, preset, patch);
+            if (plugin is not null)
+            {
+                if (track.Kind != SongTrackKind.Instrument)
+                    throw new SongEditException($"'{track.Name}' is an audio track: it has no instrument");
+                document.SetTrackInstrument(track, new InstrumentDescriptor { Plugin = FindPlugin(plugin, isInstrument: true) });
+            }
+
             if (values is not null)
             {
                 foreach (var id in values.Keys)
@@ -250,13 +260,32 @@ public static class SongEdits
         private void AddInsert()
         {
             var track = Chain();
-            var effect = read.String("effect");
+            var plugin = read.OptionalString("plugin");
+            var effect = plugin is null ? read.String("effect") : "";
             var (values, bypass) = (read.Numbers("params"), read.Bool("bypass"));
             var index = read.Int("index") ?? -1;
             Done();
-            var insert = document.AddBuiltinInsert(track, effect, index);
+            var insert = plugin is null ? document.AddBuiltinInsert(track, effect, index) : document.AddInsert(track, FindPlugin(plugin, isInstrument: false), index);
             SetInsertValues(insert, values, bypass);
             created("insert", Text(Inserts(document, track).IndexOf(insert)));
+        }
+
+        // By class ID, by name, or by name and maker.
+        private PluginDescriptor FindPlugin(string given, bool isInstrument)
+        {
+            var catalog = plugins ?? PluginCatalog.Current;
+            var kind = isInstrument ? "instrument" : "effect";
+            var found = catalog.Find(given) is { } exact ? [exact]
+                : catalog.Plugins.Where(p => string.Equals(p.Name, given, StringComparison.OrdinalIgnoreCase) || string.Equals(p.DisplayName, given, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (found.Count > 1)
+                found = [.. found.Where(p => p.IsInstrument == isInstrument)];
+            return found switch
+            {
+                [var only] when only.IsInstrument == isInstrument => only.ToDescriptor(),
+                [_] => throw new SongEditException($"'{given}' is not an {kind}"),
+                [] => throw new SongEditException($"there is no VST3 {kind} '{given}' on this computer; `mfe music plugins` lists them"),
+                _ => throw new SongEditException($"'{given}' is several plugins: {string.Join(", ", found.Select(static p => $"{p.DisplayName} {p.ClassId}"))}"),
+            };
         }
 
         private void SetInsert()

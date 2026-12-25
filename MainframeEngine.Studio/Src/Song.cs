@@ -192,7 +192,7 @@ public sealed class SongTrack
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Layer { get; set; }
 
-    /// <summary>Instrument tracks: the built-in wavetable synth, or a plugin, which is kept but not played (null: silent).</summary>
+    /// <summary>Instrument tracks: the built-in wavetable synth, or a VST3 plugin (null: silent).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public InstrumentDescriptor? Instrument { get; set; }
 

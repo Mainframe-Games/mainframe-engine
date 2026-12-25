@@ -97,6 +97,7 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
         if (!IsShown)
             return;
         Tab?.Deactivate();
+        ClosePluginWindows();
         SoundPanel.Stop();
         Popup.Close();
         Screen.Visible = false;
@@ -122,6 +123,7 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
         SoundPanel.SetRect(ViewArea);
         Midi.Update();
         UpdateFile();
+        UpdatePlugins();
         SongView.Update(delta);
         SongPanel.Tick(Tab);
         SynthWindow.Tick(Tab);
