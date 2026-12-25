@@ -31,7 +31,12 @@ check "$work/steamaudio.zip" "$sha256"
 curl -fsSL --retry 3 -o "$work/LICENSE.md" "https://raw.githubusercontent.com/ValveSoftware/steam-audio/v$version/LICENSE.md"
 check "$work/LICENSE.md" "$license_sha256"
 
-unzip -q "$work/steamaudio.zip" steamaudio/THIRDPARTY.md steamaudio/lib/windows-x64/phonon.dll steamaudio/lib/linux-x64/libphonon.so steamaudio/lib/osx/libphonon.dylib -d "$work"
+files=(steamaudio/THIRDPARTY.md steamaudio/lib/windows-x64/phonon.dll steamaudio/lib/linux-x64/libphonon.so steamaudio/lib/osx/libphonon.dylib)
+if command -v unzip >/dev/null; then
+    unzip -q "$work/steamaudio.zip" "${files[@]}" -d "$work"
+else # as on GitHub's Windows images; the tar of Windows reads zips, that of Git does not
+    "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf "$(cygpath -w "$work/steamaudio.zip")" -C "$(cygpath -w "$work")" "${files[@]}"
+fi
 rm -rf "$out"
 for rid in win-x64 linux-x64 osx-arm64 osx-x64; do # the macOS file is for both
     mkdir -p "$out/runtimes/$rid/native"
