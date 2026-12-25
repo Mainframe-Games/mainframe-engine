@@ -97,7 +97,7 @@ Breaking one of these fails a build, a test or a game.
 **Boundaries**
 
 - Library calls stay in their folder: Jolt and Box2D in `Src/Physics`, SoundFlow behind `AudioServer`, DotRecast in
-  `Src/Navigation/Meshes3D`, Facepunch.Steamworks in `MainframeEngine.Steamworks`.
+  `Src/Navigation/Meshes3D`, Facepunch.Steamworks in `MainframeEngine.Steamworks`, Steam Audio in `MainframeEngine.SteamAudio`.
 - `Plugins/` is vendored: do not modify it. Natives come from `natives.yml` ([natives](docs/export/natives.md)).
 - **New NuGet packages are discussed first.** Versions live in `Directory.Packages.props`, never on a `PackageReference`; the
   SDK is pinned in `global.json`.

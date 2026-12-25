@@ -116,6 +116,8 @@ internal sealed class AudioGraph : IDisposable
     {
         // The master mixer disposes its components recursively (bus mixers, players, their sources).
         Buses[0].Mixer.Dispose();
+        foreach (var voice in Voices)
+            voice.Smoother.Spatial?.Dispose();
     }
 
     internal sealed record BusNode(Mixer Mixer, BusProcessor Fader, LowPassModifier? LowPass, int Parent, int FirstVoice, int VoiceCount,

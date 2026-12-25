@@ -102,6 +102,11 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj', 'global.json') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      # The library MainframeEngine.SteamAudio is tested with; a pinned release of Valve's, checked against its hash.
+      - name: Fetch Steam Audio
+        shell: bash
+        run: build/fetch-steam-audio.sh
+
       - name: Restore
         run: dotnet restore MainframeEngine.slnx
 
