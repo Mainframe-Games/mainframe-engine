@@ -127,6 +127,19 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
         }
     }
 
+    /// <summary>Waits until the worker is done, however it ended.</summary>
+    public void Wait()
+    {
+        try
+        {
+            _worker?.Wait();
+        }
+        catch (AggregateException)
+        {
+            // Finish reports it.
+        }
+    }
+
     /// <summary>Takes up what the worker did.</summary>
     public void Finish()
     {
@@ -209,15 +222,7 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
     public void Dispose()
     {
         Cancel();
-        try
-        {
-            _worker?.Wait();
-        }
-        catch (AggregateException)
-        {
-            // Nobody waits for this cell any more.
-        }
-
+        Wait();
         Release();
         _cancel.Dispose();
     }

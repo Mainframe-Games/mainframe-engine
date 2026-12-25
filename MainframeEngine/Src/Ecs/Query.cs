@@ -17,8 +17,8 @@ namespace MainframeEngine.Ecs;
 public sealed class Query
 {
     private readonly World _world;
-    private readonly int[] _with;
-    private readonly int[] _without;
+    private int[] _with;
+    private int[] _without;
     private readonly List<Archetype> _matches = [];
     private int _archetypesSeen;
 
@@ -80,6 +80,14 @@ public sealed class Query
 
     internal bool HasFilter(ReadOnlySpan<int> with, ReadOnlySpan<int> without) =>
         with.SequenceEqual(_with) && without.SequenceEqual(_without);
+
+    /// <summary>Asks for the next version of the components in <paramref name="swaps"/>, as <see cref="World.Swap"/> puts them in place. One that is gone is not asked for.</summary>
+    internal void Swap(IReadOnlyDictionary<int, ComponentSwap> swaps)
+    {
+        (_with, _without) = (World.SwappedIds(_with, swaps), World.SwappedIds(_without, swaps));
+        _matches.Clear();
+        _archetypesSeen = 0;
+    }
 
     private void Refresh()
     {

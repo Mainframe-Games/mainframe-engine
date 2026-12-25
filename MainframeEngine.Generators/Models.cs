@@ -144,7 +144,7 @@ internal enum SystemParameterKind
 }
 
 /// <summary>A parameter of a <c>[System]</c> method: its kind and the component or resource type, fully qualified.</summary>
-internal sealed record SystemParameterModel(SystemParameterKind Kind, string Type);
+internal sealed record SystemParameterModel(string Name, SystemParameterKind Kind, string Type);
 
 /// <summary>A static method marked <c>[System]</c>.</summary>
 internal sealed record SystemModel(

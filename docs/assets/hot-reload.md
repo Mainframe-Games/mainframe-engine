@@ -87,7 +87,7 @@ A material keeps the values it has. A parameter that is new has the default of t
 - A deleted file stays with the running game.
 - Files that a build makes, other than shaders and translations, need that build.
 - On Linux the system limits how many folders can be watched. The game says when it cannot watch one; `reload.assets` works all the same.
-- Code is not reloaded.
+- Code is reloaded in another way: [code reload](../tools/code-reload.md).
 
 ## Tests
 
