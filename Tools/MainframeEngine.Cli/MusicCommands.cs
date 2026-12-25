@@ -31,10 +31,17 @@ internal static class MusicCommands
                 A part of it to a file of your own: the bars from --from up to and including --to, or one section.
           bake <song>
                 The stems and .mfmusic an adaptive song plays from in the game. Only what changed is rendered again.
+          open [<song>] [--track <name>] [--bar <n>] [--pane roll|mixer|curves|none] [--debug-port <n>]
+                Builds the game and opens Studio's window with the song, or with the list of songs, until it is closed. A song
+                that `edit` or anybody else saves meanwhile is loaded into the window.
+          snapshot <song> --out <file.png> [--track <name>] [--bar <n>] [--pane roll|mixer|curves|none]
+                A picture of that window: the song from the bar on, and a track's notes. Needs a GPU.
           presets
                 The wavetable synth's presets: the factory's and the project's.
           effects [<id>]
                 The built-in effects, or the parameters of one (`wavetable` for the synth's).
+
+        open and snapshot also take --desktop <csproj> and --no-build. The game needs Studio in its Debug builds.
 
         <song> is a .mfsong of the project (Assets/Music/Theme.mfsong), or its name when only one has it.
         """;
@@ -66,6 +73,8 @@ internal static class MusicCommands
                 "check" => Check(command, json, output),
                 "render" => Render(command, json, output),
                 "bake" => Bake(command, json, output),
+                "open" => OpenWindow(command, error),
+                "snapshot" => Snapshot(command, json, output, error),
                 "presets" => Presets(command, json, output),
                 "effects" => Effects(command, json, output),
                 _ => throw new UsageException($"unknown music command '{args[0]}'"),
@@ -133,6 +142,33 @@ internal static class MusicCommands
         }
 
         return new OpenSong(SongDocument.Load(path), MfeProject.ProjectPath(path));
+    }
+
+    private static int OpenWindow(CommandLine command, TextWriter error)
+    {
+        using var project = MfeProject.Open(command.Option("--project"));
+        if (command.Positionals.Count == 0)
+            return MusicWindow.Open(null, command, project.Root, error);
+        using var song = Open(project, command).Document;
+        if (command.Positionals.Count > 1)
+            throw new UsageException($"unexpected '{command.Positionals[1]}'");
+        return MusicWindow.Open(MfeProject.ProjectPath(song.FilePath), command, project.Root, error);
+    }
+
+    private static int Snapshot(CommandLine command, bool json, TextWriter output, TextWriter error)
+    {
+        using var project = MfeProject.Open(command.Option("--project"));
+        using var song = Open(project, command).Document;
+        if (command.Positionals.Count > 1)
+            throw new UsageException($"unexpected '{command.Positionals[1]}'");
+        var exit = MusicWindow.Snapshot(MfeProject.ProjectPath(song.FilePath), command, project.Root, error, out var picture);
+        if (exit != 0)
+            return exit;
+        if (json)
+            WriteJson(output, w => w.WriteString("path", picture));
+        else
+            output.WriteLine(picture);
+        return 0;
     }
 
     private static void Positionals(CommandLine command, int most)

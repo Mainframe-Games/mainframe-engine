@@ -83,6 +83,13 @@ public sealed class Song
         }
     }
 
+    /// <summary>Takes over everything of another song, whose lists and tracks are then in both.</summary>
+    internal void SetTo(Song other)
+    {
+        (Format, Uid, Tempo, TimeSignature, Ppq) = (other.Format, other.Uid, other.Tempo, other.TimeSignature, other.Ppq);
+        (Loop, Render, Master, Tracks, Adaptive, Extra) = (other.Loop, other.Render, other.Master, other.Tracks, other.Adaptive, other.Extra);
+    }
+
     /// <summary>A deep copy (through the JSON form, so opaque plugin data is copied exactly).</summary>
     public Song Clone() => SongFormat.Parse(SongFormat.Write(this), "clone").Song;
 }

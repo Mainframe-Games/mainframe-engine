@@ -183,6 +183,9 @@ public sealed record GameHostOptions
     /// <summary><c>--music &lt;song&gt;</c>: Studio alone with a song of the project, and none of the game (docs/audio/daw.md). Debug builds with the package MainframeEngine.Studio only.</summary>
     public string? MusicPath { get; init; }
 
+    /// <summary><c>--music-view &lt;view&gt;</c>: what of that song to show, such as <c>pane=mixer&amp;track=Bass&amp;bar=5&amp;fit</c> (docs/audio/daw.md).</summary>
+    public string? MusicView { get; init; }
+
     /// <summary><c>--watch-code</c>: a saved source file reloads the game's code (docs/tools/code-reload.md). Debug builds only.</summary>
     public bool WatchCode { get; init; }
 
@@ -259,6 +262,9 @@ public sealed record GameHostOptions
                     break;
                 case "--music":
                     options = options with { MusicPath = Value(args, ref i) };
+                    break;
+                case "--music-view":
+                    options = options with { MusicView = Value(args, ref i) };
                     break;
                 case "--watch-code":
                     options = options with { WatchCode = true };
@@ -392,6 +398,8 @@ public sealed record GameHostOptions
             throw new ArgumentException("--record needs a window: --headless has no renderer to record (drop one of the two).");
         if (options.RecordInputPath is { } recorded && options.ReplayInputPath is { } replayed && Path.GetFullPath(recorded) == Path.GetFullPath(replayed))
             throw new ArgumentException("--record-input would overwrite the file that --replay-input reads: name another one.");
+        if (options.MusicView is not null && options.MusicPath is null)
+            throw new ArgumentException("--music-view shows a part of the song that --music <song> opens.");
         if (options.StateAt >= 0 != options.StateOutPath is not null)
             throw new ArgumentException("--state-at <tick> and --state-out <file> go together.");
         if (options.FailOn.HasFlag(RunConditions.Divergence) && options.ReplayInputPath is null)

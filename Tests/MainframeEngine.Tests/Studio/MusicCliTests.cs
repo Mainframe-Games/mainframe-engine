@@ -79,6 +79,17 @@ public sealed class MusicCliTests : IDisposable
     }
 
     [Fact]
+    public void TheWindowIsToldWhatToShow()
+    {
+        static string[] View(params string[] args) => MusicWindow.View(new CommandLine(args, MfeCli.Flags), fits: true);
+        Assert.Equal(["--music-view", "pane=mixer&track=Bass%20%26%20Sub&bar=5&fit"], View("--pane", "mixer", "--track", "Bass & Sub", "--bar", "5"));
+        Assert.Equal("Bass & Sub", MainframeEngine.Studio.Daw.SongViewRequest.Parse("track=Bass%20%26%20Sub").Track);
+        Assert.Throws<UsageException>(static () => View("--pane", "lyrics"));
+        Assert.Throws<UsageException>(static () => View("--bar", "0"));
+        Assert.Throws<ArgumentException>(static () => GameHostOptions.Parse(["--music-view", "fit"]));
+    }
+
+    [Fact]
     public void EditsMakeTheSongTheyDescribe()
     {
         var song = Load();

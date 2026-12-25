@@ -173,7 +173,7 @@ internal static class RunCommand
     }
 
     // Only what an earlier run wrote: the folder may hold other files.
-    private static void Clear(string folder)
+    internal static void Clear(string folder)
     {
         Directory.CreateDirectory(folder);
         foreach (var name in (string[])["report.json", "log.jsonl", "console.txt", DebugClient.FileName])

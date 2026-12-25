@@ -10,7 +10,8 @@ internal interface IStudio : IEngineTool
 {
     /// <summary>Opens a song, with Studio if it is closed.</summary>
     /// <param name="path">The file, or its path in the project.</param>
-    void OpenSong(string path);
+    /// <param name="view">What of it to show, as <c>--music-view</c> has it; null for its start.</param>
+    void OpenSong(string path, string? view = null);
 }
 
 /// <summary>Finds Studio.</summary>

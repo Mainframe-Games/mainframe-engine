@@ -9,6 +9,9 @@
         body.song-doc { background-color: #15171c; pointer-events: none; }
         #song-headers, #song-split-pane, #song-switcher, #song-mixer, .notice, #song-empty-actions, #song-recent { pointer-events: auto; }
         .notice { flex: 0 0 auto; padding: 4dp 10dp; background-color: #3a2a0d; color: #fcd34d; font-size: 12dp; }
+        #file-notice { display: flex; align-items: center; }
+        #file-notice span { flex: 1 1 auto; }
+        #file-notice button { margin-left: 6dp; }
 
         #song-top { display: flex; flex-direction: row; flex: 1 1 auto; min-height: 96dp; }
         #song-headers { display: flex; flex-direction: column; flex: 0 0 190dp; width: 190dp; background-color: #262931; border-right: 1dp #3b3f4b; }
@@ -221,6 +224,12 @@
     </div>
     <div id="song-main" data-if="has_tab">
     <div class="notice" data-if="readonly">{{notice}}</div>
+    <div id="file-notice" class="notice" data-if="file_notice != ''">
+        <span>{{file_notice}}</span>
+        <button data-command="file.compare" data-tooltip="Compare — what the file has that yours does not">Compare</button>
+        <button data-command="file.take" data-tooltip="Load the File — your changes that are not saved can be brought back with Undo">Load the File</button>
+        <button data-command="file.keep" data-tooltip="Keep Mine — saving writes over the file">Keep Mine</button>
+    </div>
     <div id="song-top">
         <div id="song-headers">
             <div class="ruler-head">
