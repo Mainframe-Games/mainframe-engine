@@ -52,6 +52,8 @@ world.Add(entity, new VisibilityRange(0f, 80f) { EndMargin = 5f });      // fade
 - **`EntityMeshes` reads the game's world once a frame**, before the first view, and only chunks whose [change ticks](../engine/ecs.md#change-ticks) are new.
   Instances that only moved are written on the job workers.
 - **Entities with the same mesh, material and overlay share an `EntityLook`**: the GPU resources and the set they are drawn with. They are in one batch.
+  A look is brought up to date every frame only while an entity with it is `Visible`. Hidden ones, such as the levels of a terrain's chunks that are not drawn, cost
+  nothing: they are made when the entity comes, and what changed since is read in the frame in which one is shown.
 - **100,000 of them** cost nothing while they stand still, 0.5 ms when 1,000 spread over all of them moved and 8 ms when all did, on a 4-core cloud machine.
 - **Picking** returns it in `PickResult.Entity`.
 - **A mesh with a `Skinned`** follows [a skeleton](../animation/entities.md) and has a look of its own.
