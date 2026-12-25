@@ -1,0 +1,59 @@
+# Impact sounds
+
+An `ImpactSound` is the sound of something that is hit, made while it plays: it rings with the tones of its material and clicks where it is touched. A harder hit is louder and brighter, a
+larger object sounds lower and rings for longer, and no two hits are the same. One sound of wood does for every crate of a game, without a recording
+([ADR 0315](../../memory/decisions/0315-procedural-sound-in-the-runtime.md), [ADR 0418](../../memory/decisions/0418-hits-ring-with-the-tones-of-their-material.md)).
+
+## Bodies that sound
+
+`ImpactSounds` beside a `Body3D` is all there is to add; there is no system. One of the two bodies has to report its contacts:
+
+```csharp
+var wood = ResourceHandle.Of(ImpactSound.Of(ImpactMaterial.Wood));
+
+commands.Spawn(new LocalTransform(place), default(GlobalTransform), new Body3D(mass: 20f) { ReportsContacts = true }, new Collider3D(box), new BodyVelocity3D(),
+    new ImpactSounds(wood));
+```
+
+- Each frame the `AudioServer` reads the [`ContactBegan`](../physics/physics.md#contacts-and-triggers-of-entities) events. Of the two bodies, each that has `ImpactSounds` sounds, where they touch: a barrel that
+  falls on a metal floor gives two sounds.
+- The force is the `Impulse` of the contact, the size comes from the collider (`Size` sets another), and where it is hit from the distance to its middle.
+- Slower than `MinSpeed` (0.3 m/s) they touch without a sound. After a hit, a body is quiet for 50 ms.
+- What nobody would hear takes no voice. When many crates fall at once, the bus drops the quietest as it does with [any other sound](audio.md#virtual-voices), and a [wall](audio.md#sounds-behind-walls) muffles them.
+- It is for 3D. A 2D game reads the events itself and calls `PlayImpact`; the impulse there is in kg pixels/s.
+
+## Any other hit
+
+A sword, a bullet, a footstep:
+
+```csharp
+audio.PlayImpact(metal, new ImpactHit(impulse: 6f) { Size = 0.9f, Edge = 1f }, position: tip);
+```
+
+`Edge` is where it is hit: 0 in the middle, where every other tone hardly rings, 1 at an edge, where all do. An `ImpactSound` is also an `AudioStream`; played as one, it is a hit of `FullImpulse`.
+
+## Making one
+
+It is written in code or as a `.mfres`.
+
+| `ImpactSound` | |
+|---|---|
+| `Material` | `Wood`, `Metal`, `Glass`, `Stone`, `Plastic`, `Ceramic` or `Flesh`: the tones, the click and the brightness |
+| `Size` | The largest side in metres, for hits that do not say. Twice the size is an octave lower and rings twice as long |
+| `FullImpulse` | The impulse in kg m/s of a hit at full volume. At a tenth it is 15 dB quieter; nothing is more than 6 dB louder, only brighter. A mass of 5 kg that falls from 20 cm has 10 |
+| `Modes`, `ModesSize` | Its own tones (frequency, seconds to −60 dB, gain) instead of the material's, up to 32, and the size of the object they were measured on |
+| `Click`, `BrightnessHz` | With `Modes`: how loud the click is, and above which frequency a hit of `FullImpulse` has less and less |
+| `Seed` | Each hit is up to 2 % higher or lower, and each tone a little louder or quieter. With a seed all hits are alike |
+
+After a change in code, call `Rebuild`.
+
+## How it works
+
+`ModalSource` runs on the audio thread, on the same voices as any other sound. A tone is a point that turns around a shrinking circle; four are worked out at once. Each ends when it is 70 dB below full volume, the
+sound with the last one. The click is noise that dies away within milliseconds. A hit is short or long as it was light or heavy: its brightness goes with the square root of the impulse.
+
+32 tones cost 12 µs of each 10 ms block in the cloud (`MixBlock480FramesImpact`). Nothing allocates after the first hit on a voice.
+
+## Not there yet
+
+Scraping and rolling, which need a contact that is told for as long as it lasts, and finding the tones in a recording, which is planned for [Studio](../proposals/studio-package.md).

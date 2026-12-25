@@ -536,6 +536,12 @@ public sealed partial class AudioServer : IFrameServer
         Vector3? position = null, int priority = 0, bool whilePaused = false)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        return PlayOneShot(stream, bus, volumeDb, pitchScale, position, priority, whilePaused, hit: null, from: default);
+    }
+
+    // hit: of an ImpactSound, null for one at full volume. from: what sounds, which is not in its own way.
+    private AudioVoiceHandle PlayOneShot(AudioStream stream, string bus, float volumeDb, float pitchScale, Vector3? position, int priority, bool whilePaused, ImpactHit? hit, Entity from)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (stream.GetSource() is not { } source)
             return default;
@@ -549,10 +555,10 @@ public sealed partial class AudioServer : IFrameServer
         var pitch = float.IsNaN(pitchScale) ? 1f : Math.Clamp(pitchScale, 0.01f, 16f);
         var parameters = VoiceParams.Default;
         ComputeOneShot(volume, pitch, position, ref parameters);
-        var wall = position is { } place && HasOccluders ? WallBefore(place, default) : default;
+        var wall = position is { } place && HasOccluders ? WallBefore(place, from) : default;
         wall.Apply(ref parameters);
         stream.GetLoopFrames(source, out var loopStart, out var loopEnd);
-        var handle = Play(source, _buses[busIndex], priority, stream.Loop, loopStart, loopEnd, position.HasValue, parameters, whilePaused, stream.PitchRandomness);
+        var handle = Play(source, _buses[busIndex], priority, stream.Loop, loopStart, loopEnd, position.HasValue, parameters, whilePaused, stream.PitchRandomness, hit);
         if (!handle.IsValid)
             return handle;
 
@@ -599,7 +605,7 @@ public sealed partial class AudioServer : IFrameServer
             return;
         ref var slot = ref _slots[handle.Index];
         var source = slot.Source!;
-        if (source is GranularProgram)
+        if (source is GranularProgram or ImpactProgram)
             return; // it has no places to go to
         var frame = Math.Max(0, seconds) * source.SampleRate;
         if (source.Frames > 0)
@@ -722,6 +728,7 @@ public sealed partial class AudioServer : IFrameServer
         UpdateBusGains();
 
         var paused = Tree?.Paused ?? false;
+        PlayImpacts();
         UpdateEmitters(paused);
         for (var i = 0; i < _slots.Length; i++)
         {
@@ -946,7 +953,7 @@ public sealed partial class AudioServer : IFrameServer
     // ---------------------------------------------------------------------------------------------
 
     private AudioVoiceHandle Play(AudioSource source, AudioBus bus, int priority, bool loop, long loopStart, long loopEnd, bool positional, in VoiceParams initial,
-        bool whilePaused, float pitchRandomness)
+        bool whilePaused, float pitchRandomness, ImpactHit? hit)
     {
         var index = AllocateVoice(bus, priority);
         if (index < 0)
@@ -956,12 +963,12 @@ public sealed partial class AudioServer : IFrameServer
         }
 
         return Begin(index, source, bus, owner: null, priority, startFrame: 0, loop, loopStart, loopEnd, positional, initial, whilePaused,
-            NextPitchVariation(pitchRandomness), fadeIn: 0f);
+            NextPitchVariation(pitchRandomness), fadeIn: 0f, hit);
     }
 
     // On a free slot.
     private AudioVoiceHandle Begin(int index, AudioSource source, AudioBus bus, EmitterVoice? owner, int priority, double startFrame, bool loop, long loopStart, long loopEnd,
-        bool positional, VoiceParams initial, bool whilePaused, float pitchVariation, float fadeIn)
+        bool positional, VoiceParams initial, bool whilePaused, float pitchVariation, float fadeIn, ImpactHit? hit = null)
     {
         if (source is AudioGeneratorTemplate generator)
             source = generator.CreatePlay(); // each play of a generator gets its own ring
@@ -992,6 +999,8 @@ public sealed partial class AudioServer : IFrameServer
         var seed = 0u;
         if (source is GranularProgram granular)
             seed = PrepareGranular(index, ref slot, granular);
+        else if (source is ImpactProgram impact)
+            seed = PrepareImpact(index, impact, ref hit);
 
         if (slot.PitchVariation != 1f)
             initial.Pitch = Math.Clamp(initial.Pitch * slot.PitchVariation, 0.01f, 16f);
@@ -1002,7 +1011,7 @@ public sealed partial class AudioServer : IFrameServer
 
         // Started while it may not run (e.g. the tree is paused): it starts paused, in the same command, before it sounds.
         slot.Paused = !(owner?.Active ?? (whilePaused || Tree is not { Paused: true }));
-        StartVoice(index, ref slot, source, startFrame, initial, slot.Paused, seed, fadeIn);
+        StartVoice(index, ref slot, source, startFrame, initial, slot.Paused, seed, hit.GetValueOrDefault(), fadeIn);
         return new AudioVoiceHandle(index, slot.Generation);
     }
 
@@ -1037,7 +1046,7 @@ public sealed partial class AudioServer : IFrameServer
     }
 
     private void StartVoice(int index, ref VoiceSlot slot, AudioSource source, double startFrame, in VoiceParams parameters,
-        bool startPaused, uint seed, float fadeIn)
+        bool startPaused, uint seed, in ImpactHit hit, float fadeIn)
     {
         var streamGeneration = source is AudioStreamSource streamSource ? RequestStream(index, ref slot, streamSource, startFrame) : 0;
 
@@ -1062,6 +1071,7 @@ public sealed partial class AudioServer : IFrameServer
             Params = parameters,
             StartPaused = startPaused,
             Seed = seed,
+            Hit = hit,
             FadeSeconds = fadeIn,
         });
     }

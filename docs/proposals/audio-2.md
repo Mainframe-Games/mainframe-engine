@@ -135,6 +135,8 @@ and fit the voice pool, so virtual voices, occlusion and Steam Audio apply to th
 
 ### Modal synthesis: impacts
 
+**Built** (AU4, #405) but for scraping and rolling: [Impact sounds](../audio/impacts.md), with what changed from this text.
+
 An impact excites a bank of damped resonators (modes: frequency, decay, gain) plus a short filtered-noise burst for the
 contact click.
 

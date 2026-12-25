@@ -145,7 +145,7 @@ internal sealed class AudioMixRoot : SoundComponent
             {
                 voice.Play(command.Generation, source, voice.StreamChannel, command.StreamGeneration, command.Frame,
                     command.Params, command.Positional, command.Loop, command.LoopStart, command.LoopEnd, command.StartPaused, command.Seed,
-                    command.FadeSeconds);
+                    command.Hit, command.FadeSeconds);
             }
 
             return;

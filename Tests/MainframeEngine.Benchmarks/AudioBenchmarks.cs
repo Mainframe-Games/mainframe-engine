@@ -28,6 +28,8 @@ public class AudioBenchmarks : IDisposable
     private AudioServer _entityServer = null!;
     private readonly Entity[] _entities = new Entity[Emitters];
     private AudioServer _granularServer = null!;
+    private AudioServer _impactServer = null!;
+    private readonly ImpactSound _impact = new() { Seed = 1, Click = 0f, Modes = [.. Enumerable.Range(1, 32).Select(static i => new ImpactMode(100f * i, 60f, 1f))] };
     private SceneTree _crowdTree = null!;
     private AudioServer _crowdServer = null!;
     private Entity _crowdEar;
@@ -105,6 +107,10 @@ public class AudioBenchmarks : IDisposable
             ],
         }, "SFX");
         _granularServer.RenderNullDevice(48000);
+
+        _impactServer = AudioServer.Create(new AudioOptions { Device = AudioDeviceMode.NullManual, BusLayoutPath = null });
+        _impactServer.PlayImpact(_impact, new ImpactHit(10f));
+        _impactServer.RenderNullDevice(480);
 
         for (var i = 0; i < 30; i++)
         {
@@ -208,6 +214,15 @@ public class AudioBenchmarks : IDisposable
     [Benchmark]
     public void MixBlock480FramesGranular() => _granularServer.RenderNullDevice(480);
 
+    /// <summary>The audio thread making one device block of an <see cref="ImpactSound"/> of 32 tones (#405). It is struck again before they are gone.</summary>
+    [Benchmark]
+    public void MixBlock480FramesImpact()
+    {
+        if (_impactServer.Stats.ActiveVoices == 0)
+            _impactServer.PlayImpact(_impact, new ImpactHit(10f));
+        _impactServer.RenderNullDevice(480);
+    }
+
     [GlobalCleanup]
     public void Dispose()
     {
@@ -216,6 +231,7 @@ public class AudioBenchmarks : IDisposable
         _entityTree.Shutdown();
         _entityServer.Dispose();
         _granularServer.Dispose();
+        _impactServer.Dispose();
         _crowdTree.Shutdown();
         _crowdServer.Dispose();
         _walledTree.Shutdown();
