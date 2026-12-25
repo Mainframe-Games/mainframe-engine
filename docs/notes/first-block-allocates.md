@@ -16,7 +16,8 @@ Both depend on timing: a thread blocks only when another is slow. So the bytes l
 was slow, and the gate flakes (CI's slow lavapipe frames most). A re-run passes.
 
 Warm both before a gate measures: `Monitor.Wait(gate, 0)` once per thread, and one forced blocked entry per lock (hold
-it until the other thread's `ThreadState` shows `WaitSleepJoin`). `JobScheduler` does both ([[jobs]]). A
+it until the other thread's `ThreadState` shows `WaitSleepJoin`; `JobScheduler.WarmLock`). `JobScheduler` does both
+([[jobs]]), and `RenderLane` for its thread and the profiler's lock. A
 `ManualResetEventSlim` takes a lock in `Set` while threads wait on it, so it counts as one. A lock that the
 main thread and a worker share per frame needs the same. To tell which thread allocated, the render host's report
-gives each allocating frame's job-worker share ([[testing]]).
+gives each allocating frame's job-worker share, which includes the render thread ([[testing]]).

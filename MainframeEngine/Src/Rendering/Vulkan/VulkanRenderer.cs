@@ -127,6 +127,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         set
         {
             if (_vsync == value) return;
+            RenderLane.Join();
             _vsync = value;
             _framebufferResized = true;
         }
@@ -158,12 +159,60 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
     public uint CurrentImageIndex => _currentImageIndex;
     public Silk.NET.Vulkan.Framebuffer CurrentFramebuffer => SceneTarget.Framebuffer;
     public VulkanValidationLog Validation => _validation;
-    public GpuAllocator Allocator => _allocator ?? throw new InvalidOperationException("The device is not initialised.");
-    public UploadQueue Uploads => _uploads ?? throw new InvalidOperationException("The device is not initialised.");
-    public DeletionQueue Deletions => _deletions ?? throw new InvalidOperationException("The device is not initialised.");
-    public PipelineCache Pipelines => _pipelineCache ?? throw new InvalidOperationException("The device is not initialised.");
-    public ShaderModuleCache Shaders => _shaderModules ?? throw new InvalidOperationException("The device is not initialised.");
-    public FrameContext Frame => _frameContext ??= new FrameContext(this);
+
+    public GpuAllocator Allocator
+    {
+        get
+        {
+            RenderLane.Join();
+            return _allocator ?? throw new InvalidOperationException("The device is not initialised.");
+        }
+    }
+
+    public UploadQueue Uploads
+    {
+        get
+        {
+            RenderLane.Join();
+            return _uploads ?? throw new InvalidOperationException("The device is not initialised.");
+        }
+    }
+
+    public DeletionQueue Deletions
+    {
+        get
+        {
+            RenderLane.Join();
+            return _deletions ?? throw new InvalidOperationException("The device is not initialised.");
+        }
+    }
+
+    public PipelineCache Pipelines
+    {
+        get
+        {
+            RenderLane.Join();
+            return _pipelineCache ?? throw new InvalidOperationException("The device is not initialised.");
+        }
+    }
+
+    public ShaderModuleCache Shaders
+    {
+        get
+        {
+            RenderLane.Join();
+            return _shaderModules ?? throw new InvalidOperationException("The device is not initialised.");
+        }
+    }
+
+    public FrameContext Frame
+    {
+        get
+        {
+            RenderLane.Join();
+            return _frameContext ??= new FrameContext(this);
+        }
+    }
     public GpuProfiler GpuProfiler => _gpuProfiler ?? throw new InvalidOperationException("The device is not initialised.");
     public ulong FrameNumber => _frameNumber;
     public float MaxSamplerAnisotropy => _maxSamplerAnisotropy;
@@ -230,6 +279,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             var scale = RenderScaling.ClampScale(value);
             if (scale == _scaling3DScale)
                 return;
+            RenderLane.Join();
             _scaling3DScale = scale;
             _renderSizeDirty = true; // applied at the start of the next frame (device idle)
         }
@@ -283,7 +333,8 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
 
         // A pending resize/VSync change, or a minimised window (0×0 drawable): no frame until the
         // swapchain can be rebuilt with a real extent.
-        if (_framebufferResized && !RecreateSwapchain())
+        // On the render lane it waits for the next frame, which the engine then records on the main thread: only that may ask the window.
+        if (!RenderLane.IsCurrent && _framebufferResized && !RecreateSwapchain())
             return;
 
         // ADR 0174: a new render scale resizes the render-resolution targets (the device idle, like a resize).
@@ -322,7 +373,8 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             // The semaphore was not signalled; the fence stays signalled (it is only reset before
             // a submit), so the next BeginFrame does not deadlock.
             _framebufferResized = true;
-            RecreateSwapchain();
+            if (!RenderLane.IsCurrent)
+                RecreateSwapchain();
             return;
         }
 
@@ -444,7 +496,8 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         if (presentResult == Result.ErrorOutOfDateKhr || presentResult == Result.SuboptimalKhr || _framebufferResized)
         {
             _framebufferResized = true;
-            RecreateSwapchain(); // on failure (minimised) the flag stays set and BeginFrame retries
+            if (!RenderLane.IsCurrent)
+                RecreateSwapchain(); // on failure (minimised) the flag stays set and BeginFrame retries
         }
         else if (presentResult == Result.ErrorDeviceLost)
         {
@@ -458,8 +511,18 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         _currentFrame = (_currentFrame + 1) % MaxFramesInFlight;
     }
 
+    /// <summary>
+    /// Whether the next frame may be recorded on the <see cref="RenderLane"/>: nothing is to be rebuilt with what only the main
+    /// thread may ask the window for, and nobody is streamed the frames.
+    /// </summary>
+    internal bool MayRecordOnLane => !_framebufferResized && !_renderSizeDirty && _streamSink is null;
+
+    /// <summary>The next frame is to be captured.</summary>
+    internal bool IsCaptureRequested => _captureRequested;
+
     public void SetClearColor(float r, float g, float b, float a = 1f)
     {
+        RenderLane.Join();
         _clearR = r;
         _clearG = g;
         _clearB = b;
@@ -482,6 +545,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             return;
         }
 
+        RenderLane.Join(); // the frame being recorded is not the one that is meant
         _captureRequested = true;
     }
 

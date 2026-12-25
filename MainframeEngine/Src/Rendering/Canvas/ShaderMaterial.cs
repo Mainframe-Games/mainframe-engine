@@ -22,6 +22,7 @@ public sealed class ShaderMaterial : Material
         set
         {
             if (ReferenceEquals(field, value)) return;
+            RenderLane.Join();
             field = value;
             Touch();
         }
@@ -36,6 +37,7 @@ public sealed class ShaderMaterial : Material
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentNullException.ThrowIfNull(value);
+        RenderLane.Join();
         _parameters[name] = value;
         Touch();
     }
@@ -56,6 +58,7 @@ public sealed class ShaderMaterial : Material
         get => [.. _parameters.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new ShaderParameter(p.Key, p.Value))];
         set
         {
+            RenderLane.Join();
             _parameters.Clear();
             foreach (var parameter in value ?? [])
                 if (parameter.Name is { Length: > 0 } && parameter.Value is not null)

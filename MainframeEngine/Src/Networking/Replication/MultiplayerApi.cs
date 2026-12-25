@@ -76,7 +76,7 @@ public sealed partial class MultiplayerApi : IFrameServer
         _replication = new EntityReplication(tree);
 
         _onProcessFrame = OnProcessFrame;
-        tree.ProcessFrame += _onProcessFrame;
+        tree.NetworkFrame += _onProcessFrame;
     }
 
     /// <summary>Creates a multiplayer API for <paramref name="tree"/> and registers it with <see cref="SceneTree.Servers"/>.</summary>
@@ -435,7 +435,7 @@ public sealed partial class MultiplayerApi : IFrameServer
             return;
         Stop();
         _disposed = true;
-        _tree.ProcessFrame -= _onProcessFrame;
+        _tree.NetworkFrame -= _onProcessFrame;
         _spawnWriter.ReleaseStorage();
     }
 

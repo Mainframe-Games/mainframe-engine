@@ -491,6 +491,12 @@ public sealed class RenderingProjectSettings
     public bool TaaSupersampledHistory { get; set; }
 
     /// <summary>
+    /// Draws each frame on a thread of its own while the next one is simulated (<see cref="Engine.PipelinedFrames"/>, ADR 0437; off
+    /// by default): more frames per second where the processor is the limit, for up to a frame more between input and picture.
+    /// </summary>
+    public bool PipelinedFrames { get; set; }
+
+    /// <summary>
     /// Screen-space reflections of refracting water (<see cref="RenderServer.WaterSsr"/>, ADR 0173): Off (sky only), Low
     /// (default) or High.
     /// </summary>

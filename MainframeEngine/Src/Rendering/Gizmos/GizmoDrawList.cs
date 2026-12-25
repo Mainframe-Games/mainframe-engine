@@ -46,6 +46,7 @@ public sealed class GizmoDrawList
     /// <summary>Removes every shape (the render server does this after drawing).</summary>
     public void Clear()
     {
+        RenderLane.Join();
         _count = 0;
         DroppedVertices = 0;
     }
@@ -294,6 +295,7 @@ public sealed class GizmoDrawList
 
     private bool Reserve(int more)
     {
+        RenderLane.Join();
         if (_count + more > MaxVertices)
         {
             DroppedVertices += more;

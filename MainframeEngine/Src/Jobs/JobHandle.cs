@@ -79,7 +79,7 @@ public interface IJobChunk
 {
     /// <summary>
     /// Runs chunk <paramref name="chunk"/>. <paramref name="thread"/> is in [0, <see cref="Jobs.ThreadSlots"/>): 0 for the
-    /// thread completing the job, 1 to <see cref="Jobs.WorkerCount"/> for the workers. No two threads run with the same
+    /// thread completing the job, 1 to <see cref="Jobs.WorkerCount"/> for the workers, and the last for the render thread. No two threads run with the same
     /// index at once.
     /// </summary>
     void Execute(int chunk, int thread);

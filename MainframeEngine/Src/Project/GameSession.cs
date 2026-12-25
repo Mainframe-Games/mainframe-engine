@@ -227,7 +227,10 @@ public sealed class GameSession : IDisposable
             return;
         _framesPerSecond = gameTime.FramesPerSecond;
         while (link.TryReceiveCommand(out var command))
+        {
+            RenderLane.Join();
             Apply(command);
+        }
         _profiler?.Poll();
         _sinceStatus += gameTime.DeltaTime;
         ReportStatus(force: false);

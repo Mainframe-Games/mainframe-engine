@@ -9,6 +9,7 @@ internal sealed class EntityCamera
     private readonly Query _query;
     private PerspectiveCamera _camera = new(); // one for each entity: the renderer takes another one for a cut
     private Entity _entity;
+    private float _placedFor = float.NaN; // the aspect ratio that _camera is placed with; NaN before
 
     public EntityCamera(SceneViewport viewport, World world)
     {
@@ -74,6 +75,7 @@ internal sealed class EntityCamera
         _camera.Far = best.Far;
         Attributes = best.Attributes.Value;
         ShadowQualityLimit = best.ShadowQualityLimit < ShadowQuality.Low ? ShadowQuality.Low : best.ShadowQualityLimit;
+        _placedFor = float.NaN;
         Viewport.ViewCamera = this;
     }
 
@@ -87,7 +89,13 @@ internal sealed class EntityCamera
     /// <summary>The camera math at the global transform, for a view of <paramref name="aspectRatio"/>.</summary>
     public ICamera SyncRenderCamera(float aspectRatio)
     {
-        CameraProjection.Place(_camera, GlobalTransform, aspectRatio);
+        if (_placedFor != aspectRatio)
+        {
+            RenderLane.Join();
+            CameraProjection.Place(_camera, GlobalTransform, aspectRatio);
+            _placedFor = aspectRatio;
+        }
+
         return _camera;
     }
 

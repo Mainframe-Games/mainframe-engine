@@ -23,6 +23,7 @@ internal sealed class GlobalShaderParameters
     public void Set(string name, Vector4 value)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
+        RenderLane.Join();
         ref var slot = ref CollectionsMarshal.GetValueRefOrAddDefault(_values, name, out var exists);
         if (exists && slot == value)
             return;
@@ -35,6 +36,7 @@ internal sealed class GlobalShaderParameters
     /// <summary>Removes <paramref name="name"/>'s value: shaders read their own default (or 0) again.</summary>
     public bool Remove(string name)
     {
+        RenderLane.Join();
         if (!_values.Remove(name))
             return false;
         Version++;

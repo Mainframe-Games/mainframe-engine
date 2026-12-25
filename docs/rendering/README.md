@@ -14,6 +14,7 @@ expects: particles, reflections, clouds, level of detail, decals and texture str
 | [Materials and meshes](materials-and-meshes.md) | Meshes, `StandardMaterial3D`, textures, batching and model import |
 | [Render world](render-world.md) | What the renderer keeps of every mesh instance, and how changes of entities get there |
 | [GPU scene](gpu-scene.md) | The GPU culls the main view and its shadow passes (`RenderServer.GpuCulling`, off by default), and leaves out what is behind something (`OcclusionCulling`) |
+| [Pipelined frame](pipelined-frame.md) | A frame recorded on a thread of its own beside the next update (`rendering.pipelinedFrames`, off by default) |
 | [Render origin](render-origin.md) | What GPU positions are relative to, so that worlds can be any size |
 | [Lighting](lighting.md) | Directional, point and spot lights, light clusters, light probes, fog and the day and night cycle |
 | [Lights, decals and probes of entities](lights-of-entities.md) | The same as components of the ECS world |

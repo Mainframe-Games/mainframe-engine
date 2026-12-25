@@ -25,6 +25,12 @@ public class OcclusionTests
         AssertSame("occlusion-street", ["60", "100", "120", "140", "160", "180", "200", "220"]);
     }
 
+    [Theory]
+    [InlineData("occlusion-street", 100, 0.05)] // every frame of the walk round the corner
+    [InlineData("occlusion-street-fast", 20, 0.05)] // a run round the block, four times as fast, turning by up to 30 degrees a frame
+    public void NothingPopsInAMovingStreet(string scene, int first, double maxPercent) =>
+        AssertSame(scene, [.. Enumerable.Range(first, 120).Select(static f => f.ToString(CultureInfo.InvariantCulture))], maxPercent);
+
     [Fact]
     public void OcclusionHidesNothingInSightOfACameraThatStandsStill()
     {
