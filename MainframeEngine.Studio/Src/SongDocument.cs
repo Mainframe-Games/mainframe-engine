@@ -1,7 +1,7 @@
 namespace MainframeEngine.Studio;
 
 /// <summary>
-/// An open song: the <see cref="Music.Song"/>, its file and its own undo history (like <see cref="EditedResource"/>).
+/// An open song: the <see cref="Studio.Song"/>, its file and its own undo history.
 /// Every edit goes through a method here and is one undoable action; objects (tracks, clips, notes) keep their identity
 /// through undo and redo, so the UI may hold references. Continuous edits (drags, sliders) pass the same
 /// <c>mergeKey</c> for every step and become one history entry (call <see cref="UndoRedo.EndMerge"/> on release, as the

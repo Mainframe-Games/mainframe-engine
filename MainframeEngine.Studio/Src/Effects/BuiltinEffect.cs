@@ -12,7 +12,7 @@ namespace MainframeEngine.Studio;
 /// <para>Bypass stays in the chain: the wet signal crossfades to the (latency-matched) dry one over 10 ms, so bypassing
 /// never clicks and plugin delay compensation never changes.</para>
 /// <para>Subclasses must not allocate in <see cref="ProcessBlock"/> (buffers are sized in the constructor at the
-/// instance's fixed sample rate) and flush denormals in their recursive state (<see cref="Dsp.Flush"/>).</para>
+/// instance's fixed sample rate) and flush denormals in their recursive state (<c>Dsp.Flush</c>).</para>
 /// </remarks>
 public abstract class BuiltinEffect : IEffect
 {

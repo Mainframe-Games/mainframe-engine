@@ -6,20 +6,20 @@ public interface IMidiInputSink
     void OnMidi(in MidiInputEvent midiEvent);
 }
 
-/// <summary>A MIDI input as Editor Settings › MIDI shows it.</summary>
+/// <summary>A MIDI input as the settings shows it.</summary>
 /// <param name="Name">The port name (what the settings remember).</param>
 /// <param name="Online">Plugged in.</param>
-/// <param name="Enabled">Listened to (Editor Settings).</param>
+/// <param name="Enabled">Listened to.</param>
 /// <param name="Open">Open in the helper now.</param>
 public sealed record MidiDeviceState(uint Id, string Name, bool Online, bool Enabled, bool Open);
 
 /// <summary>
-/// The editor's MIDI keyboards (ADR 0148), owned by the workspace. RtMidi runs in a helper process of its own
+/// The MIDI keyboards. RtMidi runs in a helper process of its own
 /// (<c>mfplughost</c>, started on first need: a device is enabled or the settings list them); the enabled devices (by
-/// port name, <see cref="EditorSettings.MidiInputs"/>) stay open, are marked offline when unplugged and are opened again
+/// port name, <see cref="SetEnabled"/>) stay open, are marked offline when unplugged and are opened again
 /// when they come back (the helper polls its port list about once a second). <see cref="Update"/> runs every UI frame:
 /// it applies device changes and hands each message to <see cref="Sink"/> (the active song tab). Messages carry the
-/// helper's timestamp mapped to the editor's clock, so the frame they are read on does not move recorded notes.
+/// helper's timestamp mapped to this process's clock, so the frame they are read on does not move recorded notes.
 /// </summary>
 public sealed class MidiInputService : IDisposable
 {
@@ -60,7 +60,7 @@ public sealed class MidiInputService : IDisposable
             _needsList = true;
     }
 
-    /// <summary>Lists the devices now (starts the helper): Editor Settings opening.</summary>
+    /// <summary>Lists the devices now (starts the helper): the settings opening.</summary>
     public void Refresh()
     {
         _startFailed = false;

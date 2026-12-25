@@ -1,11 +1,10 @@
 namespace MainframeEngine.Studio;
 
 /// <summary>
-/// The music editor's out-of-process helper (<c>mfplughost</c>, ADR 0146): today Vorbis encoding; the VST3 phase adds
-/// plugin scanning, loading, state, latency, block processing and editor windows, the MIDI phase input devices.
-/// <see cref="PluginHostClient"/> runs the real helper; tests use a fake. Requests are synchronous (renders and, later,
-/// the render thread call them) and serialised; a request that fails because the helper died, timed out or was cancelled
-/// throws, and the next request starts a new helper (<see cref="Restarted"/> tells owners to reload plugin state).
+/// Studio's out-of-process helper (<c>mfplughost</c>): Ogg Vorbis encoding and MIDI input ports. VST3 plugins come back to
+/// it after 2.0 (issue 391). <see cref="PluginHostClient"/> runs the real helper; tests use a fake. Requests are synchronous
+/// and serialised; a request that fails because the helper died, timed out or was cancelled throws, and the next request
+/// starts a new helper (<see cref="Restarted"/> tells owners to open their MIDI inputs again).
 /// </summary>
 public interface IPluginHost : IDisposable
 {
@@ -18,7 +17,7 @@ public interface IPluginHost : IDisposable
     /// <summary>Raised (on the requesting thread) when a running helper stops unexpectedly: it crashed, the connection dropped, or a request timed out.</summary>
     event Action<PluginHostStop>? Stopped;
 
-    /// <summary>Raised after a helper was started again following <see cref="Stopped"/>: the hook to reload plugin states.</summary>
+    /// <summary>Raised after a helper was started again following <see cref="Stopped"/>.</summary>
     event Action<PluginHostInfo>? Restarted;
 
     /// <summary>Starts the helper if it is not running (no-op otherwise) and returns its handshake.</summary>
@@ -34,43 +33,7 @@ public interface IPluginHost : IDisposable
     /// </summary>
     PluginHostEncodeResult Encode(string wavPath, string oggPath, int quality, CancellationToken cancellation = default);
 
-    // ── VST3 (ADR 0147). Instances are the helper's ids; audio and note events travel through the shared memory
-    // (PluginSharedMemory) mapped by SetupSharedMemory. MIDI phase (delivery 4): devices and input events.
-
-    /// <summary>Maps the editor's shared memory file in the helper (again after every restart).</summary>
-    void SetupSharedMemory(string path, long size);
-
-    /// <summary>Loads a VST3 class from a bundle into shared memory slot <paramref name="slot"/>, activated and processing.</summary>
-    PluginLoadResult LoadPlugin(string bundlePath, string classId, int slot, int sampleRate, int maxBlock);
-
-    void UnloadPlugin(uint instance);
-
-    /// <summary>The plugin's state: <c>u32 length + component state, u32 length + controller state</c> (opaque to callers).</summary>
-    byte[] GetPluginState(uint instance);
-
-    /// <summary>Restores a state returned by <see cref="GetPluginState"/>.</summary>
-    void SetPluginState(uint instance, ReadOnlySpan<byte> state);
-
-    int GetPluginLatency(uint instance);
-
-    /// <summary>Switches every instance between real-time and offline (render) processing.</summary>
-    void SetPluginsOffline(bool offline);
-
-    void OpenPluginEditor(uint instance, string title);
-
-    void ClosePluginEditor(uint instance);
-
-    /// <summary>
-    /// Render thread: one <c>PluginProcess</c> round trip (<see cref="PluginHostMessage.PluginProcess"/> payload). Never
-    /// starts the helper and never allocates. A reply later than <paramref name="deadline"/> is
-    /// <see cref="PluginProcessResult.Missed"/> (the late reply is consumed by the next call, which misses until it came).
-    /// </summary>
-    PluginProcessResult ProcessPlugins(ReadOnlySpan<byte> payload, TimeSpan deadline);
-
-    /// <summary>UI thread: an instance whose editor window the user closed (helper notification), if any.</summary>
-    bool TryTakeClosedEditor(out uint instance);
-
-    // ── MIDI input (ADR 0148). Device ids are the helper's, stable per port name while it runs.
+    // ── MIDI input. Device ids are the helper's, stable per port name while it runs.
 
     /// <summary>The helper's MIDI input ports (starts the helper). Empty when it has no MIDI support.</summary>
     IReadOnlyList<MidiInputDevice> ListMidiInputs();
@@ -95,7 +58,7 @@ public readonly record struct MidiInputDevice(uint Id, string Name, bool Online)
 
 /// <summary>
 /// One MIDI channel message from an input device. <paramref name="Timestamp"/> is when the helper received it, on the
-/// editor's <see cref="System.Diagnostics.Stopwatch"/> clock (<see cref="System.Diagnostics.Stopwatch.GetTimestamp"/> ticks).
+/// process's <see cref="System.Diagnostics.Stopwatch"/> clock (<see cref="System.Diagnostics.Stopwatch.GetTimestamp"/> ticks).
 /// </summary>
 public readonly record struct MidiInputEvent(uint Device, long Timestamp, byte Status, byte Data1, byte Data2)
 {
@@ -111,22 +74,6 @@ public readonly record struct MidiInputEvent(uint Device, long Timestamp, byte S
     public bool IsNoteOff => Kind == 0x80 || (Kind == 0x90 && Data2 == 0);
 
     public bool IsControlChange => Kind == 0xB0;
-}
-
-/// <summary>What <see cref="IPluginHost.LoadPlugin"/> loaded.</summary>
-public readonly record struct PluginLoadResult(uint Instance, int LatencyFrames, int InputChannels, int OutputChannels, bool HasEditor, string Name);
-
-/// <summary>How a block's plugin round trip went.</summary>
-public enum PluginProcessResult
-{
-    /// <summary>Processed: the outputs in shared memory are this block's.</summary>
-    Ok,
-
-    /// <summary>No reply within the deadline (or the host was busy): the block is silence, an xrun.</summary>
-    Missed,
-
-    /// <summary>The helper is not running, stopped, or answered with an error.</summary>
-    Failed,
 }
 
 /// <summary>A helper's handshake.</summary>
