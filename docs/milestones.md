@@ -54,6 +54,7 @@ flowchart LR
         SHIP -. "settings" .-> PUI
     end
     M10 --> GT
+    GT --> V2["2.0 Entities, scale and tools ✅"]
     M3 --> GT
     SHIP -. "saves → cloud saves" .-> M13
     SHIP -. "export presets → mobile export" .-> M12
@@ -89,6 +90,7 @@ flowchart LR
 | [Video playback](#video-playback-) | Video in games (G16) | ⬜ |
 | [2D skeletal animation](#2d-skeletal-animation-) | Engine-owned 2D skeletons, the Skeleton tab, constraints, animation graph (G17) | ⬜ |
 | [Video editor](#video-editor-) | The editor's Video mode, a timeline editor (G20) | 🚧 |
+| [2.0](#20--entities-scale-and-tools-) | Entities and systems in place of nodes, Jolt, large worlds, audio 2.0, Studio, edit mode, agent tooling, the way up from 1.x | ✅ |
 | [M11](#m11--backend-abstraction--webgpu-) | Backend-neutral render API, D3D12 (Windows), WebGPU | ⬜ |
 | [M12](#m12--mobile-core-android--ios-) | Android 10+ / iOS 16+ (arm64): lifecycle, touch, TBDR tiers, ASTC/KTX2, AOT, editor deploy, store builds | ⬜ |
 | [M13](#m13--mobile-platform-services-) | IAP, achievements/leaderboards/cloud saves, ads + consent, notifications, analytics/crashes | ⬜ |
@@ -329,7 +331,7 @@ G1e → the G1a panel → G1d → G1f. What is left is for hand-posing in the ed
 |---|---|---|
 | G1a Keyframe animation: `Animation` resource (property, transform, method tracks), `AnimationPlayer`, editor Animation panel (timeline) | ✅ value, bezier, method and audio tracks, cubic, the Animation panel on the shared timeline (ADRs 0207, 0244) | [Animation and skinning](animation/animation.md) |
 | G1b glTF skeletons, skinning (GPU) and animation clips played through `AnimationPlayer` | ✅ (ADR 0207, 0208) | [Animation and skinning](animation/animation.md) |
-| G1c Animation authoring: humanoid map, pose scripts baked to keys, `mfe` CLI (`anim rig/bake/describe/check/render`), editor reload of changed resources, `animate` Claude Code skill | ✅ G1.12–G1.19 (ADRs 0281, 0282): humanoid map, pose scripts and baker, describe and edit scripts, checks, `mfe anim` (rig, poses, bake, describe, check, list, render), contact sheets, editor reload and instanced preview, the `animate` Claude Code skill; `mfe` in the NuGet package not yet | [Animation authoring](proposals/animation-authoring.md) |
+| G1c Animation authoring: humanoid map, pose scripts baked to keys, `mfe` CLI (`anim rig/bake/describe/check/render`), editor reload of changed resources, `animate` Claude Code skill | ✅ G1.12–G1.19 (ADRs 0281, 0282): humanoid map, pose scripts and baker, describe and edit scripts, checks, `mfe anim` (rig, poses, bake, describe, check, list, render), contact sheets, editor reload and instanced preview, the `animate` Claude Code skill; `mfe` is in the NuGet package since 2.0 | [Animation authoring](proposals/animation-authoring.md) |
 | G1d Character animation editing: bones in the viewport, IK handles, curve view, onion skinning | ⬜ | [Animation authoring](proposals/animation-authoring.md) |
 | G1e Root motion: `AnimationPlayer` root motion track, `CharacterBody3D.ApplyRootMotion` | ✅ (ADR 0210; the baker's `root: "motion"` waits for G1c) | [Animation and skinning](animation/animation.md#root-motion) |
 | G1f Non-humanoid rigs (native bone channels, rig profiles) and auto-rigging | ⬜ | [Animation authoring](proposals/animation-authoring.md) |
@@ -386,9 +388,9 @@ G22 photoreal lighting). Recorded for later: the owner places the rows against M
 |---|---|---|
 | G21a Fast start | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G21b Render graph and bindless resources | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
-| G21c GPU-driven scene | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
+| G21c GPU-driven scene | 🚧 the GPU culls static meshes and what is hidden behind others, both off by default (ADRs 0410, 0409); left: the owner's look at a street (#444) | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G21d Native Metal backend | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
-| G21e Parallel frame | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
+| G21e Parallel frame | ⬜ after 2.0 (#443) | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G21f Platform bindings off Silk.NET (SDL3, Vulkan bindings) | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G22a Shading calibration | ⬜ | [Speed and image quality](proposals/speed-and-image-quality.md) |
 | G22b Relit reflection probes | ✅ `ReflectionProbe3D` (ADR 0307) | [Speed and image quality](proposals/speed-and-image-quality.md) |
@@ -490,6 +492,22 @@ The editor's Video mode, a timeline editor inside the game project ([ADR 0241](.
 | G20d Video NLE, per-clip Cutback tools: Transcribe, Remove Fillers, Detect Silence and Idle on a clip, transcript cache | ✅ (2026-11-05) | [Video editing mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md), [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) |
 | G20.2 Video NLE polish: volume and fades, dissolves and fade to black, titles, images, speed, auto-captions | ✅ (2026-11-05) | [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) |
 | G20.3 Video NLE later: nested timelines, proxies, roll/slip, sync lock, timeline crash recovery | ⬜ | [Video NLE](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/video-nle.md) |
+
+## 2.0 — Entities, scale and tools ✅
+
+The engine is an entity component system: games have entities with components and systems, and there are no nodes. The rows
+above that name nodes say how a feature was first built; the linked pages say how it is now.
+
+| Feature | Status | Design doc |
+|---|---|---|
+| ECS: archetypes in chunks, `[System]`s on every core, change ticks, commands, events, scenes and prefabs as files; rendering, animation, crowds, physics, audio, UI and networking on it; the node tree removed | ✅ phases 0–7 | [ECS](engine/ecs.md), [plan](proposals/ecs-migration.md) |
+| Jolt for 3D physics in place of Jitter2, through the in-house `mfjolt` library | ✅ | [Physics](physics/physics.md) |
+| Scaling: Jobs v2, world cells and a render origin, GPU culling, occlusion culling, world streaming, the shared grid, physics around the player, ground in tiles, network interest by cell | ✅ but for the pipelined frame, after 2.0 (#443), and the owner's look at occlusion culling (#444) | [World streaming](engine/world-streaming.md), [plan](proposals/engine-scaling.md) |
+| Audio 2.0: virtual voices, occlusion, reverb and paths, impact and granular sounds, headphone 3D (`MainframeEngine.SteamAudio`) | ✅ | [Audio](audio/audio.md), [plan](proposals/audio-2.md) |
+| Studio: the music editor as the package `MainframeEngine.Studio`, `mfe music` | ✅; VST3 after 2.0 (#391) | [Studio](audio/daw.md), [plan](proposals/studio-package.md) |
+| In-game editor: F9 in any Debug build | ✅; not yet: handles in 2D, the environment | [Edit mode](tools/edit-mode.md) |
+| Agent tooling: run reports, replays with state hashes, scenario tests, `mfe perf`, the debug link | ✅ | [Run reports](tools/run-reports.md), [Debug link](tools/debug-link.md) |
+| Upgrade path: `mfe upgrade --to 2.0`, `mfe upgrade verify`, the guide, hot reload of assets and code | ✅; the API baseline 2.0.0 follows the release (#436) | [Upgrading to 2.0](upgrade/2.0/README.md) |
 
 ## M11 — Backend abstraction / WebGPU ⬜
 
