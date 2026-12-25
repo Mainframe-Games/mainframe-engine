@@ -2,8 +2,8 @@
 
   <!--
     What only Debug builds of a game carry (ADR 0434): the debug server behind the debug-port flag (docs/tools/debug-link.md),
-    hot reload of the game's files (docs/assets/hot-reload.md) and edit mode (docs/tools/edit-mode.md), whose document is embedded
-    so that no Release build has a file of it.
+    hot reload of the game's files (docs/assets/hot-reload.md), edit mode (docs/tools/edit-mode.md) and what tools with a window are
+    built on (docs/tools/tool-shell.md). Their documents are embedded, so that no Release build has a file of them.
     build/MainframeGame.props references it from a game's executable in Debug, never from an export, and the engine finds it by
     name. The package has it in mainframe/devtools/.
   -->
@@ -22,8 +22,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="EditMode/edit.rml" LogicalName="edit.rml" />
-    <EmbeddedResource Include="EditMode/edit.rcss" LogicalName="edit.rcss" />
+    <EmbeddedResource Include="EditMode/edit.rml" LogicalName="mf-edit/edit.rml" />
+    <EmbeddedResource Include="EditMode/edit.rcss" LogicalName="mf-edit/edit.rcss" />
+    <EmbeddedResource Include="Shell/Assets/*" LogicalName="mf-tools/%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

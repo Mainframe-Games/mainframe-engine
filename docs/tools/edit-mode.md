@@ -30,7 +30,7 @@ A program that wants to look at entities uses the [debug link](debug-link.md).
 | Delete or Backspace | delete |
 | Esc | put back what is being dragged, leave a text field, close the list of changes, then deselect, then close |
 
-The bar has buttons for the same, and for the speed of the game's time (1/16 to 4 times).
+The bar has buttons for the same, and for the speed of the game's time (1/16 to 4 times). Rest the mouse on one to read what it does.
 
 ## What happens to the game
 

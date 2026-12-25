@@ -6,7 +6,7 @@ using MainframeEngine.UI.Rml;
 namespace MainframeEngine.DevTools;
 
 /// <summary>The document of edit mode: the bar at the top and the list of entities. It is in the assembly, so a Release build has no file of it.</summary>
-internal sealed class EditPanels : UiOverlay
+internal sealed class EditPanels : ToolShell
 {
     // As in edit.rcss.
     private const float RowHeight = 22f;
@@ -70,23 +70,13 @@ internal sealed class EditPanels : UiOverlay
         bool Open, bool Reviewing, int Changes);
 
     public EditPanels(EditMode mode, SceneTree tree)
-        : base("EditMode", "", EditMode.LayerOrder)
+        : base("EditMode", "mf-edit/edit.rml", "mf-edit", EditMode.LayerOrder)
     {
         (_mode, _tree) = (mode, tree);
-        Screen.IgnoreUserScale = true; // a developer tool: the player's UI scale is not for it
-        View.AutoFocus = false;
-        View.Rml = Read("edit.rml").Replace("/*edit.rcss*/", Read("edit.rcss"), StringComparison.Ordinal);
         Present(tree);
     }
 
-    private static string Read(string file)
-    {
-        using var stream = typeof(EditPanels).Assembly.GetManifestResourceStream(file) ?? throw new InvalidOperationException($"{file} is not in the assembly.");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    }
-
-    private protected override void OnOpened(SceneTree tree)
+    protected override void OnOpened()
     {
         var list = _mode.Entities;
         _model = CreateModel("edit")?
@@ -174,9 +164,16 @@ internal sealed class EditPanels : UiOverlay
             Blur();
     }
 
-    /// <summary>Before the frame that is drawn: says what is new.</summary>
-    public void Update()
+    // The tree's time, which stands still in here: edit mode calls Update.
+    internal override void Process(float delta)
     {
+    }
+
+    /// <summary>Before the frame that is drawn: says what is new.</summary>
+    /// <param name="delta">Real seconds.</param>
+    public void Update(float delta)
+    {
+        Tips.Update(delta);
         var list = _mode.Entities;
         var rows = View.FindLive("rows");
         if (!rows.IsNull && Screen.Context is { } context && rows.Bounds is { Height: > 0f } bounds)

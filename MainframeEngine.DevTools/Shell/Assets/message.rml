@@ -1,0 +1,23 @@
+<rml>
+<head>
+    <title>Message</title>
+    <link type="text/rcss" href="icons.rcss"/>
+    <link type="text/rcss" href="theme.rcss"/>
+    <link type="text/rcss" href="dialogs.rcss"/>
+    <style>
+        #dialog { left: 50%; top: 40%; width: 440dp; margin-left: -220dp; margin-top: -90dp; }
+        #input { flex: 1 1 auto; width: 100dp; }
+        .dialog-row.hidden { display: none; }
+    </style>
+</head>
+<body class="no-tr backdrop">
+    <div class="dialog" id="dialog">
+        <div class="dialog-title" id="title"><span id="title-icon" class="icon icon-info-circle"></span><span id="title-text">Message</span></div>
+        <div class="dialog-body">
+            <div class="dialog-message" id="message"></div>
+            <div class="dialog-row hidden" id="input-row"><input type="text" class="text" id="input"/></div>
+        </div>
+        <div class="dialog-buttons" id="buttons"></div>
+    </div>
+</body>
+</rml>
