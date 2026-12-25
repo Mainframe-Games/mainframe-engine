@@ -133,7 +133,15 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float3 reflected = waterSkyReflection(P, N, Ng, V, R, roughness); // ADR 0279: the probes' sky on SSR misses
     if (waterScene.caustics.w > 0.0)
     {
-        float3 viewR = normalize(mul(float4(R, 0.0), frame.view).xyz);
+        float3 sceneR = R;
+        if (waterScene.extra.z > 0.0)
+        {
+            // ReflectionRipple under 1: ripples scatter the rays to a far shore into speckles, so they bend them less.
+            sceneR = reflect(-V, normalize(lerp(N, Ng, waterScene.extra.z)));
+            sceneR.y = abs(sceneR.y);
+        }
+
+        float3 viewR = normalize(mul(float4(sceneR, 0.0), frame.view).xyz);
         // Faded by the material's roughness, blurred by the lit one (issue #298).
         float4 ssr = sceneReflection(viewP, viewR, roughness, clamp(waterRoughness(), 0.02, 1.0), fragCoord.xy);
         reflected = lerp(reflected, ssr.rgb, ssr.a);
