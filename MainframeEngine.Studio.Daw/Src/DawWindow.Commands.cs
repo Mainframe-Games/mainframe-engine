@@ -37,6 +37,9 @@ internal sealed partial class DawWindow
         {
             case "file.save": Save(); break;
             case "file.save_as": SaveAs(); break;
+            case "file.take": TakeTheirs(song); break;
+            case "file.keep": KeepMine(song); break;
+            case "file.compare": CompareWithTheirs(song); break;
             case "edit.undo": history.Undo(); break;
             case "edit.redo": history.Redo(); break;
             case "edit.delete": song.Controller.Delete(); break;

@@ -245,7 +245,7 @@ public abstract class Engine : IDisposable
     /// </summary>
     public Key EditModeKey { get; set; } = Key.F9;
 
-    private string? _studioRequest; // a song, or empty
+    private (string Song, string? View)? _studioRequest; // no song: an empty one
     private bool _toggleEditMode; // at the next update: a key and a button of the overlay come in the middle of something
 
     // --- M2 scene tree ------------------------------------------------------------------------------
@@ -573,7 +573,7 @@ public abstract class Engine : IDisposable
 
     /// <summary>Opens Studio at the next update, or closes it if there is no song to open.</summary>
     /// <param name="song">A song; null for the one that was open.</param>
-    internal void OpenStudio(string? song = null) => _studioRequest = song ?? "";
+    internal void OpenStudio(string? song = null, string? view = null) => _studioRequest = (song ?? "", view);
 
     private void UpdateTools(float delta)
     {
@@ -586,22 +586,22 @@ public abstract class Engine : IDisposable
                 (Tree.Tool ??= EditModeLink.Create(Tree))?.Open();
         }
 
-        if (_studioRequest is { } song)
+        if (_studioRequest is var (song, view))
         {
             _studioRequest = null;
             if (song.Length == 0 && Tree.Studio is { IsOpen: true } studio)
                 studio.Close();
             else if (Ui is not null && !Tree.IsLoading && (Tree.Studio ??= StudioLink.Create(Tree)) is { } opened)
-                OpenStudio(opened, song);
+                OpenStudio(opened, song, view);
         }
 
         Tree.OpenTool?.Update(delta);
     }
 
-    private static void OpenStudio(IStudio studio, string song)
+    private static void OpenStudio(IStudio studio, string song, string? view)
     {
         if (song.Length > 0)
-            studio.OpenSong(song);
+            studio.OpenSong(song, view);
         else
             studio.Open();
     }

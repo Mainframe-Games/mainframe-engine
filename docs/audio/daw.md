@@ -11,13 +11,26 @@ device. Exports have none of it. Without a window, [`mfe music`](studio-cli.md) 
 
 | How | What happens |
 |---|---|
-| `--music Assets/Music/Theme.mfsong` | The game starts with this song and nothing else: no scene, and no setup of the game. Closing Studio ends it |
+| `mfe music open Theme` | Builds the game and starts it with this song and nothing else: no scene, and no setup of the game. Without a song, the project's songs are listed. Closing Studio ends it |
+| `--music Assets/Music/Theme.mfsong` | The same, for a game that is built already. `--music-view` says what to show |
 | The **Studio** button in the [developer overlay](../tools/dev-overlay.md) (F12) or in [edit mode](../tools/edit-mode.md) (F9) | Studio opens over the game, which stands still until it closes. Its sounds are paused |
 
 A game has Studio when its projects set `<MainframeStudio>true</MainframeStudio>` in `Directory.Build.props`, for games built against a checkout of the engine. Only Debug builds then carry it, like the rest of the developer
 tools. Without a song, the window offers a new one and the project's songs, newest first.
 
 One song is open at a time. It stays open, with what is not saved, while Studio is closed. Opening another song or ending the game asks about unsaved changes.
+
+`mfe music open` takes `--track`, `--bar` and `--pane` (`roll`, `mixer`, `curves`, `none`) for what is shown first. With `--debug-port 0`, [`mfe debug`](../tools/debug-link.md) can take pictures of the window and end it.
+`mfe music snapshot Theme --out theme.png` makes a picture without opening a window.
+
+## Changes from outside
+
+A person can listen while an agent writes: Studio watches the file of the open song, and loads what [`mfe music edit`](studio-cli.md#edits), a text editor or git writes to it.
+
+- **Without changes of your own**, the song becomes that of the file at once, also while it plays. The bar says what changed. Zoom, scroll and selection stay, and Undo goes back.
+- **With changes that are not saved**, a bar over the tracks asks: **Compare** lists the differences, **Load the File** takes it (Undo brings yours back), **Keep Mine** stays with yours, and saving then writes over the file.
+- **Saving** never writes over a change that you have not seen: it asks first.
+- A file that cannot be read, such as one that is half written, leaves the song as it is.
 
 ## Keys
 
@@ -62,6 +75,8 @@ Notes and clips go to the grid of **Snap**. The bar shows a count of gaps when t
 | `SongView`, `SongCanvasController` | Draw the pictures of the tracks and the piano roll, and turn the mouse into edits |
 | `SynthWindow`, `PluginWindow`, `EffectPanel` | The synth and the effects, in windows of their own over the song |
 | `AdaptivePanel`, `SongCurves`, `SongSections` | The sections, layers, parameters, transitions and stingers |
+| `DawWindow.File`, `SongDocument.File`, `SongChanges` | Changes from outside: when they are looked at, what is taken or kept, and the differences in words |
+| `SongViewRequest` | `--music-view`: `pane=mixer&track=Bass&bar=5&fit` |
 | `DawSettings` | Where the panels are and which MIDI keyboards are listened to: `MainframeEngine/studio.json` in the folder for user data |
 
 - **Every edit is a step of the `SongDocument`**, as with `mfe music edit`. A drag is one step.

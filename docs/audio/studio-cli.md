@@ -13,11 +13,13 @@ ADR 0426.
 | `mfe music render <song>` | the song's sound file, as its render settings say |
 | `mfe music render <song> --out part.wav [--from 5] [--to 8] [--section Combat]` | bars 5 up to and including 8, or a section, to a file of your own |
 | `mfe music bake <song>` | the stems and `.mfmusic` of an [adaptive song](adaptive-music.md#the-bake); only what changed is rendered |
+| `mfe music open [<song>]` | the [window](daw.md) with the song; it loads what `edit` saves meanwhile |
+| `mfe music snapshot <song> --out song.png [--track Bass] [--bar 5] [--pane mixer]` | a picture of the window: the tracks, and under them a track's notes, the mixer or the curves |
 | `mfe music presets`, `mfe music effects [<id>]` | the synth's presets; the effects, or the parameters of one (`wavetable`: the synth's) |
 
 `<song>` is a path in the project or a song's name. In this repository: `just mfe music list --project Examples/Demo`.
 
-The usual round is describe, edit, check, render, and then somebody listens: `check` knows how loud a song is and whether
+The usual round is describe, edit, check, and then somebody listens, in the window or to a render: `check` knows how loud a song is and whether
 it clicks, not whether it is good.
 
 ## Describe

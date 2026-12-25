@@ -44,10 +44,12 @@ internal sealed class StudioTool : IStudio
         _window.Show();
     }
 
-    public void OpenSong(string path)
+    public void OpenSong(string path, string? view = null)
     {
         Open();
         _window!.OpenSong(path);
+        if (view is not null)
+            _window.Guard("Could not show that", () => _window.ShowView(SongViewRequest.Parse(view)));
     }
 
     public void Close()

@@ -11,7 +11,7 @@
         button.menu { height: 24dp; line-height: 24dp; padding: 0dp 8dp; margin: 0dp; border-color: transparent; background-color: transparent; }
         button.menu:hover { background-color: #2f333d; }
         #song-name { max-width: 160dp; margin-right: 8dp; overflow: hidden; color: #e8ebf2; font-weight: bold; white-space: nowrap; }
-        #daw-message { overflow: hidden; margin: 0dp 8dp; color: #8b93a5; font-size: 11dp; white-space: nowrap; }
+        #daw-message { flex: 1 1 0dp; overflow: hidden; margin: 0dp 8dp; color: #8b93a5; font-size: 11dp; white-space: nowrap; }
         button.accent { background-color: #2563eb; border-color: #3b82f6; color: #ffffff; padding: 0dp 14dp; }
         button.accent:hover { background-color: #3b82f6; }
         button.accent.disabled { color: #5f6676; background-color: #23262e; border-color: #2a2d36; }

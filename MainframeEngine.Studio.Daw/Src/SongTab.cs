@@ -316,7 +316,11 @@ internal sealed class SongTab : IDisposable
         var song = Document.Song;
         if (SelectedTrack is not null && !song.Tracks.Contains(SelectedTrack))
         {
-            SelectedTrack = song.Tracks.Count > 0 ? song.Tracks[0] : null;
+            // A change from outside replaces tracks: the one with the same id, and its clip at the same place, are the same to the user.
+            var next = song.FindTrack(SelectedTrack.Id);
+            SelectedClip = SelectedClip is null ? null : next?.Clips.Find(clip => clip.Start == SelectedClip.Start && clip.GetType() == SelectedClip.GetType());
+            SelectedTrack = next ?? (song.Tracks.Count > 0 ? song.Tracks[0] : null);
+            SelectedNotes.Clear();
             ViewVersion++;
         }
 
@@ -334,7 +338,7 @@ internal sealed class SongTab : IDisposable
 
         if (SelectedSection is not null && song.Adaptive?.Sections.Contains(SelectedSection) != true)
         {
-            SelectedSection = null;
+            SelectedSection = song.Adaptive?.FindSection(SelectedSection.Id);
             ViewVersion++;
         }
 

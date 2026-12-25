@@ -302,6 +302,12 @@ internal sealed class SongCanvasController
         StopAudition();
     }
 
+    /// <summary>Sets the arrangement's zoom, in dp per tick, within its limits.</summary>
+    public void ZoomArrangement(double pixelsPerTick) => _tab.ArrangePixelsPerTick = Math.Clamp(pixelsPerTick, 4.0 / Song.Ppq / 16, 400.0 / Song.Ppq);
+
+    /// <summary>Sets the piano roll's zoom, in dp per tick, within its limits.</summary>
+    public void ZoomRoll(double pixelsPerTick) => _tab.RollPixelsPerTick = Math.Clamp(pixelsPerTick, 4.0 / Song.Ppq, 2000.0 / Song.Ppq);
+
     /// <summary>Wheel: scroll; Shift (or a horizontal wheel) scrolls in time; Cmd/Ctrl zooms time around the mouse.</summary>
     public void Wheel(SongArea area, Vector2 p, Vector2 delta, ToolModifiers modifiers = ToolModifiers.None)
     {
@@ -312,7 +318,7 @@ internal sealed class SongCanvasController
             if (zoom)
             {
                 var anchor = ArrangeTickAt(p.X);
-                _tab.ArrangePixelsPerTick = Math.Clamp(_tab.ArrangePixelsPerTick * Math.Pow(1.15, delta.Y), 4.0 / Song.Ppq / 16, 400.0 / Song.Ppq);
+                ZoomArrangement(_tab.ArrangePixelsPerTick * Math.Pow(1.15, delta.Y));
                 _tab.ArrangeScrollTick = Math.Max(0, anchor - p.X / _tab.ArrangePixelsPerTick);
             }
             else if (horizontal != 0 || (modifiers & ToolModifiers.Shift) != 0)
@@ -330,7 +336,7 @@ internal sealed class SongCanvasController
             if (zoom)
             {
                 var anchor = RollTickAt(p.X);
-                _tab.RollPixelsPerTick = Math.Clamp(_tab.RollPixelsPerTick * Math.Pow(1.15, delta.Y), 4.0 / Song.Ppq, 2000.0 / Song.Ppq);
+                ZoomRoll(_tab.RollPixelsPerTick * Math.Pow(1.15, delta.Y));
                 _tab.RollScrollTick = anchor - (p.X - KeyboardWidth) / _tab.RollPixelsPerTick;
             }
             else if (horizontal != 0 || (modifiers & ToolModifiers.Shift) != 0)

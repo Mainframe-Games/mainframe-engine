@@ -7,7 +7,7 @@ namespace MainframeEngine.Studio.Daw;
 /// The window that songs are made in (docs/audio/daw.md): a bar with the transport, the tracks with their clips, and under them the piano roll, the mixer or the curves. It has one song
 /// at a time. The audio is that of the game it runs in; nothing else of the game is needed, not even a scene.
 /// </summary>
-internal sealed partial class DawWindow : ToolShell
+internal sealed partial class DawWindow : ToolShell, IDisposable
 {
     /// <summary>The folder of what is embedded in this assembly.</summary>
     public const string AssetFolder = "mf-daw";
@@ -118,10 +118,12 @@ internal sealed partial class DawWindow : ToolShell
         Bar.SetRect(new ToolRect(0f, 0f, WindowSize.X, DawBar.Height));
         SongPanel.SetRect(ViewArea);
         Midi.Update();
+        UpdateFile();
         SongView.Update(delta);
         SongPanel.Tick(Tab);
         SynthWindow.Tick(Tab);
         PluginWindow.Tick(Tab);
+        ApplyView();
         SongView.Draw();
         Bar.Tick(Tab, delta);
     }

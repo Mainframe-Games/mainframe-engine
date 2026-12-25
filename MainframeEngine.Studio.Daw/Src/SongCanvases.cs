@@ -361,7 +361,8 @@ internal sealed class ArrangementCanvas : SongCanvas
                 break;
         }
 
-        Text(section.Name, MathF.Max(textX, 4), top + 11.5f, 10.5f, White);
+        if (x1 > 12) // else the next one's name is there
+            Text(section.Name, MathF.Max(textX, 4), top + 11.5f, 10.5f, White);
         // The continuation at the right end: loop ⟲, then → name, or end ■.
         if (section.Kind == Audio.Music.MusicSectionKind.Section)
         {
