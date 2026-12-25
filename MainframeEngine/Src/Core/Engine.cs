@@ -320,6 +320,9 @@ public abstract class Engine : IDisposable
     /// <summary>Frames recorded beside an update so far (tests, diagnostics).</summary>
     internal int OverlappedFrameCount { get; private set; }
 
+    /// <summary>Of those, the ones whose update waited for the recording before its end (docs/rendering/pipelined-frame.md#what-waits-earlier).</summary>
+    internal long EarlyJoinCount => _lane?.EarlyJoinCount ?? 0;
+
     public string GameName => EngineOptions.GameName;
     public RenderingBackend RenderingBackend => EngineOptions.RenderingBackend;
     public Vector2D<int> WindowSize => EngineOptions.WindowSize;

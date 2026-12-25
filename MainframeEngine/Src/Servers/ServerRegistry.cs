@@ -108,7 +108,7 @@ public sealed class ServerRegistry : IDisposable
 
     public T? Get<T>() where T : class, IServer
     {
-        if (typeof(T) == typeof(RenderServer) || typeof(T) == typeof(CanvasServer) || typeof(T) == typeof(UiServer))
+        if (typeof(T) == typeof(RenderServer) || typeof(T) == typeof(CanvasServer))
             RenderLane.Join();
         foreach (var server in _servers)
             if (server is T typed)

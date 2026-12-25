@@ -34,6 +34,21 @@ public class RenderLaneTests
     }
 
     [Fact]
+    public void NoFrameIsTakenForTheOneBefore()
+    {
+        var recorded = 0;
+        using var lane = new RenderLane(() => recorded++);
+        for (var frame = 1; frame <= 50_000; frame++)
+        {
+            lane.Start();
+            if (frame % 3 != 0) // else it is over by the time it is asked for, most often
+                RenderLane.Join();
+            lane.Finish();
+            Assert.Equal(frame, recorded);
+        }
+    }
+
+    [Fact]
     public void AThreadOfNobodysDoesNotWait()
     {
         using var gate = new ManualResetEventSlim();
@@ -77,15 +92,16 @@ public class RenderLaneTests
         var laneJob = new CountingJob(jobs.ThreadSlots, onLane);
         var mainJob = new CountingJob(jobs.ThreadSlots, onMain);
         using var lane = new RenderLane(() => jobs.Schedule(onLane.Length, laneJob, default, default).Complete());
-        for (var frame = 0; frame < 200; frame++)
+        const int frames = 5_000; // enough that a signal of one frame taken for the next shows
+        for (var frame = 0; frame < frames; frame++)
         {
             lane.Start();
             jobs.Schedule(onMain.Length, mainJob, default, default).Complete();
             lane.Finish();
         }
 
-        Assert.All(onLane, static n => Assert.Equal(200, n));
-        Assert.All(onMain, static n => Assert.Equal(200, n));
+        Assert.All(onLane, static n => Assert.Equal(frames, n));
+        Assert.All(onMain, static n => Assert.Equal(frames, n));
         Assert.False(laneJob.IsShared || mainJob.IsShared, "two threads had one index");
     }
 

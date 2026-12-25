@@ -189,7 +189,7 @@ public abstract class RenderTestGame : Engine
     protected abstract void UpdateScene(in GameTime gameTime);
 
     /// <summary>RENDER_PIPELINED=1 runs any render test with each frame recorded beside the next update (docs/rendering/pipelined-frame.md#tests).</summary>
-    protected static bool Pipelined { get; } = System.Environment.GetEnvironmentVariable("RENDER_PIPELINED") == "1";
+    internal static bool Pipelined { get; } = System.Environment.GetEnvironmentVariable("RENDER_PIPELINED") == "1";
 
     // A scene's update changes what the last frame is still recorded from: a missing RenderLane.Join shows. What is measured needs the whole frame.
     private protected override bool HostUpdateReadsFrame =>
@@ -493,6 +493,7 @@ public abstract class RenderTestGame : Engine
         if (topCpu.Count > 0)
             Console.WriteLine("[Profiler] top CPU self ms/frame: " + string.Join(", ", topCpu.Select(z => $"{z.Key} {z.Value:0.000}")));
 
+        var earlyJoins = EarlyJoinCount;
         var worldHash = Tree.WorldOrNull is { } world ? new Ecs.StateHash(world).Compute() : 0;
         StopWakeTimer();
         _onDemandWorker?.Join();
@@ -532,6 +533,7 @@ public abstract class RenderTestGame : Engine
             P95CpuFrameMs = P95(sortedCpuTimes),
             PerfMeasuredFrames = sortedTimes.Length,
             OverlappedFrames = OverlappedFrameCount,
+            EarlyJoins = earlyJoins,
             WorldHash = worldHash,
             Configuration = BuildConfiguration,
             MeshInstances = meshStats.Instances,

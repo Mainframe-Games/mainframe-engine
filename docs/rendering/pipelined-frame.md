@@ -42,8 +42,8 @@ sequenceDiagram
 
 These are safe at any time. In a fixed step or in `Update`, the first of them in a frame waits for the recording, so a game that does one every frame gains less:
 
-- the resources `SceneEnvironment`, `DebugLines`, `SpineFigures`, `UiPages`, `LabelTexts`, `Terrains` and `LightProbeBakes`: ask the world for them each time, and do not keep what they lead to from one frame to the next;
-- `ServerRegistry.Render`, and `Get` of the render, canvas and UI servers;
+- the resources `SceneEnvironment`, `DebugLines`, `SpineFigures`, `LabelTexts`, `Terrains` and `LightProbeBakes`: ask the world for them each time, and do not keep what they lead to from one frame to the next;
+- `ServerRegistry.Render`, and `Get` of the render and canvas servers;
 - changes to a `ShaderMaterial`, a `CanvasItemMaterial`, the pixels of a texture, a `ComputePass`, an `OffscreenView` or a global shader parameter;
 - a GPU object through `IVulkanContext` (`Allocator`, `Uploads`, `Pipelines`, …);
 - handlers of `SceneTree.ProcessFrame` and `PhysicsFrame`, deferred calls, timers that end and running tweens, since they may do anything.
@@ -57,7 +57,7 @@ is under way (its callback is the game's).
 ## Measuring
 
 - `Engine.LastFrameCpuMilliseconds` is the main thread's work without its waits, `LastFrameRecordMilliseconds` the recording without its waits.
-- `Engine.OverlappedFrameCount` counts the frames that were recorded beside an update.
+- For the engine's own tests, `Engine.OverlappedFrameCount` counts the frames that were recorded beside an update, and `Engine.EarlyJoinCount` those of them whose update waited before its end.
 - The counter `Render thread` and the scope `Record frame` are in the profiler, and what the thread allocates counts for `--fail-on alloc`.
 
 ## Tests

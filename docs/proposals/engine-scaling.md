@@ -246,7 +246,7 @@ merged in bounded steps.
 ### 5. A pipelined frame (G21e) on the render world
 
 **Built** for 2.0, off by default ([Pipelined frame](../rendering/pipelined-frame.md), [ADR 0437](../../memory/decisions/0437-a-frame-is-recorded-beside-the-next-update.md)). It differs from the plan below in the latency: the wait goes before the
-input instead of a late camera update.
+input instead of a late camera update. And one thread records: on the M5 the city leaves 0.15 ms of recording that is not already done by jobs.
 
 Today the main thread runs the tick, then render prep, then recording. The ECS render world turns this into a pipeline:
 frame N's extracted data is rendered while frame N+1 simulates.

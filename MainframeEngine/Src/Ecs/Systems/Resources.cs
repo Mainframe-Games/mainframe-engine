@@ -36,7 +36,7 @@ internal static class ResourceTypes
     // ask for themselves.
     public static bool IsDrawn(Type type) =>
         type == typeof(SceneEnvironment) || type == typeof(DebugLines) || type == typeof(SpineFigures)
-        || type == typeof(UiPages) || type == typeof(LabelTexts) || type == typeof(Terrains) || type == typeof(LightProbeBakes);
+        || type == typeof(LabelTexts) || type == typeof(Terrains) || type == typeof(LightProbeBakes);
 
     public static Type Type(int id) => Volatile.Read(ref s_types)[id];
 }

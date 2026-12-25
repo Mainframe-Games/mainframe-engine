@@ -80,6 +80,9 @@ public sealed record HostResult
     /// <summary>Frames recorded beside the next update (<c>RENDER_PIPELINED=1</c>).</summary>
     public long OverlappedFrames { get; init; }
 
+    /// <summary>Of those, the ones whose update waited for the recording before its end.</summary>
+    public long EarlyJoins { get; init; }
+
     /// <summary>The state hash of the world as the scene ends.</summary>
     public ulong WorldHash { get; init; }
 

@@ -41,6 +41,18 @@ public class PipelinedFrameTests
         Gates.AssertValidationClean(result);
     }
 
+    /// <summary>A game's host, with the servers and the HUD that every game has: nothing of the engine's own may wait before the game's systems have run.</summary>
+    [Fact]
+    public void TheEngineLeavesTheUpdateToTheGame()
+    {
+        const int warmup = 120, measured = 120;
+        var result = HostRunner.RunWithEnvironment(Pipelined(true, 2), "gamehost", Output("pipelined-gamehost"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        Assert.True(result.OverlappedFrames > result.MeasuredFrames, $"only {result.OverlappedFrames} frames overlapped the next one");
+        Assert.True(result.EarlyJoins < 10, $"{result.EarlyJoins} of {result.OverlappedFrames} updates waited for the recording before their end"); // some while it starts
+        Gates.AssertValidationClean(result);
+    }
+
     private static HostResult Render(string scene, int frame, bool pipelined, int workers)
     {
         var result = HostRunner.RunWithEnvironment(Pipelined(pipelined, workers), scene, Output($"pipelined-{scene}-{(pipelined ? workers.ToString(CultureInfo.InvariantCulture) : "serial")}"),

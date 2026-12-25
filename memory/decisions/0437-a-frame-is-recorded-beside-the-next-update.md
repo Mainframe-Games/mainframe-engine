@@ -22,4 +22,7 @@ everything: materials, textures, the environment, terrain and the UI's list are 
 
 - **Two copies of the render world** and of all materials and settings: memory and copying each frame for objects that hardly ever change.
 - **Forbidding changes outside `PostUpdate`:** every game would have to be looked through, and a mistake shows as a rare wrong frame.
+- **Recording on several cores** into secondary command buffers, which the proposal had: measured on the M5 with the city's 554,400 instances (2026-12-25), the recording works 0.70 ms per frame, and 0.55 ms of that is already spread over the job workers
+  (culling shadows, writing instances). What one core records by itself is about 0.15 ms, since a mesh is one draw for all its instances. Command pools per worker and passes made of secondary buffers would cost more than they gain. Worth another look
+  for a scene with many thousands of different meshes.
 - **Preparing on the render thread too:** it reads the entities, so the simulation could not go on.

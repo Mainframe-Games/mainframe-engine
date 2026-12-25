@@ -153,6 +153,9 @@ public sealed partial class SceneTree
     /// <summary>Raised at the start of each fixed physics step.</summary>
     public event Action? PhysicsFrame;
 
+    /// <summary>The network's share, before <see cref="ProcessFrame"/>. It writes entities and calls what a game's systems may do too, so it need not wait for the <see cref="RenderLane"/>.</summary>
+    internal event Action? NetworkFrame;
+
     /// <summary>
     /// Raised after <see cref="Localization.Tr.SetLocale"/>, once pages and overlays show the new language (at the end of the
     /// frame when the locale changed during <see cref="Tick"/>).
@@ -292,7 +295,7 @@ public sealed partial class SceneTree
             if (!Paused)
             {
                 RunSchedule(Ecs.Schedule.Update, processTime.DeltaTime);
-                RenderLane.Join(); // from here on, what the last frame reads is written for the next (ADR 0437)
+                RenderLane.JoinAfterUpdate(); // from here on, what the last frame reads is written for the next (ADR 0437)
                 DriftClouds(processTime.DeltaTime);
             }
 
@@ -391,6 +394,7 @@ public sealed partial class SceneTree
 
     private void RunProcess(in GameTime gameTime)
     {
+        NetworkFrame?.Invoke();
         if (ProcessFrame is { } processFrame)
         {
             RenderLane.Join();

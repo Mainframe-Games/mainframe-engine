@@ -34,6 +34,7 @@ internal sealed class RenderLane : IDisposable
     private int _recordingCount, _leadCount;
     private long _started, _frameBegan;
     private bool _leadTaken = true;
+    private bool _isUpdated;
     private long _ended; // written by the lane
 
     /// <param name="record">Records one frame, on the lane's thread.</param>
@@ -112,11 +113,24 @@ internal sealed class RenderLane : IDisposable
         _leads[_leadCount++ % Remembered] = Stopwatch.GetTimestamp() - _frameBegan;
     }
 
+    /// <summary>The tree's own join, after the last of the systems that may run beside a recording.</summary>
+    public static void JoinAfterUpdate()
+    {
+        if (Volatile.Read(ref s_recording) is not { } lane)
+            return;
+        lane._isUpdated = true;
+        lane.WaitForFrame();
+    }
+
+    /// <summary>Frames whose update had to wait before its end (<see cref="Join"/>): something in it changes what is drawn.</summary>
+    public long EarlyJoinCount { get; private set; }
+
     /// <summary>Main thread: records the frame that was prepared. The last one must be finished.</summary>
     public void Start()
     {
         _done.Reset();
         _started = Stopwatch.GetTimestamp();
+        _isUpdated = false;
         Volatile.Write(ref s_recording, this);
         _go.Set();
     }
@@ -147,10 +161,19 @@ internal sealed class RenderLane : IDisposable
             return;
         }
 
+        if (!_isUpdated)
+        {
+            _isUpdated = true;
+            EarlyJoinCount++;
+        }
+
         TakeLead();
         var start = Stopwatch.GetTimestamp();
         using (EngineMarkers.WaitRender.Auto())
             _done.WaitOne();
+        var spin = new SpinWait();
+        while (Volatile.Read(ref s_recording) == this) // an instruction or two
+            spin.SpinOnce(-1);
         Interlocked.Add(ref _joinTicks, Stopwatch.GetTimestamp() - start);
     }
 
@@ -179,8 +202,8 @@ internal sealed class RenderLane : IDisposable
             Volatile.Write(ref s_allocated, s_allocated + allocated - before);
             before = allocated;
             Volatile.Write(ref _ended, Stopwatch.GetTimestamp());
-            Volatile.Write(ref s_recording, null);
             _done.Set();
+            Volatile.Write(ref s_recording, null); // last: from here on Start may come, which must not meet this frame's signal
         }
     }
 

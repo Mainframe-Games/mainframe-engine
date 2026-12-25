@@ -703,7 +703,7 @@ public class GameHost : Engine
 
     // What the game does by itself only counts frames; the rest asks for what the last one came to, or changes what is drawn.
     private protected override bool HostUpdateReadsFrame =>
-        _startPending || !_loadedLogged || Tree.IsLoading || _debug is not null || _profileTrace is not null || _watchRun is not null
+        _startPending || !_loadedLogged || Tree.IsLoading || _debug is not null || _watchRun is not null
         || HostOptions.MusicPath is not null || HostOptions.BakeLighting;
 
     private protected override void OnHostUpdate(in GameTime gameTime)
