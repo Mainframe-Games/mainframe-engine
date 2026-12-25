@@ -141,6 +141,7 @@ internal sealed class ProbeBaking(IProbeBakeOwner owner)
             Bounces = Math.Max(0, settings.Bounces),
             SunPath = settings.Relight ? RelightPath() : null,
             RelightRays = settings.RelightRays,
+            MaxThreads = Math.Max(0, settings.MaxThreads),
         };
     }
 

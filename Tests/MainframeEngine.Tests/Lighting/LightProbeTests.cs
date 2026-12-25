@@ -452,6 +452,55 @@ public class LightProbeTests
         Assert.False(GameHostOptions.Parse(["++", "--bake-lighting"]).BakeLighting); // the game's own after ++
     }
 
+    private sealed class Owner(LightProbeBakeSettings settings) : IProbeBakeOwner
+    {
+        public string Name => "test";
+        public Vector3 Centre => default;
+        public Vector3 Size => Vector3.One;
+        public LightProbeBakeSettings Settings => settings;
+        public bool BakeWhenStale => false;
+        public LightProbeData? Data { get; set; }
+        public SceneEnvironment? Environment => null;
+
+        public void Read(ProbeBakeSceneBuilder scene)
+        {
+        }
+
+        public bool TryGetSun(out ProbeSun sun)
+        {
+            sun = default;
+            return false;
+        }
+
+        public void OnBaked()
+        {
+        }
+
+        public void OnRebaked()
+        {
+        }
+    }
+
+    [Fact]
+    public void AGameCapsTheThreadsOfABake()
+    {
+        using var world = new ProbeWorld();
+        var settings = new LightProbeBakeSettings { ProbeSpacing = new Vector3(2f), RaysPerProbe = 32, Bounces = 0 };
+        var baking = new ProbeBaking(new Owner(settings));
+        Assert.Equal(0, baking.ResolveSettings().MaxThreads); // every core
+        settings.MaxThreads = 3;
+        Assert.Equal(3, baking.ResolveSettings().MaxThreads);
+        settings.MaxThreads = -1;
+        Assert.Equal(0, baking.ResolveSettings().MaxThreads);
+
+        settings.MaxThreads = 0;
+        world.Floor(20f, -3f);
+        var volume = world.Volume(Vector3.Zero, new Vector3(4f), settings);
+        world.Bake(volume);
+        settings.MaxThreads = 1;
+        Assert.True(world.Bakes.IsCurrent(volume)); // what is baked does not depend on it
+    }
+
     [Fact]
     public void ABackgroundBakeLandsInALaterFrame()
     {
