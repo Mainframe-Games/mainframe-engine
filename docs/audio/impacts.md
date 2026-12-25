@@ -87,13 +87,31 @@ It is written in code or as a `.mfres`.
 
 After a change in code, call `Rebuild`.
 
+## From a recording
+
+`mfe sfx fit` finds the tones of an object in the recording of one hit and writes an `ImpactSound` with them:
+
+```bash
+mfe sfx fit pan.wav -o Assets/Audio/Impacts/Pan.mfres --size 0.3 --impulse 2
+mfe sfx render Assets/Audio/Impacts/Pan.mfres -o /tmp/pan.wav --impulse 0.5 --size 0.6    # to listen to it
+```
+
+| Option | Meaning |
+|---|---|
+| `--size` | The largest side in metres of what was hit (1). The game's objects of other sizes sound lower or higher from there |
+| `--impulse` | How hard the hit was, in kg m/s (10): it becomes `FullImpulse` |
+| `--modes` | The most tones, up to 32. Fewer sound plainer |
+
+[Studio](daw.md#sounds) does the same with **From a Recording…**, shows the tones, and lets you change and hit them.
+
+It prints how much of the hit the tones have. Below 70 % there is more noise, room or a second hit in the recording than tones, or the object does not ring; the material presets do better then.
+Record one hit, close and in a dead room, near an edge of an object that hangs free or lies on foam. What damps it in the game, damp in the recording. The file is not needed afterwards.
+
+`ModeFit` (in `MainframeEngine.Studio`) takes the strongest peak of the spectrum, finds the frequency, decay and strength that explain most of the recording around it by least squares, subtracts that tone, and starts again with what is left until only noise is. Tones close to each other are matched anew after each one that is found.
+
 ## How it works
 
 `ModalSource` runs on the audio thread, on the same voices as any other sound. A tone is a point that turns around a shrinking circle; four are worked out at once. Each ends when it is 70 dB below full volume, the
 sound with the last one. The click is noise that dies away within milliseconds. For a scrape, `SlideSource` drives the same tones with noise, and they ring for a third as long because the ground damps them. A hit is short or long as it was light or heavy: its brightness goes with the square root of the impulse.
 
 32 tones cost 12 µs of each 10 ms block in the cloud (`MixBlock480FramesImpact`), and 24 µs while they scrape (`MixBlock480FramesSlide`). Nothing allocates after the first hit on a voice.
-
-## Not there yet
-
-Finding the tones in a recording, which is planned for [Studio](../proposals/studio-package.md).

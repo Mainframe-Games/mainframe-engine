@@ -1,0 +1,57 @@
+<rml>
+<head>
+    <title>Sound</title>
+    <link type="text/rcss" href="/mf-tools/icons.rcss"/>
+    <link type="text/rcss" href="/mf-tools/theme.rcss"/>
+    <style>
+        /* An impact or a granular sound (SoundPanel), in place of the song: what it is made of at the top, its knobs and what it is tried on below. */
+        body.sound { background-color: #15171c; }
+        .panel-header { height: 34dp; }
+        .panel-header .icon { margin-right: 8dp; }
+        #sound-name { color: #ffffff; font-weight: bold; margin-right: 10dp; white-space: nowrap; }
+        #sound-info { flex: 1 1 0dp; overflow: hidden; color: #8b93a5; font-size: 11dp; white-space: nowrap; }
+        .panel-header button.tool-button { margin-left: 6dp; }
+        #sound-play.active { background-color: #14532d; border-color: #22c55e; }
+        .row { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; flex: 0 0 auto; padding: 5dp 8dp 3dp 8dp; background-color: #1f2128; border-bottom: 1dp #2f333d; }
+        .row button { margin: 0dp 4dp 2dp 0dp; }
+        .row .label { color: #8b93a5; font-size: 11dp; margin: 0dp 6dp 0dp 2dp; }
+        .row .gap { display: inline-block; width: 14dp; height: 10dp; }
+        .canvas { display: block; position: relative; flex: 1 1 0dp; min-height: 60dp; background-color: #15171c; drag: drag; cursor: crosshair; }
+        .canvas img { display: block; position: absolute; left: 0dp; top: 0dp; width: 100%; height: 100%; }
+        #sound-lower { display: flex; flex-direction: row; flex: 1 1 0dp; min-height: 200dp; border-top: 1dp #2f333d; }
+        #sound-knobs { display: flex; flex-direction: row; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; flex: 1 1 0dp; padding: 4dp; overflow-y: auto; background-color: #1b1d23; }
+        #sound-try { display: flex; flex-direction: column; flex: 1 1 0dp; border-left: 1dp #2f333d; }
+
+        .pw-section { display: flex; flex-direction: column; align-items: center; margin: 4dp; padding: 4dp 4dp 6dp 4dp; background-color: #262931; border: 1dp #2f333d; border-radius: 4dp; }
+        .pw-section-title { height: 16dp; line-height: 16dp; color: #a3abbd; font-size: 10.5dp; white-space: nowrap; margin-bottom: 2dp; }
+        .pw-knobs { display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; }
+        .knob { display: flex; flex-direction: column; align-items: center; width: 62dp; margin: 2dp 0dp; }
+        .knob-dial { display: block; position: relative; width: 38dp; height: 38dp; border-radius: 19dp; background-color: #15171c; border: 2dp #4b5263; drag: drag; cursor: ns-resize; }
+        .knob-dial:hover { border-color: #6b7488; }
+        .knob-pointer { display: block; position: absolute; left: 16dp; top: 3dp; width: 2dp; height: 13dp; background-color: #e8ebf2; border-radius: 1dp; transform-origin: 1dp 14dp; }
+        .knob-name { margin-top: 3dp; color: #a3abbd; font-size: 10dp; white-space: nowrap; }
+        .knob-value { color: #e8ebf2; font-size: 10.5dp; white-space: nowrap; }
+    </style>
+</head>
+<body class="panel-doc sound">
+    <div class="panel-header">
+        <span class="icon icon-sm icon-wave-sine"></span>
+        <span id="sound-name"></span>
+        <span id="sound-info"></span>
+        <button id="sound-play" class="with-icon" data-command="sound.play" data-tooltip="Space"><span class="icon icon-sm icon-player-play-filled"></span><span id="sound-play-label">Play</span></button>
+        <button class="tool-button" data-command="edit.undo" data-tooltip="Undo (Ctrl+Z)"><span class="icon icon-sm icon-arrow-back-up"></span></button>
+        <button class="tool-button" data-command="edit.redo" data-tooltip="Redo (Ctrl+Shift+Z)"><span class="icon icon-sm icon-arrow-forward-up"></span></button>
+        <button class="tool-button" data-command="file.save" data-tooltip="Save (Ctrl+S) — writes the .mfres that the game plays"><span class="icon icon-sm icon-device-floppy"></span></button>
+        <button class="tool-button" data-command="sound.close" data-tooltip="Close the sound (Esc) — back to the songs"><span class="icon icon-sm icon-x"></span></button>
+    </div>
+    <div id="sound-row" class="row"></div>
+    <div id="sound-main" class="canvas"><img/></div>
+    <div id="sound-lower">
+        <div id="sound-knobs"></div>
+        <div id="sound-try">
+            <div id="sound-try-row" class="row"></div>
+            <div id="sound-pad" class="canvas"><img/></div>
+        </div>
+    </div>
+</body>
+</rml>

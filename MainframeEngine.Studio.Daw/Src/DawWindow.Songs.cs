@@ -13,9 +13,15 @@ internal sealed partial class DawWindow
     /// <summary>Where new songs go.</summary>
     private string MusicFolder => Path.Combine(ProjectRoot, AssetDatabase.ContentFolder, "Music");
 
-    /// <summary>Opens a song; what is not saved of the one before is asked about first.</summary>
+    /// <summary>Opens a song, or a sound (.mfres); what is not saved of the one before is asked about first.</summary>
     /// <param name="path">The file, or its path in the project.</param>
-    public void OpenSong(string path) => OpenSong(path, isGuarded: true);
+    public void OpenSong(string path)
+    {
+        if (path.EndsWith(FileExtensions.Resource, StringComparison.OrdinalIgnoreCase))
+            OpenSound(path);
+        else
+            OpenSong(path, isGuarded: true);
+    }
 
     /// <param name="path">The file, or its path in the project.</param>
     /// <param name="isGuarded">Says in a dialog what is wrong with the file, and asks about the song before; else it throws, and what is not saved is lost.</param>
@@ -23,14 +29,24 @@ internal sealed partial class DawWindow
     {
         var full = Path.GetFullPath(path, ProjectRoot);
         if (Tab is { } open && IsSamePath(open.FilePath, full))
+        {
+            if (Sound is not null)
+                CloseSound();
             return;
+        }
+
         if (!isGuarded)
         {
+            Show(null);
             Load(full);
             return;
         }
 
-        AskToSave(() => Guard($"Could not open {Path.GetFileName(full)}", () => Load(full)));
+        AskToSave(() => Guard($"Could not open {Path.GetFileName(full)}", () =>
+        {
+            Load(full);
+            Show(null);
+        }));
     }
 
     /// <summary>Has what it names of the open song on the screen, from the next frame on.</summary>
@@ -101,8 +117,8 @@ internal sealed partial class DawWindow
     /// <summary>Makes a song with one track, and opens it.</summary>
     public void CreateSong(string path) => Guard($"Could not create {Path.GetFileName(path)}", () => OpenSong(SongTab.CreateFile(path)));
 
-    private void ChooseSong() =>
-        Files.Show(new FilePickerModel(FilePickerMode.Open, Directory.Exists(MusicFolder) ? MusicFolder : ProjectRoot, [Pattern]), "Open Song", "Open", OpenSong);
+    private void ChooseFile() =>
+        Files.Show(new FilePickerModel(FilePickerMode.Open, Directory.Exists(MusicFolder) ? MusicFolder : ProjectRoot, [Pattern, SoundPattern]), "Open a Song or a Sound", "Open", OpenSong);
 
     // As the list of the empty window and of the menu has them.
     private void OpenRecent(int index)
@@ -165,28 +181,32 @@ internal sealed partial class DawWindow
     }
 
     /// <summary>There is something to lose.</summary>
-    public bool HasUnsaved => Tab is { IsDirty: true, Document.IsReadOnly: false };
+    public bool HasUnsaved => Sound is { History.IsDirty: true } || HasUnsavedSong;
 
-    /// <summary>Goes on once the song is saved, or is not to be. It does not when that is cancelled.</summary>
-    public void AskToSave(Action then)
+    private bool HasUnsavedSong => Tab is { IsDirty: true, Document.IsReadOnly: false };
+
+    /// <summary>Goes on once the sound and the song are saved, or are not to be. It does not when that is cancelled.</summary>
+    public void AskToSave(Action then) => AskToSaveSound(() =>
     {
-        if (!HasUnsaved)
-        {
+        if (HasUnsavedSong)
+            AskToSave(Tab!.DisplayName, () => Save(), then);
+        else
             then();
-            return;
-        }
+    });
 
+    private void AskToSave(string name, Func<bool> save, Action then)
+    {
         Message.Show(new MessageRequest
         {
             Title = "Unsaved Changes",
-            Message = $"Save the changes to {Tab!.DisplayName}?",
+            Message = $"Save the changes to {name}?",
             Buttons = ["Save", "Don't Save", "Cancel"],
             DefaultButton = 0,
             CancelButton = 2,
             Icon = "device-floppy",
             Callback = (button, _) =>
             {
-                if (button == 1 || (button == 0 && Save()))
+                if (button == 1 || (button == 0 && save()))
                     then();
             },
         });

@@ -232,7 +232,7 @@ them. The F12 overlay shows the runtime side: voice counts and occlusion rays dr
    reflections and pathing (`mfe audio bake`).
 6. **AU4: Modal impacts.** Contact reports, `ModalSource`, `ImpactSound`, material presets; then scrape and roll.
 7. **AU5: Footsteps.** Locomotion plants into modal and granular sounds by surface.
-8. **AU6: DAW package views.** Mode fitting, impact auditioner, granular editor.
+8. **AU6: DAW package views.** Mode fitting, impact auditioner, granular editor. Built: [Sounds in Studio](../audio/daw.md#sounds).
 
 Each step keeps the gates: 0 B per frame on the game and audio threads (`AudioAllocationTests` grows a case per source
 and state change), seeded output hashes, and a benchmark in `baseline.json`. New benchmarks: 10,000 emitters'
