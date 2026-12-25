@@ -4,8 +4,7 @@ Mainframe Engine 2.0 replaces the node tree with an entity component system (ECS
 2.0. It is written for a person or a coding agent who did not follow the 2.0 design: every entry says what changes, why,
 and how to keep the game behaving the same.
 
-2.0 is not released. Until it is, this guide holds what a game can do on 1.3 to get ready, and it grows with each 2.0
-pull request.
+Steps 1 to 5 are done on 1.3, before the game moves.
 
 ## The path, in order
 
@@ -17,7 +16,7 @@ pull request.
    seed), [MF2008](patterns.md#MF2008) (the legacy `Engine` hooks) and [MF2009](patterns.md#MF2009) (legacy file
    names in code).
 4. **Read the readiness list.** `mfe upgrade --check` also lists the `MF2002`–`MF2007` diagnostics: node patterns whose
-   replacement arrives with 2.0. They are information, never warnings, and nothing has to change on 1.3. The list is the
+   replacement is in 2.0. They are information, never warnings, and nothing has to change on 1.3. The list is the
    size of the port.
 5. **Record a baseline:** `mfe upgrade baseline` saves what each scene does on 1.3 (watched values per tick, events
    and screenshots) to `upgrade/baseline/`; commit it ([Keeping the game the same](sameness.md#recording-a-baseline)).
@@ -33,11 +32,10 @@ Every change a game has to make has an id, `MF2xxx`. The compiler message carrie
 | Ids | Severity in 1.3 | Meaning |
 |---|---|---|
 | `MF2001`, `MF2008`, `MF2009` | Warning | The replacement exists in 1.3: switch now. 2.0 has no `MF2008` and `MF2009`: what they named is gone, so it is a compile error there |
-| `MF2002`–`MF2007` | Info | The replacement arrives with 2.0: nothing to do yet |
+| `MF2002`–`MF2007` | Info | The replacement is in 2.0: nothing to do on 1.3 |
 
 Info diagnostics never fail a build, with warnings as errors too, and a command-line build does not print them. An IDE
-shows them as suggestions, and `mfe upgrade --check` lists them. When a 2.0 preview ships a replacement, its rule
-becomes a warning in the same pull request.
+shows them as suggestions, and `mfe upgrade --check` lists them.
 
 A project that is not ready to act on a warning turns it down in its `.editorconfig`:
 
@@ -87,5 +85,3 @@ a breaking API change edit, and a change under `Tests/Assets/Formats/`, where a 
 | [Node patterns in 2.0](patterns.md) | Every `MF2xxx` diagnostic, and the node-to-ECS table |
 | [Files and formats](files.md) | `mfe upgrade`, the `FileFormats` table and the legacy file names |
 | [Keeping the game the same](sameness.md) | What makes a run differ between versions, and how to avoid it |
-
-A page per subsystem is added when its ECS phase lands.

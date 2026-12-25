@@ -6,14 +6,14 @@ with an overview and links to its pages, which describe the engine exactly as it
 its known bugs). [Proposals](#proposals) are designs for work that is not built yet. [`milestones.md`](milestones.md)
 ties the two together.
 
-> Status: M0–M10 complete (v1.0.0 line, 2026-10-05); M11–M13 are proposals. When code changes, update the matching
+> Status: 2.0, the release that moves from nodes to entities; M11–M13 are proposals. When code changes, update the matching
 > doc and its *Known issues* section in the same commit.
 
 ## Start here
 
 | Doc | What it covers |
 |---|---|
-| [Getting started](getting-started.md) | Install the editor, build from source, make a game, a tour of the code, tests and releases |
+| [Getting started](getting-started.md) | Build from source, make a game, a tour of the code, tests and releases |
 | [Milestones](milestones.md) | Roadmap: what is done ✅, what is next, links to every design doc |
 | [Architecture overview](engine/architecture-overview.md) | Layers, assemblies, dependencies, who owns what |
 | [Engine lifecycle](engine/engine-lifecycle.md) | Startup, the per-frame loop, shutdown |

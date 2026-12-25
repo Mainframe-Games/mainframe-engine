@@ -1,5 +1,5 @@
 ---
-// Starlight's header icons (GitHub) preceded by the site's sections: the docs and the landing page's Editor
+// Starlight's header icons (GitHub) preceded by the site's sections: the docs and the landing page's Start
 // section.
 import Default from '@astrojs/starlight/components/SocialIcons.astro';
 
@@ -9,7 +9,7 @@ const inDocs = Astro.url.pathname.startsWith(base + 'docs/');
 
 <nav class="sl-flex mf-nav" aria-label="Site">
   <a href={base + 'docs/'} aria-current={inDocs ? 'page' : undefined}>Docs</a>
-  <a href={base + '#editor'}>Editor</a>
+  <a href={base + '#start'}>Get started</a>
 </nav>
 <Default />
 
