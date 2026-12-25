@@ -68,6 +68,7 @@ internal sealed class StudioMethods(StudioTool tool, SceneTree tree)
         var path = Find(window.ProjectRoot, song);
         if (window.Tab is { } open && DawWindow.IsSamePath(open.FilePath, path))
             return;
+        window.CapturePlugins(onlyShown: true);
         if (window.HasUnsaved)
             throw Failed($"{window.Tab!.DisplayName} has changes that are not saved. Ask the person to save them (Ctrl+S) first.");
         Try(() =>

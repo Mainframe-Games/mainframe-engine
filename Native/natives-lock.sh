@@ -48,7 +48,7 @@ component_inputs() {
 		mfmeshopt) echo "Native/CMakeLists.txt Native/MeshOpt/CMakeLists.txt Native/MeshOpt/include Native/MeshOpt/shim" ;;
 		mfbcn) echo "Native/CMakeLists.txt Native/Bcn/CMakeLists.txt Native/Bcn/include Native/Bcn/shim" ;;
 		mfjolt) echo "Native/CMakeLists.txt Native/Jolt/CMakeLists.txt Native/Jolt/include Native/Jolt/shim" ;;
-		mfplughost) echo "Native/PluginHost/CMakeLists.txt Native/PluginHost/src" ;;
+		mfplughost) echo "Native/PluginHost/CMakeLists.txt Native/PluginHost/vst3.cmake Native/PluginHost/src" ;;
 		*) return 1 ;;
 	esac
 }
@@ -61,7 +61,7 @@ component_submodules() {
 		mfmeshopt) echo "Native/MeshOpt/external/meshoptimizer" ;;
 		mfbcn) echo "Native/Bcn/external/bc7enc_rdo" ;;
 		mfjolt) echo "Native/Jolt/external/JoltPhysics" ;;
-		mfplughost) echo "Native/PluginHost/external/ogg Native/PluginHost/external/vorbis Native/PluginHost/external/rtmidi" ;;
+		mfplughost) echo "Native/PluginHost/external/ogg Native/PluginHost/external/vorbis Native/PluginHost/external/rtmidi Native/PluginHost/external/vst3sdk" ;;
 		*) return 1 ;;
 	esac
 }

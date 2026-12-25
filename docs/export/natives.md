@@ -17,7 +17,7 @@ Valve's `steam_api` (`steam_api64.dll`, `libsteam_api.so`, `libsteam_api.dylib`)
 `MainframeEngine/runtimes/<rid>/native`, but it is not ours: see [Valve's steam_api](#valves-steam_api).
 
 [Studio](../audio/studio.md#the-helper-program)'s helper **`mfplughost`** is a program, not a library: `Native/PluginHost`, over libogg 1.3.6, libvorbis
-1.3.7 and RtMidi 6.0.0 (submodules), in `MainframeEngine.Studio/runtimes/<rid>/native`. It is a CMake build of its own, so that a change to it leaves
+1.3.7, RtMidi 6.0.0 and the hosting part of the VST 3 SDK 3.8.1 (submodules), in `MainframeEngine.Studio/runtimes/<rid>/native`. It is a CMake build of its own, so that a change to it leaves
 the libraries' lock entries alone.
 
 Decisions: [ADR 0001](../../memory/decisions/0001-enet-natives-built-in-ci.md) (ENet) and
@@ -65,9 +65,10 @@ Native/
     tests/                  mfjolt_smoke
     external/JoltPhysics/   submodule (jrouwe/JoltPhysics @ v5.7.0)
   PluginHost/               the program `mfplughost`; a build of its own, not part of Native/CMakeLists.txt
-    src/                    `encode` (WAV to Ogg Vorbis), `midi` (RtMidi), `protocol`, `transport` and `server` (the socket)
-    tests/                  mfplughost_tests
-    external/               submodules ogg, vorbis, rtmidi
+    src/                    `encode` (WAV to Ogg Vorbis), `midi` (RtMidi), `plugins` and `shm` (VST3), `mainthread` (plugin windows), `protocol`, `transport` and `server` (the socket)
+    vst3.cmake              the SDK's sources that are built
+    tests/                  mfplughost_tests, and the plugins it loads (`plugins/`)
+    external/               submodules ogg, vorbis, rtmidi, vst3sdk (with submodules of its own: `git submodule update --init --recursive`)
 MainframeEngine.Studio/runtimes/<rid>/native/   mfplughost, mfplughost.exe
 MainframeEngine/runtimes/
   osx-arm64/native/         libenet.dylib, libmfrmlui.dylib, libmfsvg.dylib, libmfmeshopt.dylib, libmfbcn.dylib, libmfjolt.dylib   (universal arm64 + x86_64)
@@ -148,7 +149,7 @@ Cross-compiling is not supported. Windows and Linux binaries come from CI.
 | `mfbcn_smoke` | ABI version and block sizes; BC1/BC3/BC4/BC5/BC7 round trips above a PSNR floor at 64², 30×18 (edge blocks) and 1×1; null pointers, unknown formats, block ranges outside the image and short buffers return errors |
 | `mfjolt_smoke` | A pile of 400 bodies on a mesh ends in the same state on the caller alone and with three workers, and that state is one constant for every platform and compiler; layers and masks; rays; casts, overlaps and collisions of shapes; every change to a body; contacts; joints of every kind (also with one end state everywhere); wrong arguments and a full world return errors; all memory is given back |
 | `mfmeshopt_smoke` | ABI and library version; a flat grid collapses to two triangles, locked borders keep every border vertex, a bumpy grid with normals halves with a positive error; the vertex cache order keeps every index; out-of-range indices, bad counts and strides return 0 |
-| `mfplughost_tests` | WAV to Ogg and back, the command line, a protocol round trip over a socket, a lost client; a note from a virtual MIDI port and its unplugging, where the system has virtual ports |
+| `mfplughost_tests` | WAV to Ogg and back, the command line, a protocol round trip over a socket, a lost client; a note from a virtual MIDI port and its unplugging, where the system has virtual ports; VST3 plugins scanned, played in chains, their states, edits from a plugin's window, and a crash |
 
 What `mfrmlui_smoke` exercises:
 
@@ -210,7 +211,7 @@ binary <sha256> <component> <inputs hash it was built from> <path>
     commit.
   - mfjolt: `Native/CMakeLists.txt`, `Native/Jolt/CMakeLists.txt`, `include/`, `shim/` and the JoltPhysics submodule
     commit.
-  - mfplughost: `Native/PluginHost/CMakeLists.txt`, `src/` and the commits of its three submodules.
+  - mfplughost: `Native/PluginHost/CMakeLists.txt`, `vst3.cmake`, `src/` and the commits of its four submodules.
   - Tests and docs are not inputs.
 - **What `verify` fails on:**
   - A runtime binary of a known component that is not in the lock (files it has no component for, such as Valve's

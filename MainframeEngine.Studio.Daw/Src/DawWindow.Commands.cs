@@ -23,6 +23,7 @@ internal sealed partial class DawWindow
             case "music.browser": ToggleRightTab(adaptive: false); return;
             case "music.adaptive": ToggleRightTab(adaptive: true); return;
             case "music.midi": MidiMenu(); return;
+            case "music.plugins": PluginsMenu(); return;
             case var _ when command.StartsWith(RecentCommand, StringComparison.Ordinal):
                 OpenRecent(int.Parse(command.AsSpan(RecentCommand.Length), NumberStyles.None, CultureInfo.InvariantCulture));
                 return;
@@ -217,6 +218,7 @@ internal sealed partial class DawWindow
                 new MenuItem(song?.Document.Song.Loop.Enabled == true ? "Loop Off" : "Loop", "song.loop", "L", isOpen, Icon: "repeat"),
                 new MenuItem(song?.Midi.IsRecording == true ? "Stop Recording" : "Record", "song.record", "R", isOpen, Icon: "point-filled"),
                 new MenuItem("MIDI Keyboards…", "music.midi", Icon: "keyboard"),
+                new MenuItem("VST3 Plugins…", "music.plugins", Icon: "plug"),
                 MenuItem.Separator,
                 new MenuItem("Make Adaptive", "song.make_adaptive", null, editable && !adaptive, Icon: "stack-2"),
                 new MenuItem(song?.IsPlayingAdaptive == true ? "Stop Adaptive" : "Play Adaptive", "song.adaptive_play", "Shift+Space", adaptive, Icon: "player-track-next"),
