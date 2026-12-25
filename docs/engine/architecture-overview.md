@@ -202,7 +202,9 @@ updates its entry here.
   `Dsp/` (`Svf`); audio-thread code in `Graph/`, lock-free
   rings + streaming in `Threading/`, decoders in `Decoding/`. Game code never calls SoundFlow: it goes through
   `AudioServer` (commands to the audio thread). `Synthesis/GranularSound.cs` + `Graph/GranularSource.cs`: textures of
-  grains with parameters (`Emitters/GranularParams.cs`, `AudioServer.SetParameter`; ADR 0420, `docs/audio/granular.md`).
+  grains with parameters (`Emitters/GranularParams.cs`, `AudioServer.SetParameter`; ADR 0420, `docs/audio/granular.md`). `Synthesis/ImpactSound.cs` + `Graph/ModalSource.cs`: hits made from tones,
+  played for contacts by `AudioServer.Impacts.cs` (`Emitters/ImpactSounds.cs`; ADR 0418, `docs/audio/impacts.md`), `Graph/SlideSource.cs` + `AudioServer.Slides.cs`: the same while a body scrapes or rolls (ADR 0421),
+  and the steps of walkers by `AudioServer.Steps.cs` (`Emitters/Footsteps.cs`, `Synthesis/StepSounds.cs`; ADR 0419).
   See `docs/audio/audio.md`
 - `MainframeEngine/Src/Recording/` — gameplay recording (ADR 0190): `GameRecorder` (`SceneTree.Recorder`: `Start`/`Stop`/`Mark`/`Keep`/`Skip`),
   an ffmpeg child process for the encode and mux (the engine never links an encoder), a float WAV, and the `.mfcap.json` sidecar
@@ -217,7 +219,7 @@ updates its entry here.
 - `MainframeEngine/Src/Physics/2D/Entities/` — the same in 2D (#373, ADR 0349): `Body2D`, `Collider2D`, `BodyVelocity2D`, `Character2D`; `EntityBodies2D` writes back from Box2D's move events; `PhysicsSpace2D.Queries.cs` (`SpaceQuery2D`: one per thread) has every query
 - Joints of entities (ADR 0369, `docs/physics/physics-joints.md#joints-of-entities`): `Physics/JointComponents.cs` (`JointAxis`, `JointState`, `JointBroke`), `BodyJoint3D`/`BodyJoint2D` and what they hold with in
   `EntityJoints3D`/`EntityJoints2D`; the 3D ones are one constraint of the engine's in Jolt's solver (`BodyJoint3D.Describe`, `Native/Jolt/shim/joints.cpp`, ADR 0344), the 2D ones Box2D's (`JointMaker2D`)
-- `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body), `TriggerEntered`/`TriggerExited`
+- `MainframeEngine/Src/Physics/ContactEvents.cs` — contacts and triggers of entities as events (ADR 0353): `ContactBegan`/`ContactEnded` (`ReportsContacts` on a body; where and how hard, ADR 0417), `TriggerEntered`/`TriggerExited`
   (`Trigger3D`, `Trigger2D`); `EntityPairs` compares steps; `EntityBodies*.Contacts.cs`
 - `MainframeEngine/Src/Resources/`, `Src/Serialization/` — `Resource`, loader and saver, `AssetDatabase`;
   the `[Export]` attribute, `TypeRegistry`, JSON scene format

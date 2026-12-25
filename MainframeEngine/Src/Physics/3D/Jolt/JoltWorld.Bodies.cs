@@ -56,12 +56,12 @@ internal sealed unsafe partial class JoltWorld
     public void WakeNeighbours(uint body) => MfJolt.BodyWakeNeighbours(World, body);
 
     /// <summary>
-    /// The user data of the bodies that touch a <see cref="JoltBodyFlags.ReportsTouch"/> body after the last step. Returns how many there are, which
+    /// The bodies that touch a <see cref="JoltBodyFlags.ReportsTouch"/> body after the last step. Returns how many there are, which
     /// may be more than <paramref name="found"/> holds; so do the other calls that fill a span here.
     /// </summary>
-    public int ReadTouching(uint body, Span<ulong> found)
+    public int ReadTouching(uint body, Span<JoltTouch> found)
     {
-        fixed (ulong* f = found)
+        fixed (JoltTouch* f = found)
             return (int)MfJolt.ReadTouching(World, body, f, (uint)found.Length);
     }
 

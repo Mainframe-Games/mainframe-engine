@@ -152,6 +152,8 @@ static void Hits(EventReader<ContactBegan> contacts, Commands commands) { foreac
 | `ContactBegan`, `ContactEnded` | `Other` started or stopped touching `Body` | bodies with `ReportsContacts = true`; when both have it, each gets an event of its own |
 | `TriggerEntered`, `TriggerExited` | the body of `Other` came into or left the `Trigger` | entities with a `Trigger3D` or `Trigger2D`, a collider and a local transform |
 
+- **How they met** is in `ContactBegan` ([ADR 0417](../../memory/decisions/0417-a-contact-tells-how-hard.md)): `Position` in the world, the `Normal` away from `Other`, the `Velocity` of `Body` past `Other` just before,
+  and about the `Impulse` it took to stop them. For the damage of a fall, sparks or a sound. In 2D they are in pixels, in X and Y.
 - The events are the same in 2D and 3D. `Other` is the entity with the body.
 - A trigger is not a body: nothing collides with it, and it notices bodies on the layers of its `Mask`, static ones too. With a `Parent` it goes where that goes, and it notices the parent's body unless the mask
   leaves it out. Other triggers are not noticed.
@@ -167,7 +169,7 @@ Joints: [Joints of entities](physics-joints.md#joints-of-entities).
 What they cost: only bodies that were awake, and chunks that somebody wrote, are looked at (`Step1kRigidBodies3D`, `Step50kStillEntityBodies3D`, `Walk1kCharacterEntities`,
 `Step1kRigidBodies2D`, `Walk1kCharacterEntities2D`).
 
-Not there yet: contact events have no point or impulse, and characters do not list each hit, as `GetSlideCollision` of 1.x did.
+Not there yet: characters do not list each hit, as `GetSlideCollision` of 1.x did.
 
 ## Shapes
 

@@ -70,7 +70,7 @@ public sealed partial class AudioServer
         voice.Source = source;
         voice.Bus = Math.Max(0, FindBus(bus));
         voice.Layout = Layout;
-        voice.Loop = loop || stream.Loop;
+        voice.Loop = (loop || stream.Loop) && source is not ImpactProgram; // a hit is over
         stream.GetLoopFrames(source, out voice.LoopStart, out voice.LoopEnd);
         voice.Length = source is GranularProgram granular ? (long)(granular.Duration * (double)granular.SampleRate) : Math.Max(0, source.Frames);
         voice.From = Math.Max(0, from) * (double)source.SampleRate;
