@@ -44,4 +44,11 @@ public sealed class Audio3DSceneTests() : SceneTest("audio_3d")
         Tick(5);
         Assert.Equal(place.Translation, Read<LocalTransform>("speaker").Translation);
     }
+
+    [Fact]
+    public void TheWallIsOnALayerThatKeepsSoundsOut()
+    {
+        var walls = ProjectSettings.Load(Path.Combine(AppContext.BaseDirectory, "project.mfproj")).Audio.OccluderLayers;
+        Assert.NotEqual(0u, Read<Body3D>("wall").Layer & walls);
+    }
 }
