@@ -9,6 +9,15 @@ internal interface IEventCursor
 
     /// <summary>The system has run: what it could see is behind it.</summary>
     void End();
+
+    /// <summary>The <see cref="Events{T}"/> it reads.</summary>
+    object Source { get; }
+
+    /// <summary>Stops reading, but leaves the events it has not seen where they are. Returns them, and the number of the first.</summary>
+    (object Events, long Position) Detach();
+
+    /// <summary>Reads on from an event, if that is still there.</summary>
+    void MoveTo(long position);
 }
 
 /// <summary>
@@ -50,6 +59,10 @@ public sealed class Events<T>
     }
 
     internal void Add(EventCursor<T> cursor) => _cursors.Add(cursor);
+
+    internal long First => _first;
+
+    internal void Detach(EventCursor<T> cursor) => _cursors.Remove(cursor);
 
     internal void Remove(EventCursor<T> cursor)
     {
@@ -118,6 +131,17 @@ public sealed class EventCursor<T> : IEventCursor, IDisposable
         _disposed = true;
         _events.Remove(this);
     }
+
+    object IEventCursor.Source => _events;
+
+    (object Events, long Position) IEventCursor.Detach()
+    {
+        _disposed = true;
+        _events.Detach(this);
+        return (_events, Position);
+    }
+
+    void IEventCursor.MoveTo(long position) => Position = Math.Clamp(position, _events.First, _events.Next);
 
     void IEventCursor.Begin()
     {

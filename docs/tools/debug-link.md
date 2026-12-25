@@ -52,6 +52,7 @@ mfe debug run.quit
 | `profiler.summary` | `frames` (300) | frame times and the slowest scopes, as in the [report](run-reports.md) |
 | `state.hash` | | the [state hash](../input/input-replay.md#state-hashes) of this moment |
 | `reload.assets` | | applies files saved in the game's `Assets/` now, and lists each since the last call with its `effect` or `error` ([hot reload](../assets/hot-reload.md)) |
+| `reload.code` | | builds the game's C# as it is on disk and lets it take over with the world as it is; answers with the `effect` and `notes`, or the `error` of the build ([code reload](code-reload.md)) |
 | `report.snapshot` | | the run report as it is now |
 | `watch.start`, `watch.stop` | `target`, `fields`; `watch` | send fields when they change, at most ten times a second |
 | `rpc.methods` | | this list, from the game itself |

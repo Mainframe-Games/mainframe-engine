@@ -13,6 +13,7 @@ render tests against golden images and allocation gates, and the Demo project ha
 | [Scenario tests](scenario-tests.md) | `mfe test`: a game's scenes run and held against checks, counters and golden pictures |
 | [Perf runs](perf-runs.md) | `mfe perf`: frame times against a recorded baseline, and the city of half a million pieces it times |
 | [Debug link](debug-link.md) | `mfe debug`: hold a running game, step it, look at and change its entities, press its inputs |
+| [Code reload](code-reload.md) | Changed C# in the running game: `reload.code`, `--watch-code` and `dotnet watch` |
 | [Edit mode](edit-mode.md) | F9: fly around a running game, hold and step it, select what is in it |
 | [Frame profiler](profiler.md) | CPU and GPU markers, counters, spikes and trace export |
 | [Gameplay recording](recording.md) | `--record`, recording through ffmpeg and the capture sidecar file |

@@ -48,6 +48,7 @@ A bug: use the `verify-game` skill (`.claude/skills/verify-game/SKILL.md`). It r
 .mainframe/mfe debug input.send '[{"action": "drop", "hold": 2}]'
 .mainframe/mfe debug run.step 30                     # 30 fixed steps, then it stands still again
 .mainframe/mfe debug capture.screenshot after.png    # not with --headless
+.mainframe/mfe debug reload.code                     # changed C#: builds it and goes on in the same world
 .mainframe/mfe debug run.quit
 ```
 

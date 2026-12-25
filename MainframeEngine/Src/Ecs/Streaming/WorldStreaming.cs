@@ -339,6 +339,13 @@ public sealed class WorldStreaming : IDisposable
         }
     }
 
+    /// <summary>Waits for the cells that are being read, so that no worker makes components meanwhile (code reload).</summary>
+    internal void WaitForWorkers()
+    {
+        foreach (var cell in _cells)
+            cell.Wait();
+    }
+
     /// <summary>Stops the workers and lets go of the files. The entities go with the world.</summary>
     public void Dispose()
     {

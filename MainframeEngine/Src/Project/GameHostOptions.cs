@@ -33,6 +33,7 @@ namespace MainframeEngine;
 /// <item><term><c>--budget cpu=&lt;ms&gt;,gpu=&lt;ms&gt;</c></term><description>limits for the p95 frame times, in the report and for <c>--fail-on budget</c></description></item>
 /// <item><term><c>--log-json &lt;file.jsonl&gt;</c></term><description>write the log as JSON Lines; <c>-</c> is stdout, and the console log moves to stderr</description></item>
 /// <item><term><c>--debug-port &lt;n&gt;</c></term><description>answer debug requests on this port of 127.0.0.1, 0 for a free one (<c>mfe debug</c>, docs/tools/debug-link.md; Debug builds only)</description></item>
+/// <item><term><c>--watch-code</c></term><description>build and reload the game's code when a source file of it is saved (docs/tools/code-reload.md; Debug builds only)</description></item>
 /// <item><term><c>--dev-overlay</c></term><description>start with the developer overlay (F12) shown (QA screenshots)</description></item>
 /// <item><term><c>--sync-load</c></term><description>load the start scene synchronously, without the loading screen (ADR 0183; as <c>loading.async</c> false)</description></item>
 /// <item><term><c>--loading-hold &lt;seconds&gt;</c></term><description>keep the loading screen up at least this long before the scene enters (QA of its look)</description></item>
@@ -178,6 +179,9 @@ public sealed record GameHostOptions
     /// </summary>
     public int? DebugPort { get; init; }
 
+    /// <summary><c>--watch-code</c>: a saved source file reloads the game's code (docs/tools/code-reload.md). Debug builds only.</summary>
+    public bool WatchCode { get; init; }
+
     /// <summary>A <see cref="RunSession"/> watches the run.</summary>
     internal bool IsWatched => ReportPath is not null || FailOn != RunConditions.None || TimeoutSeconds > 0f || HasBudget || LogJsonPath is not null;
 
@@ -248,6 +252,9 @@ public sealed record GameHostOptions
                     break;
                 case "--debug-port":
                     options = options with { DebugPort = Int(args, ref i, 0, 65535) };
+                    break;
+                case "--watch-code":
+                    options = options with { WatchCode = true };
                     break;
                 case "--max-frames":
                     options = options with { MaxFrames = Int(args, ref i, 1, int.MaxValue) };
