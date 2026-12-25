@@ -126,6 +126,8 @@ that keeps working from a package cache.
 
 ### The host seam (what replaces `EditorWorkspace`)
 
+> Built without the interface: `DawWindow` is the one host, and `IMusicTarget` waits for the live game ([ADR 0428](../../memory/decisions/0428-studio-opens-over-the-game.md)).
+
 The DAW code asks its host for services through one interface instead of the editor workspace:
 
 ```csharp
@@ -282,9 +284,9 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
 - [x] **M2: `mfe music`.** `list`, `describe`, `render`, `bake`, `check`, `edit`, all `--json`.
 - [x] **M3: DevTools shell.** Popups, tooltips, splitters, file picker, message dialog, theme and icons, `ToolCanvas` and `ToolDocument` in
   `MainframeEngine.DevTools`, shared with edit mode ([the shell](../tools/tool-shell.md), ADR 0427). `UndoRedo` stays in Studio's core.
-- [ ] **M4: the DAW view.** `MainframeEngine.Studio.Daw`: the song tab with arrangement, piano roll and mixer, the panel, browser and synth window over
-  `IMusicHost`; `--music`, the overlay and edit-mode buttons; the `Music Tools` bus and dimming; UI tests and
-  goldens moved (`editor-music-*` → `music-*`).
+- [x] **M4: the DAW view.** `MainframeEngine.Studio.Daw`: arrangement, piano roll, mixer, browser, synth and effects in one
+  window ([Studio's window](../audio/daw.md), ADR 0428); `--music`, the overlay and edit-mode buttons; UI tests moved, goldens `studio-*`.
+  There is no `IMusicHost`, and no bus and dimming: the game's voices are paused.
 - [ ] **M5: open and external edits.** `mfe music open`, external-edit reload and banner, `snapshot`.
 - [ ] **M6: packaging.** The NuGet package, Debug-only props, `dotnet new mfgame --studio`, `mfe add studio`, export
   exclusions, template smoke checks. Then remove Music mode from `mainframe-editor` (its VST3 code kept on a branch for M8).

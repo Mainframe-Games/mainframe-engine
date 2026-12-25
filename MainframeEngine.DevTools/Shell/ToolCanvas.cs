@@ -17,7 +17,7 @@ internal abstract class ToolCanvas : CanvasDrawing
     public Vector2 ViewSize { get; set; } = new(800f, 300f);
 
     /// <summary>The font of the tools' documents.</summary>
-    private static Font TextFont => s_font ??= Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve("Assets/UI/fonts/LatoLatin-Regular.ttf")));
+    protected static Font TextFont => s_font ??= Font.FromData(ContentFiles.ReadAllBytes(ContentPaths.Resolve("Assets/UI/fonts/LatoLatin-Regular.ttf")));
 
     protected void Box(float x, float y, float width, float height, Vector4 color)
     {

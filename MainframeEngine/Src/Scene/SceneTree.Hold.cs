@@ -15,8 +15,17 @@ public sealed partial class SceneTree
     /// <summary>The fixed steps that a held game still has to take, one a frame.</summary>
     internal int HeldSteps => _heldSteps;
 
-    /// <summary>The tool that is over the game, or was; null until one is opened. While it <see cref="IEngineTool.IsOpen"/>, the devices are its own.</summary>
+    /// <summary>Edit mode; null until it was opened. While it <see cref="IEngineTool.IsOpen"/>, the devices are its own.</summary>
     internal IEngineTool? Tool { get; set; }
+
+    /// <summary>Studio, once it was opened.</summary>
+    internal IStudio? Studio { get; set; }
+
+    /// <summary>What is over the game now. There is one at a time: a tool that opens closes the other.</summary>
+    internal IEngineTool? OpenTool => Tool is { IsOpen: true } ? Tool : Studio is { IsOpen: true } ? Studio : null;
+
+    /// <summary>No tool has something to decide before the game ends.</summary>
+    internal bool ToolsMayQuit() => Tool?.MayQuit() != false && Studio?.MayQuit() != false;
 
     /// <summary>The seconds of this frame before <see cref="HeldDelta"/>: for what goes on while the game stands still.</summary>
     internal float RealDelta => _realDelta;

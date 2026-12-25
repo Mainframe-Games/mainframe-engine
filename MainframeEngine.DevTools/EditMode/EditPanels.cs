@@ -56,6 +56,7 @@ internal sealed class EditPanels : ToolShell
     private readonly List<Shown> _fields = [];
     private int _inspected = -1;
     private readonly SceneTree _tree;
+    private readonly bool _hasStudio = StudioLink.IsAvailable;
     private RmlDataModel? _model;
     private State _shown;
     private int _rows = -1;
@@ -80,6 +81,7 @@ internal sealed class EditPanels : ToolShell
     {
         var list = _mode.Entities;
         _model = CreateModel("edit")?
+            .Bind("hasStudio", this, static p => p._hasStudio)
             .Bind("playing", this, static p => p._shown.Playing)
             .Bind("scale", this, static p => p._shown.TimeScale)
             .Bind("speed", this, static p => p._shown.Speed)
@@ -127,6 +129,7 @@ internal sealed class EditPanels : ToolShell
             .Event("faster", () => ChangeTimeScale(2f))
             .Event("frame", _mode.FrameSelection)
             .Event("leave", _mode.RequestClose)
+            .Event("studio", _mode.RequestStudio)
             .Event("select", e => list.SelectRow(Row(e)))
             .Event("toggle", e => list.ToggleRow(Row(e)))
             .Event("wheel", e => list.First += (int)(e.Event.GetParameter("wheel_delta_y", 0.0) * RowsPerNotch))

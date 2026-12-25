@@ -245,6 +245,7 @@ does not load), 64 (bad command line), 70 (unhandled exception) or the game's ow
 | `--state-at <tick>` · `--state-out <file.jsonl>` | write every component of every entity before this tick, then quit ([Seeded runs & input replay](../input/input-replay.md#state-hashes)) |
 | `--report <file.json>` · `--fail-on <list>` · `--budget cpu=<ms>,gpu=<ms>` · `--timeout <s>` · `--log-json <file.jsonl>` | say whether the run worked: a JSON report, exit codes with a meaning, a JSON log. `mfe run` passes them ([Run reports](../tools/run-reports.md)) |
 | `--debug-port <n>` | let `mfe debug` hold, step, read and change the running game, on this port of 127.0.0.1 (0: a free one); Debug builds only ([Debug link](../tools/debug-link.md)) |
+| `--music <song>` | open Studio with this song and no scene; closing it ends the game. Debug builds with Studio only ([Studio's window](../audio/daw.md)) |
 | `--watch-code` | build and reload the game's code when a source file is saved; Debug builds only ([Code reload](../tools/code-reload.md)) |
 | `--dev-overlay` | start with the developer overlay (F12) shown (QA captures) |
 | `--sync-load` | load the start scene synchronously, without the loading screen (as `loading.async: false`; before/after timings) |

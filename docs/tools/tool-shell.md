@@ -1,6 +1,6 @@
 # The shell of the developer tools
 
-**Status:** ✅ in `2.0`, used by [edit mode](edit-mode.md); Studio's DAW is built on it next ([proposal](../proposals/studio-package.md#the-host-seam-what-replaces-editorworkspace), [ADR 0427](../../memory/decisions/0427-developer-tools-share-a-shell.md))
+**Status:** ✅ in `2.0`, used by [edit mode](edit-mode.md) and [Studio](../audio/daw.md) ([ADR 0427](../../memory/decisions/0427-developer-tools-share-a-shell.md))
 
 ## Purpose
 

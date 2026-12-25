@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
+    <InternalsVisibleTo Include="MainframeEngine.Studio.Daw" />
     <InternalsVisibleTo Include="MainframeEngine.Tests" />
   </ItemGroup>
 

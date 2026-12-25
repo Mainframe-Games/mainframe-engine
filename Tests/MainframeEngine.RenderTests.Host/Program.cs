@@ -65,6 +65,7 @@ RenderTestGame game = options.Scene switch
     "picking" => new PickingScene(options),
     "edit-mode" => new EditModeScene(options),
     "tool-shell" => new ToolShellScene(options),
+    _ when options.Scene.StartsWith("studio-", StringComparison.Ordinal) => new StudioScene(options, options.Scene["studio-".Length..]),
     "ui-hud" => new UiHudScene(options),
     "ui-markers" => new UiMarkersScene(options),
     "ui-panel3d" => new UiPanel3DScene(options),

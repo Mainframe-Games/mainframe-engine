@@ -264,6 +264,12 @@ public class GameHost : Engine
             return (int)ExitCode.BadCommandLine;
         }
 
+        if (options.MusicPath is not null && (!StudioLink.IsAvailable || options.Headless))
+        {
+            Log.Error($"[GameHost] {(options.Headless ? "--music has a window: leave out --headless." : StudioLink.Missing)}");
+            return (int)ExitCode.BadCommandLine;
+        }
+
         try
         {
             RunSession.Begin(options, args);
@@ -729,6 +735,8 @@ public class GameHost : Engine
             }
         }
 
+        if (HostOptions.MusicPath is { } song)
+            UpdateMusic(song);
         LogStartTimes();
         if (_profileTrace?.Update(Tree.IsLoading) == true)
         {
@@ -762,8 +770,8 @@ public class GameHost : Engine
             return; // frames count once the game is on screen
         }
 
-        if (Tree.StandsStill)
-            return; // held by the debug link: this frame is not one of the game
+        if (Tree.StandsStill && HostOptions.MusicPath is null)
+            return; // held by the debug link: this frame is not one of the game. Under --music there is only Studio, and the frames are its
 
         if (_inputRun?.Update() == true) // before the tree's tick: the replay's events for the step about to run
         {
@@ -792,6 +800,15 @@ public class GameHost : Engine
             return;
         RunSession.Current?.SkipAllocations();
         CaptureFrame();
+    }
+
+    // --music: there is no game behind Studio to go back to.
+    private void UpdateMusic(string song)
+    {
+        if (Tree.Studio is null)
+            OpenStudio(song);
+        else if (!Tree.Studio.IsOpen)
+            Tree.Quit(); // not before the song is saved, or is not to be
     }
 
     private void CaptureForDebugLink(string path, Action<int, int, string?> done)

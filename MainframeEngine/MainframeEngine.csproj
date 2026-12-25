@@ -69,6 +69,7 @@
       <InternalsVisibleTo Include="MainframeEngine.Benchmarks" />
       <InternalsVisibleTo Include="MainframeEngine.Editor.Tests" />
       <InternalsVisibleTo Include="Demo.Tests" /> <!-- replays an .mfinput file on a tree without a window (InputRun) -->
+      <InternalsVisibleTo Include="MainframeEngine.Studio.Daw" /> <!-- its window, built on the shell of DevTools -->
       <InternalsVisibleTo Include="MainframeEngine.DevTools" /> <!-- the debug server of Debug builds of games -->
       <InternalsVisibleTo Include="mfe" /> <!-- mfe sfx renders on the device-less NullAudioEngine -->
       <InternalsVisibleTo Include="MainframeEngine.Upgrade" /> <!-- what 1.x scenes have, and entities are made from -->

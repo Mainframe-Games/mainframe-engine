@@ -101,7 +101,7 @@ internal sealed class AssetHotReload : IHotReload
         _music.Update(delta, null);
         if (_shaders.TryTake(out var built, out var failed))
             Reload(built, failed);
-        if (_changed.IsEmpty || _tree.IsLoading)
+        if (_changed.IsEmpty || _tree.IsLoading || _tree.Studio is { IsOpen: true }) // which has the project's files as the current ones
             return;
         var paths = new List<string>();
         while (_changed.TryDequeue(out var path))

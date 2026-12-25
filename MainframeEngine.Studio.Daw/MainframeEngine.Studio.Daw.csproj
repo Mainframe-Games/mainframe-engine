@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The window of MainframeEngine.Studio (docs/audio/daw.md): the arrangement, piano roll, mixer, synth and effects of a song, over the game that has it.
+    Only Debug builds of a game carry it, beside MainframeEngine.DevTools, whose shell it is built on; the engine finds it by name. Its documents are
+    embedded, so that no other build has a file of them.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>MainframeEngine.Studio.Daw</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
+    <ProjectReference Include="..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" />
+    <ProjectReference Include="..\MainframeEngine.Studio\MainframeEngine.Studio.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets/*" LogicalName="mf-daw/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="MainframeEngine.DevTools" />
+    <InternalsVisibleTo Include="MainframeEngine.RenderTests.Host" />
+    <InternalsVisibleTo Include="MainframeEngine.Tests" />
+  </ItemGroup>
+
+</Project>
