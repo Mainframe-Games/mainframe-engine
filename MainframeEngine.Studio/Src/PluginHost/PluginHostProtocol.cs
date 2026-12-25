@@ -67,7 +67,10 @@ public enum PluginHostMessage : ushort
     PluginSetState = 0x0105,
     PluginLatency = 0x0106,
     PluginSetOffline = 0x0107,
+
+    /// <summary><c>u32 id, str title</c> → empty, at once: <see cref="PluginEditorOpened"/> says how it went.</summary>
     PluginOpenEditor = 0x0108,
+
     PluginCloseEditor = 0x0109,
 
     /// <summary><c>u32 frames, u32 flags, f64 tempo, i64 frame, u32 count, count × (u32 id, u32 inputSlot)</c> → empty.</summary>
@@ -75,6 +78,9 @@ public enum PluginHostMessage : ushort
 
     /// <summary>Helper's notification (request id 0): <c>u32 id</c>, the user closed that plugin's own window.</summary>
     PluginEditorClosed = 0x010B,
+
+    /// <summary>Helper's notification: <c>u32 id, str error</c>, that plugin's own window is there, or why it is not.</summary>
+    PluginEditorOpened = 0x010C,
 
     /// <summary>→ <c>u32 count, count × (u32 id, str name, u16 online)</c>: the MIDI input ports.</summary>
     MidiListInputs = 0x0200,

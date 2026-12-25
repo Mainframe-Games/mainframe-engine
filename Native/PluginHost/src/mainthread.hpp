@@ -19,6 +19,9 @@ int runWithMainLoop(const std::function<int()>& worker);
 // Runs `fn` on the main thread and waits (inline when already there or when no main loop runs).
 void runOnMainThread(const std::function<void()>& fn);
 
+// Runs `fn` on the main thread later, without waiting (inline when no main loop runs).
+void postToMainThread(std::function<void()> fn);
+
 struct EditorWindow;
 
 // Main thread. Opens a window hosting `view` (attached on success). `onClosed(byUser)` runs on the main thread when the

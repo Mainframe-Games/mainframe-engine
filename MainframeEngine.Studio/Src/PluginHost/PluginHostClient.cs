@@ -129,6 +129,7 @@ public sealed class PluginHostClient : IPluginHost
     public static readonly TimeSpan LateReplyLimit = TimeSpan.FromSeconds(10);
 
     private readonly System.Collections.Concurrent.ConcurrentQueue<uint> _closedEditors = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(uint Instance, string? Error)> _openedEditors = new();
     private readonly byte[] _processHeader = new byte[PluginHostProtocol.HeaderSize];
     private readonly byte[] _processScratch = new byte[4096];
     private int _lateProcessReplies;
@@ -232,6 +233,18 @@ public sealed class PluginHostClient : IPluginHost
             return true;
         DrainNotifications();
         return _closedEditors.TryDequeue(out instance);
+    }
+
+    public bool TryTakeOpenedEditor(out uint instance, out string? error)
+    {
+        if (!_openedEditors.TryDequeue(out var opened))
+        {
+            DrainNotifications();
+            _openedEditors.TryDequeue(out opened);
+        }
+
+        (instance, error) = opened;
+        return instance != 0;
     }
 
     // ── MIDI input ────────────────────────────────────────────────────────────────────────────────────
@@ -342,6 +355,16 @@ public sealed class PluginHostClient : IPluginHost
                     Span<byte> payload = stackalloc byte[4];
                     ReceiveExact(socket, payload, deadline, what, timeout, cancellation);
                     _closedEditors.Enqueue(System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(payload));
+                    return true;
+                }
+            case PluginHostMessage.PluginEditorOpened when length <= PluginHostProtocol.MaxPayload:
+                {
+                    var payload = new byte[length];
+                    ReceiveExact(socket, payload, deadline, what, timeout, cancellation);
+                    var reader = new PluginHostPayloadReader(payload);
+                    var instance = reader.U32();
+                    var error = reader.Str();
+                    _openedEditors.Enqueue((instance, error.Length == 0 ? null : error));
                     return true;
                 }
             case PluginHostMessage.MidiEvent when length is >= 14 and <= 64:

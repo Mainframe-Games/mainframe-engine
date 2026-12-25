@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using MainframeEngine.Studio;
 
 namespace MainframeEngine.Tests.Studio;
@@ -116,7 +117,10 @@ internal sealed class FakePluginHost : IPluginHost
     public byte[] GetPluginState(uint instance)
     {
         Request("getState");
-        return [.. Get(instance).State];
+        var state = Get(instance).State.ToArray();
+        if (Get(instance).Plugin.RandomIdAt is { } at)
+            Encoding.ASCII.GetBytes(Guid.NewGuid().ToString("N")).CopyTo(state, at);
+        return state;
     }
 
     public void SetPluginState(uint instance, ReadOnlySpan<byte> state)
@@ -144,7 +148,27 @@ internal sealed class FakePluginHost : IPluginHost
         Request("openEditor");
         Get(instance);
         LastEditorTitle = title;
+        if (!IsEditorSlow)
+            _opened.Enqueue((instance, EditorError));
     }
+
+    /// <summary>Why the plugins' windows cannot be opened.</summary>
+    public string? EditorError { get; set; }
+
+    /// <summary>The windows are never there: the helper is busy with one.</summary>
+    public bool IsEditorSlow { get; set; }
+
+    private readonly Queue<(uint Instance, string? Error)> _opened = new();
+
+    public bool TryTakeOpenedEditor(out uint instance, out string? error)
+    {
+        var isThere = _opened.TryDequeue(out var opened);
+        (instance, error) = opened;
+        return isThere;
+    }
+
+    /// <summary>The helper crashes outside of any request.</summary>
+    public void Crash() => Stop("Plugin host stopped (exit code 139)", "process");
 
     public string? LastEditorTitle { get; private set; }
 
@@ -368,6 +392,9 @@ internal sealed class FakePluginHost : IPluginHost
 internal sealed record FakePlugin(string ClassId, string Name, bool Instrument = false, float Gain = 1f, int Latency = 0)
 {
     public byte[] DefaultState { get; init; } = [1, 2, 3];
+
+    /// <summary>Where 32 characters of its state are new each time it is asked.</summary>
+    public int? RandomIdAt { get; init; }
 
     public PluginDescriptor Descriptor => new() { Format = "vst3", ClassId = ClassId, Name = Name, Vendor = "Fake" };
 }

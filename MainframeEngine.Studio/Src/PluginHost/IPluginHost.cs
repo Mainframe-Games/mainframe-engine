@@ -53,6 +53,7 @@ public interface IPluginHost : IDisposable
     /// <summary>Switches every instance between real-time and offline (render) processing.</summary>
     void SetPluginsOffline(bool offline);
 
+    /// <summary>Asks for a plugin's own window and does not wait for it: <see cref="TryTakeOpenedEditor"/>.</summary>
     void OpenPluginEditor(uint instance, string title);
 
     void ClosePluginEditor(uint instance);
@@ -66,6 +67,9 @@ public interface IPluginHost : IDisposable
 
     /// <summary>UI thread: an instance whose own window the user closed (helper notification), if any.</summary>
     bool TryTakeClosedEditor(out uint instance);
+
+    /// <summary>UI thread: an instance whose own window has opened, or could not (then <paramref name="error"/> says why), if any.</summary>
+    bool TryTakeOpenedEditor(out uint instance, out string? error);
 
     // ── MIDI input. Device ids are the helper's, stable per port name while it runs.
 

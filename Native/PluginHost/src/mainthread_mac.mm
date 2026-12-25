@@ -102,6 +102,18 @@ void runOnMainThread(const std::function<void()>& fn) {
 	});
 }
 
+void postToMainThread(std::function<void()> fn) {
+	if (!g_loopRunning) {
+		fn();
+		return;
+	}
+	dispatch_async(dispatch_get_main_queue(), ^{
+		@autoreleasepool {
+			fn();
+		}
+	});
+}
+
 #ifdef MFPH_VST3
 EditorWindow* openEditorWindow(Steinberg::IPlugView* view, const std::string& title, std::function<void(bool)> onClosed,
 	std::string& error) {

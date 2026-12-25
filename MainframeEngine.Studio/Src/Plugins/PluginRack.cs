@@ -39,6 +39,7 @@ public sealed class PluginRack : IDisposable
     private int _version;
     private int _xruns;
     private int _entryCount;
+    private uint _openingEditor; // the instance whose window is being opened
     private bool _disposed;
 
     /// <param name="hostFactory">Creates the helper client on first use (null result: no helper; plugins show an error).</param>
@@ -67,6 +68,9 @@ public sealed class PluginRack : IDisposable
     public string SongName { get; set; } = "Song";
 
     public IReadOnlyList<PluginInstance> Instances => _instances;
+
+    /// <summary>A plugin's own window could not be opened, and why (from <see cref="Maintain"/>).</summary>
+    public event Action<PluginInstance, string>? EditorFailed;
 
     /// <summary>The helper client, once a plugin needed it.</summary>
     public IPluginHost? Host => _host;
@@ -101,7 +105,7 @@ public sealed class PluginRack : IDisposable
                 return;
         }
 
-        if (instance.IsLoaded && CaptureState(instance) is { } state)
+        if (instance.IsLoaded && CaptureState(instance) is { } state && !IsSameState(instance, state, GetOwnerState(instance.Owner)))
             SetOwnerState(instance.Owner, state);
         Unload(instance);
         _slots[instance.Slot] = null;
@@ -153,6 +157,13 @@ public sealed class PluginRack : IDisposable
         if (_host is not { } host)
             return;
         // Every frame: no lambda here captures a local, so a quiet frame allocates nothing.
+        while (host.TryTakeOpenedEditor(out var opened, out var error))
+        {
+            Volatile.Write(ref _openingEditor, 0);
+            if (error is not null && FindByHelperId(opened) is { } instance)
+                EditorFailed?.Invoke(instance, error);
+        }
+
         while (host.TryTakeClosedEditor(out var id))
         {
             if (FindByHelperId(id) is { } instance && commit is not null)
@@ -182,13 +193,23 @@ public sealed class PluginRack : IDisposable
         UpdateLatency(host, instance);
     });
 
-    /// <summary>Opens the plugin's own window ("Plugin — Track — Song").</summary>
+    /// <summary>Opens the plugin's own window ("Plugin — Track — Song"). It comes a moment later, and the song plays on; see <see cref="EditorFailed"/>.</summary>
     public void OpenEditor(PluginInstance instance)
     {
         ArgumentNullException.ThrowIfNull(instance);
         if (!instance.IsLoaded || _host is null)
             throw new PluginHostException(instance.Error ?? $"{instance.Name} is not loaded.");
-        _host.OpenPluginEditor(instance.HelperId, $"{instance.Name} — {instance.Context} — {SongName}");
+        Volatile.Write(ref _openingEditor, instance.HelperId);
+        try
+        {
+            _host.OpenPluginEditor(instance.HelperId, $"{instance.Name} — {instance.Context} — {SongName}");
+        }
+        catch (PluginHostException)
+        {
+            Volatile.Write(ref _openingEditor, 0);
+            throw;
+        }
+
         instance.WasShown = true;
     }
 
@@ -452,10 +473,76 @@ public sealed class PluginRack : IDisposable
         var before = GetOwnerState(instance.Owner);
         if (CaptureState(instance) is not { } state || string.Equals(state, before, StringComparison.Ordinal))
             return;
-        if (onlyChanged && string.IsNullOrEmpty(before) && string.Equals(state, Convert.ToBase64String(instance.InitialState), StringComparison.Ordinal))
+        var isSame = string.IsNullOrEmpty(before)
+            ? onlyChanged && IsSameState(instance, state, Convert.ToBase64String(instance.InitialState))
+            : IsSameState(instance, state, before);
+        if (isSame)
             instance.LoadedState = before; // Maintain has nothing to push back
         else
             commit(instance.Owner, state);
+    }
+
+    // Some plugins write something new into their state each time they are asked, such as a random ID. That is no change. So if the
+    // state differs from the reference, the plugin is asked again, and what differs between its own answers does not count.
+    private bool IsSameState(PluginInstance instance, string state, string? reference)
+    {
+        if (string.Equals(state, reference, StringComparison.Ordinal))
+            return true;
+        if (string.IsNullOrEmpty(reference) || state.Length != reference.Length || _host is not { } host)
+            return false;
+        var isSame = false;
+        Guard(instance, () =>
+        {
+            var now = Convert.FromBase64String(state);
+            var answers = new List<byte[]>();
+            for (var i = 0; i < 3; i++)
+            {
+                var again = host.GetPluginState(instance.HelperId);
+                if (again.Length != now.Length || (i == 0 && again.AsSpan().SequenceEqual(now)))
+                    return; // it answers the same each time, or nothing can be told
+                answers.Add(again);
+            }
+
+            isSame = DiffersOnlyWhereItAlwaysDoes(now, Convert.FromBase64String(reference), answers);
+        });
+        return isSame;
+    }
+
+    /// <summary>Whether two states differ only in bytes that also differ between answers for one and the same state.</summary>
+    internal static bool DiffersOnlyWhereItAlwaysDoes(byte[] state, byte[] reference, IReadOnlyList<byte[]> answers)
+    {
+        const int MaxGap = 8; // bytes of a random ID that happened to be equal in all answers
+        const int MaxRun = 64; // longer than an ID: the whole state is compressed or encrypted, and a real change would not be seen
+        if (state.Length != reference.Length)
+            return false;
+        int start = -1, last = -1, skipped = 0;
+        for (var i = 0; i <= state.Length; i++)
+        {
+            var isEnd = i == state.Length;
+            var varies = !isEnd && answers.Any(a => a[i] != state[i]);
+            if (start >= 0 && (isEnd || (varies && i - last > MaxGap)))
+            {
+                // The run [start, last] is over.
+                skipped += last - start + 1;
+                if (last - start + 1 > MaxRun)
+                    return false;
+                start = -1;
+            }
+
+            if (varies)
+            {
+                if (start < 0)
+                {
+                    if (!state.AsSpan((last + 1)..i).SequenceEqual(reference.AsSpan((last + 1)..i)))
+                        return false;
+                    start = i;
+                }
+
+                last = i;
+            }
+        }
+
+        return skipped <= state.Length / 2 && state.AsSpan(last + 1).SequenceEqual(reference.AsSpan(last + 1));
     }
 
     private void UpdateLatency(IPluginHost host, PluginInstance instance)
@@ -486,7 +573,8 @@ public sealed class PluginRack : IDisposable
         lock (_crashGate)
         {
             _shmSent = false;
-            var blamed = _shm?.CurrentInstance ?? 0;
+            var opening = Interlocked.Exchange(ref _openingEditor, 0);
+            var blamed = opening != 0 ? opening : _shm?.CurrentInstance ?? 0;
             foreach (var instance in _instances.ToArray())
             {
                 if (blamed != 0 && instance.HelperId == blamed)

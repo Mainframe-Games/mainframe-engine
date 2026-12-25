@@ -242,6 +242,82 @@ public sealed class PluginRackTests : IDisposable
     }
 
     [Fact]
+    public void ARandomIdInAStateIsNoChangeAndAKnobIs()
+    {
+        var restless = new FakePlugin("R1", "Restless", Gain: 0.5f) { DefaultState = [.. Enumerable.Range(0, 200).Select(i => (byte)i)], RandomIdAt = 100 };
+        _host.Plugins[restless.ClassId] = restless;
+        var song = NewSong();
+        var track = PluginTrack(song, "lead", restless);
+        using var document = new SongDocument(song, Path.Combine(_root, "s.mfsong"));
+        using var player = new SongPlayer(null, plugins: _ => _rack);
+        player.Update(document);
+        var instance = _rack.Instances.Single(i => !i.IsInstrument);
+        _rack.OpenEditor(instance);
+        _host.CloseEditorByUser(instance.HelperId);
+        player.Update(document);
+        Assert.False(document.IsDirty);
+        Assert.Null(track.Inserts[0].State);
+
+        // A save writes it once, and after that only when something was turned.
+        player.CapturePluginStates(document);
+        var saved = track.Inserts[0].State;
+        Assert.NotNull(saved);
+        player.CapturePluginStates(document);
+        Assert.Equal(saved, track.Inserts[0].State);
+        var requests = _host.Requests.Count(r => r == "setState");
+        player.Update(document);
+        Assert.Equal(requests, _host.Requests.Count(r => r == "setState"));
+
+        var turned = Convert.FromBase64String(saved);
+        turned[150] ^= 1;
+        _host.SetPluginState(instance.HelperId, turned);
+        player.CapturePluginStates(document, onlyShown: true);
+        Assert.NotEqual(saved, track.Inserts[0].State);
+    }
+
+    [Fact]
+    public void AStateThatIsAllNewEachTimeCountsAsChanged()
+    {
+        var random = new Random(1);
+        byte[] Next()
+        {
+            var bytes = new byte[300];
+            random.NextBytes(bytes);
+            return bytes;
+        }
+
+        Assert.False(PluginRack.DiffersOnlyWhereItAlwaysDoes(Next(), Next(), [Next(), Next(), Next()]));
+        Assert.False(PluginRack.DiffersOnlyWhereItAlwaysDoes(Next()[..20], Next()[..20], [Next()[..20], Next()[..20], Next()[..20]]));
+    }
+
+    [Fact]
+    public void AWindowThatFailsIsReportedAndOneThatCrashesIsBlamed()
+    {
+        var song = NewSong();
+        PluginTrack(song, "lead", Half);
+        var (engine, _) = Start(song);
+        Run(engine, 1);
+        var failures = new List<string>();
+        _rack.EditorFailed += (instance, error) => failures.Add($"{instance.Name}: {error}");
+        var half = _rack.Instances.Single(i => !i.IsInstrument);
+        _host.EditorError = "no window";
+        _rack.OpenEditor(half);
+        _rack.Maintain(null);
+        Assert.Equal(["Half: no window"], failures);
+
+        _host.IsEditorSlow = true;
+        for (var i = 0; i < PluginRack.CrashesToDisable; i++)
+        {
+            _rack.OpenEditor(half);
+            _host.Crash();
+            _rack.Maintain(null);
+        }
+
+        Assert.True(half.Disabled);
+        Assert.False(_rack.Instances.Single(i => i.IsInstrument).Disabled);
+    }
+
+    [Fact]
     public void APluginThatAScanFindsLaterPlays()
     {
         var isFound = false;

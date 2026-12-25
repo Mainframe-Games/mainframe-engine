@@ -36,12 +36,13 @@ enum class MessageType : std::uint16_t {
 	PluginSetState = 0x0105,  // u32 instanceId, u32 componentLength, bytes, u32 controllerLength, bytes -> (empty)
 	PluginLatency = 0x0106,   // u32 instanceId -> u32 latency frames
 	PluginSetOffline = 0x0107, // u32 offline (0/1) -> (empty): kOffline/kRealtime process mode for every instance
-	PluginOpenEditor = 0x0108, // u32 instanceId, str title -> (empty)
+	PluginOpenEditor = 0x0108, // u32 instanceId, str title -> (empty), at once; PluginEditorOpened follows
 	PluginCloseEditor = 0x0109, // u32 instanceId -> (empty)
 	PluginProcess = 0x010A,   // u32 frames, u32 flags (1: playing), f64 tempo, i64 projectFrame, u32 count,
 	                          //   count x (u32 instanceId, u32 inputSlot (0xFFFFFFFF: the slot's own input)) -> (empty)
 	                          // runs the instances in order; inputSlot copies that slot's output into the input first
 	PluginEditorClosed = 0x010B, // helper -> client notification (request id 0, no reply): u32 instanceId
+	PluginEditorOpened = 0x010C, // helper -> client notification: u32 instanceId, str error (empty: the window is there)
 	// 0x0200..0x02FF: MIDI input devices (midi.hpp). Device ids are stable per port name for the helper's life.
 	MidiListInputs = 0x0200, // -> u32 count, count x (u32 id, str name, u16 online)
 	MidiOpen = 0x0201,       // u32 id -> (empty); idempotent; an error when the device is offline

@@ -14,7 +14,7 @@ bool pluginsSupported();
 // Handles a plugin message (protocol thread). Returns false when `request` is not one.
 bool dispatchPlugin(const Frame& request, Frame& reply);
 
-// Where unsolicited notifications (PluginEditorClosed) go; called from the main thread.
+// Where unsolicited notifications (PluginEditorOpened, PluginEditorClosed) go; called from the main thread.
 void setPluginNotify(std::function<void(const Frame&)> notify);
 
 // Unloads every instance and unmaps the shared memory (before the helper exits).

@@ -1,7 +1,7 @@
 // VST3 hosting (docs/audio/studio-plugins.md) on the VST 3 SDK's hosting classes. Control calls (load, state, editor windows) run on the
 // main thread (runOnMainThread); PluginProcess runs on the protocol thread, which is the plugins' audio thread. The
-// client sends one request at a time, so the two only run together when the user works in a plugin's own window: what is
-// turned there reaches the plugin's processor through EditQueue.
+// client sends one request at a time, so the two only run together while a plugin's own window opens and while the user works
+// in it: what is turned there reaches the plugin's processor through EditQueue.
 #include "plugins.hpp"
 
 #include "mainthread.hpp"
@@ -374,6 +374,42 @@ bool sameObject(FUnknown* a, FUnknown* b) {
 	return ua.get() == ub.get();
 }
 
+void notifyEditor(MessageType type, std::uint32_t id, const std::string* error) {
+	Host& h = host();
+	if (!h.notify)
+		return;
+	Frame note;
+	note.type = static_cast<std::uint16_t>(type);
+	PayloadWriter w;
+	w.u32(id);
+	if (error)
+		w.str(*error);
+	note.payload = std::move(w.data());
+	h.notify(note);
+}
+
+// Main thread, while blocks are processed: so without Blame, which is the audio thread's then. The client knows what it opens.
+void openEditor(std::uint32_t id, const std::string& title, std::string& error) {
+	Instance* inst = find(id);
+	if (!inst) {
+		error = "the plugin was unloaded";
+		return;
+	}
+	if (inst->editor)
+		return; // already open
+	IPtr<IPlugView> view = inst->controller ? owned(inst->controller->createView(ViewType::kEditor)) : nullptr;
+	if (!view) {
+		error = "the plugin has no window";
+		return;
+	}
+	inst->editor = openEditorWindow(view, title, [id](bool byUser) {
+		if (Instance* i = find(id))
+			i->editor = nullptr;
+		if (byUser)
+			notifyEditor(MessageType::PluginEditorClosed, id, nullptr);
+	}, error);
+}
+
 void processBlock(PayloadReader& in, Frame& reply) {
 	Host& h = host();
 	std::uint32_t frames, flags, count;
@@ -457,7 +493,9 @@ void processBlock(PayloadReader& in, Frame& reply) {
 
 bool pluginsSupported() { return true; }
 
-void setPluginNotify(std::function<void(const Frame&)> notify) { host().notify = std::move(notify); }
+void setPluginNotify(std::function<void(const Frame&)> notify) {
+	runOnMainThread([&] { host().notify = std::move(notify); }); // where it is called
+}
 
 void shutdownPlugins() {
 	runOnMainThread([] {
@@ -514,6 +552,22 @@ bool dispatchPlugin(const Frame& request, Frame& reply) {
 		processBlock(in, reply);
 		return true;
 	}
+	if (type == MessageType::PluginOpenEditor) {
+		// Building a window can take a plugin seconds. The song plays on meanwhile, so nothing waits for it here.
+		std::uint32_t id;
+		std::string title;
+		if (!in.u32(id) || !in.str(title))
+			errorReply(reply, ErrorCode::BadPayload, "openEditor: bad payload");
+		else if (!find(id))
+			errorReply(reply, ErrorCode::Failed, "unknown plugin instance " + std::to_string(id));
+		else
+			postToMainThread([id, title] {
+				std::string error;
+				openEditor(id, title, error);
+				notifyEditor(MessageType::PluginEditorOpened, id, &error);
+			});
+		return true;
+	}
 
 	runOnMainThread([&] {
 		switch (type) {
@@ -565,7 +619,6 @@ bool dispatchPlugin(const Frame& request, Frame& reply) {
 		case MessageType::PluginGetState:
 		case MessageType::PluginSetState:
 		case MessageType::PluginLatency:
-		case MessageType::PluginOpenEditor:
 		case MessageType::PluginCloseEditor: {
 			std::uint32_t id;
 			if (!in.u32(id))
@@ -615,34 +668,6 @@ bool dispatchPlugin(const Frame& request, Frame& reply) {
 			case MessageType::PluginLatency:
 				out.u32(inst->processor->getLatencySamples());
 				break;
-			case MessageType::PluginOpenEditor: {
-				std::string title, error;
-				if (!in.str(title))
-					return errorReply(reply, ErrorCode::BadPayload, "openEditor: bad payload");
-				if (inst->editor)
-					break; // already open
-				if (!inst->controller)
-					return errorReply(reply, ErrorCode::Failed, "the plugin has no editor");
-				IPtr<IPlugView> view = owned(inst->controller->createView(ViewType::kEditor));
-				if (!view)
-					return errorReply(reply, ErrorCode::Failed, "the plugin has no editor");
-				inst->editor = openEditorWindow(view, title, [id](bool byUser) {
-					Host& hh = host();
-					if (Instance* i = find(id))
-						i->editor = nullptr;
-					if (byUser && hh.notify) {
-						Frame note;
-						note.type = static_cast<std::uint16_t>(MessageType::PluginEditorClosed);
-						PayloadWriter w;
-						w.u32(id);
-						note.payload = std::move(w.data());
-						hh.notify(note);
-					}
-				}, error);
-				if (!inst->editor)
-					return errorReply(reply, ErrorCode::Failed, error);
-				break;
-			}
 			case MessageType::PluginCloseEditor:
 				if (inst->editor)
 					closeEditorWindow(inst->editor);

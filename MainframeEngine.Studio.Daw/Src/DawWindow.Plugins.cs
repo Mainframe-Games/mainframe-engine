@@ -15,7 +15,12 @@ internal sealed partial class DawWindow
     /// <summary>Starts the helper that a song's plugins run in. Tests have their own.</summary>
     internal Func<IPluginHost?> PluginHost { get; set; } = static () => PluginHostClient.TryCreate();
 
-    private PluginRack MakeRack(int sampleRate) => new(() => PluginHost(), sampleRate, id => Catalog().Find(id)?.BundlePath);
+    private PluginRack MakeRack(int sampleRate)
+    {
+        var rack = new PluginRack(() => PluginHost(), sampleRate, id => Catalog().Find(id)?.BundlePath);
+        rack.EditorFailed += (instance, error) => Say($"Could not open the window of {instance.DisplayName}: {error}");
+        return rack;
+    }
 
     /// <summary>Has what was turned in the plugins' own windows in the song.</summary>
     /// <param name="onlyShown">Only that; else also the states of the others, for a file that is about to be written.</param>

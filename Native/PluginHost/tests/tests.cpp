@@ -544,7 +544,21 @@ static void testPlugins(const fs::path& dir) {
 	mfph::PayloadWriter oe;
 	oe.u32(gain);
 	oe.str("Gain - Track - Song");
-	CHECK(call(mfph::MessageType::PluginOpenEditor, oe.data()).type == static_cast<std::uint16_t>(mfph::MessageType::Error));
+	std::vector<mfph::Frame> notes;
+	mfph::setPluginNotify([&](const mfph::Frame& note) { notes.push_back(note); });
+	CHECK(ok(call(mfph::MessageType::PluginOpenEditor, oe.data()), mfph::MessageType::PluginOpenEditor)); // answers before it opens
+	mfph::setPluginNotify(nullptr);
+	CHECK(notes.size() == 1 && notes[0].type == static_cast<std::uint16_t>(mfph::MessageType::PluginEditorOpened));
+	if (notes.size() == 1) {
+		mfph::PayloadReader r(notes[0].payload);
+		std::uint32_t id = 0;
+		std::string why;
+		CHECK(r.u32(id) && r.str(why) && id == gain && !why.empty());
+	}
+	mfph::PayloadWriter unknown;
+	unknown.u32(9999);
+	unknown.str("Nobody");
+	CHECK(call(mfph::MessageType::PluginOpenEditor, unknown.data()).type == static_cast<std::uint16_t>(mfph::MessageType::Error));
 
 	for (std::uint32_t id : {synth, gain, crasher}) {
 		mfph::PayloadWriter u;

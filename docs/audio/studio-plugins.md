@@ -48,6 +48,9 @@ Plugins run in the helper program [`mfplughost`](studio.md#the-helper-program), 
 - **A block that comes too late is silence**, and counts as a gap in the bar. The limit is four blocks' time (21 ms at 48 kHz), and 10 s in a render, which then fails.
 - **After a crash** the plugins are loaded again with the states that the song has. One that crashes twice within a minute stays off until the song is opened again.
 - **The song has the truth** about a plugin's state. Undo sets it in the plugin. States are only compared and stored, never read.
+- **Some plugins put a random ID into their state** each time they are asked. A state that differs is therefore asked for again, and bytes that differ between the plugin's own answers are no change. If that is most of the
+  state, as in a compressed one, it counts as changed.
+- **A plugin's window opens beside the song.** The helper answers at once, builds the window on its main thread and says when it is there, or why not. If it crashes meanwhile, that plugin is blamed.
 - **Renders and bakes** have a helper of their own in the plugins' offline mode, while the song goes on playing. Stems with plugins are rendered one after the other.
 - **Latency** is evened out between tracks, like that of built-in effects.
 
