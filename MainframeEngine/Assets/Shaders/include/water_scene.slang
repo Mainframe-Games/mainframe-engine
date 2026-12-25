@@ -20,7 +20,7 @@ struct WaterScenePush
     float4 refraction; // x = strength (1 = water's IOR), y = blur (RefractionRoughness), z = the last level refraction blurs to (5 at most), w = 1 when sceneCopy is the view's
     float4 caustics;   // x = 1 / scale (1/m), y = strength, z = max depth (m), w = 1 for screen-space reflections
     float4 ssr;        // x = Hi-Z iteration budget, y = 0, z = max distance (m; 0 = the screen edge), w = thickness (m)
-    float4 extra;      // x = the surface's TAA reactivity (scene alpha 1 - x), y = the copy's last level, zw = 0
+    float4 extra;      // x = the surface's TAA reactivity (scene alpha 1 - x), y = the copy's last level, z = how far SSR's normal is smoothed (1 - ReflectionRipple), w = 0
 };
 
 [[vk::push_constant]] ConstantBuffer<WaterScenePush> waterScene;

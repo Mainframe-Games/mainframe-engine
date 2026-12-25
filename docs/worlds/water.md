@@ -251,7 +251,7 @@ proposal's `SceneTextures` on ADR 0163's post system:
 | Group | Exports (defaults) |
 |---|---|
 | Refraction | `RefractionEnabled` off, `RefractionStrength` 1 (water's IOR; 0 = no bend), `RefractionRoughness` 0.15 |
-| Reflection | `ScreenSpaceReflections` on (with refraction; quality `rendering.waterSsr`) |
+| Reflection | `ScreenSpaceReflections` on (with refraction; quality `rendering.waterSsr`), `ReflectionRipple` 1 (0 = the scene reflects off the smooth surface) |
 | Caustics | `CausticsTexture` (null: built-in), `CausticsScale` 3 m, `CausticsStrength` 0.5, `CausticsMaxDepth` 3 m |
 
 **The split.** A view whose sorted draws contain refracting water (`MeshViewDraws.SceneReaders`, counted in `Prepare`)
@@ -310,6 +310,10 @@ copy (the object-ID pass, a view that did not split) the same material draws its
 4. **Absorption** per channel over the refracted path (`exp(−Absorption · path)`), in-scattering where light is absorbed.
 5. **Reflection:** [screen-space reflections](#screen-space-reflections) where they hit, the sky's radiance by the rest
    of the confidence; × the split-sum BRDF and `ReflectionStrength`; Schlick Fresnel; GGX glints as before.
+   `ReflectionRipple` below 1 bends the screen-space rays less by the ripples, towards the vertex normal. At a low
+   angle ripples scatter the rays to a far shore over its whole height, pixel by pixel, and its mirror image falls apart
+   into speckles; about 0.1 keeps it readable. The sky's reflection and the glints keep their ripples. Fresnel still
+   keeps the image faint: `ReflectionStrength` (up to about 3) brings it out, and lifts the sky's reflection with it.
 6. **Foam, fog, soft edge:** foam lit as before, `applyFog`, then the soft edge blends towards the unbent copy (no hard
    shoreline). Fog is applied over the refracted bed too, which the copy already fogged to the bed: a slight double fog
    over long paths.
