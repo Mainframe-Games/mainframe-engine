@@ -113,6 +113,7 @@ public static class BenchmarkHost
 
     // BenchmarkDotNet counts the allocations of the whole process, and the runtime hands them out to a thread in blocks of 8 KB: one block for something else while a slow machine
     // manages 300 operations reads as 29 B each. What a benchmark allocates itself it allocates every time, so the smallest of three runs counts, as in AllocationGate.SmallestWindow.
+    // The runs after the first are ten times as long: a block that something else takes in every one of them is then less than the 24 B of the smallest object each time (IsOfOthers).
     private static Baseline MeasureAgain(Baseline baseline, Baseline current, Type[] types)
     {
         var free = baseline.Benchmarks.Where(b => b.AllocatedBytes == 0).Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
@@ -122,8 +123,8 @@ public static class BenchmarkHost
             if (suspects.Count == 0)
                 break;
             Console.WriteLine($"Measuring again: {string.Join(", ", suspects)}");
-            var config = CreateConfig(shortRun: true).AddFilter(new SimpleFilter(b => !IsOwnProcess(b) && suspects.Contains(NameOf(b))));
-            var again = Collect(BenchmarkSwitcher.FromTypes(types).Run(["--filter", "*"], config), out _).Benchmarks.ToDictionary(b => b.Name, StringComparer.Ordinal);
+            var config = CreateConfig(shortRun: true, iterationMs: 1000).AddFilter(new SimpleFilter(b => !IsOwnProcess(b) && suspects.Contains(NameOf(b))));
+            var again = Collect(BenchmarkSwitcher.FromTypes(types).Run(["--filter", "*"], config), out _, longRun: true).Benchmarks.ToDictionary(b => b.Name, StringComparer.Ordinal);
             current = current with { Benchmarks = [.. current.Benchmarks.Select(b => again.TryGetValue(b.Name, out var now) && now.AllocatedBytes < b.AllocatedBytes ? now : b)] };
         }
 
@@ -203,7 +204,7 @@ public static class BenchmarkHost
 
     // The default job, built by a toolchain that knows this project's file instead of searching for it. A short run when
     // only allocations count (BenchmarkDotNet's own --job short drops that toolchain).
-    private static ManualConfig CreateConfig(bool shortRun)
+    private static ManualConfig CreateConfig(bool shortRun, int iterationMs = 100)
     {
         // DisableParallelBuild: BenchmarkDotNet 0.15.8 decides on parallel builds from the runtime's version, which it has
         // no entry for on .NET 11 (NotImplementedException); every benchmark builds as one partition anyway.
@@ -212,7 +213,7 @@ public static class BenchmarkHost
         var config = ManualConfig.Create(DefaultConfig.Instance).WithOptions(ConfigOptions.DisableParallelBuild)
             .WithBuildTimeout(TimeSpan.FromMinutes(10));
         var job = shortRun
-            ? Job.Default.WithLaunchCount(1).WithWarmupCount(3).WithIterationCount(3).WithIterationTime(TimeInterval.FromMilliseconds(100))
+            ? Job.Default.WithLaunchCount(1).WithWarmupCount(3).WithIterationCount(3).WithIterationTime(TimeInterval.FromMilliseconds(iterationMs))
             : Job.Default;
         // Allocations-only runs in this process: whether a benchmark allocates does not need a process of its own, and the
         // generated project's rebuild of the engine took as long as the benchmarks on CI (~120 s, 2026-12).
@@ -237,7 +238,10 @@ public static class BenchmarkHost
         protected override FileInfo GetProjectFilePath(Type benchmarkTarget, ILogger logger) => new(projectFile);
     }
 
-    private static Baseline Collect(IEnumerable<Summary> summaries, out List<string> failed)
+    // What the rest of the process took while a benchmark ran for a second: up to a few allocation blocks (14 KB was seen), and less than the 24 B of the smallest object for each operation.
+    private static bool IsOfOthers(long total, long operations) => total <= 32_768 && total < 24 * operations;
+
+    private static Baseline Collect(IEnumerable<Summary> summaries, out List<string> failed, bool longRun = false)
     {
         var entries = new List<BaselineEntry>();
         failed = [];
@@ -251,10 +255,10 @@ public static class BenchmarkHost
                     continue;
                 }
 
-                entries.Add(new BaselineEntry(
-                    name,
-                    Math.Round(stats.Mean, 3),
-                    report.GcStats.GetBytesAllocatedPerOperation(report.BenchmarkCase) ?? 0));
+                var allocated = report.GcStats.GetBytesAllocatedPerOperation(report.BenchmarkCase) ?? 0;
+                if (longRun && IsOfOthers(report.GcStats.GetTotalAllocatedBytes(excludeAllocationQuantumSideEffects: false) ?? 0, report.GcStats.TotalOperations))
+                    allocated = 0;
+                entries.Add(new BaselineEntry(name, Math.Round(stats.Mean, 3), allocated));
             }
 
         return new Baseline(

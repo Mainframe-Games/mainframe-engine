@@ -28,6 +28,8 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `ImpactSound`, `ImpactSounds`, `StepSounds`, `Footsteps` | [Audio/Synthesis/ImpactSound.cs](../../MainframeEngine/Src/Audio/Synthesis/ImpactSound.cs) | what is hit rings with the tones of its material, and steps; [Impact sounds](impacts.md) |
 | `WavWriter`, `WavSampleFormat` | [Audio/Decoding/WavWriter.cs](../../MainframeEngine/Src/Audio/Decoding/WavWriter.cs) | 16-bit PCM / 32-bit float WAV export |
 | `AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`, `AudioListener`, `MusicPlayer` | [Audio/Emitters/](../../MainframeEngine/Src/Audio/Emitters/) | components |
+| `AudioSpatializer`, `AudioSpatialVoice` | [Audio/AudioSpatializer.cs](../../MainframeEngine/Src/Audio/AudioSpatializer.cs) | places voices in 3D in place of panning; [Spatializers](#spatializers) |
+| `AudioAcoustics`, `SoundReflection` | [Audio/AudioAcoustics.cs](../../MainframeEngine/Src/Audio/AudioAcoustics.cs) | the reverb of the place around the listener; [The reverb of a place](#the-reverb-of-a-place) |
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |
 | `AudioMixRoot`, `AudioGraph`, `AudioVoice`, `VoiceSource`, `SpatialSmoother`, `BusProcessor` | [Audio/Graph/](../../MainframeEngine/Src/Audio/Graph/) | audio-thread side (internal) |
 | `SpscRing<T>`, `AudioStreamChannel`, `AudioStreamer` | [Audio/Threading/](../../MainframeEngine/Src/Audio/Threading/) | lock-free rings, streaming thread (internal) |
@@ -351,6 +353,31 @@ the centre, as in Godot; until 2026-10-06 it was equal-power around the camera p
   corrupts sources narrower than the output. The engine therefore pans in `SpatialSmoother` with the same
   listener-space projection; see the [ADR](../../memory/decisions/0031-positional-audio-engine-panner.md).
 
+### Spatializers
+
+`AudioServer.Spatializer` places the sounds in 3D in place of the panning. [Steam Audio](steam-audio.md) is one, for headphones, in a package of its own.
+
+- It gets each voice as one channel, with volume, distance and walls done, and the direction from the listener. `PanningStrength` says how much of the direction counts, and within 30 cm of the head it counts less.
+- Sounds without a place and 2D emitters are not changed.
+- Set it or take it away at any time: what plays fades from one to the other in some milliseconds. The server disposes it when it ends.
+- To write one, derive from `AudioSpatializer` and `AudioSpatialVoice`. The second one's `Process` runs on the audio thread, so it must not allocate or lock.
+
+### The reverb of a place
+
+`AudioServer.Acoustics` gives sounds in 3D the reverb of the place where the listener is, worked out from the surfaces around ([ADR 0423](../../memory/decisions/0423-the-reverb-of-a-place.md)). [Steam Audio](steam-audio.md#the-reverb-of-a-place) is one, in
+a package of its own.
+
+- **Surfaces** are the colliders of static `Body3D`s near the listener. A `SoundReflection` beside a body says how much of the low, middle and high tones it swallows; there are some to start with, such as `SoundReflection.Concrete` and `Carpet`.
+  `AudioServer.AcousticsLayers` leaves layers out, such as invisible walls.
+- **It follows the level.** Every quarter of a second the server looks at what is around. When a body came, went, moved or changed, or the listener is well away from where it was, it hands the triangles over anew. The rays run on a thread of their own.
+- **What goes in** is each positional 3D sound with its volume, the volumes of its buses and what [walls](#sounds-behind-walls) leave of it. Distance takes only half as many dB from it as from the sound, so that far sounds are more of the room.
+  The reverb joins the master bus before its effects. The effects of other buses do not count for it.
+- **Turn it on or off at any time.** It fades in 50 ms. The server disposes it when it ends.
+- `AudioServerStats.AcousticsTriangles` is how many triangles it has. Above 200,000 it takes no more and logs a warning.
+- To write one, derive from `AudioAcoustics`. It is called from three threads; its remarks say which.
+
+For a reverb that does not depend on the place, use the effect of a [bus](#buses).
+
 ### Sounds behind walls
 
 A game says which physics layers keep sounds out; what is on them muffles every sound in 3D behind it ([ADR 0416](../../memory/decisions/0416-sounds-behind-walls.md)):
@@ -372,6 +399,17 @@ world.Spawn(new LocalTransform(at), new Body3D(BodyMode.Static) { Layer = Collis
 - A muffled sound counts as that much quieter for [its voice](#virtual-voices).
 - `ThroughWalls` on an `AudioEmitter3D` leaves it alone, for a voice on the radio.
 - `AudioServer.Stats.OcclusionRays` and the dev overlay show the rays of a frame.
+
+### Sounds around corners
+
+A sound in the next room comes through the open door, not through the wall: it is heard from the doorway, a bit quieter and duller for the way there ([ADR 0424](../../memory/decisions/0424-sound-goes-around-corners-in-the-engine.md)). It needs nothing but `occluderLayers`, and nothing is baked.
+
+- **The louder way wins.** A sound behind a wall is heard through it, as above, or around it: the length of the way counts as distance, and each turn of 90° takes 8 dB and two octaves. Going around the corner of a house, a sound slides from the corner to its place.
+- **Doors count.** The ways go around static and kinematic bodies of the occluder layers, and are worked out again up to four times a second when one moves. Dynamic bodies are not in the way.
+- **It reaches** 32 m to each side of the listener and 6 m up and down, and ways of up to 48 m. A gap of half a metre or more lets sound through.
+- A thread of its own works the ways out, in about 45 ms, while the listener moves and there are sounds behind walls. Asking for one sound costs some microseconds. The first sound behind a wall for half a minute may start muffled.
+- `AudioServer.AroundCorners = false` turns it off.
+- The Demo's Audio 3D scene has a wall to hear it with.
 
 ## Pause and process mode
 

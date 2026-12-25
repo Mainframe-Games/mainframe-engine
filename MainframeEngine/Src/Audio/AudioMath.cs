@@ -87,6 +87,12 @@ public static class AudioMath
     }
 
     /// <summary>
+    /// How much louder than what is heard from the place of a sound its reverb gets it. Distance takes less from a reverb: the half in dB, so that far sounds are more of the room.
+    /// </summary>
+    /// <param name="attenuation">What distance leaves of the sound.</param>
+    internal static float RoomGain(float attenuation) => 1f / MathF.Sqrt(Math.Clamp(attenuation, 1f / 1024f, 1f));
+
+    /// <summary>
     /// Projects a world-space emitter into listener space (the listener looks down its −Z) and returns the full 3D
     /// distance and the left/right pan in <c>[−1, 1]</c>. The emitter is flattened onto the horizontal listener plane
     /// (<c>(x, −z)</c>, front = +y) for the pan direction only; elevation does not pan but does count toward distance.
@@ -102,6 +108,21 @@ public static class AudioMath
         var z = Vector3.Dot(rel, NormalizeOr(listener.Basis.Z, Vector3.UnitZ));
         var flatLength = MathF.Sqrt(x * x + z * z);
         pan = flatLength > 1e-5f ? Math.Clamp(x / flatLength * panningStrength, -1f, 1f) : 0f;
+    }
+
+    /// <summary>
+    /// Where a sound is as the listener sees it (X right, Y up, −Z ahead), as long as it is heard from there: 1, or <paramref name="strength"/> below that, and less within 30 cm of the
+    /// head, where a small move would turn it around. Zero is from everywhere.
+    /// </summary>
+    public static Vector3 DirectionTo(in Transform3D listener, Vector3 position, float strength)
+    {
+        var rel = position - listener.Origin;
+        var distance = rel.Length();
+        if (!(distance > 1e-4f) || !(strength > 0f) || !float.IsFinite(distance))
+            return default;
+        var seen = new Vector3(Vector3.Dot(rel, NormalizeOr(listener.Basis.X, Vector3.UnitX)), Vector3.Dot(rel, NormalizeOr(listener.Basis.Y, Vector3.UnitY)),
+            Vector3.Dot(rel, NormalizeOr(listener.Basis.Z, Vector3.UnitZ)));
+        return seen / distance * Math.Min(strength, 1f) * Math.Min(distance / 0.3f, 1f);
     }
 
     /// <summary>

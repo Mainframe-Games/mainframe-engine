@@ -1,7 +1,8 @@
 # Distribution via NuGet — how games consume the engine
 
 Games reference the engine as the **`MainframeEngine` NuGet package** (nuget.org), with no checkout of this repo
-and no editor needed; **`MainframeEngine.Templates`** (same version) provides `dotnet new mfgame`. Both are owned by the
+and no editor needed; **`MainframeEngine.Templates`** (same version) provides `dotnet new mfgame`, and **`MainframeEngine.SteamAudio`** (same version) adds
+[Steam Audio](../audio/steam-audio.md) to a game that wants it. All three are owned by the
 [Mainframe-Games](https://www.nuget.org/profiles/Mainframe-Games) organization on nuget.org. The editor is a separate, optional download whose New Project creates package-based games
 at its own version. Project references into a checkout remain for working on the engine itself
 (`dotnet new mfgame --engine-source project`). Decision: [ADR 0188](../../memory/decisions/0188-engine-nuget-package.md).
