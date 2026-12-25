@@ -77,6 +77,8 @@ internal sealed class EntityMeshes : IJobChunk
     private const int RowsPerSlice = 512;
     private const int SkinnedPerSlice = 8;
     private const int SkinnedWeight = 64; // a palette takes as long as about this many matrices
+    private const int PageBits = 10;
+    private const int RowsPerPage = 1 << PageBits;
     private const int RowsForJobs = 1024; // fewer are written before a sleeping worker would have started
 
     private static readonly ProfilerMarker ExtractMarker = new("Entity meshes extract", ProfilerCategory.Render);
@@ -87,8 +89,9 @@ internal sealed class EntityMeshes : IJobChunk
     private readonly Dictionary<(ResourceHandle<Mesh> Mesh, ResourceHandle<Material> Material, ResourceHandle<Material> Overlay, Entity Owner), EntityLook> _looks = [];
     private readonly List<EntityLook> _unused = [];
     private readonly Stack<int> _free = new();
-    private Row[] _rows = new Row[256];
-    private GlobalTransform[] _places = new GlobalTransform[256]; // by slot: where the row was written, apart so that finding what moved reads little
+    private readonly GoneRows _gone;
+    private Row[][] _rows = []; // by slot, in pages: one more costs the same however many there are, where a longer array would be a copy of all in one frame
+    private GlobalTransform[][] _places = []; // likewise: where the row was written, apart so that finding what moved reads little
     private int _slotCount;
     private int _count;
     private Slice[] _slices = [];
@@ -137,8 +140,13 @@ internal sealed class EntityMeshes : IJobChunk
         _world = world;
         _query = world.Query<MeshInstance, LocalTransform>();
         _multis = new EntityMultiMeshes(world);
+        _gone = new GoneRows(this);
         world.AdvanceChangeTick(); // the tick before the first run is one that something can be newer than
     }
+
+    private ref Row RowAt(int slot) => ref _rows[slot >> PageBits][slot & (RowsPerPage - 1)];
+
+    private ref GlobalTransform PlaceAt(int slot) => ref _places[slot >> PageBits][slot & (RowsPerPage - 1)];
 
     /// <summary>Entities with a row in the render world.</summary>
     public int Count => _count;
@@ -170,10 +178,10 @@ internal sealed class EntityMeshes : IJobChunk
     }
 
     /// <summary>How the entity in place <paramref name="slot"/> turns to the camera.</summary>
-    public BillboardMode FacesAt(int slot) => _rows[slot].Faces;
+    public BillboardMode FacesAt(int slot) => RowAt(slot).Faces;
 
     /// <summary>The range of the entity in place <paramref name="slot"/>.</summary>
-    public ref readonly VisibilityRange RangeAt(int slot) => ref _rows[slot].Range;
+    public ref readonly VisibilityRange RangeAt(int slot) => ref RowAt(slot).Range;
 
     /// <summary>
     /// Writes to <paramref name="render"/> what changed since the last call. <paramref name="moves"/>: the world was drawn in the frame before, so
@@ -224,7 +232,7 @@ internal sealed class EntityMeshes : IJobChunk
         }
 
         if (rows != _count) // every row has a place of its own now, so the rest are of entities that are gone
-            TakeBack();
+            TakeBack(jobs);
         if (written >= RowsForJobs)
             (jobs ?? Jobs.Shared).Schedule(_sliceCount, this, default, ExtractMarker).Complete();
         else
@@ -237,7 +245,7 @@ internal sealed class EntityMeshes : IJobChunk
             if (slice.Skinned)
                 Skin(slice.Chunk);
             foreach (var slot in slice.Turned)
-                Describe(ref _rows[slot]);
+                Describe(ref RowAt(slot));
             slice.Turned.Clear();
             render.AddStrays(slice.Strays);
             slice.Strays.Clear();
@@ -278,14 +286,14 @@ internal sealed class EntityMeshes : IJobChunk
         {
             ref readonly var instance = ref instances[i];
             var slot = instance.Slot - 1;
-            var known = slot >= 0 && slot < _slotCount && _rows[slot].Owner == entities[i];
+            var known = slot >= 0 && slot < _slotCount && RowAt(slot).Owner == entities[i];
             if (!known)
             {
                 slot = Add(entities[i]);
                 chunk.Column<MeshInstance>()[i].Slot = slot + 1;
             }
 
-            ref var row = ref _rows[slot];
+            ref var row = ref RowAt(slot);
             var range = ranges.IsEmpty ? default : ranges[i];
             var skinned = skins.IsEmpty ? default : skins[i];
             var facing = faces.IsEmpty ? BillboardMode.Disabled : faces[i].Mode;
@@ -314,21 +322,21 @@ internal sealed class EntityMeshes : IJobChunk
         if (!_free.TryPop(out var slot))
         {
             slot = _slotCount++;
-            if (slot == _rows.Length)
+            if (slot >> PageBits == _rows.Length)
             {
-                Array.Resize(ref _rows, _rows.Length * 2);
-                Array.Resize(ref _places, _rows.Length);
+                _rows = [.. _rows, new Row[RowsPerPage]];
+                _places = [.. _places, new GlobalTransform[RowsPerPage]];
             }
         }
 
-        _rows[slot] = new Row { Owner = entity, Render = _render!.Add(slot, ObjectIdBit | (uint)entity.Index) };
+        RowAt(slot) = new Row { Owner = entity, Render = _render!.Add(slot, ObjectIdBit | (uint)entity.Index) };
         _count++;
         return slot;
     }
 
     private void Remove(int slot)
     {
-        ref var row = ref _rows[slot];
+        ref var row = ref RowAt(slot);
         _render!.Remove(row.Render);
         Leave(row.Look!);
         row = default;
@@ -336,13 +344,46 @@ internal sealed class EntityMeshes : IJobChunk
         _count--;
     }
 
-    private void TakeBack()
+    private void TakeBack(JobScheduler? jobs)
     {
-        for (var slot = 0; slot < _slotCount; slot++)
+        var pages = (_slotCount + RowsPerPage - 1) >> PageBits;
+        _gone.Find(pages, _slotCount >= RowsForJobs ? jobs ?? Jobs.Shared : null);
+        for (var page = 0; page < pages; page++)
         {
-            var owner = _rows[slot].Owner;
-            if (owner != Entity.Null && !(_world.TryGet<MeshInstance>(owner, out var instance) && instance.Slot == slot + 1 && _world.Has<LocalTransform>(owner)))
+            foreach (var slot in _gone.In(page))
                 Remove(slot);
+        }
+    }
+
+    // Looks for the rows whose entity is gone: that asks the world for each, in no order, so with tens of thousands it is worth the workers.
+    private sealed class GoneRows(EntityMeshes meshes) : IJobChunk
+    {
+        private readonly List<List<int>> _pages = [];
+
+        public List<int> In(int page) => _pages[page];
+
+        public void Find(int pages, JobScheduler? jobs)
+        {
+            while (_pages.Count < pages)
+                _pages.Add([]);
+            if (jobs is not null)
+                jobs.Schedule(pages, this, default, ExtractMarker).Complete();
+            else
+                for (var page = 0; page < pages; page++)
+                    Execute(page, 0);
+        }
+
+        public void Execute(int chunk, int thread)
+        {
+            var (world, found) = (meshes._world, _pages[chunk]);
+            found.Clear();
+            var first = chunk << PageBits;
+            for (var slot = first; slot < Math.Min(first + RowsPerPage, meshes._slotCount); slot++)
+            {
+                var owner = meshes.RowAt(slot).Owner;
+                if (owner != Entity.Null && !(world.TryGet<MeshInstance>(owner, out var instance) && instance.Slot == slot + 1 && world.Has<LocalTransform>(owner)))
+                    found.Add(slot);
+            }
         }
     }
 
@@ -350,7 +391,7 @@ internal sealed class EntityMeshes : IJobChunk
     {
         _multis.Clear(_renderer);
         for (var slot = 0; slot < _slotCount; slot++)
-            if (_rows[slot].Owner != Entity.Null)
+            if (RowAt(slot).Owner != Entity.Null)
                 Remove(slot);
         ReleaseUnused();
         _free.Clear();
@@ -428,7 +469,7 @@ internal sealed class EntityMeshes : IJobChunk
     {
         foreach (ref readonly var instance in chunk.ReadColumn<MeshInstance>())
         {
-            ref readonly var row = ref _rows[instance.Slot - 1];
+            ref readonly var row = ref RowAt(instance.Slot - 1);
             if (row.Shown && !row.Look!.Owner.IsNull)
                 _renderer!.Skin(row.Look);
         }
@@ -467,17 +508,17 @@ internal sealed class EntityMeshes : IJobChunk
                 (place.Row0.W, place.Row1.W, place.Row2.W) = (place.Row0.W + offset.X, place.Row1.W + offset.Y, place.Row2.W + offset.Z);
             }
 
-            ref var row = ref _rows[slot];
-            if (!row.Shown || (!slice.Skinned && !row.Dirty && !row.Fresh && _places[slot] == place))
+            ref var row = ref RowAt(slot);
+            if (!row.Shown || (!slice.Skinned && !row.Dirty && !row.Fresh && PlaceAt(slot) == place))
                 continue;
             var model = Matrix4x4.Transpose(new Matrix4x4(
                 place.Row0.X, place.Row0.Y, place.Row0.Z, place.Row0.W,
                 place.Row1.X, place.Row1.Y, place.Row1.Z, place.Row1.W,
                 place.Row2.X, place.Row2.Y, place.Row2.Z, place.Row2.W,
                 0f, 0f, 0f, 1f));
-            if (slice.Skinned && !Bend(row, model) && !row.Dirty && !row.Fresh && _places[slot] == place)
+            if (slice.Skinned && !Bend(row, model) && !row.Dirty && !row.Fresh && PlaceAt(slot) == place)
                 continue;
-            _places[slot] = place;
+            PlaceAt(slot) = place;
             var bounds = row.Look!.Pose is { JointCount: > 0 } pose ? pose.Bounds : row.Look.Bounds;
             var range = row.Range.ToRenderRange();
             range.LodBias = row.Given.LodBias;
