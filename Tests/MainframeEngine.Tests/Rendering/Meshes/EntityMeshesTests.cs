@@ -376,6 +376,14 @@ public sealed class EntityMeshesTests : IDisposable
             Assert.Equal(local.Scale.X < 0f, (row.Instance.Flags & RenderInstanceFlags.Mirrored) != 0);
             Assert.Equal((i % 3 == 0 ? _large : _box).Bounds.Transform(row.Model), row.Bounds);
         }
+
+        for (var i = 0; i < count; i += 2)
+            _world.Despawn(entities[i]);
+        Frame(jobs);
+        rows = Rows();
+        Assert.Equal(count / 2, rows.Count);
+        for (var i = 0; i < count; i++)
+            Assert.Equal(i % 2 == 1, rows.ContainsKey(EntityMeshes.ObjectIdBit | (uint)entities[i].Index));
     }
 
     [Fact]
