@@ -61,8 +61,8 @@
         "lead": null,
         "main": {
           "body": {
-            "uid": "aud_2bf69a7836db",
-            "path": "Assets/Music/adaptive_theme.stems/intro.main.ff19c82a.ogg"
+            "uid": "aud_856c2e372486",
+            "path": "Assets/Music/adaptive_theme.stems/intro.main.b09d726a.ogg"
           }
         }
       }
@@ -78,20 +78,25 @@
       "stems": {
         "main": {
           "body": {
-            "uid": "aud_76affa7b0611",
-            "path": "Assets/Music/adaptive_theme.stems/explore.main.34b2b93b.ogg"
+            "uid": "aud_ecf9804f09d3",
+            "path": "Assets/Music/adaptive_theme.stems/explore.main.d49a6946.ogg"
           }
         },
         "perc": {
           "body": {
-            "uid": "aud_41ea9dd0d573",
-            "path": "Assets/Music/adaptive_theme.stems/explore.perc.813f33d6.ogg"
+            "uid": "aud_725780030ea9",
+            "path": "Assets/Music/adaptive_theme.stems/explore.perc.781ae06e.ogg"
           }
         },
         "lead": {
           "body": {
-            "uid": "aud_4f772fe9f52f",
-            "path": "Assets/Music/adaptive_theme.stems/explore.lead.c979938b.ogg"
+            "uid": "aud_2d1f420f7c46",
+            "path": "Assets/Music/adaptive_theme.stems/explore.lead.239720d6.ogg"
+          },
+          "tail": {
+            "uid": "aud_05ee925756f8",
+            "path": "Assets/Music/adaptive_theme.stems/explore.lead.239720d6.tail.ogg",
+            "frames": 96000
           }
         }
       }
@@ -107,20 +112,25 @@
       "stems": {
         "main": {
           "body": {
-            "uid": "aud_1281ee18b0db",
-            "path": "Assets/Music/adaptive_theme.stems/combat.main.f3dcf27c.ogg"
+            "uid": "aud_8cfa25b1e156",
+            "path": "Assets/Music/adaptive_theme.stems/combat.main.9ebaff0e.ogg"
           }
         },
         "perc": {
           "body": {
-            "uid": "aud_0f83e4ab3572",
-            "path": "Assets/Music/adaptive_theme.stems/combat.perc.5b25404c.ogg"
+            "uid": "aud_bdeadcdb1f86",
+            "path": "Assets/Music/adaptive_theme.stems/combat.perc.20817fc9.ogg"
           }
         },
         "lead": {
           "body": {
-            "uid": "aud_d6520ac6f4bb",
-            "path": "Assets/Music/adaptive_theme.stems/combat.lead.0c03bdab.ogg"
+            "uid": "aud_ec62590cfe2d",
+            "path": "Assets/Music/adaptive_theme.stems/combat.lead.5bc9b643.ogg"
+          },
+          "tail": {
+            "uid": "aud_c41099f3375f",
+            "path": "Assets/Music/adaptive_theme.stems/combat.lead.5bc9b643.tail.ogg",
+            "frames": 93040
           }
         }
       }
@@ -137,9 +147,9 @@
       "stems": {
         "mix": {
           "body": {
-            "uid": "aud_7ef986f9a49a",
-            "path": "Assets/Music/adaptive_theme.stems/hit.a3434037.ogg",
-            "frames": 82286
+            "uid": "aud_387b164e6209",
+            "path": "Assets/Music/adaptive_theme.stems/hit.d2fdb0df.ogg",
+            "frames": 178286
           }
         }
       }
@@ -249,17 +259,17 @@
     }
   ],
   "bake": {
-    "editor": "0.0.0-dev",
-    "date": "2026-11-02T09:00:45Z",
+    "engine": "0.0.0-dev",
+    "date": "2026-12-25T03:32:50Z",
     "inputs": {
-      "intro/main": "ff19c82a342bbcacbbe2f5fce22ce38bdcbcba930bd48f7fa1382982b05b1825",
-      "explore/main": "34b2b93b6d006be24b033c6a5532dd61c53393b6aabac656010c5f180c90d65a",
-      "explore/perc": "813f33d6182e3d7410404ac074af9cde29279158454b3b5fda49091df6d7290c",
-      "explore/lead": "c979938b72250ae1ab855018e7ce676c58eee20e14ca240447007193d0f4402a",
-      "combat/main": "f3dcf27cc461b1cd712623f2fb978f5c60b836bec9aab8b8fe8028c12859ab03",
-      "combat/perc": "5b25404c9a10987e517a22a6cc1d2673b869f11d838ed4880718bc3cc9ee2458",
-      "combat/lead": "0c03bdab84f89284786280e5b23f76a394f345f83f52410bfe27ad2706a20b50",
-      "hit/mix": "a3434037334e17213087059283686a56a61043def04fb57ef3908707d9931141"
+      "intro/main": "b09d726af30a0dc1edcab002f1e694a16024949c683b190e20637316cec29393",
+      "explore/main": "d49a694675f9e21cfdb39d88054f9570b6f7576a01c07393479ab1b1faa04fb1",
+      "explore/perc": "781ae06e09989d29898a33fc4cfbe9703f2f2d4dc7e2a4bc25b7af398f83efc6",
+      "explore/lead": "239720d6fd4c6c58f1da742c975e8f11ba3f8bf278ed08febc2ff544e10cc665",
+      "combat/main": "9ebaff0e4654daa67efc41c602ed40730d40c3761754c1d9058a1a6e23398c3e",
+      "combat/perc": "20817fc97b0d20de893c4a49b33a4624b57d0ae4170be84b1b82f93a73b68375",
+      "combat/lead": "5bc9b643caa05c8c0f47730b99fcc9520a65cbc867c4cba81b0128d8800a3a1d",
+      "hit/mix": "d2fdb0dfc5af4fd5ab1e4206afee264d5c8de4b2ab7dc81d8bd8b78434d3794c"
     }
   }
 }

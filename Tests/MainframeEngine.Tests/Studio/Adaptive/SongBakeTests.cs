@@ -374,28 +374,31 @@ public sealed class SongBakeTests : IDisposable
     }
 
     [Fact]
-    public void TheBakeSongFlagBakesIntoTheSongsProject()
+    public void TheBakesStateFollowsTheSongAndItsStems()
     {
-        File.WriteAllText(Path.Combine(_root, ProjectSettings.FileName), "{}");
-        var songPath = Abs("Assets/Music/Theme.mfsong");
-        Directory.CreateDirectory(Path.GetDirectoryName(songPath)!);
-        var song = Theme();
-        foreach (var track in song.Tracks)
-            track.Instrument = InstrumentDescriptor.Wavetable();
-        SongFormat.Save(song, songPath);
-        using var output = new StringWriter();
-        using var error = new StringWriter();
+        var song = NewSong();
+        Assert.Equal(SongBakeState.NotAdaptive, SongBaker.StateOf(song, "Theme", _db, out _));
+        song = Theme();
+        Assert.Equal(SongBakeState.None, SongBaker.StateOf(song, "Theme", _db, out _));
+        Bake(song);
+        Assert.Equal(SongBakeState.Current, SongBaker.StateOf(song, "Theme", _db, out _));
 
-        Assert.Equal(0, SongBakeCommand.Run([SongBakeCommand.Flag, songPath], output, error));
-        Assert.True(File.Exists(Abs(Manifest)), error.ToString());
-        Assert.Contains(Manifest, output.ToString(), StringComparison.Ordinal);
-        var extension = PluginHostClient.IsAvailable ? ".ogg" : ".wav"; // .ogg through the plugin helper where it exists
-        Assert.EndsWith(extension, Load().Sections[0].Stems["base"]!.Body!.Path, StringComparison.Ordinal);
+        // A note changes a stem; a transition only the manifest; a color nothing a game plays.
+        song.FindTrack("lead")!.Color = "#ff0000";
+        Assert.Equal(SongBakeState.Current, SongBaker.StateOf(song, "Theme", _db, out _));
+        var note = ((MidiClip)song.FindTrack("lead")!.Clips[0]).Notes[0];
+        note.Pitch++;
+        Assert.Equal(SongBakeState.Stale, SongBaker.StateOf(song, "Theme", _db, out _));
+        note.Pitch--;
+        song.Adaptive!.Transitions.Add(new MusicTransitionInfo { From = ["intro"], To = "explore" });
+        Assert.Equal(SongBakeState.Stale, SongBaker.StateOf(song, "Theme", _db, out _));
+        song.Adaptive.Transitions.RemoveAt(song.Adaptive.Transitions.Count - 1);
+        Assert.Equal(SongBakeState.Current, SongBaker.StateOf(song, "Theme", _db, out _));
 
-        Assert.Equal(1, SongBakeCommand.Run([SongBakeCommand.Flag, Abs("missing.mfsong")], output, error));
-        Assert.Equal(1, SongBakeCommand.Run([SongBakeCommand.Flag], output, error));
-        SongFormat.Save(NewSong(), songPath); // not adaptive
-        Assert.Equal(1, SongBakeCommand.Run([SongBakeCommand.Flag, songPath], output, error));
+        var stem = Load().Sections[0].Stems["base"]!.Body!.Path;
+        File.Delete(Abs(stem));
+        Assert.Equal(SongBakeState.Stale, SongBaker.StateOf(song, "Theme", _db, out var missing));
+        Assert.Equal([stem], missing);
     }
 
     [Fact]

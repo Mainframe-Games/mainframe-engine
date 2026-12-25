@@ -420,11 +420,11 @@ it stopped. A one-shot (`AudioServer.PlayOneShot`) holds while the tree is pause
 
 ## Adaptive music
 
-Games play music authored in the editor's song editor as sections, layers, parameters and beat-quantized transitions
+Games play music authored as a [Studio](studio.md) song with sections, layers, parameters and beat-quantized transitions
 (FMOD-style), baked to stems ([Adaptive music](adaptive-music.md) has the whole design; ADR 0196).
 
-- **Author and bake.** A song with an `adaptive` block ([Editor → Song tab](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#song-tab-music-editor)) bakes
-  (Ctrl+B, or `just bake-song <path.mfsong>`) to `Assets/Music/<Song>.mfmusic` and `<Song>.stems/*.ogg`: one stem per
+- **Author and bake.** A song with an `adaptive` block bakes
+  with [`mfe music bake`](studio-cli.md) to `Assets/Music/<Song>.mfmusic` and `<Song>.stems/*.ogg`: one stem per
   layer per section, tails, stingers. Section bodies stream; tails, stingers and transition segments are memory-loaded.
 - **Play.** An entity with a `MusicPlayer` (`Music` = the `.mfmusic` by its `mus_` UID, `Bus` "Music", `Playing`,
   `StartSection`, `ScheduleAhead`) has an `AdaptiveMusicInstance`, which systems reach through the resource `MusicPlayers`

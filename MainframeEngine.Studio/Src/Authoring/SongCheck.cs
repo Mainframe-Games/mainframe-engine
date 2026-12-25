@@ -83,6 +83,15 @@ public static class SongCheck
         return new SongCheckReport(problems, levels, bake);
     }
 
+    /// <summary>The level of interleaved stereo <paramref name="samples"/>.</summary>
+    public static SongLevel LevelOf(string name, ReadOnlySpan<float> samples, int rate)
+    {
+        float peak = 0;
+        foreach (var sample in samples)
+            peak = Math.Max(peak, Math.Abs(sample));
+        return new SongLevel(name, samples.Length / 2.0 / rate, 20 * Math.Log10(Math.Max(peak, 1e-10)), LoudnessMeter.Integrated(samples, rate));
+    }
+
     private static void Tracks(Song song, AssetDatabase database, List<SongProblem> problems)
     {
         foreach (var track in song.Tracks)
@@ -115,18 +124,23 @@ public static class SongCheck
     {
         var once = song.Clone();
         once.Loop.Enabled = false;
-        var peaks = new Dictionary<string, float>(StringComparer.Ordinal);
-        var samples = SongRenderer.RenderToBuffer(once, peaks, out _, instrumentFactory, clipLoader, cancellation);
+        var tracks = new Dictionary<string, (float Peak, string? Status)>(StringComparer.Ordinal);
+        var samples = SongRenderer.RenderToBuffer(once, tracks, out _, instrumentFactory, clipLoader, cancellation);
         var rate = SongBaker.RateOf(song);
         Level(song.Adaptive is null ? "song" : "song, start to end", samples, rate, problems, levels, clipping: song.Adaptive is null);
         var anySolo = song.Tracks.Exists(static t => t.Solo);
         foreach (var track in song.Tracks)
         {
-            if (track.Mute || (anySolo && !track.Solo) || Unplayed(track) is not null)
+            if (Unplayed(track) is not null)
+                continue;
+            var (peak, status) = tracks.GetValueOrDefault(track.Id);
+            if (status is not null)
+                problems.Add(new(SongProblemSeverity.Warning, "sound", $"{track.Name}: {status}.", track.Id));
+            if (track.Mute || (anySolo && !track.Solo))
                 continue;
             if (track.Clips.Count == 0)
                 problems.Add(new(SongProblemSeverity.Warning, "silent-track", $"{track.Name} has no clips.", track.Id));
-            else if (AudioMath.LinearToDb(peaks.GetValueOrDefault(track.Id)) < SilentDb)
+            else if (AudioMath.LinearToDb(peak) < SilentDb)
                 problems.Add(new(SongProblemSeverity.Warning, "silent-track", $"{track.Name} has clips but makes no sound.", track.Id));
         }
 
@@ -166,22 +180,13 @@ public static class SongCheck
 
     private static void Level(string name, float[] samples, int rate, List<SongProblem> problems, List<SongLevel> levels, bool clipping, string? subject = null)
     {
-        float peak = 0;
-        var over = 0;
-        foreach (var sample in samples)
+        var level = LevelOf(name, samples, rate);
+        levels.Add(level);
+        if (clipping && level.PeakDb > 0)
         {
-            var level = Math.Abs(sample);
-            peak = Math.Max(peak, level);
-            if (level > 1)
-                over++;
-        }
-
-        var db = 20 * Math.Log10(Math.Max(peak, 1e-10));
-        levels.Add(new SongLevel(name, samples.Length / 2.0 / rate, db, LoudnessMeter.Integrated(samples, rate)));
-        if (clipping && over > 0)
-        {
+            var over = samples.Count(static s => Math.Abs(s) > 1);
             problems.Add(new(SongProblemSeverity.Warning, "clipping",
-                string.Create(CultureInfo.InvariantCulture, $"{name} is {db:0.0} dB over full scale at its loudest ({over} samples): turn it down."), subject));
+                string.Create(CultureInfo.InvariantCulture, $"{name} is {level.PeakDb:0.0} dB over full scale at its loudest ({over} samples): turn it down."), subject));
         }
     }
 
