@@ -150,7 +150,8 @@ A job may touch only the data its scheduler gave it, and the scheduler does not 
   then reports its allocations from that point on, so neither a job that reaches a worker for the first time nor a
   thread the OS starts late shows start-up bytes in a gated frame. Two more first blocks allocate, and came in
   whichever gated frame was slow (the render gates' 120 B flake): a completing thread's first `Monitor.Wait` (its
-  waiter), so it waits once at its first `Complete`; and the lock's first blocked entry (its wait event, 120 B), so
+  waiter), so it waits once at its first `Complete` that waits (the render thread at its start);
+  and the lock's first blocked entry (its wait event, 120 B), so
   the first worker start holds the lock until the new worker blocks on it. The active list is searched without
   `Array.IndexOf`, whose first call creates `EqualityComparer<T>.Default`.
 - A job is finished once every chunk was claimed and no thread is still inside it, so `Complete` never returns while a

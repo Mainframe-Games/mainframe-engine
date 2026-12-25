@@ -134,6 +134,37 @@ public class RenderLaneTests
     }
 
     [Fact]
+    public void TheLanesFirstWaitForAJobAllocatesNothing()
+    {
+        // A recording waits only when a worker is slow, and a thread's first Monitor.Wait allocates.
+        Assert.Equal(0, AllocationGate.SmallestScenario(static () =>
+        {
+            var started = false;
+            var job = default(JobHandle);
+            Action<int> slow = _ =>
+            {
+                Volatile.Write(ref started, true);
+                Thread.Sleep(50);
+            };
+            using var lane = new RenderLane(() => job.Complete());
+            for (var i = 0; i < 2; i++) // the first is done before the lane asks, so that it does not wait
+            {
+                started = false;
+                job = Jobs.Schedule(1, slow);
+                while (!(i == 0 ? job.IsCompleted : Volatile.Read(ref started)))
+                    Thread.Yield();
+                var before = RenderLane.AllocatedBytes;
+                lane.Start();
+                lane.Finish();
+                if (i == 1)
+                    return RenderLane.AllocatedBytes - before;
+            }
+
+            return -1;
+        }));
+    }
+
+    [Fact]
     public void AFrameAllocatesNothing()
     {
         using var lane = new RenderLane(static () => { });

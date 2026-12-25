@@ -54,6 +54,17 @@ system that asked.
 A frame is recorded on the main thread as before when it needs that thread: while a scene loads, a tool is open or the game is held, while a video is recorded, with rendering on demand, after the window's size changed, and while a compute readback
 is under way (its callback is the game's).
 
+## What it gains
+
+At most the time of the recording (`Record frame` without its waits), and only while the processor is the limit. On the M5 (2026-12-25, `Examples/Scale`'s city, 554,400 static instances and 100,000 moving entities, Release, p50):
+
+| | Serial | Pipelined |
+| --- | --- | --- |
+| Wall time with 8 ms of game code in `Update`, small window | 11.05 ms | 10.23 ms |
+| Main thread's work, 2560x1440 | 3.52 ms | 3.08 ms |
+
+The city as it is, and with 4 ms of game code, runs at the display's 120 Hz either way. A game with many draws that no job shares gains more, one limited by its GPU nothing. That is why it is off by default.
+
 ## Measuring
 
 - `Engine.LastFrameCpuMilliseconds` is the main thread's work without its waits, `LastFrameRecordMilliseconds` the recording without its waits.

@@ -43,6 +43,7 @@ internal sealed class RenderLane : IDisposable
         _record = record;
         _thread = new Thread(Run) { IsBackground = true, Name = ThreadName };
         _done.Reset();
+        Profiler.WarmGate();
         _thread.Start();
         _done.WaitOne(); // its start-up allocates: not in a frame that a gate counts
     }
@@ -182,6 +183,7 @@ internal sealed class RenderLane : IDisposable
         t_isLane = true;
         Profiler.SetThreadName(ThreadName);
         _go.WaitOne(0); // a thread's first wait allocates
+        Jobs.Shared.WarmCaller(); // so does its first wait for a job, which may come in any frame
         var before = GC.GetAllocatedBytesForCurrentThread();
         _done.Set();
         while (true)

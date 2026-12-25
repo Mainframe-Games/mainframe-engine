@@ -471,6 +471,23 @@ internal sealed class JobScheduler : IDisposable
             throw new InvalidOperationException("Jobs cannot be scheduled or completed from inside a job.");
     }
 
+    /// <summary>For a thread whose frames count for the allocation gates, before its first: its first wait for a job allocates.</summary>
+    internal void WarmCaller()
+    {
+        lock (_lock)
+            WarmCallerLocked();
+    }
+
+    // A thread's first Monitor.Wait allocates its waiter (the gates' 120 B flake). A caller blocks only when a worker is
+    // slow, so that first block, and its bytes, fell in whichever gated frame was slow.
+    private void WarmCallerLocked()
+    {
+        if (t_waitedBefore)
+            return;
+        t_waitedBefore = true;
+        Monitor.Wait(_lock, 0);
+    }
+
     private void WaitFor(Job job, int generation)
     {
         ThrowIfInsideJob();
@@ -481,14 +498,7 @@ internal sealed class JobScheduler : IDisposable
         var spun = false; // without news
         lock (_lock)
         {
-            // A thread's first Monitor.Wait allocates its waiter (the gates' 120 B flake). A caller blocks only when a
-            // worker is slow, so that first block, and its bytes, fell in whichever gated frame was slow: warm it now.
-            if (!t_waitedBefore)
-            {
-                t_waitedBefore = true;
-                Monitor.Wait(_lock, 0);
-            }
-
+            WarmCallerLocked();
             try
             {
                 while (job.Generation == generation && !job.Done)
@@ -805,6 +815,28 @@ internal sealed class JobScheduler : IDisposable
             Thread.Sleep(1);
             seen = (thread.ThreadState & System.Threading.ThreadState.WaitSleepJoin) != 0 ? seen + 1 : 0;
         }
+    }
+
+    /// <summary>The same for any lock that threads share while an allocation gate counts: blocks a thread of its own on it once.</summary>
+    internal static void WarmLock(Lock gate)
+    {
+        var thread = new Thread(() =>
+        {
+            lock (gate)
+            {
+            }
+        })
+        {
+            IsBackground = true,
+            Name = "Lock warm-up",
+        };
+        lock (gate)
+        {
+            thread.Start();
+            HoldUntilBlocked(thread);
+        }
+
+        thread.Join();
     }
 
     private void WorkerEntry(object? state)

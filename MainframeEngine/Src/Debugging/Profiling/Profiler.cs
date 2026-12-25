@@ -50,6 +50,7 @@ public static partial class Profiler
     internal static bool s_recording;
 
     private static readonly Lock s_gate = new();
+    private static bool s_isGateWarm;
     private static ProfilerOptions s_options = new();
     private static int s_consumers;
     private static int s_nextToken;
@@ -582,6 +583,18 @@ public static partial class Profiler
         EngineCounters.Gen1.Set(GC.CollectionCount(1) - s_gcStart[1]);
         EngineCounters.Gen2.Set(GC.CollectionCount(2) - s_gcStart[2]);
         EngineCounters.GcPause.Set((long)Math.Round((GC.GetTotalPauseDuration() - s_gcPauseStart).TotalMilliseconds * 1000));
+    }
+
+    /// <summary>
+    /// For the render lane, before its first frame: it hands in GPU times while the main thread ends a frame, and the first of
+    /// the two to block on the other allocates the lock's wait event.
+    /// </summary>
+    internal static void WarmGate()
+    {
+        if (s_isGateWarm)
+            return;
+        s_isGateWarm = true;
+        JobScheduler.WarmLock(s_gate);
     }
 
     // ── GPU zones ────────────────────────────────────────────────────────────────────────────────────────────
