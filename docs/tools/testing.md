@@ -613,8 +613,8 @@ BenchmarkDotNet 0.15.8 has no version entry for .NET 11 and throws `GetRuntimeVe
 NotRecognized` while deciding on parallel builds; the host sets `ConfigOptions.DisableParallelBuild`, which skips that
 check (the benchmarks build as one partition anyway).
 
-The entries of what 2.0 changed are re-recorded on a quiet machine before the release; until then an entry with a mean of 0 is not
-compared. The numbers of 1.x are in the history of `baseline.json`.
+An entry with a mean of 0 is not compared, only its bytes: use one for a benchmark that is new or changed until `baseline.json` is
+recorded again on a quiet machine. The whole file was recorded for 2.0; the numbers of 1.x are in its history.
 
 ## Related docs
 
