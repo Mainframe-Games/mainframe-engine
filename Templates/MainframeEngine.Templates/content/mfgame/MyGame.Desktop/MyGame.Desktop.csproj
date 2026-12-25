@@ -8,6 +8,13 @@
   <ItemGroup>
     <ProjectReference Include="../MyGame/MyGame.csproj" />
   </ItemGroup>
+<!--#if (UsePackage && Studio) -->
+
+  <!-- Studio, the music editor, in Debug builds: .mainframe/mfe music open -->
+  <ItemGroup>
+    <PackageReference Include="MainframeEngine.Studio" Version="$(MainframeEngineVersion)" />
+  </ItemGroup>
+<!--#endif -->
 
   <!-- The project file and the game's content are copied next to the app. -->
   <ItemGroup>

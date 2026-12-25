@@ -33,7 +33,8 @@ public static class ContentPaths
 
     /// <summary>
     /// Whether <paramref name="projectPath"/>, relative to the project root (<c>Assets/Video/Media/a.mp4</c>, either
-    /// separator), is <see cref="EditorOnlyFolder"/> or inside it. Case-insensitive, as the folder is on macOS and Windows.
+    /// separator), is <see cref="EditorOnlyFolder"/> or inside it, or a song (<c>.mfsong</c>, or its <c>.mfmeta</c>), of which games play what is baked
+    /// (ADR 0196). Case-insensitive, as the folder is on macOS and Windows.
     /// </summary>
     public static bool IsEditorOnly(string projectPath)
     {
@@ -41,6 +42,8 @@ public static class ContentPaths
         var path = projectPath.Replace('\\', '/');
         while (path.StartsWith("./", StringComparison.Ordinal))
             path = path[2..];
+        if (path.EndsWith(FileExtensions.Song, StringComparison.OrdinalIgnoreCase) || path.EndsWith(FileExtensions.Song + FileExtensions.Meta, StringComparison.OrdinalIgnoreCase))
+            return true;
         return path.StartsWith(EditorOnlyFolder, StringComparison.OrdinalIgnoreCase)
                && (path.Length == EditorOnlyFolder.Length || path[EditorOnlyFolder.Length] == '/');
     }

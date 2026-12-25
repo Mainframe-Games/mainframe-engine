@@ -3,7 +3,7 @@ name: publish
 # Manual release of the MainframeEngine NuGet packages and the Demo zip. Only brogan89 can run it, and only from main.
 # Version = latest vX.Y.Z tag with the chosen part bumped (input "bump": patch by default, minor or major; first
 # release: v1.0.0). Nothing is committed to main: the version lives in the tag, and builds get it via -p:Version.
-# The packages (MainframeEngine, MainframeEngine.Templates) go to nuget.org after the GitHub Release exists, through
+# The packages (MainframeEngine, .SteamAudio, .Studio and .Templates) go to nuget.org after the GitHub Release exists, through
 # nuget.org Trusted Publishing (no stored API key): a policy owned by the Mainframe-Games organization trusts this
 # repository's publish.yml in the "release" environment; NuGet/login exchanges the job's OIDC token for a 1-hour key.
 # NUGET_USER below is the nuget.org username (not a secret) of the organization member who created that policy.
@@ -63,7 +63,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   package:
-    name: package (MainframeEngine + MainframeEngine.Templates NuGet)
+    name: package (NuGet)
     needs: [guard, ci]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -75,7 +75,7 @@ jobs:
           lfs: false
 
       - name: Fetch the packages' LFS objects
-        run: git lfs pull --include="MainframeEngine/**,Templates/**,docs/images/brand/**"
+        run: git lfs pull --include="MainframeEngine/**,MainframeEngine.Studio/**,Templates/**,docs/images/brand/**"
 
       - run: git submodule update --init --depth 1 Plugins/Spine
 
@@ -83,7 +83,7 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Pack MainframeEngine and MainframeEngine.Templates
+      - name: Pack the NuGet packages
         env:
           PACK_ARGS: -p:CompileShaders=false -warnaserror
         run: build/pack-nuget.sh "${{ needs.guard.outputs.version }}" artifacts/nuget
@@ -166,7 +166,7 @@ jobs:
         with:
           user: ${{ env.NUGET_USER }}
 
-      - name: Push MainframeEngine and MainframeEngine.Templates ${{ needs.guard.outputs.version }} to nuget.org
+      - name: Push the NuGet packages ${{ needs.guard.outputs.version }} to nuget.org
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: dotnet nuget push "nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

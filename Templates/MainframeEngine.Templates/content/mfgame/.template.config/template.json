@@ -44,6 +44,12 @@
       "defaultValue": "0.0.0-dev",
       "replaces": "MAINFRAME_ENGINE_VERSION"
     },
+    "Studio": {
+      "type": "parameter",
+      "datatype": "bool",
+      "description": "With Studio, the engine's music editor, in Debug builds (docs/audio/daw.md).",
+      "defaultValue": "false"
+    },
     "UsePackage": {
       "type": "computed",
       "value": "(EngineSource == \"package\")"

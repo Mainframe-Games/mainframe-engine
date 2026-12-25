@@ -5,6 +5,7 @@
 #                              Its pack validates the public API against the last release (EnablePackageValidation in
 #                              the csproj; intended breaks: MainframeEngine/CompatibilitySuppressions.xml).
 #   MainframeEngine.SteamAudio Steam Audio for games that want it, with Valve's library (build/fetch-steam-audio.sh downloads it).
+#   MainframeEngine.Studio     the music editor, for Debug builds of games that want it (ADR 0429).
 #   MainframeEngine.Templates  dotnet new mfgame, whose default engine version is this version.
 # Used by `just pack`, build/template-smoke.sh (ENGINE_SOURCE=package) and .github/workflows/publish.yml.
 #
@@ -30,6 +31,8 @@ dotnet pack "$repo/MainframeEngine/MainframeEngine.csproj" -c Release -p:Version
 # shellcheck disable=SC2086
 dotnet pack "$repo/MainframeEngine.SteamAudio/MainframeEngine.SteamAudio.csproj" -c Release -p:Version="$version" -o "$out" ${PACK_ARGS:-}
 # shellcheck disable=SC2086
+dotnet pack "$repo/MainframeEngine.Studio.Daw/MainframeEngine.Studio.Daw.csproj" -c Release -p:Version="$version" -o "$out" ${PACK_ARGS:-}
+# shellcheck disable=SC2086
 dotnet pack "$repo/Templates/MainframeEngine.Templates/MainframeEngine.Templates.csproj" -c Release -p:Version="$version" -o "$out" ${PACK_ARGS:-}
 
 # A file whose Git LFS objects the checkout lacks packs as its pointer (publish.yml's package job pulls only some paths;
@@ -38,7 +41,7 @@ lfs_header='version https://git-lfs.github.com/spec/v1'
 unpacked="$(mktemp -d)"
 trap 'rm -rf "$unpacked"' EXIT
 pointers=()
-for pkg in "MainframeEngine.$version.nupkg" "MainframeEngine.SteamAudio.$version.nupkg" "MainframeEngine.Templates.$version.nupkg"; do
+for pkg in "MainframeEngine.$version.nupkg" "MainframeEngine.SteamAudio.$version.nupkg" "MainframeEngine.Studio.$version.nupkg" "MainframeEngine.Templates.$version.nupkg"; do
     unzip -q "$out/$pkg" -d "$unpacked/$pkg"
     while IFS= read -r -d '' file; do
         # Pointers are at most 1024 bytes (the LFS spec); tr drops NULs so binary files do not warn.
@@ -53,4 +56,4 @@ if ((${#pointers[@]})); then
     exit 1
 fi
 
-echo "pack-nuget: $out/MainframeEngine.$version.nupkg, $out/MainframeEngine.SteamAudio.$version.nupkg, $out/MainframeEngine.Templates.$version.nupkg"
+echo "pack-nuget: $out/MainframeEngine.$version.nupkg, $out/MainframeEngine.SteamAudio.$version.nupkg, $out/MainframeEngine.Studio.$version.nupkg, $out/MainframeEngine.Templates.$version.nupkg"
