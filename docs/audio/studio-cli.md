@@ -14,7 +14,7 @@ ADR 0426.
 | `mfe music render <song>` | the song's sound file, as its render settings say |
 | `mfe music render <song> --out part.wav [--from 5] [--to 8] [--section Combat]` | bars 5 up to and including 8, or a section, to a file of your own |
 | `mfe music bake <song>` | the stems and `.mfmusic` of an [adaptive song](adaptive-music.md#the-bake); only what changed is rendered |
-| `mfe music open [<song>]` | the [window](daw.md) with the song; it loads what `edit` saves meanwhile |
+| `mfe music open [<song>]` | the [window](daw.md) with the song; it loads what `edit` saves meanwhile. Also takes the `.mfres` of an [impact or granular sound](daw.md#sounds), as `snapshot` does |
 | `mfe music snapshot <song> --out song.png [--track Bass] [--bar 5] [--pane mixer]` | a picture of the window: the tracks, and under them a track's notes, the mixer or the curves |
 | `mfe music presets`, `mfe music effects [<id>]` | the synth's presets; the effects, or the parameters of one (`wavetable`: the synth's) |
 
