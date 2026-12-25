@@ -2,8 +2,8 @@
 // The landing page (docs/tools/docs-site.md#landing-page): a Starlight page (header, search, theme picker) in the
 // splash template whose hero components/Hero.astro replaces with the animated one; the docs live under /docs/.
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
-import Editor from '../components/landing/Editor.astro';
 import Features from '../components/landing/Features.astro';
+import Start from '../components/landing/Start.astro';
 import WhyMainframe from '../components/landing/WhyMainframe.astro';
 ---
 
@@ -11,7 +11,7 @@ import WhyMainframe from '../components/landing/WhyMainframe.astro';
   frontmatter={{
     title: 'Mainframe Engine',
     description:
-      'Mainframe Engine: an open-source C# game engine on Vulkan with a Godot-style node tree and an editor built on its own game UI.',
+      'Mainframe Engine: an open-source C# game engine on Vulkan, with entities and systems on every core and its tools inside your game.',
     template: 'splash',
     hero: { title: 'Mainframe Engine' },
     editUrl: false,
@@ -23,13 +23,13 @@ import WhyMainframe from '../components/landing/WhyMainframe.astro';
   <div class="mf-landing">
     <Features />
     <WhyMainframe />
-    <Editor />
+    <Start />
     <section class="mf-section mf-cta not-content" data-reveal>
       <h2>Start building</h2>
-      <p>Read how the engine works, or open the editor and press Play.</p>
+      <p>Read how the engine works, or make a game and run it.</p>
       <div class="mf-cta__actions">
         <a class="mf-button mf-button--primary" href={import.meta.env.BASE_URL + 'docs/'}>Read the docs</a>
-        <a class="mf-button" href="#editor">Get the editor</a>
+        <a class="mf-button" href="#start">Make a game</a>
       </div>
     </section>
   </div>

@@ -27,19 +27,19 @@ Mainframe Engine is a modular game engine written in C# for .NET 11. Games are e
 systems: scenes are JSON, components are plain C# structs that a source generator registers, systems run on every core, and
 servers own everything behind them
 — a Vulkan renderer with HDR, PBR and a full post-processing stack, Jolt and Box2D physics, a SoundFlow audio mixer,
-RmlUi (HTML/CSS) game UI, multiplayer replication, gettext localization, save games and Steam. The editor is built with
-the engine's own game UI and lives in its own repository,
-[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
+RmlUi (HTML/CSS) game UI, multiplayer replication, gettext localization, save games and Steam. The tools are in
+the game you are making: [edit mode](docs/tools/edit-mode.md) (F9), the [developer overlay](docs/tools/dev-overlay.md)
+(F12) and [Studio](docs/audio/daw.md) for music and sounds.
 
 It runs on macOS (Apple Silicon), Windows x64 and Linux x64, ships as the
-[`MainframeEngine`](https://www.nuget.org/packages/MainframeEngine) NuGet package and a self-updating editor, and is
+[`MainframeEngine`](https://www.nuget.org/packages/MainframeEngine) NuGet package, and is
 open source under the MIT licence. It started as a way to learn how engines work and to build a framework I like
 working in, inspired by my work as Technical Producer on [BRUTAL](https://github.com/ahwootech/BRUTAL). It doesn't use
 BRUTAL under the hood because work on this engine began well before BRUTAL was open-sourced. It is in active
 development (milestones M0–M10 are done; see the [roadmap](docs/milestones.md)). Feel free to use it, and to send pull
 requests or feature requests in Issues 😁
 
-It is also an experiment in agentic development. The engine, the editor and the games are built with AI coding agents
+It is also an experiment in agentic development. The engine and the games are built with AI coding agents
 doing the work under my direction: they write the code, tests, docs and design decisions, run the gates and open the
 pull requests, following a shared workflow (`AGENTS.md`, `.agents/`, `memory/`). The question it tries to answer: can
 agentic workflows take a game from the ground up, engine included, all the way to something shippable?
@@ -57,11 +57,13 @@ your executable with the engine inside it.
 - **One language, one process.** Engine and game are C# in the same process: no binding layer, no marshalling, no
   second language for the engine's part. The NuGet package carries symbols and sources, so the debugger steps from
   your system into the renderer, the physics or the mixer.
-- **The editor is a game too.** `EditorApp` is an `Engine` subclass. Its panels are the engine's RmlUi game UI, its
-  viewports are the same scene tree and offscreen views your game uses, and its music, sound designer and video modes
-  run on the same audio and UI servers. What the editor does, your game can do.
-- **Play runs the real game.** Play builds your project and starts the executable you will ship, in its own process,
-  talking to the editor over the editor link. `--headless` runs that same executable as a dedicated server.
+- **The tools are in your game.** Press F9 in any Debug build to fly around, select what you see, change it and keep it
+  in the scene file; F12 shows stats and the profiler; Studio writes music and sounds. They are drawn with the same game
+  UI your game uses, and none of it is in the build you ship.
+- **You run the real game.** `dotnet run` starts the executable you will ship. Scenes, models, shaders, textures and (with `--watch-code`) C#
+  reload while it runs, and `--headless` runs that same executable as a dedicated server.
+- **Made for agents too.** `mfe run` says whether a run worked, `mfe test` compares scenes with pictures, and
+  `mfe debug` asks a running game questions, all as text a coding agent can act on.
 - **Your tools just work.** A game is a .NET solution: `dotnet build`, `dotnet test`, Rider or VS Code, NuGet
   packages, analyzers and your CI work as they do for any other C# project.
 - **Nothing is out of reach.** The engine is MIT-licensed and small enough to read, and every subsystem has a
@@ -81,7 +83,7 @@ mobile, and it has GDScript. Mainframe differs in four ways:
   and surface shaders with Godot's built-ins (written in Slang) work as you know them.
 - **The shipping kit is built in.** Save games with backups and migrations, a drop-in settings menu with rebinding,
   Steam and Steam demo builds, export presets with `mf-export` for CI (content packed into one encrypted `Assets.mfpak`, the game optionally one NativeAOT executable), crash reports, gettext localization, gameplay
-  recording with a video mode that cuts trailers, and a music editor and sound designer: most of it is what Godot
+  recording, and a music editor and sound designer: most of it is what Godot
   leaves to add-ons or other programs.
 
 The trade-offs: Mainframe targets desktop (macOS, Windows and Linux) for now, and it is young. Pick it if you would
@@ -151,17 +153,16 @@ game. The moving pictures are recorded without the nav bar and the scene's panel
 
 ### The editor
 
-The editor lives in its own repository, [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), with
-the engine as a submodule: a scene tree, a generated inspector, 3D and 2D gizmos, Play in its own process with C# code
-reload, and music and video modes. Download it from its
-[releases](https://github.com/Mainframe-Games/mainframe-editor/releases).
+There is none to install: [edit mode](docs/tools/edit-mode.md) opens inside your game with F9. The separate
+[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) works with games on 1.3 and does not open 2.0
+projects.
 
 ### The Forest and Neon
 
 Two first-person games made to show what the engine looks like at full quality: lighting, post-processing, foliage,
 water, interiors and audio together in one place. They live in their own repository,
 [mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase), with the engine as a
-submodule; the editor's Download menu fetches either.
+submodule.
 
 | [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase#forest) | [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase#neon) |
 |---|---|
@@ -206,7 +207,7 @@ The short version. Each row links to the doc that describes that part as it is i
 
 | Feature | What you get |
 |---|---|
-| [ECS](docs/engine/ecs.md) | Entities, components and parallel systems with events, prefabs and [JSON scenes](docs/assets/entity-scenes.md) |
+| [ECS](docs/engine/ecs.md) | Entities, components and parallel systems with events, prefabs, [JSON scenes](docs/assets/entity-scenes.md) and worlds that [stream in](docs/engine/world-streaming.md) |
 | [Animation](docs/animation/animation.md) | Keyframe tracks, skinned characters, IK, and procedural walking with hit reactions and motion matching |
 | [Physics](docs/physics/physics.md) | Jolt in 3D and Box2D in 2D, with [joints and ragdolls](docs/physics/physics-joints.md) |
 | [Navigation](docs/navigation/navigation.md) | Grids and navigation meshes in 2D and 3D, agents and avoidance, [paths](docs/navigation/paths.md) and moving platforms |
@@ -220,7 +221,8 @@ The short version. Each row links to the doc that describes that part as it is i
 
 | Feature | What you get |
 |---|---|
-| [Audio engine](docs/audio/audio.md) | A bus mixer on its own thread, 2D and 3D players, streamed WAV, OGG, MP3 and FLAC |
+| [Audio engine](docs/audio/audio.md) | A bus mixer on its own thread, thousands of emitters in 2D and 3D, walls that muffle, sound around corners, streamed WAV, OGG, MP3 and FLAC |
+| [Studio](docs/audio/daw.md) | A music editor in your game, as a package you add: arrangement, piano roll, mixer, synth, and impact and granular sounds |
 | [Adaptive music](docs/audio/adaptive-music.md) | Sections, layers and beat-quantized transitions that follow the game |
 | [Game UI](docs/ui/game-ui.md) | RmlUi (HTML and CSS) with data binding, gamepad navigation and hot reload |
 | [World-space UI](docs/ui/world-space-ui.md) | Labels, nameplates, waypoints and interactive panels in the 3D scene |
@@ -231,12 +233,13 @@ The short version. Each row links to the doc that describes that part as it is i
 |---|---|
 | [Games in C#](docs/engine/project-and-gamehost.md) | `dotnet new mfgame`: a game is an ordinary .NET project, on [NuGet](docs/export/distribution-nuget.md) |
 | [Game export](docs/export/game-export.md) | Export presets per platform, an encrypted content pack, optional NativeAOT |
+| [Edit mode](docs/tools/edit-mode.md) | F9 in any Debug build: select, move and change what is in the running scene, and keep it |
 | [Developer overlay](docs/tools/dev-overlay.md) | F12 in any game: stats panels and a [frame profiler](docs/tools/profiler.md) |
 | [Jobs](docs/engine/jobs.md) | An allocation-free parallel-for on shared worker threads |
 | [Crash reporting](docs/tools/crash-reporting.md) | Report bundles with the scene, the log and symbolicated frames |
 | [Seeded runs & input replay](docs/input/input-replay.md) | `--seed`, and input recorded to a file that replays the same run |
 | [Gameplay recording](docs/tools/recording.md) | Record any game to MP4 through your own ffmpeg |
-| [Quality](docs/tools/testing.md) | Zero warnings, 1 600+ tests, golden-image render tests, a 0-bytes-per-frame gate |
+| [Quality](docs/tools/testing.md) | Zero warnings, 5 000 tests, golden-image render tests, a 0-bytes-per-frame gate |
 
 ---
 
@@ -253,7 +256,7 @@ The short version. Each row links to the doc that describes that part as it is i
 | Physics | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7 (3D) · [Box2D.NET](https://github.com/ikpil/Box2D.NET) 3.1 (2D) | Behind `PhysicsServer3D` / `PhysicsServer2D` |
 | Audio | [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4 (miniaudio) · [NVorbis](https://github.com/NVorbis/NVorbis) 0.10 | Mixer on its own thread; OGG decoding |
 | Networking | [ENet-CSharp](https://github.com/nxrighthere/ENet-CSharp) 2.4 | ENet natives built in-house |
-| Code generation | Roslyn source generator | Node/resource registration, replication: no reflection |
+| Code generation | Roslyn source generator | Components, systems, resources and replication: no reflection |
 | Localization | [GetText.NET](https://github.com/perpetualKid/GetText.NET) 10.0 + `mf-l10n` | `.po` → `.mo` compiled at build time |
 | Models & images | [Assimp](https://github.com/assimp/assimp) via Silk.NET · [StbImageSharp](https://github.com/StbSharp/StbImageSharp) 2.30 | glTF, FBX and OBJ models; PNG and JPEG textures |
 | Skeletal animation | [Spine](https://esotericsoftware.com/) C# runtime | Vendored submodule ([licence](#license)) |
@@ -269,16 +272,15 @@ Versions are central in [`Directory.Packages.props`](Directory.Packages.props).
 
 ## Get started
 
-Download the editor from its [releases](https://github.com/Mainframe-Games/mainframe-editor/releases/latest), or make a
-game with the .NET 11 SDK alone:
+All it takes is the [.NET 11 SDK](https://dotnet.microsoft.com/download):
 
 ```bash
 dotnet new install MainframeEngine.Templates
 dotnet new mfgame -n MyGame
+dotnet run --project MyGame/MyGame.Desktop
 ```
 
-**[Getting started](docs/getting-started.md)** covers installing the editor, building from source, making a game in
-the editor, the Demo, a tour of the code, tests and releases.
+**[Getting started](docs/getting-started.md)** covers making a game, building from source, the Demo, a tour of the code, tests and releases.
 
 ## Documentation & roadmap
 
@@ -298,6 +300,6 @@ the editor, the Demo, a tour of the code, tests and releases.
   or a game built with it.
 - **Spine:** `Plugins/Spine` (spine-csharp) is under the
   [Spine Runtimes License](https://esotericsoftware.com/spine-runtimes-license), **not MIT**. A game that uses
-  `SpineNode` (or anything else from the Spine Runtimes) needs its own
+  `SpineFigure` (or anything else from the Spine Runtimes) needs its own
   [Spine Editor licence](http://esotericsoftware.com/spine-editor-license). The bundled Spine example assets
   (SpineBoy) are © Esoteric Software and are not covered by the MIT licence.
