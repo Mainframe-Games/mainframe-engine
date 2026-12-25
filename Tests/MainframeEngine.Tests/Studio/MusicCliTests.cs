@@ -50,6 +50,18 @@ public sealed class MusicCliTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
+    [Fact]
+    public void ANewSongIsEmptyAndNeverReplacesOne()
+    {
+        Assert.Equal(0, Run("new", "Boss"));
+        Assert.Equal("Assets/Music/Boss.mfsong", _output.ToString().Trim());
+        Assert.Empty(SongFormat.Load(Abs("Assets/Music/Boss.mfsong")).Song.Tracks);
+        Assert.Equal(2, Run("new", "Theme"));
+        Assert.NotEmpty(Load().Tracks);
+        Assert.Equal(0, Run("new", "Assets/Levels/Cave.mfsong"));
+        Assert.True(File.Exists(Abs("Assets/Levels/Cave.mfsong")));
+    }
+
     private string Abs(string path) => System.IO.Path.Combine(_root, path);
 
     private void Save(Song song) => SongFormat.Save(song, Abs(Path));

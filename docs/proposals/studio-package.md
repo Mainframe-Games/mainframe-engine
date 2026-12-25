@@ -291,7 +291,7 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
   ([Changes from outside](../audio/daw.md#changes-from-outside)).
 - [x] **M6: packaging.** The NuGet package, Debug-only props, `dotnet new mfgame --studio`, `mfe add studio`, export
   exclusions, template smoke checks ([Adding Studio to a game](../audio/daw.md#adding-studio-to-a-game), ADR 0429). Left: remove Music mode from `mainframe-editor` (its VST3 code kept on a branch for M8).
-- [ ] **M7: agents.** Debug-link `music.*` methods (with agent-tooling A3), the `compose` skill, a docs page.
+- [x] **M7: agents.** Debug-link `music.*` methods ([Music](../tools/debug-link.md#music)), the `compose` skill, `mfe music new`.
 - [ ] **M8, after 2.0: VST3.** `PluginRack`, scanner, plugin window, the VST3 build of `mfplughost` and
   `PluginIntegrationTests`; confirm the pinned VST3 SDK is 3.8 or later (MIT).
 - [ ] **Later, with ECS phases 4 and 7:** entity targets; canvases onto the post-node 2D overlay.

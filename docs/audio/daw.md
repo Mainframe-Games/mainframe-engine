@@ -19,7 +19,7 @@ Without a song, the window offers a new one and the project's songs, newest firs
 
 One song is open at a time. It stays open, with what is not saved, while Studio is closed. Opening another song or ending the game asks about unsaved changes.
 
-`mfe music open` takes `--track`, `--bar` and `--pane` (`roll`, `mixer`, `curves`, `none`) for what is shown first. With `--debug-port 0`, [`mfe debug`](../tools/debug-link.md) can take pictures of the window and end it.
+`mfe music open` takes `--track`, `--bar` and `--pane` (`roll`, `mixer`, `curves`, `none`) for what is shown first. With `--debug-port 0`, [`mfe debug`](../tools/debug-link.md#music) can play it, change its parameters, take pictures of the window and end it.
 `mfe music snapshot Theme --out theme.png` makes a picture without opening a window.
 
 ## Adding Studio to a game
