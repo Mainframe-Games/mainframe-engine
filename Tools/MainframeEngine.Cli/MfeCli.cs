@@ -22,11 +22,12 @@ internal static class MfeCli
           mfe replay bisect       Runs recorded input twice and names the first entity and component that differ
           mfe anim <command> …    Animation authoring on rigged humanoids (G1c): rig, poses, bake, describe, check, list, render, gait
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
+          mfe music <command> …   Songs without a window: list, describe, edit, check, render, bake
           mfe upgrade [--check]   A project's files brought to the formats this engine writes; --check only lists them
           mfe upgrade --to 2.0    A 1.x game's scenes and node classes turned into entities, components and systems to fill
           mfe scene upgrade       Scenes of nodes turned into scenes of entities; --check only says what would not convert
           mfe upgrade baseline    What a game does, recorded per scene to upgrade/baseline; --check compares a new run
-          mfe help                This text; `mfe run help`, `mfe debug help`, `mfe test help`, `mfe perf help`, `mfe replay help`, `mfe anim help`, `mfe sfx help` and `mfe upgrade help` say more
+          mfe help                This text; `mfe run help`, `mfe debug help`, `mfe test help`, `mfe perf help`, `mfe replay help`, `mfe anim help`, `mfe sfx help`, `mfe music help` and `mfe upgrade help` say more
 
         Options for every command: --project <dir> (default: the nearest project.mfproj above the working directory),
         --json (one JSON document instead of text).
@@ -37,6 +38,7 @@ internal static class MfeCli
     {
         "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--mirror", "--help", "-h",
         "--check", "--force", "--no-code", "--no-build", "--headless", "--update", "--require-goldens", "--watch-code",
+        "--no-notes",
     };
 
     public static int Run(string[] args, TextWriter output, TextWriter error)
@@ -61,6 +63,7 @@ internal static class MfeCli
                 "replay" => ReplayCommands.Run(args[1..], output, error),
                 "anim" => AnimCommands.Run(args[1..], output, error),
                 "sfx" => SfxCommands.Run(args[1..], output, error),
+                "music" => MusicCommands.Run(args[1..], output, error),
                 "scene" => SceneCommands.Run(args[1..], output, error),
                 "upgrade" => Upgrade.UpgradeCommand.Run(args[1..], output, error),
                 _ => throw new UsageException($"unknown command group '{args[0]}'"),
