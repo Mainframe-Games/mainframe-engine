@@ -1,14 +1,7 @@
 # Getting started
 
-How to get the editor, build the engine from source, make a game and find your way around the code. Each section
+How to build the engine from source, make a game and find your way around the code. Each section
 links to the design doc that covers its subject in full; the [overview](README.md) lists them all.
-
-## Install the editor
-
-The editor lives in its own repository, [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
-Download it for your platform from its [releases](https://github.com/Mainframe-Games/mainframe-editor/releases):
-macOS (Apple Silicon), Windows x64 or Linux x64. Creating and playing game projects needs the
-[.NET 11 SDK](https://dotnet.microsoft.com/download). Its README covers installing, updates and building it from source.
 
 ## Build from source
 
@@ -44,14 +37,13 @@ output. See [Build & platforms](export/build-and-platforms.md).
 
 Games are their own projects; the engine runs them with `GameHost` from a `project.mfproj` (no `Engine` subclass).
 The engine is the [`MainframeEngine`](https://www.nuget.org/packages/MainframeEngine) NuGet package (engine, source
-generator, natives, engine content and build integration), so a game needs neither this repo nor the editor:
+generator, natives, engine content and build integration), so a game does not need this repo:
 
 ```bash
 dotnet add package MainframeEngine      # in any .NET 11 project
 ```
 
-The [`mfgame` template](https://www.nuget.org/packages/MainframeEngine.Templates) sets up a whole game project (the
-editor's New Project uses the same template):
+The [`mfgame` template](https://www.nuget.org/packages/MainframeEngine.Templates) sets up a whole game project:
 
 ```bash
 dotnet new install MainframeEngine.Templates
@@ -73,12 +65,13 @@ This creates `MyGame/` (your components and systems: start from `Src/Game.cs`), 
 (`--scene`, `--max-frames`, `--hidden`, `--editor-port`) and the editor link, and
 [Distribution via NuGet](export/distribution-nuget.md) for the packages.
 
-### In the editor
+### Edit it while it runs
 
-The editor opens game projects, makes new ones from the same `mfgame` template, plays them in their own process over
-the editor link and reloads their C# code. See the
-[editor's docs](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md).
-Run › Play and Record (F10) records the game to MP4 ([Gameplay recording](tools/recording.md)).
+Press F9 in the running game for [edit mode](tools/edit-mode.md): fly around, select things, move and change them, and keep
+what you like in the scene file. Scenes, models, shaders and textures reload when their files change, and C# does with
+`--watch-code` ([Code reload](tools/code-reload.md)). The separate
+[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) works with games on 1.3 and does not open 2.0
+projects.
 
 ### Animate a character
 
@@ -127,8 +120,8 @@ navigation bar switches scenes and every scene has a small RmlUi panel with its 
 any game) to open the developer overlay: frame, renderer, shadow-map, GPU, audio, physics and network panels, plus
 light and axis gizmo toggles ([Developer overlay](tools/dev-overlay.md)). Its scenes, localization catalogs and tests
 live in the project, so it is also the reference for how a game is laid out. Its Spine example is Esoteric Software's,
-not MIT (and the sky panorama is CC0): see its [NOTICE.md](../Examples/Demo/NOTICE.md). The editor's Project Manager
-has **Demo…** (Download Demo Project): it fetches the Demo zip of its engine version from this repo's GitHub Releases.
+not MIT (and the sky panorama is CC0): see its [NOTICE.md](../Examples/Demo/NOTICE.md). Each of this
+repo's GitHub Releases has the Demo of its version as a zip.
 
 ```bash
 just demo                                          # the Basic 3D scene
