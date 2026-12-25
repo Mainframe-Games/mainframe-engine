@@ -105,6 +105,21 @@ public static class AudioMath
     }
 
     /// <summary>
+    /// Where a sound is as the listener sees it (X right, Y up, −Z ahead), as long as it is heard from there: 1, or <paramref name="strength"/> below that, and less within 30 cm of the
+    /// head, where a small move would turn it around. Zero is from everywhere.
+    /// </summary>
+    public static Vector3 DirectionTo(in Transform3D listener, Vector3 position, float strength)
+    {
+        var rel = position - listener.Origin;
+        var distance = rel.Length();
+        if (!(distance > 1e-4f) || !(strength > 0f) || !float.IsFinite(distance))
+            return default;
+        var seen = new Vector3(Vector3.Dot(rel, NormalizeOr(listener.Basis.X, Vector3.UnitX)), Vector3.Dot(rel, NormalizeOr(listener.Basis.Y, Vector3.UnitY)),
+            Vector3.Dot(rel, NormalizeOr(listener.Basis.Z, Vector3.UnitZ)));
+        return seen / distance * Math.Min(strength, 1f) * Math.Min(distance / 0.3f, 1f);
+    }
+
+    /// <summary>
     /// Stereo gains for <paramref name="pan"/> in <c>[−1, 1]</c>: a sine/cosine law normalized so the centre plays at
     /// unity on both channels and a hard pan plays at unity on one (<c>min(1, √2·cos a)</c>, <c>min(1, √2·sin a)</c>,
     /// <c>a = (pan + 1)·π/4</c>). No channel is ever boosted above the source level.

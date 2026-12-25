@@ -100,6 +100,9 @@ change.
 
 ## Ray-traced acoustics with Steam Audio
 
+**HRTF is built** (AU3b, #404) in a package of its own instead of the engine: [Steam Audio](../audio/steam-audio.md) and [ADR 0422](../../memory/decisions/0422-steam-audio-is-a-package.md) say what differs from this text.
+Reflections and pathing are not there yet.
+
 2.0 uses [Steam Audio](https://valvesoftware.github.io/steam-audio) (Valve, open source since 2024; latest v4.8.1 at
 the time of writing) for reverb that follows each room's shape and materials, sound that travels around corners and
 through doors, and HRTF for 3D on headphones. It runs on Windows, Linux, macOS (Intel and Apple Silicon), Android and

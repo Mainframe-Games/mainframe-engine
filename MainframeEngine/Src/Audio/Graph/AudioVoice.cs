@@ -1,3 +1,4 @@
+using System.Numerics;
 using SoundFlow.Abstracts;
 using SoundFlow.Components;
 using SoundFlow.Enums;
@@ -234,6 +235,8 @@ internal struct VoiceParams
     public float LowPassHz;
     /// <summary>Playback rate multiplier: pitch scale × doppler.</summary>
     public float Pitch;
+    /// <summary>For a spatializer: to the sound as the listener sees it, as long as it is heard from there alone, up to 1. Zero pans.</summary>
+    public Vector3 Direction;
 
     public static VoiceParams Default => new() { Gain = 1f, PanLeft = 1f, PanRight = 1f, Pitch = 1f };
 }

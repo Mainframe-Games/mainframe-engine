@@ -811,12 +811,14 @@ public sealed partial class AudioServer : IFrameServer
         AudioMath.ProjectToListener(_listener3D, p, 1f, out var distance, out var pan);
         parameters.Gain *= AudioMath.Attenuation(AttenuationModel.Inverse, distance, 1f, 0f);
         AudioMath.PanGains(pan, out parameters.PanLeft, out parameters.PanRight);
+        parameters.Direction = AudioMath.DirectionTo(_listener3D, p, 1f);
     }
 
     private void SendParams(int index, ref VoiceSlot slot, VoiceParams parameters, bool force)
     {
         if (!_buses[slot.Bus].DirectAudible)
             parameters.Gain = 0f;
+        PrepareSpatial(index, ref parameters);
         slot.Gain = parameters.Gain;
         if (!force && Close(slot.Last, parameters))
             return;
@@ -841,7 +843,8 @@ public sealed partial class AudioServer : IFrameServer
 
     private static bool Close(in VoiceParams a, in VoiceParams b) =>
         Math.Abs(a.Gain - b.Gain) < 1e-5f && Math.Abs(a.PanLeft - b.PanLeft) < 1e-5f && Math.Abs(a.PanRight - b.PanRight) < 1e-5f &&
-        Math.Abs(a.LowPassHz - b.LowPassHz) < 0.5f && Math.Abs(a.Pitch - b.Pitch) < 1e-5f;
+        Math.Abs(a.LowPassHz - b.LowPassHz) < 0.5f && Math.Abs(a.Pitch - b.Pitch) < 1e-5f &&
+        Vector3.DistanceSquared(a.Direction, b.Direction) < 1e-6f;
 
     private void UpdateListener(float delta)
     {
@@ -1012,6 +1015,7 @@ public sealed partial class AudioServer : IFrameServer
             initial.Pitch = Math.Clamp(initial.Pitch * slot.PitchVariation, 0.01f, 16f);
         if (!bus.DirectAudible)
             initial.Gain = 0f;
+        PrepareSpatial(index, ref initial);
         slot.Gain = initial.Gain;
         slot.Last = initial;
 
@@ -1219,6 +1223,7 @@ public sealed partial class AudioServer : IFrameServer
             DisposeQuietly(_graph);
             foreach (var graph in _retiring)
                 DisposeQuietly(graph);
+            DisposeSpatializers();
         }
         else
         {

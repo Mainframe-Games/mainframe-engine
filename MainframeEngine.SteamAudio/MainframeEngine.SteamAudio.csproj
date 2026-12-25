@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    MainframeEngine.SteamAudio (docs/audio/steam-audio.md, ADR 0422): Valve's Steam Audio for games that want it, as a NuGet package of
+    its own because its library is 25 to 53 MB for each platform. build/fetch-steam-audio.sh downloads the library; without it this
+    project builds, but does not pack.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>MainframeEngine.SteamAudio</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>MainframeEngine.SteamAudio</PackageId>
+    <Title>Steam Audio for Mainframe Engine</Title>
+    <Description>Places the sounds of a Mainframe Engine game in 3D for headphones with Valve's Steam Audio.</Description>
+    <PackageTags>game;engine;gamedev;audio;hrtf;steam-audio;mainframe</PackageTags>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- The library's own licences are in licenses/. -->
+    <PackageLicenseExpression>MIT AND Apache-2.0</PackageLicenseExpression>
+    <SteamAudioFiles>$(MSBuildThisFileDirectory)..\artifacts\steam-audio\</SteamAudioFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
+    <InternalsVisibleTo Include="MainframeEngine.Tests" />
+    <InternalsVisibleTo Include="MainframeEngine.Benchmarks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="..\docs\images\brand\png\logo-256.png" Pack="true" PackagePath="icon.png" Visible="false" />
+    <None Include="$(SteamAudioFiles)licenses\**" Pack="true" PackagePath="/licenses" Visible="false" />
+    <None Include="$(SteamAudioFiles)runtimes\**" Pack="true" PackagePath="/runtimes" Visible="false" />
+  </ItemGroup>
+
+  <!-- For builds in this repository: next to the app, as the engine's natives (MainframeEngine.csproj says why). -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <None Include="$(SteamAudioFiles)runtimes\win-x64\native\*;$(SteamAudioFiles)runtimes\linux-x64\native\*;$(SteamAudioFiles)runtimes\osx-arm64\native\*"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <None Include="$(SteamAudioFiles)runtimes\$(RuntimeIdentifier)\native\*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+  <Target Name="_SteamAudioForPack" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(SteamAudioFiles)runtimes\win-x64\native\phonon.dll')" Text="Run build/fetch-steam-audio.sh first: the package carries Steam Audio's library." />
+  </Target>
+</Project>
