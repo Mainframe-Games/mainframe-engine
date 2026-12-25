@@ -35,6 +35,11 @@ changes merged since then are in `just state-pending`.
   fall update on their own. Motion matching supports 100STYLE, which games download (none is shipped).
 - **Large worlds:** `WorldCell` plus offset (ADR 0323), a render origin, streaming in cells (ADR 0411), physics around
   the player (ADR 0412). `GpuCulling` and `OcclusionCulling` are off by default.
+- **Land and water:** terrain is made from recipes (`mfe terrain`), whole or in tiles as a `TerrainWorld` (ADRs 0446, 0447, 0452,
+  0453); `Surf` simulates the water's edge on it (ADR 0449). Far trees can be voxels (ADR 0443).
+- **Bounced light and upscaling:** `VoxelGi` (ADR 0448), screen-space GI (ADR 0444), DLSS on Linux (ADR 0445; NVIDIA's files
+  are not in the repo or the package). All are off by default.
+- **The standard humanoid** of the Demo is the scaffold dummy (ADR 0455).
 - **Seeded runs and replay:** `--seed` feeds `GameRandom` (MF2001 warns on unseeded `Random`); `.mfinput` record
   and replay (`--record-input`, `--replay-input`), `--screenshot-at`, `--watch` (`docs/input/input-replay.md`).
 - **Upgrading:** `mfe upgrade --to 2.0` and `verify`, `Examples/UpgradeSample/v1` and `v2`, `docs/upgrade/2.0`.
@@ -106,8 +111,7 @@ Priorities, not a feature list: what remains inside each milestone is its rows i
    `forest-bench` at 1440p and an RTX 3060 run, then GPU culling for trees.
 2. The gameplay toolkit's open rows (the 🚧 and ⬜ G milestones in `docs/milestones.md`), owner-pending ones first;
    rows the owner does not need become ⏭ skipped.
-3. After the 2.0 release: the API baseline 2.0.0 (#436), the pipelined frame (#443), Studio VST3 (#391),
-   and the games' ports.
+3. After the 2.0 release: the API baseline 2.0.0 (#436), DLSS on Windows (#674), terrain leftovers (#723), and the games' ports.
 4. M11 — backend-neutral GPU API + D3D12 + WebGPU (`docs/proposals/rendering-backend-abstraction.md`).
 5. M12 — mobile core, Android + iOS (`docs/proposals/mobile.md`, ADR 0100; spikes M12.0 first; M12.6's AOT work
    builds on G19 phase 4's NativeAOT exports, ADR 0259); follow the
