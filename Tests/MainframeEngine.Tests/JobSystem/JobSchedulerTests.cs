@@ -176,17 +176,15 @@ public sealed class JobSchedulerTests
         }));
     }
 
-    [Theory]
-    [InlineData(true, 0)]
-    [InlineData(false, 120)] // what is warmed: should this change, WarmLock may go
-    public void AWarmedLocksFirstBlockedEntryAllocatesNothing(bool isWarm, long expected)
+    [Fact]
+    public void AWarmedLocksFirstBlockedEntryAllocatesNothing()
     {
         // The profiler's lock, which the main thread and the render lane share, is one per process: it is warmed with this.
-        Assert.Equal(expected, AllocationGate.SmallestScenario(() =>
+        // Without that the entry allocates 120 B on Linux (.NET 11; other numbers elsewhere).
+        Assert.Equal(0, AllocationGate.SmallestScenario(static () =>
         {
             var gate = new Lock();
-            if (isWarm)
-                JobScheduler.WarmLock(gate);
+            JobScheduler.WarmLock(gate);
             long allocated = -1;
             using var held = new ManualResetEvent(false);
             var blocked = new Thread(() =>
