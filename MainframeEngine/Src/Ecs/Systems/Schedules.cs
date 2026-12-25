@@ -50,11 +50,7 @@ public sealed class Schedules
             throw new InvalidOperationException($"A system named {system.Name} was already added.");
 
         system.Owner = this;
-        system.DescribeAccess();
-        system.Marker = new ProfilerMarker(system.Name);
-        system.Job = new SystemJob(system);
-        if (system.Access is { TakesWorld: true } and ({ HasQuery: true } or { LookupReads.Count: > 0 } or { LookupWrites.Count: > 0 }))
-            throw new InvalidOperationException($"System {system.Name} declared access.WholeWorld() and components: it runs once, and looks for entities in the world itself.");
+        Prepare(system);
         if (system.Access.UsesCommands)
             system.Buffer = _world.CreateCommands();
         if (system.Access.HasQuery)
@@ -64,6 +60,68 @@ public sealed class Schedules
         var stage = _stages[(int)system.Schedule];
         stage.Systems.Add(system);
         stage.Plan = null;
+    }
+
+    /// <summary>Every system, for code reload.</summary>
+    internal IEnumerable<EcsSystem> Systems => _stages.SelectMany(static stage => stage.Systems);
+
+    /// <summary>Throws what the first run of these systems together would throw: names used twice, and an After or Before that cannot be.</summary>
+    internal static void Check(IReadOnlyCollection<EcsSystem> systems)
+    {
+        if (systems.GroupBy(static system => system.Name).FirstOrDefault(static group => group.Count() > 1) is { } twice)
+            throw new InvalidOperationException($"There are two systems named {twice.Key}.");
+        foreach (var system in systems)
+            Prepare(system);
+        foreach (var schedule in systems.GroupBy(static system => system.Schedule))
+            _ = MakePlan([.. schedule]);
+    }
+
+    /// <summary>
+    /// Takes a system out, for its next version. The events that it has not seen are kept for <see cref="Put"/>, so nothing may run in between. Of several, the last taken is the
+    /// first to put back, for all to end up in the order that they were added in.
+    /// </summary>
+    internal TakenSystem Take(EcsSystem system)
+    {
+        var stage = _stages[(int)system.Schedule];
+        var index = stage.Systems.IndexOf(system);
+        stage.Systems.RemoveAt(index);
+        stage.Plan = null;
+        _names.Remove(system.Name);
+        system.Owner = null;
+        return new TakenSystem(system.Schedule, index, system.LastRun, system.Cursors.ConvertAll(static cursor => cursor.Detach()));
+    }
+
+    /// <summary>Adds the next version of a system: it goes on where the old one was.</summary>
+    /// <param name="system">The system.</param>
+    /// <param name="before">What <see cref="Take"/> gave for the old version.</param>
+    /// <param name="successor">What has taken the place of the events that the old one read; the same object when nothing has.</param>
+    internal void Put(EcsSystem system, TakenSystem before, Func<object, object?> successor)
+    {
+        Add(system);
+        if (system.Schedule == before.Schedule)
+        {
+            var systems = _stages[(int)system.Schedule].Systems;
+            systems.RemoveAt(systems.Count - 1);
+            systems.Insert(before.Index, system);
+        }
+
+        system.LastRun = before.LastRun;
+        foreach (var (events, position) in before.Cursors)
+        {
+            var next = successor(events);
+            system.Cursors.Find(cursor => ReferenceEquals(cursor.Source, next))?.MoveTo(position);
+        }
+    }
+
+    private static void Prepare(EcsSystem system)
+    {
+        if (system.Job is not null)
+            return;
+        system.DescribeAccess();
+        system.Marker = new ProfilerMarker(system.Name);
+        system.Job = new SystemJob(system);
+        if (system.Access is { TakesWorld: true } and ({ HasQuery: true } or { LookupReads.Count: > 0 } or { LookupWrites.Count: > 0 }))
+            throw new InvalidOperationException($"System {system.Name} declared access.WholeWorld() and components: it runs once, and looks for entities in the world itself.");
     }
 
     /// <summary>Systems in <paramref name="schedule"/>.</summary>
@@ -388,3 +446,6 @@ public sealed class Schedules
 
 /// <summary>A system in the plan of its schedule: those it waits for, and how many times commands were applied before it.</summary>
 internal readonly record struct PlannedSystem(EcsSystem System, EcsSystem[] After, int Sync);
+
+/// <summary>Where a system was when it was taken out of its schedule: its place, when it last ran, and up to which event it had read of each kind.</summary>
+internal readonly record struct TakenSystem(Schedule Schedule, int Index, uint LastRun, List<(object Events, long Position)> Cursors);

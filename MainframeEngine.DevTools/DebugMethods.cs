@@ -50,6 +50,7 @@ internal sealed class DebugMethods : IDisposable
             new("profiler.summary", ["frames?"], "Frame times and the slowest scopes of the last frames (300).", Summary),
             new("state.hash", [], "A hash of every component, as input recordings have for each tick.", Hash),
             new("reload.assets", [], "Applies every changed file of the game's source folders now, and says what came of each since the last call.", _ => ReloadAssets()),
+            new("reload.code", [], "Builds the game's code and lets it take over in the running game; answers with what it did, or the compiler's errors.", _ => ReloadCode()),
             new("report.snapshot", [], "The run report as it is now.", _ => Report()),
             new("watch.start", ["target", "fields"], "Sends the values of an entity's fields when they change, ten times a second at most.", (p) => Watches.Start(p)),
             new("watch.stop", ["watch"], "Ends a watch. So does closing the connection.", p => Watches.Stop(p)),
@@ -114,6 +115,24 @@ internal sealed class DebugMethods : IDisposable
                 json.WriteEndObject();
             },
             () => !assets.IsBuilding);
+    }
+
+    private DebugReply ReloadCode()
+    {
+        var code = (CodeHotReload)_target.Code!;
+        code.Reload();
+        return new(
+            json =>
+            {
+                json.WriteStartObject();
+                json.WriteString(code.Last.Failed ? "error" : "effect", code.Last.Message);
+                json.WriteStartArray("notes");
+                foreach (var note in code.Last.Notes)
+                    json.WriteStringValue(note);
+                json.WriteEndArray();
+                json.WriteEndObject();
+            },
+            () => !code.IsBusy);
     }
 
     private DebugReply SetTimeScale(DebugParams p)

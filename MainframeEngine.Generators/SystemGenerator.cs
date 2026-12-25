@@ -57,7 +57,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
                 continue;
             }
 
-            parameters.Add(new SystemParameterModel(kind.Value, subject is null ? "" : subject.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
+            parameters.Add(new SystemParameterModel(parameter.Name, kind.Value, subject is null ? "" : subject.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
         }
 
         var perEntity = parameters.Any(static p => p.Kind is SystemParameterKind.Ref or SystemParameterKind.In or SystemParameterKind.Entity);
@@ -136,6 +136,13 @@ public sealed class SystemGenerator : IIncrementalGenerator
             EquatableArray.From(before),
             location,
             EquatableArray.From(diagnostics));
+    }
+
+    // By name, kind and type, not by place: .NET Hot Reload can add a field to the running code, but not give one another type.
+    private static string FieldOf(SystemParameterModel parameter)
+    {
+        var type = parameter.Type.Substring(parameter.Type.LastIndexOf('.') + 1);
+        return $"_{parameter.Name}{parameter.Kind}Of{new string([.. type.Where(char.IsLetterOrDigit)])}";
     }
 
     private static bool IsComponent(SystemParameterKind kind) =>
@@ -322,9 +329,9 @@ public sealed class SystemGenerator : IIncrementalGenerator
         for (var i = 0; i < parameters.Length; i++)
         {
             if (IsBound(parameters[i].Kind))
-                sb.Append("        private ").Append(G).Append(parameters[i].Kind).Append('<').Append(parameters[i].Type).Append("> _p").Append(i).AppendLine(";");
+                sb.Append("        private ").Append(G).Append(parameters[i].Kind).Append('<').Append(parameters[i].Type).Append("> ").Append(FieldOf(parameters[i])).AppendLine(";");
             else if (parameters[i].Kind == SystemParameterKind.EventReader)
-                sb.Append("        private ").Append(G).Append("EventCursor<").Append(parameters[i].Type).Append("> _p").Append(i).AppendLine(" = null!;");
+                sb.Append("        private ").Append(G).Append("EventCursor<").Append(parameters[i].Type).Append("> ").Append(FieldOf(parameters[i])).AppendLine(" = null!;");
         }
 
         sb.AppendLine("        /// <inheritdoc />");
@@ -380,7 +387,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
             for (var i = 0; i < parameters.Length; i++)
             {
                 if (parameters[i].Kind == SystemParameterKind.EventReader)
-                    sb.Append("            _p").Append(i).Append(" = ReadEvents<").Append(parameters[i].Type).AppendLine(">(world);");
+                    sb.Append("            ").Append(FieldOf(parameters[i])).Append(" = ReadEvents<").Append(parameters[i].Type).AppendLine(">(world);");
             }
 
             sb.AppendLine("        }").AppendLine();
@@ -394,7 +401,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
             for (var i = 0; i < parameters.Length; i++)
             {
                 if (IsBound(parameters[i].Kind))
-                    sb.Append("            _p").Append(i).Append(" = world.").Append(parameters[i].Kind).Append('<').Append(parameters[i].Type).AppendLine(">();");
+                    sb.Append("            ").Append(FieldOf(parameters[i])).Append(" = world.").Append(parameters[i].Kind).Append('<').Append(parameters[i].Type).AppendLine(">();");
             }
 
             sb.AppendLine("        }").AppendLine();
@@ -440,7 +447,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
                     arguments.Add("chunk.Entities");
                     break;
                 case SystemParameterKind.EventReader:
-                    sb.Append("            var p").Append(i).Append(" = new ").Append(G).Append("EventReader<").Append(p.Type).Append(">(_p").Append(i).AppendLine(");");
+                    sb.Append("            var p").Append(i).Append(" = new ").Append(G).Append("EventReader<").Append(p.Type).Append(">(").Append(FieldOf(p)).AppendLine(");");
                     arguments.Add("p" + i);
                     break;
                 case SystemParameterKind.Commands:
@@ -450,7 +457,7 @@ public sealed class SystemGenerator : IIncrementalGenerator
                     arguments.Add("World");
                     break;
                 default:
-                    arguments.Add("_p" + i);
+                    arguments.Add(FieldOf(p));
                     break;
             }
         }
