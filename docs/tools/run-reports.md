@@ -56,6 +56,7 @@ replaces them.
 | `--timeout <seconds>` | end the run after this much real time, start-up included. A main thread that hangs gets five more seconds |
 | `--log-json <file.jsonl>` | the log as [JSON Lines](#the-json-log); `-` is stdout, and the console log moves to stderr |
 | `--debug-port <n>` | answer [`mfe debug`](debug-link.md) on this port of 127.0.0.1 (0: a free one). Debug builds only |
+| `--music <song>` | open [Studio](../audio/daw.md) with this song instead of a scene. The frames counted are Studio's |
 | `--watch-code` | [reload the game's code](code-reload.md) when a source file is saved. Debug builds only |
 
 A condition that could not be measured counts as met, so a run never passes by accident:

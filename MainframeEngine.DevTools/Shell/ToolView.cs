@@ -16,7 +16,7 @@ internal sealed class ToolView(ToolShell shell, string name)
     public string Name => name;
 
     /// <summary>Where nothing is drawn.</summary>
-    public System.Drawing.Color Background { get; init; } = System.Drawing.Color.FromArgb(255, 27, 29, 35);
+    public System.Drawing.Color Background { get; set; } = System.Drawing.Color.FromArgb(255, 27, 29, 35);
 
     /// <summary>What it shows; null for nothing.</summary>
     public ToolCanvas? Canvas => _canvas;

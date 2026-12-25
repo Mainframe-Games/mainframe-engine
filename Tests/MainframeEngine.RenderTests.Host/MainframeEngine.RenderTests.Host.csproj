@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\MainframeEngine\MainframeEngine.csproj" />
     <ProjectReference Include="..\..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" />
+    <ProjectReference Include="..\..\MainframeEngine.Studio.Daw\MainframeEngine.Studio.Daw.csproj" />
     <ProjectReference Include="..\..\Tools\MainframeEngine.Upgrade\MainframeEngine.Upgrade.csproj" />
     <!-- Systems ([System]) of the scenes, as in a game. -->
     <ProjectReference Include="..\..\MainframeEngine.Generators\MainframeEngine.Generators.csproj"

@@ -71,6 +71,13 @@ internal static class DevOverlayPanels
         <div class="dev-row"><span>Fly around, look at and select what is in the scene</span><button class="dev-button" data-event-click="toggle()">Open or close (F9)</button></div>
         """, panel => panel.Model!.Event("toggle", toggle));
 
+    /// <summary>The way into Studio, which has no key.</summary>
+    /// <param name="overlay">The overlay.</param>
+    /// <param name="toggle">Opens or closes it.</param>
+    public static void AddStudio(DevOverlay overlay, Action toggle) => overlay.AddPanel("studio", "Studio", """
+        <div class="dev-row"><span>Write and change the project's songs</span><button class="dev-button" data-event-click="toggle()">Open or close</button></div>
+        """, panel => panel.Model!.Event("toggle", toggle));
+
     private static void AddRenderer(DevOverlay overlay, DevOverlaySources sources)
     {
         var stats = new RendererStats(sources);

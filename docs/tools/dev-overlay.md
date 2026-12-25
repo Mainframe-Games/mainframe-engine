@@ -36,6 +36,7 @@ Files: [Debugging/DevOverlay/](../../MainframeEngine/Src/Debugging/DevOverlay/) 
 | `network` | Network | Mode, tick, networked entities, clients, bytes per second in and out; "Offline" while no `MultiplayerApi` session is active |
 | `entities` | Entities | The world of the [ECS](../engine/ecs.md), **collapsed** by default: [below](#entities) |
 | `edit-mode` | Edit mode | A button that opens and closes [edit mode](edit-mode.md). Only in Debug builds of a game, which have it |
+| `studio` | Studio | A button that opens [Studio](../audio/daw.md), the music editor. Only in Debug builds of a game that has it |
 
 A panel whose server is not registered (no `RenderServer`, no `AudioServer`, ...) shows "—" instead of its rows.
 

@@ -13,75 +13,82 @@
     i-alert-circle: 62px 2px 16px 16px;
     i-alert-triangle: 82px 2px 16px 16px;
     i-app-window: 102px 2px 16px 16px;
-    i-arrow-bar-to-down: 122px 2px 16px 16px;
-    i-arrow-down: 142px 2px 16px 16px;
-    i-arrow-right: 162px 2px 16px 16px;
-    i-arrow-up: 182px 2px 16px 16px;
-    i-arrows-minimize: 202px 2px 16px 16px;
-    i-arrows-move: 222px 2px 16px 16px;
-    i-arrows-right-left: 242px 2px 16px 16px;
-    i-arrows-up-down: 262px 2px 16px 16px;
-    i-bolt: 282px 2px 16px 16px;
-    i-check: 302px 2px 16px 16px;
-    i-chevron-down: 2px 22px 16px 16px;
-    i-chevron-right: 22px 22px 16px 16px;
-    i-circle-dot: 42px 22px 16px 16px;
-    i-circle-x: 62px 22px 16px 16px;
-    i-clock: 82px 22px 16px 16px;
-    i-database: 102px 22px 16px 16px;
-    i-device-desktop: 122px 22px 16px 16px;
-    i-device-floppy: 142px 22px 16px 16px;
-    i-device-gamepad-2: 162px 22px 16px 16px;
-    i-download: 182px 22px 16px 16px;
-    i-ear: 202px 22px 16px 16px;
-    i-file: 222px 22px 16px 16px;
-    i-file-music: 242px 22px 16px 16px;
-    i-file-plus: 262px 22px 16px 16px;
-    i-filter: 282px 22px 16px 16px;
-    i-flame: 302px 22px 16px 16px;
-    i-folder: 2px 42px 16px 16px;
-    i-folder-cog: 22px 42px 16px 16px;
-    i-folder-open: 42px 42px 16px 16px;
-    i-folders: 62px 42px 16px 16px;
-    i-gauge: 82px 42px 16px 16px;
-    i-grain: 102px 42px 16px 16px;
-    i-home: 122px 42px 16px 16px;
-    i-info-circle: 142px 42px 16px 16px;
-    i-keyboard: 162px 42px 16px 16px;
-    i-layout-sidebar-right: 182px 42px 16px 16px;
-    i-list: 202px 42px 16px 16px;
-    i-magnet: 222px 42px 16px 16px;
-    i-music: 242px 42px 16px 16px;
-    i-palette: 262px 42px 16px 16px;
-    i-pencil: 282px 42px 16px 16px;
-    i-piano: 302px 42px 16px 16px;
-    i-player-play: 2px 62px 16px 16px;
-    i-player-play-filled: 22px 62px 16px 16px;
-    i-player-stop: 42px 62px 16px 16px;
-    i-player-track-next: 62px 62px 16px 16px;
-    i-plug: 82px 62px 16px 16px;
-    i-plug-connected: 102px 62px 16px 16px;
-    i-plug-x: 122px 62px 16px 16px;
-    i-plus: 142px 62px 16px 16px;
-    i-point: 162px 62px 16px 16px;
-    i-point-filled: 182px 62px 16px 16px;
-    i-pointer: 202px 62px 16px 16px;
-    i-power: 222px 62px 16px 16px;
-    i-refresh: 242px 62px 16px 16px;
-    i-repeat: 262px 62px 16px 16px;
-    i-replace: 282px 62px 16px 16px;
-    i-ripple: 302px 62px 16px 16px;
-    i-search: 2px 82px 16px 16px;
-    i-stack-2: 22px 82px 16px 16px;
-    i-target: 42px 82px 16px 16px;
-    i-timeline: 62px 82px 16px 16px;
-    i-transform: 82px 82px 16px 16px;
-    i-trash: 102px 82px 16px 16px;
-    i-volume: 122px 82px 16px 16px;
-    i-volume-off: 142px 82px 16px 16px;
-    i-wave-sine: 162px 82px 16px 16px;
-    i-wave-square: 182px 82px 16px 16px;
-    i-x: 202px 82px 16px 16px;
+    i-arrow-back-up: 122px 2px 16px 16px;
+    i-arrow-bar-to-down: 142px 2px 16px 16px;
+    i-arrow-down: 162px 2px 16px 16px;
+    i-arrow-forward-up: 182px 2px 16px 16px;
+    i-arrow-right: 202px 2px 16px 16px;
+    i-arrow-up: 222px 2px 16px 16px;
+    i-arrows-minimize: 242px 2px 16px 16px;
+    i-arrows-move: 262px 2px 16px 16px;
+    i-arrows-right-left: 282px 2px 16px 16px;
+    i-arrows-up-down: 302px 2px 16px 16px;
+    i-bolt: 2px 22px 16px 16px;
+    i-check: 22px 22px 16px 16px;
+    i-chevron-down: 42px 22px 16px 16px;
+    i-chevron-right: 62px 22px 16px 16px;
+    i-circle-dot: 82px 22px 16px 16px;
+    i-circle-x: 102px 22px 16px 16px;
+    i-clipboard: 122px 22px 16px 16px;
+    i-clock: 142px 22px 16px 16px;
+    i-copy: 162px 22px 16px 16px;
+    i-database: 182px 22px 16px 16px;
+    i-device-desktop: 202px 22px 16px 16px;
+    i-device-floppy: 222px 22px 16px 16px;
+    i-device-gamepad-2: 242px 22px 16px 16px;
+    i-download: 262px 22px 16px 16px;
+    i-ear: 282px 22px 16px 16px;
+    i-file: 302px 22px 16px 16px;
+    i-file-export: 2px 42px 16px 16px;
+    i-file-music: 22px 42px 16px 16px;
+    i-file-plus: 42px 42px 16px 16px;
+    i-filter: 62px 42px 16px 16px;
+    i-flame: 82px 42px 16px 16px;
+    i-folder: 102px 42px 16px 16px;
+    i-folder-cog: 122px 42px 16px 16px;
+    i-folder-open: 142px 42px 16px 16px;
+    i-folders: 162px 42px 16px 16px;
+    i-gauge: 182px 42px 16px 16px;
+    i-grain: 202px 42px 16px 16px;
+    i-home: 222px 42px 16px 16px;
+    i-info-circle: 242px 42px 16px 16px;
+    i-keyboard: 262px 42px 16px 16px;
+    i-layout-bottombar: 282px 42px 16px 16px;
+    i-layout-sidebar-right: 302px 42px 16px 16px;
+    i-list: 2px 62px 16px 16px;
+    i-magnet: 22px 62px 16px 16px;
+    i-music: 42px 62px 16px 16px;
+    i-package: 62px 62px 16px 16px;
+    i-palette: 82px 62px 16px 16px;
+    i-pencil: 102px 62px 16px 16px;
+    i-piano: 122px 62px 16px 16px;
+    i-player-play: 142px 62px 16px 16px;
+    i-player-play-filled: 162px 62px 16px 16px;
+    i-player-stop: 182px 62px 16px 16px;
+    i-player-track-next: 202px 62px 16px 16px;
+    i-plug: 222px 62px 16px 16px;
+    i-plug-connected: 242px 62px 16px 16px;
+    i-plug-x: 262px 62px 16px 16px;
+    i-plus: 282px 62px 16px 16px;
+    i-point: 302px 62px 16px 16px;
+    i-point-filled: 2px 82px 16px 16px;
+    i-pointer: 22px 82px 16px 16px;
+    i-power: 42px 82px 16px 16px;
+    i-refresh: 62px 82px 16px 16px;
+    i-repeat: 82px 82px 16px 16px;
+    i-replace: 102px 82px 16px 16px;
+    i-ripple: 122px 82px 16px 16px;
+    i-search: 142px 82px 16px 16px;
+    i-stack-2: 162px 82px 16px 16px;
+    i-target: 182px 82px 16px 16px;
+    i-timeline: 202px 82px 16px 16px;
+    i-transform: 222px 82px 16px 16px;
+    i-trash: 242px 82px 16px 16px;
+    i-volume: 262px 82px 16px 16px;
+    i-volume-off: 282px 82px 16px 16px;
+    i-wave-sine: 302px 82px 16px 16px;
+    i-wave-square: 2px 102px 16px 16px;
+    i-x: 22px 102px 16px 16px;
 }
 @spritesheet tool-icons-lg {
     src: icons-24.png;
@@ -92,75 +99,82 @@
     l-alert-circle: 93px 3px 24px 24px;
     l-alert-triangle: 123px 3px 24px 24px;
     l-app-window: 153px 3px 24px 24px;
-    l-arrow-bar-to-down: 183px 3px 24px 24px;
-    l-arrow-down: 213px 3px 24px 24px;
-    l-arrow-right: 243px 3px 24px 24px;
-    l-arrow-up: 273px 3px 24px 24px;
-    l-arrows-minimize: 303px 3px 24px 24px;
-    l-arrows-move: 333px 3px 24px 24px;
-    l-arrows-right-left: 363px 3px 24px 24px;
-    l-arrows-up-down: 393px 3px 24px 24px;
-    l-bolt: 423px 3px 24px 24px;
-    l-check: 453px 3px 24px 24px;
-    l-chevron-down: 3px 33px 24px 24px;
-    l-chevron-right: 33px 33px 24px 24px;
-    l-circle-dot: 63px 33px 24px 24px;
-    l-circle-x: 93px 33px 24px 24px;
-    l-clock: 123px 33px 24px 24px;
-    l-database: 153px 33px 24px 24px;
-    l-device-desktop: 183px 33px 24px 24px;
-    l-device-floppy: 213px 33px 24px 24px;
-    l-device-gamepad-2: 243px 33px 24px 24px;
-    l-download: 273px 33px 24px 24px;
-    l-ear: 303px 33px 24px 24px;
-    l-file: 333px 33px 24px 24px;
-    l-file-music: 363px 33px 24px 24px;
-    l-file-plus: 393px 33px 24px 24px;
-    l-filter: 423px 33px 24px 24px;
-    l-flame: 453px 33px 24px 24px;
-    l-folder: 3px 63px 24px 24px;
-    l-folder-cog: 33px 63px 24px 24px;
-    l-folder-open: 63px 63px 24px 24px;
-    l-folders: 93px 63px 24px 24px;
-    l-gauge: 123px 63px 24px 24px;
-    l-grain: 153px 63px 24px 24px;
-    l-home: 183px 63px 24px 24px;
-    l-info-circle: 213px 63px 24px 24px;
-    l-keyboard: 243px 63px 24px 24px;
-    l-layout-sidebar-right: 273px 63px 24px 24px;
-    l-list: 303px 63px 24px 24px;
-    l-magnet: 333px 63px 24px 24px;
-    l-music: 363px 63px 24px 24px;
-    l-palette: 393px 63px 24px 24px;
-    l-pencil: 423px 63px 24px 24px;
-    l-piano: 453px 63px 24px 24px;
-    l-player-play: 3px 93px 24px 24px;
-    l-player-play-filled: 33px 93px 24px 24px;
-    l-player-stop: 63px 93px 24px 24px;
-    l-player-track-next: 93px 93px 24px 24px;
-    l-plug: 123px 93px 24px 24px;
-    l-plug-connected: 153px 93px 24px 24px;
-    l-plug-x: 183px 93px 24px 24px;
-    l-plus: 213px 93px 24px 24px;
-    l-point: 243px 93px 24px 24px;
-    l-point-filled: 273px 93px 24px 24px;
-    l-pointer: 303px 93px 24px 24px;
-    l-power: 333px 93px 24px 24px;
-    l-refresh: 363px 93px 24px 24px;
-    l-repeat: 393px 93px 24px 24px;
-    l-replace: 423px 93px 24px 24px;
-    l-ripple: 453px 93px 24px 24px;
-    l-search: 3px 123px 24px 24px;
-    l-stack-2: 33px 123px 24px 24px;
-    l-target: 63px 123px 24px 24px;
-    l-timeline: 93px 123px 24px 24px;
-    l-transform: 123px 123px 24px 24px;
-    l-trash: 153px 123px 24px 24px;
-    l-volume: 183px 123px 24px 24px;
-    l-volume-off: 213px 123px 24px 24px;
-    l-wave-sine: 243px 123px 24px 24px;
-    l-wave-square: 273px 123px 24px 24px;
-    l-x: 303px 123px 24px 24px;
+    l-arrow-back-up: 183px 3px 24px 24px;
+    l-arrow-bar-to-down: 213px 3px 24px 24px;
+    l-arrow-down: 243px 3px 24px 24px;
+    l-arrow-forward-up: 273px 3px 24px 24px;
+    l-arrow-right: 303px 3px 24px 24px;
+    l-arrow-up: 333px 3px 24px 24px;
+    l-arrows-minimize: 363px 3px 24px 24px;
+    l-arrows-move: 393px 3px 24px 24px;
+    l-arrows-right-left: 423px 3px 24px 24px;
+    l-arrows-up-down: 453px 3px 24px 24px;
+    l-bolt: 3px 33px 24px 24px;
+    l-check: 33px 33px 24px 24px;
+    l-chevron-down: 63px 33px 24px 24px;
+    l-chevron-right: 93px 33px 24px 24px;
+    l-circle-dot: 123px 33px 24px 24px;
+    l-circle-x: 153px 33px 24px 24px;
+    l-clipboard: 183px 33px 24px 24px;
+    l-clock: 213px 33px 24px 24px;
+    l-copy: 243px 33px 24px 24px;
+    l-database: 273px 33px 24px 24px;
+    l-device-desktop: 303px 33px 24px 24px;
+    l-device-floppy: 333px 33px 24px 24px;
+    l-device-gamepad-2: 363px 33px 24px 24px;
+    l-download: 393px 33px 24px 24px;
+    l-ear: 423px 33px 24px 24px;
+    l-file: 453px 33px 24px 24px;
+    l-file-export: 3px 63px 24px 24px;
+    l-file-music: 33px 63px 24px 24px;
+    l-file-plus: 63px 63px 24px 24px;
+    l-filter: 93px 63px 24px 24px;
+    l-flame: 123px 63px 24px 24px;
+    l-folder: 153px 63px 24px 24px;
+    l-folder-cog: 183px 63px 24px 24px;
+    l-folder-open: 213px 63px 24px 24px;
+    l-folders: 243px 63px 24px 24px;
+    l-gauge: 273px 63px 24px 24px;
+    l-grain: 303px 63px 24px 24px;
+    l-home: 333px 63px 24px 24px;
+    l-info-circle: 363px 63px 24px 24px;
+    l-keyboard: 393px 63px 24px 24px;
+    l-layout-bottombar: 423px 63px 24px 24px;
+    l-layout-sidebar-right: 453px 63px 24px 24px;
+    l-list: 3px 93px 24px 24px;
+    l-magnet: 33px 93px 24px 24px;
+    l-music: 63px 93px 24px 24px;
+    l-package: 93px 93px 24px 24px;
+    l-palette: 123px 93px 24px 24px;
+    l-pencil: 153px 93px 24px 24px;
+    l-piano: 183px 93px 24px 24px;
+    l-player-play: 213px 93px 24px 24px;
+    l-player-play-filled: 243px 93px 24px 24px;
+    l-player-stop: 273px 93px 24px 24px;
+    l-player-track-next: 303px 93px 24px 24px;
+    l-plug: 333px 93px 24px 24px;
+    l-plug-connected: 363px 93px 24px 24px;
+    l-plug-x: 393px 93px 24px 24px;
+    l-plus: 423px 93px 24px 24px;
+    l-point: 453px 93px 24px 24px;
+    l-point-filled: 3px 123px 24px 24px;
+    l-pointer: 33px 123px 24px 24px;
+    l-power: 63px 123px 24px 24px;
+    l-refresh: 93px 123px 24px 24px;
+    l-repeat: 123px 123px 24px 24px;
+    l-replace: 153px 123px 24px 24px;
+    l-ripple: 183px 123px 24px 24px;
+    l-search: 213px 123px 24px 24px;
+    l-stack-2: 243px 123px 24px 24px;
+    l-target: 273px 123px 24px 24px;
+    l-timeline: 303px 123px 24px 24px;
+    l-transform: 333px 123px 24px 24px;
+    l-trash: 363px 123px 24px 24px;
+    l-volume: 393px 123px 24px 24px;
+    l-volume-off: 423px 123px 24px 24px;
+    l-wave-sine: 453px 123px 24px 24px;
+    l-wave-square: 3px 153px 24px 24px;
+    l-x: 33px 153px 24px 24px;
 }
 
 /* HiDPI: these replace the sprites above. */
@@ -174,75 +188,82 @@
         i-alert-circle: 124px 4px 32px 32px;
         i-alert-triangle: 164px 4px 32px 32px;
         i-app-window: 204px 4px 32px 32px;
-        i-arrow-bar-to-down: 244px 4px 32px 32px;
-        i-arrow-down: 284px 4px 32px 32px;
-        i-arrow-right: 324px 4px 32px 32px;
-        i-arrow-up: 364px 4px 32px 32px;
-        i-arrows-minimize: 404px 4px 32px 32px;
-        i-arrows-move: 444px 4px 32px 32px;
-        i-arrows-right-left: 484px 4px 32px 32px;
-        i-arrows-up-down: 524px 4px 32px 32px;
-        i-bolt: 564px 4px 32px 32px;
-        i-check: 604px 4px 32px 32px;
-        i-chevron-down: 4px 44px 32px 32px;
-        i-chevron-right: 44px 44px 32px 32px;
-        i-circle-dot: 84px 44px 32px 32px;
-        i-circle-x: 124px 44px 32px 32px;
-        i-clock: 164px 44px 32px 32px;
-        i-database: 204px 44px 32px 32px;
-        i-device-desktop: 244px 44px 32px 32px;
-        i-device-floppy: 284px 44px 32px 32px;
-        i-device-gamepad-2: 324px 44px 32px 32px;
-        i-download: 364px 44px 32px 32px;
-        i-ear: 404px 44px 32px 32px;
-        i-file: 444px 44px 32px 32px;
-        i-file-music: 484px 44px 32px 32px;
-        i-file-plus: 524px 44px 32px 32px;
-        i-filter: 564px 44px 32px 32px;
-        i-flame: 604px 44px 32px 32px;
-        i-folder: 4px 84px 32px 32px;
-        i-folder-cog: 44px 84px 32px 32px;
-        i-folder-open: 84px 84px 32px 32px;
-        i-folders: 124px 84px 32px 32px;
-        i-gauge: 164px 84px 32px 32px;
-        i-grain: 204px 84px 32px 32px;
-        i-home: 244px 84px 32px 32px;
-        i-info-circle: 284px 84px 32px 32px;
-        i-keyboard: 324px 84px 32px 32px;
-        i-layout-sidebar-right: 364px 84px 32px 32px;
-        i-list: 404px 84px 32px 32px;
-        i-magnet: 444px 84px 32px 32px;
-        i-music: 484px 84px 32px 32px;
-        i-palette: 524px 84px 32px 32px;
-        i-pencil: 564px 84px 32px 32px;
-        i-piano: 604px 84px 32px 32px;
-        i-player-play: 4px 124px 32px 32px;
-        i-player-play-filled: 44px 124px 32px 32px;
-        i-player-stop: 84px 124px 32px 32px;
-        i-player-track-next: 124px 124px 32px 32px;
-        i-plug: 164px 124px 32px 32px;
-        i-plug-connected: 204px 124px 32px 32px;
-        i-plug-x: 244px 124px 32px 32px;
-        i-plus: 284px 124px 32px 32px;
-        i-point: 324px 124px 32px 32px;
-        i-point-filled: 364px 124px 32px 32px;
-        i-pointer: 404px 124px 32px 32px;
-        i-power: 444px 124px 32px 32px;
-        i-refresh: 484px 124px 32px 32px;
-        i-repeat: 524px 124px 32px 32px;
-        i-replace: 564px 124px 32px 32px;
-        i-ripple: 604px 124px 32px 32px;
-        i-search: 4px 164px 32px 32px;
-        i-stack-2: 44px 164px 32px 32px;
-        i-target: 84px 164px 32px 32px;
-        i-timeline: 124px 164px 32px 32px;
-        i-transform: 164px 164px 32px 32px;
-        i-trash: 204px 164px 32px 32px;
-        i-volume: 244px 164px 32px 32px;
-        i-volume-off: 284px 164px 32px 32px;
-        i-wave-sine: 324px 164px 32px 32px;
-        i-wave-square: 364px 164px 32px 32px;
-        i-x: 404px 164px 32px 32px;
+        i-arrow-back-up: 244px 4px 32px 32px;
+        i-arrow-bar-to-down: 284px 4px 32px 32px;
+        i-arrow-down: 324px 4px 32px 32px;
+        i-arrow-forward-up: 364px 4px 32px 32px;
+        i-arrow-right: 404px 4px 32px 32px;
+        i-arrow-up: 444px 4px 32px 32px;
+        i-arrows-minimize: 484px 4px 32px 32px;
+        i-arrows-move: 524px 4px 32px 32px;
+        i-arrows-right-left: 564px 4px 32px 32px;
+        i-arrows-up-down: 604px 4px 32px 32px;
+        i-bolt: 4px 44px 32px 32px;
+        i-check: 44px 44px 32px 32px;
+        i-chevron-down: 84px 44px 32px 32px;
+        i-chevron-right: 124px 44px 32px 32px;
+        i-circle-dot: 164px 44px 32px 32px;
+        i-circle-x: 204px 44px 32px 32px;
+        i-clipboard: 244px 44px 32px 32px;
+        i-clock: 284px 44px 32px 32px;
+        i-copy: 324px 44px 32px 32px;
+        i-database: 364px 44px 32px 32px;
+        i-device-desktop: 404px 44px 32px 32px;
+        i-device-floppy: 444px 44px 32px 32px;
+        i-device-gamepad-2: 484px 44px 32px 32px;
+        i-download: 524px 44px 32px 32px;
+        i-ear: 564px 44px 32px 32px;
+        i-file: 604px 44px 32px 32px;
+        i-file-export: 4px 84px 32px 32px;
+        i-file-music: 44px 84px 32px 32px;
+        i-file-plus: 84px 84px 32px 32px;
+        i-filter: 124px 84px 32px 32px;
+        i-flame: 164px 84px 32px 32px;
+        i-folder: 204px 84px 32px 32px;
+        i-folder-cog: 244px 84px 32px 32px;
+        i-folder-open: 284px 84px 32px 32px;
+        i-folders: 324px 84px 32px 32px;
+        i-gauge: 364px 84px 32px 32px;
+        i-grain: 404px 84px 32px 32px;
+        i-home: 444px 84px 32px 32px;
+        i-info-circle: 484px 84px 32px 32px;
+        i-keyboard: 524px 84px 32px 32px;
+        i-layout-bottombar: 564px 84px 32px 32px;
+        i-layout-sidebar-right: 604px 84px 32px 32px;
+        i-list: 4px 124px 32px 32px;
+        i-magnet: 44px 124px 32px 32px;
+        i-music: 84px 124px 32px 32px;
+        i-package: 124px 124px 32px 32px;
+        i-palette: 164px 124px 32px 32px;
+        i-pencil: 204px 124px 32px 32px;
+        i-piano: 244px 124px 32px 32px;
+        i-player-play: 284px 124px 32px 32px;
+        i-player-play-filled: 324px 124px 32px 32px;
+        i-player-stop: 364px 124px 32px 32px;
+        i-player-track-next: 404px 124px 32px 32px;
+        i-plug: 444px 124px 32px 32px;
+        i-plug-connected: 484px 124px 32px 32px;
+        i-plug-x: 524px 124px 32px 32px;
+        i-plus: 564px 124px 32px 32px;
+        i-point: 604px 124px 32px 32px;
+        i-point-filled: 4px 164px 32px 32px;
+        i-pointer: 44px 164px 32px 32px;
+        i-power: 84px 164px 32px 32px;
+        i-refresh: 124px 164px 32px 32px;
+        i-repeat: 164px 164px 32px 32px;
+        i-replace: 204px 164px 32px 32px;
+        i-ripple: 244px 164px 32px 32px;
+        i-search: 284px 164px 32px 32px;
+        i-stack-2: 324px 164px 32px 32px;
+        i-target: 364px 164px 32px 32px;
+        i-timeline: 404px 164px 32px 32px;
+        i-transform: 444px 164px 32px 32px;
+        i-trash: 484px 164px 32px 32px;
+        i-volume: 524px 164px 32px 32px;
+        i-volume-off: 564px 164px 32px 32px;
+        i-wave-sine: 604px 164px 32px 32px;
+        i-wave-square: 4px 204px 32px 32px;
+        i-x: 44px 204px 32px 32px;
     }
     @spritesheet tool-icons-lg-2x {
         src: icons-48.png;
@@ -253,75 +274,82 @@
         l-alert-circle: 186px 6px 48px 48px;
         l-alert-triangle: 246px 6px 48px 48px;
         l-app-window: 306px 6px 48px 48px;
-        l-arrow-bar-to-down: 366px 6px 48px 48px;
-        l-arrow-down: 426px 6px 48px 48px;
-        l-arrow-right: 486px 6px 48px 48px;
-        l-arrow-up: 546px 6px 48px 48px;
-        l-arrows-minimize: 606px 6px 48px 48px;
-        l-arrows-move: 666px 6px 48px 48px;
-        l-arrows-right-left: 726px 6px 48px 48px;
-        l-arrows-up-down: 786px 6px 48px 48px;
-        l-bolt: 846px 6px 48px 48px;
-        l-check: 906px 6px 48px 48px;
-        l-chevron-down: 6px 66px 48px 48px;
-        l-chevron-right: 66px 66px 48px 48px;
-        l-circle-dot: 126px 66px 48px 48px;
-        l-circle-x: 186px 66px 48px 48px;
-        l-clock: 246px 66px 48px 48px;
-        l-database: 306px 66px 48px 48px;
-        l-device-desktop: 366px 66px 48px 48px;
-        l-device-floppy: 426px 66px 48px 48px;
-        l-device-gamepad-2: 486px 66px 48px 48px;
-        l-download: 546px 66px 48px 48px;
-        l-ear: 606px 66px 48px 48px;
-        l-file: 666px 66px 48px 48px;
-        l-file-music: 726px 66px 48px 48px;
-        l-file-plus: 786px 66px 48px 48px;
-        l-filter: 846px 66px 48px 48px;
-        l-flame: 906px 66px 48px 48px;
-        l-folder: 6px 126px 48px 48px;
-        l-folder-cog: 66px 126px 48px 48px;
-        l-folder-open: 126px 126px 48px 48px;
-        l-folders: 186px 126px 48px 48px;
-        l-gauge: 246px 126px 48px 48px;
-        l-grain: 306px 126px 48px 48px;
-        l-home: 366px 126px 48px 48px;
-        l-info-circle: 426px 126px 48px 48px;
-        l-keyboard: 486px 126px 48px 48px;
-        l-layout-sidebar-right: 546px 126px 48px 48px;
-        l-list: 606px 126px 48px 48px;
-        l-magnet: 666px 126px 48px 48px;
-        l-music: 726px 126px 48px 48px;
-        l-palette: 786px 126px 48px 48px;
-        l-pencil: 846px 126px 48px 48px;
-        l-piano: 906px 126px 48px 48px;
-        l-player-play: 6px 186px 48px 48px;
-        l-player-play-filled: 66px 186px 48px 48px;
-        l-player-stop: 126px 186px 48px 48px;
-        l-player-track-next: 186px 186px 48px 48px;
-        l-plug: 246px 186px 48px 48px;
-        l-plug-connected: 306px 186px 48px 48px;
-        l-plug-x: 366px 186px 48px 48px;
-        l-plus: 426px 186px 48px 48px;
-        l-point: 486px 186px 48px 48px;
-        l-point-filled: 546px 186px 48px 48px;
-        l-pointer: 606px 186px 48px 48px;
-        l-power: 666px 186px 48px 48px;
-        l-refresh: 726px 186px 48px 48px;
-        l-repeat: 786px 186px 48px 48px;
-        l-replace: 846px 186px 48px 48px;
-        l-ripple: 906px 186px 48px 48px;
-        l-search: 6px 246px 48px 48px;
-        l-stack-2: 66px 246px 48px 48px;
-        l-target: 126px 246px 48px 48px;
-        l-timeline: 186px 246px 48px 48px;
-        l-transform: 246px 246px 48px 48px;
-        l-trash: 306px 246px 48px 48px;
-        l-volume: 366px 246px 48px 48px;
-        l-volume-off: 426px 246px 48px 48px;
-        l-wave-sine: 486px 246px 48px 48px;
-        l-wave-square: 546px 246px 48px 48px;
-        l-x: 606px 246px 48px 48px;
+        l-arrow-back-up: 366px 6px 48px 48px;
+        l-arrow-bar-to-down: 426px 6px 48px 48px;
+        l-arrow-down: 486px 6px 48px 48px;
+        l-arrow-forward-up: 546px 6px 48px 48px;
+        l-arrow-right: 606px 6px 48px 48px;
+        l-arrow-up: 666px 6px 48px 48px;
+        l-arrows-minimize: 726px 6px 48px 48px;
+        l-arrows-move: 786px 6px 48px 48px;
+        l-arrows-right-left: 846px 6px 48px 48px;
+        l-arrows-up-down: 906px 6px 48px 48px;
+        l-bolt: 6px 66px 48px 48px;
+        l-check: 66px 66px 48px 48px;
+        l-chevron-down: 126px 66px 48px 48px;
+        l-chevron-right: 186px 66px 48px 48px;
+        l-circle-dot: 246px 66px 48px 48px;
+        l-circle-x: 306px 66px 48px 48px;
+        l-clipboard: 366px 66px 48px 48px;
+        l-clock: 426px 66px 48px 48px;
+        l-copy: 486px 66px 48px 48px;
+        l-database: 546px 66px 48px 48px;
+        l-device-desktop: 606px 66px 48px 48px;
+        l-device-floppy: 666px 66px 48px 48px;
+        l-device-gamepad-2: 726px 66px 48px 48px;
+        l-download: 786px 66px 48px 48px;
+        l-ear: 846px 66px 48px 48px;
+        l-file: 906px 66px 48px 48px;
+        l-file-export: 6px 126px 48px 48px;
+        l-file-music: 66px 126px 48px 48px;
+        l-file-plus: 126px 126px 48px 48px;
+        l-filter: 186px 126px 48px 48px;
+        l-flame: 246px 126px 48px 48px;
+        l-folder: 306px 126px 48px 48px;
+        l-folder-cog: 366px 126px 48px 48px;
+        l-folder-open: 426px 126px 48px 48px;
+        l-folders: 486px 126px 48px 48px;
+        l-gauge: 546px 126px 48px 48px;
+        l-grain: 606px 126px 48px 48px;
+        l-home: 666px 126px 48px 48px;
+        l-info-circle: 726px 126px 48px 48px;
+        l-keyboard: 786px 126px 48px 48px;
+        l-layout-bottombar: 846px 126px 48px 48px;
+        l-layout-sidebar-right: 906px 126px 48px 48px;
+        l-list: 6px 186px 48px 48px;
+        l-magnet: 66px 186px 48px 48px;
+        l-music: 126px 186px 48px 48px;
+        l-package: 186px 186px 48px 48px;
+        l-palette: 246px 186px 48px 48px;
+        l-pencil: 306px 186px 48px 48px;
+        l-piano: 366px 186px 48px 48px;
+        l-player-play: 426px 186px 48px 48px;
+        l-player-play-filled: 486px 186px 48px 48px;
+        l-player-stop: 546px 186px 48px 48px;
+        l-player-track-next: 606px 186px 48px 48px;
+        l-plug: 666px 186px 48px 48px;
+        l-plug-connected: 726px 186px 48px 48px;
+        l-plug-x: 786px 186px 48px 48px;
+        l-plus: 846px 186px 48px 48px;
+        l-point: 906px 186px 48px 48px;
+        l-point-filled: 6px 246px 48px 48px;
+        l-pointer: 66px 246px 48px 48px;
+        l-power: 126px 246px 48px 48px;
+        l-refresh: 186px 246px 48px 48px;
+        l-repeat: 246px 246px 48px 48px;
+        l-replace: 306px 246px 48px 48px;
+        l-ripple: 366px 246px 48px 48px;
+        l-search: 426px 246px 48px 48px;
+        l-stack-2: 486px 246px 48px 48px;
+        l-target: 546px 246px 48px 48px;
+        l-timeline: 606px 246px 48px 48px;
+        l-transform: 666px 246px 48px 48px;
+        l-trash: 726px 246px 48px 48px;
+        l-volume: 786px 246px 48px 48px;
+        l-volume-off: 846px 246px 48px 48px;
+        l-wave-sine: 906px 246px 48px 48px;
+        l-wave-square: 6px 306px 48px 48px;
+        l-x: 66px 306px 48px 48px;
     }
 }
 
@@ -331,8 +359,10 @@
 .icon-alert-circle { decorator: image(i-alert-circle); }
 .icon-alert-triangle { decorator: image(i-alert-triangle); }
 .icon-app-window { decorator: image(i-app-window); }
+.icon-arrow-back-up { decorator: image(i-arrow-back-up); }
 .icon-arrow-bar-to-down { decorator: image(i-arrow-bar-to-down); }
 .icon-arrow-down { decorator: image(i-arrow-down); }
+.icon-arrow-forward-up { decorator: image(i-arrow-forward-up); }
 .icon-arrow-right { decorator: image(i-arrow-right); }
 .icon-arrow-up { decorator: image(i-arrow-up); }
 .icon-arrows-minimize { decorator: image(i-arrows-minimize); }
@@ -345,7 +375,9 @@
 .icon-chevron-right { decorator: image(i-chevron-right); }
 .icon-circle-dot { decorator: image(i-circle-dot); }
 .icon-circle-x { decorator: image(i-circle-x); }
+.icon-clipboard { decorator: image(i-clipboard); }
 .icon-clock { decorator: image(i-clock); }
+.icon-copy { decorator: image(i-copy); }
 .icon-database { decorator: image(i-database); }
 .icon-device-desktop { decorator: image(i-device-desktop); }
 .icon-device-floppy { decorator: image(i-device-floppy); }
@@ -353,6 +385,7 @@
 .icon-download { decorator: image(i-download); }
 .icon-ear { decorator: image(i-ear); }
 .icon-file { decorator: image(i-file); }
+.icon-file-export { decorator: image(i-file-export); }
 .icon-file-music { decorator: image(i-file-music); }
 .icon-file-plus { decorator: image(i-file-plus); }
 .icon-filter { decorator: image(i-filter); }
@@ -366,10 +399,12 @@
 .icon-home { decorator: image(i-home); }
 .icon-info-circle { decorator: image(i-info-circle); }
 .icon-keyboard { decorator: image(i-keyboard); }
+.icon-layout-bottombar { decorator: image(i-layout-bottombar); }
 .icon-layout-sidebar-right { decorator: image(i-layout-sidebar-right); }
 .icon-list { decorator: image(i-list); }
 .icon-magnet { decorator: image(i-magnet); }
 .icon-music { decorator: image(i-music); }
+.icon-package { decorator: image(i-package); }
 .icon-palette { decorator: image(i-palette); }
 .icon-pencil { decorator: image(i-pencil); }
 .icon-piano { decorator: image(i-piano); }
@@ -407,8 +442,10 @@
 .icon-lg.icon-alert-circle { decorator: image(l-alert-circle); }
 .icon-lg.icon-alert-triangle { decorator: image(l-alert-triangle); }
 .icon-lg.icon-app-window { decorator: image(l-app-window); }
+.icon-lg.icon-arrow-back-up { decorator: image(l-arrow-back-up); }
 .icon-lg.icon-arrow-bar-to-down { decorator: image(l-arrow-bar-to-down); }
 .icon-lg.icon-arrow-down { decorator: image(l-arrow-down); }
+.icon-lg.icon-arrow-forward-up { decorator: image(l-arrow-forward-up); }
 .icon-lg.icon-arrow-right { decorator: image(l-arrow-right); }
 .icon-lg.icon-arrow-up { decorator: image(l-arrow-up); }
 .icon-lg.icon-arrows-minimize { decorator: image(l-arrows-minimize); }
@@ -421,7 +458,9 @@
 .icon-lg.icon-chevron-right { decorator: image(l-chevron-right); }
 .icon-lg.icon-circle-dot { decorator: image(l-circle-dot); }
 .icon-lg.icon-circle-x { decorator: image(l-circle-x); }
+.icon-lg.icon-clipboard { decorator: image(l-clipboard); }
 .icon-lg.icon-clock { decorator: image(l-clock); }
+.icon-lg.icon-copy { decorator: image(l-copy); }
 .icon-lg.icon-database { decorator: image(l-database); }
 .icon-lg.icon-device-desktop { decorator: image(l-device-desktop); }
 .icon-lg.icon-device-floppy { decorator: image(l-device-floppy); }
@@ -429,6 +468,7 @@
 .icon-lg.icon-download { decorator: image(l-download); }
 .icon-lg.icon-ear { decorator: image(l-ear); }
 .icon-lg.icon-file { decorator: image(l-file); }
+.icon-lg.icon-file-export { decorator: image(l-file-export); }
 .icon-lg.icon-file-music { decorator: image(l-file-music); }
 .icon-lg.icon-file-plus { decorator: image(l-file-plus); }
 .icon-lg.icon-filter { decorator: image(l-filter); }
@@ -442,10 +482,12 @@
 .icon-lg.icon-home { decorator: image(l-home); }
 .icon-lg.icon-info-circle { decorator: image(l-info-circle); }
 .icon-lg.icon-keyboard { decorator: image(l-keyboard); }
+.icon-lg.icon-layout-bottombar { decorator: image(l-layout-bottombar); }
 .icon-lg.icon-layout-sidebar-right { decorator: image(l-layout-sidebar-right); }
 .icon-lg.icon-list { decorator: image(l-list); }
 .icon-lg.icon-magnet { decorator: image(l-magnet); }
 .icon-lg.icon-music { decorator: image(l-music); }
+.icon-lg.icon-package { decorator: image(l-package); }
 .icon-lg.icon-palette { decorator: image(l-palette); }
 .icon-lg.icon-pencil { decorator: image(l-pencil); }
 .icon-lg.icon-piano { decorator: image(l-piano); }

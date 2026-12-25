@@ -11,6 +11,8 @@
   <PropertyGroup>
     <!-- The engine checkout this game builds against (the folder holding MainframeEngine.slnx). -->
     <MainframeEnginePath>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildThisFileDirectory)', '../..'))))</MainframeEnginePath>
+    <!-- Debug builds have Studio, to edit the songs in Assets/Music. -->
+    <MainframeStudio>true</MainframeStudio>
   </PropertyGroup>
 
   <!-- Demo builds: "isDemo" in project.mfproj (or -p:MainframeDemo=true) compiles the game with DEMO defined (#if DEMO). -->

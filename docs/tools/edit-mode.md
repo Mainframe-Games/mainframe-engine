@@ -10,6 +10,8 @@ Press **F9** in a Debug build of any game: the camera comes loose, the game hold
 It is for looking at a scene and trying what should change. Nothing is written until you [keep it](#keeping-changes). Frame times and other numbers are in the [developer overlay](dev-overlay.md) (F12), which draws above edit mode and works in it.
 A program that wants to look at entities uses the [debug link](debug-link.md).
 
+The **Studio** button, in a game that has it, goes over to the [music editor](../audio/daw.md).
+
 ## Keys
 
 | Key | Does |
