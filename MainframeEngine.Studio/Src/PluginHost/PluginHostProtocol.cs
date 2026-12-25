@@ -53,6 +53,35 @@ public enum PluginHostMessage : ushort
     /// <summary><c>str wavPath, str oggPath, f32 quality</c> → <c>u64 frames, u32 sampleRate, u16 channels</c>.</summary>
     Encode = 0x0010,
 
+    /// <summary><c>str path, u64 size</c> → empty: maps the shared memory file.</summary>
+    PluginSetupShm = 0x0100,
+
+    /// <summary><c>str bundlePath</c> → <c>str json</c> (as <c>mfplughost --scan</c>).</summary>
+    PluginScan = 0x0101,
+
+    /// <summary><c>str bundle, str classId, u32 slot, u32 rate, u32 maxBlock</c> → <c>u32 id, u32 latency, u16 in, u16 out, u32 flags, str name</c>.</summary>
+    PluginLoad = 0x0102,
+
+    PluginUnload = 0x0103,
+    PluginGetState = 0x0104,
+    PluginSetState = 0x0105,
+    PluginLatency = 0x0106,
+    PluginSetOffline = 0x0107,
+
+    /// <summary><c>u32 id, str title</c> → empty, at once: <see cref="PluginEditorOpened"/> says how it went.</summary>
+    PluginOpenEditor = 0x0108,
+
+    PluginCloseEditor = 0x0109,
+
+    /// <summary><c>u32 frames, u32 flags, f64 tempo, i64 frame, u32 count, count × (u32 id, u32 inputSlot)</c> → empty.</summary>
+    PluginProcess = 0x010A,
+
+    /// <summary>Helper's notification (request id 0): <c>u32 id</c>, the user closed that plugin's own window.</summary>
+    PluginEditorClosed = 0x010B,
+
+    /// <summary>Helper's notification: <c>u32 id, str error</c>, that plugin's own window is there, or why it is not.</summary>
+    PluginEditorOpened = 0x010C,
+
     /// <summary>→ <c>u32 count, count × (u32 id, str name, u16 online)</c>: the MIDI input ports.</summary>
     MidiListInputs = 0x0200,
 

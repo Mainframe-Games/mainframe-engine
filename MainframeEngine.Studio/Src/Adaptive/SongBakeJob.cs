@@ -51,6 +51,8 @@ public sealed class SongBakeJob : IDisposable
         {
             Encoder = encoder,
             Progress = new ProgressSink(job),
+            // Plugin stems render in their own helper (offline mode), separate from the tab's live one.
+            Plugins = SongRenderJob.OfflinePlugins(copy, name),
         };
         job.Task = System.Threading.Tasks.Task.Run<SongBakeResult?>(() => SongBaker.Bake(copy, name, database, options, job._cancel.Token));
         return job;

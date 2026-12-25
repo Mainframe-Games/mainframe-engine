@@ -32,6 +32,7 @@ public sealed class StudioScene(HostOptions host, string show) : RenderTestGame(
         var project = Path.Combine(Path.GetTempPath(), "mainframe-render-tests", "studio-" + show);
         if (Directory.Exists(project))
             Directory.Delete(project, recursive: true);
+        PluginCatalog.Current = PluginCatalog.Empty; // not those of the computer it runs on
         Tree.Studio = _studio = new StudioTool(Tree, Directory.CreateDirectory(project).FullName, settingsPath: null);
         _studio.Open();
         if (show == "empty")

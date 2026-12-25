@@ -21,6 +21,9 @@ public sealed class SongBakeOptions
     /// <summary>Loads an audio clip's file (null: <see cref="SongSnapshotBuilder.LoadClip"/>).</summary>
     public Func<string, AudioStream?>? ClipLoader { get; init; }
 
+    /// <summary>Creates the bake's plugin rack at a rate (offline helper); null: stems that need plugins fail the bake.</summary>
+    public Func<int, PluginRack?>? Plugins { get; init; }
+
     /// <summary>Told after each stem, from the bake's worker threads (counts may arrive out of order).</summary>
     public IProgress<SongBakeProgress>? Progress { get; init; }
 
@@ -189,21 +192,20 @@ public static partial class SongBaker
                     toRender.Add(job);
             }
 
-            // A stem without its plugins would replace a good one.
-            var needPlugins = toRender.Where(static j => j.UsesPlugins).Select(static j => j.Label).ToList();
-            if (needPlugins.Count > 0)
-                throw new SongBakeException("These stems need VST3 plugins, which are not played here yet:", needPlugins);
+            var needPlugins = toRender.Where(j => j.UsesPlugins).ToList();
+            if (needPlugins.Count > 0 && options.Plugins is null)
+                throw new SongBakeException("These stems need plugins, but the plugin helper is not available:", [.. needPlugins.Select(j => j.Label)]);
 
             var encoderGate = new Lock();
             try
             {
-                Parallel.ForEach(toRender, new ParallelOptions
+                Parallel.ForEach(toRender.Where(j => !j.UsesPlugins), new ParallelOptions
                 {
                     MaxDegreeOfParallelism = Math.Max(1, options.MaxParallelism),
                     CancellationToken = cancellation,
                 }, job =>
                 {
-                    RenderJob(context, job, staged, encoderGate, cancellation);
+                    RenderJob(context, job, null, staged, encoderGate, cancellation);
                     Report(job);
                 });
             }
@@ -212,6 +214,23 @@ public static partial class SongBaker
                 // The first worker's failure, as the sequential path would throw it.
                 var first = e.InnerExceptions.FirstOrDefault(x => x is not OperationCanceledException) ?? e.InnerExceptions[0];
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(first).Throw();
+            }
+
+            if (needPlugins.Count > 0)
+            {
+                // Plugin stems render one after another through one offline helper, as Render does.
+                using var rack = options.Plugins!(rate);
+                var failures = new List<string>();
+                foreach (var job in needPlugins)
+                {
+                    var error = RenderJob(context, job, rack, staged, encoderGate, cancellation);
+                    if (error is not null)
+                        failures.Add(error);
+                    Report(job);
+                }
+
+                if (failures.Count > 0)
+                    throw new SongBakeException("Plugins could not play (nothing was changed):", failures);
             }
 
             cancellation.ThrowIfCancellationRequested();
@@ -446,6 +465,11 @@ public static partial class SongBaker
                     files[audio.File] = FingerprintOf(context, audio.File);
             }
 
+            foreach (var descriptor in track.Inserts.Select(i => i.Plugin).Append(track.Instrument?.Plugin))
+            {
+                if (descriptor?.ClassId is { } classId && !plugins.ContainsKey(classId))
+                    plugins[classId] = PluginCatalog.Current.Find(classId)?.Version ?? "";
+            }
         }
 
         var root = new JsonObject
@@ -559,11 +583,14 @@ public static partial class SongBaker
 
     // --- rendering --------------------------------------------------------------------------------
 
-    // Renders one job and stages its files.
-    private static void RenderJob(BakeContext context, StemJob job, ConcurrentBag<string> staged, Lock encoderGate,
+    // Renders one job and stages its files; returns a plugin failure for the job (or null). Other failures throw.
+    private static string? RenderJob(BakeContext context, StemJob job, PluginRack? rack, ConcurrentBag<string> staged, Lock encoderGate,
         CancellationToken cancellation)
     {
-        var samples = RenderRange(job.Isolated, context.Rate, job.CutFrames + context.TailFrames, context.Options, cancellation);
+        var problems = new List<string>();
+        var samples = RenderRange(job.Isolated, context.Rate, job.CutFrames + context.TailFrames, context.Options, rack, problems, cancellation);
+        if (problems.Count > 0)
+            return $"{job.Label}: {string.Join("; ", problems)}";
         var audio = job.Kind switch
         {
             StemKind.Stinger => Split(samples, job.CutFrames, context.Rate, oneStem: true),
@@ -584,6 +611,8 @@ public static partial class SongBaker
             job.TailStage = Stage(context, path, tail, staged, encoderGate, cancellation);
             job.Tail = new MusicStemRef { Path = path, Frames = audio.TailFrames };
         }
+
+        return null;
     }
 
     // Writes a stem to its staging name (WAV, or a float WAV encoded to Vorbis), checking the encoded length.

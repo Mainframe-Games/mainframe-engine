@@ -2,7 +2,7 @@ using MainframeEngine.UI.Rml;
 
 namespace MainframeEngine.Studio.Daw;
 
-/// <summary>A plugin being dragged from the <see cref="SongBrowser"/> (<c>fx:eq</c>, <c>inst:wavetable</c>).</summary>
+/// <summary>A plugin being dragged from the <see cref="SongBrowser"/> (<c>fx:eq</c>, <c>inst:wavetable</c>, <c>vst:</c> or <c>vsti:</c> and a class ID).</summary>
 internal sealed record SongPluginDrag(string ItemId, string Label, string Icon);
 
 /// <summary>
@@ -42,6 +42,7 @@ internal sealed class SongBrowser(DawWindow daw)
     private readonly List<string> _ids = [];
     private HashSet<string>? _collapsed;
     private string? _current;
+    private PluginCatalog? _catalog;
     private string _builtSearch = "";
     private int _collapsedVersion;
     private int _builtCollapsed = -1;
@@ -50,7 +51,7 @@ internal sealed class SongBrowser(DawWindow daw)
     /// <summary>The rows the panel binds (<see cref="RowType"/>).</summary>
     public List<Row> Rows => _rows;
 
-    /// <summary>Each row's id: <c>songs</c>/<c>plugins</c> (sections), <c>fx:&lt;category&gt;</c> (groups), <c>song:&lt;path&gt;</c> and plugin ids (items).</summary>
+    /// <summary>Each row's id: <c>songs</c>/<c>plugins</c> (sections), <c>fx:&lt;category&gt;</c>, <c>inst</c>, <c>vst</c> and <c>vsti</c> (groups), <c>song:&lt;path&gt;</c> and plugin ids (items).</summary>
     public IReadOnlyList<string> Ids => _ids;
 
     /// <summary>The search text (case-insensitive substring of names).</summary>
@@ -65,18 +66,19 @@ internal sealed class SongBrowser(DawWindow daw)
     public bool Update(SongTab? tab)
     {
         var current = tab?.FilePath;
-        if (_built && string.Equals(current, _current, StringComparison.Ordinal) && string.Equals(Search, _builtSearch, StringComparison.Ordinal) && _builtCollapsed == _collapsedVersion)
+        var catalog = daw.Catalog();
+        if (_built && ReferenceEquals(catalog, _catalog) && string.Equals(current, _current, StringComparison.Ordinal) && string.Equals(Search, _builtSearch, StringComparison.Ordinal) && _builtCollapsed == _collapsedVersion)
             return false;
         _built = true;
-        (_current, _builtSearch, _builtCollapsed) = (current, Search, _collapsedVersion);
-        Build(daw.ProjectRoot, current);
+        (_current, _catalog, _builtSearch, _builtCollapsed) = (current, catalog, Search, _collapsedVersion);
+        Build(daw.ProjectRoot, current, catalog);
         return true;
     }
 
     /// <summary>The rows are read again on the next <see cref="Update"/> (a song was created or saved).</summary>
     public void Invalidate() => _built = false;
 
-    private void Build(string root, string? current)
+    private void Build(string root, string? current, PluginCatalog catalog)
     {
         _rows.Clear();
         _ids.Clear();
@@ -126,6 +128,21 @@ internal sealed class SongBrowser(DawWindow daw)
 
         if (Matches(SynthParams.ProductName) && Group("inst", "Instruments", "Drop one on an instrument track"))
             Add("inst:wavetable", ItemKind, SynthParams.ProductName, "wave-square", "Two wavetable oscillators, unison, two filters, envelopes, LFOs and a mod matrix — double-click sets the selected track's instrument", false);
+
+        // Only for who has some.
+        var effectsOfOthers = catalog.Effects.Where(p => Matches(p.DisplayName)).ToList();
+        if (effectsOfOthers.Count > 0 && Group("vst", "VST3 Effects", "The VST3 effects of this computer (Song › VST3 Plugins)"))
+        {
+            foreach (var plugin in effectsOfOthers)
+                Add("vst:" + plugin.ClassId, ItemKind, plugin.DisplayName, "plug", $"{plugin.DisplayName} — VST3 effect", false);
+        }
+
+        var instrumentsOfOthers = catalog.Instruments.Where(p => Matches(p.DisplayName)).ToList();
+        if (instrumentsOfOthers.Count > 0 && Group("vsti", "VST3 Instruments", "The VST3 instruments of this computer: drop one on an instrument track"))
+        {
+            foreach (var plugin in instrumentsOfOthers)
+                Add("vsti:" + plugin.ClassId, ItemKind, plugin.DisplayName, "piano", $"{plugin.DisplayName} — VST3 instrument; double-click sets the selected track's instrument", false);
+        }
 
         // Search shows everything that matches: sections and groups stay open.
         bool Section(string id, string label, string icon, string tooltip)
@@ -239,7 +256,7 @@ internal sealed class SongBrowser(DawWindow daw)
     /// <summary>
     /// Applies plugin <paramref name="itemId"/> to <paramref name="track"/> (null: the master): an effect is appended to its
     /// inserts, or replaces <paramref name="replace"/>; an instrument becomes an instrument track's instrument. A built-in
-    /// effect's window opens. False (logged) when it does not fit there.
+    /// effect's window opens, a VST3 plugin's does not. False (logged) when it does not fit there.
     /// </summary>
     public bool Apply(SongTab tab, string itemId, SongTrack? track, PluginInsert? replace)
     {
@@ -280,6 +297,21 @@ internal sealed class SongBrowser(DawWindow daw)
                     document.SetTrackInstrument(track, InstrumentDescriptor.Wavetable());
                     tab.Player.Update(document);
                     daw.SynthWindow.Open(tab, track);
+                    return true;
+                case "vst" when daw.Catalog().Find(id) is { IsInstrument: false } plugin:
+                    if (replace is null)
+                        document.AddInsert(track, plugin.ToDescriptor());
+                    else
+                        document.ReplaceInsert(track, replace, new PluginInsert { Plugin = plugin.ToDescriptor() });
+                    return true;
+                case "vsti" when daw.Catalog().Find(id) is { IsInstrument: true } instrument:
+                    if (track is not { Kind: SongTrackKind.Instrument })
+                    {
+                        daw.Say("Instruments go on instrument tracks.");
+                        return false;
+                    }
+
+                    document.SetTrackInstrument(track, new InstrumentDescriptor { Plugin = instrument.ToDescriptor() });
                     return true;
                 default:
                     return false;

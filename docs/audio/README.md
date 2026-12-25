@@ -19,6 +19,7 @@ Music can adapt to gameplay: layers, sections and stingers driven by game parame
 | [Songs from the command line](studio-cli.md) | `mfe music`: list, describe, edit, check, render and bake songs without a window |
 | [Studio: the synth](studio-synth.md) | the wavetable synth of the songs |
 | [Studio: the effects](studio-effects.md) | the built-in effects of the songs |
+| [Studio: VST3 plugins](studio-plugins.md) | the computer's VST3 instruments and effects in songs |
 
 ## Planned
 

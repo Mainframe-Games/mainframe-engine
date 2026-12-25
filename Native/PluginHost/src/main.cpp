@@ -2,6 +2,7 @@
 #include "encode.hpp"
 #include "mainthread.hpp"
 #include "midi.hpp"
+#include "plugins.hpp"
 #include "server.hpp"
 #include "version.hpp"
 
@@ -43,6 +44,7 @@ std::vector<std::string> utf8Args(int argc, char** argv) {
 int usage() {
 	std::cerr << "usage: mfplughost --encode <in.wav> <out.ogg> [--quality <0..10>]\n"
 				 "       mfplughost --serve <socket-path>\n"
+				 "       mfplughost --scan <bundle.vst3>\n"
 				 "       mfplughost --version\n";
 	return 2;
 }
@@ -61,6 +63,12 @@ int main(int argc, char** argv) {
 	}
 	if (args.size() == 4 && args[1] == "--midi-test-source") // tests: a virtual MIDI keyboard playing C4
 		return mfph::runMidiTestSource(args[2], std::atoi(args[3].c_str()));
+	if (args.size() == 3 && args[1] == "--scan") {
+		std::string json;
+		const bool ok = mfph::scanBundle(args[2], json);
+		std::cout << json << std::endl;
+		return ok ? 0 : 1;
+	}
 	if ((args.size() == 4 || args.size() == 6) && args[1] == "--encode") {
 		float quality = 6.0f;
 		if (args.size() == 6) {

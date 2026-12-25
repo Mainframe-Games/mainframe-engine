@@ -42,6 +42,9 @@ internal static class MusicCommands
                 The wavetable synth's presets: the factory's and the project's.
           effects [<id>]
                 The built-in effects, or the parameters of one (`wavetable` for the synth's).
+          plugins [--rescan] [--add-folder <dir>] [--remove-folder <dir>]
+                This computer's VST3 instruments and effects. New ones are looked for each time; --rescan asks all of them again.
+                A folder is looked into besides the usual ones from then on.
 
         open and snapshot also take --desktop <csproj> and --no-build. The game needs Studio in its Debug builds.
 
@@ -81,6 +84,7 @@ internal static class MusicCommands
                 "snapshot" => Snapshot(command, json, output, error),
                 "presets" => Presets(command, json, output),
                 "effects" => Effects(command, json, output),
+                "plugins" => Plugins(command, json, output),
                 _ => throw new UsageException($"unknown music command '{args[0]}'"),
             };
         }
@@ -243,12 +247,12 @@ internal static class MusicCommands
             WriteJson(output, w =>
             {
                 w.WriteString("song", song.Path);
-                SongDescription.Write(w, song.Song, notes);
+                SongDescription.Write(w, song.Song, notes, KnownPlugins);
             });
         }
         else
         {
-            output.Write(SongDescription.Text(song.Song, song.Path, notes));
+            output.Write(SongDescription.Text(song.Song, song.Path, notes, KnownPlugins));
         }
 
         return 0;
@@ -338,7 +342,8 @@ internal static class MusicCommands
         using var project = MfeProject.Open(command.Option("--project"));
         Positionals(command, 1);
         var song = Open(project, command);
-        var report = SongCheck.Run(song.Song, song.Name, AssetDatabase.Current);
+        var (rack, catalog) = PluginsFor(song);
+        var report = SongCheck.Run(song.Song, song.Name, AssetDatabase.Current, plugins: rack, catalog: catalog);
         if (json)
         {
             WriteJson(output, w =>
@@ -399,25 +404,26 @@ internal static class MusicCommands
         if (section is not null && (from is not null || to is not null))
             throw new UsageException("give a section or bars, not both");
         using var encoder = PluginHostClient.TryCreate();
+        var (rack, catalog) = PluginsFor(song);
         string path;
         SongLevel level;
         var loops = false;
         if (target is null)
         {
-            var result = SongRenderer.Render(song.Song, song.Name, AssetDatabase.Current, encoder: encoder);
+            var result = SongRenderer.Render(song.Song, song.Name, AssetDatabase.Current, encoder: encoder, plugins: rack);
             (path, loops) = (result.OutputPath, result.Loop);
             level = default(SongLevel) with { Name = path, Seconds = result.Seconds };
         }
         else
         {
             path = Path.GetFullPath(target);
-            var samples = Part(song.Song, from, to, section);
+            var samples = Part(song.Song, from, to, section, rack);
             var rate = Math.Clamp(song.Song.Render.SampleRate, 8000, 192000);
             WriteSound(path, samples, rate, song.Song, encoder);
             level = SongCheck.LevelOf(path, samples, rate);
         }
 
-        var unplayed = song.Song.Tracks.Select(static t => (Track: t.Name, What: SongCheck.Unplayed(t))).Where(static t => t.What is not null).ToList();
+        var unplayed = song.Song.Tracks.Select(t => (Track: t.Name, What: SongCheck.Unplayed(t, catalog))).Where(static t => t.What is not null).ToList();
         if (json)
         {
             WriteJson(output, w =>
@@ -441,6 +447,20 @@ internal static class MusicCommands
         return 0;
     }
 
+    // What is known to be here, without a look for more.
+    private static PluginCatalog? KnownPlugins => PluginHostClient.IsAvailable ? PluginCatalog.Current : null;
+
+    // The song's plugins and what is known of them; the computer is looked through when one of them is not known. Nulls when the song has none, or there is no helper.
+    private static (Func<int, PluginRack?>? Rack, PluginCatalog? Catalog) PluginsFor(OpenSong song)
+    {
+        if (SongRenderJob.OfflinePlugins(song.Song, song.Name) is not { } rack)
+            return (null, null);
+        var used = song.Song.Tracks.SelectMany(static t => t.Inserts).Concat(song.Song.Master.Inserts).Select(static i => i.Plugin).Concat(song.Song.Tracks.Select(static t => t.Instrument?.Plugin));
+        if (used.Any(static p => p is not null && PluginCatalog.Current.Find(p.ClassId) is null))
+            PluginScanner.Rescan(force: false);
+        return (rack, PluginCatalog.Current);
+    }
+
     // Bars count from 1.
     private static int? Bar(CommandLine command, string option)
     {
@@ -451,13 +471,13 @@ internal static class MusicCommands
             : throw new UsageException($"{option} is a bar, counted from 1, not '{text}'");
     }
 
-    private static float[] Part(Song song, int? from, int? to, string? section)
+    private static float[] Part(Song song, int? from, int? to, string? section, Func<int, PluginRack?>? plugins)
     {
         if (section is not null)
         {
             var found = song.Adaptive?.FindSection(section) ?? song.Adaptive?.Sections.Find(s => string.Equals(s.Name, section, StringComparison.OrdinalIgnoreCase))
                 ?? throw new InputException($"the song has no section '{section}'.");
-            var stem = SongBaker.RenderStem(song, found.Id, layerId: null);
+            var stem = SongBaker.RenderStem(song, found.Id, layerId: null, new SongBakeOptions { Plugins = plugins });
             return stem.Tail is { } tail ? [.. stem.Body, .. tail] : stem.Body;
         }
 
@@ -469,7 +489,7 @@ internal static class MusicCommands
             throw new InputException($"there is nothing from bar {first + 1} to bar {last}.");
         (copy.Loop.Enabled, copy.Render.SeamlessLoop) = (to is not null, false);
         (copy.Loop.Start, copy.Loop.End) = (0, last * copy.TicksPerBar);
-        var samples = SongRenderer.RenderToBuffer(copy, out _);
+        var samples = SongRenderer.RenderToBuffer(copy, out _, plugins: plugins);
         var skip = (long)Math.Round(copy.TicksToSeconds(first * copy.TicksPerBar) * Math.Clamp(copy.Render.SampleRate, 8000, 192000)) * 2;
         return skip == 0 ? samples : samples[(int)Math.Min(skip, samples.Length)..];
     }
@@ -508,7 +528,7 @@ internal static class MusicCommands
         Positionals(command, 1);
         var song = Open(project, command);
         using var encoder = PluginHostClient.TryCreate();
-        var result = SongBaker.Bake(song.Song, song.Name, AssetDatabase.Current, new SongBakeOptions { Encoder = encoder });
+        var result = SongBaker.Bake(song.Song, song.Name, AssetDatabase.Current, new SongBakeOptions { Encoder = encoder, Plugins = PluginsFor(song).Rack });
         if (json)
         {
             WriteJson(output, w =>
@@ -563,6 +583,70 @@ internal static class MusicCommands
 
         foreach (var group in presets.GroupBy(static p => p.Category))
             output.WriteLine($"{group.Key}: {string.Join(", ", group.Select(static p => p.Name))}");
+        return 0;
+    }
+
+    private static int Plugins(CommandLine command, bool json, TextWriter output)
+    {
+        _ = command.Option("--project"); // the plugins are the computer's
+        var force = command.Flag("--rescan");
+        var (add, remove) = (command.Option("--add-folder"), command.Option("--remove-folder"));
+        Positionals(command, 0);
+        if (!PluginHostClient.IsAvailable)
+            throw new InputException($"VST3 plugins need the helper {PluginHostClient.ExecutableName}, which is not here ({PluginHostClient.PathVariable} names one).");
+        if (add is not null && !Directory.Exists(add))
+            throw new InputException($"there is no folder {add}.");
+        if (add is not null || remove is not null)
+        {
+            var gone = remove is null ? null : Path.GetFullPath(remove);
+            if (gone is not null && !PluginScanner.ExtraFolders.Contains(gone))
+                throw new InputException($"{gone} is not one of the added folders.");
+            PluginScanner.SetExtraFolders([.. PluginScanner.ExtraFolders.Where(f => f != gone), .. add is null ? [] : (string[])[add]]);
+        }
+
+        var catalog = PluginScanner.Rescan(force) ?? PluginCatalog.Current;
+        if (json)
+        {
+            WriteJson(output, w =>
+            {
+                w.WriteStartArray("plugins");
+                foreach (var p in catalog.Plugins)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("id", p.ClassId);
+                    w.WriteString("name", p.Name);
+                    w.WriteString("vendor", p.Vendor);
+                    w.WriteString("version", p.Version);
+                    w.WriteString("kind", p.IsInstrument ? "instrument" : "effect");
+                    w.WriteString("path", p.BundlePath);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                w.WriteStartArray("failed");
+                foreach (var (bundle, error) in catalog.Failures)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("path", bundle);
+                    w.WriteString("error", error);
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+                w.WriteStartArray("folders");
+                foreach (var folder in PluginScanner.DefaultFolders().Concat(PluginScanner.ExtraFolders))
+                    w.WriteStringValue(folder);
+                w.WriteEndArray();
+            });
+            return 0;
+        }
+
+        foreach (var p in catalog.Plugins)
+            output.WriteLine($"{p.ClassId} {(p.IsInstrument ? "instrument" : "effect"),-10} {p.DisplayName}");
+        foreach (var (bundle, error) in catalog.Failures)
+            output.WriteLine($"not loaded: {bundle}: {error}");
+        if (catalog.Plugins.Count == 0)
+            output.WriteLine($"No VST3 plugins in {string.Join(", ", PluginScanner.DefaultFolders().Concat(PluginScanner.ExtraFolders))}.");
         return 0;
     }
 

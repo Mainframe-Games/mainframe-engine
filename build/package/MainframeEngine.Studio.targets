@@ -3,7 +3,7 @@
     buildTransitive/MainframeEngine.Studio.targets of the package MainframeEngine.Studio (docs/audio/daw.md, ADR 0429). Studio is a tool: the package has no
     lib/ and no runtimes/ folder, which would put it into every build, and this adds it to Debug builds of the game's executable only, as
     MainframeGame.props adds the engine's other developer tools (MainframeEngine.DevTools). mainframe/studio has the assemblies, mainframe/studio/<rid> the
-    helper mfplughost, which encodes Ogg Vorbis and reads MIDI keyboards.
+    helper mfplughost, which runs VST3 plugins, encodes Ogg Vorbis and reads MIDI keyboards.
   -->
   <PropertyGroup>
     <_MainframeStudioFolder>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../mainframe/studio/'))</_MainframeStudioFolder>
