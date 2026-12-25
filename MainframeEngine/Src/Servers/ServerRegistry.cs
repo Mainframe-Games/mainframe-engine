@@ -49,9 +49,24 @@ public sealed class ServerRegistry : IDisposable
     private bool _disposed;
 
     /// <summary>The render server, if a renderer exists (null in headless trees and unit tests).</summary>
-    public RenderServer? Render { get; private set; }
+    public RenderServer? Render
+    {
+        get
+        {
+            RenderLane.Join(); // its settings are read while a frame is recorded
+            return field;
+        }
+        private set;
+    }
 
-    public IReadOnlyList<IServer> All => _servers;
+    public IReadOnlyList<IServer> All
+    {
+        get
+        {
+            RenderLane.Join();
+            return _servers;
+        }
+    }
 
     internal ReadOnlySpan<IFrameServer> FrameServers => _frameServers;
 
@@ -93,6 +108,8 @@ public sealed class ServerRegistry : IDisposable
 
     public T? Get<T>() where T : class, IServer
     {
+        if (typeof(T) == typeof(RenderServer) || typeof(T) == typeof(CanvasServer) || typeof(T) == typeof(UiServer))
+            RenderLane.Join();
         foreach (var server in _servers)
             if (server is T typed)
                 return typed;

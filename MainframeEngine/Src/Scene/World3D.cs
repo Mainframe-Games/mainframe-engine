@@ -164,11 +164,16 @@ public sealed class World3D
 
     internal void AddGround(TerrainGround ground)
     {
+        RenderLane.Join(); // MacroGround
         if (!_grounds.Contains(ground))
             _grounds.Add(ground);
     }
 
-    internal void RemoveGround(TerrainGround ground) => _grounds.Remove(ground);
+    internal void RemoveGround(TerrainGround ground)
+    {
+        RenderLane.Join();
+        _grounds.Remove(ground);
+    }
 }
 
 /// <summary>

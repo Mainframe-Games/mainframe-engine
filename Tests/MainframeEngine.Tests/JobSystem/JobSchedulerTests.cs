@@ -353,7 +353,7 @@ public sealed class JobSchedulerTests
         var slow = jobs.Schedule(20, _ => Thread.Sleep(2), default, default);
         jobs.WorkerCount = 1;
         Assert.True(slow.IsCompleted);
-        Assert.Equal(2, jobs.ThreadSlots);
+        Assert.Equal(3, jobs.ThreadSlots);
 
         var job = new Recorder(200, 4);
         for (var round = 0; round < 10; round++)

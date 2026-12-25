@@ -33,7 +33,7 @@ public static class Jobs
     }
 
     /// <summary>The shared workers' allocated bytes (<see cref="JobScheduler.WorkerAllocatedBytes"/>); 0, without creating them, before the first use.</summary>
-    internal static long WorkerAllocatedBytes => Volatile.Read(ref s_shared)?.WorkerAllocatedBytes ?? 0;
+    internal static long WorkerAllocatedBytes => (Volatile.Read(ref s_shared)?.WorkerAllocatedBytes ?? 0) + RenderLane.AllocatedBytes;
 
     /// <summary>
     /// Worker threads (default <see cref="DefaultWorkerCount"/>; 0 to 32). 0 runs every chunk on the thread that completes
@@ -42,10 +42,14 @@ public static class Jobs
     public static int WorkerCount
     {
         get => Shared.WorkerCount;
-        set => Shared.WorkerCount = value;
+        set
+        {
+            RenderLane.Join(); // the recording's jobs know the count
+            Shared.WorkerCount = value;
+        }
     }
 
-    /// <summary><see cref="WorkerCount"/> + 1: the range of <see cref="IJobChunk.Execute"/>'s thread index.</summary>
+    /// <summary><see cref="WorkerCount"/> + 2: the range of <see cref="IJobChunk.Execute"/>'s thread index. Besides the workers, the main thread and the render thread run chunks.</summary>
     public static int ThreadSlots => Shared.ThreadSlots;
 
     /// <summary>
@@ -80,5 +84,9 @@ public static class Jobs
         Shared.Schedule(chunks, job, default, marker).Complete();
 
     /// <summary>Waits for every job scheduled so far. Failed jobs were logged; this does not rethrow them.</summary>
-    public static void CompleteAll() => Volatile.Read(ref s_shared)?.CompleteAll();
+    public static void CompleteAll()
+    {
+        RenderLane.Join(); // its jobs are its own to complete
+        Volatile.Read(ref s_shared)?.CompleteAll();
+    }
 }

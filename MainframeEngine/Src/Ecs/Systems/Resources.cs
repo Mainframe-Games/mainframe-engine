@@ -5,6 +5,9 @@ namespace MainframeEngine.Ecs;
 internal static class ResourceType<T>
 {
     public static readonly int Id = ResourceTypes.Next(typeof(T));
+
+    /// <summary>What it leads to is read while a frame is recorded: only after <see cref="RenderLane.Join"/> may one have it.</summary>
+    public static readonly bool IsDrawn = ResourceTypes.IsDrawn(typeof(T));
 }
 
 internal static class ResourceTypes
@@ -28,6 +31,12 @@ internal static class ResourceTypes
             return s_count++;
         }
     }
+
+    // The engine's own classes that lead to what the renderer reads. A game's resources do not: the engine's objects that they hold
+    // ask for themselves.
+    public static bool IsDrawn(Type type) =>
+        type == typeof(SceneEnvironment) || type == typeof(DebugLines) || type == typeof(SpineFigures)
+        || type == typeof(UiPages) || type == typeof(LabelTexts) || type == typeof(Terrains) || type == typeof(LightProbeBakes);
 
     public static Type Type(int id) => Volatile.Read(ref s_types)[id];
 }
@@ -121,6 +130,8 @@ public sealed unsafe partial class World
     private ResourceCell<T> Cell<T>()
     {
         ThrowIfDisposed();
+        if (ResourceType<T>.IsDrawn)
+            RenderLane.Join();
         var id = ResourceType<T>.Id;
         if (id < _resources.Length && _resources[id] is ResourceCell<T> cell)
             return cell;

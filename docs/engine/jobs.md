@@ -88,7 +88,7 @@ JobHandle JobHandle.Combine(params ReadOnlySpan<JobHandle> handles);
 void Jobs.Run(int chunks, Action<int> body, ProfilerMarker marker = default);   // also with an IJobChunk
 void Jobs.CompleteAll();
 int Jobs.WorkerCount { get; set; }   // default ProcessorCount − 1, 0 to 32
-int Jobs.ThreadSlots { get; }        // WorkerCount + 1
+int Jobs.ThreadSlots { get; }        // WorkerCount + 2: the workers, the main thread and the render thread
 ```
 
 - **Bodies are cached by the caller.** A capturing lambda allocates when it is made: keep the delegate, or the

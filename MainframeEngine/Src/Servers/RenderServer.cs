@@ -656,6 +656,9 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// <summary>Compute dispatches the last frame recorded, both stages (diagnostics, tests).</summary>
     public int ComputeDispatches => _compute?.LastDispatchCount ?? 0;
 
+    /// <inheritdoc cref="ComputeScheduler.HasReadbacks"/>
+    internal bool HasReadbacks => _compute is { HasReadbacks: true };
+
     internal ComputeScheduler? Compute
     {
         get

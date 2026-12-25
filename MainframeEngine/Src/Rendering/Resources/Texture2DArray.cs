@@ -145,6 +145,7 @@ public sealed class Texture2DArray : Resource
         var size = Width * Height * 4;
         if (rgba.Length != size)
             throw new ArgumentException($"Expected {size} bytes of RGBA8 pixels ({Width}×{Height}), got {rgba.Length}.", nameof(rgba));
+        RenderLane.Join();
         rgba.CopyTo(_pixels.AsSpan(layer * size, size));
         Touch();
     }

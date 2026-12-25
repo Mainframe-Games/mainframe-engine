@@ -99,6 +99,10 @@ public abstract class RenderTestGame : Engine
                     float.Parse(z, System.Globalization.CultureInfo.InvariantCulture));
         }
 
+        PipelinedFrames = Pipelined;
+        // RENDER_JOB_WORKERS=9 runs any render test with that many job workers.
+        if (int.TryParse(System.Environment.GetEnvironmentVariable("RENDER_JOB_WORKERS"), System.Globalization.CultureInfo.InvariantCulture, out var workers))
+            Jobs.WorkerCount = workers;
         if (_host.AntiAliasing is { } antiAliasing)
             Vulkan.AntiAliasing = antiAliasing;
         if (_host.TaaSharpness is { } sharpness)
@@ -183,6 +187,16 @@ public abstract class RenderTestGame : Engine
 
     protected abstract void LoadScene();
     protected abstract void UpdateScene(in GameTime gameTime);
+
+    /// <summary>RENDER_PIPELINED=1 runs any render test with each frame recorded beside the next update (docs/rendering/pipelined-frame.md#tests).</summary>
+    protected static bool Pipelined { get; } = System.Environment.GetEnvironmentVariable("RENDER_PIPELINED") == "1";
+
+    // A scene's update changes what the last frame is still recorded from: a missing RenderLane.Join shows. What is measured needs the whole frame.
+    private protected override bool HostUpdateReadsFrame =>
+        ReadsLastFrame || _host.AllocationMeasuredFrames > 0 || _perfMeasuredFrames > 0 || _host.Profile;
+
+    /// <summary>The scene's update looks at what the last frame left in the GPU's buffers or the renderers, past the engine's ways.</summary>
+    protected virtual bool ReadsLastFrame => false;
 
     private protected sealed override void OnHostUpdate(in GameTime gameTime)
     {
@@ -479,6 +493,7 @@ public abstract class RenderTestGame : Engine
         if (topCpu.Count > 0)
             Console.WriteLine("[Profiler] top CPU self ms/frame: " + string.Join(", ", topCpu.Select(z => $"{z.Key} {z.Value:0.000}")));
 
+        var worldHash = Tree.WorldOrNull is { } world ? new Ecs.StateHash(world).Compute() : 0;
         StopWakeTimer();
         _onDemandWorker?.Join();
         _checkFailures.AddRange(_shown.SelectMany(static scene => scene.LeftBehind()));
@@ -516,6 +531,8 @@ public abstract class RenderTestGame : Engine
             AverageCpuFrameMs = sortedCpuTimes.Length > 0 ? sortedCpuTimes.Average() : 0,
             P95CpuFrameMs = P95(sortedCpuTimes),
             PerfMeasuredFrames = sortedTimes.Length,
+            OverlappedFrames = OverlappedFrameCount,
+            WorldHash = worldHash,
             Configuration = BuildConfiguration,
             MeshInstances = meshStats.Instances,
             MeshGpuInstances = meshStats.GpuInstances,

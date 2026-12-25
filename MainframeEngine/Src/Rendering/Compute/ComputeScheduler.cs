@@ -30,6 +30,9 @@ internal sealed unsafe class ComputeScheduler : IDisposable
     /// <summary>Passes added to <paramref name="stage"/> (tests, diagnostics).</summary>
     public int Count(ComputeStage stage) => _stages[(int)stage].Count;
 
+    /// <summary>Whether a readback is asked for or on its way: its callback is the game's, so the frame that delivers it is recorded on the main thread.</summary>
+    public bool HasReadbacks => _queuedCount > 0 || _inFlightCount[0] > 0 || _inFlightCount[1] > 0;
+
     /// <summary>Dispatches recorded by the last frame, both stages (tests, diagnostics).</summary>
     public int LastDispatchCount { get; private set; }
 
@@ -232,6 +235,7 @@ internal sealed unsafe class ComputeScheduler : IDisposable
 
     public void QueueReadback(GpuStorageBuffer buffer, ulong offset, ulong length, Delegate callback)
     {
+        RenderLane.Join();
         if (_queuedCount == _queued.Length)
             Array.Resize(ref _queued, _queued.Length * 2);
         _queued[_queuedCount++] = new Readback(buffer, offset, length, 0, callback);

@@ -248,6 +248,7 @@ public sealed unsafe partial class VulkanUiRenderer
     /// </summary>
     public bool UnregisterTexture(string name)
     {
+        RenderLane.Join();
         if (!_engineTextures.Remove(name, out var existing))
             return false;
         existing.IsRegistered = false;
@@ -259,6 +260,7 @@ public sealed unsafe partial class VulkanUiRenderer
 
     private void Register(string name, UiEngineTexture texture)
     {
+        RenderLane.Join();
         ArgumentException.ThrowIfNullOrEmpty(name);
         if (_engineTextures.Remove(name, out var previous))
             previous.IsRegistered = false;
@@ -399,6 +401,7 @@ public sealed unsafe partial class VulkanUiRenderer
 
     protected override ulong CompileFilter(RmlFilterKind kind, ReadOnlySpan<byte> name, RmlDictionary parameters)
     {
+        RenderLane.Join();
         var f = new UiFilter();
         var value = Number(parameters, "value"u8, 1f);
         switch (kind)
@@ -512,6 +515,7 @@ public sealed unsafe partial class VulkanUiRenderer
 
     protected override void ReleaseFilter(ulong filter)
     {
+        RenderLane.Join();
         var index = HandleIndex(filter);
         if ((uint)index >= (uint)_filterCount || !_filters[index].Live || _filters[index].Generation != HandleGeneration(filter))
             return;
@@ -574,6 +578,7 @@ public sealed unsafe partial class VulkanUiRenderer
 
     protected override ulong CompileShader(RmlShaderKind kind, ReadOnlySpan<byte> name, RmlDictionary parameters)
     {
+        RenderLane.Join();
         var g = new GradientUbo();
         var repeating = parameters.FindUtf8("repeating"u8) is { IsNull: false } r && r.GetBool();
         switch (kind)
@@ -647,6 +652,7 @@ public sealed unsafe partial class VulkanUiRenderer
 
     protected override void ReleaseShader(ulong shader)
     {
+        RenderLane.Join();
         var index = HandleIndex(shader);
         if ((uint)index >= (uint)_shaderCount || !_shaders[index].Live || _shaders[index].Generation != HandleGeneration(shader))
             return;

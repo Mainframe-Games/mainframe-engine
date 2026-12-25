@@ -107,6 +107,12 @@ public struct EngineOptions()
     public bool TaaSupersampledHistory;
 
     /// <summary>
+    /// Draws each frame on a thread of its own while the next one is simulated (<see cref="Engine.PipelinedFrames"/>, off by
+    /// default). Games set <c>rendering.pipelinedFrames</c>.
+    /// </summary>
+    public bool PipelinedFrames;
+
+    /// <summary>
     /// Creates the window visible. Tests may hide it where the platform still presents. On macOS a hidden window also makes
     /// the process a background app (no Dock icon, never activated: <see cref="MacBackgroundApp"/>).
     /// </summary>
@@ -289,6 +295,31 @@ public abstract class Engine : IDisposable
 
     private long _updateTicks; // Stopwatch ticks of the updates since the last rendered frame
 
+    // --- The render lane (ADR 0437) -----------------------------------------------------------------
+    private RenderLane? _lane; // from the first frame that is drawn on it
+    private bool _frameOnLane; // it has a frame that CompleteFrame did not see yet
+    private bool _frameStarted; // the last recording drew something
+    private bool _captureOnLane;
+    private long _recordTicks;
+    private GameTime _recordedTime; // of the frame being recorded: the next update has its own
+
+    /// <summary>
+    /// Records, submits and presents each frame on a thread of its own, while the main thread already runs the fixed steps and the
+    /// <see cref="Ecs.Schedule.Update"/> systems of the next one: more frames per second in worlds that cost CPU time on both sides.
+    /// What is drawn, and what the world comes to, stays the same; a frame reaches the screen up to one frame later than without.
+    /// Can be changed at any time. See <c>docs/rendering/pipelined-frame.md</c>.
+    /// </summary>
+    public bool PipelinedFrames { get; set; }
+
+    /// <summary>
+    /// CPU time the last finished frame took to record and submit, in milliseconds, without waiting for the GPU or the display.
+    /// With <see cref="PipelinedFrames"/> it is the render thread's; otherwise it is part of <see cref="LastFrameCpuMilliseconds"/>.
+    /// </summary>
+    public double LastFrameRecordMilliseconds { get; private set; }
+
+    /// <summary>Frames recorded beside an update so far (tests, diagnostics).</summary>
+    internal int OverlappedFrameCount { get; private set; }
+
     public string GameName => EngineOptions.GameName;
     public RenderingBackend RenderingBackend => EngineOptions.RenderingBackend;
     public Vector2D<int> WindowSize => EngineOptions.WindowSize;
@@ -345,6 +376,7 @@ public abstract class Engine : IDisposable
             throw new ArgumentOutOfRangeException(nameof(engineOptions), engineOptions.ContentScale,
                 $"{nameof(EngineOptions)}.{nameof(EngineOptions.ContentScale)} must be 0 (the display's) or a positive scale.");
         EngineOptions = engineOptions;
+        PipelinedFrames = engineOptions.PipelinedFrames;
         DevOverlayVisible = engineOptions.DevOverlayVisible;
         // G10: the profiler records this thread's frames; --profile holds it from the first frame.
         MainframeEngine.Profiler.Configure(engineOptions.Profiler ?? new ProfilerOptions());
@@ -628,8 +660,10 @@ public abstract class Engine : IDisposable
     private void OnUpdate(double delta)
     {
         MainframeEngine.Profiler.BeginFrame(); // G10: a frame is this update and the render after it
+        var start = Stopwatch.GetTimestamp(); // before the wait, which is taken off again
+        if (_captureOnLane || HostUpdateReadsFrame)
+            FinishFrame();
         using var updateScope = EngineMarkers.Update.Auto();
-        var start = Stopwatch.GetTimestamp();
         _loadingFrame = Tree.IsLoading; // decided once, before anything runs, so hosts counting updates agree with MaxFrames
         Tree.Frames.BeginFrame(); // render on demand: this frame answers the requests made so far
         delta = FrameRequests.DeltaAfterWait(delta, _discardedWait); // idle with nothing scheduled is a pause
@@ -667,10 +701,15 @@ public abstract class Engine : IDisposable
         _frameCpuMs = float.NaN;
         _frameWaitMs = 0f;
         using (EngineMarkers.Render.Auto())
-            RenderFrame();
-        if (MainframeEngine.Profiler.IsFrameRecording)
-            EngineCounters.Sample(Tree, Renderer as IVulkanContext, ref _counterState);
+        {
+            var start = Stopwatch.GetTimestamp();
+            FinishFrame(); // the last one, if it was recorded meanwhile
+            RenderFrame(start);
+        }
+
         MainframeEngine.Profiler.EndFrame(_frameCpuMs, _frameWaitMs);
+        if (_frameOnLane && (_quitRequested || (EngineOptions.MaxFrames > 0 && _loadedFrames + 1 >= EngineOptions.MaxFrames)))
+            FinishFrame(); // which may be the last
 
         // Close only between frames: SDL raises Closing synchronously inside Close(), and OnClose
         // disposes the renderer — never while a frame is being recorded or an update is running.
@@ -763,7 +802,7 @@ public abstract class Engine : IDisposable
     /// </summary>
     protected void DiscardFrameDelta() => _discardDelta = true;
 
-    private void RenderFrame()
+    private void RenderFrame(long renderStart)
     {
         // Minimised (or no drawable area): render nothing; OnRender then blocks on window events instead of spinning the
         // loop (SDL_WaitEventTimeout: Silk's IsEventDriven polls without sleeping).
@@ -775,7 +814,6 @@ public abstract class Engine : IDisposable
             return;
         }
 
-        var renderStart = Stopwatch.GetTimestamp();
         if (Renderer is IVulkanContext vulkan)
         {
             // Auto exposure adapts over this frame's delta (ADR 0154), and to where edit mode looks while the game stands still.
@@ -786,13 +824,102 @@ public abstract class Engine : IDisposable
         // M3: cull and sort the scene's meshes, create/update their GPU resources (uploads join this frame).
         using (EngineMarkers.PrepareFrame.Auto())
             Servers.Render?.PrepareFrame(Root);
+        if (Servers.Render is { } server)
+            server.GizmoScale = ContentScale; // asks the window, which only this thread may
+        _recordedTime = _gameTime;
 
+        var renderer = Renderer as VulkanRenderer;
+        if (renderer is not null)
+            renderer.GpuProfiler.CpuFrame = MainframeEngine.Profiler.FrameNumber;
+        if (renderer is not null && MayOverlap(renderer))
+        {
+            if (renderer.GpuProfiler.Enabled && MainframeEngine.Profiler.IsFrameRecording)
+                MainframeEngine.Profiler.ExpectGpu(MainframeEngine.Profiler.FrameNumber);
+            _lane ??= new RenderLane(RecordFrame);
+            _captureOnLane = renderer.IsCaptureRequested;
+            _frameOnLane = true;
+            OverlappedFrameCount++;
+            CountCpuTime(renderStart, 0);
+            _lane.Start();
+            return;
+        }
+
+        RecordFrame();
+        CompleteFrame();
+        if (_frameStarted)
+            CountCpuTime(renderStart, Renderer is IVulkanContext context ? context.LastFrameWaitMilliseconds : 0);
+    }
+
+    // The frame's CPU time: what this thread did since the last one, without what it waited for.
+    private void CountCpuTime(long renderStart, double waitMs)
+    {
+        if (_lane is not null)
+            waitMs += Stopwatch.GetElapsedTime(0, _lane.TakeJoinTicks()).TotalMilliseconds;
+        var cpuTicks = _updateTicks + Stopwatch.GetTimestamp() - renderStart;
+        _updateTicks = 0;
+        LastFrameCpuMilliseconds = Math.Max(0, Stopwatch.GetElapsedTime(0, cpuTicks).TotalMilliseconds - waitMs);
+        _frameCpuMs = (float)LastFrameCpuMilliseconds;
+        _frameWaitMs = (float)waitMs;
+    }
+
+    /// <summary>
+    /// Whether <see cref="OnHostUpdate"/> uses what the last frame came to, or changes what is drawn past the engine's own ways:
+    /// with <see cref="PipelinedFrames"/> it then waits for that frame.
+    /// </summary>
+    private protected virtual bool HostUpdateReadsFrame => true;
+
+    // Whether the frame may be recorded beside the next update. Not when something in it is only for this thread (the window's
+    // size, a recorder's stream, a game's callbacks), or when nothing is won: a tool is open, the game is held or loads.
+    private bool MayOverlap(VulkanRenderer renderer) =>
+        PipelinedFrames && !_quitRequested && !_loadingFrame && !Tree.IsLoading && !Tree.IsHeld && Tree.OpenTool is null && !Tree.Frames.OnDemand
+        && Tree.Recorder is not { IsRecording: true } && renderer.MayRecordOnLane && Servers.Render is not { HasReadbacks: true };
+
+    /// <summary>With <see cref="PipelinedFrames"/>: waits for the frame being recorded, and takes in what it came to. Main thread.</summary>
+    private protected void FinishFrame()
+    {
+        if (!_frameOnLane)
+            return;
+        _frameOnLane = false;
+        _captureOnLane = false;
+        _lane!.Finish();
+        CompleteFrame();
+    }
+
+    // What follows a recording, on the main thread.
+    private void CompleteFrame()
+    {
+        var waitMs = Renderer is IVulkanContext context ? context.LastFrameWaitMilliseconds : 0;
+        LastFrameRecordMilliseconds = Math.Max(0, Stopwatch.GetElapsedTime(0, _recordTicks).TotalMilliseconds - waitMs);
+        if (MainframeEngine.Profiler.IsFrameRecording)
+        {
+            EngineCounters.RenderThread.Set((long)(LastFrameRecordMilliseconds * 1000));
+            EngineCounters.Sample(Tree, Renderer as IVulkanContext, ref _counterState);
+        }
+
+        if (!_frameStarted)
+            return;
+        _renderedFrames++;
+        if (!_loadingFrame)
+            _loadedFrames++;
+
+        if (Renderer.TryTakeCapture(out var capture))
+        {
+            OnFrameCaptured(capture);
+            Tree.DeliverCapture(capture);
+        }
+    }
+
+    // Records, submits and presents the frame that RenderFrame prepared: on this thread or on the lane's.
+    private void RecordFrame()
+    {
+        using var recordScope = EngineMarkers.RecordFrame.Auto();
+        var recordStart = Stopwatch.GetTimestamp();
         Renderer.BeginFrame();
 
         // For Vulkan, BeginFrame can return early without starting a frame (swapchain recreation
         // during resize / fullscreen toggle). Skip draw calls in that case.
-        var frameStarted = Renderer is not IVulkanContext vk || vk.FrameStarted;
-        if (frameStarted)
+        _frameStarted = Renderer is not IVulkanContext vk || vk.FrameStarted;
+        if (_frameStarted)
         {
             // G15: per-pass GPU breadcrumbs (no-ops without them), between passes where no render pass is active.
             var crumbs = Renderer as VulkanRenderer;
@@ -817,7 +944,7 @@ public abstract class Engine : IDisposable
             using (EngineMarkers.Shadows.Auto())
             {
                 crumbs?.BeginPassMark(GpuPass.Shadows);
-                OnHostShadowPass(_gameTime);
+                OnHostShadowPass(_recordedTime);
                 Servers.Render?.RenderShadows(Root); // M2: the scene tree's shadow casters
                 crumbs?.EndPassMark(GpuPass.Shadows);
             }
@@ -841,13 +968,9 @@ public abstract class Engine : IDisposable
             {
                 (Renderer as IVulkanContext)?.BeginRenderPass();
 
-                if (Servers.Render is { } render)
-                {
-                    render.GizmoScale = ContentScale;
-                    render.RenderMain(Root); // M2: sky, then the scene tree's visuals
-                }
+                Servers.Render?.RenderMain(Root); // M2: sky, then the scene tree's visuals
 
-                OnHostMainPass(_gameTime);
+                OnHostMainPass(_recordedTime);
             }
         }
         else
@@ -858,26 +981,7 @@ public abstract class Engine : IDisposable
 
         // Tonemaps the scene target, then draws the canvas, game UI, screen gizmos and dev overlay in the overlay pass.
         Renderer.EndFrame();
-
-        if (!frameStarted)
-            return;
-
-        var cpuTicks = _updateTicks + Stopwatch.GetTimestamp() - renderStart;
-        _updateTicks = 0;
-        var waitMs = Renderer is IVulkanContext context ? context.LastFrameWaitMilliseconds : 0;
-        LastFrameCpuMilliseconds = Math.Max(0, Stopwatch.GetElapsedTime(0, cpuTicks).TotalMilliseconds - waitMs);
-        _frameCpuMs = (float)LastFrameCpuMilliseconds;
-        _frameWaitMs = (float)waitMs;
-
-        _renderedFrames++;
-        if (!_loadingFrame)
-            _loadedFrames++;
-
-        if (Renderer.TryTakeCapture(out var capture))
-        {
-            OnFrameCaptured(capture);
-            Tree.DeliverCapture(capture);
-        }
+        _recordTicks = Stopwatch.GetTimestamp() - recordStart;
     }
 
     /// <summary>
@@ -928,9 +1032,13 @@ public abstract class Engine : IDisposable
     private void OnClosing()
     {
         if (!_quitRequested && !(EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames) && !Tree.ToolsMayQuit())
+        {
             _closePutOff = true;
-        else
-            OnClose();
+            return;
+        }
+
+        FinishFrame();
+        OnClose();
     }
 
     /// <summary>
@@ -939,6 +1047,8 @@ public abstract class Engine : IDisposable
     /// </summary>
     protected virtual void OnClose()
     {
+        _lane?.Dispose();
+        _lane = null;
         // M2: free the scene (its GPU objects go), then the servers and cached resources,
         // while the renderer is still alive.
         if (!_quitRequested && !(EngineOptions.MaxFrames > 0 && _loadedFrames >= EngineOptions.MaxFrames))
@@ -975,6 +1085,7 @@ public abstract class Engine : IDisposable
             Window.Initialize();
             Window.Run(() =>
             {
+                _lane?.Pace(); // the wait for the last frame goes before the input
                 Window.DoEvents();
                 if (_closePutOff)
                     (Window.IsClosing, _closePutOff) = (false, false);
@@ -1001,6 +1112,7 @@ public abstract class Engine : IDisposable
     private bool NoteRunFailed()
     {
         _runFailed = true;
+        _lane?.Dispose(); // nothing is recorded while what it reads goes away
         return false;
     }
 

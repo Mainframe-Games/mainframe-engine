@@ -13,7 +13,8 @@ internal readonly struct ParticleDrawSource
     public required Aabb VisibilityAabb { get; init; }
     public required bool LocalCoords { get; init; }
     public required ParticleDrawOrder DrawOrder { get; init; }
-    public required ParticleProcessMaterial? ProcessMaterial { get; init; }
+    public required bool AlignY { get; init; }
+    public required bool DisableZ { get; init; }
     public required float Lifetime { get; init; }
     public required float Interpolation { get; init; }
 }
@@ -307,13 +308,10 @@ internal sealed unsafe class ParticleRenderer : IDisposable
 
         var reactive = frame.CurrentView == 0; // ADR 0166: the main view's blended surfaces mark TAA's reactive mask
         var processFlags = 0u;
-        if (source.ProcessMaterial is { } process)
-        {
-            if (process.ParticleFlagAlignY)
-                processFlags |= ParticlePush.AlignY;
-            if (process.ParticleFlagDisableZ)
-                processFlags |= ParticlePush.DisableZ;
-        }
+        if (source.AlignY)
+            processFlags |= ParticlePush.AlignY;
+        if (source.DisableZ)
+            processFlags |= ParticlePush.DisableZ;
 
         var surfaces = meshEntry.Gpu.Surfaces;
         Pipeline bound = default;

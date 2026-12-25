@@ -74,6 +74,8 @@ inside its own step; engine code must not. See `docs/physics/physics.md`.
 
 ## Frame Order
 
+With `rendering.pipelinedFrames` everything from `Renderer.BeginFrame` on runs on a render thread, beside the next frame's tick up to the end of `Update`: see [Pipelined frame](../rendering/pipelined-frame.md).
+
 1. `Tree.Tick` — `FixedUpdate` + physics step (60 Hz, ≤5 steps, 0.25 s clamp), physics interpolation, `Update`, deferred calls,
    `PostUpdate` with the transforms, `Extract`, frame servers (`UiServer`: RmlUi update + render
    into its command list); [Scene tree](scene-graph-and-nodes.md#the-frame-scenetreetick) has each step
