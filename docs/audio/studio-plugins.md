@@ -50,6 +50,7 @@ Plugins run in the helper program [`mfplughost`](studio.md#the-helper-program), 
 - **The song has the truth** about a plugin's state. Undo sets it in the plugin. States are only compared and stored, never read.
 - **Some plugins put a random ID into their state** each time they are asked. A state that differs is therefore asked for again, and bytes that differ between the plugin's own answers are no change. If that is most of the
   state, as in a compressed one, it counts as changed.
+- **Opening its window can change a plugin's state** before anybody turns a knob. Studio reads the state again once the window is there, and only what differs from that is a change.
 - **A plugin's window opens beside the song.** The helper answers at once, builds the window on its main thread and says when it is there, or why not. If it crashes meanwhile, that plugin is blamed.
 - **Renders and bakes** have a helper of their own in the plugins' offline mode, while the song goes on playing. Stems with plugins are rendered one after the other.
 - **Latency** is evened out between tracks, like that of built-in effects.

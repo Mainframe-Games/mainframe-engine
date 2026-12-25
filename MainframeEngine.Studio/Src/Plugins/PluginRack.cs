@@ -105,7 +105,7 @@ public sealed class PluginRack : IDisposable
                 return;
         }
 
-        if (instance.IsLoaded && CaptureState(instance) is { } state && !IsSameState(instance, state, GetOwnerState(instance.Owner)))
+        if (instance.IsLoaded && CaptureState(instance) is { } state && !IsUntouched(instance, state, GetOwnerState(instance.Owner)))
             SetOwnerState(instance.Owner, state);
         Unload(instance);
         _slots[instance.Slot] = null;
@@ -131,6 +131,7 @@ public sealed class PluginRack : IDisposable
         {
             if (instance is { WasShown: true, IsLoaded: true } && _host is { IsRunning: true } host)
                 Guard(instance, () => host.ClosePluginEditor(instance.HelperId));
+            instance.IsShown = false;
         }
     }
 
@@ -157,17 +158,29 @@ public sealed class PluginRack : IDisposable
         if (_host is not { } host)
             return;
         // Every frame: no lambda here captures a local, so a quiet frame allocates nothing.
+        while (host.TryTakeClosedEditor(out var id))
+        {
+            if (FindByHelperId(id) is not { } instance)
+                continue;
+            instance.IsShown = false;
+            if (commit is not null)
+                CaptureInto(instance, commit, onlyChanged: true);
+        }
+
         while (host.TryTakeOpenedEditor(out var opened, out var error))
         {
             Volatile.Write(ref _openingEditor, 0);
-            if (error is not null && FindByHelperId(opened) is { } instance)
+            if (FindByHelperId(opened) is not { } instance)
+                continue;
+            if (error is not null)
+            {
                 EditorFailed?.Invoke(instance, error);
-        }
-
-        while (host.TryTakeClosedEditor(out var id))
-        {
-            if (FindByHelperId(id) is { } instance && commit is not null)
-                CaptureInto(instance, commit, onlyChanged: true);
+            }
+            else if (!instance.IsShown) // else it was asked for again, and something may have been turned in it already
+            {
+                instance.IsShown = true;
+                ReadUntouchedState(host, instance);
+            }
         }
 
         foreach (var instance in _instances)
@@ -190,8 +203,14 @@ public sealed class PluginRack : IDisposable
     {
         host.SetPluginState(instance.HelperId, string.IsNullOrEmpty(wanted) ? instance.InitialState : Convert.FromBase64String(wanted));
         instance.LoadedState = wanted;
+        if (instance.WasShown)
+            ReadUntouchedState(host, instance);
         UpdateLatency(host, instance);
     });
+
+    // Opening its window can change a plugin's state, though nobody has turned anything yet.
+    private static void ReadUntouchedState(IPluginHost host, PluginInstance instance) =>
+        Guard(instance, () => instance.UntouchedState = Convert.ToBase64String(host.GetPluginState(instance.HelperId)));
 
     /// <summary>Opens the plugin's own window ("Plugin — Track — Song"). It comes a moment later, and the song plays on; see <see cref="EditorFailed"/>.</summary>
     public void OpenEditor(PluginInstance instance)
@@ -377,6 +396,8 @@ public sealed class PluginRack : IDisposable
     {
         instance.Error = null;
         instance.HelperId = 0;
+        instance.IsShown = false;
+        instance.UntouchedState = null;
         if (instance.Disabled)
         {
             instance.Error = instance.DisabledReason;
@@ -473,14 +494,20 @@ public sealed class PluginRack : IDisposable
         var before = GetOwnerState(instance.Owner);
         if (CaptureState(instance) is not { } state || string.Equals(state, before, StringComparison.Ordinal))
             return;
-        var isSame = string.IsNullOrEmpty(before)
-            ? onlyChanged && IsSameState(instance, state, Convert.ToBase64String(instance.InitialState))
-            : IsSameState(instance, state, before);
-        if (isSame)
+        if ((onlyChanged || !string.IsNullOrEmpty(before)) && IsUntouched(instance, state, before))
+        {
             instance.LoadedState = before; // Maintain has nothing to push back
-        else
-            commit(instance.Owner, state);
+            return;
+        }
+
+        instance.UntouchedState = state;
+        commit(instance.Owner, state);
     }
+
+    // Whether the plugin is as the song has it, or as it was when its window had just opened.
+    private bool IsUntouched(PluginInstance instance, string state, string? before) =>
+        IsSameState(instance, state, string.IsNullOrEmpty(before) ? Convert.ToBase64String(instance.InitialState) : before) ||
+        IsSameState(instance, state, instance.UntouchedState);
 
     // Some plugins write something new into their state each time they are asked, such as a random ID. That is no change. So if the
     // state differs from the reference, the plugin is asked again, and what differs between its own answers does not count.
@@ -661,6 +688,12 @@ public sealed class PluginInstance
 
     /// <summary>Its own window was opened.</summary>
     internal bool WasShown { get; set; }
+
+    /// <summary>Its own window is open.</summary>
+    internal bool IsShown { get; set; }
+
+    /// <summary>What the plugin answers (base64) while it is as the song has it, once its window was opened.</summary>
+    internal string? UntouchedState { get; set; }
 
     public int LatencyFrames { get; internal set; }
 

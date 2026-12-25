@@ -146,7 +146,9 @@ internal sealed class FakePluginHost : IPluginHost
     public void OpenPluginEditor(uint instance, string title)
     {
         Request("openEditor");
-        Get(instance);
+        var shown = Get(instance);
+        if (shown.Plugin.IsChangedByItsWindow && EditorError is null)
+            shown.State = [.. shown.State.Take(4), 9, 9, 9];
         LastEditorTitle = title;
         if (!IsEditorSlow)
             _opened.Enqueue((instance, EditorError));
@@ -392,6 +394,9 @@ internal sealed class FakePluginHost : IPluginHost
 internal sealed record FakePlugin(string ClassId, string Name, bool Instrument = false, float Gain = 1f, int Latency = 0)
 {
     public byte[] DefaultState { get; init; } = [1, 2, 3];
+
+    /// <summary>Opening its window makes its state longer.</summary>
+    public bool IsChangedByItsWindow { get; init; }
 
     /// <summary>Where 32 characters of its state are new each time it is asked.</summary>
     public int? RandomIdAt { get; init; }

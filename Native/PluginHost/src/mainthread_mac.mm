@@ -60,6 +60,7 @@ struct EditorWindow {
 	self.owner = nullptr;
 	w->view->setFrame(nullptr);
 	w->view->removed();
+	w->view = nullptr; // now: the plugin may be shut down before the window is freed
 	w->window.delegate = nil;
 	auto onClosed = std::move(w->onClosed);
 	const bool byUser = !w->closingByRequest;

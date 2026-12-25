@@ -276,6 +276,47 @@ public sealed class PluginRackTests : IDisposable
     }
 
     [Fact]
+    public void WhatOpeningAWindowDoesToAStateIsNoChange()
+    {
+        var plugin = new FakePlugin("W1", "Windowed", Gain: 0.5f) { DefaultState = [1, 2, 3, 4], IsChangedByItsWindow = true };
+        _host.Plugins[plugin.ClassId] = plugin;
+        var song = NewSong();
+        var track = PluginTrack(song, "lead", plugin);
+        using var document = new SongDocument(song, Path.Combine(_root, "s.mfsong"));
+        using var player = new SongPlayer(null, plugins: _ => _rack);
+        player.Update(document);
+        var instance = _rack.Instances.Single(i => !i.IsInstrument);
+        _rack.OpenEditor(instance);
+        player.Update(document);
+        _host.CloseEditorByUser(instance.HelperId);
+        player.Update(document);
+        Assert.False(document.IsDirty);
+        Assert.Null(track.Inserts[0].State);
+
+        // Something is turned, and the window is asked for again while it is open.
+        _rack.OpenEditor(instance);
+        player.Update(document);
+        byte[] turned = [1, 7, 3, 4, 9, 9, 9];
+        _host.SetPluginState(instance.HelperId, turned);
+        _rack.OpenEditor(instance);
+        player.Update(document);
+        player.CapturePluginStates(document, onlyShown: true);
+        Assert.Equal(Convert.ToBase64String(turned), track.Inserts[0].State);
+
+        // Back to how it was: that is a change too.
+        byte[] back = [1, 2, 3, 4, 9, 9, 9];
+        _host.SetPluginState(instance.HelperId, back);
+        player.CapturePluginStates(document, onlyShown: true);
+        Assert.Equal(Convert.ToBase64String(back), track.Inserts[0].State);
+
+        document.History.Undo();
+        player.Update(document);
+        Assert.Equal(turned, _host.StateOf(instance.HelperId));
+        player.CapturePluginStates(document, onlyShown: true);
+        Assert.Equal(Convert.ToBase64String(turned), track.Inserts[0].State);
+    }
+
+    [Fact]
     public void AStateThatIsAllNewEachTimeCountsAsChanged()
     {
         var random = new Random(1);
