@@ -202,7 +202,9 @@ updates its entry here.
   `Dsp/` (`Svf`); audio-thread code in `Graph/`, lock-free
   rings + streaming in `Threading/`, decoders in `Decoding/`. Game code never calls SoundFlow: it goes through
   `AudioServer` (commands to the audio thread). `Synthesis/GranularSound.cs` + `Graph/GranularSource.cs`: textures of
-  grains with parameters (`Emitters/GranularParams.cs`, `AudioServer.SetParameter`; ADR 0420, `docs/audio/granular.md`).
+  grains with parameters (`Emitters/GranularParams.cs`, `AudioServer.SetParameter`; ADR 0420, `docs/audio/granular.md`). `Synthesis/ImpactSound.cs` + `Graph/ModalSource.cs`: hits made from tones,
+  played for contacts by `AudioServer.Impacts.cs` (`Emitters/ImpactSounds.cs`; ADR 0418, `docs/audio/impacts.md`), `Graph/SlideSource.cs` + `AudioServer.Slides.cs`: the same while a body scrapes or rolls (ADR 0421),
+  and the steps of walkers by `AudioServer.Steps.cs` (`Emitters/Footsteps.cs`, `Synthesis/StepSounds.cs`; ADR 0419).
   See `docs/audio/audio.md`
 - `MainframeEngine/Src/Recording/` — gameplay recording (ADR 0190): `GameRecorder` (`SceneTree.Recorder`: `Start`/`Stop`/`Mark`/`Keep`/`Skip`),
   an ffmpeg child process for the encode and mux (the engine never links an encoder), a float WAV, and the `.mfcap.json` sidecar

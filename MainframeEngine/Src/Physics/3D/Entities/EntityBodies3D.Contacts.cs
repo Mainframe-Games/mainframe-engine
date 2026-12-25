@@ -13,6 +13,9 @@ internal sealed unsafe partial class EntityBodies3D
     private JoltTouch[] _touching = new JoltTouch[32];
     private ulong[] _overlapping = new ulong[32]; // slots
 
+    /// <summary>What touches the bodies with ReportsContacts since the last step, how it moves in it.</summary>
+    public ReadOnlySpan<EntityPairs.Pair> Touching => _contacts.Now;
+
     /// <summary>After the step: tells the systems what began and ended since the last one.</summary>
     public void SendContacts()
     {

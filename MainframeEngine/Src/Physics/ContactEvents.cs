@@ -82,7 +82,7 @@ internal sealed class EntityPairs
     internal readonly record struct Hit(Vector3 Position, Vector3 Normal, Vector3 Velocity, float Impulse);
 
     // The hardest of several hits comes first.
-    private readonly record struct Pair(ulong Of, ulong Other, Hit Hit) : IComparable<Pair>
+    internal readonly record struct Pair(ulong Of, ulong Other, Hit Hit) : IComparable<Pair>
     {
         public int CompareTo(Pair other) => Compare(other) is var order and not 0 ? order : other.Hit.Impulse.CompareTo(Hit.Impulse);
 
@@ -93,6 +93,9 @@ internal sealed class EntityPairs
     private Pair[] _before = new Pair[64];
     private int _count;
     private int _countBefore;
+
+    /// <summary>What touches after the last step.</summary>
+    public ReadOnlySpan<Pair> Now => _now.AsSpan(0, _count);
 
     public void Begin()
     {
