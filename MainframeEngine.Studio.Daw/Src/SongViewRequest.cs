@@ -47,7 +47,7 @@ internal sealed record SongViewRequest(SongBottomPanel? Pane, string? Track, int
         var song = tab.Document.Song;
         var from = ((Bar ?? 1) - 1) * song.TicksPerBar;
         var track = Track is null ? tab.SelectedTrack
-            : song.FindTrack(Track) ?? song.Tracks.Find(t => string.Equals(t.Name, Track, StringComparison.OrdinalIgnoreCase)) ?? throw new ArgumentException($"There is no track '{Track}'.");
+            : song.FindTrackByName(Track) ?? throw new ArgumentException($"There is no track '{Track}'.");
         var clip = track?.Clips.Where(c => c.End > from).MinBy(static c => c.Start) ?? track?.Clips.FirstOrDefault();
         tab.SelectClip(track, clip);
         var controller = tab.Controller;

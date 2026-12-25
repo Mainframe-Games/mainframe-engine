@@ -20,6 +20,7 @@ is [Editor phase-out](../proposals/editor-phase-out.md).
 | Profile | F12 dev overlay → Profiler ([Developer overlay](../tools/dev-overlay.md)); `--profile-trace` for a Chrome trace ([Profiler](../tools/profiler.md)) |
 | Record gameplay | `--record <file.mp4>` ([Recording](../tools/recording.md)) |
 | Animation clips | The `animate` skill and `mfe anim …` ([Animation](../animation/animation.md#the-mfe-cli)) |
+| Music | The `compose` skill, [`mfe music`](../audio/studio-cli.md) and [Studio's window](../audio/daw.md), after `.mainframe/mfe add studio` |
 | Localization | `mf-l10n` ([Localization](../localization/localization.md)) |
 
 ## A day's loop

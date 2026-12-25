@@ -803,11 +803,16 @@ public class GameHost : Engine
     }
 
     // --music: there is no game behind Studio to go back to.
+    private bool _isMusicOpen; // since it was
+
     private void UpdateMusic(string song)
     {
-        if (Tree.Studio is null)
+        if (!_isMusicOpen)
+        {
+            _isMusicOpen = true; // the debug link may have made Studio already, for its methods
             OpenStudio(song, HostOptions.MusicView);
-        else if (!Tree.Studio.IsOpen)
+        }
+        else if (Tree.Studio is not { IsOpen: true })
             Tree.Quit(); // not before the song is saved, or is not to be
     }
 
