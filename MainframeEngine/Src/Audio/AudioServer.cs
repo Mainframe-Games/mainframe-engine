@@ -54,7 +54,14 @@ public readonly record struct AudioServerStats(
     long Blocks,
     int PendingCommands,
     bool Faulted,
-    long LateMusicTransitions = 0);
+    long LateMusicTransitions = 0)
+{
+    /// <summary>Emitters that play without a voice, because they are not heard or others matter more.</summary>
+    public int VirtualVoices { get; init; }
+
+    /// <summary>How often a sound that played without a voice got one.</summary>
+    public long Promotions { get; init; }
+}
 
 /// <summary>A playing (or finished) voice; invalid once the sound ends, is stopped or is stolen.</summary>
 public readonly record struct AudioVoiceHandle(int Index, int Generation)
@@ -75,9 +82,10 @@ public readonly record struct AudioVoiceHandle(int Index, int Generation)
 /// sounds are decoded by a third thread. Steady-state frames allocate nothing on the game or audio thread.</para>
 /// <para><b>Startup never throws</b>: without a usable device (CI, servers, a missing native library) the server runs
 /// on the null device, which keeps time but makes no sound.</para>
-/// <para><b>Voices</b> are pooled per bus (<see cref="AudioBusInfo.MaxVoices"/>). A full pool steals the voice with the lowest
+/// <para><b>Voices</b> are pooled per bus (<see cref="AudioBusInfo.MaxVoices"/>). A full pool takes the voice with the lowest
 /// priority, then the quietest, then the oldest — never one with a higher priority than the new sound (which is then
-/// dropped and counted in <see cref="AudioServerStats.Rejected"/>).</para>
+/// dropped and counted in <see cref="AudioServerStats.Rejected"/>). An emitter without a voice plays on unheard, and is heard again from where it would be when it
+/// matters most (<see cref="VirtualMode"/>).</para>
 /// </remarks>
 public sealed partial class AudioServer : IFrameServer
 {
@@ -226,7 +234,16 @@ public sealed partial class AudioServer : IFrameServer
     public AudioBus Master => _buses[0];
 
     /// <summary>Voices across every bus pool.</summary>
-    public int TotalVoices => _slots.Length;
+    public int TotalVoices
+    {
+        get
+        {
+            var total = 0;
+            foreach (var bus in _buses)
+                total += bus.MaxVoices;
+            return total;
+        }
+    }
 
     /// <summary>Speed of sound for doppler, in world units per second.</summary>
     public float SpeedOfSound { get; set; } = 343f;
@@ -268,14 +285,21 @@ public sealed partial class AudioServer : IFrameServer
         get
         {
             var active = 0;
+            var emitters = 0;
             foreach (ref readonly var slot in _slots.AsSpan())
             {
                 if (slot.Active)
                     active++;
+                if (slot.Owner is not null)
+                    emitters++;
             }
 
-            return new AudioServerStats(active, _slots.Length, _steals, _rejected, _root.Underruns, _streamer.Errors,
-                _root.RenderedFrames, _root.Blocks, _commands.Count + _pendingCount, _root.Fault is not null, _lateMusicTransitions);
+            return new AudioServerStats(active, TotalVoices, _steals, _rejected, _root.Underruns, _streamer.Errors,
+                _root.RenderedFrames, _root.Blocks, _commands.Count + _pendingCount, _root.Fault is not null, _lateMusicTransitions)
+            {
+                VirtualVoices = _emitters.Playing + _emitters3D.Playing + _emitters2D.Playing - emitters,
+                Promotions = _promotions,
+            };
         }
     }
 
@@ -422,12 +446,13 @@ public sealed partial class AudioServer : IFrameServer
             }
 
             buses[i] = new AudioBus(this, i, info, parent, firstVoice, firstMusic);
-            firstVoice += Math.Max(0, info.MaxVoices);
+            firstVoice += buses[i].VoiceSlots;
             firstMusic += info.ResolvedMusicVoices;
         }
 
         _buses = buses;
         _slots = new VoiceSlot[firstVoice];
+        ResetOffers();
         _musicSlots = new MusicSlot[firstMusic];
         for (var i = 0; i < _musicSlots.Length; i++)
             _musicSlots[i] = new MusicSlot();
@@ -517,8 +542,7 @@ public sealed partial class AudioServer : IFrameServer
         var parameters = VoiceParams.Default;
         ComputeOneShot(volume, pitch, position, ref parameters);
         stream.GetLoopFrames(source, out var loopStart, out var loopEnd);
-        var handle = Play(source, busIndex, owner: null, priority, startFrame: 0, stream.Loop, loopStart, loopEnd,
-            position.HasValue, parameters, whilePaused, stream.PitchRandomness);
+        var handle = Play(source, _buses[busIndex], priority, stream.Loop, loopStart, loopEnd, position.HasValue, parameters, whilePaused, stream.PitchRandomness);
         if (!handle.IsValid)
             return handle;
 
@@ -545,7 +569,8 @@ public sealed partial class AudioServer : IFrameServer
         if (!IsCurrent(handle))
             return 0;
         ref var slot = ref _slots[handle.Index];
-        var frames = Volatile.Read(ref _graph.Voices[handle.Index].Position);
+        if (!_graph.Voices[handle.Index].TryGetPosition(handle.Generation, out var frames))
+            return 0; // it starts with the next block
         return slot.Source is { SampleRate: > 0 } source ? frames / source.SampleRate : 0;
     }
 
@@ -665,27 +690,6 @@ public sealed partial class AudioServer : IFrameServer
     internal void EndCapture() => _root.SetCaptureTap(null);
 
     // ---------------------------------------------------------------------------------------------
-    // For emitters
-    // ---------------------------------------------------------------------------------------------
-
-    internal AudioVoiceHandle PlayForOwner(EmitterVoice owner, AudioStream stream, string? bus, int priority,
-        double fromSeconds, bool loop, bool positional, in VoiceParams initial)
-    {
-        if (_disposed || stream.GetSource() is not { } source)
-            return default;
-        PlayStarted?.Invoke(stream);
-        var busIndex = FindBus(bus);
-        if (busIndex < 0)
-            busIndex = 0;
-        stream.GetLoopFrames(source, out var loopStart, out var loopEnd);
-        var startFrame = Math.Max(0, fromSeconds) * source.SampleRate;
-        if (source.Frames > 0)
-            startFrame = Math.Min(startFrame, source.Frames);
-        return Play(source, busIndex, owner, priority, startFrame, loop || stream.Loop, loopStart, loopEnd, positional, initial,
-            pitchRandomness: stream.PitchRandomness);
-    }
-
-    // ---------------------------------------------------------------------------------------------
     // Frame
     // ---------------------------------------------------------------------------------------------
 
@@ -699,6 +703,7 @@ public sealed partial class AudioServer : IFrameServer
             return;
         FrameIndex++;
         FrameDelta = gameTime.DeltaTime;
+        _clock += gameTime.DeltaTime;
 
         ReadMusicClocks();
         DrainEvents();
@@ -759,9 +764,11 @@ public sealed partial class AudioServer : IFrameServer
     private void UpdateEmitters(bool paused)
     {
         var world = Tree?.WorldOrNull;
+        BeginEmitters();
         _emitters.Update(this, world, paused);
         _emitters3D.Update(this, world, paused);
         _emitters2D.Update(this, world, paused);
+        ChooseVoices();
         world?.MusicPlayers.Update(this, paused);
     }
 
@@ -901,7 +908,12 @@ public sealed partial class AudioServer : IFrameServer
                     // Only for the current graph: after a layout swap, old-graph events must not match new slots.
                     if (ReferenceEquals(e.Ref, _graph) && (uint)e.Index < (uint)_slots.Length && _slots[e.Index].Active &&
                         _slots[e.Index].Generation == e.Generation)
+                    {
+                        if (_slots[e.Index].Owner is { } owner)
+                            owner.HasEnded = true;
                         Release(e.Index, sendStop: false);
+                    }
+
                     break;
                 case AudioEventType.GraphRetired:
                     if (e.Ref is AudioGraph graph && _retiring.Remove(graph))
@@ -918,11 +930,9 @@ public sealed partial class AudioServer : IFrameServer
     // Voice allocation
     // ---------------------------------------------------------------------------------------------
 
-    private AudioVoiceHandle Play(AudioSource source, int busIndex, EmitterVoice? owner, int priority, double startFrame,
-        bool loop, long loopStart, long loopEnd, bool positional, VoiceParams initial, bool whilePaused = false,
-        float pitchRandomness = 0f)
+    private AudioVoiceHandle Play(AudioSource source, AudioBus bus, int priority, bool loop, long loopStart, long loopEnd, bool positional, in VoiceParams initial,
+        bool whilePaused, float pitchRandomness)
     {
-        var bus = _buses[busIndex];
         var index = AllocateVoice(bus, priority);
         if (index < 0)
         {
@@ -930,6 +940,14 @@ public sealed partial class AudioServer : IFrameServer
             return default;
         }
 
+        return Begin(index, source, bus, owner: null, priority, startFrame: 0, loop, loopStart, loopEnd, positional, initial, whilePaused,
+            NextPitchVariation(pitchRandomness), fadeIn: 0f);
+    }
+
+    // On a free slot.
+    private AudioVoiceHandle Begin(int index, AudioSource source, AudioBus bus, EmitterVoice? owner, int priority, double startFrame, bool loop, long loopStart, long loopEnd,
+        bool positional, VoiceParams initial, bool whilePaused, float pitchVariation, float fadeIn)
+    {
         if (source is AudioGeneratorTemplate generator)
             source = generator.CreatePlay(); // each play of a generator gets its own ring
 
@@ -945,7 +963,8 @@ public sealed partial class AudioServer : IFrameServer
         slot.Owner = owner;
         slot.Priority = priority;
         slot.Sequence = ++_sequence;
-        slot.Bus = busIndex;
+        slot.StartedAt = _clock;
+        slot.Bus = bus.Index;
         slot.Source = source;
         slot.Positional = positional;
         slot.Loop = loop;
@@ -954,13 +973,10 @@ public sealed partial class AudioServer : IFrameServer
         slot.WhilePaused = whilePaused;
         slot.OneShotVolume = 1f;
         slot.OneShotPitch = 1f;
-        slot.PitchVariation = NextPitchVariation(pitchRandomness);
+        slot.PitchVariation = pitchVariation;
         var seed = 0u;
         if (source is GranularProgram granular)
-        {
             seed = PrepareGranular(index, ref slot, granular);
-            startFrame = 0;
-        }
 
         if (slot.PitchVariation != 1f)
             initial.Pitch = Math.Clamp(initial.Pitch * slot.PitchVariation, 0.01f, 16f);
@@ -971,7 +987,7 @@ public sealed partial class AudioServer : IFrameServer
 
         // Started while it may not run (e.g. the tree is paused): it starts paused, in the same command, before it sounds.
         slot.Paused = !(owner?.Active ?? (whilePaused || Tree is not { Paused: true }));
-        StartVoice(index, ref slot, source, startFrame, initial, slot.Paused, seed);
+        StartVoice(index, ref slot, source, startFrame, initial, slot.Paused, seed, fadeIn);
         return new AudioVoiceHandle(index, slot.Generation);
     }
 
@@ -1006,7 +1022,7 @@ public sealed partial class AudioServer : IFrameServer
     }
 
     private void StartVoice(int index, ref VoiceSlot slot, AudioSource source, double startFrame, in VoiceParams parameters,
-        bool startPaused, uint seed)
+        bool startPaused, uint seed, float fadeIn)
     {
         var streamGeneration = source is AudioStreamSource streamSource ? RequestStream(index, ref slot, streamSource, startFrame) : 0;
 
@@ -1031,64 +1047,33 @@ public sealed partial class AudioServer : IFrameServer
             Params = parameters,
             StartPaused = startPaused,
             Seed = seed,
+            FadeSeconds = fadeIn,
         });
     }
 
     private int AllocateVoice(AudioBus bus, int priority)
     {
-        var first = bus.FirstVoice;
-        var end = first + bus.MaxVoices;
         if (bus.MaxVoices == 0)
             return -1;
-
-        // A free voice, preferring the one released longest ago (its fade-out has finished).
-        var best = -1;
-        for (var i = first; i < end; i++)
-        {
-            if (!_slots[i].Active && (best < 0 || _slots[i].FreedSequence < _slots[best].FreedSequence))
-                best = i;
-        }
-
-        if (best >= 0)
-            return best;
-
-        // Steal: lowest priority, then quietest, then oldest; never a voice more important than the new sound.
-        var victim = -1;
-        for (var i = first; i < end; i++)
-        {
-            ref var s = ref _slots[i];
-            if (s.Priority > priority)
-                continue;
-            if (victim < 0)
-            {
-                victim = i;
-                continue;
-            }
-
-            ref var v = ref _slots[victim];
-            if (s.Priority < v.Priority ||
-                (s.Priority == v.Priority && (s.Gain < v.Gain - 1e-6f || (Math.Abs(s.Gain - v.Gain) <= 1e-6f && s.Sequence < v.Sequence))))
-                victim = i;
-        }
-
-        if (victim < 0)
+        var weakest = FindWeakest(bus);
+        if (weakest < 0)
+            return FindFree(bus);
+        if (PriorityOf(_slots[weakest]) > priority)
             return -1;
-        // The victim is restarted at once with the new sound, which cuts its stop fade short (a stolen sound can
-        // click); stealing only happens when a bus pool is exhausted, and lower priorities / quieter voices go first.
         _steals++;
-        Release(victim, sendStop: true);
-        return victim;
+        Demote(weakest);
+        return FindFree(bus);
     }
 
     /// <summary>Ends a voice on the game side: notifies its owner, frees the slot, and (optionally) tells the audio thread.</summary>
-    private void Release(int index, bool sendStop)
+    private void Release(int index, bool sendStop, float fadeOut = 0f)
     {
         ref var slot = ref _slots[index];
         if (!slot.Active)
             return;
         var handle = new AudioVoiceHandle(index, slot.Generation);
         if (sendStop)
-            Enqueue(new AudioCommand { Type = AudioCommandType.StopVoice, Index = index, Generation = slot.Generation });
+            Enqueue(new AudioCommand { Type = AudioCommandType.StopVoice, Index = index, Generation = slot.Generation, FadeSeconds = fadeOut });
         if (slot.PendingParams >= 0)
         {
             _pending[slot.PendingParams].Type = AudioCommandType.None;
@@ -1097,12 +1082,13 @@ public sealed partial class AudioServer : IFrameServer
 
         var owner = slot.Owner;
         if (slot.Source is AudioStreamSource)
-            slot.CloseStreamAtFrame = FrameIndex + 2; // after the stop fade; closes the file on the streaming thread
+            slot.CloseStreamAtFrame = FrameIndex + (fadeOut > 0f ? 4 : 2); // after the stop fade; closes the file on the streaming thread
         slot.Active = false;
         slot.Paused = false;
         slot.Owner = null;
         slot.Source = null;
         slot.FreedSequence = ++_sequence;
+        slot.SilentAt = sendStop ? _clock + FadeRoom : 0;
 
         if (owner is not null && owner.Handle == handle)
             owner.Handle = default;
@@ -1220,6 +1206,8 @@ public sealed partial class AudioServer : IFrameServer
         public int Priority;
         public long Sequence;
         public long FreedSequence;
+        public double StartedAt; // on _clock
+        public double SilentAt; // when the fade of a stopped one has surely ended
         public float Gain;
         public VoiceParams Last;
         public int PendingParams;

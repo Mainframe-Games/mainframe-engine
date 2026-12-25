@@ -144,7 +144,8 @@ internal sealed class AudioMixRoot : SoundComponent
             if (command.Ref is AudioSource source)
             {
                 voice.Play(command.Generation, source, voice.StreamChannel, command.StreamGeneration, command.Frame,
-                    command.Params, command.Positional, command.Loop, command.LoopStart, command.LoopEnd, command.StartPaused, command.Seed);
+                    command.Params, command.Positional, command.Loop, command.LoopStart, command.LoopEnd, command.StartPaused, command.Seed,
+                    command.FadeSeconds);
             }
 
             return;
@@ -168,7 +169,7 @@ internal sealed class AudioMixRoot : SoundComponent
                 voice.Resume();
                 break;
             case AudioCommandType.StopVoice:
-                voice.Stop();
+                voice.Stop(command.FadeSeconds);
                 break;
             case AudioCommandType.SeekVoice:
                 voice.Seek(command.Frame);

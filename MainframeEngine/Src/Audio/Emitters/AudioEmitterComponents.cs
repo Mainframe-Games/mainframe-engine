@@ -19,8 +19,8 @@ public struct AudioEmitter(ResourceHandle<AudioStream> stream)
     public AudioBusName Bus;
 
     /// <summary>
-    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, or lost
-    /// its voice to one that matters more.
+    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, also where
+    /// nobody hears it.
     /// </summary>
     public bool Playing = true;
 
@@ -44,6 +44,9 @@ public struct AudioEmitter(ResourceHandle<AudioStream> stream)
 
     /// <summary>When a bus has no voice left, the lowest goes first.</summary>
     public int Priority;
+
+    /// <summary>What becomes of the sound while it has no voice.</summary>
+    public VirtualMode VirtualMode;
 
     internal bool Restart;
     internal int Voice; // its voice in EmitterVoices, from 1
@@ -78,8 +81,8 @@ public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
     public AudioBusName Bus;
 
     /// <summary>
-    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, or lost
-    /// its voice to one that matters more.
+    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, also where
+    /// nobody hears it.
     /// </summary>
     public bool Playing = true;
 
@@ -103,6 +106,9 @@ public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
 
     /// <summary>When a bus has no voice left, the lowest goes first.</summary>
     public int Priority;
+
+    /// <summary>What becomes of the sound while it has no voice.</summary>
+    public VirtualMode VirtualMode;
 
     /// <summary>How it fades with distance.</summary>
     public AttenuationModel AttenuationModel = AttenuationModel.Inverse;
@@ -154,8 +160,8 @@ public struct AudioEmitter2D(ResourceHandle<AudioStream> stream)
     public AudioBusName Bus;
 
     /// <summary>
-    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, or lost
-    /// its voice to one that matters more.
+    /// It is to be heard. Setting it starts the sound and clearing it stops it; the <see cref="AudioServer"/> clears it when the sound has ended, also where
+    /// nobody hears it.
     /// </summary>
     public bool Playing = true;
 
@@ -179,6 +185,9 @@ public struct AudioEmitter2D(ResourceHandle<AudioStream> stream)
 
     /// <summary>When a bus has no voice left, the lowest goes first.</summary>
     public int Priority;
+
+    /// <summary>What becomes of the sound while it has no voice.</summary>
+    public VirtualMode VirtualMode;
 
     /// <summary>Beyond this many pixels from the middle of the view it is silent.</summary>
     public float MaxDistance = 2000f;

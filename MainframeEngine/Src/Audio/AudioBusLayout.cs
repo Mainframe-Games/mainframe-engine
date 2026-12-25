@@ -32,7 +32,7 @@ public class AudioBusLayout : Resource
         [
             new AudioBusInfo { Name = MasterBus, Send = string.Empty, MaxVoices = 16 },
             new AudioBusInfo { Name = "Music", MaxVoices = 4 },
-            new AudioBusInfo { Name = "SFX", MaxVoices = 32 },
+            new AudioBusInfo { Name = "SFX", MaxVoices = 64 },
             new AudioBusInfo { Name = "UI", MaxVoices = 8 },
             new AudioBusInfo { Name = "Voice", MaxVoices = 8 },
         ],

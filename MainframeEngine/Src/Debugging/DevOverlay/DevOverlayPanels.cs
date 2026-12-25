@@ -227,6 +227,7 @@ internal static class DevOverlayPanels
             <div data-if="has">
               <div class="dev-row"><span>Device</span><span class="v">{{device}}</span></div>
               <div class="dev-row"><span>Voices / steals / underruns</span><span class="v">{{voices}}/{{totalVoices}}  {{steals}}  {{underruns}}</span></div>
+              <div class="dev-row"><span>Virtual / promoted per s</span><span class="v">{{virtual}}  {{promotions}}</span></div>
               <div class="dev-bus" data-for="b : buses">
                 <span class="dev-bus-name">{{b.name}}</span>
                 <input class="dev-slider" type="range" min="-60" max="6" step="0.5" data-value="b.volume"/>
@@ -241,6 +242,8 @@ internal static class DevOverlayPanels
             .Bind("voices", stats, static s => s.Voices)
             .Bind("totalVoices", stats, static s => s.TotalVoices)
             .Bind("steals", stats, static s => s.Steals)
+            .Bind("virtual", stats, static s => s.Virtual)
+            .Bind("promotions", stats, static s => s.PromotionsPerSecond)
             .Bind("underruns", stats, static s => s.Underruns)
             .BindList("buses", stats.Buses, BusType));
         RefreshAt(overlay, panel, stats.Refresh);

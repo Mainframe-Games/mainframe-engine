@@ -99,7 +99,7 @@ flowchart TB
 ## Buses
 
 `AudioBusLayout` is a resource: a list of `AudioBusInfo` (name, send, volume dB, mute, solo, voice-pool size,
-music voices, effect chain). The default layout is Master (16 voices) → Music (4), SFX (32), UI (8), Voice (8).
+music voices, effect chain). The default layout is Master (16 voices) → Music (4), SFX (64), UI (8), Voice (8).
 `MusicVoices` is how many adaptive-music players the bus can run at once (`MusicPlayer`, created up front and
 idle until used); −1, the default, means 2 on the bus named Music and 0 elsewhere. The server
 loads `AudioOptions.BusLayoutPath` (default `Assets/Settings/AudioBusLayout.mfres`) and falls back to the default
@@ -141,7 +141,7 @@ same resource inline in `project.mfproj` instead of the file.
 | `AudioEmitter3D` | `LocalTransform` | `AttenuationModel` (Inverse), `UnitSize` (10), `MaxDistance` (0 = none), `RolloffFactor` (1), `LowPassAtMaxDistance` (0 = off), `PanningStrength` (1), `DopplerTracking` (off) |
 
 All have `Stream`, `Bus` (Master), `VolumeDb`, `PitchScale` (resampling: pitch and speed together), `Playing`, `Loop` (or the
-stream's), `Paused`, `PlaysWhilePaused` and `Priority` (0).
+stream's), `Paused`, `PlaysWhilePaused`, `Priority` (0) and `VirtualMode` ([Virtual voices](#virtual-voices)).
 
 <a id="emitters-as-entities"></a>
 
@@ -157,7 +157,7 @@ world.Get<AudioEmitter3D>(bell).Playing = false;   // stops
 ```
 
 - **An emitter plays one sound at a time.** For sounds that overlap there is `PlayOneShot`.
-- **`Playing`** starts and stops the sound, and is true from the constructor on. The server clears it when the sound has ended or lost its voice.
+- **`Playing`** starts and stops the sound, and is true from the constructor on. The server clears it when the sound has ended, heard or not.
 - **The `AudioServer`** goes through the emitters once a frame, so there is no system to add. Emitters that are silent cost a look at their row.
 - The sound stops with its entity. A copy of one that plays starts its own. Emitters hold while the tree is paused, except those with
   `PlaysWhilePaused` (the sounds of a pause menu; `MusicPlayer` has it too).
@@ -223,10 +223,9 @@ voices close their file two frames later (after the stop fade).
 - Voices are created up front per bus (`AudioBusInfo.MaxVoices`), each a SoundFlow `SoundPlayer` permanently in its
   bus mixer, reading a retargetable `VoiceSource` (an `ISoundDataProvider` that reports a "live" length of 0, so
   SoundFlow never ends or disables it), followed by `SpatialSmoother`. Idle voices are disabled and cost nothing.
-- **Allocation** (game thread): a free voice of the bus, preferring the one released longest ago (its fade has
-  finished). **Stealing** when the
-  pool is full: lowest priority first, then the quietest (current gain), then the oldest; a voice with a higher
-  priority than the new sound is never stolen — the new sound is dropped instead (`Stats.Rejected`).
+- **Allocation** (game thread): a free slot of the bus, preferring the one released longest ago. **Stealing** when all voices of the bus play: the lowest
+  priority goes first, then what a pause holds, then the quietest, then the oldest. A voice with a higher priority than the new sound is never taken: a one-shot is
+  dropped instead (`Stats.Rejected`). What gives way fades out over 20 ms beside the new sound: a bus has up to 8 slots more than voices for that.
 - **Stop** fades out over ~3 ms (no click); a voice stopped before it rendered anything goes silent at once.
   Starting a sound snaps to its level (no fade-in blunting the attack). A sound started while its owner may not run
   (tree paused) starts paused in the same command.
@@ -237,6 +236,32 @@ voices close their file two frames later (after the stop fade).
   footstep or impact played often does not sound repeated. The variation is kept for the voice's life:
   each frame's pitch (`PitchScale` × doppler) is multiplied by it and clamped to 0.01–16. The random source is a
   server-owned xorshift32 on the game thread (no allocation); `AudioOptions.RandomSeed` (internal) fixes it for tests.
+
+### Virtual voices
+
+A world may hold thousands of emitters that play, on the few voices of their buses ([ADR 0415](../../memory/decisions/0415-emitters-play-without-a-voice.md)). Each frame
+the ones that matter most have the voices: by `Priority`, then by how loud they come out of the mixer. The others play on unheard.
+
+```csharp
+world.Spawn(new LocalTransform(mill), new AudioEmitter3D(wheel) { Bus = "SFX", Loop = true, MaxDistance = 60f });                     // one of a thousand
+world.Spawn(new LocalTransform(guard), new AudioEmitter3D(line) { Bus = "Voice", Priority = 5, VirtualMode = VirtualMode.Restart }); // nobody may miss it
+```
+
+| `VirtualMode` | While it has no voice |
+|---|---|
+| `Resume` | goes on by the clock and is heard again from where it would be, with a fade of 10 ms |
+| `Restart` | waits, and is heard from its start |
+| `Drop` | is not heard again, and ends when it would have ended |
+| `Auto` (the default) | `Drop` for a sound under two seconds that does not loop, `Resume` for the others |
+
+- `Playing` stays true all the time, and a sound ends at its time whether anyone hears it or not.
+- An emitter gives its voice back when it is quieter than −76 dB, buses included, and gets one from −70 dB on. So `MaxDistance` is worth setting: without one, a sound
+  that fades with `Inverse` is heard for kilometres.
+- A sound that goes on has to be 3 dB louder than one with a voice to take it, and a voice stays with its sound for 0.1 s. A higher `Priority` takes it at once.
+- What is far from getting a voice is looked at every fourth frame.
+- A sound whose length is not known, such as a generator's, keeps its voice when it is quiet, and ends when another takes it.
+- A `GranularSound` starts its grains anew each time.
+- `AudioServer.Stats` has `VirtualVoices` and `Promotions`; the dev overlay shows both.
 
 ## Sounds and generators
 
@@ -369,7 +394,7 @@ Games play music authored in the editor's song editor as sections, layers, param
   fader, mute, solo and peak meter per bus (allocation-free; writes go through `AudioServer` commands). Its Music
   panel appears once adaptive music plays: section, bar.beat, the scheduled transition, layer gains, a control per
   parameter, Fire per stinger and Next (`AudioServer.MusicInstances` lists what plays).
-- `AudioServer.Stats`: active/total voices, steals, rejected plays, stream underruns and errors, rendered frames and
+- `AudioServer.Stats`: active/total/virtual voices, steals, promotions, rejected plays, stream underruns and errors, rendered frames and
   blocks, pending commands, fault flag.
 
 ## Performance
@@ -381,6 +406,7 @@ Games play music authored in the editor's song editor as sections, layers, param
   enqueue + drain ≈ 0.25 µs; spatial math for 32 emitters ≈ 0.25 µs; `AudioServer` frame for 32 moving positional
   voices ≈ 2.2 µs; mixing a 10 ms block of 32 voices ≈ 59 µs (≈0.6 % of one core); one adaptive-music instance's
   frame ≈ 0.4 µs and a 10 ms block of 16 music lanes ≈ 42 µs. All 0 B.
+- 10,000 emitters that all play around a listener who walks take 0.2 ms a frame in a cloud container (`AudioBenchmarks.VirtualVoices10k`).
 - `AudioEmitterTests` holds the same for 500 emitters whose sounds start, move and end.
 - Adaptive music has its own gate (`AdaptiveMusicAllocationTests`: transitions, stingers, misses, pause), and the
   `showcase` scene plays adaptive music too.
@@ -393,8 +419,7 @@ Games play music authored in the editor's song editor as sections, layers, param
 - Linear interpolation resampling: fine for game audio, audible aliasing on bright content pitched far up.
 - `AudioEffect` parameters apply when a layout is applied; the only live one is the low-pass cutoff
   (`AudioBus.LowPassHz`).
-- A stolen voice is restarted at once with the new sound, cutting its stop fade short (it can click); stealing only
-  happens when a bus pool is exhausted.
+- When more than 8 sounds of a bus give way to new ones within 40 ms, the fades of the first are cut short (which can click).
 - If the audio or null-device thread fails to stop within 2 s at shutdown, its graph is left to the GC rather than
   disposed under it.
 - SoundFlow 1.4.1 reports the miniaudio backend through an enum that is off by one; the engine names backends by
