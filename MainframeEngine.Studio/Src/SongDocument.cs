@@ -522,7 +522,27 @@ public sealed partial class SongDocument : IDisposable
     public void SetClipGain(AudioClip clip, float gainDb, string? mergeKey = null) =>
         Set("Clip Gain", clip.GainDb, Math.Clamp(gainDb, AudioMath.SilenceDb, 24f), v => clip.GainDb = v, mergeKey);
 
+    /// <summary>Makes an audio clip play <paramref name="file"/> (asset UID or project path) from <paramref name="offset"/> ticks into it.</summary>
+    public void SetClipSource(AudioClip clip, string file, long offset)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        ArgumentException.ThrowIfNullOrWhiteSpace(file);
+        Set("Clip Sound", (clip.File, clip.Offset), (file, Math.Max(0, offset)), v => (clip.File, clip.Offset) = v, null);
+    }
+
     // --- notes ----------------------------------------------------------------------------------
+
+    /// <summary>Makes <paramref name="notes"/> the clip's only notes, in this order (one history entry).</summary>
+    public void ReplaceNotes(MidiClip clip, IReadOnlyList<MidiNote> notes)
+    {
+        ArgumentNullException.ThrowIfNull(clip);
+        var next = notes.Select(static n => n.Clone()).ToArray();
+        foreach (var note in next)
+            Sanitize(note);
+        var old = clip.Notes;
+        List<MidiNote> replacement = [.. next];
+        Commit("Set Notes", () => clip.Notes = replacement, () => clip.Notes = old);
+    }
 
     /// <summary>Adds notes to a clip (one history entry).</summary>
     public void AddNotes(MidiClip clip, IReadOnlyList<MidiNote> notes)

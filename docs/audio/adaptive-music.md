@@ -426,8 +426,8 @@ How Live works:
 
 ## The bake
 
-**Bake** (`Music/Adaptive/SongBaker.cs`, `SongBakeJob` on a worker like `SongRenderJob`, `--bake-song <path.mfsong>`
-for CI and `just bake-song`) turns the adaptive song into stems and a manifest.
+**Bake** (`Music/Adaptive/SongBaker.cs`, `SongBakeJob` on a worker like `SongRenderJob`, and
+[`mfe music bake`](studio-cli.md) for agents and CI) turns the adaptive song into stems and a manifest.
 
 ### What is rendered
 
@@ -1100,7 +1100,7 @@ stem) and 10 (explicit Bake, with an out-of-date badge).
 - **Bake command.** File › Bake Adaptive Music (Cmd/Ctrl+B, `song.bake`) runs a `SongBakeJob` on a worker. Choosing it
   again cancels; the menu item shows the progress, and `SongBakeJob.Status` reads "Combat/Perc 7 of 18". The result
   goes to the Output panel. The toolbar's split button is A4.
-- **Headless.** `--bake-song <path.mfsong>` (`just bake-song <path>`) bakes like the command, headless.
+- **Headless.** `mfe music bake <song>` bakes like the command ([command line](studio-cli.md)).
 - **FileSystem.** It badges an adaptive song whose `.mfmusic` is older than the song (`FileBadges.BakeOutOfDate`) and
   every `*.stems` folder (`FileBadges.Generated`, a wand icon).
 
@@ -1306,9 +1306,9 @@ built-in panels.
   folder; the Output panel says how many.
 
 **The Demo** has a Music tab (`adaptive_music`, [Demo](../tools/demo.md)): `Assets/Music/adaptive_theme.mfsong` (voiced with
-the editor's ZzFX instrument; the committed stems play without it, a re-bake needs it re-voiced; Intro → Explore and Combat, looping, a Hit stinger; Perc and Lead layers over `intensity`, the Lead's
+the wavetable synth; Intro → Explore and Combat, looping, a Hit stinger; Perc and Lead layers over `intensity`, the Lead's
 low-pass opening with it; `area` moves Explore to Combat at the next bar and back with the stinger), baked with
-`just bake-song` and committed with its stems. `MusicPicture` draws the sections, the beats and the layer gains;
+`mfe music bake` and committed with its stems. `MusicPicture` draws the sections, the beats and the layer gains;
 the panel has the intensity slider, the area select, the stinger and a music toggle.
 
 **Tests.**

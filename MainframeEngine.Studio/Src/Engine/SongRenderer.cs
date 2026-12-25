@@ -94,8 +94,19 @@ public static class SongRenderer
         return RenderWith(new SongSnapshotBuilder(rate, instrumentFactory, clipLoader), song, rate, out plan, progress, cancellation);
     }
 
+    /// <summary>
+    /// The same, with each track's highest level (linear, after its volume; 0 when it is muted) and what is wrong with its sound (null: nothing)
+    /// under its id in <paramref name="tracks"/>.
+    /// </summary>
+    internal static float[] RenderToBuffer(Song song, Dictionary<string, (float Peak, string? Status)> tracks, out SongRenderPlan plan,
+        Func<SongTrack, int, IInstrument?>? instrumentFactory, Func<string, AudioStream?>? clipLoader, CancellationToken cancellation)
+    {
+        var rate = Math.Clamp(song.Render.SampleRate, 8000, 192000);
+        return RenderWith(new SongSnapshotBuilder(rate, instrumentFactory, clipLoader), song, rate, out plan, progress: null, cancellation, tracks);
+    }
+
     private static float[] RenderWith(SongSnapshotBuilder builder, Song song, int rate, out SongRenderPlan plan,
-        IProgress<double>? progress, CancellationToken cancellation)
+        IProgress<double>? progress, CancellationToken cancellation, Dictionary<string, (float Peak, string? Status)>? tracks = null)
     {
         // Built-in synths start building their wavetables on the first build: wait for them, then build again.
         var snapshot = builder.Build(song);
@@ -136,6 +147,12 @@ public static class SongRenderer
                 lastReport = percent;
                 progress?.Report(done / (double)plan.RenderFrames);
             }
+        }
+
+        if (tracks is not null)
+        {
+            foreach (var track in snapshot.TrackList)
+                tracks[track.Id] = (engine.TakeTrackPeak(track.Id), track.Status);
         }
 
         return result;

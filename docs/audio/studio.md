@@ -11,6 +11,7 @@ plugins, which come after 2.0, and ZzFX instruments, which are gone (ADR 0304).
 | Page | What it covers |
 |---|---|
 | This page | songs, playback, rendering, baking, MIDI and the helper program |
+| [The command line](studio-cli.md) | `mfe music`: songs described, edited, checked, rendered and baked, for agents and CI |
 | [The synth](studio-synth.md) | the wavetable synth: patch, oscillators, filters, modulation, presets |
 | [The effects](studio-effects.md) | the fifteen built-in effects and how to add one |
 
@@ -21,6 +22,7 @@ plugins, which come after 2.0, and ZzFX instruments, which are gone (ADR 0304).
 | `WavetableSynth`, `SynthPatch`, `SynthPresets` | `Src/Synth/` | the instrument |
 | `BuiltinEffects`, `BuiltinEffect` | `Src/Effects/` | the effects |
 | `SongAdaptive`, `SongBaker`, `SongAdaptiveValidator` | `Src/Adaptive/` | sections, layers and curves, and their bake |
+| `SongEdits`, `SongDescription`, `SongCheck` | `Src/Authoring/` | edits as data, the song in words, and what is wrong with it |
 | `SongMidiInput`, `MidiInputService` | `Src/Midi/` | playing and recording from a keyboard |
 | `PluginHostClient` | `Src/PluginHost/` | the helper program `mfplughost` |
 
@@ -53,7 +55,7 @@ A `.mfsong` is one JSON file with a format number and migrations, like the engin
 - **Audio clips name their file by UID**, so a moved file is still found.
 - **What this version does not know is kept.** Unknown fields, effects and instruments are written back unchanged. A
   VST3 instrument or insert of an older song stays in the file with its state, is silent or skipped, and the track says so.
-  So is a ZzFX instrument: give its track a wavetable sound.
+  So is a ZzFX instrument: give its track a wavetable sound (`setTrack` with a `preset`).
 - **A song of a newer format opens read-only.**
 - **Edits go through `SongDocument`**, each one an entry in its `UndoRedo`. Edits with the same merge key, such as a drag,
   become one entry.
