@@ -70,7 +70,7 @@ public struct Forest(ResourceHandle<TreePlacements> trees)
     /// <summary>From how far, in m, trees are not drawn; 0 for never.</summary>
     public float MaxDistance;
 
-    /// <summary>From how far, in m, a tree is a flat picture that faces the camera (ADR 0172), lit as the others are; 0 for never. Realistic trees only.</summary>
+    /// <summary>From how far, in m, a tree is a flat picture that faces the camera (ADR 0172), lit as the others are; 0 for never. A LowPoly tree switches with its chunk, whatever the level selection.</summary>
     public float ImpostorDistance;
 
     /// <summary>

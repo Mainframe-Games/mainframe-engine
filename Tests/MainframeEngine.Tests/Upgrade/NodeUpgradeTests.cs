@@ -248,15 +248,34 @@ public sealed partial class NodeUpgradeTests : IDisposable
                 private const int Most = 3;
                 private static readonly int[] s_levels = [1, Most];
                 private static readonly System.Collections.Generic.List<Slot> s_slots = [];
+                private static readonly (int, int) s_soil = (10, 0);
+
+                /// <summary>For derived classes.</summary>
+                protected const int Wait = 1800;
+
+                [Export] public int Level { get; set; } = s_levels[0];
 
                 private sealed class Slot;
             }
             """);
         Assert.Equal(0, Run());
 
-        var component = Read("Game/Nodes.cs").Split("// 1.x:")[0];
-        Assert.Contains("s_levels", component, StringComparison.Ordinal);
-        Assert.DoesNotContain("s_slots", component, StringComparison.Ordinal);
+        var parts = Read("Game/Nodes.cs").Split("// 1.x:");
+        Assert.Contains("s_levels", parts[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("s_slots", parts[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("s_soil", parts[0], StringComparison.Ordinal); // nothing reads it now: CS0414
+        Assert.Contains("s_soil = (10, 0)", parts[^1], StringComparison.Ordinal);
+        Assert.Contains("    /// <summary>For derived classes.</summary>\n    internal const int Wait = 1800;", parts[0], StringComparison.Ordinal); // CS0666
+    }
+
+    [Fact]
+    public void ADocumentThatCodePutsOnALayerIsAPageOnLayerZeroAndIsNoted()
+    {
+        WriteGame("""{ "type": "PauseMenu", "name": "PauseMenu", "props": { "Source": "Assets/UI/pause.rml" } }""", "public partial class PauseMenu : UiDocument;");
+        Assert.Equal(0, Run());
+
+        Assert.Equal("Assets/UI/pause.rml", (string?)Components("PauseMenu")["UiPage"]!["Source"]);
+        Assert.Contains("is on no layer in this scene", Json(ProjectUpgrade.ReportFileName)["scenes"]![0]!["notes"]!.ToJsonString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -400,6 +400,11 @@ express). A `LESS_OR_EQUAL` test with a depth bias and the colour pass's own dis
   instances outside the band collapse before any wind math. A level batch draws only while one of its trees is in range
   (exact per instance). Shadows switch hard at the range ends. The per-level
   materials prepare on their first draw, like any material: the Forest prewarms them.
+- **LowPoly trees** get impostors too. The bake reads the blobs' vertex colours, takes the coarsest level (the one the
+  impostor replaces, so the facets match) and adds no occlusion of its own. Their flat `StandardMaterial3D`s have no
+  per-instance range or variation, so every level, the impostor included, switches per chunk whatever `LodSelection`
+  says. An impostor is about 12 MB of GPU memory per variant at the default 8 × 128 px; thin leaves (palm fronds) break
+  up at 64 px.
 
 ### Species
 

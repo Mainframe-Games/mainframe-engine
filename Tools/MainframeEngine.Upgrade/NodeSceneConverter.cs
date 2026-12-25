@@ -476,13 +476,17 @@ public static class NodeSceneConverter
         Node? above = node.Parent;
         while (above is not (null or UiLayer or UiPanel3D))
             above = above.Parent;
-        if (above is not UiLayer layer)
+        if (above is UiPanel3D) // has taken it, or has been reported
+            return false;
+        var layer = above as UiLayer;
+        // A game's view may be a scene of its own, which code puts under a layer.
+        if (layer is null && !to.Note("is on no layer in this scene; its page is on layer 0: set Layer to that of the UiLayer the code put it under"))
         {
-            if (above is null) // a panel has taken it, or has been reported
-                to.Problem("is on no layer");
+            to.Problem("is on no layer");
             return false;
         }
 
+        layer ??= new UiLayer { Layer = 0 };
         to.Entity(new UiPage(node.Source)
         {
             Layer = layer.Layer,
@@ -936,6 +940,12 @@ public static class NodeSceneConverter
         public void Problem(Node node, string text)
         {
             Problems.Add(Say(node, text));
+        }
+
+        public bool Note(Node node, string text)
+        {
+            Game?.Note(Say(node, text));
+            return Game is not null;
         }
 
         private string Say(Node node, string text)
@@ -1762,6 +1772,10 @@ public readonly struct NodeConversion
 
     /// <summary>Says what cannot be converted. The scene is then not written.</summary>
     public void Problem(string text) => _work.Problem(_node, text);
+
+    /// <summary>Says what is left to do by hand in the report of a game's conversion.</summary>
+    /// <returns>Whether a game is converted. Without one there is no report.</returns>
+    internal bool Note(string text) => _work.Note(_node, text);
 
     /// <summary>The entity of a node above this one; null without.</summary>
     internal Entity EntityOf(Node node) => _work.Entities.GetValueOrDefault(node);
