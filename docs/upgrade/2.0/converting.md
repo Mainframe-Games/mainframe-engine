@@ -6,7 +6,8 @@ against 2.0 without a warning, and `upgrade-report.json` lists what is left: the
 
 ## Before
 
-1. Record the baseline on 1.3 and commit it ([Keeping the game the same](sameness.md#recording-a-baseline)). 2.0 cannot record it any more.
+1. Record the baseline on 1.3 and commit it ([Keeping the game the same](sameness.md#recording-a-baseline)). 2.0 cannot record it any more. The 1.3 package does not contain `mfe`: run it
+   [from a checkout of the engine](sameness.md#mfe-on-13). Look into `watch.jsonl` before you commit: `"values":{}` on every line says that nothing but the pictures is compared.
 2. Point the game's package references at 2.0. The game does not build at this point, and does not have to: the command reads the code without building it.
 3. Commit. The command stops when there are uncommitted changes, so that its work is one diff.
 
@@ -44,6 +45,7 @@ The engine's nodes become entities as with [`mfe scene upgrade`](../../assets/en
 | A `PackedScene` or a `Resource` | A `ResourceHandle<EntityScene>` or `ResourceHandle<T>` |
 | What the constructor sets on the engine type | On the entity's components |
 | A `Node2D` class that only draws | A [`Drawing`](../../2d/sprites-of-entities.md#drawings) with the class as its picture |
+| A `UiDocument` that is on no `UiLayer` of its scene, because code adds it to one | A `UiPage` on layer 0; a note in the report. Set its `Layer` |
 | A group | A tag: `"enemies"` is `EnemiesGroup` |
 | A signal connection, a `ProcessPriority` | Nothing; a note in the report |
 | A node of an engine type without components (a `Ragdoll3D`, a `RayCast3D`) | An entity with its place; a note in the report |
@@ -93,7 +95,8 @@ public static partial class PlayerSystems
 ```
 
 - **`OnReady` and `OnEnterTree`** are one system that runs once for each entity: the tag `PlayerReady` says that it has.
-- **Constants and nested enums and structs** stay in the component when they need nothing that is gone.
+- **Constants and nested enums and structs** stay in the component when they need nothing that is gone. `protected` ones are `internal` there. A `static readonly` field that only the
+  callbacks read is left in the comment.
 - **Fields that an unmanaged component cannot hold** (strings are a `StringName`; arrays, lists and `System.Drawing.Color` have no counterpart) are left in the comment, and the report has
   the values that the scenes gave them.
 - **Other code that uses nodes,** and code that uses that code, is put in `#if MAINFRAME_1X`. Port it and take the lines out, or delete it. Nothing defines that symbol.
@@ -101,6 +104,15 @@ public static partial class PlayerSystems
 - **`GameHost.Run`** gets the new setup and its assembly.
 
 The code is read, not compiled, so a type is known by its name. Look over what was switched off when a class of the game has the name of a node type that is gone.
+
+### What it does not see
+
+- **Tests that use nodes are switched off too,** and nothing fails: when all tests of a project are, `dotnet test` says `No test is available` and exits with 0. Compare the number of tests that
+  run with that on 1.3.
+- **Members that are gone from a type that stays** are compile errors: `ModelImporter.ImportNodes` is `ImportEntities` now, and returns an `EntityScene`.
+- **Top-level code** is switched off statement by statement. A statement after it that uses its variables does not compile (`CS0103`). This hits small tool projects beside the game; port them, or take
+  them out of the solution until then.
+- **`engineVersion` in `project.mfproj`** stays, and the game logs a warning at each start. Set it by hand.
 
 ## The worklist
 
@@ -123,10 +135,23 @@ The code is read, not compiled, so a type is known by its name. Look over what w
 `groups` and `paths` are what the code asks for, `notes` what the command could not carry over, and `guide` the entries of [Node patterns in 2.0](patterns.md) that apply. The notes of each scene
 are in `scenes`.
 
+## How much is left
+
+It depends on where the game keeps its content. Three games of 16,000 to 33,000 lines, converted with this command:
+
+| Game | Scenes and entities | Entries of the worklist | Of them switched off | Callbacks | Before any port |
+|---|---|---|---|---|---|
+| City builder: one scene with one node, the rest made in code | 1, with 1 | 32 | 3 | 52 | Builds. A black picture. The simulation has no nodes: its 193 tests pass |
+| First-person game: levels made in code | 2, with 2 | 71 | 31, 20 of them test code | 67 | Builds, but for a tool with top-level code. A black picture, and none of its 113 tests run |
+| 2D and 3D shop game: levels made in scenes | 41, with 1,035 | 76 | 8 | 101 | Builds. The levels are drawn, nobody moves, and it stays on its boot scene, which code leaves. The 423 tests of its rules pass |
+
+Code without nodes comes through as it is. Before the port, on 1.3, it pays to move rules out of node classes, and what does not change out of code into scenes.
+
 ## After
 
-1. Build. The game starts and shows its scenes, and nothing in them has behaviour.
-2. Port one class at a time: write the body of each system, move what is left in comments, and delete the comments. Start with what the watch list has.
+1. Build. The game starts and shows its scenes, and nothing in them has behaviour. A game that makes its world in code shows nothing yet.
+2. Port one class at a time: write the body of each system, move what is left in comments, and delete the comments. Start with the class that makes the others: with a world made in code that is the one
+   in the main scene, and until its `OnReady` is ported no other system has an entity to run on. Then take what the watch list has.
 3. Run [`mfe upgrade verify`](sameness.md#comparing-on-20) after each class. It names the first tick and value that differ.
 4. When it passes, delete `upgrade-report.json`, and the code in `#if MAINFRAME_1X` that is not needed. Keep `upgrade-map.json` as long as the baseline is compared.
 
