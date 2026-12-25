@@ -322,10 +322,10 @@ MFJOLT_API int32_t mfjolt_shapes_overlap(const mfjolt_shape *first, const mfjolt
 	return Overlap(In(first), a, In(second), b) ? 1 : 0;
 }
 
-MFJOLT_API uint32_t mfjolt_read_touching(const mfjolt_world *world, uint32_t id, uint64_t *user_data, uint32_t capacity)
+MFJOLT_API uint32_t mfjolt_read_touching(const mfjolt_world *world, uint32_t id, mfjolt_touch *touches, uint32_t capacity)
 {
 	const Body *body = world->Find(id);
-	return body != nullptr ? world->mTouches.Read(body->GetID(), world->mSystem, user_data, capacity) : 0;
+	return body != nullptr ? world->mTouches.Read(body->GetID(), world->mSystem, touches, capacity) : 0;
 }
 
 } // extern "C"

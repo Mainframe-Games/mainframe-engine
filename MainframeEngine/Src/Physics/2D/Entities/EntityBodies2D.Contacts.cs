@@ -1,3 +1,4 @@
+using System.Numerics;
 using Box2D.NET;
 using MainframeEngine.Ecs;
 using static Box2D.NET.B2Bodies;
@@ -43,12 +44,15 @@ internal sealed unsafe partial class EntityBodies2D
                 ref readonly var contact = ref _touching[i];
                 if (contact.manifold.pointCount == 0)
                     continue;
-                _contacts.Add(given.Entity, EntityWith(contact.shapeIdA)); // one of the two is the body's own, which is no pair
-                _contacts.Add(given.Entity, EntityWith(contact.shapeIdB));
+                var (a, b) = (EntityWith(contact.shapeIdA), EntityWith(contact.shapeIdB));
+                var isFirst = a == given.Entity;
+                _contacts.Add(given.Entity, isFirst ? b : a, HitOf(contact, isFirst));
             }
         }
 
-        _contacts.End(_world, static (body, other) => new ContactBegan(body, other), static (body, other) => new ContactEnded(body, other));
+        _contacts.End(_world,
+            static (body, other, hit) => new ContactBegan(body, other) { Position = hit.Position, Normal = hit.Normal, Velocity = hit.Velocity, Impulse = hit.Impulse },
+            static (body, other, _) => new ContactEnded(body, other));
 
         _inTriggers.Begin();
         foreach (var chunk in _triggers)
@@ -73,7 +77,31 @@ internal sealed unsafe partial class EntityBodies2D
             }
         }
 
-        _inTriggers.End(_world, static (trigger, other) => new TriggerEntered(trigger, other), static (trigger, other) => new TriggerExited(trigger, other));
+        _inTriggers.End(_world, static (trigger, other, _) => new TriggerEntered(trigger, other), static (trigger, other, _) => new TriggerExited(trigger, other));
+    }
+
+    // As the body of one of the two shapes meets the other.
+    private EntityPairs.Hit HitOf(in B2ContactData contact, bool isFirst)
+    {
+        var points = contact.manifold.points;
+        var (at, along, impulse) = (Vector2.Zero, 0f, 0f);
+        for (var i = 0; i < contact.manifold.pointCount; i++)
+        {
+            ref readonly var point = ref points[i];
+            at += new Vector2(point.point.X, point.point.Y) / contact.manifold.pointCount;
+            along = Math.Min(along, point.normalVelocity); // negative when they come together
+            impulse += point.totalNormalImpulse;
+        }
+
+        // How they slide has hardly changed since. The normal is from the first to the second.
+        var (bodyA, bodyB) = (b2Shape_GetBody(contact.shapeIdA), b2Shape_GetBody(contact.shapeIdB));
+        var place = PhysicsSpace2D.ToB2(at);
+        var slide = b2Sub(b2Body_GetWorldPointVelocity(bodyA, place), b2Body_GetWorldPointVelocity(bodyB, place));
+        var normal = new Vector2(contact.manifold.normal.X, contact.manifold.normal.Y);
+        var velocity = new Vector2(slide.X, slide.Y);
+        velocity += normal * (-along - Vector2.Dot(velocity, normal));
+        var sign = isFirst ? 1f : -1f;
+        return new(new(at * _pixelsPerMeter, 0f), new(normal * -sign, 0f), new(velocity * sign * _pixelsPerMeter, 0f), impulse * _pixelsPerMeter);
     }
 
     private Entity EntityWith(B2ShapeId shape) => _space.EntityOf(b2Shape_GetBody(shape));

@@ -789,7 +789,9 @@ MFJOLT_API uint32_t mfjolt_step(mfjolt_world *world, float delta, uint32_t subst
 	if (delta > 0.0f && std::isfinite(delta))
 	{
 		world->mSystem.SetContactListener(world->mTouches.GetCount() > 0 ? &world->mTouches : nullptr);
-		result = uint32_t(world->mSystem.Update(delta, int(Clamp(substeps, uint32_t(1), uint32_t(64))), &world->mTemp, &world->mJobs));
+		const uint32_t steps = Clamp(substeps, uint32_t(1), uint32_t(64));
+		world->mTouches.BeginStep(delta / float(steps));
+		result = uint32_t(world->mSystem.Update(delta, int(steps), &world->mTemp, &world->mJobs));
 		if (world->mTouches.GetCount() > 0)
 			world->mTouches.EndStep(world->mSystem);
 	}

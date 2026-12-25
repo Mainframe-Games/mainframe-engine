@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace MainframeEngine.Ecs;
 
 /// <summary>
@@ -6,7 +8,22 @@ namespace MainframeEngine.Ecs;
 /// </summary>
 /// <param name="Body">The entity that reports.</param>
 /// <param name="Other">What it touches.</param>
-public readonly record struct ContactBegan(Entity Body, Entity Other);
+public readonly record struct ContactBegan(Entity Body, Entity Other)
+{
+    /// <summary>The middle of where they touch. In 2D this and the others have pixels in X and Y.</summary>
+    public Vector3 Position { get; init; }
+
+    /// <summary>Of the surface there, away from <see cref="Other"/>.</summary>
+    public Vector3 Normal { get; init; }
+
+    /// <summary>How <see cref="Body"/> moved past <see cref="Other"/> there, before they met. Along <see cref="Normal"/> it is how hard they hit, across it how much they slide.</summary>
+    public Vector3 Velocity { get; init; }
+
+    /// <summary>
+    /// About what it took to stop them, in kg m/s: how heavy the hit was. It is near 0 for bodies that were laid together, and 0 between two that nothing moves.
+    /// </summary>
+    public float Impulse { get; init; }
+}
 
 /// <summary>An event: <paramref name="Other"/> no longer touches <paramref name="Body"/>. Either may be gone (<see cref="World.IsAlive"/>).</summary>
 /// <param name="Body">The entity that reports.</param>
@@ -61,9 +78,15 @@ public struct Trigger2D(uint mask)
 /// </summary>
 internal sealed class EntityPairs
 {
-    private readonly record struct Pair(ulong Of, ulong Other) : IComparable<Pair>
+    /// <summary>How the two met.</summary>
+    internal readonly record struct Hit(Vector3 Position, Vector3 Normal, Vector3 Velocity, float Impulse);
+
+    // The hardest of several hits comes first.
+    private readonly record struct Pair(ulong Of, ulong Other, Hit Hit) : IComparable<Pair>
     {
-        public int CompareTo(Pair other) => Of != other.Of ? Of.CompareTo(other.Of) : Other.CompareTo(other.Other);
+        public int CompareTo(Pair other) => Compare(other) is var order and not 0 ? order : other.Hit.Impulse.CompareTo(Hit.Impulse);
+
+        public int Compare(in Pair other) => Of != other.Of ? Of.CompareTo(other.Of) : Other.CompareTo(other.Other);
     }
 
     private Pair[] _now = new Pair[64];
@@ -79,24 +102,24 @@ internal sealed class EntityPairs
     }
 
     /// <summary>The two touch. The same pair may come more than once.</summary>
-    public void Add(Entity of, Entity other)
+    public void Add(Entity of, Entity other, in Hit hit = default)
     {
         if (other.IsNull || other == of)
             return;
         if (_count == _now.Length)
             Array.Resize(ref _now, _count * 2);
-        _now[_count++] = new Pair(of.Bits, other.Bits);
+        _now[_count++] = new Pair(of.Bits, other.Bits, hit);
     }
 
     /// <summary>Sends what ended since the last step, then what began.</summary>
-    public void End<TBegan, TEnded>(World world, Func<Entity, Entity, TBegan> began, Func<Entity, Entity, TEnded> ended)
+    public void End<TBegan, TEnded>(World world, Func<Entity, Entity, Hit, TBegan> began, Func<Entity, Entity, Hit, TEnded> ended)
     {
         var now = _now.AsSpan(0, _count);
         now.Sort();
         var unique = 0;
         foreach (var pair in now)
         {
-            if (unique == 0 || now[unique - 1] != pair)
+            if (unique == 0 || now[unique - 1].Compare(pair) != 0)
                 now[unique++] = pair;
         }
 
@@ -108,15 +131,15 @@ internal sealed class EntityPairs
     }
 
     // Those of the first list that the second does not have.
-    private static void SendMissing<T>(ReadOnlySpan<Pair> pairs, ReadOnlySpan<Pair> without, Events<T> events, Func<Entity, Entity, T> make)
+    private static void SendMissing<T>(ReadOnlySpan<Pair> pairs, ReadOnlySpan<Pair> without, Events<T> events, Func<Entity, Entity, Hit, T> make)
     {
         var at = 0;
         foreach (var pair in pairs)
         {
-            while (at < without.Length && without[at].CompareTo(pair) < 0)
+            while (at < without.Length && without[at].Compare(pair) < 0)
                 at++;
-            if (at == without.Length || without[at] != pair)
-                events.Send(make(Entity.FromBits(pair.Of), Entity.FromBits(pair.Other)));
+            if (at == without.Length || without[at].Compare(pair) != 0)
+                events.Send(make(Entity.FromBits(pair.Of), Entity.FromBits(pair.Other), pair.Hit));
         }
     }
 }

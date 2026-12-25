@@ -24,6 +24,8 @@ public sealed class EntityContacts3DTests : IDisposable
 
     private World World => _h.Tree.World;
 
+    private ContactBegan[] Began() => [.. _began.Read().ToArray().Select(static it => new ContactBegan(it.Body, it.Other))]; // who, not how
+
     [Fact]
     public void AReportingBodyTellsWhatItTouches()
     {
@@ -32,16 +34,42 @@ public sealed class EntityContacts3DTests : IDisposable
         Spawn(1, x: 5);
 
         _h.Run(5);
-        Assert.Empty(_began.Read().ToArray());
+        Assert.Empty(Began());
 
         _h.RunSeconds(3); // it falls, lies still and goes to sleep
-        Assert.Equal([new ContactBegan(box, ground)], _began.Read().ToArray());
+        Assert.Equal([new ContactBegan(box, ground)], Began());
         Assert.Empty(_ended.Read().ToArray());
 
         World.Get<BodyVelocity3D>(box).Linear = Up(8);
         _h.Run(10);
-        Assert.Empty(_began.Read().ToArray());
+        Assert.Empty(Began());
         Assert.Equal([new ContactEnded(box, ground)], _ended.Read().ToArray());
+    }
+
+    [Theory]
+    [InlineData(4f, 0f)]
+    [InlineData(20f, 0.5f)] // so fast that it is never closer than some centimetres after a step
+    public void AContactTellsHowTheyMet(float speed, float bounce)
+    {
+        var ground = SpawnGround(reports: true);
+        var ball = World.Spawn(new LocalTransform(new Vector3(2, 2, 0)), new Collider3D(new SphereShape3D { Radius = 0.5f }), new BodyVelocity3D(new Vector3(1, -speed, 0)),
+            new Body3D(3f) { ReportsContacts = true, Bounce = bounce, GravityScale = 0f, LinearDamping = 0f });
+        ContactBegan[] hits = [];
+        for (var i = 0; i < 60 && hits.Length == 0; i++)
+        {
+            _h.Run(1);
+            hits = _began.Read().ToArray();
+        }
+
+        var hit = Assert.Single(hits, it => it.Body == ball);
+        Assert.Equal(ground, hit.Other);
+        Assert.Equal(1f, hit.Normal.Y, 3);
+        Assert.True(Vector3.Distance(new Vector3(1, -speed, 0), hit.Velocity) < 0.05f, $"{hit.Velocity}");
+        Assert.InRange(hit.Position.Y, -0.1f, 0.4f);
+        Assert.InRange(hit.Position.X, 2f, 2.6f);
+        Assert.Equal(3f * speed * (1f + bounce), hit.Impulse, 0.2f);
+        var other = Assert.Single(hits, it => it.Body == ground);
+        Assert.Equal((-hit.Normal, -hit.Velocity, hit.Impulse, hit.Position), (other.Normal, other.Velocity, other.Impulse, other.Position));
     }
 
     [Fact]
@@ -53,7 +81,7 @@ public sealed class EntityContacts3DTests : IDisposable
         _h.RunSeconds(1);
 
         ContactBegan[] expected = [new(ground, box), new(box, ground)];
-        Assert.Equal(expected.OrderBy(static pair => pair.Body.Bits), _began.Read().ToArray());
+        Assert.Equal(expected.OrderBy(static pair => pair.Body.Bits), Began());
     }
 
     [Fact]
@@ -62,11 +90,11 @@ public sealed class EntityContacts3DTests : IDisposable
         var ground = SpawnGround(reports: false);
         var box = Spawn(0.5f, reports: false);
         _h.RunSeconds(0.5f);
-        Assert.Empty(_began.Read().ToArray());
+        Assert.Empty(Began());
 
         World.Get<Body3D>(box).ReportsContacts = true;
         _h.Run(2);
-        Assert.Equal([new ContactBegan(box, ground)], _began.Read().ToArray());
+        Assert.Equal([new ContactBegan(box, ground)], Began());
 
         World.Get<Body3D>(box).ReportsContacts = false;
         _h.Run(2);
@@ -79,7 +107,7 @@ public sealed class EntityContacts3DTests : IDisposable
         var ground = SpawnGround(reports: true);
         var box = Spawn(0.5f);
         _h.RunSeconds(0.5f);
-        Assert.Equal([new ContactBegan(ground, box)], _began.Read().ToArray());
+        Assert.Equal([new ContactBegan(ground, box)], Began());
 
         World.Despawn(box);
         _h.Run(1);
@@ -157,7 +185,7 @@ public sealed class EntityContacts3DTests : IDisposable
         for (var i = 0; i < 100; i++)
             Spawn(0.5f, x: (i % 40 - 20) * 1.1f, reports: true);
         _h.RunSeconds(4);
-        Assert.NotEmpty(_began.Read().ToArray());
+        Assert.NotEmpty(Began());
 
         Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {

@@ -170,17 +170,24 @@ public:
 	void OnContactAdded(const Body &first, const Body &second, const ContactManifold &manifold, ContactSettings &) override { Add(first, second, manifold); }
 	void OnContactPersisted(const Body &first, const Body &second, const ContactManifold &manifold, ContactSettings &) override { Add(first, second, manifold); }
 
+	// Before a step of substeps this long.
+	void BeginStep(float delta) { mDelta = delta; }
+
 	// After a step: pairs that were not seen in it stay only while both bodies sleep.
 	void EndStep(const PhysicsSystem &system);
 
 	// The bodies that touch `body` after the last step.
-	uint32 Read(const BodyID &body, const PhysicsSystem &system, uint64_t *user_data, uint32 capacity) const;
+	uint32 Read(const BodyID &body, const PhysicsSystem &system, mfjolt_touch *touches, uint32 capacity) const;
 
 private:
 	struct Pair
 	{
 		uint32 mBody; // reports
 		uint32 mOther;
+		RVec3 mPosition;
+		Vec3 mNormal;   // from the other one
+		Vec3 mVelocity; // of the body, past the other one, before they met
+		float mImpulse;
 
 		bool operator<(const Pair &other) const { return mBody != other.mBody ? mBody < other.mBody : mOther < other.mOther; }
 		bool operator==(const Pair &other) const { return mBody == other.mBody && mOther == other.mOther; }
@@ -190,6 +197,7 @@ private:
 
 	Array<uint8> mReports; // by the number of the body in its id
 	uint32 mCount = 0;
+	float mDelta = 0.0f;
 	std::mutex mLock;
 	Array<Pair> mSeen;     // in this step, in any order
 	Array<Pair> mTouching; // after the last step, sorted
