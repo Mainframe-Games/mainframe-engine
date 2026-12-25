@@ -149,8 +149,9 @@ public static class TreeImpostorBaker
 
         // Surfaces and their bake materials (textures decoded once).
         var textures = new Dictionary<Texture2D, BakeTexture>(ReferenceEqualityComparer.Instance);
-        var surfaces = new List<(MeshSurface Surface, BakeMaterial Material, float[] Occlusion)>();
+        var surfaces = new List<(MeshSurface Surface, BakeMaterial Material, float[] Occlusion, Vector3[] Colors)>();
         var cutoff = 0.5f;
+        var foliage = false;
         var bounds = Aabb.Empty;
         for (var s = 0; s < mesh.SurfaceCount; s++)
         {
@@ -159,18 +160,23 @@ public static class TreeImpostorBaker
                 continue;
             var material = mesh.GetSurfaceMaterial(s) ?? (s == 0 ? bark : leaves);
             var bake = BakeMaterialOf(material, textures, s > 0);
+            foliage |= material is FoliageMaterial3D;
             if (bake.Cutoff > 0f)
                 cutoff = bake.Cutoff;
             var occlusion = new float[surface.VertexCount];
             for (var i = 0; i < occlusion.Length; i++)
                 occlusion[i] = surface.Custom0.Length == occlusion.Length && surface.Custom0[i].W > 0f ? Math.Clamp(surface.Custom0[i].W, 0f, 1f) : 1f;
-            surfaces.Add((surface, bake, occlusion));
+            // Standard materials multiply by a colour stream (LowPoly blobs vary theirs); foliage materials do not read one.
+            Vector3[] colors = material is StandardMaterial3D && surface.Colors.Length == surface.VertexCount
+                ? Array.ConvertAll(surface.Colors, static c => ColorSpace.SrgbToLinear(new Vector3(c.X, c.Y, c.Z)))
+                : [];
+            surfaces.Add((surface, bake, occlusion, colors));
             bounds = bounds.Merge(surface.Bounds);
         }
 
         var center = bounds.IsEmpty ? Vector3.Zero : bounds.Center;
         var radius = 1e-3f;
-        foreach (var (surface, _, _) in surfaces)
+        foreach (var (surface, _, _, _) in surfaces)
             foreach (var p in surface.Positions)
                 radius = MathF.Max(radius, Vector3.Distance(p, center));
         radius *= 1.01f;
@@ -192,8 +198,8 @@ public static class TreeImpostorBaker
                 right.Z * k, -up.Z * k, -direction.Z * k, 0f,
                 -Vector3.Dot(center, right) * k + half, Vector3.Dot(center, up) * k + half, Vector3.Dot(center, direction) * k, 1f);
             raster.Clear();
-            foreach (var (surface, material, occlusion) in surfaces)
-                raster.Draw(surface.Positions, surface.Normals, surface.UVs, surface.Indices, toSamples, material, occlusion);
+            foreach (var (surface, material, occlusion, colors) in surfaces)
+                raster.Draw(surface.Positions, surface.Normals, surface.UVs, surface.Indices, toSamples, material, occlusion, colors);
             var pixels = raster.Resolve();
 
             // View-space normals to object space; depth along the view from the centre, ±radius → 0..1.
@@ -213,7 +219,7 @@ public static class TreeImpostorBaker
             // Ambient occlusion: the mesh's vertex AO × the canopy's depth-based self-occlusion (what screen-space AO finds
             // in the mesh's crevices and cannot find on the flat quad).
             var depthAo = BakeImages.DepthOcclusion(pixels, cell, cell, radius: 0.06f * cell, bias: 0.04f * radius * k,
-                strength: 0.5f);
+                strength: foliage ? 0.5f : 0f); // solid LowPoly blobs have no crevices: they would only turn darker than the mesh
             for (var y = 0; y < cell; y++)
             {
                 for (var x = 0; x < cell; x++)
@@ -260,7 +266,9 @@ public static class TreeImpostorBaker
                     TreeBakeCache.Add(hash, f.ThicknessTexture);
                     break;
                 case StandardMaterial3D m:
-                    TreeBakeCache.Add(hash, $"standard|{m.AlbedoColor.ToArgb()}|{m.Transparency}|{m.AlphaCutoff}|{m.DoubleSided}|");
+                    if (surface.Colors.Length > 0)
+                        TreeBakeCache.Add<System.Numerics.Vector4>(hash, surface.Colors);
+                    TreeBakeCache.Add(hash, $"solid|{m.AlbedoColor.ToArgb()}|{m.Transparency}|{m.AlphaCutoff}|{m.DoubleSided}|");
                     TreeBakeCache.Add(hash, m.AlbedoTexture);
                     break;
                 case { } other:

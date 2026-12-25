@@ -42,7 +42,18 @@ The main scene is always included; `--scene <path>` (repeatable) limits or adds 
 user-data folder, so it starts without saves and never touches the player's own. Other options: `mfe upgrade baseline
 help`.
 
+### mfe on 1.3
+
+The `MainframeEngine` package has `mfe` in it from 2.0 on (`tools/mfe`), and only 1.3 can record. Run the one of the last 1.x release from a checkout, with the project folder of the game:
+
+```bash
+git clone --recurse-submodules --branch v1.3.1 https://github.com/Mainframe-Games/mainframe-engine.git engine-1.3
+dotnet run --project engine-1.3/Tools/MainframeEngine.Cli -c Release -- upgrade baseline --project MyGame
+```
+
 ### The watch list
+
+A game whose scenes have no physics bodies, such as a city builder or one of menus, has nothing to watch without a list: write one, or only pictures are compared.
 
 Without a list, the watched values are the global position and rotation of every physics body that can move (every
 `PhysicsBody2D`/`3D` except plain static bodies). `upgrade/watch.json` names the values instead:
@@ -151,6 +162,7 @@ HUD, audio, an autoload and a save. `v2` is the same game of entities and system
 | Asynchronous loads | A load finishes on another frame from run to run | Record and compare with `--sync-load` |
 | Wall clock | `DateTime.Now` and stopwatch reads in gameplay differ every run | Use the `GameTime` the callbacks pass |
 | 3D physics after a contact | 2.0 runs on Jolt: piles and thrown props end up elsewhere | Watch what the game decides (a goal reached, a door open), not where a crate stopped ([MF2010](patterns.md#MF2010)) |
+| The display's scale | On a Retina display the pictures have twice the size; `verify` stops at the first one and names both sizes | Record and compare on the same display. Without the PNGs in the baseline's folder only values and events are compared |
 | Float sums | Parallel systems may add floats in another order | Compare with a tolerance, never exact equality |
 
 ## Tolerances

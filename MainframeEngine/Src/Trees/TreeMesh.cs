@@ -125,7 +125,7 @@ public sealed class TreeMesh : Resource
     private readonly Lock _impostorGate = new();
 
     /// <summary>
-    /// The octahedral impostor of the finest level drawn with <paramref name="bark"/> and <paramref name="leaves"/>
+    /// The octahedral impostor of the finest level (LowPoly: the coarsest) drawn with <paramref name="bark"/> and <paramref name="leaves"/>
     /// (ADR 0172; <see cref="TreeImpostorBaker"/>), baked on first use and kept with this mesh (not saved).
     /// </summary>
     public TreeImpostor GetImpostor(Material? bark, Material? leaves, TreeImpostorOptions? options = null)
@@ -137,7 +137,8 @@ public sealed class TreeMesh : Resource
             if (_impostors.TryGetValue((bark, leaves), out var impostor))
                 return impostor;
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            impostor = TreeImpostorBaker.BakeCached(Lods[0], bark, leaves, options);
+            // A LowPoly tree's levels differ in facet size: the impostor looks like the level it replaces.
+            impostor = TreeImpostorBaker.BakeCached(Style == TreeStyle.LowPoly ? Lods[^1] : Lods[0], bark, leaves, options);
             Log.Debug($"[Trees] Baked the impostor of '{Options?.ResourceName}' seed {Seed} in {watch.Elapsed.TotalMilliseconds:0} ms.");
             _impostors.Add((bark, leaves), impostor);
             return impostor;
