@@ -21,7 +21,7 @@ internal abstract class EmitterVoices<T>
     protected EmitterVoices() => _stop = Stop;
 
     /// <summary>What every kind of emitter has.</summary>
-    protected readonly record struct Sound(ResourceHandle<AudioStream> Stream, AudioBusName Bus, float From, int Priority, bool Loop, bool Paused, bool PlaysWhilePaused, VirtualMode Mode)
+    protected readonly record struct Sound(ResourceHandle<AudioStream> Stream, AudioBusName Bus, float From, int Priority, bool Loop, bool Paused, bool PlaysWhilePaused, VirtualMode Mode, bool ThroughWalls = true)
     {
         public bool RunsWhile(bool gamePaused) => !Paused && (!gamePaused || PlaysWhilePaused);
     }
@@ -141,6 +141,7 @@ internal abstract class EmitterVoices<T>
                 voice.Grains.SendTo(server, voice.Handle);
             }
 
+            server.Hear(voice, view.Entities[row], sound.ThroughWalls);
             return true;
         }
 
@@ -174,7 +175,7 @@ internal abstract class EmitterVoices<T>
             return;
         voice.Params = Place(server, emitter, view, row, ref voice.Track);
         ReadGrains(view, row, voice);
-        server.Offer(voice);
+        server.Hear(voice, view.Entities[row], SoundOf(emitter).ThroughWalls);
     }
 
     private static void ReadGrains(in ChunkView view, int row, EmitterVoice voice)
@@ -233,7 +234,8 @@ internal sealed class EmitterVoices3D : EmitterVoices<AudioEmitter3D>
 
     protected override bool IsIdle(in AudioEmitter3D emitter) => !emitter.Playing && emitter.Voice == 0;
 
-    protected override Sound SoundOf(in AudioEmitter3D e) => new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused, e.VirtualMode);
+    protected override Sound SoundOf(in AudioEmitter3D e) =>
+        new(e.Stream, e.Bus, e.From, e.Priority, e.Loop, e.Paused, e.PlaysWhilePaused, e.VirtualMode, e.ThroughWalls);
 
     protected override (bool Playing, bool Restart, int Voice) StateOf(in AudioEmitter3D emitter) => (emitter.Playing, emitter.Restart, emitter.Voice);
 

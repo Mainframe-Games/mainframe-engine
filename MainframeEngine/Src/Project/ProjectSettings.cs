@@ -212,6 +212,7 @@ public sealed class ProjectSettings
             BusLayoutPath = Audio.BusLayout,
             SampleRate = Audio.SampleRate,
             BufferMilliseconds = Audio.BufferMilliseconds,
+            OccluderLayers = Audio.OccluderLayers,
         },
     };
 }
@@ -377,6 +378,9 @@ public sealed class AudioProjectSettings
             field = value;
         }
     } = 10;
+
+    /// <summary><see cref="AudioServer.OccluderLayers"/>.</summary>
+    public uint OccluderLayers { get; set; }
 }
 
 /// <summary>The <c>localization</c> section (the M9 <c>LocalizationOptions</c>).</summary>

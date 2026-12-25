@@ -131,6 +131,9 @@ public struct AudioEmitter3D(ResourceHandle<AudioStream> stream)
     /// <summary>Shifts the pitch with its speed and the listener's.</summary>
     public bool DopplerTracking;
 
+    /// <summary>It is not muffled by what is in its way (<see cref="AudioServer.OccluderLayers"/>), as a voice on the radio.</summary>
+    public bool ThroughWalls;
+
     internal bool Restart;
     internal int Voice; // its voice in EmitterVoices, from 1
 

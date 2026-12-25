@@ -289,7 +289,7 @@ internal sealed class AudioStats(DevOverlaySources sources)
 
     public bool Has;
     public string Device = "";
-    public int Voices, TotalVoices, Underruns, Virtual, PromotionsPerSecond;
+    public int Voices, TotalVoices, Underruns, Virtual, PromotionsPerSecond, Rays;
     public long Steals;
     private long _promotions = -1;
     private long _promotionsSince;
@@ -313,7 +313,7 @@ internal sealed class AudioStats(DevOverlaySources sources)
         Device = audio.DeviceName;
         var stats = audio.Stats;
         (Voices, TotalVoices, Steals, Underruns) = (stats.ActiveVoices, stats.TotalVoices, stats.Steals, stats.Underruns);
-        Virtual = stats.VirtualVoices;
+        (Virtual, Rays) = (stats.VirtualVoices, stats.OcclusionRays);
         var now = Stopwatch.GetTimestamp();
         var seconds = Stopwatch.GetElapsedTime(_promotionsSince, now).TotalSeconds;
         if (_promotions >= 0 && seconds < 1)
