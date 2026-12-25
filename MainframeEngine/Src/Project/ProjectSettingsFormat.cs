@@ -353,7 +353,8 @@ public static class ProjectSettingsFormat
     private static void WriteAudio(Utf8JsonWriter w, AudioProjectSettings s)
     {
         var d = new AudioProjectSettings();
-        if (s.Enabled == d.Enabled && s.BusLayout == d.BusLayout && s.SampleRate == d.SampleRate && s.BufferMilliseconds == d.BufferMilliseconds)
+        if (s.Enabled == d.Enabled && s.BusLayout == d.BusLayout && s.SampleRate == d.SampleRate && s.BufferMilliseconds == d.BufferMilliseconds
+            && s.OccluderLayers == d.OccluderLayers)
             return;
         w.WriteStartObject("audio");
         if (s.Enabled != d.Enabled)
@@ -370,6 +371,8 @@ public static class ProjectSettingsFormat
             w.WriteNumber("sampleRate", s.SampleRate);
         if (s.BufferMilliseconds != d.BufferMilliseconds)
             w.WriteNumber("bufferMs", s.BufferMilliseconds);
+        if (s.OccluderLayers != d.OccluderLayers)
+            w.WriteNumber("occluderLayers", s.OccluderLayers);
         w.WriteEndObject();
     }
 
@@ -826,12 +829,13 @@ public static class ProjectSettingsFormat
 
         private void ReadAudio(JsonObject o, AudioProjectSettings s)
         {
-            Known(o, "audio.", "enabled", "busLayout", "sampleRate", "bufferMs");
+            Known(o, "audio.", "enabled", "busLayout", "sampleRate", "bufferMs", "occluderLayers");
             s.Enabled = Bool(o, "enabled", "audio.enabled", s.Enabled);
             if (o.ContainsKey("busLayout"))
                 s.BusLayout = String(o, "busLayout", "audio.busLayout");
             s.SampleRate = Int(o, "sampleRate", "audio.sampleRate", s.SampleRate, 8000, 384000);
             s.BufferMilliseconds = Int(o, "bufferMs", "audio.bufferMs", s.BufferMilliseconds, 1, 1000);
+            s.OccluderLayers = (uint)Int(o, "occluderLayers", "audio.occluderLayers", (int)s.OccluderLayers, 0, int.MaxValue);
         }
 
         private void ReadLocalization(JsonObject o, LocalizationProjectSettings s)

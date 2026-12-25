@@ -29,6 +29,12 @@ internal sealed class EmitterVoice
     public GranularParams Grains;
     public float Loudness; // with its buses, for whether it is heard
 
+    // What is in its way, for one in 3D.
+    public Entity Emitter;
+    public AudioServer.Wall Wall; // as it is heard
+    public AudioServer.Wall WallTo;
+    public double WallAt; // when that was looked at, on the server's clock
+
     // Its voice.
     public AudioVoiceHandle Handle; // which the server clears when the sound has ended or lost its voice
     public GranularParams Sent;
@@ -47,6 +53,7 @@ internal sealed class EmitterVoice
     public void Clear()
     {
         (Source, Handle, Track, Grains, Sent) = (null, default, VoiceTrack.None, default, default);
+        (Wall, WallTo, WallAt) = (default, default, double.NegativeInfinity);
         (IsNew, IsFar, IsLost, HasEnded) = (true, false, false, false);
     }
 }

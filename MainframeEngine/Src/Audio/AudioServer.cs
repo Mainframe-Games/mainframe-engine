@@ -38,6 +38,9 @@ public struct AudioOptions()
     /// <summary>Commands the game thread can have in flight to the audio thread before they wait for the next flush.</summary>
     public int CommandQueueCapacity = 4096;
 
+    /// <summary><see cref="AudioServer.OccluderLayers"/>.</summary>
+    public uint OccluderLayers = 0;
+
     /// <summary>Seed of the per-play pitch randomness (<see cref="AudioStream.PitchRandomness"/>); 0 = time-based (tests set it).</summary>
     internal uint RandomSeed = 0;
 }
@@ -61,6 +64,9 @@ public readonly record struct AudioServerStats(
 
     /// <summary>How often a sound that played without a voice got one.</summary>
     public long Promotions { get; init; }
+
+    /// <summary>Rays cast in the last frame for what is in the way of emitters (<see cref="AudioServer.OccluderLayers"/>).</summary>
+    public int OcclusionRays { get; init; }
 }
 
 /// <summary>A playing (or finished) voice; invalid once the sound ends, is stopped or is stolen.</summary>
@@ -133,6 +139,7 @@ public sealed partial class AudioServer : IFrameServer
         _options = options;
         _random = options.RandomSeed != 0 ? options.RandomSeed : (uint)Environment.TickCount64 | 1u;
         Tree = tree;
+        OccluderLayers = options.OccluderLayers;
         _commands = new SpscRing<AudioCommand>(Math.Max(64, options.CommandQueueCapacity));
         _root = new AudioMixRoot(output.Engine, output.Format, _commands, _events);
         _graph = BuildGraph(layout);
@@ -299,6 +306,7 @@ public sealed partial class AudioServer : IFrameServer
             {
                 VirtualVoices = _emitters.Playing + _emitters3D.Playing + _emitters2D.Playing - emitters,
                 Promotions = _promotions,
+                OcclusionRays = _rays,
             };
         }
     }
@@ -541,6 +549,8 @@ public sealed partial class AudioServer : IFrameServer
         var pitch = float.IsNaN(pitchScale) ? 1f : Math.Clamp(pitchScale, 0.01f, 16f);
         var parameters = VoiceParams.Default;
         ComputeOneShot(volume, pitch, position, ref parameters);
+        var wall = position is { } place && HasOccluders ? WallBefore(place, default) : default;
+        wall.Apply(ref parameters);
         stream.GetLoopFrames(source, out var loopStart, out var loopEnd);
         var handle = Play(source, _buses[busIndex], priority, stream.Loop, loopStart, loopEnd, position.HasValue, parameters, whilePaused, stream.PitchRandomness);
         if (!handle.IsValid)
@@ -548,6 +558,7 @@ public sealed partial class AudioServer : IFrameServer
 
         ref var slot = ref _slots[handle.Index];
         slot.OneShotVolume = volume;
+        slot.OneShotWall = wall;
         slot.OneShotPitch = pitch;
         slot.OneShotPosition = position ?? default;
         return handle;
@@ -767,13 +778,17 @@ public sealed partial class AudioServer : IFrameServer
         BeginEmitters();
         _emitters.Update(this, world, paused);
         _emitters3D.Update(this, world, paused);
+        HearThroughWalls();
         _emitters2D.Update(this, world, paused);
         ChooseVoices();
         world?.MusicPlayers.Update(this, paused);
     }
 
-    private void ComputeOneShot(ref VoiceSlot slot, ref VoiceParams parameters) =>
+    private void ComputeOneShot(ref VoiceSlot slot, ref VoiceParams parameters)
+    {
         ComputeOneShot(slot.OneShotVolume, slot.OneShotPitch, slot.Positional ? slot.OneShotPosition : null, ref parameters);
+        slot.OneShotWall.Apply(ref parameters);
+    }
 
     // One-shots: volume and pitch, plus (when positioned) inverse attenuation with unit size 1 and full panning.
     private void ComputeOneShot(float volume, float pitch, Vector3? position, ref VoiceParams parameters)
@@ -1222,6 +1237,7 @@ public sealed partial class AudioServer : IFrameServer
         public float OneShotPitch;
         public float PitchVariation;
         public Vector3 OneShotPosition;
+        public Wall OneShotWall; // as of its start
         public long CloseStreamAtFrame;
         public float[]? Parameters; // of a granular sound, as last set; kept for the slot's later ones
         public uint ParametersToSend; // a bit each
