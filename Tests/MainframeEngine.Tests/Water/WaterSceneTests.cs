@@ -15,6 +15,7 @@ public sealed class WaterSceneTests
         Assert.Equal(1f, material.RefractionStrength);
         Assert.Equal(0.15f, material.RefractionRoughness);
         Assert.True(material.ScreenSpaceReflections);
+        Assert.Equal(1f, material.ReflectionRipple);
         Assert.Null(material.CausticsTexture);
         Assert.Equal(3f, material.CausticsScale);
         Assert.Equal(0.5f, material.CausticsStrength);
@@ -30,13 +31,14 @@ public sealed class WaterSceneTests
         material.RefractionStrength = 0.5f;
         material.RefractionRoughness = 0.3f;
         material.ScreenSpaceReflections = false;
+        material.ReflectionRipple = 0.5f;
         material.CausticsTexture = WaterTextures.Caustics;
         material.CausticsScale = 2f;
         material.CausticsStrength = 1f;
         material.CausticsMaxDepth = 2f;
-        Assert.Equal(version + 8, material.Version);
+        Assert.Equal(version + 9, material.Version);
         material.RefractionEnabled = true; // unchanged
-        Assert.Equal(version + 8, material.Version);
+        Assert.Equal(version + 9, material.Version);
     }
 
     [Fact]
@@ -58,6 +60,12 @@ public sealed class WaterSceneTests
         Assert.Equal(new Vector4(0.25f, 0.7f, 2.5f, 1f), push.Caustics);
         Assert.Equal(MeshRenderer.WaterScenePush.SsrSettings(WaterSsrQuality.High), push.Ssr);
         Assert.Equal(MeshRenderer.WaterSceneReactivity, push.Extra.X);
+        Assert.Equal(0f, push.Extra.Z); // ripples as they are
+
+        material.ReflectionRipple = 0.25f;
+        Assert.Equal(0.75f, MeshRenderer.WaterScenePush.For(material, null, WaterSsrQuality.High).Extra.Z);
+        material.ReflectionRipple = -1f;
+        Assert.Equal(1f, MeshRenderer.WaterScenePush.For(material, null, WaterSsrQuality.High).Extra.Z);
 
         Assert.Equal(0f, MeshRenderer.WaterScenePush.For(material, null, WaterSsrQuality.Off).Caustics.W);
         material.ScreenSpaceReflections = false;

@@ -113,7 +113,7 @@ public sealed class WaterMaterial3D : Material
 
     /// <summary>Scales the reflection (the sky's, and the scene's where screen-space reflections find it).</summary>
     [ExportGroup("Reflection")]
-    [Export(Range = "0,2,0.01")]
+    [Export(Range = "0,5,0.01")]
     public float ReflectionStrength { get; set { if (field == value) return; field = value; Touch(); } } = 1f;
 
     /// <summary>
@@ -122,6 +122,14 @@ public sealed class WaterMaterial3D : Material
     /// </summary>
     [Export]
     public bool ScreenSpaceReflections { get; set { if (field == value) return; field = value; Touch(); } } = true;
+
+    /// <summary>
+    /// How much the ripples break up the reflected scene (<see cref="ScreenSpaceReflections"/>): 1 reflects it off the
+    /// rippled surface, which scatters far shores into speckles; 0 off the smooth one, a clear mirror image. The sky's
+    /// reflection and the glints keep their ripples.
+    /// </summary>
+    [Export(Range = "0,1,0.01")]
+    public float ReflectionRipple { get; set { if (field == value) return; field = value; Touch(); } } = 1f;
 
     /// <summary>The caustic pattern (R, tileable), projected along the sun onto the bed; null: the built-in one.</summary>
     [ExportGroup("Caustics")]
