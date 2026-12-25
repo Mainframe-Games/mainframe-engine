@@ -12,7 +12,7 @@ Music can adapt to gameplay: layers, sections and stingers driven by game parame
 | [Audio](audio.md) | `AudioServer`, buses and effects, emitters, positional sound, streaming, decoders and placeholder sounds from `mfe sfx` |
 | [Adaptive music](adaptive-music.md) | `MusicPlayer`: layers, sections, transitions and stingers that follow game parameters |
 | [Granular sounds](granular.md) | `GranularSound`: wind, fire and other textures cut from short recordings while they play, moved by parameters of the game |
-| [Impact sounds](impacts.md) | `ImpactSound`: hits on wood, metal, glass and others, made for each hit from its force, the size of the object and where it is hit |
+| [Impact sounds](impacts.md) | `ImpactSound`: hits on wood, metal, glass and others, made for each hit from its force, the size of the object and where it is hit; footsteps |
 
 ## Planned
 

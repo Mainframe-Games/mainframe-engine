@@ -25,7 +25,7 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `AudioStream`, `AudioLoadMode` | [Audio/AudioStream.cs](../../MainframeEngine/Src/Audio/AudioStream.cs) | the sound resource; `.mfmeta` import settings; `PitchRandomness` |
 | `AudioStreamGenerator`, `AudioStreamGeneratorPlayback` | [Audio/Synthesis/AudioStreamGenerator.cs](../../MainframeEngine/Src/Audio/Synthesis/AudioStreamGenerator.cs) | samples pushed while a stream plays |
 | `GranularSound`, `GranularParams` | [Audio/Synthesis/GranularSound.cs](../../MainframeEngine/Src/Audio/Synthesis/GranularSound.cs) | textures of grains, their parameters; [Granular sounds](granular.md) |
-| `ImpactSound`, `ImpactSounds` | [Audio/Synthesis/ImpactSound.cs](../../MainframeEngine/Src/Audio/Synthesis/ImpactSound.cs) | what is hit rings with the tones of its material; [Impact sounds](impacts.md) |
+| `ImpactSound`, `ImpactSounds`, `StepSounds`, `Footsteps` | [Audio/Synthesis/ImpactSound.cs](../../MainframeEngine/Src/Audio/Synthesis/ImpactSound.cs) | what is hit rings with the tones of its material, and steps; [Impact sounds](impacts.md) |
 | `WavWriter`, `WavSampleFormat` | [Audio/Decoding/WavWriter.cs](../../MainframeEngine/Src/Audio/Decoding/WavWriter.cs) | 16-bit PCM / 32-bit float WAV export |
 | `AudioEmitter`, `AudioEmitter2D`, `AudioEmitter3D`, `AudioListener`, `MusicPlayer` | [Audio/Emitters/](../../MainframeEngine/Src/Audio/Emitters/) | components |
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |

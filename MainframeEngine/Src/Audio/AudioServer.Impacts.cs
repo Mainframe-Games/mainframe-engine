@@ -48,7 +48,7 @@ public sealed partial class AudioServer
         return program.Seed != 0 ? program.Seed : _random = AudioRandom.Next(_random);
     }
 
-    // What the bodies of the world have hit since the last frame.
+    // What the bodies of the world have hit since the last frame, and the steps of walkers.
     private void PlayImpacts()
     {
         var world = Tree?.WorldOrNull;
@@ -57,10 +57,13 @@ public sealed partial class AudioServer
             _contacts?.Dispose();
             _contactsWorld = world;
             _contacts = world?.ReadEvents<ContactBegan>();
+            _steps?.Dispose();
+            _steps = world?.ReadEvents<FootPlanted>();
         }
 
         if (_contacts is null)
             return;
+        PlaySteps(world!);
         foreach (ref readonly var contact in _contacts.Read())
         {
             PlayImpact(world!, contact.Body, contact);

@@ -201,8 +201,9 @@ public static partial class Physics3D
     {
         var kind = new Crate { Number = world.Get<CratePile>(pile).Spawned++, Color = Math.Clamp(state.Color, 0, s_looks.Length - 1) };
         var crate = world.Spawn(
-            new LocalTransform(state.Position, state.Rotation), new Body3D(2f) { Layer = CrateLayer, Mask = CollisionLayers.All, ReportsContacts = true }, s_crate, s_knocks, new BodyVelocity3D(state.Velocity), s_looks[kind.Color]);
+            new LocalTransform(state.Position, state.Rotation), new Body3D(2f) { Layer = CrateLayer, Mask = CollisionLayers.All, ReportsContacts = true }, s_crate, new BodyVelocity3D(state.Velocity), s_looks[kind.Color]);
         world.Add(crate, kind);
+        world.Add(crate, s_knocks);
         world.Add<WithScene>(crate); // not attached to the scene, or it would not fall
         return crate;
     }

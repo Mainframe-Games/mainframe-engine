@@ -182,7 +182,7 @@ private static void Patrol(ref Walker walker, in Route route)
 
 - It steers after `Schedule.FixedUpdate`: the horizontal part of `BodyVelocity3D` and the turn are its, gravity stays the game's. The body must not have a `Parent`.
 - The feet step before `Schedule.PostUpdate`, all walkers together on the job workers.
-- `FootPlanted`, `GaitChanged`, `WalkerStopped`, `WalkerArrived`, `WalkerBlocked`, `WalkerFell` and `WalkerGotUp` are events of the world, in the order of the entities.
+- `FootPlanted`, `GaitChanged`, `WalkerStopped`, `WalkerArrived`, `WalkerBlocked`, `WalkerFell` and `WalkerGotUp` are events of the world, in the order of the entities. For the sound of its steps, add [`Footsteps`](../audio/impacts.md#footsteps).
 - The world resource `Walkers` has the rest: `ApplyImpulse` shoves one, `Injure` hurts a leg, `TryGetFoot` tells where a foot is, `RigOf` gives the skeleton as a humanoid, `MatchedFrameOf` the frame that motion matching plays. They answer once the entity has walked a frame.
 - A skeleton it cannot use is said once in the log, and the entity stands still. `WalkerSettings.Map` names the bones when their names do not tell.
 

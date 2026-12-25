@@ -11,7 +11,7 @@ larger object sounds lower and rings for longer, and no two hits are the same. O
 ```csharp
 var wood = ResourceHandle.Of(ImpactSound.Of(ImpactMaterial.Wood));
 
-commands.Spawn(new LocalTransform(place), default(GlobalTransform), new Body3D(mass: 20f) { ReportsContacts = true }, new Collider3D(box), new BodyVelocity3D(),
+commands.Spawn(new LocalTransform(place), new Body3D(mass: 20f) { ReportsContacts = true }, new Collider3D(box), new BodyVelocity3D(),
     new ImpactSounds(wood));
 ```
 
@@ -24,13 +24,36 @@ commands.Spawn(new LocalTransform(place), default(GlobalTransform), new Body3D(m
 
 ## Any other hit
 
-A sword, a bullet, a footstep:
+A sword or a bullet:
 
 ```csharp
 audio.PlayImpact(metal, new ImpactHit(impulse: 6f) { Size = 0.9f, Edge = 1f }, position: tip);
 ```
 
 `Edge` is where it is hit: 0 in the middle, where every other tone hardly rings, 1 at an edge, where all do. An `ImpactSound` is also an `AudioStream`; played as one, it is a hit of `FullImpulse`.
+
+## Footsteps
+
+A [`Walker`](../animation/entities.md#walking) with `Footsteps` is heard when a foot comes down, with the sound of what is under it ([ADR 0419](../../memory/decisions/0419-steps-sound-as-the-ground-does.md)):
+
+```csharp
+var boots = ResourceHandle.Of(new StepSounds
+{
+    Surfaces =
+    [
+        new StepSurface("dirt", dirt),                                          // also for ground that has no tag, or another
+        new StepSurface("wood", ImpactSound.Of(ImpactMaterial.Wood, size: 1f)),
+        new StepSurface("gravel", gravel) { VolumeDb = -6f },                   // a GranularSound with a Duration of 0.1 s
+    ],
+});
+
+world.Add(hero, new Footsteps(boots) { Weight = 90f });
+world.Add(bridge, new SurfaceTag("wood"));                                      // beside its Body3D
+```
+
+- **The ground** is a body with a `SurfaceTag`, on it or on a parent, or a terrain: there it is the `Tag` of the strongest layer (`TerrainLayer`, `TerrainSurface`), and `water` where it is under water. A ray of 0.6 m finds it, one for each step.
+- **Hard ground** is an `ImpactSound`, struck harder the faster and the heavier the walker is. **Soft ground** is a short `GranularSound`; its parameters `speed` (m/s) and `weight` (kg) are set where it has them. Recordings work too, louder with the speed.
+- What walks on animation clips calls `audio.PlayStep(entity, foot, speed)` when a foot comes down; it needs `Footsteps` as well.
 
 ## Making one
 

@@ -175,7 +175,7 @@ source position; game parameters move density, grain length, pitch, filter and g
   adaptive music's `MusicParameterSet` and `MusicCurve`.
 - **Runtime:** a fixed pool of 64 grains per voice, a seeded xorshift, no allocation. Big ambiences play as one
   non-positional bed plus a few positional layers.
-- **Footsteps** combine both: `ProceduralLocomotion3D`'s foot plants fire a modal hit on hard ground and a granular
+- **Footsteps** (built, #406: [Footsteps](../audio/impacts.md#footsteps)) combine both: `ProceduralLocomotion3D`'s foot plants fire a modal hit on hard ground and a granular
   burst on soft ground; the surface is the ground collider's `PhysicsMaterial`.
 
 ### Tools
