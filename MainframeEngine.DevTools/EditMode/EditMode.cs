@@ -14,7 +14,7 @@ namespace MainframeEngine.DevTools;
 internal sealed class EditMode : IEngineTool
 {
     /// <summary>Under the dev overlay, over everything of the game.</summary>
-    public const int LayerOrder = DevOverlay.LayerOrder - 1;
+    public const int LayerOrder = DevOverlay.LayerOrder - ToolShell.Layers;
 
     // A second click this near to the first, in window points, means the same thing.
     private const float SameSpot = 3f;
@@ -83,6 +83,8 @@ internal sealed class EditMode : IEngineTool
     /// <summary>Its document; null until it was opened once.</summary>
     internal UiView? View => _panels?.View;
 
+    internal ToolTips? Tips => _panels?.Tips;
+
     public void Open()
     {
         if (IsOpen)
@@ -118,7 +120,7 @@ internal sealed class EditMode : IEngineTool
         _tree.TimeScale = _timeScale;
         Review.IsOpen = false;
         Review.Update();
-        _panels?.Update(); // a last time: how much is not kept is still to be seen in the game
+        _panels?.Update(0f); // a last time: how much is not kept is still to be seen in the game
         _panels?.Screen.Visible = Review.Rows.Count > 0;
         _tree.Servers.Get<UiServer>()?.ToolLayer = null;
         if (_wasHeld)
@@ -177,12 +179,13 @@ internal sealed class EditMode : IEngineTool
         UpdateHandles();
         Inspector.Update(Selected, delta);
         Review.Update();
-        _panels?.Update();
+        _panels?.Update(delta);
         DrawSelection();
     }
 
     public void HandleInput(InputEvent inputEvent)
     {
+        _panels?.HandleInput(inputEvent);
         if (IsLooking && inputEvent is InputEventMouseMotion look)
         {
             Camera.Look(look.Relative);

@@ -64,6 +64,7 @@ RenderTestGame game = options.Scene switch
     "instances" => new InstancesScene(options),
     "picking" => new PickingScene(options),
     "edit-mode" => new EditModeScene(options),
+    "tool-shell" => new ToolShellScene(options),
     "ui-hud" => new UiHudScene(options),
     "ui-markers" => new UiMarkersScene(options),
     "ui-panel3d" => new UiPanel3DScene(options),

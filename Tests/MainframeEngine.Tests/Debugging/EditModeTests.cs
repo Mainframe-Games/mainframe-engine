@@ -336,4 +336,22 @@ public sealed class EditModeTests : IDisposable
         Frame(2);
         Assert.True(_mode.IsOpen);
     }
+
+    [Fact]
+    public void AButtonSaysWhatItIsForUntilItIsClicked()
+    {
+        Open();
+        Frame(2);
+        var bounds = _mode.View!.Document.GetElementById("play").Bounds;
+        var at = new Vector2(bounds.X + (bounds.Width / 2), bounds.Y + (bounds.Height / 2));
+        _mode.HandleInput(new InputEventMouseMotion { Position = at });
+        Frame(40);
+        Assert.StartsWith("Play or hold (Space)", _mode.Tips!.Text, StringComparison.Ordinal);
+
+        _mode.HandleInput(new InputEventMouseButton { Button = MouseButton.Left, Pressed = true, Position = at });
+        _mode.HandleInput(new InputEventMouseButton { Button = MouseButton.Left, Pressed = false, Position = at });
+        Frame(40);
+        Assert.Null(_mode.Tips.Text);
+        Assert.True(_mode.IsPlaying);
+    }
 }

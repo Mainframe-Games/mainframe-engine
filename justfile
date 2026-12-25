@@ -172,6 +172,10 @@ brand:
 docs *args:
     npm --prefix docs-site run dev -- {{args}}
 
+# Make the icon atlas of the developer tools from build/tool-icons/icons.txt (docs/tools/tool-shell.md#icons)
+tool-icons *args:
+    python3 build/tool-icons/make_atlas.py {{args}}
+
 # Build the docs site into docs-site/dist exactly like the Pages workflow (`npm --prefix docs-site run preview` serves it)
 docs-build:
     npm --prefix docs-site ci --no-audit --no-fund
