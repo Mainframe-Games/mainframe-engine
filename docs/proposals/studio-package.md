@@ -224,8 +224,8 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
 - `.mfsong` files are authoring sources: `mf-export` leaves them out of `Assets.mfpak` and loose builds (a pack-list
   rule beside the other editor-only files), and so are VST3 state blobs inside them. Baked `.mfmusic` and stems ship
   as now.
-- A Release game that references the package still builds; the package's targets warn once that it is ignored in
-  Release.
+- A Release game that references the package still builds, and gets nothing from it. (No warning about it: games build with
+  warnings as errors, and every Release build would have it.)
 - `just template-smoke` asserts no `MainframeEngine.Studio*.dll` and no `mfplughost` in a Release publish of a template
   game created with `--studio`.
 
@@ -289,8 +289,8 @@ DAW. Agents cannot hear, so the skill leans on `check`'s numbers and the snapsho
   There is no `IMusicHost`, and no bus and dimming: the game's voices are paused.
 - [x] **M5: open and external edits.** `mfe music open`, external-edit reload and banner, `snapshot`
   ([Changes from outside](../audio/daw.md#changes-from-outside)).
-- [ ] **M6: packaging.** The NuGet package, Debug-only props, `dotnet new mfgame --studio`, `mfe add studio`, export
-  exclusions, template smoke checks. Then remove Music mode from `mainframe-editor` (its VST3 code kept on a branch for M8).
+- [x] **M6: packaging.** The NuGet package, Debug-only props, `dotnet new mfgame --studio`, `mfe add studio`, export
+  exclusions, template smoke checks ([Adding Studio to a game](../audio/daw.md#adding-studio-to-a-game), ADR 0429). Left: remove Music mode from `mainframe-editor` (its VST3 code kept on a branch for M8).
 - [ ] **M7: agents.** Debug-link `music.*` methods (with agent-tooling A3), the `compose` skill, a docs page.
 - [ ] **M8, after 2.0: VST3.** `PluginRack`, scanner, plugin window, the VST3 build of `mfplughost` and
   `PluginIntegrationTests`; confirm the pinned VST3 SDK is 3.8 or later (MIT).

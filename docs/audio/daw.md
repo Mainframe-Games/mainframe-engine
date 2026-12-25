@@ -15,13 +15,26 @@ device. Exports have none of it. Without a window, [`mfe music`](studio-cli.md) 
 | `--music Assets/Music/Theme.mfsong` | The same, for a game that is built already. `--music-view` says what to show |
 | The **Studio** button in the [developer overlay](../tools/dev-overlay.md) (F12) or in [edit mode](../tools/edit-mode.md) (F9) | Studio opens over the game, which stands still until it closes. Its sounds are paused |
 
-A game has Studio when its projects set `<MainframeStudio>true</MainframeStudio>` in `Directory.Build.props`, for games built against a checkout of the engine. Only Debug builds then carry it, like the rest of the developer
-tools. Without a song, the window offers a new one and the project's songs, newest first.
+Without a song, the window offers a new one and the project's songs, newest first.
 
 One song is open at a time. It stays open, with what is not saved, while Studio is closed. Opening another song or ending the game asks about unsaved changes.
 
 `mfe music open` takes `--track`, `--bar` and `--pane` (`roll`, `mixer`, `curves`, `none`) for what is shown first. With `--debug-port 0`, [`mfe debug`](../tools/debug-link.md) can take pictures of the window and end it.
 `mfe music snapshot Theme --out theme.png` makes a picture without opening a window.
+
+## Adding Studio to a game
+
+| Game | How |
+|---|---|
+| A new one | `dotnet new mfgame -n MyGame --studio` |
+| One that exists | `.mainframe/mfe add studio` (`--project`, `--desktop`). A second time it changes nothing |
+
+Both write the same. A game made against a package gets a reference to the package `MainframeEngine.Studio` in its `*.Desktop.csproj`, at the engine's version. One made against a checkout of the engine gets
+`<MainframeStudio>true</MainframeStudio>` in its `Directory.Build.props`.
+
+Only Debug builds of the game's executable then carry Studio, like the rest of the developer tools ([ADR 0429](../../memory/decisions/0429-studio-package.md)). Release builds, publishes and exports have neither its assemblies nor its
+helper `mfplughost`, and need no change for it. Songs (`.mfsong`) are never copied to a build or shipped, whatever the export preset says: games play the file that Studio renders, or the `.mfmusic` and stems that it bakes.
+Studio and `mfe music` read songs from the project's `Assets/`.
 
 ## Changes from outside
 

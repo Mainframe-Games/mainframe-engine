@@ -20,7 +20,7 @@ internal static class StudioLink
     private const string ToolType = "MainframeEngine.Studio.Daw.StudioTool, MainframeEngine.Studio.Daw";
 
     /// <summary>What a build without it says.</summary>
-    public const string Missing = "--music needs a Debug build of a game with the package MainframeEngine.Studio (docs/audio/daw.md).";
+    public const string Missing = "--music needs a Debug build of a game with the package MainframeEngine.Studio, which `mfe add studio` adds (docs/audio/daw.md).";
 
     /// <summary>Whether this build of the game carries it.</summary>
     public static bool IsAvailable => Find() is not null;

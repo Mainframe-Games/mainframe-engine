@@ -30,6 +30,7 @@ dotnet build MyGame.slnx      # 0 warnings: they are errors
 | Something that must behave as before | before: `.mainframe/mfe run --record-input <file>`; after: `.mainframe/mfe run --replay-input <file> --fail-on divergence` | exit code 0 |
 | Code that runs each frame | `.mainframe/mfe run --configuration Release --fail-on alloc` | exit code 0: no garbage |
 | Speed | `.mainframe/mfe perf <scenario>`, after `--update` on the version before | not `slower` |
+| A song (`.mfsong`; the game has Studio after `.mainframe/mfe add studio`) | `.mainframe/mfe music check <song>`, then `mfe music bake <song>` or `render` | no errors. Then ask the person to listen: `mfe music open <song>` |
 | A scene or resource from an older engine | `.mainframe/mfe upgrade --check` | nothing to upgrade |
 
 Without a GPU or a display, add `--headless` to `run`: no pictures, everything else. `.mainframe/mfe help` lists all commands, and `mfe <command> help` their options.

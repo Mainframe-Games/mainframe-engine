@@ -71,9 +71,14 @@
       <_MainframeLauncherRun Condition="$(MainframeCliTool.EndsWith('.dll'))">dotnet &quot;$(MainframeCliTool)&quot;</_MainframeLauncherRun>
       <_MainframeLauncherRun Condition="!$(MainframeCliTool.EndsWith('.dll'))">dotnet run --project &quot;$(MainframeCliTool)&quot; -c Release --</_MainframeLauncherRun>
     </PropertyGroup>
+    <!-- Studio's helper, for a mfe that does not have it beside it: that of the package MainframeEngine.Studio. -->
+    <PropertyGroup Condition="'$(MainframePluginHost)' != ''">
+      <_MainframeLauncherEnvironment>MAINFRAME_PLUGIN_HOST=&quot;%24{MAINFRAME_PLUGIN_HOST:-$(MainframePluginHost)}&quot; </_MainframeLauncherEnvironment>
+      <_MainframeLauncherEnvironmentCmd>@setlocal%0D%0A@if not defined MAINFRAME_PLUGIN_HOST set &quot;MAINFRAME_PLUGIN_HOST=$(MainframePluginHost)&quot;%0D%0A</_MainframeLauncherEnvironmentCmd>
+    </PropertyGroup>
     <!-- A line feed (%0A) whatever the OS, and a comment at the end for the carriage return that Windows adds: Git Bash runs this one too. -->
-    <WriteLinesToFile File="$(_MainframeLauncher)" Lines="#!/bin/sh%0Aexec $(_MainframeLauncherRun) &quot;$@&quot; #" Overwrite="true" WriteOnlyWhenDifferent="true" />
-    <WriteLinesToFile File="$(_MainframeLauncher).cmd" Lines="@$(_MainframeLauncherRun) %25%2A" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_MainframeLauncher)" Lines="#!/bin/sh%0A$(_MainframeLauncherEnvironment)exec $(_MainframeLauncherRun) &quot;$@&quot; #" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <WriteLinesToFile File="$(_MainframeLauncher).cmd" Lines="$(_MainframeLauncherEnvironmentCmd)@$(_MainframeLauncherRun) %25%2A" Overwrite="true" WriteOnlyWhenDifferent="true" />
     <Exec Command="chmod +x &quot;$(_MainframeLauncher)&quot;" Condition="'$(OS)' != 'Windows_NT'" />
   </Target>
 
@@ -167,7 +172,8 @@
   </ItemGroup>
 
   <!--
-    Studio (docs/audio/daw.md, ADR 0428): MainframeStudio=true puts the window in which songs are made into the same builds as the debug server above. No other build has any of it.
+    Studio (docs/audio/daw.md, ADR 0428), in a game that is built against a checkout: MainframeStudio=true puts the window in which songs are made into the same
+    builds as the debug server above. No other build has any of it. Other games reference the package MainframeEngine.Studio, which does the same (ADR 0429).
   -->
   <ItemGroup Condition="'$(MainframeStudio)' == 'true' and '$(MainframeExport)' != 'true' and ('$(OutputType)' == 'Exe' or '$(OutputType)' == 'WinExe') and '$(IsTestProject)' != 'true'
                         and '$(PublishAot)' != 'true' and ('$(MainframeDevTools)' == 'true' or ('$(MainframeDevTools)' == '' and '$(Configuration)' == 'Debug'))">
@@ -204,6 +210,7 @@
     imported media and timelines, often gigabytes. The game's own `None Include="../Assets/**"` copy (and any Content
     item) leaves it out, so no build output, publish folder or export contains it. Removed before AssignTargetPaths, where
     the copy-to-output items are computed; a target because items in a .props file are evaluated before the project's.
+    Songs (.mfsong) are left out too: games play what Studio renders and bakes of them (ADR 0196).
   -->
   <Target Name="_MainframeExcludeEditorOnlyContent" BeforeTargets="AssignTargetPaths"
           Condition="'$(MainframeProjectFile)' != '' and Exists('$(MainframeProjectFile)')">
@@ -212,8 +219,10 @@
     </PropertyGroup>
     <ItemGroup>
       <_MainframeEditorOnlyNone Include="@(None)" Condition="$([System.String]::Copy('%(FullPath)').ToUpperInvariant().StartsWith('$(_MainframeEditorOnlyDirectory)'))" />
+      <_MainframeEditorOnlyNone Include="@(None)" Condition="$([System.String]::Copy('%(Filename)%(Extension)').EndsWith('.mfsong')) or $([System.String]::Copy('%(Filename)').EndsWith('.mfsong'))" />
       <None Remove="@(_MainframeEditorOnlyNone)" />
       <_MainframeEditorOnlyContent Include="@(Content)" Condition="$([System.String]::Copy('%(FullPath)').ToUpperInvariant().StartsWith('$(_MainframeEditorOnlyDirectory)'))" />
+      <_MainframeEditorOnlyContent Include="@(Content)" Condition="$([System.String]::Copy('%(Filename)%(Extension)').EndsWith('.mfsong')) or $([System.String]::Copy('%(Filename)').EndsWith('.mfsong'))" />
       <Content Remove="@(_MainframeEditorOnlyContent)" />
     </ItemGroup>
   </Target>

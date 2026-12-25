@@ -749,9 +749,10 @@ dotnet run --project MyGame/MyGame.Desktop
 
 | Option | |
 |---|---|
-| `--engine-source` | `package` (default): a `PackageReference` to `MainframeEngine` ([Distribution via NuGet](../export/distribution-nuget.md)), whose `buildTransitive` targets bring the generator, natives, engine content and the build integration. `project`: project references into a checkout, and the game imports `build/MainframeGame.props` and `build/Localization.targets` from it |
+| `--engine-source` | `package` (default): a `PackageReference` to `MainframeEngine` and `MainframeEngine.Studio` ([Distribution via NuGet](../export/distribution-nuget.md)), whose `buildTransitive` targets bring the generator, natives, engine content and the build integration. `project`: project references into a checkout, and the game imports `build/MainframeGame.props` and `build/Localization.targets` from it |
 | `--engine-path` | with `project`: the engine checkout (absolute, or relative to the new project) |
 | `--engine-version` | recorded in `project.mfproj`; with `package`, the package version (`MainframeEngineVersion` in `Directory.Build.props`), so it must be a release. Default: the `MainframeEngine.Templates` package's own version (stamped at pack time), `0.0.0-dev` in the source template; the editor passes its own |
+| `--studio` | Debug builds of the game have [Studio](../audio/daw.md#adding-studio-to-a-game), the music editor. Default: without. An existing game gets it from `mfe add studio` |
 
 The game's `Directory.Build.props` sets `ImportDirectoryPackagesProps=false`: a game inside a repository that uses central
 package management keeps its own versions.
@@ -771,9 +772,9 @@ reflection: trimming- and AOT-safe) and a `SaveSchema`, `Save()` (`SaveAsync`) a
 on `SceneTree.CloseRequested`. Saves still queued when the game ends are written first. M12's `OnApplicationPause` is where it will also
 save on mobile.
 
-`just template-smoke` (`build/template-smoke.sh`) installs the template into a private hive, creates `SmokeGame`
+`just template-smoke` (`build/template-smoke.sh`) installs the template into a private hive, creates `SmokeGame` with `--studio`
 against the checkout, builds it warnings-as-errors and runs it for 30 hidden frames with `--screenshot`, failing on any
-`[ERROR]` in its log, a missing screenshot, or a spinner or crate that its systems and the physics did not move. `just template-smoke-package` does the same with both NuGet packages
+`[ERROR]` in its log, a missing screenshot, or a spinner or crate that its systems and the physics did not move. `just template-smoke-package` does the same with the NuGet packages
 packed into a local feed: the template comes from the packed `MainframeEngine.Templates` and the game references
 `MainframeEngine` ([Distribution via NuGet](../export/distribution-nuget.md#tests)). CI's `template` job runs both on lavapipe.
 

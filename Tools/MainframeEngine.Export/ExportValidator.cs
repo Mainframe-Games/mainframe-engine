@@ -83,7 +83,7 @@ public static class ExportValidator
             Warn("include-empty", "No include globs: none of the game's Assets/ files ship.", "Add Assets/**.");
         foreach (var glob in preset.Include)
             if (ContentPaths.IsEditorOnly(glob))
-                Warn("editor-only-content", $"The include glob '{glob}' names {ContentPaths.EditorOnlyFolder}, which never ships: it holds the editor's video media and timelines.",
+                Warn("editor-only-content", $"The include glob '{glob}' names what never ships: {ContentPaths.EditorOnlyFolder} (the editor's video media and timelines) and songs ({FileExtensions.Song}; ship what is rendered or baked of them).",
                     "Remove the glob; put game content elsewhere in Assets/.");
 
         // Content: the main scene and the bus layout must ship.

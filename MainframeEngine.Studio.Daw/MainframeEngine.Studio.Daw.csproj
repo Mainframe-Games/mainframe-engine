@@ -4,18 +4,51 @@
     The window of MainframeEngine.Studio (docs/audio/daw.md): the arrangement, piano roll, mixer, synth and effects of a song, over the game that has it.
     Only Debug builds of a game carry it, beside MainframeEngine.DevTools, whose shell it is built on; the engine finds it by name. Its documents are
     embedded, so that no other build has a file of them.
+
+    It is what packs the package MainframeEngine.Studio (ADR 0429), with the library MainframeEngine.Studio and the helper mfplughost:
+      buildTransitive/                     build/package/MainframeEngine.Studio.targets, which adds the rest to Debug builds
+      mainframe/studio/                    the two assemblies
+      mainframe/studio/<rid>/              the helper
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <RootNamespace>MainframeEngine.Studio.Daw</RootNamespace>
-    <IsPackable>false</IsPackable>
+    <IsPackable>true</IsPackable>
+    <PackageId>MainframeEngine.Studio</PackageId>
+    <Title>Studio for Mainframe Engine</Title>
+    <Description>The music editor of Mainframe Engine, inside your game: tracks, a piano roll, a mixer, a wavetable synth, effects and music that follows the game. In Debug builds only.</Description>
+    <PackageTags>game;engine;gamedev;audio;music;daw;synth;mainframe</PackageTags>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <NoWarn>$(NoWarn);NU5100;NU5128</NoWarn> <!-- no lib/ folder, on purpose: the targets add the assemblies -->
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
-    <ProjectReference Include="..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" />
-    <ProjectReference Include="..\MainframeEngine.Studio\MainframeEngine.Studio.csproj" />
+    <ProjectReference Include="..\MainframeEngine.DevTools\MainframeEngine.DevTools.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\MainframeEngine.Studio\MainframeEngine.Studio.csproj" PrivateAssets="all" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="..\docs\images\brand\png\logo-256.png" Pack="true" PackagePath="icon.png" Visible="false" />
+    <None Include="..\build\package\MainframeEngine.Studio.targets" Pack="true" PackagePath="buildTransitive/" Visible="false" />
+    <None Include="..\MainframeEngine.Studio\runtimes\win-x64\native\*" Pack="true" PackagePath="mainframe/studio/win-x64/" Visible="false" />
+    <None Include="..\MainframeEngine.Studio\runtimes\linux-x64\native\*" Pack="true" PackagePath="mainframe/studio/linux-x64/" Visible="false" />
+    <None Include="..\MainframeEngine.Studio\runtimes\osx-x64\native\*" Pack="true" PackagePath="mainframe/studio/osx-x64/" Visible="false" />
+    <None Include="..\MainframeEngine.Studio\runtimes\osx-arm64\native\*" Pack="true" PackagePath="mainframe/studio/osx-arm64/" Visible="false" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_StudioAssembliesForPack</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <Target Name="_StudioAssembliesForPack">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(OutDir)MainframeEngine.Studio.Daw.dll;$(OutDir)MainframeEngine.Studio.dll" PackagePath="mainframe/studio/" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <EmbeddedResource Include="Assets/*" LogicalName="mf-daw/%(Filename)%(Extension)" />
