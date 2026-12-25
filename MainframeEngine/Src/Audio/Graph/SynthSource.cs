@@ -12,6 +12,11 @@ internal abstract class SynthSource
     /// <summary>Fills <paramref name="buffer"/> with stereo; returns the frames before the end.</summary>
     public abstract int Render(Span<float> buffer, int frames, float startPitch, float endPitch);
 
+    /// <summary>One of the values that the sound follows; the game thread has clamped it.</summary>
+    public virtual void SetParameter(int index, float value)
+    {
+    }
+
     /// <summary>It is no longer played: lets go of what it reads.</summary>
     public abstract void Release();
 }

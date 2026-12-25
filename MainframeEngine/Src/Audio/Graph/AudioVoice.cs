@@ -62,6 +62,9 @@ internal sealed class AudioVoice : IDisposable
     /// <summary>The same for <see cref="ImpactSound"/>s.</summary>
     public ModalSource? Modal { get; set; }
 
+    /// <summary>The same for what scrapes and rolls.</summary>
+    public SlideSource? Slide { get; set; }
+
     /// <summary>
     /// Audio thread: an end (<see cref="VoiceEnd.Finished"/> or <see cref="VoiceEnd.Failed"/>) not yet reported to
     /// the game thread (retried while the event ring is full); <see cref="VoiceEnd.None"/> when nothing is pending.
@@ -93,6 +96,11 @@ internal sealed class AudioVoice : IDisposable
         {
             modal.Start(impact, hit, seed, parameters.Pitch);
             Source.PlaySynth(modal);
+        }
+        else if (source is SlideProgram scraped && Slide is { } slide)
+        {
+            slide.Start(scraped.Of, hit.Size, seed, parameters.Pitch);
+            Source.PlaySynth(slide);
         }
 
         Smoother.Reset(parameters, positional, fadeInSeconds);
@@ -338,6 +346,9 @@ internal sealed class VoiceSource : ISoundDataProvider
         _synth = synth;
         _channel = null;
     }
+
+    /// <summary>For the sound that is made while it plays (<see cref="SynthSource.SetParameter"/>).</summary>
+    public void SetParameter(int index, float value) => _synth?.SetParameter(index, value);
 
     /// <summary>Stream sources: start reading a new stream generation (a seek) without touching the clip state.</summary>
     public void RestartStream(int streamGeneration, double startFrame)

@@ -10,6 +10,7 @@ internal sealed class ImpactProgram : AudioSource
         Size = Finite(sound.Size, 0.01f, 100f, 1f);
         FullImpulse = Finite(sound.FullImpulse, 1e-6f, 1e9f, 10f);
         Seed = unchecked((uint)sound.Seed);
+        Slide = new SlideProgram(this);
     }
 
     /// <summary>A tone of an object of 1 m.</summary>
@@ -32,6 +33,12 @@ internal sealed class ImpactProgram : AudioSource
 
     /// <summary>0: another one for each hit.</summary>
     public uint Seed { get; }
+
+    /// <summary>The same object when it scrapes and rolls.</summary>
+    public SlideProgram Slide { get; }
+
+    /// <summary>How loud it is under this many N at this many m/s.</summary>
+    public float SlideGainOf(float load, float speed) => GainOf(load * speed * SlideProgram.Contact);
 
     /// <summary>How loud a hit is: 1 at <see cref="FullImpulse"/>.</summary>
     public float GainOf(float impulse) => Math.Min(2f, MathF.Pow(HardnessOf(impulse), 0.75f));
@@ -97,4 +104,16 @@ internal sealed class ImpactProgram : AudioSource
     };
 
     private static float Finite(float value, float min, float max, float otherwise) => float.IsFinite(value) ? Math.Clamp(value, min, max) : otherwise;
+}
+
+/// <summary>An <see cref="ImpactProgram"/> for the voices that play it as something that scrapes or rolls (<see cref="SlideSource"/>).</summary>
+internal sealed class SlideProgram(ImpactProgram of) : AudioSource(of.Path, 1, 48000, -1)
+{
+    /// <summary>Seconds. A scrape at 1 m/s is as loud as a hit with what presses it down for this long: a crate of 20 kg as one of 0.5 kg m/s.</summary>
+    public const float Contact = 0.0025f;
+
+    public ImpactProgram Of { get; } = of;
+
+    /// <summary>A value from the game.</summary>
+    public static float Limit(float value, float max) => value > 0f ? Math.Min(value, max) : 0f;
 }

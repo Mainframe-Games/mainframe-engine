@@ -59,6 +59,9 @@ public sealed partial class AudioServer
             _contacts = world?.ReadEvents<ContactBegan>();
             _steps?.Dispose();
             _steps = world?.ReadEvents<FootPlanted>();
+            foreach (var slide in _slides)
+                Stop(slide.Voice);
+            _slides.Clear();
         }
 
         if (_contacts is null)
@@ -70,6 +73,8 @@ public sealed partial class AudioServer
             if (world!.TryGet<Body3D>(contact.Other, out var other) && !other.ReportsContacts) // else it has an event of its own
                 PlayImpact(world, contact.Other, contact);
         }
+
+        PlaySlides(world!);
     }
 
     private void PlayImpact(World world, Entity entity, in ContactBegan contact)
@@ -77,6 +82,15 @@ public sealed partial class AudioServer
         if (!world.TryGet<ImpactSounds>(entity, out var sounds) || sounds.QuietUntil > _clock || sounds.Sound.Value is not { } sound
             || !(-Vector3.Dot(contact.Velocity, contact.Normal) >= sounds.MinSpeed))
             return;
+        var (size, edge) = SizeOf(world, entity, sounds, contact.Position);
+        var hit = new ImpactHit(contact.Impulse) { Size = size, Edge = edge };
+        if (PlayImpact(sound, hit, sounds.Bus.Value, sounds.VolumeDb, contact.Position, sounds.Priority, whilePaused: false, entity).IsValid)
+            world.Get<ImpactSounds>(entity).QuietUntil = _clock + RestAfterHit;
+    }
+
+    // Its largest side, 0 when that is not known, and how far from its middle a place on it is.
+    private (float Size, float Edge) SizeOf(World world, Entity entity, in ImpactSounds sounds, Vector3 at)
+    {
         var size = sounds.Size > 0f ? sounds.Size : 0f;
         var edge = 0.7f;
         if (EntityPlace.TryPlace(world, entity, Tree!.Root.World3D.OriginCell, out var place) && world.TryGet<Collider3D>(entity, out var collider))
@@ -86,12 +100,10 @@ public sealed partial class AudioServer
             if (size == 0f)
                 size = Math.Min(side, LargestSize);
             if (side > 0f)
-                edge = Math.Min(1f, Vector3.Distance(contact.Position, place.TransformPoint(collider.Offset)) / (side * 0.5f));
+                edge = Math.Min(1f, Vector3.Distance(at, place.TransformPoint(collider.Offset)) / (side * 0.5f));
         }
 
-        var hit = new ImpactHit(contact.Impulse) { Size = size, Edge = edge };
-        if (PlayImpact(sound, hit, sounds.Bus.Value, sounds.VolumeDb, contact.Position, sounds.Priority, whilePaused: false, entity).IsValid)
-            world.Get<ImpactSounds>(entity).QuietUntil = _clock + RestAfterHit;
+        return (size, edge);
     }
 
     private static float SideOf(Shape3D? shape) => shape switch

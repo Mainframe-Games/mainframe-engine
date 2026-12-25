@@ -160,7 +160,7 @@ internal sealed class AudioMixRoot : SoundComponent
                 voice.SetParams(command.Params);
                 break;
             case AudioCommandType.SetVoiceParameter:
-                voice.Granular?.SetParameter(command.Parameter, command.Value);
+                voice.Source.SetParameter(command.Parameter, command.Value);
                 break;
             case AudioCommandType.PauseVoice:
                 voice.Pause();

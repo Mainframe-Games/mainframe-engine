@@ -22,6 +22,23 @@ commands.Spawn(new LocalTransform(place), new Body3D(mass: 20f) { ReportsContact
 - What nobody would hear takes no voice. When many crates fall at once, the bus drops the quietest as it does with [any other sound](audio.md#virtual-voices), and a [wall](audio.md#sounds-behind-walls) muffles them.
 - It is for 3D. A 2D game reads the events itself and calls `PlayImpact`; the impulse there is in kg pixels/s.
 
+## Scraping and rolling
+
+A body with `ImpactSounds` is also heard while it slides or rolls over another, with the same tones ([ADR 0421](../../memory/decisions/0421-what-scrapes-keeps-its-tones-ringing.md)). There is nothing to add.
+
+- **A scrape** is as fast as the two surfaces go past each other, **a roll** as fast as the body moves without scraping. Faster is louder and brighter, and a roll is quieter and duller than a scrape.
+- The load is the weight of the lighter of the two. A crate of 20 kg that scrapes at 1 m/s is as loud as a hit of 0.5 kg m/s on it.
+- Each body has one voice, for the loudest of what it touches. It fades when the body leaves the ground for more than 0.12 s or comes to rest: slower than 0.1 m/s nothing is heard.
+- `SlideVolumeDb` makes it louder or quieter than the hits; −80 turns it off.
+
+A game that knows better than the physics, or is in 2D, plays it itself:
+
+```csharp
+var sledge = audio.PlaySlide(wood, new SlideMotion(scrape: 0f, load: 800f), position: place);
+audio.SetSlide(sledge, new SlideMotion(speed, load: 800f), place);   // each frame
+audio.Stop(sledge);
+```
+
 ## Any other hit
 
 A sword or a bullet:
@@ -73,10 +90,10 @@ After a change in code, call `Rebuild`.
 ## How it works
 
 `ModalSource` runs on the audio thread, on the same voices as any other sound. A tone is a point that turns around a shrinking circle; four are worked out at once. Each ends when it is 70 dB below full volume, the
-sound with the last one. The click is noise that dies away within milliseconds. A hit is short or long as it was light or heavy: its brightness goes with the square root of the impulse.
+sound with the last one. The click is noise that dies away within milliseconds. For a scrape, `SlideSource` drives the same tones with noise, and they ring for a third as long because the ground damps them. A hit is short or long as it was light or heavy: its brightness goes with the square root of the impulse.
 
-32 tones cost 12 µs of each 10 ms block in the cloud (`MixBlock480FramesImpact`). Nothing allocates after the first hit on a voice.
+32 tones cost 12 µs of each 10 ms block in the cloud (`MixBlock480FramesImpact`), and 24 µs while they scrape (`MixBlock480FramesSlide`). Nothing allocates after the first hit on a voice.
 
 ## Not there yet
 
-Scraping and rolling, which need a contact that is told for as long as it lasts, and finding the tones in a recording, which is planned for [Studio](../proposals/studio-package.md).
+Finding the tones in a recording, which is planned for [Studio](../proposals/studio-package.md).

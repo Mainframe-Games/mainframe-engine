@@ -69,7 +69,7 @@ internal sealed class GranularSource : SynthSource
     }
 
     /// <summary>A parameter goes to a value the game thread has clamped. Before the first frame it is there at once.</summary>
-    public void SetParameter(int index, float value)
+    public override void SetParameter(int index, float value)
     {
         if (_program is not { } program || (uint)index >= (uint)program.Parameters.Count)
             return;

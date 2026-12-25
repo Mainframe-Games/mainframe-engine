@@ -214,4 +214,105 @@ public sealed class ImpactSoundTests : IDisposable
         Assert.False(_server.Stats.Faulted);
         Assert.True(_server.Stats.ActiveVoices > 5);
     }
+
+    // A metre a second of 20 kg unless told otherwise; the loudness of its second half second and the share of it above 2 kHz.
+    private (double Rms, double High) Slid(ImpactSound sound, in SlideMotion motion)
+    {
+        var voice = _server.PlaySlide(sound, motion);
+        AudioTestUtil.Render(_server, AudioTestUtil.Rate / 2);
+        var left = AudioTestUtil.Render(_server, AudioTestUtil.Rate / 2).Where(static (_, i) => i % 2 == 0).ToArray();
+        Assert.True(_server.SetSlide(voice, default));
+        AudioTestUtil.Render(_server, AudioTestUtil.Rate * 3);
+        Assert.InRange(AudioTestUtil.Peak(AudioTestUtil.Render(_server, 4800), 0), 0f, 1e-4f); // at rest
+        Assert.True(_server.IsPlaying(voice));
+        _server.Stop(voice);
+        AudioTestUtil.Render(_server, 4800);
+        Assert.False(_server.SetSlide(voice, motion));
+        var (all, high) = Energy(left, 2000f);
+        return (Math.Sqrt(all / left.Length), high / all);
+    }
+
+    [Theory]
+    [InlineData(ImpactMaterial.Wood)]
+    [InlineData(ImpactMaterial.Metal)]
+    [InlineData(ImpactMaterial.Glass)]
+    [InlineData(ImpactMaterial.Stone)]
+    [InlineData(ImpactMaterial.Plastic)]
+    [InlineData(ImpactMaterial.Ceramic)]
+    [InlineData(ImpactMaterial.Flesh)]
+    public void AScrapeFollowsItsSpeedAndARollIsQuieter(ImpactMaterial material)
+    {
+        var sound = ImpactSound.Of(material, size: 0.5f);
+        sound.Seed = 4;
+        var slow = Slid(sound, new SlideMotion(0.5f, load: 200f));
+        var fast = Slid(sound, new SlideMotion(2f, load: 200f));
+        var roll = Slid(sound, new SlideMotion(0f, load: 200f) { Roll = 2f });
+        Assert.InRange(20 * Math.Log10(fast.Rms / slow.Rms), 6, 15);
+        Assert.True(fast.High > slow.High, $"{fast.High} above 2 kHz after {slow.High}");
+        Assert.InRange(20 * Math.Log10(fast.Rms / roll.Rms), 4, 25);
+        Assert.True(roll.High < fast.High);
+        Assert.InRange(fast.Rms, 0.02, 0.3);
+    }
+
+    [Fact]
+    public void ABodyIsHeardWhileItSlidesAndWhileItRolls()
+    {
+        Ground(reports: false);
+        var crate = Crate(0.5f, reports: true);
+        Run(20);
+        _h.World.Get<BodyVelocity3D>(crate).Linear = new Vector3(5, 0, 0);
+        Run(5);
+        var (voices, peak) = Run(15);
+        Assert.Equal(1, voices);
+        Assert.InRange(peak, 0.005f, 0.5f);
+        Run(90); // it stops
+        Assert.Equal((0, 0f), Run(20));
+
+        var ball = _h.World.Spawn(new LocalTransform(new Vector3(0, 0.5f, 3)), new Body3D(5f) { ReportsContacts = true, AngularDamping = 0f }, new Collider3D(new SphereShape3D()),
+            new BodyVelocity3D(new Vector3(3, 0, 0), new Vector3(0, 0, -6)), new ImpactSounds(ResourceHandle.Of(ImpactSound.Of(ImpactMaterial.Stone))));
+        Run(20);
+        (voices, peak) = Run(20);
+        Assert.Equal(1, voices);
+        Assert.InRange(peak, 0.0005f, 0.1f);
+
+        _h.World.Get<ImpactSounds>(ball).SlideVolumeDb = -80f;
+        Run(20);
+        Assert.Equal((0, 0f), Run(10));
+        _h.World.Get<ImpactSounds>(ball).SlideVolumeDb = 0f;
+        Assert.Equal(1, Run(10).Voices);
+        _h.World.Despawn(ball);
+        Run(20);
+        Assert.Equal((0, 0f), Run(10));
+    }
+
+    [Fact]
+    public void SlidesDoNotAllocate()
+    {
+        Ground(reports: false);
+        var crates = new Entity[20];
+        for (var i = 0; i < crates.Length; i++)
+        {
+            crates[i] = _h.World.Spawn(new LocalTransform(new Vector3(i - 10, 0.25f, -2 - i % 3 * 2)), new Body3D(5f) { ReportsContacts = true },
+                new Collider3D(new BoxShape3D { Size = new Vector3(0.5f) }), default(BodyVelocity3D), new ImpactSounds(ResourceHandle.Of(ImpactSound.Of(ImpactMaterial.Metal))));
+        }
+
+        var buffer = new float[1600];
+        void Frame()
+        {
+            foreach (var crate in crates)
+                _h.World.Get<BodyVelocity3D>(crate).Linear.Z = 1f;
+            _h.Tree.Tick(AudioTestUtil.Frame);
+            _server.RenderNullDevice(800, buffer);
+        }
+
+        for (var i = 0; i < 200; i++)
+            Frame();
+        Assert.Equal(crates.Length, _server.Stats.ActiveVoices);
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 100; i++)
+                Frame();
+        }));
+        Assert.False(_server.Stats.Faulted);
+    }
 }

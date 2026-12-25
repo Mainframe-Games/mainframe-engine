@@ -26,13 +26,17 @@ public sealed partial class AudioServer
         ref var slot = ref _slots[handle.Index];
         if (float.IsNaN(value))
             return true;
-        value = program.Parameters.Clamp(index, value);
+        SetParameter(ref slot, index, program.Parameters.Clamp(index, value));
+        return true;
+    }
+
+    private void SetParameter(ref VoiceSlot slot, int index, float value)
+    {
         if (slot.Parameters![index] == value)
-            return true;
+            return;
         slot.Parameters[index] = value;
         slot.ParametersToSend |= 1u << index;
         _parametersToSend = true;
-        return true;
     }
 
     // Before the play command, which publishes the voice's GranularSource to the audio thread. Returns the seed of this play.

@@ -543,9 +543,13 @@ public sealed partial class AudioServer : IFrameServer
     private AudioVoiceHandle PlayOneShot(AudioStream stream, string bus, float volumeDb, float pitchScale, Vector3? position, int priority, bool whilePaused, ImpactHit? hit, Entity from)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (stream.GetSource() is not { } source)
-            return default;
+        return stream.GetSource() is { } source ? PlayOneShot(stream, source, bus, volumeDb, pitchScale, position, priority, whilePaused, hit, from) : default;
+    }
 
+    private AudioVoiceHandle PlayOneShot(AudioStream stream, AudioSource source, string bus, float volumeDb, float pitchScale, Vector3? position, int priority, bool whilePaused, ImpactHit? hit,
+        Entity from)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         PlayStarted?.Invoke(stream);
         var busIndex = FindBus(bus);
         if (busIndex < 0)
@@ -1001,6 +1005,8 @@ public sealed partial class AudioServer : IFrameServer
             seed = PrepareGranular(index, ref slot, granular);
         else if (source is ImpactProgram impact)
             seed = PrepareImpact(index, impact, ref hit);
+        else if (source is SlideProgram scraped)
+            seed = PrepareSlide(index, ref slot, scraped);
 
         if (slot.PitchVariation != 1f)
             initial.Pitch = Math.Clamp(initial.Pitch * slot.PitchVariation, 0.01f, 16f);
