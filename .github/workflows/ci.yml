@@ -129,12 +129,14 @@ jobs:
       - name: Build (warnings are errors)
         run: dotnet build MainframeEngine.slnx -c Release --no-restore -warnaserror -p:CompileShaders=false
 
+      # Studio is left out of the coverage: counting every line of loops that run per sample makes its synth 10 to 20 times slower.
       - name: Unit tests
         run: >-
           dotnet test Tests/MainframeEngine.Tests -c Release --no-build
           --logger "trx;LogFileName=unit-tests.trx"
           --results-directory TestResults
           --collect:"XPlat Code Coverage"
+          -- "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[MainframeEngine.Studio]*"
 
       # Committed .mo files match their .po, translations keep their placeholders (and msgfmt -c agrees where installed).
       - name: Localization catalogs

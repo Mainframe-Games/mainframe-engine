@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    MainframeEngine.Studio (docs/proposals/studio-package.md): songs, their engine, synth and effects, rendering and baking, for games that want to make
+    music with the engine. No window: that is MainframeEngine.Studio.Daw. Not in a release of a game, which plays baked stems.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>MainframeEngine.Studio</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CA1716;CS1573;CS1591</NoWarn>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
+    <InternalsVisibleTo Include="MainframeEngine.Tests" />
+  </ItemGroup>
+
+  <!--
+    The helper program mfplughost (docs/export/natives.md). The macOS and Linux files share a name, so a build without a runtime identifier copies
+    this OS's only, and one with an identifier copies that one's.
+  -->
+  <PropertyGroup>
+    <_StudioRid>$(RuntimeIdentifier)</_StudioRid>
+    <_StudioRid Condition="'$(_StudioRid)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</_StudioRid>
+    <_StudioRid Condition="'$(_StudioRid)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</_StudioRid>
+    <_StudioRid Condition="'$(_StudioRid)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</_StudioRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="runtimes/**" CopyToOutputDirectory="Never" />
+    <None Update="runtimes/$(_StudioRid)/native/*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+</Project>

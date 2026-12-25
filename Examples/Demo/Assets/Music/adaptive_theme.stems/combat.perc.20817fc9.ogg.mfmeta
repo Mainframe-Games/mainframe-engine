@@ -1,0 +1,8 @@
+{
+  "format": 2,
+  "uid": "aud_bdeadcdb1f86",
+  "importer": "audio",
+  "settings": {
+    "loadMode": "Stream"
+  }
+}
