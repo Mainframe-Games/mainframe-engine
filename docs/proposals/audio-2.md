@@ -79,6 +79,8 @@ virtual emitter.
 
 ## Sound occlusion
 
+**Built** ([Audio](../audio/audio.md#sounds-behind-walls), [ADR 0416](../../memory/decisions/0416-sounds-behind-walls.md) for what differs from this).
+
 Sounds behind walls get quieter and duller, from physics ray casts between the listener and each audible emitter. It
 folds into the gain and low-pass cutoff every voice already has (`VoiceParams.LowPassHz`), so the audio thread does not
 change.

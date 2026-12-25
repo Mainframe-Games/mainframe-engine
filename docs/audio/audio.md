@@ -138,7 +138,7 @@ same resource inline in `project.mfproj` instead of the file.
 |---|---|---|
 | `AudioEmitter` | none | `From` |
 | `AudioEmitter2D` | `LocalTransform2D` | `MaxDistance` (2000), `Attenuation` exponent (1), `PanningStrength` (1) |
-| `AudioEmitter3D` | `LocalTransform` | `AttenuationModel` (Inverse), `UnitSize` (10), `MaxDistance` (0 = none), `RolloffFactor` (1), `LowPassAtMaxDistance` (0 = off), `PanningStrength` (1), `DopplerTracking` (off) |
+| `AudioEmitter3D` | `LocalTransform` | `AttenuationModel` (Inverse), `UnitSize` (10), `MaxDistance` (0 = none), `RolloffFactor` (1), `LowPassAtMaxDistance` (0 = off), `PanningStrength` (1), `DopplerTracking` (off), `ThroughWalls` (off) |
 
 All have `Stream`, `Bus` (Master), `VolumeDb`, `PitchScale` (resampling: pitch and speed together), `Playing`, `Loop` (or the
 stream's), `Paused`, `PlaysWhilePaused`, `Priority` (0) and `VirtualMode` ([Virtual voices](#virtual-voices)).
@@ -348,6 +348,28 @@ the centre, as in Godot; until 2026-10-06 it was equal-power around the camera p
   allocate on the audio thread on every block, it does not interpolate panning, and its in-place channel mapping
   corrupts sources narrower than the output. The engine therefore pans in `SpatialSmoother` with the same
   listener-space projection; see the [ADR](../../memory/decisions/0031-positional-audio-engine-panner.md).
+
+### Sounds behind walls
+
+A game says which physics layers keep sounds out; what is on them muffles every sound in 3D behind it ([ADR 0416](../../memory/decisions/0416-sounds-behind-walls.md)):
+
+```json
+"audio": { "occluderLayers": 4 }
+```
+
+```csharp
+world.Spawn(new LocalTransform(at), new Body3D(BodyMode.Static) { Layer = CollisionLayers.Layer(3) }, new Collider3D(wall));       // -15 dB, 1,500 Hz
+world.Spawn(new LocalTransform(at), new Body3D(BodyMode.Static) { Layer = CollisionLayers.Layer(3) }, new Collider3D(pane), new SoundTransmission(-6f, 4000f));
+```
+
+- The number is a mask, as `Body3D.Layer`: 4 is layer 3. `AudioServer.OccluderLayers` is the same at run time; 0, the default, turns it off. Leave characters and small things out.
+- `SoundTransmission` on the body says how much comes through, in dB, and above which frequency it is muffled.
+- A ray goes from the listener to the emitter. If it is blocked, two more go 0.5 m to either side, so that a sound beside a door is muffled in part. The body that the emitter is on, or
+  attached to, is not in the way, nor is anything within 0.2 m of it.
+- 32 emitters a frame are looked at in turn, each at most every 50 ms, and a change is eased over 150 ms. A new sound starts muffled. A `PlayOneShot` with a position stays as it started.
+- A muffled sound counts as that much quieter for [its voice](#virtual-voices).
+- `ThroughWalls` on an `AudioEmitter3D` leaves it alone, for a voice on the radio.
+- `AudioServer.Stats.OcclusionRays` and the dev overlay show the rays of a frame.
 
 ## Pause and process mode
 
