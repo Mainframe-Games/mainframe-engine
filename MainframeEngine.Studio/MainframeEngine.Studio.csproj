@@ -18,4 +18,19 @@
     <ProjectReference Include="..\MainframeEngine\MainframeEngine.csproj" />
     <InternalsVisibleTo Include="MainframeEngine.Tests" />
   </ItemGroup>
+
+  <!--
+    The helper program mfplughost (docs/export/natives.md). The macOS and Linux files share a name, so a build without a runtime identifier copies
+    this OS's only, and one with an identifier copies that one's.
+  -->
+  <PropertyGroup>
+    <_StudioRid>$(RuntimeIdentifier)</_StudioRid>
+    <_StudioRid Condition="'$(_StudioRid)' == '' And $([MSBuild]::IsOSPlatform('OSX'))">osx-arm64</_StudioRid>
+    <_StudioRid Condition="'$(_StudioRid)' == '' And $([MSBuild]::IsOSPlatform('Linux'))">linux-x64</_StudioRid>
+    <_StudioRid Condition="'$(_StudioRid)' == '' And $([MSBuild]::IsOSPlatform('Windows'))">win-x64</_StudioRid>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="runtimes/**" CopyToOutputDirectory="Never" />
+    <None Update="runtimes/$(_StudioRid)/native/*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
 </Project>

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local build of the native libraries (macOS / Linux). Windows: see docs/design/natives.md.
+# Local build of the native libraries (macOS / Linux). Windows: see docs/export/natives.md.
 #
 #   Native/build.sh [--build-dir DIR] [--stage] [cmake args...]
 #
@@ -40,7 +40,7 @@ case "$(uname -s)" in
 		libs=(libenet.so libmfrmlui.so libmfsvg.so libmfmeshopt.so libmfbcn.so libmfjolt.so)
 		;;
 	*)
-		echo "Unsupported host: $(uname -s). On Windows use the commands in docs/design/natives.md." >&2
+		echo "Unsupported host: $(uname -s). On Windows use the commands in docs/export/natives.md." >&2
 		exit 1
 		;;
 esac
@@ -49,6 +49,11 @@ cmake -S "$repo_root/Native" -B "$build_dir" "${generator[@]}" -DCMAKE_BUILD_TYP
 	"${platform_args[@]}" "${extra_args[@]+"${extra_args[@]}"}"
 cmake --build "$build_dir" --config Release --parallel
 ctest --test-dir "$build_dir" --build-config Release --output-on-failure
+
+# Studio's helper program is a build of its own (its sources are no input of the libraries).
+cmake -S "$repo_root/Native/PluginHost" -B "$build_dir/plughost" "${generator[@]}" -DCMAKE_BUILD_TYPE=Release "${platform_args[@]}"
+cmake --build "$build_dir/plughost" --config Release --parallel
+ctest --test-dir "$build_dir/plughost" --build-config Release --output-on-failure
 
 if [[ $stage -eq 1 ]]; then
 	staged=()
@@ -65,6 +70,11 @@ if [[ $stage -eq 1 ]]; then
 			staged+=("$dest/$lib")
 			echo "staged $dest/$lib"
 		done
+		dest="$repo_root/MainframeEngine.Studio/runtimes/$rid/native"
+		mkdir -p "$dest"
+		cp "$build_dir/plughost/mfplughost" "$dest/mfplughost"
+		staged+=("$dest/mfplughost")
+		echo "staged $dest/mfplughost"
 	done
 	"$repo_root/Native/natives-lock.sh" update --stamp ${staged[@]+"${staged[@]}"}
 fi

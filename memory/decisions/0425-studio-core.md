@@ -24,5 +24,5 @@ The music editor was part of `mainframe-editor`, which is being phased out. The 
 ## Consequences
 
 - The Demo's two songs need a new sound for each track before they can be baked again. Their baked files still play.
-- Until the helper is built here, renders and bakes write `.wav`, and there is no MIDI input.
+- The helper `mfplughost` is a CMake build of its own. In `Native/CMakeLists.txt` it would make every library's lock entry stale.
 - The editor keeps its own copy until it is archived.

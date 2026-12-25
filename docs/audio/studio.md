@@ -89,8 +89,9 @@ changed is rendered again. A stem that needs a plugin fails the bake, instead of
 
 `mfplughost` encodes Ogg Vorbis and reads MIDI ports, in a process of its own that `PluginHostClient` starts at the first
 request and talks to over a Unix domain socket. A crash or a missed deadline stops it, and the next request starts another,
-at most three times a minute. `MAINFRAME_PLUGIN_HOST` names one to use. **The program is not in this repository yet:** until
-it is, renders and bakes write `.wav` and there is no MIDI input.
+at most three times a minute. `MAINFRAME_PLUGIN_HOST` names one to use. It is built from
+`Native/PluginHost` ([natives](../export/natives.md)) and copied beside the program that references Studio. Without it, renders and
+bakes write `.wav` and there is no MIDI input.
 
 MIDI events carry the time the helper got them. `SongMidiInput` maps it to the position that was heard then, so that a
 recording lands where it was played. The sustain pedal is recorded as longer notes.

@@ -16,7 +16,9 @@ How the engine's own native libraries are laid out, built, tested, shipped and r
 Valve's `steam_api` (`steam_api64.dll`, `libsteam_api.so`, `libsteam_api.dylib`) also lives in
 `MainframeEngine/runtimes/<rid>/native`, but it is not ours: see [Valve's steam_api](#valves-steam_api).
 
-The editor's helper executable `mfplughost` is built in the [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) repository.
+[Studio](../audio/studio.md#the-helper-program)'s helper **`mfplughost`** is a program, not a library: `Native/PluginHost`, over libogg 1.3.6, libvorbis
+1.3.7 and RtMidi 6.0.0 (submodules), in `MainframeEngine.Studio/runtimes/<rid>/native`. It is a CMake build of its own, so that a change to it leaves
+the libraries' lock entries alone.
 
 Decisions: [ADR 0001](../../memory/decisions/0001-enet-natives-built-in-ci.md) (ENet) and
 [ADR 0002](../../memory/decisions/0002-rmlui-native-shim.md) (RmlUi shim, ABI rules, licence finding).
@@ -62,6 +64,11 @@ Native/
     shim/                   C++ implementation, `job_system` (Jolt's jobs on the caller's threads), `island_batch` (the solver's islands in batches, put into a copy of Jolt's `PhysicsSystem.cpp` by CMakeLists.txt), `world` (layers, contacts), `queries`, `joints`, export lists
     tests/                  mfjolt_smoke
     external/JoltPhysics/   submodule (jrouwe/JoltPhysics @ v5.7.0)
+  PluginHost/               the program `mfplughost`; a build of its own, not part of Native/CMakeLists.txt
+    src/                    `encode` (WAV to Ogg Vorbis), `midi` (RtMidi), `protocol`, `transport` and `server` (the socket)
+    tests/                  mfplughost_tests
+    external/               submodules ogg, vorbis, rtmidi
+MainframeEngine.Studio/runtimes/<rid>/native/   mfplughost, mfplughost.exe
 MainframeEngine/runtimes/
   osx-arm64/native/         libenet.dylib, libmfrmlui.dylib, libmfsvg.dylib, libmfmeshopt.dylib, libmfbcn.dylib, libmfjolt.dylib   (universal arm64 + x86_64)
   osx-x64/native/           the same universal files (NuGet does not pick osx-x64 assets for arm64, so both RIDs)
@@ -141,6 +148,7 @@ Cross-compiling is not supported. Windows and Linux binaries come from CI.
 | `mfbcn_smoke` | ABI version and block sizes; BC1/BC3/BC4/BC5/BC7 round trips above a PSNR floor at 64², 30×18 (edge blocks) and 1×1; null pointers, unknown formats, block ranges outside the image and short buffers return errors |
 | `mfjolt_smoke` | A pile of 400 bodies on a mesh ends in the same state on the caller alone and with three workers, and that state is one constant for every platform and compiler; layers and masks; rays; casts, overlaps and collisions of shapes; every change to a body; contacts; joints of every kind (also with one end state everywhere); wrong arguments and a full world return errors; all memory is given back |
 | `mfmeshopt_smoke` | ABI and library version; a flat grid collapses to two triangles, locked borders keep every border vertex, a bumpy grid with normals halves with a positive error; the vertex cache order keeps every index; out-of-range indices, bad counts and strides return 0 |
+| `mfplughost_tests` | WAV to Ogg and back, the command line, a protocol round trip over a socket, a lost client; a note from a virtual MIDI port and its unplugging, where the system has virtual ports |
 
 What `mfrmlui_smoke` exercises:
 
@@ -161,7 +169,7 @@ What `mfrmlui_smoke` exercises:
 
 ## CI: `.github/workflows/natives.yml`
 
-- **Triggers:** `workflow_dispatch`, and pull requests touching `Native/**`, `MainframeEngine/runtimes/**`,
+- **Triggers:** `workflow_dispatch`, and pull requests touching `Native/**`, both `runtimes` folders,
   `.gitmodules` or the workflow itself.
 - **Jobs:**
   - **`build`** is a matrix:
@@ -171,7 +179,7 @@ What `mfrmlui_smoke` exercises:
     Each leg checks out with recursive submodules, builds, runs CTest, uploads `natives-<name>` (laid out as
     `MainframeEngine/runtimes/<rid>/native/*`)
     and writes the exports, dependencies and glibc level to the step summary.
-  - **`collect`** merges all RIDs into **`natives-all`**: `MainframeEngine/runtimes/**` plus a `Native/natives.lock`
+  - **`collect`** merges all RIDs into **`natives-all`**: both `runtimes` folders plus a `Native/natives.lock`
     stamped for exactly these binaries.
   - **`verify-lock`** runs `Native/natives-lock.sh verify` against the committed tree.
 - **Symbols** (G15.8, [Crash reporting](../tools/crash-reporting.md#symbols)): every leg builds Release with debug info (`-O3 -g`;
@@ -202,6 +210,7 @@ binary <sha256> <component> <inputs hash it was built from> <path>
     commit.
   - mfjolt: `Native/CMakeLists.txt`, `Native/Jolt/CMakeLists.txt`, `include/`, `shim/` and the JoltPhysics submodule
     commit.
+  - mfplughost: `Native/PluginHost/CMakeLists.txt`, `src/` and the commits of its three submodules.
   - Tests and docs are not inputs.
 - **What `verify` fails on:**
   - A runtime binary of a known component that is not in the lock (files it has no component for, such as Valve's
@@ -219,8 +228,9 @@ After changing anything under `Native/` (or bumping a submodule):
 2. When it is green, download **`natives-all`** from the run:
    `gh run download <run-id> -n natives-all -D natives-all`.
 3. Copy it over the repository root:
-   `cp -R natives-all/MainframeEngine natives-all/Native .`.
-4. Run `Native/natives-lock.sh verify`, then commit `MainframeEngine/runtimes` and `Native/natives.lock`.
+   `cp -R natives-all/MainframeEngine natives-all/MainframeEngine.Studio natives-all/Native .`, and
+   `chmod 755 MainframeEngine.Studio/runtimes/*/native/mfplughost`.
+4. Run `Native/natives-lock.sh verify`, then commit the `runtimes` folders and `Native/natives.lock`.
 
 The CI binaries are the canonical set, including the macOS ones. To iterate on macOS locally, use
 `Native/build.sh --stage`. It restamps only the binaries it rebuilt, so `verify-lock` keeps flagging the other RIDs
