@@ -55,11 +55,31 @@ mfe debug run.quit
 | `reload.code` | | builds the game's C# as it is on disk and lets it take over with the world as it is; answers with the `effect` and `notes`, or the `error` of the build ([code reload](code-reload.md)) |
 | `report.snapshot` | | the run report as it is now |
 | `watch.start`, `watch.stop` | `target`, `fields`; `watch` | send fields when they change, at most ten times a second |
+| `music.*` | | songs in Studio: [below](#music) |
 | `rpc.methods` | | this list, from the game itself |
 
 A `target` is an entity's id in the scene (`Player`), or what `inspect.find` calls it (`12v1`) for one that a system spawned. `position` and `rotation` are those in the world.
 
 Only [saved fields](../assets/scene-serialization.md) can be set or watched. `inspect.get` shows the fields of other components as text.
+
+### Music
+
+In a game with [Studio](../audio/daw.md). All of them answer with the state that `music.state` tells: the song, whether it plays (`no`, `timeline`, `adaptive`) and where, its tracks, sections and stingers, and the values of its
+parameters. `gaps` counts the times that the audio thread was late.
+
+| Method | Parameters | Effect |
+|---|---|---|
+| `music.open` | `song`, `view` | opens Studio over the game, with a song by its file or name; `view` is what `--music-view` takes, as `pane=mixer&track=Bass&bar=5&fit` |
+| `music.close` | | closes Studio; the game goes on |
+| `music.state` | | the state |
+| `music.play`, `music.stop` | `from` | plays the song as it is written, from a `bar:beat` |
+| `music.playAdaptive` | `section` | plays it as the game would. Rules act at once: with a parameter that leads elsewhere, it soon does |
+| `music.seek` | `to` | goes to a `bar:beat` |
+| `music.setParameter` | `name`, `value` | a number, or one of the parameter's labels |
+| `music.goToSection`, `music.fireStinger` | `section` | at the next bar, and at the stinger's own time, while it plays adaptively |
+| `music.reload` | | reads the song's file now; Studio does so by itself a moment after it was written |
+
+A song is changed in its file, with [`mfe music edit`](../audio/studio-cli.md#edits). No method throws away what a person has not saved: `music.open` refuses another song then, and `music.reload` answers with a `notice`.
 
 ### What a system touches
 
@@ -114,9 +134,10 @@ A frame allocates nothing for a connected client or a watch. Frames that answere
 | `DebugConnection` | [DebugConnection.cs](../../MainframeEngine.DevTools/DebugConnection.cs) | One client: the token, lines in, lines out |
 | `DebugMethods` | [DebugMethods.cs](../../MainframeEngine.DevTools/DebugMethods.cs) | The methods |
 | `EcsMethods` | [EcsMethods.cs](../../MainframeEngine.DevTools/EcsMethods.cs) | `ecs.*`, from [`WorldInspector`](../../MainframeEngine/Src/Ecs/WorldInspector.cs) and the plans of [`Schedules`](../engine/ecs.md#schedules) |
+| `StudioMethods` | [StudioMethods.cs](../../MainframeEngine.Studio.Daw/Src/StudioMethods.cs) | `music.*`. Studio's tool is an `IDebugMethods`, whose methods join the list |
 | `EntityJson` | [EntityJson.cs](../../MainframeEngine.DevTools/EntityJson.cs) | Entities as JSON, and fields from it |
 | `DebugWatches` | [DebugWatches.cs](../../MainframeEngine.DevTools/DebugWatches.cs) | Fields sent when they change |
 | `SceneTree.Hold` | [SceneTree.Hold.cs](../../MainframeEngine/Src/Scene/SceneTree.Hold.cs) | Holding and stepping |
 | `DebugClient`, `DebugCommand` | [DebugCommand.cs](../../Tools/MainframeEngine.Cli/DebugCommand.cs) | `mfe debug` |
 
-Tests: `DebugLinkTests` in `Tests/MainframeEngine.Tests/Debugging`; `build/template-smoke.sh` checks that a Debug build has the server and an export does not.
+Tests: `DebugLinkTests` in `Tests/MainframeEngine.Tests/Debugging`, `StudioMethodsTests` in `Studio/Daw`; `build/template-smoke.sh` checks that a Debug build has the server and an export does not.

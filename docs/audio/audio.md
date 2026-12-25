@@ -310,6 +310,10 @@ Output is 44.1 kHz mono 16-bit through `WavWriter`; the same recipe and seed (de
 seed also detunes by up to ±6 % so another seed is another take. Game code still never calls SoundFlow. Tests:
 `MfeSfxTests`.
 
+`mfe sfx render` also renders an [`ImpactSound`](impacts.md#from-a-recording) (`--impulse`, `--size`, `--edge`) or a [`GranularSound`](granular.md) (`--seconds`, `--set speed=0..1`) from its `.mfres` to a
+`.wav`, with the sources that the game's voices use, so an agent can measure one and a person can listen to it without the game.
+`mfe sfx fit` makes an `ImpactSound` from the recording of a hit.
+
 ## Spatialization
 
 Every frame `AudioServer.Process` resolves the listener — the entity with an `AudioListener`, else the camera, else the origin (in 2D it is the middle of the view) — then, for each positional voice:

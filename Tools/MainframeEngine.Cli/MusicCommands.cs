@@ -16,6 +16,8 @@ internal static class MusicCommands
 
           list
                 The project's songs: tempo, length, tracks, and whether the bake of an adaptive one is up to date.
+          new <song>
+                An empty song: a name makes Assets/Music/<name>.mfsong, or give a path in the project. `edit` fills it.
           describe <song> [--no-notes]
                 Tempo, tracks, clips, notes, sections, layers, parameters and transitions. As JSON the notes go back into
                 `edit` as they are.
@@ -43,7 +45,8 @@ internal static class MusicCommands
 
         open and snapshot also take --desktop <csproj> and --no-build. The game needs Studio in its Debug builds.
 
-        <song> is a .mfsong of the project (Assets/Music/Theme.mfsong), or its name when only one has it.
+        <song> is a .mfsong of the project (Assets/Music/Theme.mfsong), or its name when only one has it. open and snapshot
+        also take the .mfres of an ImpactSound or a GranularSound (mfe sfx makes and renders them).
         """;
 
     private static readonly JsonWriterOptions JsonOptions = new() { Indented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -68,6 +71,7 @@ internal static class MusicCommands
             return args[0] switch
             {
                 "list" => List(command, json, output),
+                "new" => New(command, json, output),
                 "describe" => Describe(command, json, output),
                 "edit" => Edit(command, json, output),
                 "check" => Check(command, json, output),
@@ -144,24 +148,33 @@ internal static class MusicCommands
         return new OpenSong(SongDocument.Load(path), MfeProject.ProjectPath(path));
     }
 
+    // A song that can be read, or an impact or granular sound.
+    private static string ForWindow(MfeProject project, CommandLine command)
+    {
+        if (command.Positionals.Count > 1)
+            throw new UsageException($"unexpected '{command.Positionals[1]}'");
+        if (command.Positionals is [var given] && given.EndsWith(FileExtensions.Resource, StringComparison.OrdinalIgnoreCase))
+        {
+            var path = File.Exists(given) ? Path.GetFullPath(given) : MfeProject.Absolute(given);
+            return File.Exists(path) ? MfeProject.ProjectPath(path) : throw new InputException($"there is no file {path}.");
+        }
+
+        using var song = Open(project, command).Document;
+        return MfeProject.ProjectPath(song.FilePath);
+    }
+
     private static int OpenWindow(CommandLine command, TextWriter error)
     {
         using var project = MfeProject.Open(command.Option("--project"));
         if (command.Positionals.Count == 0)
             return MusicWindow.Open(null, command, project.Root, error);
-        using var song = Open(project, command).Document;
-        if (command.Positionals.Count > 1)
-            throw new UsageException($"unexpected '{command.Positionals[1]}'");
-        return MusicWindow.Open(MfeProject.ProjectPath(song.FilePath), command, project.Root, error);
+        return MusicWindow.Open(ForWindow(project, command), command, project.Root, error);
     }
 
     private static int Snapshot(CommandLine command, bool json, TextWriter output, TextWriter error)
     {
         using var project = MfeProject.Open(command.Option("--project"));
-        using var song = Open(project, command).Document;
-        if (command.Positionals.Count > 1)
-            throw new UsageException($"unexpected '{command.Positionals[1]}'");
-        var exit = MusicWindow.Snapshot(MfeProject.ProjectPath(song.FilePath), command, project.Root, error, out var picture);
+        var exit = MusicWindow.Snapshot(ForWindow(project, command), command, project.Root, error, out var picture);
         if (exit != 0)
             return exit;
         if (json)
@@ -238,6 +251,28 @@ internal static class MusicCommands
             output.Write(SongDescription.Text(song.Song, song.Path, notes));
         }
 
+        return 0;
+    }
+
+    private static int New(CommandLine command, bool json, TextWriter output)
+    {
+        using var project = MfeProject.Open(command.Option("--project"));
+        Positionals(command, 1);
+        if (command.Positionals.Count != 1)
+            throw new UsageException("new needs a name for the song");
+        var given = command.Positionals[0];
+        if (!given.EndsWith(SongFormat.Extension, StringComparison.OrdinalIgnoreCase))
+            given += SongFormat.Extension;
+        var isName = !given.AsSpan().ContainsAny('/', '\\');
+        var full = Path.GetFullPath(isName ? Path.Combine(AssetDatabase.ContentFolder, "Music", given) : given, project.Root);
+        if (File.Exists(full))
+            throw new InputException($"{MfeProject.ProjectPath(full)} exists already.");
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        SongFormat.Save(Song.CreateNew(), full);
+        if (json)
+            WriteJson(output, w => w.WriteString("song", MfeProject.ProjectPath(full)));
+        else
+            output.WriteLine(MfeProject.ProjectPath(full));
         return 0;
     }
 

@@ -1,3 +1,4 @@
+using MainframeEngine.Audio;
 using MainframeEngine.Cli;
 using MainframeEngine.Cli.Sfx;
 
@@ -50,6 +51,65 @@ public sealed class MfeSfxTests : IDisposable
         var listed = new StringWriter();
         Assert.Equal(0, MfeCli.Run(["sfx", "list"], listed, _error));
         Assert.All(SfxRecipes.All, recipe => Assert.Contains(recipe.Name, listed.ToString(), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ARecordedHitBecomesAnImpactSoundThatPlaysAtAnySize()
+    {
+        var recording = Path.Combine(_scratch, "hit.wav");
+        var rate = 48000;
+        var samples = new float[rate];
+        for (var i = 0; i < samples.Length; i++)
+            samples[i] = 0.4f * MathF.Exp(-6.9f * i / rate / 0.6f) * MathF.Sin(MathF.Tau * 500f * i / rate) + 0.2f * MathF.Exp(-6.9f * i / rate / 0.3f) * MathF.Sin(MathF.Tau * 1320f * i / rate);
+        WavWriter.Write(recording, samples, 1, rate);
+        var sound = Path.Combine(_scratch, "sounds", "pan.mfres");
+
+        Assert.Equal(0, Run("sfx", "fit", recording, "-o", sound, "--size", "0.3", "--impulse", "2", "--modes", "2"));
+        var fitted = ResourceLoader.Load<ImpactSound>(sound);
+        Assert.Equal((0.3f, 0.3f, 2f), (fitted.Size, fitted.ModesSize, fitted.FullImpulse));
+        Assert.Collection(fitted.Modes, m => Assert.InRange(m.Frequency, 499f, 501f), m => Assert.InRange(m.Frequency, 1318f, 1322f));
+
+        var played = Path.Combine(_scratch, "small.wav");
+        Assert.Equal(0, Run("sfx", "render", sound, "-o", played, "--size", "0.15", "--impulse", "1"));
+        var (_, channels, seconds) = ReadHeader(File.ReadAllBytes(played));
+        Assert.Equal(2, channels);
+        Assert.InRange(seconds, 0.05, 0.6); // half as large rings half as long
+        var first = File.ReadAllBytes(played);
+        Assert.Equal(0, Run("sfx", "render", sound, "-o", played, "--size", "0.15", "--impulse", "1"));
+        Assert.Equal(first, File.ReadAllBytes(played));
+    }
+
+    [Fact]
+    public void AGranularSoundIsRenderedWhileAParameterMoves()
+    {
+        var recording = Path.Combine(_scratch, "noise.wav");
+        var random = new Random(3);
+        WavWriter.Write(recording, [.. Enumerable.Range(0, 48000).Select(_ => random.NextSingle() * 0.5f - 0.25f)], 1, 48000);
+        var path = Path.Combine(_scratch, "wind.mfres");
+        var sound = new GranularSound
+        {
+            Parameters = [new GranularParameter { Name = "speed" }],
+            Layers = [new GranularLayer { Clips = [ResourceLoader.Load<AudioStream>(recording)], Density = 40, Curves = [new GranularCurve { Parameter = "speed", Points = [new(0f, -60f), new(1f, 0f)] }] }],
+        };
+        ResourceSaver.Save(sound, path);
+
+        var output = Path.Combine(_scratch, "wind.wav");
+        Assert.Equal(0, Run("sfx", "render", path, "-o", output, "--seconds", "2", "--set", "speed=0..1"));
+        var bytes = File.ReadAllBytes(output);
+        Assert.Equal(2.0, ReadHeader(bytes).Seconds, 2);
+        var half = (bytes.Length - 44) / 2;
+        Assert.True(Loudness(bytes.AsSpan(44 + half)) > 10 * Loudness(bytes.AsSpan(44, half)));
+
+        Assert.Equal(2, Run("sfx", "render", path, "-o", output, "--set", "gusts=1"));
+        Assert.Contains("it has speed", _error.ToString(), StringComparison.Ordinal);
+    }
+
+    private static double Loudness(ReadOnlySpan<byte> pcm)
+    {
+        var sum = 0.0;
+        foreach (var sample in System.Runtime.InteropServices.MemoryMarshal.Cast<byte, short>(pcm))
+            sum += (double)sample * sample;
+        return sum / pcm.Length;
     }
 
     [Fact]

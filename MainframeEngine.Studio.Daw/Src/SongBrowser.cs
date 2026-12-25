@@ -100,6 +100,16 @@ internal sealed class SongBrowser(DawWindow daw)
                 Add("", NoteKind, filtering ? "No songs match" : "No songs yet — File › New Song", "", "", false);
         }
 
+        // Impacts and textures.
+        var sounds = DawWindow.FindSounds(root).Where(p => Matches(Path.GetFileNameWithoutExtension(p))).ToList();
+        if ((!filtering || sounds.Count > 0) && Section("sounds", "Sounds", "wave-sine", "Sounds — the project's impact and granular sounds; click to open"))
+        {
+            foreach (var sound in sounds)
+                Add("song:" + sound, ItemKind, Path.GetFileNameWithoutExtension(sound), "wave-sine", $"{Path.GetRelativePath(Path.Combine(root, AssetDatabase.ContentFolder), sound)} — click to open", false);
+            if (sounds.Count == 0)
+                Add("", NoteKind, "No sounds yet — File › New Impact Sound", "", "", false);
+        }
+
         // The effects by category, then the instrument.
         if (!Section("plugins", "Instruments and Effects", "plug", "Instruments and Effects — double-click to add to the selected track (or the master); drag onto a track, mixer strip or insert slot"))
             return;

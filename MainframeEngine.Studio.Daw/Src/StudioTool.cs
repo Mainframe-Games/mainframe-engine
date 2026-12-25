@@ -4,7 +4,7 @@ namespace MainframeEngine.Studio.Daw;
 
 /// <summary>Studio in a game: opens the <see cref="DawWindow"/> over it, and holds the game meanwhile. The song stays open while the window is closed.</summary>
 [SuppressMessage("Performance", "CA1812", Justification = "The engine makes it, by name.")]
-internal sealed class StudioTool : IStudio
+internal sealed class StudioTool : IStudio, IDebugMethods
 {
     private readonly SceneTree _tree;
     private readonly string? _settingsPath;
@@ -25,6 +25,8 @@ internal sealed class StudioTool : IStudio
     internal StudioTool(SceneTree tree, string? projectRoot, string? settingsPath) => (_tree, _projectRoot, _settingsPath) = (tree, projectRoot, settingsPath);
 
     public bool IsOpen { get; private set; }
+
+    public IReadOnlyList<DebugMethod> DebugMethods => new StudioMethods(this, _tree).All;
 
     /// <summary>Null until it was opened once.</summary>
     internal DawWindow? Window => _window;
