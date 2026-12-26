@@ -95,6 +95,8 @@ internal sealed class TerrainPreviewRenderer : Engine
             ShadowMaxDistance = _data.SizeMeters * 1.5f,
             ShadowCascades = 4,
         });
+        if (_views.Contains("foot"))
+            _ground.Plant(OnFoot().Translation);
         world.Spawn(new LocalTransform(Vector3.Zero), new Terrain(ResourceHandle.Of(_data), ResourceHandle.Of<Material>(_ground.Material())) { LodBias = 4f });
         if (_ground.Sea)
             world.Spawn(new LocalTransform(Vector3.Zero), new Ocean(ResourceHandle.Of(new WaterMaterial3D())));

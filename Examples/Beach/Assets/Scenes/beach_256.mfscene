@@ -74,6 +74,7 @@
           "Shore": "Beach",
           "WaveHeight": 0.7,
           "Flotsam": true,
+          "SandTransport": 1,
           "Cells": 256,
           "StepsPerTick": 2
         }

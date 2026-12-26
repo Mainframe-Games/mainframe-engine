@@ -47,9 +47,29 @@ public sealed class MfeTerrainTests : IDisposable
     }
 
     [Fact]
-    public void SculptedLandIsNotReplacedWithoutForceAndPaintStays()
+    public void PaintIsNotReplacedWithoutForce()
     {
         NewHills();
+        Assert.Equal(0, Run("generate", Recipe));
+        var data = ResourceLoader.Load<TerrainData>(Terrain);
+        Assert.True(TerrainGenerator.IsSurfaceUntouched(data));
+        data.PaintSurface(new System.Numerics.Vector2(200f, 200f), 60f, 3);
+        data.SaveLayers();
+
+        Assert.Equal(2, Run("generate", Recipe));
+        Assert.Contains("painted", _error.ToString(), StringComparison.Ordinal);
+        Assert.Equal(0, Run("generate", Recipe, "--force"));
+        ResourceLoader.ClearCache();
+        Assert.True(TerrainGenerator.IsSurfaceUntouched(ResourceLoader.Load<TerrainData>(Terrain)));
+    }
+
+    [Fact]
+    public void SculptedLandIsNotReplacedWithoutForceAndPaintStaysWithoutSurfaces()
+    {
+        NewHills();
+        var recipe = ResourceLoader.Load<TerrainRecipe>(Recipe);
+        recipe.Surfaces.Clear();
+        ResourceSaver.Save(recipe, Recipe);
         Assert.Equal(0, Run("generate", Recipe));
         var data = ResourceLoader.Load<TerrainData>(Terrain);
         data.SetHeights(new Rect2I(5, 5, 1, 1), [100f]);
