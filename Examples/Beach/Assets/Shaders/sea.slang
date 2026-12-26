@@ -1,5 +1,5 @@
 import mainframe.spatial;
-// The water of the patch as a grey sheet (docs/proposals/beach-simulation-demo.md), white where it foams, displaced by what water_publish
+// The water of the patch without a beach as a grey sheet (docs/proposals/beach-simulation-demo.md), white where it foams, displaced by what water_publish
 // wrote: height, depth, slope along x and z; foam.
 
 struct Material

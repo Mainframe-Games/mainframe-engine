@@ -1,4 +1,5 @@
 module shallow_water;
+import sea_waves;
 // Shallow water on a staggered grid: the depth is a cell's, the speeds are those through its edges. A column of the state is
 //   x  depth in metres, never below 0
 //   y  speed in m/s through the edge towards x + 1
@@ -24,23 +25,18 @@ public struct WaterPush
     public float foamLife; // seconds until a third of it is left
     public float soaking;  // metres of water a second that sand above the still sea takes in
     public float4 waves[4];
+    public float elapsed;  // seconds the steps of the frame take together
+    public float dryTime;  // seconds until wet sand is dry
+    public int bodies;     // that float
+    float pad;
 };
 
-/// A wave of the open sea is its wave vector (xy), its amplitude in metres (z) and its phase (w). Returns the height of all of
-/// them above the still sea at `place`, metres from the middle of the patch (x), and the speed of the water under them (yz).
+/// The sum of the waves of the open sea (seaWave).
 public float3 seaWaves(float4 waves[4], float seaDepth, float2 place)
 {
     float3 sum = 0.0;
     for (int i = 0; i < 4; i++)
-    {
-        float number = length(waves[i].xy);
-        if (number == 0.0)
-            continue;
-        float height = waves[i].z * sin(dot(waves[i].xy, place) + waves[i].w);
-        float turns = sqrt(GRAVITY * number * tanh(number * seaDepth)); // radians a second
-        sum += float3(height, waves[i].xy / number * (height * turns / (number * seaDepth)));
-    }
-
+        sum += seaWave(waves[i], seaDepth, place);
     return sum;
 }
 

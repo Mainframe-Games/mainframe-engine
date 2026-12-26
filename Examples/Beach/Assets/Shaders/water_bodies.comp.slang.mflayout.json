@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "kind": "compute",
+  "pushSize": 112,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "bodies",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "bed",
+      "binding": 1,
+      "readOnly": true
+    },
+    {
+      "name": "water",
+      "binding": 2,
+      "readOnly": false
+    },
+    {
+      "name": "pressed",
+      "binding": 3,
+      "readOnly": false
+    }
+  ]
+}

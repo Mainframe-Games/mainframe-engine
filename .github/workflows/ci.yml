@@ -522,7 +522,7 @@ jobs:
             dotnet build "$project" -c "$CONFIGURATION" -warnaserror $BUILD_ARGS
           done
           dotnet test Examples/Beach/Beach.Tests -c "$CONFIGURATION" --no-build
-          xvfb-run -a -s "-screen 0 1280x1024x24" dotnet "Tools/MainframeEngine.Cli/bin/$CONFIGURATION/net11.0/mfe.dll" test still_water closed_basin dam_break ten_minutes surf \
+          xvfb-run -a -s "-screen 0 1280x1024x24" dotnet "Tools/MainframeEngine.Cli/bin/$CONFIGURATION/net11.0/mfe.dll" test still_water closed_basin dam_break ten_minutes surf flotsam \
             --project Examples/Beach --configuration "$CONFIGURATION" --no-build
 
       # Issue #430: Examples/UpgradeSample/v2 must do what v1 did on 1.x (watched values per tick, events), and reproduce its own pictures on lavapipe.

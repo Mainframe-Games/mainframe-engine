@@ -12,5 +12,9 @@
   },
   "audio": {
     "enabled": false
+  },
+  "rendering": {
+    "shadows": "High",
+    "antiAliasing": "Taa"
   }
 }

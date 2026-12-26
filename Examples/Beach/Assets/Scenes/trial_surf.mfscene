@@ -60,6 +60,7 @@
         "WaterPatch": {
           "Shore": "Beach",
           "WaveHeight": 0.7,
+          "DryTime": 10,
           "Cells": 128,
           "StepsPerTick": 1,
           "Speed": 16,
