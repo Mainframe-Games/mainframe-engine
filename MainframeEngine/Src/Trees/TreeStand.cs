@@ -142,6 +142,21 @@ internal sealed class TreeBatch : IMultiMeshRange
 
     private float _margin;
 
+    /// <summary><see cref="Bounds"/> with the lines that distances are measured to, which are as tall as the tallest variant.</summary>
+    public Aabb Around { get; init; } = Aabb.Empty;
+
+    /// <inheritdoc/>
+    public MultiMeshReach Reach
+    {
+        get
+        {
+            var (near, far) = Begin >= float.MaxValue ? (float.MaxValue, 0f) : (MathF.Max(Begin - _margin, 0f), End > 0f ? End + _margin : float.PositiveInfinity);
+            if (CastsShadows && HasShadowRange && ShadowBegin < float.MaxValue)
+                (near, far) = (MathF.Min(near, ShadowBegin), MathF.Max(far, ShadowEnd > 0f ? ShadowEnd : float.PositiveInfinity));
+            return new MultiMeshReach(Around, near, far);
+        }
+    }
+
     /// <summary>Lets each tree pick its own level.</summary>
     /// <param name="origins">Where they stand.</param>
     /// <param name="heights">How far each reaches up, or null.</param>
@@ -226,6 +241,9 @@ internal sealed class TreeStand
 
     /// <summary>Those that are cubes from <see cref="TreeStandSettings.VoxelDistance"/> on; empty without one.</summary>
     public List<VoxelTreeBatch> Voxels { get; } = [];
+
+    /// <summary>The chunks of <see cref="Voxels"/>, so that those too far away are not looked at one by one.</summary>
+    public List<VoxelTreeChunk> VoxelChunks { get; } = [];
 
     public List<TreeTrunks> Trunks { get; } = [];
 
@@ -417,13 +435,15 @@ internal sealed class TreeStand
         var bounds = Aabb.Empty;
         for (var lod = 0; lod < levels; lod++)
         {
-            trees[lod] = new MultiMesh { Mesh = lod < meshLevels ? mesh.Lods[lod] : impostor!.Mesh, InstanceCount = places.Length };
-            trees[lod].SetTransforms(places);
+            trees[lod] = new MultiMesh { Mesh = lod < meshLevels ? mesh.Lods[lod] : impostor!.Mesh, Transforms = places }; // one array for all levels
             bounds = bounds.Merge(trees[lod].GetAabb());
         }
 
+        var around = bounds;
+        for (var i = 0; i < places.Length; i++)
+            around = around.Encapsulate(origins[i]).Encapsulate(origins[i] + Vector3.UnitY * heights[i]);
         if (settings.HasVoxels)
-            AddVoxels(species, s, mesh, places, bounds);
+            AddVoxels(chunk, species, s, mesh, places, bounds, around);
         for (var lod = 0; lod < levels; lod++)
         {
             var isImpostor = lod >= meshLevels;
@@ -440,6 +460,7 @@ internal sealed class TreeStand
                 HasImpostorLevel = impostor is not null,
                 Trees = trees[lod],
                 Bounds = bounds,
+                Around = around,
                 Bark = trunk,
                 Leaves = isImpostor ? null : LevelMaterial(species.ResolveLeafMaterial(mesh, lod), s, lod, levels, impostor is not null),
             };
@@ -451,8 +472,12 @@ internal sealed class TreeStand
     }
 
     // The same trees as cubes. They switch with their finest leaves, or trunks where there are none.
-    private void AddVoxels(TreeSpecies species, int s, TreeMesh mesh, Transform3D[] places, in Aabb bounds)
+    private void AddVoxels(Vector2I chunk, TreeSpecies species, int s, TreeMesh mesh, Transform3D[] places, in Aabb bounds, in Aabb around)
     {
+        if (VoxelChunks.Count > 0 && VoxelChunks[^1] is var last && last.Chunk == chunk)
+            VoxelChunks[^1] = last with { Around = last.Around.Merge(around), Count = last.Count + 1 };
+        else
+            VoxelChunks.Add(new VoxelTreeChunk(chunk, around, Voxels.Count, 1));
         var (bark, leaves) = (species.ResolveBarkMaterial(mesh), species.ResolveLeafMaterial(mesh));
         Voxels.Add(new VoxelTreeBatch
         {
@@ -563,6 +588,7 @@ internal sealed class TreeStand
     {
         Batches.Clear();
         Voxels.Clear();
+        VoxelChunks.Clear();
         Trunks.Clear();
         _levelMaterials.Clear();
         _impostorMaterials.Clear();

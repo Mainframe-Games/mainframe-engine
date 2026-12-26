@@ -1074,6 +1074,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             Forward = forward,
             RequestNear = requestNear,
             Entities = world.EntityMeshes,
+            Lights = world.Lights,
             Lens = new CullLens
             {
                 Frustum = frustum,
@@ -1114,6 +1115,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
         /// <summary>The meshes of the world's entities.</summary>
         public EntityMeshes? Entities;
+        public LightEnvironment Lights;
         public CullLens Lens;
     }
 
