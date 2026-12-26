@@ -10,35 +10,45 @@ public sealed partial class TerrainWorld
     private static readonly StandardMaterial3D s_farGround = new() { ResourceName = "Far land", VertexColorUseAsAlbedo = true, Roughness = 0.92f, Specular = 0.1f };
 
     private StandardMaterial3D? _farWater;
-    private Vector3[]? _layerColors;
+    private Vector4[]? _layerColors;
 
-    /// <summary>The entity that stands for a tile as long as that is not there.</summary>
+    /// <summary>What stands for a tile as long as that is not there.</summary>
     /// <inheritdoc cref="MakeTile" path="/param"/>
-    internal Prefab MakeFarTile(Vector2I tile, List<Resource> owned, CancellationToken cancel)
+    internal List<Prefab> MakeFarTile(Vector2I tile, List<Resource> owned, CancellationToken cancel)
     {
-        var mesh = FarMesh(tile, cancel);
+        var land = FarGround(tile, cancel);
+        var mesh = FarMesh(tile, land);
         owned.Add(mesh);
         using var world = new World();
         var corner = CornerOf(tile);
         var entity = world.Spawn(new LocalTransform(corner.Offset), new MeshInstance(ResourceHandle.Of<Mesh>(mesh)) { ShadowCasterLod = ShadowCasterLod.Coarse, GIMode = GIMode.Disabled });
         if (corner.Cell != default)
             world.Add(entity, corner.Cell);
-        return Prefab.Capture(world);
+        List<Prefab> parts = [Prefab.Capture(world)];
+        PutOn(parts, tile, null, land, FarPoints, owned, cancel);
+        return parts;
+    }
+
+    // Twice as fine as the mesh, and with a point more around it, for normals and colours.
+    private int FarPoints => (TileMeters / FarSpacing * 2) + 3;
+
+    private TerrainGenerator.Made FarGround(Vector2I tile, CancellationToken cancel)
+    {
+        var points = FarPoints - 3;
+        return Make((tile.X - FirstTile) * points - 1, (tile.Y - FirstTile) * points - 1, FarPoints, FarSpacing / 2, cancel);
     }
 
     /// <summary>
     /// A tile with few triangles: the ground, with the colours of its surfaces at the vertices, and the water. Its coarser levels take every second, fourth and eighth vertex. An edge hangs
     /// down around it, which hides the gap to a tile that is drawn finer or coarser.
     /// </summary>
-    internal ArrayMesh FarMesh(Vector2I tile, CancellationToken cancel = default)
+    internal ArrayMesh FarMesh(Vector2I tile, CancellationToken cancel = default) => FarMesh(tile, FarGround(tile, cancel));
+
+    private ArrayMesh FarMesh(Vector2I tile, in TerrainGenerator.Made land)
     {
         var quads = TileMeters / FarSpacing;
         var side = quads + 1;
-        // Twice as fine as the mesh, and with a point more around it, for normals and colours.
-        var spacing = FarSpacing / 2;
-        var points = quads * 2;
-        var fine = points + 3;
-        var land = Make((tile.X - FirstTile) * points - 1, (tile.Y - FirstTile) * points - 1, fine, spacing, cancel);
+        var (spacing, fine) = (FarSpacing / 2, FarPoints);
         var colors = _layerColors ??= LayerColors();
 
         var positions = new Vector3[(side * side) + (side * 4)];
@@ -51,7 +61,7 @@ public sealed partial class TerrainWorld
                 var h = land.Heights;
                 positions[i] = new Vector3(x * FarSpacing, h[at], z * FarSpacing);
                 normals[i] = Vector3.Normalize(new Vector3(h[at - 1] - h[at + 1], 2f * spacing, h[at - fine] - h[at + fine]));
-                tints[i] = Tint(land.Surfaces, colors, at % fine, at / fine, fine - 1);
+                tints[i] = Tint(land.Surfaces, land.Ground, colors, at % fine, at / fine, fine - 1);
             }
         }
 
@@ -144,18 +154,23 @@ public sealed partial class TerrainWorld
     }
 
     // The mean of the four cells around a point.
-    private static Vector4 Tint(uint[][]? surfaces, Vector3[] colors, int column, int row, int cells)
+    private static Vector4 Tint(uint[][]? surfaces, uint[]? ground, Vector4[] colors, int column, int row, int cells)
     {
         if (surfaces is null)
-            return new Vector4(Encode(colors[0]), 1f);
+            return new Vector4(Encode(colors[0].AsVector3()), 1f);
         var sum = Vector3.Zero;
-        for (var image = 0; image < surfaces.Length; image++)
+        for (var corner = 0; corner < 4; corner++)
         {
-            for (var corner = 0; corner < 4; corner++)
+            var cell = ((row - (corner >> 1)) * cells) + column - (corner & 1);
+            var look = ground?[cell] ?? TerrainGroundMap.Neutral;
+            var change = (new Vector3(look & 255u, look >> 8 & 255u, look >> 16 & 255u) / 128f) - Vector3.One;
+            var wet = TerrainGroundMap.Darken(look >> 24);
+            for (var image = 0; image < surfaces.Length; image++)
             {
-                var weights = surfaces[image][((row - (corner >> 1)) * cells) + column - (corner & 1)];
+                var weights = surfaces[image][cell];
                 for (var layer = 0; layer < 4; layer++, weights >>= 8)
-                    sum += colors[(image * 4) + layer] * (weights & 255u);
+                    if (colors[(image * 4) + layer] is var color && (weights & 255u) != 0)
+                        sum += color.AsVector3() * (Vector3.One + (change * color.W)) * wet * (weights & 255u);
             }
         }
 
@@ -218,15 +233,22 @@ public sealed partial class TerrainWorld
         return new MeshSurface([.. positions], normals, [], [.. indices], _farWater);
     }
 
-    // What each layer looks like from so far away that its texture is one colour.
-    private Vector3[] LayerColors()
+    // What each layer looks like from so far away that its texture is one colour. W is how much of the ground map it takes.
+    private Vector4[] LayerColors()
     {
-        var colors = new Vector3[TerrainData.MaxLayers];
-        Array.Fill(colors, new Vector3(0.3f));
+        var colors = new Vector4[TerrainData.MaxLayers];
+        Array.Fill(colors, new Vector4(0.3f, 0.3f, 0.3f, 1f));
         switch (Material)
         {
             case TerrainSplatMaterial3D { LayerCount: > 0 } splat:
-                TerrainMacroTexture.MeanColors(splat).CopyTo(colors, 0);
+                var means = TerrainMacroTexture.MeanColors(splat);
+                for (var layer = 0; layer < means.Length; layer++)
+                {
+                    var look = splat.Layers[layer];
+                    var mean = look is { FarColor.A: > 0 } ? Linear(look.FarColor).AsVector3() : means[layer];
+                    colors[layer] = new Vector4(mean, Math.Clamp(look?.ColorMap ?? 1f, 0f, 1f));
+                }
+
                 break;
             case StandardMaterial3D plain:
                 Array.Fill(colors, Linear(plain.AlbedoColor));
@@ -239,6 +261,6 @@ public sealed partial class TerrainWorld
 
         return colors;
 
-        static Vector3 Linear(System.Drawing.Color color) => ColorSpace.SrgbToLinear(new Vector3(color.R, color.G, color.B) / 255f);
+        static Vector4 Linear(System.Drawing.Color color) => new(ColorSpace.SrgbToLinear(new Vector3(color.R, color.G, color.B) / 255f), 1f);
     }
 }

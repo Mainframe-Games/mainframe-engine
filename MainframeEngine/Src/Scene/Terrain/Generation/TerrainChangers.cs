@@ -75,3 +75,64 @@ public sealed class IslandShape : TerrainChanger
         return -SeaDepthMeters * away / (0.6f + away); // shallow for a while, then deep
     }
 }
+
+/// <summary>
+/// The shore of a sea: near the height of the water the ground gets gentler, as waves leave it, with a beach where it was gentle before. Put it last, so that the small shapes of the steps
+/// before it fade out in the sand.
+/// </summary>
+public sealed class ShoreShape : TerrainChanger
+{
+    /// <summary>The height of the sea.</summary>
+    [Export]
+    public float SeaMeters { get; set; }
+
+    /// <summary>How far above and below the sea the ground changes, in height.</summary>
+    [Export(Range = "0.5,64,0.5")]
+    public float ReachMeters { get; set; } = 6f;
+
+    /// <summary>How much of the slope goes at the waterline: 0 none, 1 all.</summary>
+    [Export(Range = "0,0.95,0.01")]
+    public float Flatness { get; set; } = 0.65f;
+
+    /// <inheritdoc/>
+    protected override float Change(float height, float x, float z, uint seed)
+    {
+        var above = height - SeaMeters;
+        var away = Smooth(0f, Math.Max(ReachMeters, 0.01f), MathF.Abs(above));
+        return SeaMeters + above * (1f - Math.Clamp(Flatness, 0f, 0.95f) * (1f - away));
+    }
+}
+
+/// <summary>A level place in the land, for a house, a camp or a jetty: a round or square piece of ground at one height, with a slope around it that meets the land.</summary>
+public sealed class LevelGround : TerrainChanger
+{
+    /// <summary>The middle: x and z from the corner of the land.</summary>
+    [Export]
+    public Vector2 Center { get; set; }
+
+    /// <summary>Metres from the middle to the edge of what is level.</summary>
+    [Export(Range = "0,1024,0.5")]
+    public float RadiusMeters { get; set; } = 10f;
+
+    /// <summary>The width of the slope around it.</summary>
+    [Export(Range = "0.5,1024,0.5")]
+    public float FadeMeters { get; set; } = 12f;
+
+    /// <summary>How high it lies.</summary>
+    [Export]
+    public float HeightMeters { get; set; }
+
+    /// <summary>A square instead of a circle.</summary>
+    [Export]
+    public bool Square { get; set; }
+
+    /// <inheritdoc/>
+    protected override float Change(float height, float x, float z, uint seed)
+    {
+        var (dx, dz) = (MathF.Abs(x - Center.X), MathF.Abs(z - Center.Y));
+        var reach = RadiusMeters + Math.Max(FadeMeters, 0.01f);
+        if (dx >= reach || dz >= reach)
+            return height;
+        return Lerp(HeightMeters, height, Smooth(RadiusMeters, reach, Square ? Math.Max(dx, dz) : MathF.Sqrt(dx * dx + dz * dz)));
+    }
+}

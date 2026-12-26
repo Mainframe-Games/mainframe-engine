@@ -138,6 +138,16 @@ public sealed partial class TerrainGround
         return f <= 0f ? 0f : f / 255f * data.MaxWaterDepth;
     }
 
+    /// <summary>Whether there is a hole at a place of the world (<see cref="TerrainData.Holes"/>): no ground to stand on, whatever <see cref="HeightAt"/> says.</summary>
+    public bool IsHole(float x, float z)
+    {
+        var data = Loaded();
+        if (data.HoleQuads.IsEmpty || !Contains(x, z))
+            return false;
+        data.Grid.Locate(x - Position.X, z - Position.Z, out var i, out var j, out _, out _);
+        return data.IsHoleQuad(i, j);
+    }
+
     /// <summary>
     /// Casts a ray (world space) against the ground, analytically on the full-resolution triangles, from either side.
     /// </summary>
@@ -148,7 +158,7 @@ public sealed partial class TerrainGround
         var o = Position;
         var local = origin - o;
         if (!data.Grid.Raycast(data.BedHeights, data.ChunkMin, data.ChunkMax, data.ChunkQuads,
-                data.HeightMin - data.MaxWaterDepth, data.HeightMax, local, direction, maxDistance, out var distance, out var normal))
+                data.HeightMin - data.MaxWaterDepth, data.HeightMax, data.HoleQuads, local, direction, maxDistance, out var distance, out var normal))
             return false;
         var dir = Vector3.Normalize(direction);
         hit = new TerrainHit(origin + dir * distance, normal, distance);

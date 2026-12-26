@@ -188,6 +188,9 @@ size, so it can grow once the frame time is known.
 - **Surf:** near the camera, the simulated water and wet sand of the [beach demo](beach-simulation-demo.md) take over from the ocean. That work first has to move into the engine and lie on any terrain, which the beach work has planned. Until then the ocean's own surf bands run along the whole shore.
 - **Trees:** the voxel trees and shadows that the Forest work built. New is their number (the valley has about 2,400): placements come tile by tile from the surface maps, and far hills need a cheaper stand-in.
 - **Moving about:** the fly camera and first person, switched with one key, with the ground under the player loaded first.
+- **Caves:** a few to explore, one at the beach, one behind the waterfall and a deeper one in the mountains. A heightmap cannot fold over itself, so a cave is a rock mesh behind a hole in the terrain. Holes, in what is drawn, collided and queried, are in the engine ([Holes](../worlds/terrain.md#holes)).
+- **Places:** the cabin, the waterfall, the lake, a lookout tower on a peak, an old mine entrance, a jetty with fishing (cast, strike, reel in), a campsite, a ruined shack, standing stones. Their models are made with Blender from scripts.
+- **A map on M:** all of the world, drawn from the terrain's own maps, with where the player is and looks, a home icon on the cabin, and an icon for each place and cave, all of them from the start.
 
 **The floor is 60 fps on the RTX 3070 Ti** at 1440p, full screen, and a good look comes before more frames. Each step is timed there. The likely costs are trees far away, shadows on large hills, and tiles that arrive during a fast flight.
 
@@ -214,6 +217,8 @@ T0 left out what no preset needed: a warp, a plateau, a curve of heights, a path
 T2 as built: the valley pass is `ValleyErosion`. The drops of a round all see the same land and add their changes up as integers, so they run on all workers ([ADR 0447](../../memory/decisions/0447-water-runs-in-rounds-and-counts-in-integers.md)). Pits are the only check with a promise so far; the limits for the others come with the recipes that need them.
 
 T3 as built: no hollow is left after T2, so `RiversAndLakes` digs the lakes itself, where a valley is widest. The rivers are curves in `TerrainData.Rivers`, which a game gives to `River`s.
+
+T5 as built: the colour map and the wet ground are one image, the terrain's ground map. It is a fourth layer of the array that holds the splat maps, so it needs no binding. How green or dry a place is follows from the water that drains near it, the height above that water, and how the land bends ([Colour and wet ground](../worlds/terrain-generation.md#colour-and-wet-ground)).
 
 T1 and T2 need T0. T3 needs T2. T4 needs T2 for its rivers, T5 needs T1. T7 needs T3 and T4, and T8 needs the beach's water in the engine.
 Engine changes that T7 and T8 turn up are pull requests into `2.0`; the showcase itself goes straight to its `main`.
