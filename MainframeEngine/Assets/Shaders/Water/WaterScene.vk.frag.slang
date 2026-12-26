@@ -16,6 +16,7 @@
 //  6. Foam, soft edges (towards the unbent copy), fog.
 #include "water.slang"
 #include "water_scene.slang"
+#include "surf_patch.slang"
 #include "fog.slang"
 
 static const float kWaterEta = 1.0 / 1.33;
@@ -62,12 +63,24 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float2 dx = materialGrad(ddx(xz)); // texture gradients (ADR 0174: mip bias under upscaling)
     float2 dy = materialGrad(ddy(xz));
 
-    WaterFlow f = waterFlow(input.inWater.yz, xz);
+    // An ocean draws the simulated water of a Surf where there is one (ADR 0449). Its shoreline is a little ragged, as the sand is.
+    SurfSample surf = surfAt(xz);
+    if (!waterOcean())
+        surf.share = 0.0;
+    bool beach = waterOcean() && waterScene.surfGrid.x > 0.0; // also beside the simulation, so its sides do not show
+    if (surf.share >= 1.0 && surf.depth < 0.002 + 0.012 * waterRough(originToWorldXZ(xz) * 3.1))
+        discard;
+
+    WaterFlow f = waterFlow(input.inWater.yz + surf.flow * surf.share, xz);
     float3 Ng = normalize(input.inNormal);
-    WaterSurface surface = waterSurface(Ng, xz, dx, dy, f);
+    float thin = surf.share * (1.0 - smoothstep(0.03, 0.35, surf.depth)); // water that runs up the sand has neither ripples nor caustics
+    WaterSurface surface = waterSurface(Ng, xz, dx, dy, f, surf.slope, surf.share, 1.0 - 0.85 * thin);
     float3 N = surface.N;
 
     float3 V = normalize(frame.cameraPosition.xyz - P);
+    // Waves at a beach are steep: a ripple on one turned away from the camera would mirror what is under the water, in black.
+    if (beach)
+        N = normalize(N + V * max(0.08 - dot(N, V), 0.0));
     float NdotV = max(dot(N, V), 1e-4);
     float roughness = surface.roughness;
     float F = kWaterF0 + (1.0 - kWaterF0) * pow(1.0 - NdotV, 5.0);
@@ -92,7 +105,10 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     // vertical streaks along the bottom of the screen. The offset is shortened to end inside the screen, and fades out
     // over the last 8 % towards each edge (the straight bed there). Near the camera a ripple's bend covers a large part
     // of the screen and stretched the bed into bands: the offset is capped at 2.5 % of the screen height.
-    float2 offset = sceneUv(mul(float4(P + direction * min(straightPath, 8.0), 1.0), frame.view).xyz) - uv;
+    // At a beach the ray ends where it meets a bed as deep as the straight one: with the straight path's length, seen at a low
+    // angle, it went far below the bed and came out before the surface, which drew a second shoreline.
+    float bentPath = beach ? min(straightPath, column / max(-direction.y, 0.05)) : straightPath;
+    float2 offset = sceneUv(mul(float4(P + direction * min(bentPath, 8.0), 1.0), frame.view).xyz) - uv;
     float2 aspect = float2(frame.viewport.x * frame.viewport.w, 1.0);
     float reach = length(offset * aspect);
     offset *= min(1.0, 0.025 / max(reach, 1e-5));
@@ -112,12 +128,14 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
 
     float3 bed = sceneWorldPosition(sceneViewPosition(bentUv, bentZ));
     float path = max(distance(P, bed), 0.0);
+    if (beach)
+        path = min(path, bentPath);
     float depthBelow = max(P.y - bed.y, 0.0);
     float blur = waterScene.refraction.y * waterScene.refraction.z * saturate(path / 2.0);
     float3 refracted = sceneCopy.SampleLevel(bentUv, blur).rgb;
 
     // 3. Caustics.
-    refracted *= waterCaustics(bed, depthBelow, N - Ng);
+    refracted *= lerp(waterCaustics(bed, depthBelow, N - Ng), float3(1.0), thin);
 
     // 4. The water body along the refracted path.
     float scatterAo = ambientOcclusionAt(fragCoord);
@@ -125,6 +143,9 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float3 scatter = waterScatterColor() * waterScatterStrength() * waterDiffuseLight(float3(0.0, 1.0, 0.0), sunShadow, scatterAo) *
                      (1.0 - transmittance);
     float3 body = refracted * transmittance + scatter;
+    // The light that comes through a standing wave's front.
+    float front = surf.share * smoothstep(0.1, 0.8, length(surf.slope));
+    body += front * waterScatterColor() * waterDiffuseLight(float3(0.0, 1.0, 0.0), sunShadow, scatterAo) * 0.5;
 
     // 5. Reflection: the scene where the screen-space ray finds it, the sky's radiance elsewhere.
     float3 R = reflect(-V, N);
@@ -151,12 +172,13 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float3 color = body * (1.0 - F) + reflection + glints;
 
     // 6. Foam from the true column (rings where rocks break the surface), soft edges towards the unbent bed, fog.
-    float foam = waterFoam(column, input.inUV, input.inWater, xz, dx, dy, f);
+    float foam = waterFoam(column, input.inUV, input.inWater, xz, dx, dy, f, surf.foam, surf.share);
     float3 foamColor = 0.85 * waterDiffuseLight(Ng, sunShadow, 1.0);
     color = lerp(color, foamColor, foam);
     color = applyFog(color, P);
     float softEdge = waterSoftEdge();
     float edge = softEdge > 0.0 ? smoothstep(0.0, softEdge, column) : 1.0;
+    edge = max(edge, foam * surf.share * smoothstep(0.0, 0.04, surf.depth)); // foam that is left on thin water
     color = lerp(behind.rgb, color, edge);
     return float4(color, waterScene.extra.x * edge);
 }

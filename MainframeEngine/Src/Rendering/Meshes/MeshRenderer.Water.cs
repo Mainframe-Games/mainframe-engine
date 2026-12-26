@@ -16,11 +16,12 @@ internal sealed unsafe partial class MeshRenderer
     private PipelineLayout _waterScenePipelineLayout;
     private DescriptorPool _sceneFallbackPool;
     private DescriptorSet _sceneFallbackSet;
+    private GpuBuffer _noSurf = null!; // binding 2 without a Surf
 
     /// <summary>The TAA reactivity refracting water writes (the scene alpha becomes 1 − this): ripples and SSR keep some history.</summary>
     internal const float WaterSceneReactivity = 0.85f;
 
-    /// <summary>Set 3 of the water-scene pipelines: the copy (combined image sampler) and its fp32 level-0 depth (sampled image).</summary>
+    /// <summary>Set 3 of the water-scene pipelines: the copy (combined image sampler), its fp32 level-0 depth (sampled image) and the cells of a <see cref="SurfWater"/>.</summary>
     internal DescriptorSetLayout SceneSetLayout => _sceneSetLayout;
 
     /// <summary>Screen-space reflection quality of refracting water (<see cref="RenderServer.WaterSsr"/>).</summary>
@@ -29,21 +30,30 @@ internal sealed unsafe partial class MeshRenderer
     /// <summary>How far water's screen-space reflections reach, in metres (<see cref="RenderServer.WaterSsrMaxDistance"/>; 0 = the screen edge).</summary>
     internal float WaterSsrMaxDistance { get; set; }
 
+    /// <summary>The simulated water in the ocean of the world that is drawn.</summary>
+    internal SurfPatch Surf { get; set; }
+
+    /// <summary>The cells of <see cref="Surf"/>, or a buffer that is never read.</summary>
+    internal GpuBuffer SurfCells => Surf.Cells?.Buffer ?? _noSurf;
+
     private void CreateWaterSceneResources()
     {
         _sceneSetLayout = PipelineBuilder.CreateSetLayout(_ctx,
             [
                 new DescriptorSetLayoutBinding { Binding = 0, DescriptorType = DescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
                 new DescriptorSetLayoutBinding { Binding = 1, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+                new DescriptorSetLayoutBinding { Binding = 2, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = FrameContext.PushConstantStages },
             ],
             "water scene set 3");
         // ADR 0299: set 0 without the terrain macro and SSR bindings, which keeps the fragment stage at 16 sampled images with the copy.
         _waterScenePipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_materialLayout, _sceneSetLayout], "mesh (water scene)",
             lean: true);
+        _noSurf = GpuBuffer.Create(_ctx, 16, BufferUsageFlags.StorageBufferBit, GpuMemoryUsage.DeviceLocal);
         _sceneFallbackPool = PipelineBuilder.CreatePool(_ctx, 1,
             [
                 new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 1 },
                 new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = 1 },
+                new DescriptorPoolSize { Type = DescriptorType.StorageBuffer, DescriptorCount = 1 },
             ], "water scene fallback");
         _sceneFallbackSet = PipelineBuilder.AllocateSet(_ctx, _sceneFallbackPool, _sceneSetLayout, "water scene fallback");
         PipelineBuilder.WriteImage(_ctx, _sceneFallbackSet, 0, new DescriptorImageInfo
@@ -57,11 +67,13 @@ internal sealed unsafe partial class MeshRenderer
             ImageView = _whiteLinear.View,
             ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
         });
+        PipelineBuilder.WriteStorageBuffer(_ctx, _sceneFallbackSet, 2, new DescriptorBufferInfo(_noSurf.Handle, 0, Vk.WholeSize));
     }
 
     private void DisposeWaterSceneResources()
     {
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_sceneFallbackPool));
+        _noSurf.Dispose();
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_waterScenePipelineLayout));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(_sceneSetLayout));
     }
@@ -83,10 +95,11 @@ internal sealed unsafe partial class MeshRenderer
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _waterScenePipelineLayout, 2, 2, sets, 0, null);
 
         var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr, WaterSsrMaxDistance);
+        (push.SurfPlace, push.SurfGrid) = (Surf.Place, view.Scene is null ? default : Surf.Grid);
         vk.CmdPushConstants(cb, _waterScenePipelineLayout, FrameContext.PushConstantStages, 0, WaterScenePush.Size, &push);
     }
 
-    /// <summary>The push block of <c>include/water_scene.slang</c> (64 bytes).</summary>
+    /// <summary>The push block of <c>include/water_scene.slang</c> (96 bytes).</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct WaterScenePush
     {
@@ -94,8 +107,10 @@ internal sealed unsafe partial class MeshRenderer
         public Vector4 Caustics;   // 1 / scale, strength, max depth, 1 for SSR
         public Vector4 Ssr;        // Hi-Z iteration budget, 0, max distance (0 = the screen edge), thickness
         public Vector4 Extra;      // TAA reactivity, the copy's last level, 1 - ReflectionRipple
+        public Vector4 SurfPlace;  // SurfPatch.Place
+        public Vector4 SurfGrid;   // SurfPatch.Grid
 
-        public const uint Size = 64;
+        public const uint Size = 96;
 
         /// <summary>
         /// The Hi-Z iteration budget, 0, the distance cap (m; 0 = to the screen edge) and the thickness (m) of a quality (ADR

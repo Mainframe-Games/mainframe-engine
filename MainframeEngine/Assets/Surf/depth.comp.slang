@@ -1,4 +1,5 @@
 import mainframe.shallow_water;
+import mainframe.sea_waves;
 // The second half of a step: the depths, from what crossed the edges. A cell gives away at most the water it has: its
 // outflow is scaled down to that, by the same factor on both sides of each edge, so no water is made or lost.
 // Foam goes where the water goes. It is made where the surface is steep and the flow runs together, as in a wave that breaks.
@@ -6,6 +7,7 @@ import mainframe.shallow_water;
 [[vk::push_constant]] ConstantBuffer<WaterPush> push;
 StructuredBuffer<float4> water;
 StructuredBuffer<float> bed;
+StructuredBuffer<float4> waves; // of the open sea (seaWave), those of each step after those of the one before
 RWStructuredBuffer<float4> next;
 
 /// The share of the outflow `cell` can afford.
@@ -57,18 +59,32 @@ float whipped(WaterGrid grid, int2 cell, float gathering)
     return 6.0 * smoothstep(STEEP, 3.0 * STEEP, length(slope)) * smoothstep(0.0, FAST, gathering);
 }
 
+/// The sum of the waves of the open sea. On flat ground they would be higher than the water is deep, so they are held down there.
+float3 seaWaves(float2 place, float ground)
+{
+    float3 sum = 0.0;
+    for (int i = 0; i < push.waveCount; i++)
+        sum += seaWave(waves[push.firstWave + i], push.seaDepth, place);
+    float most = 0.4 * max(-ground, 0.0);
+    return sum * (push.allSides != 0 ? min(1.0, most / max(abs(sum.x), 1e-4)) : 1.0);
+}
+
 /// Has the water near the sea's edge follow the waves out there. What comes back from the beach fades out on the way.
 float4 steered(float4 column, int2 cell)
 {
     const float RATE = 6.0; // a second, at the edge
     float2 place = (float2(cell) + 0.5) * push.cellSize - 0.5 * push.cells * push.cellSize;
-    float away = (cell.x + 0.5) * push.cellSize / max(push.seaBand, 1e-6);
+    int edge = push.allSides != 0 ? min(min(cell.x, cell.y), push.cells - 1 - max(cell.x, cell.y)) : cell.x;
+    float away = (edge + 0.5) * push.cellSize / max(push.seaBand, 1e-6);
     if (away >= 1.0)
         return column;
-    float3 wave = seaWaves(push.waves, push.seaDepth, place);
-    float speedX = seaWaves(push.waves, push.seaDepth, place + float2(0.5 * push.cellSize, 0.0)).y;
-    float speedZ = seaWaves(push.waves, push.seaDepth, place + float2(0.0, 0.5 * push.cellSize)).z;
-    float3 sea = float3(max(wave.x - bed[cell.y * push.cells + cell.x], 0.0), speedX, cell.y + 1 < push.cells ? speedZ : 0.0);
+    float ground = bed[cell.y * push.cells + cell.x];
+    if (push.allSides != 0 && ground >= 0.0)
+        return column;
+    float3 wave = seaWaves(place, ground);
+    float speedX = seaWaves(place + float2(0.5 * push.cellSize, 0.0), ground).y;
+    float speedZ = seaWaves(place + float2(0.0, 0.5 * push.cellSize), ground).z;
+    float3 sea = float3(max(wave.x - ground, 0.0), cell.x + 1 < push.cells ? speedX : 0.0, cell.y + 1 < push.cells ? speedZ : 0.0);
     float follow = 1.0 - exp(-push.step * RATE * (1.0 - away) * (1.0 - away));
     return float4(lerp(column.xyz, sea, follow), column.w * (1.0 - follow));
 }

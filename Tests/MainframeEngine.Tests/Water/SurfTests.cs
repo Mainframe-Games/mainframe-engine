@@ -1,3 +1,4 @@
+using System.Numerics;
 using MainframeEngine.Ecs;
 using MainframeEngine.Tests.Physics;
 
@@ -40,5 +41,41 @@ public class SurfTests
         }
 
         Assert.InRange(highest, 0.1f, 0.6f);
+    }
+
+    [Fact]
+    public void AnOceanSendsItsOwnWavesInTheAxesOfThePatch()
+    {
+        const double Time = 1234.5;
+        var ocean = new OceanWaves(0.8f, 30f, choppiness: 0f, spreadDegrees: 60f, new Vector3(0.6f, 0f, 0.8f));
+        var middle = new Vector2(410f, -95f);
+        var across = new Vector2(0.8f, -0.6f);
+        Span<Vector4> waves = stackalloc Vector4[OceanWaves.Count];
+
+        ocean.CopyTo(waves, middle, across, Time);
+
+        foreach (var place in new Vector2[] { new(0f, 0f), new(31f, -7f), new(-20f, 28f) })
+        {
+            var height = 0f;
+            foreach (var wave in waves)
+                height += wave.Z * MathF.Sin(wave.X * place.X + wave.Y * place.Y + wave.W); // as seaWave in sea_waves.slang
+            var inWorld = middle + place.X * across + place.Y * new Vector2(-across.Y, across.X);
+            Assert.Equal(ocean.HeightAt(inWorld, Time), height, 0.002f);
+        }
+    }
+
+    [Fact]
+    public void SendingAnOceansWavesAllocatesNothing()
+    {
+        var ocean = new OceanWaves(0.8f, 30f, choppiness: 0.5f, spreadDegrees: 60f, Vector3.UnitX, macroVariation: 0.3f);
+        var waves = new Vector4[OceanWaves.Count];
+
+        var allocated = AllocationGate.SmallestWindow(() =>
+        {
+            for (var i = 0; i < 100; i++)
+                ocean.CopyTo(waves, Vector2.One, Vector2.UnitX, i);
+        });
+
+        Assert.Equal(0, allocated);
     }
 }

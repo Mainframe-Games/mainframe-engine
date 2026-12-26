@@ -251,8 +251,7 @@ public sealed partial class SceneTree
         var view = Root.ViewCamera;
         _world.Terrains.Show(Root.CameraOverride?.Position ?? view?.Eye, delta);
         _world.Oceans.Show(Root.CameraOverride?.Position ?? view?.Eye, (Root.CameraOverride as PerspectiveCamera)?.FieldOfView ?? view?.Fov ?? 0f, Root.Size.Y);
-        if (!Paused)
-            _world.Surfs.Advance(delta);
+        _world.Surfs.Advance(Paused ? 0f : delta);
         _world.SpineFigures.Gather(Root.World3D, Servers.Render);
         _world.ReferenceGrids.Gather(Root.World3D, Servers.Render);
         _world.Forests.Gather(Root.World3D);

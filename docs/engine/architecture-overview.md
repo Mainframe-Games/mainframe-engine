@@ -134,7 +134,7 @@ updates its entry here.
 - Water (G8c, ADR 0395, `docs/worlds/water.md`): `Scene/Water/` (`RiverWater` with its builder, `RiverChannel` for carving, `WaterQueries`;
   `OceanSurface`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298; `SprayMesh`), its `Entities/` (`River`, `Ocean`, `SprayCards`; `Rivers`),
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`
-- Surf (ADR 0449, `docs/worlds/surf.md`): `Scene/Water/SurfWater.cs` (the simulation), `SurfWaves.cs`, `StepClock.cs`, `Entities/Surfs.cs` (the `Surf`s of a world), `Assets/Surf/` (kernels and look, built with `mf-shaders`)
+- Surf (ADR 0449, `docs/worlds/surf.md`): `Scene/Water/SurfWater.cs` (the simulation), `SurfWaves.cs`, `StepClock.cs`, `Entities/Surfs.cs` (the `Surf`s of a world), `Assets/Surf/` (kernels and look, built with `mf-shaders`); an `Ocean` draws it through `include/surf_patch.slang`
   with `include/water.slang`, `include/ocean_waves.slang` and `include/hex_tiling.slang` (shared with the terrain splat)
 - `MainframeEngine/Src/Jobs/` — the job system (#242, ADR 0293): static `Jobs` (`Schedule`/`Run`/`CompleteAll`,
   `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (`Combine` for fan-in, `Complete` helps), `JobLane` (frame before background), the internal

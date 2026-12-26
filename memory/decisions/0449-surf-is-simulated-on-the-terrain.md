@@ -16,8 +16,11 @@ The simulated water of `Examples/Beach` (#668 to #670) is wanted by two games: t
 - **The shaders are surface shaders and kernels of the engine in `Assets/Surf`**, built by `mf-shaders` like a game's, not engine shaders in `Assets/Shaders`. They need nothing that a game's cannot do, and a game can copy them to change the look.
   What other kernels import lies in `include/mainframe`: `shallow_water`, `sea_waves` and `noise`.
 - **The wet edge is rounded in a pass of its own**, not by taps in the ground's shader: once by cell instead of 13 times by pixel.
+- **An `Ocean` draws the simulated water itself** (B5b). The plan was a hole in the ocean with the look of `surf.slang` in it. Two looks would have to agree at the seam in colour, ripples, reflections and level of detail, in any light. So the
+  ocean's shaders read the cells and keep one look. They come as one buffer: the water-scene fragment stage already has the 16 sampled images that MoltenVK allows.
 
 ## Consequences
 
 - The ground is read once. Digging at a shore needs a way to send changed cells, which comes when a game digs there.
-- The waves reach the look through global shader parameters, so a world has one set of them. B5b replaces them with those of the `Ocean`.
+- Without an `Ocean`, the waves reach the look through global shader parameters, so a world has one set of them.
+- An `Ocean` draws one `Surf`. A coast needs one that follows the camera (B5c), not several.
