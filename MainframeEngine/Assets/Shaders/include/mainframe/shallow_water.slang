@@ -1,5 +1,4 @@
 module mainframe_shallow_water;
-import mainframe.sea_waves;
 // Shallow water on a staggered grid: the depth is a cell's, the speeds are those through its edges. A column of the state is
 //   x  depth in metres, never below 0
 //   y  speed in m/s through the edge towards x + 1
@@ -24,20 +23,13 @@ public struct WaterPush
     public float seaDepth; // metres
     public float foamLife; // seconds until a third of it is left
     public float soaking;  // metres of water a second that sand above the still sea takes in
-    public float4 waves[4];
     public float elapsed;  // seconds the steps of the frame take together
     public float dryTime;  // seconds until wet sand is dry
-    float2 pad;
+    public int firstWave;  // of the step, in the buffer of the waves
+    public int waveCount;
+    public int allSides;   // 1 if the sea is on all sides of the grid and not just at -x
+    float pad;
 };
-
-/// The sum of the waves of the open sea (seaWave).
-public float3 seaWaves(float4 waves[4], float seaDepth, float2 place)
-{
-    float3 sum = 0.0;
-    for (int i = 0; i < 4; i++)
-        sum += seaWave(waves[i], seaDepth, place);
-    return sum;
-}
 
 public struct WaterGrid
 {

@@ -14,13 +14,15 @@
 [[vk::binding(0, 3)]] Sampler2D sceneCopy;
 [[vk::binding(1, 3)]] Texture2D<float> sceneDepth0;
 
-// MeshRenderer.WaterScenePush in C# (64 bytes, vertex + fragment push range at offset 0).
+// MeshRenderer.WaterScenePush in C# (96 bytes, vertex + fragment push range at offset 0).
 struct WaterScenePush
 {
     float4 refraction; // x = strength (1 = water's IOR), y = blur (RefractionRoughness), z = the last level refraction blurs to (5 at most), w = 1 when sceneCopy is the view's
     float4 caustics;   // x = 1 / scale (1/m), y = strength, z = max depth (m), w = 1 for screen-space reflections
     float4 ssr;        // x = Hi-Z iteration budget, y = 0, z = max distance (m; 0 = the screen edge), w = thickness (m)
     float4 extra;      // x = the surface's TAA reactivity (scene alpha 1 - x), y = the copy's last level, z = how far SSR's normal is smoothed (1 - ReflectionRipple), w = 0
+    float4 surfPlace;  // the Surf in this ocean (surf_patch.slang): xy = its middle's XZ relative to the render origin, zw = its x axis in the world
+    float4 surfGrid;   // x = metres along a side (0: there is none), y = cells along a side, z = metres over which it blends in at its sides, w = 0
 };
 
 [[vk::push_constant]] ConstantBuffer<WaterScenePush> waterScene;

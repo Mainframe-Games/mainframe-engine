@@ -1,0 +1,29 @@
+{
+  "format": 2,
+  "kind": "compute",
+  "pushSize": 56,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "shared",
+      "binding": 2,
+      "readOnly": false
+    }
+  ],
+  "textures": [
+    {
+      "name": "surface",
+      "binding": 0,
+      "format": "rgba16f"
+    },
+    {
+      "name": "drift",
+      "binding": 1,
+      "format": "rgba16f"
+    }
+  ]
+}

@@ -10,7 +10,13 @@
         },
         "AmbientSource": "Sky",
         "FogEnabled": true,
-        "FogDensity": 0.0012
+        "FogDensity": 0.0012,
+        "WindDirection": [
+          0.72,
+          0,
+          0.69
+        ],
+        "WindStrength": 1
       }
     },
     "sky": {
@@ -34,6 +40,26 @@
         ],
         "Roughness": 0.95
       }
+    },
+    "sea": {
+      "type": "WaterMaterial3D",
+      "props": {
+        "RefractionEnabled": true,
+        "WaveHeight": 0.7,
+        "WaveLength": 34,
+        "WaveSpread": 45,
+        "WaveDisplacement": true,
+        "AntiTiling": true,
+        "MacroVariation": 0.35,
+        "SurfFoamDepth": 0.8,
+        "RibbonEdgeFoam": false,
+        "Absorption": [
+          0.6,
+          0.17,
+          0.13
+        ],
+        "ScatterStrength": 0.8
+      }
     }
   },
   "environment": {
@@ -49,15 +75,15 @@
         },
         "LocalTransform": {
           "Translation": [
-            108,
-            6.5,
-            118
+            179,
+            3,
+            186
           ],
           "Rotation": [
-            -0.05643,
-            0.284453,
-            0.016775,
-            0.956881
+            -0.040888,
+            0.404149,
+            0.018088,
+            0.9136
           ]
         }
       }
@@ -98,6 +124,18 @@
       }
     },
     {
+      "id": "sea",
+      "components": {
+        "Ocean": {
+          "Material": {
+            "res": "sea"
+          },
+          "Extent": 4000
+        },
+        "LocalTransform": {}
+      }
+    },
+    {
       "id": "surf",
       "components": {
         "Surf": {
@@ -105,9 +143,9 @@
         },
         "LocalTransform": {
           "Translation": [
-            93,
+            166,
             0,
-            77
+            170
           ],
           "Rotation": [
             0,
