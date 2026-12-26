@@ -16,7 +16,7 @@ internal readonly record struct OceanSettings(float BaseSpacing, int PatchQuads,
 /// grid's and whose waves are filtered at the coarser cell, so the levels meet without a crack or a step. Levels run until the grid reaches <see cref="OceanSettings.Extent"/>;
 /// levels whose cells are under a quarter of a pixel straight below the camera are skipped.</para>
 /// <para>Queries answer within ±<see cref="OceanSettings.Extent"/> of the grid's centre: the unfiltered wave height (the render drops waves under a few pixels, a sub-pixel
-/// difference), <see cref="OceanSettings.FallbackDepth"/> as the column (the ocean knows no bed) and no flow. Where a higher water body overlaps (a lagoon from the terrain's
+/// difference), <see cref="OceanSettings.FallbackDepth"/> as the column (the ocean knows no bed) and no flow; inside an <see cref="Ecs.Surf"/>, its simulated water. Where a higher water body overlaps (a lagoon from the terrain's
 /// water layer), it wins.</para>
 /// </remarks>
 internal sealed class OceanSurface : IWaterBody3D
@@ -61,6 +61,9 @@ internal sealed class OceanSurface : IWaterBody3D
 
     /// <summary>For the wind.</summary>
     public World3D? World { get; set; }
+
+    /// <summary>The simulated water inside it that it draws; null when there is none.</summary>
+    public SurfBody? Surf { get; set; }
 
     /// <summary>The first level drawn, or −1 before the first update.</summary>
     public int FirstLevel => _firstLevel;
@@ -115,7 +118,12 @@ internal sealed class OceanSurface : IWaterBody3D
         }
 
         sample = new WaterSample(SurfaceHeightAt(new Vector2(position.X, position.Z)), Settings.FallbackDepth, Vector3.Zero);
-        return true;
+        if (Surf is null || Surf.Sample(position, out var simulated) is not (> 0f and var inside))
+            return true;
+        var share = Math.Clamp(inside / Ecs.Surfs.Blend, 0f, 1f);
+        share *= share * (3f - 2f * share); // as it is drawn
+        sample = new WaterSample(float.Lerp(sample.SurfaceHeight, simulated.SurfaceHeight, share), float.Lerp(sample.ColumnDepth, simulated.ColumnDepth, share), simulated.Flow * share);
+        return share < 1f || simulated.ColumnDepth > 0f;
     }
 
     /// <summary>The Y of the drawn surface at a place: the sea level when the material does not displace.</summary>

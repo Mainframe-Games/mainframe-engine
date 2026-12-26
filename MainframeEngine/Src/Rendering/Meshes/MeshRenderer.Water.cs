@@ -79,7 +79,7 @@ internal sealed unsafe partial class MeshRenderer
     }
 
     /// <summary>True for shader sets drawn with the water-scene pipeline layout.</summary>
-    internal static bool UsesSceneLayout(ShaderSetId shaders) => shaders is ShaderSetId.MeshWaterScene or ShaderSetId.MeshSpray;
+    internal static bool UsesSceneLayout(ShaderSetId shaders) => shaders is ShaderSetId.MeshWaterScene or ShaderSetId.MeshSpray or ShaderSetId.MeshDepthWaterScene;
 
     /// <summary>
     /// Binds sets 2 (the material's) and 3 (the view's copy, or the fallback) with the water-scene layout and pushes the
