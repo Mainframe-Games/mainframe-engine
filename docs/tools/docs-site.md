@@ -228,9 +228,8 @@ order: the hero, the features, why Mainframe, the Editor section and a closing c
   `.webm`, a muted loop that plays while it is on screen, with the still as its `poster` (the Demo's clips are in
   `docs/images/clips`, recorded with `--record`). Clicking an image opens it in the [lightbox](#lightbox). A closing line names
   what has no row and links to the docs.
-- **Why Mainframe**, after the features: the README's "Why Mainframe?" as two groups of `Features`-style cards, "The
-  game is the engine" and "Why not Godot?", each card linking to the doc that backs it, and a closing note on the
-  trade-offs. Keep it in step with the README section.
+- **Why Mainframe**, after the features: the README's "Why Mainframe?" ("The game is the engine") as
+  `Features`-style cards, each linking to the doc that backs it. Keep it in step with the README section.
 - **Motion.** Sections fade and rise into view (`[data-reveal]`, an `IntersectionObserver`); cards light up under the
   pointer. Under `prefers-reduced-motion` nothing animates and the grid is one still frame. The canvas stops drawing
   while it is off screen or the tab is hidden.

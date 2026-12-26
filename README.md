@@ -1,13 +1,12 @@
 <p align="center"><img src="docs/images/brand/logo.svg" width="128" alt="Mainframe Engine logo"></p>
 <h1 align="center">Mainframe Engine</h1>
 
-<p align="center"><b>A C# game engine on Vulkan with a data-oriented ECS, and an editor built on its own game UI.</b></p>
+<p align="center"><b>A C# game engine on Vulkan with a data-oriented ECS and its tools inside your game.</b></p>
 
 <p align="center">
   <a href="https://www.nuget.org/packages/MainframeEngine"><img src="https://img.shields.io/nuget/v/MainframeEngine?logo=nuget&label=MainframeEngine" alt="MainframeEngine on NuGet"></a>
   <a href="https://www.nuget.org/packages/MainframeEngine.Templates"><img src="https://img.shields.io/nuget/v/MainframeEngine.Templates?logo=nuget&label=templates" alt="MainframeEngine.Templates on NuGet"></a>
   <a href="https://www.nuget.org/packages/MainframeEngine"><img src="https://img.shields.io/nuget/dt/MainframeEngine?logo=nuget&label=downloads" alt="NuGet downloads"></a>
-  <a href="https://github.com/Mainframe-Games/mainframe-editor/releases/latest"><img src="https://img.shields.io/github/v/release/Mainframe-Games/mainframe-editor?logo=github&label=editor" alt="Latest editor release"></a>
   <a href="https://github.com/Mainframe-Games/mainframe-engine/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/Mainframe-Games/mainframe-engine/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://engine.mainframe.games/docs/"><img src="https://img.shields.io/badge/docs-engine.mainframe.games-blue?logo=astro" alt="Documentation"></a>
   <img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet" alt=".NET 11">
@@ -19,30 +18,18 @@
   <a href="https://engine.mainframe.games/"><b>Website</b></a> ·
   <a href="https://engine.mainframe.games/docs/"><b>Docs</b></a> ·
   <a href="docs/getting-started.md"><b>Getting started</b></a> ·
-  <a href="https://github.com/Mainframe-Games/mainframe-editor/releases/latest"><b>Download the editor</b></a> ·
   <a href="docs/milestones.md"><b>Roadmap</b></a>
 </p>
 
-Mainframe Engine is a modular game engine written in C# for .NET 11. Games are entities, components and
-systems: scenes are JSON, components are plain C# structs that a source generator registers, systems run on every core, and
-servers own everything behind them
-— a Vulkan renderer with HDR, PBR and a full post-processing stack, Jolt and Box2D physics, a SoundFlow audio mixer,
-RmlUi (HTML/CSS) game UI, multiplayer replication, gettext localization, save games and Steam. The tools are in
-the game you are making: [edit mode](docs/tools/edit-mode.md) (F9), the [developer overlay](docs/tools/dev-overlay.md)
-(F12) and [Studio](docs/audio/daw.md) for music and sounds.
+Mainframe Engine is an open source game engine for making 2D and 3D games in C#. It brings what a game needs in one
+package: rendering, physics, animation, audio, UI, multiplayer and saves. The tools are inside the game you are making,
+so there is no separate editor to install.
 
-It runs on macOS (Apple Silicon), Windows x64 and Linux x64, ships as the
-[`MainframeEngine`](https://www.nuget.org/packages/MainframeEngine) NuGet package, and is
-open source under the MIT licence. It started as a way to learn how engines work and to build a framework I like
-working in, inspired by my work as Technical Producer on [BRUTAL](https://github.com/ahwootech/BRUTAL). It doesn't use
-BRUTAL under the hood because work on this engine began well before BRUTAL was open-sourced. It is in active
-development (milestones M0–M10 are done; see the [roadmap](docs/milestones.md)). Feel free to use it, and to send pull
-requests or feature requests in Issues 😁
+It runs on macOS (Apple Silicon), Windows x64 and Linux x64, and is in active development. Pull requests and feature
+requests are welcome.
 
-It is also an experiment in agentic development. The engine and the games are built with AI coding agents
-doing the work under my direction: they write the code, tests, docs and design decisions, run the gates and open the
-pull requests, following a shared workflow (`AGENTS.md`, `.agents/`, `memory/`). The question it tries to answer: can
-agentic workflows take a game from the ground up, engine included, all the way to something shippable?
+It is also an experiment in agentic development: AI coding agents build the engine and its games under my direction. The
+question it tries to answer is whether they can take a game from the ground up, engine included, to something shippable.
 
 ---
 
@@ -69,25 +56,6 @@ your executable with the engine inside it.
 - **Nothing is out of reach.** The engine is MIT-licensed and small enough to read, and every subsystem has a
   [design doc](docs/README.md#areas) that describes it as it is in the code. Read it, override it, or point your game at a
   checkout (`--engine-source project`) and change it.
-
-### Why not Godot?
-
-If Godot works for you, use it. It is mature, it has a large community and asset library, it exports to the web and
-mobile, and it has GDScript. Mainframe differs in four ways:
-
-- **C# all the way down.** Godot is a C++ engine with C# as one of its scripting languages. Here the engine itself is
-  C# (see above), and per-frame code makes no allocations, which a CI gate enforces.
-- **Entities, not nodes.** What a game has is data in contiguous memory and what it does is systems, which run in parallel, so
-  a world of a hundred thousand things is no special case.
-- **Godot's names, where they fit.** `[Export]`, `Tween`, `AStarGrid2D`, `TileSet`, the environment, materials
-  and surface shaders with Godot's built-ins (written in Slang) work as you know them.
-- **The shipping kit is built in.** Save games with backups and migrations, a drop-in settings menu with rebinding,
-  Steam and Steam demo builds, export presets with `mf-export` for CI (content packed into one encrypted `Assets.mfpak`, the game optionally one NativeAOT executable), crash reports, gettext localization, gameplay
-  recording, and a music editor and sound designer: most of it is what Godot
-  leaves to add-ons or other programs.
-
-The trade-offs: Mainframe targets desktop (macOS, Windows and Linux) for now, and it is young. Pick it if you would
-rather read and change your engine than work around it.
 
 ---
 
