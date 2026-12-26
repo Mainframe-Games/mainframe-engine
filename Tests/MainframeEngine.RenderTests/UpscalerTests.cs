@@ -85,6 +85,34 @@ public class UpscalerTests
         AssertClean(Run("taa-ghost", "from-native", "--scaling", "dlss", "--upscaler", "works", "--render-scale-at", "0.5@20", "--capture", "60"));
     }
 
+    [Fact]
+    public void WaterTellsTheUpscalerHowItFlows()
+    {
+        // A still camera at a stream that flows towards it: down the screen (green above 128), and only for an upscaler.
+        string[] still = ["--render-scale", "0.75", "--velocity-view", "--capture", "12"];
+        var dlss = Run("water", "water-motion", [.. still, "--scaling", "dlss", "--upscaler", "works"]);
+        var taau = Run("water", "water-motion-taau", [.. still, "--scaling", "taau", "--aa", "taa"]);
+        AssertClean(dlss);
+        AssertClean(taau);
+
+        var (down, up) = Vertical(Capture(dlss));
+        TestContext.Current.SendDiagnosticMessage($"{down} pixels move down, {up} up");
+        Assert.True(down > 300 && up < down / 20, $"{down} pixels move down, {up} up.");
+        Assert.Equal((0, 0), Vertical(Capture(taau)));
+
+        static (int Down, int Up) Vertical(PngImage image)
+        {
+            int down = 0, up = 0;
+            for (var i = 1; i < image.Pixels.Length; i += 4)
+            {
+                down += image.Pixels[i] > 129 ? 1 : 0;
+                up += image.Pixels[i] < 127 ? 1 : 0;
+            }
+
+            return (down, up);
+        }
+    }
+
     [Theory]
     [InlineData("0.75")]
     [InlineData("0.5")]
@@ -118,11 +146,15 @@ public class UpscalerTests
         Assert.True(result.AllocatedBytes == 0, $"{result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
 
-    [Fact]
-    public void TheUpscalerAllocatesNothingPerFrame()
+    [Theory]
+    [InlineData("taa-ghost")]
+    [InlineData("water")]
+    [InlineData("water-refraction")]
+    [InlineData("ocean")]
+    public void TheUpscalerAllocatesNothingPerFrame(string scene)
     {
-        const int warmup = 60, measured = 240;
-        var result = Run("taa-ghost", "alloc", "--scaling", "dlss", "--upscaler", "works", "--render-scale", "0.75", "--alloc", $"{warmup}:{measured}");
+        const int warmup = 150, measured = 240; // the water scenes orbit in 120 frames
+        var result = Run(scene, $"alloc-{scene}", "--scaling", "dlss", "--upscaler", "works", "--render-scale", "0.75", "--alloc", $"{warmup}:{measured}");
         Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0, $"{result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
         Gates.AssertValidationClean(result);
