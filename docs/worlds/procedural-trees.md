@@ -388,6 +388,7 @@ express). A `LESS_OR_EQUAL` test with a depth bias and the colour pass's own dis
   the mask), with its own prepass (`ImpostorDepth`, depth from the atlas) and a directional caster facing the light
   (`Shadow2DImpostorInstanced` + `ShadowImpostorCutout`). Set 2 is the standard layout (albedo, normal, detail in the
   emission slot): 15 sampled images, like every mesh pipeline.
+- **`Forest.VoxelDistance`** (0 = none) draws the trees between the meshes and the impostors as cubes: [Voxel trees](voxel-trees.md).
 - **`Forest.ImpostorDistance`** (0 = none) adds the impostor as the level after the meshes (level 3), from that
   distance to `MaxDistance`; `ShadowCoarseLod = 3` makes it the coarse caster (the far cascades and the far shadow draw
   every tree as one quad); in the other passes it casts from where the finer casting levels end

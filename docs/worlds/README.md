@@ -12,6 +12,7 @@ detail and wind.
 | [Terrain](terrain.md) | `Terrain`: heightmaps, levels of detail, collision, painted layers, foliage and objects |
 | [Water](water.md) | Ponds and lakes, `River`, `Ocean`, the water material and water queries |
 | [Procedural trees](procedural-trees.md) | The tree generator, `TreeInstance`, tree materials and `Forest` |
+| [Voxel trees](voxel-trees.md) | `Forest.VoxelDistance`: trees at middle distance as cubes, drawn by compute |
 
 ## Planned
 

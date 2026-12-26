@@ -349,6 +349,7 @@ public sealed class TreeImpostorScene(HostOptions host) : TreeSceneBase(host)
 {
     private TreeScatter _scatter = null!;
     private bool Impostors => Host.Count == 1;
+    private bool Voxels => Host.Count == 2;
 
     protected override void LoadScene()
     {
@@ -376,10 +377,14 @@ public sealed class TreeImpostorScene(HostOptions host) : TreeSceneBase(host)
         ]);
         scene.AddChild(_scatter);
         Show(scene);
+        if (Voxels)
+            World.Get<Forest>(Shown[_scatter]).VoxelDistance = 1f;
     }
 
     protected override void UpdateScene(in GameTime gameTime)
     {
+        if (gameTime.FrameCount == 3 && Voxels && BatchesOf(_scatter).Any(batch => IsDrawn(batch, Camera.GlobalPosition) || !batch.CastsShadows))
+            Fail("a mesh is drawn where the trees are cubes, or casts no shadow");
         if (gameTime.FrameCount != 3 || !Impostors)
             return;
         var camera = Camera.GlobalPosition;

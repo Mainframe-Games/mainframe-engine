@@ -161,6 +161,15 @@ public struct VisibilityRange(float begin, float end)
         return new System.Numerics.Vector2(fadeIn, fadeOut);
     }
 
+    /// <summary>How much of an instance is there at <paramref name="distance"/>, 0 to 1, with bands of ±<paramref name="margin"/> around both bounds.</summary>
+    internal static float Share(float distance, float begin, float end, float margin)
+    {
+        if (margin <= 0f)
+            return Holds(distance, begin, end) ? 1f : 0f;
+        var fade = Fade(distance, begin, end, margin, margin);
+        return fade.X - fade.Y;
+    }
+
     /// <summary>For the render world, without what comes from the instance: the begin and end pushed out by their margins.</summary>
     internal readonly RenderRange ToRenderRange() => new()
     {

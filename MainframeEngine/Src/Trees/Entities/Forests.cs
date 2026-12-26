@@ -80,6 +80,17 @@ internal sealed class Forests
 
     public void Clear() => _slots.Clear(_release);
 
+    /// <summary>Tells the renderer where the forests with cubes are, once the frame's transforms are done.</summary>
+    public void Gather(World3D shown)
+    {
+        shown.VoxelForests.Clear();
+        for (var i = 1; i <= _slots.Last; i++)
+        {
+            if (_slots.Find(i) is { Visible: true, Stand.Voxels.Count: > 0 } it && EntityPlace.TryModel(_world, it.Owner, shown.OriginCell, out var model))
+                shown.VoxelForests.Add(new VoxelForest(it.Stand, model));
+        }
+    }
+
     // Whether it has spawned something.
     private bool Apply(Shown it)
     {

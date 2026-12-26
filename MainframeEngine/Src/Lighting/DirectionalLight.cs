@@ -73,8 +73,8 @@ public class DirectionalLight : Light
 
     /// <summary>
     /// How the primary light's cascades are re-rendered (G8e.2, ADR 0167): every frame (<see cref="ShadowCacheMode.Off"/>,
-    /// the default) or on a staggered schedule (<see cref="ShadowCacheMode.Staggered"/>: cascade 0 every frame, the others
-    /// every second or fourth frame, at most two cascade passes per frame).
+    /// the default) or on a schedule (<see cref="ShadowCacheMode.Staggered"/>: cascade 0 every frame, the others
+    /// every second or fourth frame, at most two cascade passes per frame; <see cref="ShadowCacheMode.Alternating"/>: one per frame).
     /// </summary>
     public ShadowCacheMode CacheMode { get; set; }
 

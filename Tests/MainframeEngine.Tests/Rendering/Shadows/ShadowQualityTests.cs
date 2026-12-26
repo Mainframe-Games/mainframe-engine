@@ -143,6 +143,51 @@ public sealed class ShadowQualityTests
         }
     }
 
+    [Theory]
+    [InlineData(1, new[] { 1 })]
+    [InlineData(2, new[] { 2, 2 })]
+    [InlineData(3, new[] { 2, 4, 4 })]
+    [InlineData(4, new[] { 2, 4, 8, 8 })]
+    public void AnAlternatingScheduleRendersOneCascadeAFrame(int count, int[] intervals)
+    {
+        const ShadowCacheMode mode = ShadowCacheMode.Alternating;
+        Assert.Equal(intervals, Enumerable.Range(0, count).Select(c => ShadowCacheSchedule.Interval(mode, c, count)));
+        var last = new long[count];
+        Array.Fill(last, -1);
+        for (ulong frame = 0; frame < 64; frame++)
+        {
+            var c = Assert.Single(Enumerable.Range(0, count), c => ShadowCacheSchedule.IsDue(mode, c, count, frame));
+            if (last[c] >= 0)
+                Assert.Equal(intervals[c], (int)((long)frame - last[c]));
+            last[c] = (long)frame;
+        }
+
+        Assert.Equal(count == 1 ? 0f : 10f * 2 / 60f, ShadowCacheSchedule.Margin(mode, 0, count, 10f, 0f, 5f), 5); // the first one has to be grown, too
+    }
+
+    [Theory]
+    [InlineData(0f, 0.9f)] // 54°/s
+    [InlineData(9.5f, 0f)]
+    [InlineData(5f, 0.5f)]
+    public void AnAlternatingSunRendersOneCascadeAFrameWhileTheCameraMoves(float speed, float turnDegrees)
+    {
+        var planner = new ShadowPlanner();
+        var lights = Lights(Sun(ShadowCacheMode.Alternating));
+        var camera = Camera();
+        Frame(planner, lights, camera, Valley);
+        Assert.Equal(4, planner.RenderedCascadeCount);
+        var yaw = 0f;
+        for (var f = 0; f < 32; f++)
+        {
+            yaw += float.DegreesToRadians(turnDegrees);
+            camera.Forward = Vector3.Normalize(new Vector3(MathF.Sin(yaw), -0.3f, -MathF.Cos(yaw)));
+            camera.Position += Vector3.UnitX * (speed / 60f);
+            Frame(planner, lights, camera, Valley);
+            Assert.Equal(1, planner.RenderedCascadeCount);
+            Assert.Equal(3, planner.CachedCascadeCount);
+        }
+    }
+
     [Fact]
     public void WithoutACacheEveryCascadeRendersEveryFrameAsBefore()
     {

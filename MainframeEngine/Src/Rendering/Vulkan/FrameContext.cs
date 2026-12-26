@@ -827,6 +827,9 @@ public sealed unsafe class FrameContext : IDisposable
         set => _jitterIndex[0] = value;
     }
 
+    /// <summary>The jittered view-projection that the current view's camera block has this frame, relative to <see cref="Origin"/>.</summary>
+    internal Matrix4x4 CurrentViewProjection => _clusterView[CurrentView] * _clusterProjection[CurrentView];
+
     /// <summary>The camera history of <paramref name="view"/> (written by every camera write; see <see cref="ViewHistory"/>).</summary>
     internal ref readonly ViewHistory History(int view) => ref _history[view];
 
