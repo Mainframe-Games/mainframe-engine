@@ -10,8 +10,20 @@ public sealed class TreeVoxelTests
 {
     private static readonly TreeStandSettings Settings = new()
     {
-        ChunkSize = 32f, Lod1Distance = 22f, Lod2Distance = 55f, MaxDistance = 400f, ImpostorDistance = 85f, VoxelDistance = 30f, ImpostorFrames = 2, ImpostorResolution = 16,
-        ImpostorShadowDensity = 1f, LodSelection = TreeLodSelection.PerInstance, LodFadeMargin = 3f, CastShadows = true, ShadowMaxLod = 1, ShadowCoarseLod = 3,
+        ChunkSize = 32f,
+        Lod1Distance = 22f,
+        Lod2Distance = 55f,
+        MaxDistance = 400f,
+        ImpostorDistance = 85f,
+        VoxelDistance = 30f,
+        ImpostorFrames = 2,
+        ImpostorResolution = 16,
+        ImpostorShadowDensity = 1f,
+        LodSelection = TreeLodSelection.PerInstance,
+        LodFadeMargin = 3f,
+        CastShadows = true,
+        ShadowMaxLod = 1,
+        ShadowCoarseLod = 3,
     };
 
     private static TreeSpecies Aspen() => new() { Preset = "Aspen Small", Seeds = [1] };
