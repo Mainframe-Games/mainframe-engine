@@ -38,13 +38,16 @@ public sealed class TerrainGeneratorTests : IDisposable
     // Recorded on Linux x64. CI runs this on macOS and Windows too, so a machine that rounds in another way shows here. When a change to the generator is meant to make other
     // land, raise TerrainGenerator.Version and record these again.
     [Theory]
-    [InlineData("alps", "1cc1c0b11bc62b34")]
-    [InlineData("hills", "b67326ea50c25909")]
-    [InlineData("canyon", "1ec51d82468909e4")]
-    [InlineData("dunes", "06bdd9ed2f882626")]
-    [InlineData("island", "289037f717b1589c")]
-    public void ARecipeGivesTheSameLandOnEveryMachine(string preset, string hash) =>
-        Assert.Equal(hash, TerrainGenerator.Create(Small(preset), Stop).GeneratedHash);
+    [InlineData("alps", "1cc1c0b11bc62b34", "2b6fc12924aaa142")]
+    [InlineData("hills", "b67326ea50c25909", "dcb4d636eda60e61")]
+    [InlineData("canyon", "1ec51d82468909e4", "dcea0b395c0f5625")]
+    [InlineData("dunes", "06bdd9ed2f882626", "5776030b374a2325")]
+    [InlineData("island", "289037f717b1589c", "d885d132def2f69a")]
+    public void ARecipeGivesTheSameLandOnEveryMachine(string preset, string heights, string surfaces)
+    {
+        var data = TerrainGenerator.Create(Small(preset), Stop);
+        Assert.Equal((heights, surfaces), (data.GeneratedHash, data.GeneratedSurfaceHash));
+    }
 
     [Theory]
     [MemberData(nameof(Presets))]
@@ -208,6 +211,67 @@ public sealed class TerrainGeneratorTests : IDisposable
         Assert.All(ridges, static r => Assert.InRange(r, -1f, 1f));
         Assert.Contains(ridges, static r => r > 0.5f);
         Assert.Contains(ridges, static r => r < -0.3f);
+    }
+
+    [Theory]
+    [MemberData(nameof(Presets))]
+    public void SurfacesAreTheSameInTilesAndWithOneThread(string preset)
+    {
+        var recipe = Small(preset);
+        const int side = 129, half = 65;
+        var whole = TerrainGenerator.Surfaces(recipe, side, 4f, new Vector2(256f, 256f), Stop);
+        var east = TerrainGenerator.Surfaces(recipe, half, 4f, new Vector2(256f + 64 * 4f, 256f), Stop, oneThread: true);
+        Assert.Equal(whole.Length, east.Length);
+        for (var image = 0; image < whole.Length; image++)
+            for (var row = 0; row < 64; row++)
+                Assert.Equal(whole[image].AsSpan(row * 128 + 64, 64).ToArray(), east[image].AsSpan(row * 64, 64).ToArray());
+    }
+
+    [Fact]
+    public void GroundFitsTheShapeOfTheLand()
+    {
+        var recipe = TerrainPresets.Create("alps");
+        recipe.SizeMeters = 512;
+        recipe.Steps.Clear();
+        recipe.Steps.Add(new Cliff());
+        var data = TerrainGenerator.Create(recipe, Stop);
+        Assert.True(data.GetLayerWeight(0, 50, 250) + data.GetLayerWeight(1, 50, 250) > 0.95f, "grass or earth on the meadow");
+        Assert.True(data.GetLayerWeight(2, 215, 250) > 0.95f, "rock on the cliff");
+        Assert.True(Mean(data, 3, 185) > 0.4f, $"scree below the cliff: {Mean(data, 3, 185)}");
+        Assert.True(Mean(data, 3, 130) < 0.05f, "no scree far from it");
+        Assert.True(Mean(data, 4, 400) > 0.8f, $"snow on the plateau: {Mean(data, 4, 400)}");
+        Assert.True(TerrainGenerator.IsSurfaceUntouched(data));
+        data.PaintSurface(new Vector2(50f, 50f), 5f, 2);
+        Assert.False(TerrainGenerator.IsSurfaceUntouched(data));
+        Assert.True(TerrainGenerator.IsUntouched(data));
+    }
+
+    [Fact]
+    public void WithoutSurfacesThePaintStays()
+    {
+        var recipe = Small("hills");
+        recipe.Surfaces.Clear();
+        var data = TerrainGenerator.Create(recipe, Stop);
+        Assert.True(TerrainGenerator.IsSurfaceUntouched(data));
+        data.PaintSurface(new Vector2(500f, 500f), 50f, 7);
+        TerrainGenerator.Generate(recipe, data, default, Stop);
+        Assert.Equal(1f, data.GetLayerWeight(7, 125, 125));
+        Assert.False(TerrainGenerator.IsSurfaceUntouched(data));
+    }
+
+    private static float Mean(TerrainData data, int layer, int column)
+    {
+        var sum = 0f;
+        for (var row = 100; row < 400; row++)
+            sum += data.GetLayerWeight(layer, column, row);
+        return sum / 300f;
+    }
+
+    // A meadow, a slope of 28 degrees up to a cliff, and a plateau at 500 m.
+    private sealed class Cliff : TerrainShape
+    {
+        protected override float HeightAt(float x, float z, uint seed) =>
+            x < 160f ? 0f : x < 200f ? (x - 160f) * 0.53f : x < 240f ? 21.2f + (x - 200f) * 11.97f : 500f;
     }
 
     private sealed class Plane : TerrainShape

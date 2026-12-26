@@ -210,6 +210,7 @@ RenderTestGame game = options.Scene switch
     "terrain-splat" => new TerrainSplatScene(options),
     "terrain-splat-compressed" => new TerrainSplatScene(options, compressed: true),
     "terrain-faceted" => new TerrainFacetedScene(options),
+    "terrain-generated" => new TerrainGeneratedScene(options),
     "terrain-splat-layers" => new TerrainSplatLayersScene(options),
     "terrain-blend" => new TerrainBlendScene(options),
     "terrain-foliage" => new TerrainFoliageScene(options),
@@ -275,7 +276,7 @@ RenderTestGame game = options.Scene switch
         "physics, physics-debug, physics-joints, procedural-walk, sky-grid, materials, outline, subviewport-capture, viewport-material, gltf, instances, picking, ui-hud, ui-markers, ui-effects, ui-widgets, ui-text, ui-region, ui-preload, ui-scaling, loading-screen, ui-settings-menu, ui-crash-prompt, device-lost, " +
         "csm, shadow-pcf, shadow-opacity, glow, shadow-lights, light-selection, clustered-lights, render-origin, render-origin-taa, shadow-cutout, sprite-billboard, spatial-shaders, spatial-shaders-taa, spatial-cull, spatial-cull-taa, label3d, label3d-layout, label3d-batch, label3d-exposure, particles-campfire, particles-rain, particles-stress, particles-gpu-match, particles-gpu-preprocess, particles-gpu-draw, particles-gpu-resize, particles-gpu-oneshot, particles-gpu-sort, particles-gpu-emit, particles-million, particles-sorted-smoke, particles-2d, particles-2d-match, particles-2d-draw, shadow-shimmer, shadow-pcss, contact-shadows, shadow-staggered, far-shadow, " +
         "sky-physical, fxaa, auto-exposure, auto-exposure-histogram, auto-exposure-average, pbr, fog, vertex-colors, multimesh, multimesh-motion, " +
-        "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, ssr-opaque, water-fall, terrain-splat, terrain-splat-layers, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, volumetric-fog-high, volumetric-fog-night, velocity, post-copy, taa-edges, taa-edges-drift, taa-ghost, taa-ghost-glass, taa-label, taa-flicker, taa-flicker-glass, taa-foliage, taau, fsr1, taau-foliage, ssao, " +
+        "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, ssr-opaque, water-fall, terrain-splat, terrain-splat-layers, terrain-generated, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, volumetric-fog-high, volumetric-fog-night, velocity, post-copy, taa-edges, taa-edges-drift, taa-ghost, taa-ghost-glass, taa-label, taa-flicker, taa-flicker-glass, taa-foliage, taau, fsr1, taau-foliage, ssao, " +
         "post-grade, post-dof, post-film, tree-realistic, tree-lowpoly, tree-forest, tree-forest-g8e, tree-clusters, tree-impostor, tree-voxels, tree-wind, tree-bark, tree-species, tree-shadow-handoff, forest-mini, gamehost."),
 };
 
