@@ -12,6 +12,7 @@ internal readonly record struct TreeStandSettings
     public float MaxDistance { get; init; }
     public float ImpostorDistance { get; init; }
     public float VoxelDistance { get; init; }
+    public float ShadowLod1Distance { get; init; }
     public float ImpostorShadowDensity { get; init; }
     public int ImpostorFrames { get; init; }
     public int ImpostorResolution { get; init; }
@@ -61,8 +62,12 @@ internal readonly record struct TreeStandSettings
     {
         if (IsCoarseShadowLevel(lod))
             return (ShadowHandOff(count, impostor), 0f);
-        return HasVoxels ? LevelRange(lod, count, impostor) : (-1f, -1f);
+        return HasVoxels || ShadowLod1Distance > 0f ? CastRange(lod, count, impostor) : (-1f, -1f);
     }
+
+    /// <summary>As <see cref="LevelRange"/>, but for shadows: level 1 may begin elsewhere (<see cref="Ecs.Forest.ShadowLod1Distance"/>).</summary>
+    private (float Begin, float End) CastRange(int lod, int count, bool impostor) =>
+        (ShadowLod1Distance > 0f ? this with { Lod1Distance = MathF.Min(ShadowLod1Distance, Lod2Distance) } : this).LevelRange(lod, count, impostor);
 
     /// <summary>
     /// Where the coarse level takes over in the shadow passes near the camera, for a variant of <paramref name="levels"/> levels (the last an impostor or not): the end of the
@@ -75,7 +80,7 @@ internal readonly record struct TreeStandSettings
         var handOff = 0f;
         for (var lod = 0; lod <= last; lod++)
         {
-            var (begin, end) = LevelRange(lod, levels, impostor);
+            var (begin, end) = CastRange(lod, levels, impostor);
             if (begin == float.MaxValue)
                 continue; // an empty level (its switches coincide)
             if (end <= 0f)
