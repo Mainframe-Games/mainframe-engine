@@ -53,6 +53,7 @@ Run the row that fits while you work. Before the push, run the [gates](#gates) o
 | Player-facing text | `just l10n-extract`, translate the `.po`, `just l10n-compile` | `just l10n-check` passes; commit the `.po` and `.mo` |
 | Saves or settings | `just qa-settings` | the Demo rebinds, restarts and recovers a damaged save |
 | A song (`.mfsong`) | `just mfe music check <song>`, then `just mfe music bake <song>` or `render` ([songs](docs/audio/studio-cli.md); the `compose` skill) | no errors, no warning you did not expect; somebody listens |
+| A landscape (`TerrainRecipe`) | `just mfe terrain render <recipe> -o <png>`, then `generate` ([terrain generation](docs/worlds/terrain-generation.md)) | you looked at the picture; no point was cut off |
 | Animation clips | the `animate` skill (`.claude/skills/animate/`) | its checks pass and the contact sheet looks right |
 | Docs | `just docs-build` | the site builds |
 
