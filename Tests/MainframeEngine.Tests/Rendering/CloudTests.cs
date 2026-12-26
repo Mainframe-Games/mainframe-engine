@@ -212,10 +212,10 @@ public sealed class CloudSettingsTests
     [Fact]
     public void FrameDataCarriesTheCloudRowsAfterTheTerrainRows()
     {
-        Assert.Equal(1264, FrameData.Size); // + SSR's two rows after the clouds' (ADR 0299), then the reflection probes' (ADR 0307)
+        Assert.Equal(1296, FrameData.Size); // + SSR's two rows after the clouds' (ADR 0299), then the reflection probes' (ADR 0307); voxel GI's two are before them (ADR 0448)
         Assert.Equal(FrameData.Size, Marshal.SizeOf<FrameData>());
-        Assert.Equal(720, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.CloudLayer)));
-        Assert.Equal(800, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.CloudMoonDirection)));
+        Assert.Equal(752, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.CloudLayer)));
+        Assert.Equal(832, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.CloudMoonDirection)));
         var clouds = new CloudFrameData(new(1, 2, 3, 4), new(5, 6, 7, 8), new(9, 10, 11, 12), new(13, 14, 15, 16),
             new(17, 18, 19, 20), new(21, 22, 23, 24));
         var data = FrameData.From(Matrix4x4.Identity, Matrix4x4.CreatePerspectiveFieldOfView(1f, 1f, 0.1f, 100f), Vector3.Zero,

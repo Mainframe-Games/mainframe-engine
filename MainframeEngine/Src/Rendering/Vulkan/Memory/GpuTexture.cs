@@ -175,10 +175,15 @@ public sealed unsafe class GpuTexture : IDisposable
     /// lookup tables, light probes. Sampled as stored (<see cref="TextureColorSpace.Linear"/>).
     /// </summary>
     public static GpuTexture Create3D(IVulkanContext ctx, uint width, uint height, uint depth, Format format, ReadOnlySpan<byte> texels,
-        TextureSampling sampling)
+        TextureSampling sampling) => Create3D(ctx, width, height, depth, format, texels, sampling, written: false);
+
+    /// <summary>As the public one; <paramref name="written"/>: kernels may write it, as a storage image.</summary>
+    internal static GpuTexture Create3D(IVulkanContext ctx, uint width, uint height, uint depth, Format format, ReadOnlySpan<byte> texels,
+        TextureSampling sampling, bool written)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        var image = GpuImage.Create(ctx, new GpuImageDesc(width, height, format, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit)
+        var usage = ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit | (written ? ImageUsageFlags.StorageBit : 0);
+        var image = GpuImage.Create(ctx, new GpuImageDesc(width, height, format, usage)
         {
             Depth = depth,
             ViewType = ImageViewType.Type3D,
