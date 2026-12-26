@@ -20,7 +20,7 @@ public sealed class StreamedCells : Resource
     [Export]
     public float CellSize
     {
-        get => _cellSize;
+        get => Land?.TileMeters ?? _cellSize;
         set
         {
             if (!(value >= 1f) || !float.IsFinite(value))
@@ -45,10 +45,21 @@ public sealed class StreamedCells : Resource
         set => (_farCells, _presentFar) = (value ?? [], null);
     }
 
-    internal bool HasFar(Vector2I cell) => (_presentFar ??= [.. _farCells]).Contains(cell);
+    /// <summary>
+    /// A generated land whose tiles are the ground of the cells (docs/worlds/terrain-worlds.md): they are made when the cells load. The cells are then as large as its tiles, and
+    /// <see cref="Cells"/> has only those with something of their own in a file.
+    /// </summary>
+    [Export]
+    public TerrainWorld? Land { get; set; }
+
+    internal bool HasFar(Vector2I cell) => Land?.Has(cell) == true || HasFarFile(cell);
+
+    internal bool HasFarFile(Vector2I cell) => (_presentFar ??= [.. _farCells]).Contains(cell);
 
     /// <summary>Whether there is anything in a cell.</summary>
-    public bool Has(Vector2I cell) => (_present ??= [.. _cells]).Contains(cell);
+    public bool Has(Vector2I cell) => Land?.Has(cell) == true || HasFile(cell);
+
+    internal bool HasFile(Vector2I cell) => (_present ??= [.. _cells]).Contains(cell);
 
     /// <summary>The cell a position is in.</summary>
     public Vector2I CellAt(WorldPosition position)
@@ -57,7 +68,7 @@ public sealed class StreamedCells : Resource
         return CellAt(x, z);
     }
 
-    internal Vector2I CellAt(double x, double z) => new((int)Math.Floor((x / _cellSize) + 0.5), (int)Math.Floor((z / _cellSize) + 0.5));
+    internal Vector2I CellAt(double x, double z) => new((int)Math.Floor((x / CellSize) + 0.5), (int)Math.Floor((z / CellSize) + 0.5));
 
     /// <summary>The file of a cell, whether there is one or not.</summary>
     public string PathOf(Vector2I cell) => $"{FolderOf(ResourcePath ?? throw new InvalidOperationException("Cells that are not from a file have none."))}/{cell.X}_{cell.Y}{FileExtensions.Scene}";
@@ -68,8 +79,9 @@ public sealed class StreamedCells : Resource
     /// <summary>Metres between a position and the nearest point of a cell; 0 inside it. Height does not count.</summary>
     internal double Distance(Vector2I cell, (double X, double Z) position)
     {
-        var x = Math.Max(0.0, Math.Abs(position.X - (cell.X * (double)_cellSize)) - (_cellSize / 2.0));
-        var z = Math.Max(0.0, Math.Abs(position.Z - (cell.Y * (double)_cellSize)) - (_cellSize / 2.0));
+        var size = CellSize;
+        var x = Math.Max(0.0, Math.Abs(position.X - (cell.X * (double)size)) - (size / 2.0));
+        var z = Math.Max(0.0, Math.Abs(position.Z - (cell.Y * (double)size)) - (size / 2.0));
         return Math.Sqrt((x * x) + (z * z));
     }
 

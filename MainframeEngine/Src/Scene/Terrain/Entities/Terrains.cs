@@ -106,6 +106,7 @@ public sealed class Terrains
                 Describe(ground, row);
                 ground.Build();
                 ground.Foliage.Sync();
+                ground.BuildColliders(token);
                 data.Prepared = ground;
             }
         }
@@ -189,6 +190,8 @@ public sealed class Terrains
                 continue;
             ground.Process(delta);
             ground.Foliage.Sync();
+            if (camera is { } near)
+                ground.Foliage.Grow(near - ground.Position, _world.Streaming.LoadsHere);
             it.TakeUp();
             if (camera is not { } eye)
                 continue;
@@ -324,6 +327,7 @@ public sealed class Terrains
         public TerrainGround? Ground;
         public Entity[] Chunks = []; // chunk · levels + level
         public Entity[] Water = [];
+        private ArrayMesh?[] _waterMeshes = []; // kept here: the entity may be gone with its owner before they are let go
         public readonly Dictionary<int, (Entity Root, Entity[] All)> Objects = [];
 
         public void Show(TerrainGround ground)
@@ -336,6 +340,7 @@ public sealed class Terrains
             _visible = ground.Shown;
             Chunks = new Entity[ground.ChunkCount * levels];
             Water = new Entity[ground.ChunkCount];
+            _waterMeshes = new ArrayMesh?[ground.ChunkCount];
             for (var c = 0; c < ground.ChunkCount; c++)
             {
                 for (var level = 0; level < levels; level++)
@@ -387,7 +392,7 @@ public sealed class Terrains
             if (ground.Material is null && _material.Value is TerrainMaterial3D own) // made for this ground
                 ResourceHandle.Release<Material>(own);
             Ground = null;
-            (Chunks, Water, _ground) = ([], [], null);
+            (Chunks, Water, _waterMeshes, _ground) = ([], [], [], null);
             _wet.Clear();
             _solid.Clear();
             _changes.Clear();
@@ -485,7 +490,7 @@ public sealed class Terrains
         private void ShowWater(int chunk)
         {
             DropWater(chunk);
-            if (Ground!.WaterMesh(chunk) is { } mesh)
+            if ((_waterMeshes[chunk] = Ground!.WaterMesh(chunk)) is { } mesh)
                 Water[chunk] = Spawn(Ground.ChunkOrigin(chunk), new MeshInstance(ResourceHandle.Of<Mesh>(mesh), _water) { CastsShadows = false, Visible = _visible });
         }
 
@@ -493,8 +498,8 @@ public sealed class Terrains
         {
             if (Water[chunk].IsNull)
                 return;
-            if (_world.TryGet<MeshInstance>(Water[chunk], out var look) && look.Mesh.Value is { } mesh)
-                ResourceHandle.Release(mesh);
+            if (_waterMeshes[chunk] is { } mesh)
+                ResourceHandle.Release<Mesh>(mesh);
             Despawn(Water[chunk]);
             Water[chunk] = default;
         }

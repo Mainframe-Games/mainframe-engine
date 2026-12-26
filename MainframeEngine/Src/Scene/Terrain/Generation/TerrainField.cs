@@ -69,6 +69,9 @@ public sealed class TerrainField
     /// <inheritdoc cref="X"/>
     public float Z(int row) => OriginZ + row * Spacing;
 
+    /// <summary>The field is the coarse map of a <see cref="TerrainWorld"/>: the channels of the rivers are cut into its tiles, where there are points enough for them.</summary>
+    internal bool IsMap { get; init; }
+
     /// <summary>Rows one after another on the calling thread: the tests compare that with the workers.</summary>
     internal bool OneThread { get; init; }
 

@@ -130,7 +130,7 @@ public static class TerrainGenerator
     /// <param name="Water">Metres of water, when a step of the recipe makes any.</param>
     /// <param name="InRiver">The points in the channel of a river.</param>
     /// <param name="Rivers">From the corner of the terrain.</param>
-    private readonly record struct Made(float[] Heights, uint[][]? Surfaces, float[]? Water, bool[]? InRiver, List<Curve3D> Rivers);
+    internal readonly record struct Made(float[] Heights, uint[][]? Surfaces, float[]? Water, bool[]? InRiver, List<Curve3D> Rivers);
 
     private static Made Land(TerrainRecipe recipe, TerrainData data, Vector2 origin, CancellationToken cancel)
     {
@@ -145,7 +145,7 @@ public static class TerrainGenerator
     }
 
     // Moves a river to the corner of the terrain, and ends it at the edge: it was found on a field that is a little larger. False when nothing of it is left.
-    private static bool Trim(Curve3D river, Vector3 corner, float size)
+    internal static bool Trim(Curve3D river, Vector3 corner, float size)
     {
         for (var i = 0; i < river.PointCount; i++)
             river.SetPointPosition(i, river.GetPointPosition(i) + corner);
@@ -181,23 +181,35 @@ public static class TerrainGenerator
     // The steps, run on a field with room around it: what they read of their neighbours, and "more" for whoever reads the result.
     private static TerrainField Field(TerrainRecipe recipe, int side, float spacing, Vector2 origin, int more, out int apron, CancellationToken cancel, bool oneThread = false)
     {
-        apron = more;
-        foreach (var step in recipe.Steps)
-            if (step is { Enabled: true })
-                apron += step.Apron;
+        apron = more + ApronOf(recipe, 0, recipe.Steps.Count);
         var field = new TerrainField(side + 2 * apron, spacing, origin.X - apron * spacing, origin.Y - apron * spacing, 0, cancel) { OneThread = oneThread };
-        for (var i = 0; i < recipe.Steps.Count; i++)
+        Run(recipe, field, 0, recipe.Steps.Count);
+        return field;
+    }
+
+    /// <summary>Runs some of the steps.</summary>
+    internal static void Run(TerrainRecipe recipe, TerrainField field, int first, int end)
+    {
+        for (var i = first; i < end; i++)
         {
             if (recipe.Steps[i] is not { } step)
                 continue;
             field.Seed = TerrainMaths.Hash(recipe.Seed, i, unchecked((uint)step.SeedOffset * 0x9E3779B9u));
             step.Run(field);
         }
-
-        return field;
     }
 
-    private static T[] Middle<T>(T[] of, TerrainField field, int apron, int side)
+    /// <summary>Points around the land that some of the steps read.</summary>
+    internal static int ApronOf(TerrainRecipe recipe, int first, int end)
+    {
+        var apron = 0;
+        for (var i = first; i < end; i++)
+            if (recipe.Steps[i] is { Enabled: true } step)
+                apron += step.Apron;
+        return apron;
+    }
+
+    internal static T[] Middle<T>(T[] of, TerrainField field, int apron, int side)
     {
         if (apron == 0)
             return of;
@@ -212,7 +224,7 @@ public static class TerrainGenerator
             from.AsSpan((row + apron) * fromSide + apron, side).CopyTo(to.AsSpan(row * side));
     }
 
-    private static void Write(TerrainData data, in Made land)
+    internal static void Write(TerrainData data, in Made land)
     {
         var heights = land.Heights;
         foreach (var height in heights)
@@ -280,7 +292,7 @@ public static class TerrainGenerator
         return hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    private static (float Lowest, float Highest) Range(float[] heights)
+    internal static (float Lowest, float Highest) Range(float[] heights)
     {
         var (lowest, highest) = (float.PositiveInfinity, float.NegativeInfinity);
         foreach (var height in heights)

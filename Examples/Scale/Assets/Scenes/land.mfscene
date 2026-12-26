@@ -1,0 +1,74 @@
+{
+  "format": 3,
+  "uid": "scn_1f4a680c8e21",
+  "resources": {
+    "environment": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": {
+          "res": "sky"
+        }
+      }
+    },
+    "sky": {
+      "type": "Sky"
+    }
+  },
+  "environment": {
+    "res": "environment"
+  },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView": {
+          "Fov": 60,
+          "Far": 12000
+        },
+        "Flight": {
+          "Speed": 100
+        },
+        "LocalTransform": {
+          "Translation": [
+            300,
+            600,
+            3700
+          ],
+          "Rotation": [
+            -0.1,
+            0,
+            0,
+            0.99498744
+          ]
+        },
+        "StreamingSource": {
+          "Radius": 700,
+          "Ahead": 300,
+          "Far": 9000
+        }
+      }
+    },
+    {
+      "id": "land",
+      "components": {
+        "LandPlan": {
+          "Kind": "Alps"
+        }
+      }
+    },
+    {
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {},
+        "LocalTransform": {
+          "Rotation": [
+            -0.4082179,
+            0.23456971,
+            0.10938165,
+            0.87542605
+          ]
+        }
+      }
+    }
+  ]
+}

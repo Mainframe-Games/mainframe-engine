@@ -11,7 +11,7 @@ namespace MainframeEngine;
 /// <para>The method is that of Nicholas McDonald's SimpleHydrology (https://github.com/weigert/SimpleHydrology, MIT): the drops leave behind how much water passed a place and which way,
 /// and later drops are pulled along by it.</para>
 /// <para>The drops of one round all see the land as it was before the round, and add what they change up in whole numbers. So any number of workers gives the same land.</para>
-/// <para>It needs the whole map, so tiles made one by one do not fit each other.</para>
+/// <para>It needs the whole map, so tiles made one by one do not fit each other: a <see cref="TerrainWorld"/> runs it once for all of them.</para>
 /// </remarks>
 public sealed class HydraulicErosion : TerrainStep
 {
@@ -53,6 +53,9 @@ public sealed class HydraulicErosion : TerrainStep
     /// <summary>The height of the sea: drops end there.</summary>
     [Export]
     public float SeaMeters { get; set; } = -10_000f;
+
+    /// <inheritdoc/>
+    public override bool NeedsWholeMap => true;
 
     /// <inheritdoc/>
     protected internal override void Apply(TerrainField field)

@@ -33,6 +33,12 @@ public abstract class TerrainStep : Resource
     /// <summary>How many points beyond the edge the step reads around each point.</summary>
     public virtual int Apron => 0;
 
+    /// <summary>
+    /// Whether a point depends on land far away, as with water that runs from tile to tile. In a <see cref="TerrainWorld"/> such a step, and all before it, work on the coarse map of the
+    /// whole world, and those after the last of them on the tiles.
+    /// </summary>
+    public virtual bool NeedsWholeMap => false;
+
     /// <summary>Changes the field.</summary>
     protected internal abstract void Apply(TerrainField field);
 

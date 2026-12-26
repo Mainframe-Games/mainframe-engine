@@ -32,21 +32,21 @@ public static class GrassMesh
     /// curving outward by <paramref name="bend"/> (0 straight up, 1 a strong arc of about half its height).
     /// </summary>
     public static ArrayMesh Clump(int blades = 14, float height = 0.45f, float width = 0.035f, float bend = 0.35f, int seed = 0,
-        Vector4? rootColor = null, Vector4? tipColor = null)
+        Vector4? rootColor = null, Vector4? tipColor = null) => Tuft(blades, height, width, bend, seed, rootColor ?? GrassRoot, tipColor ?? GrassTip, height * 0.25f);
+
+    // The same with a base disc of its own radius: wide ones that overlap close the ground.
+    private static ArrayMesh Tuft(int blades, float height, float width, float bend, int seed, Vector4 root, Vector4 tip, float disc)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(blades, 1);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        var root = rootColor ?? GrassRoot;
-        var tip = tipColor ?? GrassTip;
         var b = new PlantBuilder(blades * (2 * BladeSegments + 1), blades * (2 * BladeSegments - 1) * 3);
         var state = FoliagePlacement.Mix(0xC1A3B5UL ^ (ulong)(uint)seed);
-        var spread = height * 0.25f;
         for (var i = 0; i < blades; i++)
         {
             // Base on a small disc; the blade faces (and bends) roughly away from the centre, with some randomness.
             var angle = (i + Next(ref state) * 0.8f) / blades * MathF.Tau;
-            var r = spread * MathF.Sqrt(Next(ref state));
+            var r = disc * MathF.Sqrt(Next(ref state));
             var outward = new Vector3(MathF.Cos(angle), 0f, MathF.Sin(angle));
             var basePoint = outward * r;
             var facing = angle + (Next(ref state) - 0.5f) * 1.6f;
@@ -64,6 +64,44 @@ public static class GrassMesh
         }
 
         return b.Build("Grass clump");
+    }
+
+    /// <summary>
+    /// A meadow, as types for <see cref="TerrainData.FoliageTypes"/>: fine grass near the camera that covers the ground, coarser grass that carries it on to
+    /// <paramref name="reach"/> metres, and tall dry stalks in between. Give the ground under it about the colour <paramref name="green"/>, which it fades into.
+    /// </summary>
+    /// <param name="layerMask">The splat layers it grows on (<see cref="FoliageType.LayerMask"/>).</param>
+    /// <param name="green">The colour of the grass as a whole (sRGB).</param>
+    /// <param name="height">Metres that most of the grass is high.</param>
+    /// <param name="reach">How far away the last of it stands.</param>
+    public static FoliageType[] Meadow(uint layerMask, DrawingColor green, float height = 0.3f, float reach = 120f)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(reach);
+        var tint = new Vector4(green.R / 255f, green.G / 255f, green.B / 255f, 1f);
+        var straw = new Vector4(0.62f, 0.56f, 0.34f, 1f);
+        var material = CreateMaterial();
+        return
+        [
+            Type("Fine grass", Tuft(34, height, 0.011f, 0.9f, 1, tint * 0.55f, tint * 1.2f, 0.3f), 9f, reach * 0.35f, reach * 0.2f),
+            Type("Fresh grass", Tuft(22, height * 0.75f, 0.013f, 1.1f, 2, tint * 0.6f, Vector4.Lerp(tint, new Vector4(0.45f, 0.62f, 0.2f, 1f), 0.45f) * 1.15f, 0.24f), 3.5f, reach * 0.4f, reach * 0.2f),
+            Type("Coarse grass", Tuft(16, height * 0.95f, 0.034f, 0.8f, 3, tint * 0.6f, tint * 1.1f, 0.45f), 3.5f, reach, reach * 0.6f),
+            Type("Dry stalks", Tuft(9, height * 2f, 0.008f, 0.6f, 4, tint * 0.8f, straw, 0.2f), 1.1f, reach * 0.45f, reach * 0.25f),
+        ];
+
+        FoliageType Type(string name, Mesh mesh, float density, float cull, float thin) => new()
+        {
+            ResourceName = name,
+            Mesh = mesh,
+            Material = material,
+            LayerMask = layerMask,
+            Density = density,
+            ScaleMin = 0.65f,
+            ScaleMax = 1.35f,
+            AlignToNormal = 0.6f,
+            CullDistance = cull,
+            ThinBand = thin,
+            Subdivisions = 2,
+        };
     }
 
     /// <summary>

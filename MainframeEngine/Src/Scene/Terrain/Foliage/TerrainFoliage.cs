@@ -25,9 +25,13 @@ internal interface IFoliageHost
 /// <see cref="FoliageType.ThinBand"/>, falling linearly to 0 at the cull distance, where the tile hides; the ground's
 /// <see cref="TerrainGround.FoliageDensityScale"/> and <see cref="TerrainGround.FoliageDistanceScale"/> scale both at run time. That
 /// allocates nothing and uploads nothing.</para>
+/// <para>The tiles of a generated land (<see cref="TerrainData.GrowsNearby"/>) are placed on workers when the camera comes near, and let go when it leaves: a square kilometre of meadow has
+/// millions of plants.</para>
 /// </remarks>
 public sealed class TerrainFoliage
 {
+    private const int PlacedAtOnce = 2;
+
     private readonly TerrainGround _ground;
     private IFoliageHost? _host;
     private TypeState[] _types = [];
@@ -107,6 +111,66 @@ public sealed class TerrainFoliage
         }
     }
 
+    /// <summary>With <see cref="TerrainData.GrowsNearby"/>: places the tiles that a camera at <paramref name="localCamera"/> is about to see, nearest first, and lets go of those far behind it.</summary>
+    /// <param name="localCamera">Where it is on the terrain.</param>
+    /// <param name="here">Places them at once and on this thread, for runs that must be the same every time.</param>
+    internal void Grow(Vector3 localCamera, bool here)
+    {
+        if (!_ground.Data.GrowsNearby)
+            return;
+        var (busy, nearest) = (0, float.PositiveInfinity);
+        var (next, nextState) = ((Tile?)null, (TypeState?)null);
+        for (var i = 0; i < _types.Length; i++)
+        {
+            var state = _types[i];
+            if (state.Type is not { } type)
+                continue;
+            var seen = type.CullDistance * _ground.FoliageDistanceScale + state.TileSize; // a tile more than is drawn: the way it comes in
+            foreach (var tile in state.Tiles)
+            {
+                if (tile.Placing is { } placing)
+                {
+                    if (!placing.IsCompleted)
+                    {
+                        busy++;
+                        continue;
+                    }
+
+                    tile.Placing = null;
+                    Take(_ground.Data, type, state, tile, placing.GetAwaiter().GetResult());
+                }
+
+                var distance = Vector3.Distance(localCamera, tile.Center);
+                if (tile.Builds == 0)
+                {
+                    if (distance >= seen)
+                        continue;
+                    if (here)
+                        Take(_ground.Data, type, state, tile, FoliagePlacement.BuildTile(_ground.Data, type, tile.TypeIndex, tile.X, tile.Z));
+                    else if (distance < nearest)
+                        (nearest, next, nextState) = (distance, tile, state);
+                }
+                else if (distance > seen + state.TileSize)
+                {
+                    tile.Builds = 0;
+                    tile.Data = FoliageTileData.Empty;
+                    tile.Drawn = 0;
+                    if (tile.Multimesh is null)
+                        continue;
+                    tile.Multimesh = null;
+                    _host?.OnTile(type, tile);
+                }
+            }
+        }
+
+        if (next is not null && busy < PlacedAtOnce)
+            next.Placing = Place(_ground.Data, nextState!.Type!, next);
+    }
+
+    // A method of its own: what the worker captures is made only when there is something to place.
+    private static Task<FoliageTileData> Place(TerrainData data, FoliageType type, Tile tile) =>
+        Task.Run(() => FoliagePlacement.BuildTile(data, type, tile.TypeIndex, tile.X, tile.Z));
+
     // ── Building ───────────────────────────────────────────────────────────────
 
     /// <summary>Has <paramref name="host"/> draw the tiles, also those that are built already.</summary>
@@ -180,8 +244,9 @@ public sealed class TerrainFoliage
         for (var tz = 0; tz < n; tz++)
             for (var tx = 0; tx < n; tx++)
             {
-                state.Tiles[tz * n + tx] = new Tile();
-                BuildTile(data, index, tx, tz);
+                state.Tiles[tz * n + tx] = new Tile { TypeIndex = index, X = tx, Z = tz, Center = CenterOf(data, type, state.TileSize, tx, tz) };
+                if (!data.GrowsNearby)
+                    BuildTile(data, index, tx, tz);
             }
     }
 
@@ -190,14 +255,25 @@ public sealed class TerrainFoliage
         var state = _types[typeIndex];
         var type = state.Type!;
         var tile = state.Tiles[tz * state.TilesPerSide + tx];
-        var built = FoliagePlacement.BuildTile(data, type, typeIndex, tx, tz);
-        tile.Data = built;
-        tile.Builds++;
-        var size = state.TileSize;
+        if (data.GrowsNearby && tile.Builds == 0)
+            return; // placed from what the data is then
+        Take(data, type, state, tile, FoliagePlacement.BuildTile(data, type, typeIndex, tx, tz));
+    }
+
+    private static Vector3 CenterOf(TerrainData data, FoliageType type, float size, int tx, int tz)
+    {
         var (min, max) = data.ChunkHeightRange(
             Math.Min(tx / Math.Max(1, type.Subdivisions), data.ChunksPerSide - 1),
             Math.Min(tz / Math.Max(1, type.Subdivisions), data.ChunksPerSide - 1));
-        tile.Center = new Vector3((tx + 0.5f) * size, 0.5f * (min + max), (tz + 0.5f) * size);
+        return new Vector3((tx + 0.5f) * size, 0.5f * (min + max), (tz + 0.5f) * size);
+    }
+
+    private void Take(TerrainData data, FoliageType type, TypeState state, Tile tile, FoliageTileData built)
+    {
+        tile.Data = built;
+        tile.Builds++;
+        var size = state.TileSize;
+        tile.Center = CenterOf(data, type, size, tile.X, tile.Z);
         tile.Drawn = built.Count;
         if (built.Count == 0)
         {
@@ -207,13 +283,12 @@ public sealed class TerrainFoliage
         }
         else
         {
-            tile.Origin = new Vector3(tx * size, 0f, tz * size);
+            tile.Origin = new Vector3(tile.X * size, 0f, tile.Z * size);
             var multimesh = tile.Multimesh ??= new MultiMesh();
             multimesh.Mesh = type.Mesh;
             multimesh.Transforms = built.Transforms;
             multimesh.CustomAabb = built.Bounds;
             multimesh.VisibleInstanceCount = built.Count;
-            (tile.TypeIndex, tile.X, tile.Z) = (typeIndex, tx, tz);
         }
 
         _host?.OnTile(type, tile);
@@ -300,6 +375,9 @@ public sealed class TerrainFoliage
         public int Z;
         public int Drawn;
         public int Builds;
+
+        /// <summary>The placing of its plants on a worker.</summary>
+        public Task<FoliageTileData>? Placing;
 
         /// <summary>The entity that draws it.</summary>
         public Ecs.Entity Entity;

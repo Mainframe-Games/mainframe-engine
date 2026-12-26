@@ -61,7 +61,7 @@ just mfe perf --project Examples/Scale
 ```
 
 `Assets/Scenes/streamed_city.mfscene` flies through a longer city in cells. It is not a scenario, because a fixed frame time loads the cells on the main thread:
-[World streaming](../engine/world-streaming.md#measured) says how to run it.
+[World streaming](../engine/world-streaming.md#measured) says how to run it. `Assets/Scenes/land.mfscene` flies over 8 km of generated alps in the same way ([Worlds of tiles](../worlds/terrain-worlds.md#measured)).
 
 CI runs `city_headless` as a test, so the city keeps building.
 

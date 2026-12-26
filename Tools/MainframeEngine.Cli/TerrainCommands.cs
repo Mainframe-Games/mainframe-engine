@@ -15,9 +15,11 @@ internal static class TerrainCommands
 
           new <recipe.mfres> --preset <name> [--seed <n>] [--size <m>] [--spacing <m>] [--force]
                 Writes a recipe to start from: alps, hills, canyon, dunes or island. --size is a side in metres (default 2048), --spacing
-                the metres between two heights (default 1). A recipe that is there already stays, unless --force is given.
+                the metres between two heights (default 1). More than 2048 m, in multiples of 256, is a land of many tiles
+                (docs/worlds/terrain-worlds.md): the file has the recipe in it. A recipe that is there already stays, unless --force is given.
           generate <recipe.mfres> [-o <folder>] [--seed <n>] [--force]
-                Makes the terrain: <folder>/terrain.mfres and its heightmap (default: a folder named like the recipe, with .terrain). Heights and
+                Makes the terrain: <folder>/terrain.mfres and its heightmap (default: a folder named like the recipe, with .terrain).
+                For a land of many tiles it makes only the coarse map, <recipe>.map: the game makes the tiles. Heights and
                 paint that somebody changed since are only replaced with --force. Foliage stays, and so do paint and water when the recipe makes none.
           render <recipe.mfres|terrain.mfres|preset> -o <picture.png> [--views air,foot,water,above,ridges] [--width <px>] [--seed <n>]
                 One picture of the views: from the air, on foot, beside a lake or river, the map from above, and the map of ridges and gullies (recipes only).
@@ -49,7 +51,7 @@ internal static class TerrainCommands
     private static int New(CommandLine command, string? project, bool json, TextWriter output)
     {
         var preset = command.Required("--preset");
-        var (seed, size, spacing) = (Seed(command), Number(command, "--size", 2048f, 16f, 2048f * 16f), Number(command, "--spacing", 1f, 0.25f, 16f));
+        var (seed, size, spacing) = (Seed(command), Number(command, "--size", 2048f, 16f, 16384f), Number(command, "--spacing", 1f, 0.25f, 16f));
         var force = command.Flag("--force");
         command.EnsureAllUsed();
         var path = FullPath(One(command, "new needs the path of the recipe"), project);
@@ -57,6 +59,8 @@ internal static class TerrainCommands
             throw new UsageException($"a recipe is a {FileExtensions.Resource} file");
         if (File.Exists(path) && !force)
             throw new InputException($"{path} is there already; --force replaces it.");
+        if (size > 2048f)
+            return NewWorld(path, preset, seed, (int)size, spacing, json, output);
         var recipe = Preset(preset);
         recipe.ResourceName = Path.GetFileNameWithoutExtension(path);
         recipe.Seed = seed ?? recipe.Seed;
@@ -79,6 +83,72 @@ internal static class TerrainCommands
         return 0;
     }
 
+    private static int NewWorld(string path, string preset, int? seed, int size, float spacing, bool json, TextWriter output)
+    {
+        _ = Preset(preset); // says which there are
+        var land = TerrainPresets.CreateWorld(preset, size);
+        land.ResourceName = Path.GetFileNameWithoutExtension(path);
+        land.Recipe!.Seed = seed ?? land.Recipe.Seed;
+        land.Recipe.VertexSpacing = spacing;
+        Check(land);
+        using var opened = OpenAround(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        ResourceSaver.Save(land, path);
+        if (json)
+            WriteJson(output, w =>
+            {
+                w.WriteString("path", path);
+                w.WriteString("preset", preset);
+                w.WriteNumber("seed", land.Recipe.Seed);
+                w.WriteNumber("tilesPerSide", land.TilesPerSide);
+            });
+        else
+            output.WriteLine($"Wrote {path}: {preset}, seed {land.Recipe.Seed}, {land.TilesPerSide} × {land.TilesPerSide} tiles of {land.TileMeters} m. `mfe terrain generate` makes its map, `mfe terrain render` shows it.");
+        return 0;
+    }
+
+    private static int GenerateWorld(TerrainWorld land, string path, int? seed, bool json, TextWriter output)
+    {
+        if (seed is { } other && land.Recipe is { } recipe)
+            recipe.Seed = other;
+        Check(land);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        land.MakeMap();
+        ResourceSaver.Save(land, path);
+        land.SaveMap();
+        if (json)
+        {
+            WriteJson(output, w =>
+            {
+                w.WriteString("path", land.MapFolder);
+                w.WriteString("madeFrom", land.MadeFrom);
+                w.WriteNumber("seconds", clock.Elapsed.TotalSeconds);
+                w.WriteNumber("rivers", land.Rivers.Count);
+                w.WriteNumber("tilesPerSide", land.TilesPerSide);
+            });
+            return 0;
+        }
+
+        output.WriteLine($"Wrote {land.MapFolder} and the rivers in {path}.");
+        output.WriteLine(Text(land, clock.Elapsed.TotalSeconds));
+        return 0;
+    }
+
+    private static string Text(TerrainWorld land, double seconds) => string.Create(CultureInfo.InvariantCulture,
+        $"{seconds:0.0} s · {land.SizeMeters} m, {land.TilesPerSide} × {land.TilesPerSide} tiles · {land.HeightMin:0} to {land.HeightMax:0} m · {land.Rivers.Count} rivers");
+
+    private static void Check(TerrainWorld land)
+    {
+        try
+        {
+            land.Validate();
+        }
+        catch (InvalidDataException e)
+        {
+            throw new InputException(e.Message);
+        }
+    }
+
     private static int Generate(CommandLine command, string? project, bool json, TextWriter output)
     {
         var seed = Seed(command);
@@ -87,7 +157,15 @@ internal static class TerrainCommands
         command.EnsureAllUsed();
         var path = FullPath(One(command, "generate needs a recipe"), project);
         using var opened = OpenAround(path);
-        var recipe = Load(path) as TerrainRecipe ?? throw new InputException($"{path} is no terrain recipe.");
+        var given = Load(path);
+        if (given is TerrainWorld world)
+        {
+            if (folder is not null)
+                throw new UsageException("the map of a land of many tiles has its place beside the file: leave out -o");
+            return GenerateWorld(world, path, seed, json, output);
+        }
+
+        var recipe = given as TerrainRecipe ?? throw new InputException($"{path} is no terrain recipe.");
         recipe.Seed = seed ?? recipe.Seed;
         CheckSize(recipe);
         folder = folder is null ? Path.ChangeExtension(path, ".terrain") : FullPath(folder, project);
@@ -157,7 +235,9 @@ internal static class TerrainCommands
         var preset = TerrainPresets.Names.Contains(source);
         var path = preset ? null : FullPath(source, project);
         using var opened = path is null ? null : OpenAround(path);
-        TerrainData data;
+        TerrainWorld? world = null;
+        TerrainData? data = null;
+        string? size = null;
         TerrainRecipe? recipe = null;
         TerrainGenerationReport? report = null;
         float[]? ridges = null;
@@ -176,6 +256,19 @@ internal static class TerrainCommands
                 }
 
                 break;
+            case TerrainWorld many:
+                world = many;
+                Check(world);
+                if (views.Contains("ridges"))
+                    throw new UsageException("a land of many tiles has no view 'ridges'");
+                if (seed is { } other)
+                    world.Recipe!.Seed = other;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                if (!world.HasMap || world.IsMapOutdated)
+                    world.MakeMap(); // for the picture only: generate keeps it
+                recipe = world.Recipe;
+                size = Text(world, clock.Elapsed.TotalSeconds);
+                break;
             case TerrainData terrain when seed is null:
                 terrain.EnsureLoaded();
                 data = terrain;
@@ -185,15 +278,16 @@ internal static class TerrainCommands
             case TerrainData:
                 throw new UsageException("--seed is for a recipe, not for a terrain that is made already");
             default:
-                throw new InputException($"{path} is neither a terrain recipe nor a terrain.");
+                throw new InputException($"{path} is neither a terrain recipe, a terrain nor a land of many tiles.");
         }
 
+        PreviewLand land = data is null ? new PreviewWorld(world!, new PreviewGround(world!)) : new PreviewTerrain(data, new PreviewGround(data, recipe));
         if (views.Count == 0)
-            views = [.. TerrainPreviewSheet.Views.Where(v => v switch { "ridges" => ridges is not null, "water" => data.Rivers.Count > 0, _ => true })];
+            views = [.. TerrainPreviewSheet.Views.Where(v => v switch { "ridges" => ridges is not null, "water" => land.Rivers.Count > 0, _ => true })];
         target = Path.GetFullPath(target);
         var name = Path.GetFileNameWithoutExtension(path) ?? source;
         var title = recipe is null ? name : $"{name} · seed {recipe.Seed}";
-        var canvas = TerrainPreviewSheet.Render(data, recipe, ridges, views, width, title, report is { } r ? Text(r) : $"{data.SizeMeters} m", error);
+        var canvas = TerrainPreviewSheet.Render(land, ridges, views, width, title, report is { } r ? Text(r) : size ?? $"{land.Size:0} m", error);
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         Png.WriteRgba8(target, canvas.Width, canvas.Height, canvas.Pixels);
         if (json)
