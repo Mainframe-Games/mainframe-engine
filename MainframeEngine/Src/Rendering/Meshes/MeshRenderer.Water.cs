@@ -98,7 +98,8 @@ internal sealed unsafe partial class MeshRenderer
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _waterScenePipelineLayout, 2, 2, sets, 0, null);
 
         var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr, WaterSsrMaxDistance);
-        (push.SurfPlace, push.SurfGrid, push.SurfBed) = view.Scene is null ? default : (Surf.Place, Surf.Grid, Surf.Bed);
+        if (view.Scene is not null && ReferenceEquals(material.Material, Surf.Ocean))
+            (push.SurfPlace, push.SurfGrid, push.SurfBed) = (Surf.Place, Surf.Grid, Surf.Bed);
         push.Ssr.Y = Surf.Level;
         vk.CmdPushConstants(cb, _waterScenePipelineLayout, FrameContext.PushConstantStages, 0, WaterScenePush.Size, &push);
     }

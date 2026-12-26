@@ -67,7 +67,6 @@ public sealed partial class TerrainGround
             _levelIndices[level] = BuildIndices(_chunkQuads >> level, data.Diagonal, skirts: _levels > 1);
         _meshes = new ArrayMesh[count * _levels];
         _lodErrors = new float[count * _levels];
-        _skirtDepth = new float[count];
         _currentLod = new byte[count];
         _pendingCollision = new bool[count];
         _shapes = data.CollisionMode == TerrainCollisionMode.None ? [] : new ConcavePolygonShape3D?[count];
@@ -192,7 +191,7 @@ public sealed partial class TerrainGround
 
         if (_levels <= 1)
             return;
-        var depth = new Vector3(0f, _skirtDepth[cz * _chunks + cx], 0f);
+        Span<float> depths = stackalloc float[_chunkQuads >> (_levels - 1)];
         var last = _chunks - 1;
         var skirtBase = row * row;
         for (var edge = 0; edge < 4; edge++)
@@ -200,26 +199,67 @@ public sealed partial class TerrainGround
             // Edges on the map border have nothing to hide: their skirt collapses (degenerate, invisible), unless a neighbouring
             // terrain continues the ground there (ADR 0296).
             var border = _neighbors[edge] is null && edge switch { 0 => cz == 0, 1 => cz == last, 2 => cx == 0, _ => cx == last };
-            var drop = border ? Vector3.Zero : depth;
+            if (!border)
+                SkirtDepths(cx, cz, edge, depths);
             for (var e = 0; e <= n; e++)
             {
                 var top = EdgeVertex(edge, e, n);
                 var s = skirtBase + edge * row + e;
-                positions[s] = positions[top] - drop;
+                if (border)
+                {
+                    positions[s] = positions[top];
+                }
+                else
+                {
+                    var stretch = Math.DivRem(e * depths.Length, n, out var within);
+                    var drop = within == 0 && stretch > 0 ? Math.Max(depths[stretch - 1], depths[Math.Min(stretch, depths.Length - 1)]) : depths[stretch];
+                    positions[s] = positions[top] - new Vector3(0f, drop, 0f);
+                }
+
                 normals[s] = normals[top];
                 uvs[s] = uvs[top];
             }
         }
     }
 
-    /// <summary>Each level's largest deviation from LOD 0 over the chunk, and the skirt depth (coarsest error + one quad).</summary>
+    /// <summary>
+    /// How far the skirt hangs along an edge, for each quad of the coarsest level: by as much as two levels can be apart there, and one quad of the finest. Not deeper, because it would
+    /// hang into a cave below.
+    /// </summary>
+    private void SkirtDepths(int cx, int cz, int edge, Span<float> depths)
+    {
+        var bed = _data.BedHeights;
+        var stride = _data.VerticesPerSide;
+        var along = edge < 2 ? 1 : stride;
+        var start = (cz * _chunkQuads + (edge == 1 ? _chunkQuads : 0)) * stride + cx * _chunkQuads + (edge == 3 ? _chunkQuads : 0);
+        var length = 1 << (_levels - 1);
+        for (var q = 0; q < depths.Length; q++)
+        {
+            var (above, below) = (0f, 0f);
+            for (var step = 2; step <= length; step <<= 1)
+            {
+                for (var from = q * length; from < (q + 1) * length; from += step)
+                {
+                    var (h0, h1) = (bed[start + from * along], bed[start + (from + step) * along]);
+                    for (var i = 1; i < step; i++)
+                    {
+                        var apart = h0 + (h1 - h0) * i / step - bed[start + (from + i) * along];
+                        (above, below) = (MathF.Max(above, apart), MathF.Min(below, apart));
+                    }
+                }
+            }
+
+            depths[q] = above - below + _data.VertexSpacing;
+        }
+    }
+
+    /// <summary>Each level's largest deviation from LOD 0 over the chunk.</summary>
     private void ComputeErrors(int cx, int cz)
     {
         var data = _data;
         var bed = data.BedHeights;
         var stride = data.VerticesPerSide;
         var c = cz * _chunks + cx;
-        var deepest = 0f;
         for (var level = 1; level < _levels; level++)
         {
             var step = 1 << level;
@@ -244,10 +284,8 @@ public sealed partial class TerrainGround
                 }
 
             _lodErrors[c * _levels + level] = error;
-            deepest = MathF.Max(deepest, error);
         }
 
-        _skirtDepth[c] = _levels > 1 ? deepest + data.VertexSpacing : 0f;
         if (HasHole(cx, cz)) // only the finest level has the hole
             _lodErrors.AsSpan(c * _levels + 1, _levels - 1).Fill(float.PositiveInfinity);
     }
@@ -277,8 +315,21 @@ public sealed partial class TerrainGround
         if (kept.Count == 0)
             kept.AddRange([0, 0, 0]); // a mesh needs a triangle, if one without any area
         else
-            kept.AddRange(all.AsSpan(ground * 6)); // the skirt
+            KeepSkirt(cx, cz, all.AsSpan(ground * 6), kept);
         return [.. kept];
+    }
+
+    // It hangs from the ground, so not where the ground beside it is gone: there it would close the hole.
+    private void KeepSkirt(int cx, int cz, ReadOnlySpan<int> skirt, List<int> kept)
+    {
+        var last = _chunkQuads - 1;
+        for (var q = 0; q * 12 < skirt.Length; q++)
+        {
+            var (edge, e) = Math.DivRem(q, _chunkQuads);
+            var (a, b) = edge switch { 0 => (e, 0), 1 => (e, last), 2 => (0, e), _ => (last, e) };
+            if (!_data.IsHoleQuad(cx * _chunkQuads + a, cz * _chunkQuads + b))
+                kept.AddRange(skirt.Slice(q * 12, 12));
+        }
     }
 
     private void OnHoles(Rect2I chunks)
