@@ -215,7 +215,7 @@ public interface IVulkanContext
     /// What <see cref="Scaling3DMode"/> comes down to on this machine: <see cref="MainframeEngine.Scaling3DMode.Taau"/> for
     /// DLSS where it cannot run, otherwise the mode itself. For a settings menu.
     /// </summary>
-    Scaling3DMode ActiveScaling3DMode { get; }
+    Scaling3DMode ActiveScaling3DMode => Scaling3DMode;
 
     /// <summary>
     /// The main view's render scale, <see cref="RenderScaling.MinScale"/> to 1 (<c>rendering.scaling3DScale</c>, ADR 0174;
