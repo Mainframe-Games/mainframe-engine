@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>The mannequins that stand in for people stand, walk and run as what they are attached to does, and face where it goes.</summary>
+/// <summary>The dummies that stand in for people stand, walk and run as what they are attached to does, and face where it goes.</summary>
 [Collection(nameof(SerialRmlUi))]
 public sealed class FiguresTests() : SceneTest("paths_3d", static servers => servers.Register(new PhysicsServer3D(new PhysicsSettings3D())))
 {

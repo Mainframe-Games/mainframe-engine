@@ -56,7 +56,7 @@
     },
     "EntityScene_lj1o5": {
       "ref": "mdl_3a9e17c05b42",
-      "path": "Assets/Models/Mannequin/mannequin.glb"
+      "path": "Assets/Models/Dummy/dummy.glb"
     },
     "BoxShape3D_swwoj": {
       "type": "BoxShape3D",
@@ -340,7 +340,7 @@
     },
     "EntityScene_qzwjg": {
       "ref": "mdl_7c41d2f8a06e",
-      "path": "Assets/Models/Mannequin/mannequin_female.glb"
+      "path": "Assets/Models/Dummy/dummy_female.glb"
     },
     "BoxShape3D_rhd68": {
       "type": "BoxShape3D",
@@ -998,7 +998,7 @@
       }
     },
     {
-      "id": "mannequin",
+      "id": "dummy",
       "components": {
         "LocalTransform": {
           "Translation": [2.2, 0, 1.9]
@@ -1006,8 +1006,8 @@
       }
     },
     {
-      "id": "mannequinFigure",
-      "parent": "mannequin",
+      "id": "dummyFigure",
+      "parent": "dummy",
       "scene": { "res": "EntityScene_qzwjg" },
       "components": {
         "Animator": {
@@ -1018,7 +1018,7 @@
       },
       "overrides": {
         "Armature": {
-          "Mannequin3D": {},
+          "Dummy3D": {},
           "Topples": {
             "Strength": 0,
             "Layer": 4,

@@ -4,7 +4,7 @@
   "frames": 60,
   "screenshots": [60],
   "counters": {
-    "Canvas draws": 2,
+    "Canvas draws": 3,
     "UI draws": 45,
     "Entities": 12
   }
