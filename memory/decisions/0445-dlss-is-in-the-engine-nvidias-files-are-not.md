@@ -1,4 +1,4 @@
-# ADR 0444 — DLSS is part of the engine, NVIDIA's files are not
+# ADR 0445 — DLSS is part of the engine, NVIDIA's files are not
 
 - **Date:** 2026-12-26
 - **Status:** accepted

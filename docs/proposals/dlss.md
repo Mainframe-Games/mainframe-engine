@@ -5,7 +5,7 @@
 [#674](https://github.com/Mainframe-Games/mainframe-engine/issues/674).
 **Pulled by:** the owner, for the Forest and the games on RTX cards.
 **Related:** [Post-processing, render and output resolution](../rendering/post-processing.md#render-and-output-resolution),
-[ADR 0174](../../memory/decisions/0174-taa-upscaling.md) (TAAU), [ADR 0444](../../memory/decisions/0444-dlss-is-in-the-engine-nvidias-files-are-not.md) (DLSS in the engine),
+[ADR 0174](../../memory/decisions/0174-taa-upscaling.md) (TAAU), [ADR 0445](../../memory/decisions/0445-dlss-is-in-the-engine-nvidias-files-are-not.md) (DLSS in the engine),
 [Natives](../export/natives.md), [NuGet packages](../export/distribution-nuget.md).
 
 ## Problem
@@ -183,7 +183,7 @@ To fill in from D2, on the 3070 Ti in the Forest at 1440p, full screen. The targ
 
 ## Ruled out
 
-- **A package of its own**, `MainframeEngine.Dlss`: the first plan. The owner wants it in the engine ([ADR 0444](../../memory/decisions/0444-dlss-is-in-the-engine-nvidias-files-are-not.md)).
+- **A package of its own**, `MainframeEngine.Dlss`: the first plan. The owner wants it in the engine ([ADR 0445](../../memory/decisions/0445-dlss-is-in-the-engine-nvidias-files-are-not.md)).
 - **Streamline:** no Linux.
 - **Loading a DLSS library that the player supplies:** a mod's way, not a product's.
 - **Only improving TAAU instead:** it goes on anyway, for the Mac, but it has no trained network.

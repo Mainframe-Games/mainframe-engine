@@ -57,7 +57,7 @@ tonemap alone.
 | `VolumetricFogEffect` | volumetric fog (ADR 0171): half-resolution march through the sun's cascades, temporal reprojection, depth-aware composite ([Volumetric fog](#volumetric-fog)); `VolumetricFogSettings` is its packed `SceneEnvironment` settings |
 | `TaaEffect`, `TaaSharpenEffect` | TAA's resolve (TAAU while upscaling) and RCAS sharpen (also FSR 1's second half) ([TAA](#taa), ADR 0166, ADR 0174); `TaaParams` is the resolve's push block |
 | `SpatialUpscaleEffect` | ADR 0174: the bilinear or FSR 1 (EASU) upscale to the output resolution while upscaling without TAA, and the fallback on a frame TAAU skipped |
-| `UpscalerEffect`, `TemporalUpscaler`, `DlssUpscaler` | DLSS, and its place in the frame instead of `TaaEffect` ([DLSS](#dlss), ADR 0444); `Rendering/Dlss/` |
+| `UpscalerEffect`, `TemporalUpscaler`, `DlssUpscaler` | DLSS, and its place in the frame instead of `TaaEffect` ([DLSS](#dlss), ADR 0445); `Rendering/Dlss/` |
 | `RenderScaling`, `Scaling3DMode` | public (ADR 0174): the render size for a scale, the Halton cycle length, the mip bias; `Bilinear`, `Fsr`, `Taau`, `Dlss` |
 | `PostProcessProfile` | public resource (ADR 0169): the world's tonemap, auto exposure, glow, light shafts, SSAO and adjustments; `Settings` is the packed struct |
 | `SubViewportPost` | a post-processed `SubViewport`'s stack, pool, prepass, LDR ping-pong and overlay pass (`IPostOutput` onto the view's image) |
@@ -442,7 +442,7 @@ before.
 
 ## DLSS
 
-NVIDIA's trained upscaler for RTX cards, in TAA's place in the frame ([ADR 0444](../../memory/decisions/0444-dlss-is-in-the-engine-nvidias-files-are-not.md), [plan and numbers](../proposals/dlss.md)).
+NVIDIA's trained upscaler for RTX cards, in TAA's place in the frame ([ADR 0445](../../memory/decisions/0445-dlss-is-in-the-engine-nvidias-files-are-not.md), [plan and numbers](../proposals/dlss.md)).
 
 | | State |
 |---|---|
@@ -749,7 +749,7 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
   (`Rendering/TaauTests`): the render size, the Halton length and its coverage, the mip bias and the frame block, the
   settings and their round trip (no migration: the keys are optional), which effects run at which resolution and the
   new order, the spatial upscale's and RCAS's enable rules and strengths, TAAU's push block.
-- **ADR 0444** (`UpscalerTests`, render): a small upscaler of the tests (`test_upscaler.slang`) in DLSS's place, as no CI machine has an NVIDIA card. Its picture of drifting
+- **ADR 0445** (`UpscalerTests`, render): a small upscaler of the tests (`test_upscaler.slang`) in DLSS's place, as no CI machine has an NVIDIA card. Its picture of drifting
   edges is measured against the supersampled frame, and gets worse when it reads the jitter or the motion with the other sign; it checks sizes and formats itself, validation the
   layouts. Cuts, resizes and new scales, also to and from 1, start it over; 0 B per frame; and without it, for each reason it can be off, the picture is TAAU's pixel for pixel.
   Where DLSS is installed the same tests run it. Unit (`DlssTests`): where its files are looked for, and that `mfe add dlss` installs nothing without the licence or with a wrong file.
