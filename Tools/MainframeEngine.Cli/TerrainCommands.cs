@@ -18,10 +18,10 @@ internal static class TerrainCommands
                 the metres between two heights (default 1). A recipe that is there already stays, unless --force is given.
           generate <recipe.mfres> [-o <folder>] [--seed <n>] [--force]
                 Makes the terrain: <folder>/terrain.mfres and its heightmap (default: a folder named like the recipe, with .terrain). Heights and
-                paint that somebody changed since are only replaced with --force. Foliage and water stay, and so does paint when the recipe has no Surfaces.
-          render <recipe.mfres|terrain.mfres|preset> -o <picture.png> [--views air,foot,above,ridges] [--width <px>] [--seed <n>]
-                One picture of the views: from the air, on foot, the map from above, and the map of ridges and gullies (recipes only).
-                air and foot need a GPU and a display. The colours are the PreviewColor of the recipe's surfaces.
+                paint that somebody changed since are only replaced with --force. Foliage stays, and so do paint and water when the recipe makes none.
+          render <recipe.mfres|terrain.mfres|preset> -o <picture.png> [--views air,foot,water,above,ridges] [--width <px>] [--seed <n>]
+                One picture of the views: from the air, on foot, beside a lake or river, the map from above, and the map of ridges and gullies (recipes only).
+                air, foot and water need a GPU and a display. The colours are the PreviewColor of the recipe's surfaces.
 
         The same recipe gives the same terrain on every machine.
         """;
@@ -189,7 +189,7 @@ internal static class TerrainCommands
         }
 
         if (views.Count == 0)
-            views = [.. TerrainPreviewSheet.Views.Where(v => v != "ridges" || ridges is not null)];
+            views = [.. TerrainPreviewSheet.Views.Where(v => v switch { "ridges" => ridges is not null, "water" => data.Rivers.Count > 0, _ => true })];
         target = Path.GetFullPath(target);
         var name = Path.GetFileNameWithoutExtension(path) ?? source;
         var title = recipe is null ? name : $"{name} · seed {recipe.Seed}";

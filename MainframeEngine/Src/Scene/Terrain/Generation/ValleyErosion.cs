@@ -72,7 +72,7 @@ public sealed class ValleyErosion : TerrainStep
                 ground.CopyTo(start, 0);
             }
 
-            Carve(field, ground, side, length / (side - 1), steepest, level == 0 ? 40 : level < 3 ? 16 : 8, Strength * (level == 0 ? 1f : 0.35f));
+            Carve(field, ground, side, length / (side - 1), steepest, level == 0 ? 40 : level < 3 ? 16 : 8, Strength * (level == 0 ? 1f : 0.35f), level == 0);
             for (var i = 0; i < ground.Length; i++)
                 ground[i] -= start[i];
             (change, before) = (ground, side);
@@ -86,7 +86,7 @@ public sealed class ValleyErosion : TerrainStep
         });
     }
 
-    private void Carve(TerrainField field, float[] heights, int side, float cell, float steepest, int rounds, float strength)
+    private void Carve(TerrainField field, float[] heights, int side, float cell, float steepest, int rounds, float strength, bool coarsest)
     {
         var drainage = new TerrainDrainage(side);
         var next = new float[heights.Length];
@@ -96,8 +96,11 @@ public sealed class ValleyErosion : TerrainStep
         {
             var seed = (field.Seed + (uint)(round / 4 * 7919 + side)) | 1u;
             drainage.Flood(heights, SeaMeters, field.Cancel, seed);
-            if (round == 0)
+            // The coarsest grid finds the way out of every basin. What a finer one still has are bumps between two of its points, and soil fills them.
+            if (round == 0 && coarsest)
                 drainage.Breach(heights);
+            else if (round == 0)
+                drainage.Filled.CopyTo(heights, 0);
             foreach (var i in drainage.Order)
             {
                 var to = drainage.Receiver[i];
