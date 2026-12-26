@@ -11,8 +11,12 @@ namespace MainframeEngine;
 /// </summary>
 internal sealed class EntityMultiMeshes(World world)
 {
+    /// <summary>Up to so many are put on the GPU as soon as they are there, so that a camera that turns to one makes nothing new.</summary>
+    internal const int AllAtOnce = 4096;
+
     private readonly Query _query = world.Query<MultiMeshInstance, LocalTransform>();
     private readonly EntitySlots<Item> _slots = new();
+    private readonly List<Item> _fresh = [];
     private Reach[] _reaches = new Reach[16]; // by slot
     private Action<Item>? _release;
     private IEntityLooks? _renderer;
@@ -30,6 +34,9 @@ internal sealed class EntityMultiMeshes(World world)
 
         /// <summary>The frame in which its look was brought up to date.</summary>
         public uint Updated;
+
+        /// <summary>It waits in the list of <see cref="Fresh"/>.</summary>
+        public bool IsFresh;
 
         /// <summary>Whether no shadow of it reaches what the camera sees.</summary>
         public bool ShadowIsFar;
@@ -123,6 +130,35 @@ internal sealed class EntityMultiMeshes(World world)
         return far;
     }
 
+    /// <summary>
+    /// Takes the next one that is not on the GPU yet, from the end of a list that <paramref name="left"/> counts down; null after the last. It stays in the list until it
+    /// has been <see cref="Update"/>d and is ready. In a world with more than <see cref="AllAtOnce"/> there are none: they wait until they are near.
+    /// </summary>
+    public Item? Fresh(ref int left)
+    {
+        if (_slots.InUse > AllAtOnce)
+        {
+            foreach (var item in _fresh)
+                item.IsFresh = false;
+            _fresh.Clear();
+            return null;
+        }
+
+        for (left = Math.Min(left, _fresh.Count) - 1; left >= 0; left--)
+        {
+            var item = _fresh[left];
+            var gone = item.Look is null || !item.Given.Visible || item.Given.Instances.Value is null;
+            if (!gone && !Update(item))
+                continue;
+            item.IsFresh = false;
+            _fresh.RemoveAt(left);
+            if (!gone)
+                return item;
+        }
+
+        return null;
+    }
+
     /// <summary>Brings the mesh and the materials of one that is to be drawn up to date, once a frame. False when there is nothing to draw.</summary>
     public bool Update(Item item)
     {
@@ -143,6 +179,9 @@ internal sealed class EntityMultiMeshes(World world)
         _renderer = renderer;
         _slots.Clear(_release ??= Release);
         Array.Clear(_reaches);
+        foreach (var item in _fresh)
+            item.IsFresh = false;
+        _fresh.Clear();
     }
 
     private void Read(in ChunkView chunk, WorldCell origin)
@@ -174,6 +213,11 @@ internal sealed class EntityMultiMeshes(World world)
             }
 
             _reaches[slot] = ReachOf(item);
+            if (!item.IsFresh && item.Look.GpuMulti is null && item.Given.Visible && item.Given.Instances.Value is { GpuInstances: null })
+            {
+                item.IsFresh = true;
+                _fresh.Add(item);
+            }
         }
     }
 

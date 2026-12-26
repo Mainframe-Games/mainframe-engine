@@ -154,6 +154,9 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         var casts = pass.Lens.CollectCasters;
         if (casts)
             _shadowReach.Read(pass.Lights, pass.Lens.CameraPosition);
+        var left = int.MaxValue;
+        while (multis.Fresh(ref left) is { } fresh)
+            SyncMultiMesh(ref fresh.Look!.GpuMulti, fresh.Given.Instances.Value!, fresh.Look.Gpu!, fresh.Model, fresh.ObjectId, origin);
         _nearMultis.Clear();
         var far = multis.Near(pass.Lens.CameraPosition, casts ? _shadowReach : null, _nearMultis);
         Stats.Instances += far + _nearMultis.Count;
