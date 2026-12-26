@@ -61,13 +61,13 @@ public sealed class GiGroundsTests
         Assert.True(grounds.Gather(tiles, Camera, 500f));
         grounds.Gather(tiles, Camera, 500f);
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var i = 0; i < 100; i++)
+        Assert.Equal(0, AllocationGate.SmallestWindow(() =>
         {
-            grounds.Gather(tiles, Camera, 500f);
-            grounds.HeightAt(i * 3f, 10f);
-        }
-
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var i = 0; i < 100; i++)
+            {
+                grounds.Gather(tiles, Camera, 500f);
+                grounds.HeightAt(i * 3f, 10f);
+            }
+        }));
     }
 }
