@@ -189,6 +189,32 @@ public sealed class PostProcessingTests
         Assert.Equal(new Vector4(0.75f, 1f, 0f, 0f), ScreenSpaceReflections.Fade(3f));
     }
 
+    // ── Screen-space global illumination (ADR 0444) ─────────────────────────────
+
+    [Fact]
+    public void ScreenSpaceGiKeepsTheColourHistoryWithoutTheReflections()
+    {
+        var chain = new ScreenSpaceReflections();
+        var trace = new SsrTraceEffect(chain);
+        var stack = new PostProcessStack();
+        foreach (PostEffect effect in new PostEffect[] { new SsgiEffect(chain), new SsrPyramidEffect(chain), trace, new SsrHistoryEffect(chain) })
+            stack.Add(effect);
+        Assert.IsType<SsgiEffect>(stack.Effects.Last(e => e.Stage == PostStage.AfterPrepass)); // it copies what the others bound
+        Assert.Equal(PostEffectNeeds.None, stack.GetNeeds(PostEffectSettings.Default));
+
+        // On whatever the reflections' device tier: the pyramid, the light and the history, but no trace.
+        var on = PostEffectSettings.Default with { World = PostProcessSettings.Default with { SsgiEnabled = true }, SsrQuality = WaterSsrQuality.Off };
+        Assert.Equal(PostEffectNeeds.DepthPrepass, stack.GetNeeds(on));
+        Assert.Equal(2, stack.CountEnabled(PostStage.AfterPrepass, on));
+        Assert.Equal(1, stack.CountEnabled(PostStage.BeforeTonemap, on));
+        Assert.False(trace.IsEnabled(on));
+        Assert.False(on.PostTonemap);
+
+        var push = SsgiEffect.Parameters(on.World with { SsgiRadius = 3f }, new Extent2D(1920, 1080));
+        Assert.Equal(new Vector4(3f, 360f, 0.3f, 0f), push.March);
+        Assert.Equal(32, System.Runtime.InteropServices.Marshal.SizeOf<SsgiEffect.Push>());
+    }
+
     // ── Target pool ─────────────────────────────────────────────────────────────
 
     private sealed class FakeTarget(PostTargetDesc desc, Extent2D extent) : IPostTarget

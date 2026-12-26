@@ -1,4 +1,4 @@
-# ADR 0447 — Surf is simulated in the engine, on the terrain under it
+# ADR 0449 — Surf is simulated in the engine, on the terrain under it
 
 - **Date:** 2026-12-26
 - **Status:** accepted

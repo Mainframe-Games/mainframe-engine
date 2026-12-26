@@ -8,11 +8,13 @@ internal sealed class TerrainSurfaces
 {
     private const float SlopeReach = 1f; // metres beyond a cell that its slope is measured over: what one gully of the smallest size does is no change of ground
     private const float HollowReach = 4f;
+    private const float FlowReach = 2f;
     private const float WalkStep = 6f; // metres between two looks up the hill
 
     private readonly Rule[] _rules;
     private readonly int _slopeReach;
     private readonly int _hollowReach;
+    private readonly int _flowReach;
     private readonly int _walkStep;
     private readonly float _spacing;
     private readonly uint _seed;
@@ -22,13 +24,14 @@ internal sealed class TerrainSurfaces
         (_spacing, _seed) = (spacing, Hash(recipe.Seed, 7919, 0x51AB1E5u));
         _slopeReach = (int)MathF.Round(SlopeReach / spacing);
         _hollowReach = (int)MathF.Round(HollowReach / spacing);
+        _flowReach = (int)MathF.Round(FlowReach / spacing);
         _walkStep = Math.Max((int)MathF.Round(WalkStep / spacing), 1);
         var rules = new List<Rule>();
         for (var i = 0; i < recipe.Surfaces.Count; i++)
             if (recipe.Surfaces[i] is { Amount: > 0f } rule)
                 rules.Add(new Rule(rule, (uint)i, _walkStep * spacing));
         _rules = [.. rules];
-        Apron = Math.Max(_slopeReach, _hollowReach) + 1;
+        Apron = Math.Max(Math.Max(_slopeReach, _hollowReach), _flowReach) + 1;
         foreach (var rule in _rules)
             Apron = Math.Max(Apron, rule.Looks * _walkStep + _slopeReach + 1);
         foreach (var rule in _rules)
@@ -78,9 +81,13 @@ internal sealed class TerrainSurfaces
         var around = 0.25f * (Center(field, column - arm, row) + Center(field, column + arm, row) + Center(field, column, row - arm) + Center(field, column, row + arm));
         var hollow = arm > 0 ? (around - height) / (arm * _spacing) : 0f;
         var ridge = field.Ridges[Clamp(field, row) * field.Side + Clamp(field, column)];
+        var deposit = field.DepositOrNull is { } deposits ? deposits[Clamp(field, row) * field.Side + Clamp(field, column)] : 0f;
         foreach (var rule in _rules)
         {
             var cover = rule.Slope.At(slope) * rule.SlopeLimit.At(slope) * rule.Height.At(height) * rule.HeightLimit.At(height) * rule.Hollow.At(hollow) * rule.Ridge.At(ridge);
+            cover *= rule.Deposit.At(deposit);
+            if (cover > 0f && rule.LooksForWater)
+                cover *= rule.Flow.At(FlowNear(field, column, row));
             if (cover > 0f && rule.BelowCliffs > 0f)
                 cover *= 1f - rule.BelowCliffs + rule.BelowCliffs * CliffAbove(field, column, row, rule.Looks);
             if (cover > 0f && rule.PatchScale > 0f)
@@ -100,6 +107,18 @@ internal sealed class TerrainSurfaces
                 weights[layer] *= 1f - cover;
             weights[rule.Layer] += cover;
         }
+    }
+
+    // The bed of a river is wider than the one line of points that its water is counted in.
+    private float FlowNear(TerrainField field, int column, int row)
+    {
+        if (field.FlowOrNull is not { } flow)
+            return 0f;
+        var most = 0f;
+        for (var z = row - _flowReach; z <= row + _flowReach + 1; z++)
+            for (var x = column - _flowReach; x <= column + _flowReach + 1; x++)
+                most = Math.Max(most, flow[Clamp(field, z) * field.Side + Clamp(field, x)]);
+        return most;
     }
 
     // Goes up the hill from a cell, a few metres at a time, and says how much of a cliff it comes to, and how near.
@@ -153,12 +172,6 @@ internal sealed class TerrainSurfaces
 
         // Degrees become height over distance once, so that no angle is needed at a point.
         public static Limit OfDegrees(Vector2 range) => new(Tangent(range.X), Tangent(range.Y), range == Vector2.Zero);
-
-        private static float Tangent(float degrees)
-        {
-            var turns = Math.Clamp(degrees, 0f, 89f) / 360f;
-            return SinTurns(turns) / CosTurns(turns);
-        }
     }
 
     private readonly struct Rule(SurfaceRule rule, uint index, float stepMeters)
@@ -171,6 +184,9 @@ internal sealed class TerrainSurfaces
         public readonly Limit HeightLimit = Limit.Of(rule.HeightLimit);
         public readonly Limit Hollow = Limit.Of(rule.Hollow);
         public readonly Limit Ridge = Limit.Of(rule.Ridge);
+        public readonly Limit Deposit = Limit.Of(rule.Deposit);
+        public readonly Limit Flow = Limit.Of(rule.Flow);
+        public readonly bool LooksForWater = rule.Flow != Vector2.Zero;
         public readonly float BelowCliffs = Math.Clamp(rule.BelowCliffs, 0f, 1f);
         public readonly int Looks = rule.BelowCliffs > 0f ? Math.Max((int)MathF.Round(rule.CliffMeters / stepMeters), 1) : 0;
         public readonly float PatchScale = rule.PatchMeters > 0f ? 1f / rule.PatchMeters : 0f;

@@ -85,7 +85,8 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
     private RenderTarget Scene => _targets.Hdr!;
     private RenderTarget Output => _targets.Ldr!;
 
-    // VulkanRenderer.RegisterPostEffects' list, one instance per view.
+    // VulkanRenderer.RegisterPostEffects' list, one instance per view. Without UpscalerEffect: a view renders at its own size,
+    // and the renderer's one upscaler holds the main view's history (ADR 0445).
     private void RegisterEffects()
     {
         var ssao = new SsaoEffect();
@@ -96,6 +97,7 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
         _stack.Add(new SsrPyramidEffect(ssr));
         _stack.Add(new SsrTraceEffect(ssr));
         _stack.Add(new SsrHistoryEffect(ssr));
+        _stack.Add(new SsgiEffect(ssr));
         _stack.Add(_autoExposure);
         _stack.Add(_glow);
         _stack.Add(_lightShafts);

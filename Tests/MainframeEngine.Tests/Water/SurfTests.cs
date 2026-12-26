@@ -3,7 +3,7 @@ using MainframeEngine.Tests.Physics;
 
 namespace MainframeEngine.Tests.Water;
 
-/// <summary>ADR 0447: what of <see cref="Surf"/> needs no GPU. The water itself is tested by the scenarios of <c>Examples/Beach</c>.</summary>
+/// <summary>ADR 0449: what of <see cref="Surf"/> needs no GPU. The water itself is tested by the scenarios of <c>Examples/Beach</c>.</summary>
 public class SurfTests
 {
     [Fact]

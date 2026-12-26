@@ -26,6 +26,7 @@ expects: particles, reflections, clouds, level of detail, decals and texture str
 | [Post-processing](post-processing.md) | The effect stack: depth prepass, ambient occlusion, TAA, glow, light shafts and FXAA |
 | [Reflection probes](reflection-probes.md) | Captured cube maps for local reflections |
 | [Screen-space reflections](screen-space-reflections.md) | Hi-Z traced reflections for water and opaque surfaces |
+| [Screen-space global illumination](screen-space-gi.md) | Light that surfaces on screen give each other |
 | [Rendering features](rendering-features.md) | Mesh levels of detail, visibility-range fade, decals and HDR sky panoramas |
 | [Texture streaming](texture-streaming.md) | Loading texture detail on demand under a memory budget |
 | [Particles](particles-3d.md) | CPU and GPU particles in 2D and 3D |
@@ -41,7 +42,7 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 - [Speed and image quality](../proposals/speed-and-image-quality.md): renderer architecture and photoreal lighting
 - [Reflection probes](../proposals/reflection-probes.md): the proposal behind probes that follow the time of day
 - [Texture streaming](../proposals/texture-streaming.md): the proposal behind streaming and its later phases
-- [DLSS upscaling for RTX cards](../proposals/dlss.md): NVIDIA's upscaler as an opt-in package, TAAU everywhere else
+- [DLSS upscaling for RTX cards](../proposals/dlss.md): NVIDIA's upscaler in the engine, TAAU everywhere else
 - [TAA resolve in compute](../proposals/taa-compute-resolve.md): tried, measured and dropped
 
 ## Related

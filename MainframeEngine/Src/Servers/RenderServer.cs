@@ -141,6 +141,9 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // The main view's lights UBO keeps its lights unless the debug view is IndirectLight (ADR 0275).
     private bool MainDirectLights => DebugView != RenderDebugView.IndirectLight;
 
+    /// <summary>GPU time of the screen-space GI passes (ADR 0444) in a recent frame, in milliseconds (0 while it is off or untimed).</summary>
+    public double SsgiGpuMilliseconds => PostEffects?.Find<SsgiEffect>() is { IsCreated: true } ssgi ? ssgi.LastGpuMilliseconds : 0;
+
     /// <summary>GPU time of the SSAO passes (ADR 0165) in a recent frame, in milliseconds (0 while SSAO is off or untimed).</summary>
     public double SsaoGpuMilliseconds => PostEffects?.Find<SsaoEffect>() is { IsCreated: true } ssao ? ssao.LastGpuMilliseconds : 0;
 

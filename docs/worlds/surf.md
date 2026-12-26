@@ -2,7 +2,7 @@
 
 A `Surf` is a square of water that is simulated on the GPU where the sea meets a [`Terrain`](terrain.md). Waves come in from one side, grow steep and break on the shallows, run up the beach, drain back and leave foam.
 The water goes around what stands in it, because the ground under it is the terrain's own. It needs no code in the game.
-([ADR 0447](../../memory/decisions/0447-surf-is-simulated-on-the-terrain.md), [plan](../proposals/beach-simulation-demo.md#water-in-the-engine-b5).)
+([ADR 0449](../../memory/decisions/0449-surf-is-simulated-on-the-terrain.md), [plan](../proposals/beach-simulation-demo.md#water-in-the-engine-b5).)
 
 ```csharp
 world.Spawn(new LocalTransform(new Vector3(93f, seaLevel, 77f)) { Rotation = towardsLand }, new Surf { Size = 64f, Cells = 512, WaveHeight = 0.6f });

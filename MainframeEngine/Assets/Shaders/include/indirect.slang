@@ -40,6 +40,13 @@ float3 multiBounceAo(float ao, float3 albedo)
     return max(float3(ao), ((ao * a + b) * ao + c) * ao);
 }
 
+// The occlusion of the probes' light. With screen-space GI on (ADR 0444) the light that nearby surfaces return is measured
+// (screenLight), so the fit above would count it twice.
+float3 ambientAoColor(float ao, float3 albedo)
+{
+    return screenLightActive() ? float3(ao) : multiBounceAo(ao, albedo);
+}
+
 ProbeLighting probeLighting(float3 worldPos, float3 N, float3 Ngeo, float3 V, float3 R, float roughness)
 {
     ProbeSample p = sampleProbes(probeSamplePosition(worldPos, Ngeo, V));

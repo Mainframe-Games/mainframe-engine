@@ -17,7 +17,7 @@ are effects in this system. The world's settings are a `PostProcessProfile` reso
 ```mermaid
 flowchart LR
     SH["Shadows, offscreen views<br/>(sub-viewports, picking)"] --> PP["Depth prepass (when needed)<br/>opaque + cutout → scene depth<br/>+ RG16F velocity, sky velocity"]
-    PP --> AP["AfterPrepass stage<br/>(SSAO, then contact shadows<br/>→ set 0 binding 5;<br/>SSR pyramid and trace → binding 10)"]
+    PP --> AP["AfterPrepass stage<br/>(SSAO, then contact shadows<br/>→ set 0 binding 5;<br/>SSR pyramid and trace → binding 10,<br/>SSGI → binding 5)"]
     AP --> SC["Scene pass<br/>loads the prepass depth;<br/>prepassed surfaces: LEQUAL / EQUAL, no writes<br/>(split around the water scene copy<br/>when refracting water draws)"]
     SC --> BT["BeforeTonemap stage (HDR)<br/>volumetric fog · SSR history · depth of field · TAA/TAAU · spatial upscale<br/>· auto exposure · glow · light shafts"]
     BT --> TM["Tonemap<br/>engine or post (composites exposure, glow, shafts; ACES, linear, Reinhard, filmic, AgX)"]
@@ -57,7 +57,8 @@ tonemap alone.
 | `VolumetricFogEffect` | volumetric fog (ADR 0171): half-resolution march through the sun's cascades, temporal reprojection, depth-aware composite ([Volumetric fog](#volumetric-fog)); `VolumetricFogSettings` is its packed `SceneEnvironment` settings |
 | `TaaEffect`, `TaaSharpenEffect` | TAA's resolve (TAAU while upscaling) and RCAS sharpen (also FSR 1's second half) ([TAA](#taa), ADR 0166, ADR 0174); `TaaParams` is the resolve's push block |
 | `SpatialUpscaleEffect` | ADR 0174: the bilinear or FSR 1 (EASU) upscale to the output resolution while upscaling without TAA, and the fallback on a frame TAAU skipped |
-| `RenderScaling`, `Scaling3DMode` | public (ADR 0174): the render size for a scale, the Halton cycle length, the mip bias; `Bilinear`, `Fsr`, `Taau` |
+| `UpscalerEffect`, `TemporalUpscaler`, `DlssUpscaler` | DLSS, and its place in the frame instead of `TaaEffect` ([DLSS](#dlss), ADR 0445); `Rendering/Dlss/` |
+| `RenderScaling`, `Scaling3DMode` | public (ADR 0174): the render size for a scale, the Halton cycle length, the mip bias; `Bilinear`, `Fsr`, `Taau`, `Dlss` |
 | `PostProcessProfile` | public resource (ADR 0169): the world's tonemap, auto exposure, glow, light shafts, SSAO and adjustments; `Settings` is the packed struct |
 | `SubViewportPost` | a post-processed `SubViewport`'s stack, pool, prepass, LDR ping-pong and overlay pass (`IPostOutput` onto the view's image) |
 | `PostTonemapPass` | the post tonemap (`TonemapPost`) into an LDR target, for `SubViewportPost` (the main view's is in `VulkanRenderer.Presentation`) |
@@ -425,7 +426,7 @@ before.
   deringed to the nearest 2 × 2's min/max; on the reversible tonemap `c / (1 + max c)` and back), then `TaaSharpenEffect`
   runs RCAS with `rendering.fsrSharpness`'s stops (`exp2(−s)`; Godot's 0.2 is 0.87); `Bilinear` is one bilinear tap. It is
   also the fallback on a TAAU frame the resolve skipped (no prepass or camera: `OutputColorWritten` is false).
-- **The output colour** (`VulkanRenderer`'s `scene output`, `R16G16B16A16_SFLOAT`) exists only while upscaling; the
+- **The output colour** (`VulkanRenderer`'s `scene output`, `R16G16B16A16_SFLOAT`) exists only while upscaling or with [DLSS](#dlss); the
   tonemap and post tonemap sets bind it instead of the scene colour. A scale change is applied at the start of the next
   frame (`ApplyRenderScale`: device idle, the scene target, prepass, pools, output colour and LDR images resized, old
   images through the deletion queue, every effect's `OnResize`, motion histories reset), exactly like a window resize.
@@ -438,6 +439,39 @@ before.
   albedo, which feeds the same test) stay unbiased: reading the frame block there
   moved 0.6 % of `tree-forest`'s leaf-edge pixels at native resolution on MoltenVK (the prepass parity test), so under
   upscaling cutout coverage comes from the render resolution's mip.
+
+## DLSS
+
+NVIDIA's trained upscaler for RTX cards, in TAA's place in the frame ([ADR 0445](../../memory/decisions/0445-dlss-is-in-the-engine-nvidias-files-are-not.md), [plan and numbers](../proposals/dlss.md)).
+
+| | State |
+|---|---|
+| DLSS Super Resolution | Linux, tested on an RTX 3070 Ti |
+| DLAA: the same network at full resolution, as anti-aliasing | Linux, tested on an RTX 3070 Ti |
+| DLSS on Windows | planned; until then the mode is TAAU there |
+| DLSS 5 (neural rendering) | planned, untested: NVIDIA has published no SDK for it yet |
+
+To use it:
+
+1. Once on the developer's machine: `mfe add dlss`. NVIDIA's files are not in the engine's package, as their licence does not allow it. The command downloads them from NVIDIA, checks them, and compiles a small
+   shim, for which it needs a C and C++ compiler and the Vulkan headers.
+2. In `project.mfproj`, under `rendering`: `"scaling3DMode": "Dlss"` and `"scaling3DScale"`: 0.667 is NVIDIA's Quality, 0.58 Balanced, 0.5 Performance, 1 DLAA.
+
+Players without an RTX card get TAAU, and TAA at a scale of 1, with nothing to set. `MAINFRAME_DLSS=off` turns DLSS off for one run; a folder there replaces the usual one. `mf-export` does not copy
+the files yet: until then a game carries `libmfdlss.so`, NVIDIA's library and its licence in a `dlss` folder beside its executable.
+
+- **Every scale uses NVIDIA's network K** (`DlssUpscaler`): 1.6 to 1.9 ms at 1440p on the 3070 Ti, where the newer ones take up to 9.5.
+- **NGX**, NVIDIA's library behind DLSS, starts when the mode is first chosen (a quarter of a second). Whether the card can run it is asked before the device is made.
+- **What really runs** is `IVulkanContext.ActiveScaling3DMode`: `Taau` when the mode is `Dlss` and it cannot run. The log gives the reason once.
+- **`UpscalerEffect`** runs at `PostEffectOrder.Taa` with TAA's needs (prepass, velocity, jitter) and turns the project's anti-aliasing and TAA's sharpen off.
+  Glass and labels write their depth and motion just before it, as for TAA. A frame it cannot upscale (the first one, no camera) gets the bilinear upscale.
+- **An upscaler gets** (`UpscalerFrame`) colour, depth and motion at the render size, an output image that compute shaders and clears can write (made at a scale of 1
+  too), the jitter in render pixels (x right, y down), the scale that turns the motion into render pixels pointing back (minus the render size), and whether to start over: a camera cut, a resize, a skipped frame.
+- **Before the device is made** an upscaler is asked for its Vulkan extensions, and the renderer enables `bufferDeviceAddress` and `shaderStorageImageWriteWithoutFormat` for it.
+  When one is missing, or it does not start, the renderer drops it.
+- **Sub-viewports** keep their own anti-aliasing.
+- **Known problem:** a river's glitter smears into streaks while the camera moves, as water writes no motion of its own.
+- **Against TAAU** on the 3070 Ti at 1440p it takes 1.1 ms more, so at the same scale it is slower, with cleaner edges ([measurements](../proposals/dlss.md#measurements)).
 - **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
 - **Cost** (the Forest, `just forest-bench`, Apple M5, MoltenVK): 0.75 renders a 2560-wide window about 26 % faster
   than native (p50 19.3–19.9 vs 26.3–26.5 ms) and a 1920 × 1080 one 16 % faster (15.3 vs 18.2 ms);
@@ -446,8 +480,8 @@ before.
 ## Ambient occlusion binding
 
 Set 0 binding 5 (`FrameContext.AmbientOcclusionBinding`) is `ssaoTexture` (`include/ambient_occlusion.slang`), a
-combined image sampler with the frame set's linear clamp sampler: the **screen-space occlusion** image, one
-`R16G16B16A16_SFLOAT` target for everything screen-space the lit shaders read ([ADR 0170](../../memory/decisions/0170-light-probe-volume.md)):
+combined image sampler (an array) with the frame set's linear clamp sampler. Layer 0 is the **screen-space occlusion** image, one
+`R16G16B16A16_SFLOAT` layer for everything screen-space the lit shaders read ([ADR 0170](../../memory/decisions/0170-light-probe-volume.md)):
 
 | Channel | What | Without it |
 |---|---|---|
@@ -455,6 +489,8 @@ combined image sampler with the frame set's linear clamp sampler: the **screen-s
 | g | the primary sun's contact shadow (`contactShadow(worldPos)`, ADR 0167) | 1 |
 | b | the view depth of the prepass surface at the pixel (contact shadows and the bent normal apply only where it matches the shaded point's) | — |
 | a | GTAO's view-space bent normal, its x and y quantised to 32 steps and packed as one exactly representable half float, 2 + 32 i + j (`gtaoPackBentNormal`; `screenBentNormal(worldPos)` unpacks it, read unfiltered) | < 2: none |
+
+With [screen-space global illumination](screen-space-gi.md) (ADR 0444) the image has a layer 1, the light; `frame.ambientOcclusion.w` says so.
 
 Without SSAO or contact shadows it is a white 1×1 `R8G8B8A8_UNORM` image, in every view (a = 1: no bent normal). SSAO's
 upsample writes r, b and a with g = 1; the contact-shadow effect, when it runs, writes the whole image: SSAO's r and a
@@ -717,6 +753,10 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
   (`Rendering/TaauTests`): the render size, the Halton length and its coverage, the mip bias and the frame block, the
   settings and their round trip (no migration: the keys are optional), which effects run at which resolution and the
   new order, the spatial upscale's and RCAS's enable rules and strengths, TAAU's push block.
+- **ADR 0445** (`UpscalerTests`, render): a small upscaler of the tests (`test_upscaler.slang`) in DLSS's place, as no CI machine has an NVIDIA card. Its picture of drifting
+  edges is measured against the supersampled frame, and gets worse when it reads the jitter or the motion with the other sign; it checks sizes and formats itself, validation the
+  layouts. Cuts, resizes and new scales, also to and from 1, start it over; 0 B per frame; and without it, for each reason it can be off, the picture is TAAU's pixel for pixel.
+  Where DLSS is installed the same tests run it. Unit (`DlssTests`): where its files are looked for, and that `mfe add dlss` installs nothing without the licence or with a wrong file.
 - **ADR 0168** (`CinematicPostTests`, render and unit): the colour grade, LUTs, tonemappers, glow High, depth of field and
   film effects, the whole chain at 0 B per frame and across a resize; see [Color pipeline → Testing](color-pipeline.md#testing).
 - **ADR 0169** (`SubViewportPostTests`; goldens `subviewport-post_frame0008` (post on) and `_frame0009` (off) on both
