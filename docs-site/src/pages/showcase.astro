@@ -1,0 +1,45 @@
+---
+// /showcase/ (docs/tools/docs-site.md#showcase-page): the Forest, the engine's showcase, and a "coming soon" for the
+// games made with the engine. A placeholder until there are games to show.
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+
+const base = import.meta.env.BASE_URL;
+const forest = 'https://github.com/Mainframe-Games/mainframe-engine-showcase#forest';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Showcase',
+    description: 'The Forest, the showcase of Mainframe Engine. Games made with Mainframe Engine are coming soon.',
+    template: 'splash',
+    hero: { title: 'Showcase', tagline: 'What Mainframe Engine looks like in real time.' },
+    editUrl: false,
+    pagefind: false,
+    prev: false,
+    next: false,
+  }}
+>
+  <div class="mf-landing not-content">
+    <article class="mf-highlight">
+      <button class="mf-shot" type="button" data-full={`${base}images/forest/readme-glade.jpg`} data-caption="The Forest">
+        <img
+          src={`${base}images/forest/readme-glade.jpg`}
+          width="1280"
+          height="720"
+          alt="A sunlit forest glade with fog shafts between the trees"
+        />
+      </button>
+      <div class="mf-highlight__text">
+        <p class="mf-highlight__kicker">The engine's showcase</p>
+        <h2>The Forest</h2>
+        <p>A first-person walk through a generated valley: a stream over a fall, a pond in the mist and a log cabin.</p>
+        <a class="mf-highlight__more" href={forest}>Get the source →</a>
+      </div>
+    </article>
+
+    <section class="mf-section mf-cta">
+      <h2>Games made with Mainframe Engine</h2>
+      <p>Coming soon.</p>
+    </section>
+  </div>
+</StarlightPage>
