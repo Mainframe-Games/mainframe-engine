@@ -29,6 +29,19 @@
       "filter": "Linear",
       "repeat": "Disabled",
       "defaultTexture": "White"
+    },
+    {
+      "name": "drift",
+      "type": "Sampler2D",
+      "arrayLength": 0,
+      "offset": 0,
+      "size": 0,
+      "stride": 0,
+      "color": false,
+      "binding": 2,
+      "filter": "Linear",
+      "repeat": "Disabled",
+      "defaultTexture": "White"
     }
   ],
   "varyings": []

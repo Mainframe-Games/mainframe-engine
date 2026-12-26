@@ -65,7 +65,7 @@ just mfe perf --project Examples/Scale
 
 CI runs `city_headless` as a test, so the city keeps building.
 
-`Examples/Beach` has two scenarios to time as well, `slope_256` and `slope_512`: [simulated water](../proposals/beach-simulation-demo.md) in 256 and 512 cells a side. The passes named
+`Examples/Beach` has scenarios to time as well: [simulated water](../proposals/beach-simulation-demo.md) in 256 and 512 cells a side, on a plain slope (`slope_256`, `slope_512`) and on a beach with waves (`beach_256`, `beach_512`). The passes named
 "Water ..." under `gpuPasses` of a report are its cost.
 
 ## How it works

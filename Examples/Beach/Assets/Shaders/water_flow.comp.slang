@@ -62,5 +62,5 @@ void main(uint3 id : SV_DispatchThreadID)
     WaterGrid grid = { water, bed, push.cells };
     if (!grid.contains(cell))
         return;
-    next[grid.index(cell)] = float4(water[grid.index(cell)].x, flow(grid, cell, int2(1, 0)), flow(grid, cell, int2(0, 1)), 0.0);
+    next[grid.index(cell)] = float4(water[grid.index(cell)].x, flow(grid, cell, int2(1, 0)), flow(grid, cell, int2(0, 1)), water[grid.index(cell)].w);
 }

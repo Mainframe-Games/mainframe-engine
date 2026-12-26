@@ -514,7 +514,7 @@ jobs:
           dotnet build Examples/Scale/Scale.Desktop -c "$CONFIGURATION" -warnaserror $BUILD_ARGS
           dotnet "Tools/MainframeEngine.Cli/bin/$CONFIGURATION/net11.0/mfe.dll" test city_headless --project Examples/Scale --configuration "$CONFIGURATION" --no-build
 
-      # The beach (docs/proposals/beach-simulation-demo.md#scenarios): its water is stable, closed and no faster than theory on lavapipe. slope_* are for `mfe perf`.
+      # The beach (docs/proposals/beach-simulation-demo.md#scenarios): its water is stable, closed, no faster than theory and breaks on the shore, on lavapipe. slope_* and beach_* are for `mfe perf`.
       - name: Test the water of the beach
         if: matrix.smoke == 'demo'
         run: |
@@ -522,7 +522,7 @@ jobs:
             dotnet build "$project" -c "$CONFIGURATION" -warnaserror $BUILD_ARGS
           done
           dotnet test Examples/Beach/Beach.Tests -c "$CONFIGURATION" --no-build
-          xvfb-run -a -s "-screen 0 1280x1024x24" dotnet "Tools/MainframeEngine.Cli/bin/$CONFIGURATION/net11.0/mfe.dll" test still_water closed_basin dam_break ten_minutes \
+          xvfb-run -a -s "-screen 0 1280x1024x24" dotnet "Tools/MainframeEngine.Cli/bin/$CONFIGURATION/net11.0/mfe.dll" test still_water closed_basin dam_break ten_minutes surf \
             --project Examples/Beach --configuration "$CONFIGURATION" --no-build
 
       # Issue #430: Examples/UpgradeSample/v2 must do what v1 did on 1.x (watched values per tick, events), and reproduce its own pictures on lavapipe.

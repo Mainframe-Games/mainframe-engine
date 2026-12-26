@@ -1,7 +1,7 @@
 # Proposal: A beach that simulates its water and sand (demo)
 
 **Status:** B0 to B2 accepted (owner, 2026-12-26). B0 is built, before the 2.0 release after all (owner, the same day), and
-within its [budget on both machines](#measured-in-b0). B3 and B4 are decided with the demo in hand.
+within its [budget on both machines](#measured-in-b0); the simulation of B1 is built, its look is next. B3 and B4 are decided with the demo in hand.
 **Milestone:** [Beach demo](https://github.com/Mainframe-Games/mainframe-engine/milestone/18), issues [#668](https://github.com/Mainframe-Games/mainframe-engine/issues/668) (B0),
 [#669](https://github.com/Mainframe-Games/mainframe-engine/issues/669) (B1) and [#670](https://github.com/Mainframe-Games/mainframe-engine/issues/670) (B2).
 **Pulled by:** the owner, after TimurMurMurik's [My GPU-driven Physics Game Engine That
@@ -136,6 +136,9 @@ and the total amount right.
 - **Sea edge:** in a band at the outer edge the water is steered to the Gerstner waves of the sea, so waves enter the
   patch and returning ones fade out. Shallow water moves long waves well and short ones badly. Short ripples therefore
   stay in the shader, carried by the simulated flow.
+  As built, the band is 9 m wide on the side of the sea and the other three edges are walls, so the waves come in nearly straight. Four sines of 12 to 31 m
+  make sets of higher and lower waves.
+- **Soaking:** sand above the still sea takes in 2 mm of water a second, or a film stays where a wave has been.
 - **Foam** is made where the surface steepens or the flow is squeezed together, drifts with the water, and fades.
 
 ### Sand
@@ -237,6 +240,8 @@ B1 (water on the beach):
 
 - Given waves from the sea, when one reaches the slope, then it runs up the sand and drains back.
 - Given a rock in the shallows, when a wave passes, then the water goes around it.
+
+Both are checked by the scenario `surf`: in 113 s of waves of up to 0.7 m the water ran 7.5 m up the sand and back again, and parted at the lone rock at 0.9 m/s.
 
 B2 (wet sand and bodies):
 

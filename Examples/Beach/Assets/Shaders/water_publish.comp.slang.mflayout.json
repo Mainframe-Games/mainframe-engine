@@ -1,7 +1,7 @@
 {
   "format": 2,
   "kind": "compute",
-  "pushSize": 16,
+  "pushSize": 96,
   "groupSize": [
     8,
     8,
@@ -23,6 +23,11 @@
     {
       "name": "surface",
       "binding": 2,
+      "format": "rgba16f"
+    },
+    {
+      "name": "drift",
+      "binding": 3,
       "format": "rgba16f"
     }
   ]

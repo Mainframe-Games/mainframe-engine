@@ -21,6 +21,11 @@ internal sealed class WaterTrial
     private readonly double _total;
     private int _frame;
     private float _fastest;
+    private float? _stillReach;
+    private float _highest;
+    private float _backwash;
+    private float _parting;
+    private float _foam;
 
     public WaterTrial(Water water)
     {
@@ -57,9 +62,13 @@ internal sealed class WaterTrial
         RunReport.Value("fastest flow", _fastest);
         RunReport.Check("no value is infinite", finite);
         RunReport.Check("no depth is below zero", lowest >= 0f);
-        RunReport.Check("the water stays the same to 0.1 %", lost < 0.001);
+        if (_water.Patch.WaveHeight == 0f)
+            RunReport.Check("the water stays the same to 0.1 %", lost < 0.001);
         switch (_water.Patch.Shore)
         {
+            case Shore.Beach:
+                CheckSurf(water, steps * _water.StepSeconds, lost);
+                break;
             case Shore.Uneven when steps >= StillSteps:
                 RunReport.Check("still water stays still", _fastest < 1e-4f);
                 break;
@@ -71,6 +80,43 @@ internal sealed class WaterTrial
                 break;
         }
     }
+
+    // How far up the sand the water reaches in a strip without rocks, and what it does at the rock that stands alone.
+    private void CheckSurf(ReadOnlySpan<Vector4> water, float seconds, double lost)
+    {
+        const float Wet = 0.01f;
+        const float Settled = 40f;
+        var (cells, row) = (_water.Patch.Cells, Cell(-7f));
+        var reach = 0f;
+        for (var x = 0; x < cells; x++)
+            if (water[row * cells + x].X > Wet)
+                reach = _water.Place(x);
+        _stillReach ??= reach;
+        _highest = MathF.Max(_highest, reach - _stillReach.Value);
+        _backwash = MathF.Max(_backwash, _highest - (reach - _stillReach.Value));
+
+        // On the side of the waves the water parts: towards +z on the one flank, towards -z on the other.
+        var (middle, radius) = Shores.Rocks[0];
+        var front = Cell(middle.X - 0.7f * radius);
+        var parting = water[Cell(middle.Z + radius) * cells + front].Z - water[Cell(middle.Z - radius) * cells + front].Z;
+        _parting = MathF.Max(_parting, parting);
+        foreach (var column in water)
+            _foam = MathF.Max(_foam, column.W);
+
+        RunReport.Value("run-up in m", _highest);
+        RunReport.Value("backwash in m", _backwash);
+        RunReport.Value("parting at the rock in m/s", _parting);
+        RunReport.Value("most foam", _foam);
+        if (seconds < Settled)
+            return;
+        RunReport.Check("the sea stays as high as it was to 10 %", lost < 0.1);
+        RunReport.Check("a wave runs up the sand", _highest > 1f);
+        RunReport.Check("the water drains back", _backwash > 1f);
+        RunReport.Check("the water goes around the rock", _parting > 0.3f);
+        RunReport.Check("breakers foam", _foam > 0.5f);
+    }
+
+    private int Cell(float place) => (int)((place + _water.Patch.Size / 2f) / _water.CellSize);
 
     // Ritter's solution for a dam that breaks on a dry bed without friction: the front runs at 2 sqrt(g depth).
     private void CheckFront(ReadOnlySpan<Vector4> water, float seconds)
