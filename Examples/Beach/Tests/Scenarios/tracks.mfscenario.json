@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "description": "Somebody walks along the beach for a while: prints stay on dry sand, waves take the others, and they carry sand without making or losing any.",
+  "scene": "Assets/Scenes/trial_tracks.mfscene",
+  "frames": 600,
+  "checks": [
+    "feet leave prints",
+    "prints on dry sand stay",
+    "waves take prints",
+    "the sides of dry prints slide down",
+    "waves move sand",
+    "no sand is made or lost",
+    "the beach keeps its shape",
+    "the bed is finite"
+  ]
+}
