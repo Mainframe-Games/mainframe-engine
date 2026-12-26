@@ -116,10 +116,10 @@ internal sealed class TreeBatch : IMultiMeshRange
     public Material? Leaves { get; init; }
 
     /// <summary>Where the trees stand when each picks its own level (ADR 0172); null when the chunk picks one.</summary>
-    public Vector3[]? Origins { get; init; }
+    public Vector3[]? Origins { get; private set; }
 
     /// <summary>How far each reaches up from there, when distances are to the nearest point of that line (<see cref="TreeStand.Distance"/>); null when they are to the origin.</summary>
-    public float[]? Heights { get; init; }
+    public float[]? Heights { get; private set; }
 
     public float Begin { get; set; }
     public float End { get; set; }
@@ -136,6 +136,23 @@ internal sealed class TreeBatch : IMultiMeshRange
     public bool HasShadowRange => ShadowBegin >= 0f;
 
     private float _margin;
+
+    /// <summary>Lets each tree pick its own level.</summary>
+    /// <param name="origins">Where they stand.</param>
+    /// <param name="heights">How far each reaches up, or null.</param>
+    public void PickPerTree(Vector3[] origins, float[]? heights) => (Origins, Heights) = (origins, heights);
+
+    /// <summary>Takes out the tree that stands at <paramref name="place"/>, if it is one of these.</summary>
+    public bool Take(Vector3 place)
+    {
+        var index = TreeStand.IndexAt(Trees.Transforms, place);
+        if (index < 0)
+            return false;
+        Trees.Transforms = TreeStand.Without(Trees.Transforms, index);
+        Origins = Origins is null ? null : TreeStand.Without(Origins, index);
+        Heights = Heights is null ? null : TreeStand.Without(Heights, index);
+        return true;
+    }
 
     public void Apply(in TreeStandSettings settings)
     {
@@ -304,6 +321,57 @@ internal sealed class TreeStand
         Tune();
     }
 
+    /// <summary>
+    /// Takes one tree out of the batches, the cubes and the trunks; the others stay as they are.
+    /// </summary>
+    /// <param name="tree">Where it stood.</param>
+    /// <returns>Which of <see cref="Trunks"/> is another one now, or −1.</returns>
+    public int Take(in TreePlacement tree)
+    {
+        var chunk = TreePlacements.ChunkOf(tree.Position, MathF.Max(Settings.ChunkSize, 1f));
+        foreach (var batch in Batches)
+        {
+            if (batch.Chunk == chunk && batch.Species == tree.Species)
+                batch.Take(tree.Position);
+        }
+
+        foreach (var voxels in Voxels)
+        {
+            if (IndexAt(voxels.Places, tree.Position) is >= 0 and var index)
+                voxels.Places = Without(voxels.Places, index);
+        }
+
+        for (var i = 0; i < Trunks.Count; i++)
+        {
+            var trunks = Trunks[i];
+            if (trunks.Chunk != chunk)
+                continue;
+            var index = Array.FindIndex(trunks.Places, Above(tree.Position));
+            if (index < 0)
+                return -1;
+            Trunks[i] = trunks with { Shapes = Without(trunks.Shapes, index), Places = Without(trunks.Places, index) };
+            return i;
+        }
+
+        return -1;
+
+        static Predicate<Transform3D> Above(Vector3 root) => place => place.Origin.X == root.X && place.Origin.Z == root.Z;
+    }
+
+    /// <summary>The first of <paramref name="places"/> that is exactly at <paramref name="origin"/>, or −1.</summary>
+    internal static int IndexAt(Transform3D[] places, Vector3 origin)
+    {
+        for (var i = 0; i < places.Length; i++)
+        {
+            if (places[i].Origin == origin)
+                return i;
+        }
+
+        return -1;
+    }
+
+    internal static T[] Without<T>(T[] all, int index) => [.. all.AsSpan(0, index), .. all.AsSpan(index + 1)];
+
     private static TreeMesh?[][] Generate(TreeSpecies[] species, Action<float>? progress)
     {
         var generator = new Trees.TreeGenerator();
@@ -369,9 +437,9 @@ internal sealed class TreeStand
                 Bounds = bounds,
                 Bark = trunk,
                 Leaves = isImpostor ? null : LevelMaterial(species.ResolveLeafMaterial(mesh, lod), s, lod, levels, impostor is not null),
-                Origins = perTree ? origins : null,
-                Heights = perTree && settings.HasVoxels ? heights : null,
             };
+            if (perTree)
+                batch.PickPerTree(origins, settings.HasVoxels ? heights : null);
             (trees[lod].CustomAabb, trees[lod].Range) = (bounds, batch);
             Batches.Add(batch);
         }

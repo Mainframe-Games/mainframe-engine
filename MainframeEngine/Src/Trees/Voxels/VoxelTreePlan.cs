@@ -10,7 +10,7 @@ internal sealed class VoxelTreeBatch
     public required TreeVoxels Voxels { get; init; }
 
     /// <summary>Where the trees stand, in the space of the forest.</summary>
-    public required Transform3D[] Places { get; init; }
+    public required Transform3D[] Places { get; set; }
 
     /// <summary>What is around them all, that of the meshes, so that a chunk switches from one to the other as a whole.</summary>
     public required Aabb Bounds { get; init; }

@@ -26,6 +26,10 @@ public sealed class TreePlacements : Resource
     /// <summary>Numbers per tree in <see cref="Data"/>: x, y, z, yaw, scale, species.</summary>
     internal const int Stride = 6;
 
+    /// <summary>The species of a tree that is not there any more.</summary>
+    private const int Taken = -1;
+
+    private readonly List<TreePlacement> _taken = [];
     private int _version;
 
     /// <summary>No trees yet.</summary>
@@ -62,11 +66,12 @@ public sealed class TreePlacements : Resource
         set
         {
             field = value ?? [];
+            _taken.Clear();
             NotifyChanged();
         }
     } = [];
 
-    /// <summary>How many trees there are.</summary>
+    /// <summary>How many trees there are, those that were <see cref="Take">taken</see> out included.</summary>
     public int Count => Data.Length / Stride;
 
     /// <summary>One of them.</summary>
@@ -84,6 +89,32 @@ public sealed class TreePlacements : Resource
     /// <summary>Replaces them all. Forests that have them are built again in the same frame.</summary>
     /// <param name="trees">Where they stand.</param>
     public void Set(ReadOnlySpan<TreePlacement> trees) => Data = Pack(trees);
+
+    /// <summary>
+    /// Takes one tree out: to fell it, burn it or carry it away as an entity of its own. The others keep their index and the forests stand as they are: only the batches and
+    /// the trunks that it was part of are written again, in the same frame.
+    /// </summary>
+    /// <param name="index">Which one, below <see cref="Count"/>.</param>
+    /// <returns>Where it stood.</returns>
+    /// <exception cref="InvalidOperationException">It is not there any more.</exception>
+    public TreePlacement Take(int index)
+    {
+        if (IsTaken(index))
+            throw new InvalidOperationException($"Tree {index} was taken out before.");
+        var tree = PlacementAt(Data, index);
+        Data[index * Stride + Stride - 1] = Taken;
+        _taken.Add(tree);
+        Prepared = null; // it has the tree
+        EmitChanged();
+        return tree;
+    }
+
+    /// <summary>Whether a tree was taken out (<see cref="Take"/>). Its <see cref="TreePlacement.Species"/> is −1 then.</summary>
+    /// <param name="index">Which one, below <see cref="Count"/>.</param>
+    public bool IsTaken(int index) => this[index].Species < 0;
+
+    /// <summary>What was taken out since the trees were set, in that order.</summary>
+    internal IReadOnlyList<TreePlacement> TakenOut => _taken;
 
     /// <summary>The variant that a tree at <paramref name="position"/> is among <paramref name="count"/>: a hash of its X and Z.</summary>
     /// <param name="position">Where it stands.</param>
