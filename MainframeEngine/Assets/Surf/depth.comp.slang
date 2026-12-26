@@ -59,14 +59,13 @@ float whipped(WaterGrid grid, int2 cell, float gathering)
     return 6.0 * smoothstep(STEEP, 3.0 * STEEP, length(slope)) * smoothstep(0.0, FAST, gathering);
 }
 
-/// The sum of the waves of the open sea. On flat ground they would be higher than the water is deep, so they are held down there.
-float3 seaWaves(float2 place, float ground)
+/// The sum of the waves of the open sea.
+float3 seaWaves(float2 place)
 {
     float3 sum = 0.0;
     for (int i = 0; i < push.waveCount; i++)
         sum += seaWave(waves[push.firstWave + i], push.seaDepth, place);
-    float most = 0.4 * max(-ground, 0.0);
-    return sum * (push.allSides != 0 ? min(1.0, most / max(abs(sum.x), 1e-4)) : 1.0);
+    return sum;
 }
 
 /// Has the water near the sea's edge follow the waves out there. What comes back from the beach fades out on the way.
@@ -79,12 +78,20 @@ float4 steered(float4 column, int2 cell)
     if (away >= 1.0)
         return column;
     float ground = bed[cell.y * push.cells + cell.x];
-    if (push.allSides != 0 && ground >= 0.0)
-        return column;
-    float3 wave = seaWaves(place, ground);
-    float speedX = seaWaves(place + float2(0.5 * push.cellSize, 0.0), ground).y;
-    float speedZ = seaWaves(place + float2(0.0, 0.5 * push.cellSize), ground).z;
-    float3 sea = float3(max(wave.x - ground, 0.0), cell.x + 1 < push.cells ? speedX : 0.0, cell.y + 1 < push.cells ? speedZ : 0.0);
+    float3 sea;
+    if (push.allSides != 0)
+    {
+        if (ground >= 0.0)
+            return column;
+        sea = seaColumn(waves, push.firstWave, push.waveCount, place, ground, push.cellSize);
+    }
+    else
+    {
+        sea = float3(max(seaWaves(place).x - ground, 0.0), seaWaves(place + float2(0.5 * push.cellSize, 0.0)).y,
+            seaWaves(place + float2(0.0, 0.5 * push.cellSize)).z);
+    }
+
+    sea.yz *= float2(cell + 1 < push.cells); // the outer edge is a wall
     float follow = 1.0 - exp(-push.step * RATE * (1.0 - away) * (1.0 - away));
     return float4(lerp(column.xyz, sea, follow), column.w * (1.0 - follow));
 }

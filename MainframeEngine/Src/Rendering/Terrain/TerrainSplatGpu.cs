@@ -13,7 +13,7 @@ internal unsafe struct TerrainSplatParams
 {
     public const int Size = 432;
 
-    /// <summary>x = 1 / tiling metres, y = height blend contrast, z = normal scale, w = 0.</summary>
+    /// <summary>x = 1 / tiling metres, y = height blend contrast, z = normal scale, w = porosity.</summary>
     public fixed float Layers[TerrainSplatMaterial3D.MaxLayers * 4];
 
     /// <summary>rgb = linear tint, a = 1.</summary>
@@ -25,7 +25,7 @@ internal unsafe struct TerrainSplatParams
     /// <summary>x = cos(triplanar start), y = cos(triplanar end), z = 1 / macro scale, w = layer count.</summary>
     public Vector4 Slope;
 
-    /// <summary>x = hex-tiling on, y = height from the height array's red (1) or the albedo's alpha (0; RGBA8 arrays).</summary>
+    /// <summary>x = hex-tiling on, y = height from the height array's red (1) or the albedo's alpha (0; RGBA8 arrays), z = the highest porosity of a layer.</summary>
     public Vector4 Options;
 
     /// <summary>Packs <paramref name="m"/> (tints from sRGB to linear); <paramref name="heightArray"/>: the arrays are compressed.</summary>
@@ -33,6 +33,7 @@ internal unsafe struct TerrainSplatParams
     {
         var p = new TerrainSplatParams();
         var count = m.LayerCount;
+        var most = 0f;
         for (var i = 0; i < TerrainSplatMaterial3D.MaxLayers; i++)
         {
             var layer = i < count ? m.Layers[i] : null;
@@ -40,6 +41,8 @@ internal unsafe struct TerrainSplatParams
             p.Layers[i * 4] = 1f / tiling;
             p.Layers[i * 4 + 1] = Math.Clamp(layer?.HeightBlendContrast ?? 0.2f, 0f, 1f);
             p.Layers[i * 4 + 2] = layer?.NormalScale ?? 1f;
+            p.Layers[i * 4 + 3] = Math.Clamp(layer?.Porosity ?? 0f, 0f, 1f);
+            most = MathF.Max(most, p.Layers[i * 4 + 3]);
             var tint = layer?.Tint ?? System.Drawing.Color.White;
             var linear = ColorSpace.SrgbToLinear(new Vector3(tint.R, tint.G, tint.B) / 255f);
             p.Tints[i * 4] = linear.X;
@@ -54,7 +57,7 @@ internal unsafe struct TerrainSplatParams
         var start = Math.Clamp(m.TriplanarStartDegrees, 0f, 90f);
         var end = Math.Clamp(MathF.Max(m.TriplanarEndDegrees, start + 0.01f), 0f, 90.01f);
         p.Slope = new Vector4(MathF.Cos(start * MathF.PI / 180f), MathF.Cos(end * MathF.PI / 180f), 1f / MathF.Max(m.MacroScaleMeters, 1e-3f), count);
-        p.Options = new Vector4(m.AntiTiling ? 1f : 0f, heightArray ? 1f : 0f, 0f, 0f);
+        p.Options = new Vector4(m.AntiTiling ? 1f : 0f, heightArray ? 1f : 0f, most, 0f);
         return p;
     }
 }
@@ -168,6 +171,9 @@ internal sealed class TerrainSplatGpu(TerrainSplatArrays arrays)
 
     public DescriptorSet Set;
     public DescriptorPool SetPool;
+
+    /// <summary>The buffer at binding 8 (<see cref="MeshRenderer.SurfCells"/>).</summary>
+    public GpuBuffer? SurfCells;
 
     /// <summary>The generations of every image the set was written with (any change rewrites it).</summary>
     public int SetStamp;

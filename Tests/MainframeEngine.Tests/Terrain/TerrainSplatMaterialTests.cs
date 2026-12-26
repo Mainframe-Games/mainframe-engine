@@ -174,7 +174,7 @@ public sealed class TerrainSplatMaterialTests
             Layers =
             [
                 new TerrainLayer { TilingMeters = 4f, HeightBlendContrast = 0.3f, NormalScale = 2f, Tint = Color.FromArgb(255, 255, 0, 128) },
-                new TerrainLayer { TilingMeters = 0.5f },
+                new TerrainLayer { TilingMeters = 0.5f, Porosity = 0.8f },
             ],
             TriplanarStartDegrees = 30f,
             TriplanarEndDegrees = 60f,
@@ -193,6 +193,9 @@ public sealed class TerrainSplatMaterialTests
             Assert.Equal(0.3f, p.Layers[1]);
             Assert.Equal(2f, p.Layers[2]);
             Assert.Equal(2f, p.Layers[4]);
+            Assert.Equal(0f, p.Layers[3]); // dry
+            Assert.Equal(0.8f, p.Layers[7]);
+            Assert.Equal(0.8f, p.Options.Z); // the shader skips the wet ground when it is 0
             Assert.Equal(1f, p.Tints[0]);
             Assert.Equal(0f, p.Tints[1]);
             Assert.Equal(ColorSpace.SrgbToLinear(128 / 255f), p.Tints[2], 5);

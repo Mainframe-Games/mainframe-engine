@@ -70,6 +70,13 @@ public sealed class TerrainLayer : Resource
     [Export(Range = "0,4,0.01")]
     public float NormalScale { get; set => Set(ref field, value); } = 1f;
 
+    /// <summary>
+    /// How much water the ground soaks up, 0 to 1: where the waves of a <see cref="Ecs.Surf"/> in an <see cref="Ecs.Ocean"/> have been it is dark
+    /// and smooth, and dries. Sand is 1; 0 looks the same wet and dry.
+    /// </summary>
+    [Export(Range = "0,1,0.01")]
+    public float Porosity { get; set => Set(ref field, value); }
+
     private void Set<T>(ref T storage, T value)
     {
         if (EqualityComparer<T>.Default.Equals(storage, value))

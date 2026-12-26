@@ -74,7 +74,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     SurfSample surf = surfAt(xz);
     if (!waterOcean())
         surf.share = 0.0;
-    bool beach = waterOcean() && waterScene.surfGrid.x > 0.0; // also beside the simulation, so its sides do not show
+    bool beach = waterOcean() && waterScene.surfGrid.w > 0.0; // also beside the simulation, so its sides do not show
     if (surf.share >= 1.0 && surf.depth < 0.002 + 0.012 * waterRough(originToWorldXZ(xz) * 3.1))
         discard;
 
@@ -103,6 +103,14 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float behindZ = sceneDepthAt(pixel, 0);
     float3 straightBed = sceneWorldPosition(sceneViewPosition(uv, behindZ));
     float column = waterAbove(P, straightBed, Ng);
+    // Seen low over a bed that falls away, the straight ray misses the ground under the water, which drew the edge of the shallows as a
+    // line. Near a beach the depth is known: coarsely from the terrain, and from the simulation.
+    if (beach)
+    {
+        float2 under = surfBed(xz);
+        column = lerp(column, min(column, under.x), under.y);
+    }
+    column = lerp(column, min(column, max(surf.depth, 0.0)), surf.share);
     float straightPath = max(distance(P, straightBed), 0.0);
 
     // 2. Refraction.
@@ -119,10 +127,24 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float2 aspect = float2(frame.viewport.x * frame.viewport.w, 1.0);
     float reach = length(offset * aspect);
     offset *= min(1.0, 0.025 / max(reach, 1e-5));
+    // Seen low, the bed that still water shows at a pixel lies well below it on the screen, where the straight ray passes over the bed's
+    // farther edge: that edge showed as a line in the water. So a beach's lookup starts from there, and only the ripples' part is capped.
+    if (beach)
+    {
+        float3 calm = normalize(lerp(-V, refract(-V, float3(0.0, 1.0, 0.0), kWaterEta), waterScene.refraction.x));
+        float calmPath = min(straightPath, column / max(-calm.y, 0.05));
+        float2 calmUv = sceneUv(mul(float4(P + calm * calmPath, 1.0), frame.view).xyz);
+        float2 ripple = sceneUv(mul(float4(P + direction * min(bentPath, 8.0), 1.0), frame.view).xyz) -
+                        sceneUv(mul(float4(P + calm * min(calmPath, 8.0), 1.0), frame.view).xyz);
+        offset = calmUv - uv + ripple * min(1.0, 0.025 / max(length(ripple * aspect), 1e-5));
+    }
     float2 room = select(offset > 0.0, 1.0 - uv, uv);
     float2 fit = saturate(room / max(abs(offset), 1e-5));
     float2 edgeDistance = min(uv, 1.0 - uv);
-    offset *= min(fit.x, fit.y) * saturate(min(edgeDistance.x, edgeDistance.y) / 0.08);
+    if (beach) // each way by its own edge: the sides of the screen would else lose the way down to the bed
+        offset *= fit * saturate(edgeDistance / 0.08);
+    else
+        offset *= min(fit.x, fit.y) * saturate(min(edgeDistance.x, edgeDistance.y) / 0.08);
     float2 bentUv = saturate(uv + offset);
     int2 size = int2(frame.viewport.xy);
     int2 bentPixel = clamp(int2(bentUv * float2(size)), int2(0), size - 1);

@@ -29,16 +29,48 @@
       "ref": "res_49fd6cd6b9be",
       "path": "Assets/Worlds/island.terrain/terrain.mfres"
     },
-    "sand": {
-      "type": "StandardMaterial3D",
+    "sandAlbedo": {
+      "path": "Assets/Textures/sand_albedo.png",
+      "ref": "tex_5ea000000201"
+    },
+    "sandNormal": {
+      "path": "Assets/Textures/sand_normal.png",
+      "ref": "tex_5ea000000202"
+    },
+    "sandLayer": {
+      "type": "TerrainLayer",
       "props": {
-        "AlbedoColor": [
-          0.74,
-          0.62,
-          0.46,
+        "Name": "Sand",
+        "Tag": "sand",
+        "Albedo": {
+          "res": "sandAlbedo"
+        },
+        "Normal": {
+          "res": "sandNormal"
+        },
+        "TilingMeters": 2.0,
+        "Tint": [
+          0.8,
+          0.68,
+          0.51,
           1
         ],
-        "Roughness": 0.95
+        "Porosity": 1.0
+      }
+    },
+    "sand": {
+      "type": "TerrainSplatMaterial3D",
+      "props": {
+        "Layers": [
+          {
+            "res": "sandLayer"
+          }
+        ],
+        "LayerTextureSize": 512,
+        "DetailDistance": 30.0,
+        "FarDistance": 90.0,
+        "MacroStrength": 0.12,
+        "MacroScaleMeters": 14.0
       }
     },
     "sea": {

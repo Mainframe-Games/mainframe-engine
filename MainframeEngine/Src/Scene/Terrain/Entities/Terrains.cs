@@ -59,6 +59,9 @@ public sealed class Terrains
         return null;
     }
 
+    /// <summary>True while no ground is there.</summary>
+    internal bool IsEmpty => _slots.InUse == 0;
+
     /// <summary>How high the ground is at a place; false where there is none.</summary>
     /// <param name="x">Across.</param>
     /// <param name="z">Along.</param>
