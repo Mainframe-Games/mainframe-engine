@@ -36,6 +36,9 @@ internal sealed unsafe partial class MeshRenderer
     /// <summary>The cells of <see cref="Surf"/>, or a buffer that is never read.</summary>
     internal GpuBuffer SurfCells => Surf.Cells?.Buffer ?? _noSurf;
 
+    /// <summary>The first or the second buffer of the tracks in the sand of <see cref="Surf"/>, or one that is never read.</summary>
+    internal GpuBuffer SurfRelief(int index) => Surf.Relief?[index].Buffer ?? _noSurf;
+
     private void CreateWaterSceneResources()
     {
         _sceneSetLayout = PipelineBuilder.CreateSetLayout(_ctx,

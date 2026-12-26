@@ -250,7 +250,7 @@ phase for B0 and B2, and two for B1 (simulation, then look).
 
 ## Water in the engine (B5)
 
-Status: all but the tracks of B5d is done ([surf](../worlds/surf.md), [floating bodies](../worlds/water.md#floating)). The first user is the coast of the Forest's large world ([terrain generation](terrain-generation.md), T8), the second the colony sim. There a beach is kilometres long and the camera walks along it,
+Status: done ([surf](../worlds/surf.md), [tracks](../worlds/surf.md#tracks), [floating bodies](../worlds/water.md#floating)). The first user is the coast of the Forest's large world ([terrain generation](terrain-generation.md), T8), the second the colony sim. There a beach is kilometres long and the camera walks along it,
 so one fixed patch is not enough.
 
 **What a game writes.** An `Ocean`, a `Terrain`, and one entity more:

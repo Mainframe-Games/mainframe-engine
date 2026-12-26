@@ -175,6 +175,9 @@ internal sealed class TerrainSplatGpu(TerrainSplatArrays arrays)
     /// <summary>The buffer at binding 8 (<see cref="MeshRenderer.SurfCells"/>).</summary>
     public GpuBuffer? SurfCells;
 
+    /// <summary>The buffer at binding 9, which has that of binding 10 with it (<see cref="MeshRenderer.SurfRelief"/>).</summary>
+    public GpuBuffer? SurfRelief;
+
     /// <summary>The generations of every image the set was written with (any change rewrites it).</summary>
     public int SetStamp;
 

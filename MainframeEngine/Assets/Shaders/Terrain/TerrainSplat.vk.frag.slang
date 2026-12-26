@@ -40,13 +40,15 @@ struct TerrainSplatParams
 [[vk::binding(6, 2)]] Texture2DArray weightMaps;  // layer 0: layers 0–3, 1: 4–7, 2 (only when the terrain has it): 8–11; 3 (likewise): the ground map
 [[vk::binding(7, 2)]] Texture2DArray heightLayers; // R = height (BC4); RGBA8 arrays bind the albedo (options.y = 0: its alpha)
 [[vk::binding(8, 2)]] StructuredBuffer<uint4> surfCells; // the simulated water over the ground (ADR 0449); read only when surf.grid says there is one
+[[vk::binding(9, 2)]] StructuredBuffer<float> surfTracks;     // the tracks in its sand (Assets/Surf/tracks.comp.slang), read when surf.sea.w > 0
+[[vk::binding(10, 2)]] StructuredBuffer<float> surfTracksToo; // likewise, when it is < 0
 
 // MeshRenderer.SurfPush in C# (48 bytes at offset 0): the Surf in the ocean of this world.
 struct SurfPush
 {
     float4 patch; // SurfPatch.Place
     float4 grid;  // SurfPatch.Grid; w = 1 where there is a beach
-    float4 sea;   // x = the still sea's height relative to the render origin
+    float4 sea;   // x = the still sea's height relative to the render origin, yzw = SurfPatch.Tracks
 };
 
 [[vk::push_constant]] ConstantBuffer<SurfPush> surf;
@@ -332,6 +334,41 @@ float2 groundWetness(float3 P)
     return float2(max(wet, damp), smoothstep(0.6, 1.0, lately));
 }
 
+// ── Tracks ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+static const int kTrackCells = 2048;     // SurfTracks.Cells
+static const int kTracksPerMetre = 64;   // SurfTracks.PerMetre
+
+float trackAt(int2 cell)
+{
+    cell &= kTrackCells - 1;
+    int at = cell.y * kTrackCells + cell.x;
+    return surf.sea.w > 0.0 ? surfTracks[at] : surfTracksToo[at];
+}
+
+// The height of the tracks at P (x) and their slope along world X and Z (yz), smooth over the nine cells around it (a quadratic B-spline).
+// `width`: metres that a pixel covers there; what is finer fades out.
+float3 trackRelief(float3 P, float width)
+{
+    float2 at = P.xz * float(kTracksPerMetre) + surf.sea.yz;
+    float2 inside = 0.5 * float(kTrackCells) - abs(at - 0.5 * float(kTrackCells));
+    float share = saturate(min(inside.x, inside.y) / float(2 * kTracksPerMetre) - 0.05) * (1.0 - smoothstep(0.03, 0.12, width));
+    if (share <= 0.0)
+        return float3(0.0);
+    int metres = int(abs(surf.sea.w)) - 1;
+    int row = kTrackCells / kTracksPerMetre;
+    int2 cell = int2(floor(at));
+    float2 f = at - float2(cell);
+    cell += int2(metres % row, metres / row) * kTracksPerMetre;
+    float2 weight[3] = { 0.5 * (1.0 - f) * (1.0 - f), 0.5 + f * (1.0 - f), 0.5 * f * f };
+    float2 change[3] = { f - 1.0, 1.0 - 2.0 * f, f };
+    float3 sum = float3(0.0);
+    for (int y = 0; y < 3; y++)
+        for (int x = 0; x < 3; x++)
+            sum += trackAt(cell + int2(x - 1, y - 1)) * float3(weight[x].x * weight[y].y, change[x].x * weight[y].y, weight[x].x * change[y].y);
+    return share * float3(sum.x, sum.yz * float(kTracksPerMetre));
+}
+
 [shader("fragment")]
 float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
 {
@@ -409,6 +446,15 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
         N = normalize(lerp(N, Ngeo, max(0.6 * wetness.x, 0.9 * wetness.y)));
     }
     albedo *= lerp(float3(1.0), float3(0.57, 0.52, 0.50), wet);
+
+    if (surf.sea.w != 0.0 && surface.porosity > 0.0)
+    {
+        float3 track = trackRelief(P, max(length(dPdx.xz), length(dPdy.xz))) * surface.porosity;
+        // Not as steep as it is: the sunlit sand around a dent lights its dark side, which nothing here works out.
+        float2 slope = track.yz / (1.0 + 1.5 * length(track.yz));
+        N = normalize(N - float3(slope.x, 0.0, slope.y) * Ngeo.y);
+        albedo *= 1.0 - 0.45 * saturate(-track.x / 0.05); // less light reaches the bottom of a dent
+    }
 
     // G6.5: the decals over this chunk (tracks, scorch marks), before lighting.
     DecalSurface decal;
