@@ -343,8 +343,8 @@ msgstr "F12"
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:234
-msgid "Navigation 3D"
-msgstr "Navegación 3D"
+msgid "Navigation A* 3D"
+msgstr "Navegación A* 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:9
@@ -418,8 +418,8 @@ msgstr "Cruces en transbordador"
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:228
-msgid "Navigation 2D"
-msgstr "Navegación 2D"
+msgid "Navigation A* 2D"
+msgstr "Navegación A* 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/panel.rml:9

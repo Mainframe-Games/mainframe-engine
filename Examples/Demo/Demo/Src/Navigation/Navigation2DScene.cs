@@ -6,7 +6,7 @@ using static Demo.EntityBuild;
 namespace Demo;
 
 /// <summary>
-/// Navigation 2D: a walled maze on a <see cref="WalkableGrid2D"/> (its cells saved inline, as a bake of the walls gives them), mud that costs three times as much to cross, and
+/// Navigation A* 2D: a walled maze on a <see cref="WalkableGrid2D"/> (its cells saved inline, as a bake of the walls gives them), mud that costs three times as much to cross, and
 /// a dozen <see cref="Chaser2D"/>s whose <see cref="PathAgent2D"/>s lead them to the clicked point. They avoid each other, the walls and a boulder that is <see cref="Rolling"/>
 /// in the corridor before the target. The panel switches the diagonal mode, heuristic, jump point search, avoidance and the debug draw, and "Click adds walls" turns clicks
 /// into walls: every chaser finds a new path. <see cref="Chase2D"/> has what moves.
