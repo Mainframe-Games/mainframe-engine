@@ -59,6 +59,9 @@ public sealed class Terrains
         return null;
     }
 
+    /// <summary>The kinds of plants that may grow on the terrains that are there, near a camera or not. Another array when they change.</summary>
+    internal FoliageType[] Plants { get; private set; } = [];
+
     /// <summary>True while no ground is there.</summary>
     internal bool IsEmpty => _slots.InUse == 0;
 
@@ -190,7 +193,11 @@ public sealed class Terrains
         foreach (var it in _present)
             Apply(it);
         if (_rearranged)
+        {
             Join();
+            ListPlants();
+        }
+
         FinishSpawns();
     }
 
@@ -221,6 +228,7 @@ public sealed class Terrains
         _slots.Clear(_release);
         _present.Clear();
         _world3D = null;
+        Plants = [];
     }
 
     private void Apply(Shown it)
@@ -304,6 +312,26 @@ public sealed class Terrains
                 ground.SetNeighbor(edge, next);
             }
         }
+    }
+
+    private void ListPlants()
+    {
+        var plants = new HashSet<FoliageType>(ReferenceEqualityComparer.Instance);
+        FoliageType[]? last = null; // the tiles of a land share one
+        foreach (var it in _present)
+        {
+            if (it.Ground is not { } ground || ReferenceEquals(ground.Data.FoliageTypes, last))
+                continue;
+            last = ground.Data.FoliageTypes;
+            foreach (var type in last)
+            {
+                if (type is not null)
+                    plants.Add(type);
+            }
+        }
+
+        if (plants.Count != Plants.Length || !plants.SetEquals(Plants))
+            Plants = [.. plants];
     }
 
     private void FinishSpawns()

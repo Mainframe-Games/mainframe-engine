@@ -17,6 +17,8 @@ internal sealed class EntityMultiMeshes(World world)
     private readonly Query _query = world.Query<MultiMeshInstance, LocalTransform>();
     private readonly EntitySlots<Item> _slots = new();
     private readonly List<Item> _fresh = [];
+    private readonly List<Material> _plants = []; // the materials of what may grow, which the renderer was told of
+    private FoliageType[] _plantsRead = [];
     private Reach[] _reaches = new Reach[16]; // by slot
     private Action<Item>? _release;
     private IEntityLooks? _renderer;
@@ -31,6 +33,7 @@ internal sealed class EntityMultiMeshes(World world)
         public Matrix4x4 Model;
         public uint ObjectId;
         public EntityLook? Look;
+        public Material? Expected; // what the renderer was told of
 
         /// <summary>The frame in which its look was brought up to date.</summary>
         public uint Updated;
@@ -64,6 +67,8 @@ internal sealed class EntityMultiMeshes(World world)
     {
         _renderer = renderer;
         _frame++;
+        if (!ReferenceEquals(_plantsRead, world.Terrains.Plants))
+            ExpectPlants(world.Terrains.Plants);
         if (!Any)
             return;
         var all = origin != _origin;
@@ -177,6 +182,7 @@ internal sealed class EntityMultiMeshes(World world)
     public void Clear(IEntityLooks? renderer)
     {
         _renderer = renderer;
+        ExpectPlants([]);
         _slots.Clear(_release ??= Release);
         Array.Clear(_reaches);
         foreach (var item in _fresh)
@@ -210,6 +216,7 @@ internal sealed class EntityMultiMeshes(World world)
                     _renderer!.Release(item.Look);
                 item.Look = new EntityLook(default, item.Given.Material, item.Given.Overlay);
                 item.Updated = 0;
+                Expect(item, item.Given.Material.Value);
             }
 
             _reaches[slot] = ReachOf(item);
@@ -262,5 +269,42 @@ internal sealed class EntityMultiMeshes(World world)
         if (item.Look is { } look)
             _renderer?.Release(look);
         item.Look = null;
+        Expect(item, null);
+    }
+
+    // Plants are spawned when the camera is so near that they are to be seen at once, and despawned behind it: the renderer keeps what they need meanwhile.
+    private void ExpectPlants(FoliageType[] types)
+    {
+        var before = _plants.Count;
+        foreach (var type in types)
+        {
+            if (type.Material is { } one)
+            {
+                _plants.Add(one);
+                continue;
+            }
+
+            for (var surface = 0; surface < (type.Mesh?.SurfaceCount ?? 0); surface++)
+            {
+                if (type.Mesh!.GetSurfaceMaterial(surface) is { } material)
+                    _plants.Add(material);
+            }
+        }
+
+        for (var i = before; i < _plants.Count; i++)
+            _renderer?.Expect(_plants[i]);
+        for (var i = 0; i < before; i++)
+            _renderer?.Forget(_plants[i]);
+        _plants.RemoveRange(0, before);
+        _plantsRead = types;
+    }
+
+    private void Expect(Item item, Material? material)
+    {
+        if (material is not null)
+            _renderer?.Expect(material);
+        if (item.Expected is { } old)
+            _renderer?.Forget(old);
+        item.Expected = material;
     }
 }
