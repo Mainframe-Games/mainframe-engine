@@ -22,13 +22,13 @@ public struct CityPlan()
     [Export] public float CellSize;
 }
 
-/// <summary>Moves straight ahead in the direction it does not tilt to: the camera's.</summary>
+/// <summary>Moves the camera straight ahead, and over the land if there is one.</summary>
 [Component]
 public struct Flight
 {
     [Export] public float Speed;
 
-    /// <summary>It sets off once the city around it is there.</summary>
+    /// <summary>It sets off once what is around it is there.</summary>
     internal bool Started;
 }
 
@@ -48,13 +48,17 @@ public struct Pedestrian
 public static partial class CitySystems
 {
     [System]
-    private static void Fly(ref LocalTransform transform, ref Flight flight, Res<ScheduleTime> time, Res<WorldStreaming> streaming)
+    private static void Fly(ref LocalTransform transform, ref Flight flight, Res<ScheduleTime> time, Res<WorldStreaming> streaming, Res<FlownLand> flown)
     {
+        var height = flown.Value.Land is null ? transform.Translation.Y : flown.Value.HeightAt(transform.Translation.X, transform.Translation.Z);
+        if (!flight.Started)
+            transform.Translation.Y = height;
         flight.Started |= streaming.Value.IsSettled;
         if (!flight.Started)
             return;
         transform.Translation.Z -= flight.Speed * time.Value.Delta;
-        RunReport.Check("the city near the camera is there", streaming.Value.IsSettled);
+        transform.Translation.Y = float.Lerp(height, transform.Translation.Y, MathF.Exp(-time.Value.Delta));
+        RunReport.Check("the world near the camera is there", streaming.Value.IsSettled);
     }
 
     [System]

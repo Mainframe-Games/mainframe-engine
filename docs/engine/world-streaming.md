@@ -26,6 +26,8 @@ file in `Assets/`.
 128 m, terrains of 128 m with their corners at −64, 64, 192 m and so on. `Split` puts each into its cell, with its layers beside the cell's file, and neighbours join without a seam as they come. Meshes and plants
 are built on the worker that reads the cell. A terrain wider than a cell goes with the cell its middle is in, so keep such a one in the level with `stays`.
 
+**Generated ground.** Set `StreamedCells.Land` to a [`TerrainWorld`](../worlds/terrain-worlds.md): the cells are then its tiles, which are made instead of read. `Cells` names those that have a file besides, with what stands on the ground.
+
 ## Stream them
 
 Give the camera or the player a `StreamingSource`:
@@ -87,7 +89,7 @@ An entity that must not go with its cell, such as an enemy that follows the play
 
 1. Cells that were told to go lose up to `EntitiesPerFrame` entities. When all are gone, the file is released a frame later, with the meshes, materials and textures that nothing else uses.
 2. Every cell's distance is taken from all sources, and those too far away are told to go.
-3. The nearest missing ones are read, two at a time. A worker parses the file, reads its images, builds its ground and the physics shapes of its trees, and cuts the entities into slices of 256 that do not refer to one another.
+3. The nearest missing ones are read, two at a time, and up to eight stand-ins besides. A worker parses the file, reads its images, builds its ground with the physics shapes, and its trees, and cuts the entities into slices of 256 that do not refer to one another.
 4. The slices of the cells that are read come into the world as prefabs, nearest cell first and stand-ins last, up to `EntitiesPerFrame`. While one comes, the renderer spreads new buffers and textures over frames as it does
    behind a loading screen (`SceneLoadPacing`).
 

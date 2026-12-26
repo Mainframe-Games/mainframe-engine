@@ -7,6 +7,7 @@ namespace MainframeEngine.Ecs;
 public sealed class WorldStreaming : IDisposable
 {
     private const int LoadsAtOnce = 2;
+    private const int FarLoadsAtOnce = 8; // a stand-in is small, and a large land has a thousand
 
     private static readonly Comparison<StreamedCell> s_byDistance = static (a, b) => (a.IsFar, a.Distance, a.Place.X, a.Place.Y).CompareTo((b.IsFar, b.Distance, b.Place.X, b.Place.Y));
 
@@ -185,11 +186,19 @@ public sealed class WorldStreaming : IDisposable
         if (_wanted.Count == 0)
             return;
         _wanted.Sort(s_wantedByDistance);
-        var loading = 0;
+        var (loading, loadingFar) = (0, 0);
         foreach (var cell in _cells)
-            loading += cell.State == StreamedCellState.Loading ? 1 : 0;
-        for (var i = 0; i < _wanted.Count && (loading < LoadsAtOnce || LoadsHere); i++, loading++)
         {
+            if (cell.State == StreamedCellState.Loading)
+                (loading, loadingFar) = cell.IsFar ? (loading, loadingFar + 1) : (loading + 1, loadingFar);
+        }
+
+        for (var i = 0; i < _wanted.Count; i++)
+        {
+            ref var busy = ref _wanted[i].Key.IsFar ? ref loadingFar : ref loading;
+            if (!LoadsHere && busy >= (_wanted[i].Key.IsFar ? FarLoadsAtOnce : LoadsAtOnce))
+                continue;
+            busy++;
             var (key, distance) = _wanted[i];
             var cell = new StreamedCell(key.Handle.Value!, key.Handle, key.Place, key.IsFar) { Distance = distance, IsWanted = true };
             _byPlace.Add(key, cell);
@@ -222,7 +231,7 @@ public sealed class WorldStreaming : IDisposable
     // Once, however many sources are near it.
     private void AddWanted(in Key key, double distance)
     {
-        for (var i = 0; i < _wanted.Count; i++)
+        for (var i = 0; i < _wanted.Count && _sources.Count > 1; i++)
         {
             if (_wanted[i].Key != key)
                 continue;

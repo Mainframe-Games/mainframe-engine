@@ -7,7 +7,7 @@ Nothing of it runs while the game draws, and what comes out can be sculpted, pai
 
 ![The alps preset from the air and on foot](../images/terrain-generation/alps.jpg)
 
-Worlds of many tiles are [planned](../proposals/terrain-generation.md#steps). The colours and the grass in these pictures are the preview's: a game brings its own textures and plants.
+Land larger than one terrain, up to 16 km and more, is a [world of tiles](terrain-worlds.md) with the same recipes. The colours and the grass in these pictures are the preview's: a game brings its own textures and plants.
 
 ## mfe terrain
 
@@ -23,6 +23,7 @@ just mfe terrain generate Assets/Worlds/alps.mfres                 # writes Asse
 - `generate` prints the time, the lowest and highest point, the shares of flat (under 10°) and steep ground (over 40°), and the *pits*, points lower than all around them. Rain would stand there. [`HydraulicErosion`](#water) leaves none above the sea. The beds of lakes and rivers do not count.
 - **Work done by hand is safe.** The terrain remembers what the generator wrote (`TerrainData.GeneratedHash`). When the heights or the paint were changed since, or were never generated, `generate` writes nothing and says so. `--force`
   replaces them. Foliage of a terrain of the same size stays either way, and so do paint and water when the recipe makes none. **Water that you painted is replaced** by a recipe with `RiversAndLakes`, without asking.
+- `new --size 8192`, or any size above 2048, makes a [world of tiles](terrain-worlds.md#make-one). `generate` and `render` know it by themselves.
 - `--json` gives the numbers to a script or an agent.
 
 ![The hills preset from the air and on foot](../images/terrain-generation/hills.jpg)
@@ -45,7 +46,7 @@ var report = TerrainGenerator.Generate(recipe, data);   // or over one that is t
 ```
 
 - `TerrainPresets.Create("alps")` gives a preset to change.
-- **Several tiles**: `Generate(recipe, data, origin)` takes the place of the tile's corner in the world of the recipe. Tiles side by side get the same heights along their edge, unless the recipe has `ValleyErosion`, `HydraulicErosion` or `RiversAndLakes`: [water](#water) needs the whole map.
+- **Several tiles**: `Generate(recipe, data, origin)` takes the place of the tile's corner in the world of the recipe. Tiles side by side get the same heights along their edge, unless the recipe has `ValleyErosion`, `HydraulicErosion`, `ThermalErosion` or `RiversAndLakes`: those need the whole map, and a [`TerrainWorld`](terrain-worlds.md) gives it to them.
 - **Time**: 2049² points of `alps` with its surfaces take about 14 s on four cores of a cloud machine, in Release, and 2.7 s without the water. It runs on the [job workers](../engine/jobs.md) and waits for them, so a game calls it from a loading screen or a thread of its own, and not from
   inside a job. A `CancellationToken` stops it, and the terrain is then as it was.
 - **A range of its own**: `Generate` keeps the terrain's `HeightMin` and `HeightMax`. `TerrainGenerationReport.CutOff` counts the points beyond them, and `Lowest` and `Highest` say what would fit.

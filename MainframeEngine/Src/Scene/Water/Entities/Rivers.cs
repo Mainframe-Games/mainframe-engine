@@ -159,6 +159,7 @@ public sealed class Rivers
     {
         private readonly List<Entity> _sprays = [];
         private int _version;
+        private readonly Dictionary<Entity, Mesh> _meshes = [];
         private (ResourceHandle<Material>, ResourceHandle<Material>, ResourceHandle<SprayMaterial3D>, bool, bool) _look;
 
         public Entity Owner;
@@ -191,7 +192,9 @@ public sealed class Rivers
                 var cards = new SprayMesh();
                 cards.Build(shape, material);
                 var drawn = new MeshInstance(ResourceHandle.Of<Mesh>(cards.Mesh), ResourceHandle.Of<Material>(material)) { Visible = Given.Visible };
-                _sprays.Add(Generated.Spawn(world, Owner, new LocalTransform(position, rotation), drawn));
+                var spray = Generated.Spawn(world, Owner, new LocalTransform(position, rotation), drawn);
+                _meshes.Add(spray, cards.Mesh);
+                _sprays.Add(spray);
             }
 
             return true;
@@ -220,9 +223,10 @@ public sealed class Rivers
             _sprays.Clear();
         }
 
+        // Known here: with a cell that is streamed out, the part may be gone before the river is.
         private void Release(Entity part)
         {
-            if (!part.IsNull && world.TryGet<MeshInstance>(part, out var look) && look.Mesh.Value is { } mesh)
+            if (_meshes.Remove(part, out var mesh))
                 ResourceHandle.Release(mesh);
         }
 
@@ -240,6 +244,9 @@ public sealed class Rivers
                 part = Generated.Spawn(world, Owner, LocalTransform.Identity, look);
             else
                 world.Get<MeshInstance>(part) = look;
+            if (_meshes.TryGetValue(part, out var old) && old != mesh)
+                ResourceHandle.Release(old);
+            _meshes[part] = mesh;
         }
     }
 }

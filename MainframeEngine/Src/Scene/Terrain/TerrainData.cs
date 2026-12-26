@@ -513,6 +513,9 @@ public sealed partial class TerrainData : Resource
             File.Delete(path);
     }
 
+    /// <summary>Its plants are placed when the camera comes near (<see cref="TerrainFoliage.Grow"/>) and not with the ground: for the tiles of a land that has millions of them. Such a terrain is not edited.</summary>
+    internal bool GrowsNearby { get; set; }
+
     /// <summary>The ground of it that was built while a scene loaded, for the first entity that shows it.</summary>
     internal TerrainGround? Prepared { get; set; }
 

@@ -16,8 +16,23 @@ public sealed class RiverWater : IWaterBody3D
 
     internal RiverWater() => _onCurveChanged = Invalidate;
 
-    /// <summary>What a river without a material is drawn with.</summary>
-    internal static WaterMaterial3D DefaultMaterial => field ??= new WaterMaterial3D { ResourceName = "River (default)" };
+    /// <summary>What rivers and lakes without a material of their own are drawn with. Seen from a hill it must not show that its ripples repeat.</summary>
+    internal static WaterMaterial3D DefaultMaterial => field ??= new WaterMaterial3D
+    {
+        ResourceName = "Inland water (default)",
+        AntiTiling = true,
+        MacroVariation = 0.5f,
+        NormalStrength = 0.35f,
+        WaveHeight = 0.06f, // in the normals only: it lies level at its banks
+        WaveLength = 5f,
+        WaveSpread = 110f,
+        RefractionEnabled = true,
+        ReflectionRipple = 0.35f,
+        GlintStrength = 0.1f, // so calm a river is white all over towards the sun
+        ScatterColor = System.Drawing.Color.FromArgb(255, 14, 46, 44),
+        ScatterStrength = 0.4f,
+        Absorption = new Vector3(0.5f, 0.16f, 0.17f),
+    };
 
     internal static WaterfallMaterial3D DefaultFallMaterial => field ??= new WaterfallMaterial3D { ResourceName = "Fall (default)" };
 

@@ -20,5 +20,6 @@ public static class Game
         }
 
         City.Build(game.World);
+        Land.Build(game.World);
     }
 }

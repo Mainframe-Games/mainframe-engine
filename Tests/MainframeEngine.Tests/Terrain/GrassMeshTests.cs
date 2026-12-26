@@ -5,6 +5,18 @@ namespace MainframeEngine.Tests.Terrain;
 /// <summary>The procedural ground-cover meshes (ADR 0157): streams, winding, determinism.</summary>
 public sealed class GrassMeshTests
 {
+    [Fact]
+    public void AMeadowIsClosedNearbyAndGoesOnFurtherWithFewerBlades()
+    {
+        var types = GrassMesh.Meadow(1, System.Drawing.Color.OliveDrab, height: 0.3f, reach: 100f);
+        Assert.All(types, static type => Assert.Equal(1u, type.LayerMask));
+        Assert.Equal(100f, types.Max(static type => type.CullDistance));
+        var fine = types[0];
+        var width = fine.Mesh!.Bounds.Size.X;
+        Assert.True(width * width * fine.Density > 3f, "there is ground between the tufts");
+        Assert.True(fine.CullDistance < 50f, "blades of a centimetre are too small to see far away");
+    }
+
     public static TheoryData<string> Plants => ["clump", "fern"];
 
     private static ArrayMesh Make(string kind, int seed = 3) => kind switch
