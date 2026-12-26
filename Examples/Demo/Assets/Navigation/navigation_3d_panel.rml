@@ -6,7 +6,7 @@
 <body class="hud" data-model="page">
     <div class="demo-panel">
         <h1>Navigation 3D</h1>
-        <p class="hint">A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point.</p>
+        <p class="hint">A grid on the floor baked from the walls, and dummies whose agents walk to the clicked point.</p>
         <div class="demo-row"><span>Visible navigation</span><input type="checkbox" data-checked="debug"/></div>
         <div class="demo-row"><span>Arrived</span><span>{{arrived}} / {{total}}</span></div>
     </div>

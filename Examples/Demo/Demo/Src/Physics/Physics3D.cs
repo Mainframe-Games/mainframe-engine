@@ -49,7 +49,7 @@ public struct Pusher3D()
 
 /// <summary>On a <see cref="Skeleton"/> with a <see cref="Ragdoll"/> that stands until something that moves by itself touches it. Then it falls. "Reset" stands it up again.</summary>
 [Component]
-public struct Mannequin3D
+public struct Dummy3D
 {
     /// <summary>How many times it was knocked down.</summary>
     public int Falls { readonly get; internal set; }
@@ -57,14 +57,14 @@ public struct Mannequin3D
     internal bool Rises;
 }
 
-/// <summary>The Physics 3D scene: the crates, the pusher, the mannequin and the controls. <see cref="CrateSaves"/> has its save games.</summary>
+/// <summary>The Physics 3D scene: the crates, the pusher, the dummy and the controls. <see cref="CrateSaves"/> has its save games.</summary>
 public static partial class Physics3D
 {
     /// <summary>Crates have a layer of their own, so that the pusher, which only minds the floor, walks into them. They collide with everything.</summary>
     public const uint CrateLayer = 1u << 1;
 
-    /// <summary>The parts of the mannequin pass through each other, and hit the rest.</summary>
-    public const uint MannequinLayer = 1u << 2;
+    /// <summary>The parts of the dummy pass through each other, and hit the rest.</summary>
+    public const uint DummyLayer = 1u << 2;
 
     private static readonly StringName s_drop = "drop", s_rain = "rain", s_reset = "reset", s_count = "count", s_shapes = "shapes", s_joints = "joints";
     private static readonly Collider3D s_crate = new(new BoxShape3D { Size = new Vector3(0.8f) });
@@ -86,7 +86,7 @@ public static partial class Physics3D
     }
 
     [System(Schedule.FixedUpdate)]
-    private static void Knock(Entity figure, ref Mannequin3D mannequin, ref Ragdoll ragdoll, EventReader<ContactBegan> contacts, Lookup<RagdollBone> bones, Lookup<Body3D> bodies)
+    private static void Knock(Entity figure, ref Dummy3D dummy, ref Ragdoll ragdoll, EventReader<ContactBegan> contacts, Lookup<RagdollBone> bones, Lookup<Body3D> bodies)
     {
         foreach (ref readonly var it in contacts)
         {
@@ -94,17 +94,17 @@ public static partial class Physics3D
                 || !bodies.TryGet(it.Other, out var other) || other.Mode != BodyMode.Dynamic)
                 continue;
             ragdoll.Simulated = true;
-            mannequin.Falls++;
+            dummy.Falls++;
         }
     }
 
     /// <summary>Its clip does not move every bone, and the others would stay as it fell. In the step, as the frame of the reset still draws the fallen bodies.</summary>
     [System(Schedule.FixedUpdate)]
-    private static void Rise(Entity figure, ref Mannequin3D mannequin, ResMut<Skeletons> skeletons)
+    private static void Rise(Entity figure, ref Dummy3D dummy, ResMut<Skeletons> skeletons)
     {
-        if (mannequin.Rises)
+        if (dummy.Rises)
             skeletons.Value.PoseOf(figure)?.Reset();
-        mannequin.Rises = false;
+        dummy.Rises = false;
     }
 
     [System]
@@ -218,7 +218,7 @@ public static partial class Physics3D
             Drop(world, pile, new Vector3(GameRandom.NextSingle() * 6f - 3f, 8 + i, GameRandom.NextSingle() * 4f - 2f));
     }
 
-    /// <summary>Has the stack as at the start, stands the mannequin up and hangs the sign up again.</summary>
+    /// <summary>Has the stack as at the start, stands the dummy up and hangs the sign up again.</summary>
     private static void Reset(World world, Entity pile)
     {
         world.Despawn(world.Query<Crate>());
@@ -235,12 +235,12 @@ public static partial class Physics3D
             }
         }
 
-        foreach (var chunk in world.Query<Mannequin3D, Ragdoll>())
+        foreach (var chunk in world.Query<Dummy3D, Ragdoll>())
         {
-            var mannequins = chunk.Column<Mannequin3D>();
+            var dummies = chunk.Column<Dummy3D>();
             var ragdolls = chunk.Column<Ragdoll>();
             for (var i = 0; i < chunk.Count; i++)
-                (mannequins[i].Rises, ragdolls[i].Simulated) = (true, false);
+                (dummies[i].Rises, ragdolls[i].Simulated) = (true, false);
         }
 
         foreach (var chunk in world.Query<BodyJoint3D>())

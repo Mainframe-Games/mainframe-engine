@@ -9,7 +9,7 @@ namespace Demo;
 /// <summary>
 /// Navigation Mesh 3D: uneven ground that a grid cannot describe, a floor, a terrace 1.5 m up reached by a ramp, a deck reached by stairs (0.2 m steps, under the climb
 /// height), pillars and crates, on a <see cref="WalkableArea3D"/> whose <see cref="NavigationMesh"/> is baked with Recast when the scene is built (saved inline; the Demo's
-/// tests check it against a new one). The <see cref="Chaser3D"/> mannequins walk to the clicked surface, up the ramp and the stairs. <see cref="Chase3D"/> has what moves.
+/// tests check it against a new one). The <see cref="Chaser3D"/> dummies walk to the clicked surface, up the ramp and the stairs. <see cref="Chase3D"/> has what moves.
 /// </summary>
 public static class NavigationMesh3DScene
 {

@@ -7,7 +7,7 @@ using Color = System.Drawing.Color;
 namespace Demo;
 
 /// <summary>
-/// Paths 3D: rails and moving platforms. A mannequin (<see cref="Rider"/>, WASD and Space) starts on a lift that ping-pongs up to a landing; a ferry shuttles between two
+/// Paths 3D: rails and moving platforms. A dummy (<see cref="Rider"/>, WASD and Space) starts on a lift that ping-pongs up to a landing; a ferry shuttles between two
 /// pads; a turntable turns; a guard (<see cref="Guard3D"/>) walks a patrol route by the carrot recipe; and a camera on a rail circles the yard (the panel rides it). Every
 /// platform is a kinematic <see cref="Body3D"/> that a <see cref="PathFollower3D"/> with <see cref="PathFollower3D.FixedStep"/> or a system moves, and carries what stands on it.
 /// </summary>
