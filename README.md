@@ -95,6 +95,14 @@ rather read and change your engine than work around it.
 
 Every image is the engine rendering in real time.
 
+### The Beach
+
+<p align="center"><img src="docs/images/demo/gif/beach.gif" width="560" alt="Footprints on a beach; a wave runs up the sand, wipes them out and leaves it wet"></p>
+
+The [Beach](Examples/Beach) simulates its water and sand on the GPU. Waves break, run up the sand and go around the rocks; the sand gets wet, dries, keeps
+footprints until a wave takes them, and logs float in and strand. It is a game's own compute kernels on the engine's public API
+([how it works](docs/proposals/beach-simulation-demo.md)).
+
 ### The Demo
 
 The [Demo](Examples/Demo) has one scene per feature, switched from its nav bar; F12 opens the developer overlay in any

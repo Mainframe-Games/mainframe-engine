@@ -13,7 +13,6 @@ internal sealed class FloatingWater : IDisposable
 {
     private readonly Floating.Body[] _bodies;
     private readonly Vector4[] _probes;
-    private readonly GpuStorageBuffer<Floating.Body> _bodyBuffer;
     private readonly GpuStorageBuffer<Vector4> _probeBuffer;
     private readonly GpuStorageBuffer<float> _pressed;
     private readonly ComputeShader _bodiesKernel = new("Assets/Shaders/water_bodies.comp.slang");
@@ -22,9 +21,10 @@ internal sealed class FloatingWater : IDisposable
 
     public FloatingWater(int cells, uint groups, int count, GpuStorageBuffer<Vector4> water, GpuStorageBuffer<float> bed)
     {
-        _bodies = new Floating.Body[count];
+        // Those of the feet lie behind those that float, which are all the water knows.
+        _bodies = new Floating.Body[count + Stroll.Bodies];
         _probes = new Vector4[count * Floating.Points];
-        _bodyBuffer = new GpuStorageBuffer<Floating.Body>(count);
+        BodyBuffer = new GpuStorageBuffer<Floating.Body>(_bodies.Length);
         _probeBuffer = new GpuStorageBuffer<Vector4>(_probes.Length);
         _pressed = new GpuStorageBuffer<float>(cells * cells);
         _pressed.SetData(new float[cells * cells]);
@@ -32,16 +32,22 @@ internal sealed class FloatingWater : IDisposable
         Bodies = new ComputePass("Water bodies")
         {
             Kernel = _bodiesKernel,
-            Bindings = { ["bodies"] = _bodyBuffer.Read(), ["bed"] = bed.Read(), ["water"] = water.ReadWrite(), ["pressed"] = _pressed.ReadWrite() },
+            Bindings = { ["bodies"] = BodyBuffer.Read(), ["bed"] = bed.Read(), ["water"] = water.ReadWrite(), ["pressed"] = _pressed.ReadWrite() },
         };
         Bodies.Dispatch(groups, groups);
         Probe = new ComputePass("Water probe")
         {
             Kernel = _probeKernel,
-            Bindings = { ["bodies"] = _bodyBuffer.Read(), ["water"] = water.Read(), ["bed"] = bed.Read(), ["probes"] = _probeBuffer.ReadWrite() },
+            Bindings = { ["bodies"] = BodyBuffer.Read(), ["water"] = water.Read(), ["bed"] = bed.Read(), ["probes"] = _probeBuffer.ReadWrite() },
         };
         Probe.Dispatch((uint)count);
     }
+
+    /// <summary>What floats, then the feet of the <see cref="Stroll"/>.</summary>
+    public GpuStorageBuffer<Floating.Body> BodyBuffer { get; }
+
+    /// <summary>The feet, to be written before <see cref="Exchange"/>.</summary>
+    public Span<Floating.Body> Feet => _bodies.AsSpan(_bodies.Length - Stroll.Bodies);
 
     /// <summary>Runs before the steps of the water.</summary>
     public ComputePass Bodies { get; }
@@ -63,7 +69,7 @@ internal sealed class FloatingWater : IDisposable
         where T : unmanaged
     {
         SetPushData(push);
-        _bodyBuffer.SetData(_bodies);
+        BodyBuffer.SetData(_bodies);
         _probeBuffer.ReadbackAsync(0, _probeBuffer.Count, _read);
     }
 
@@ -84,7 +90,7 @@ internal sealed class FloatingWater : IDisposable
 
     public void Dispose()
     {
-        _bodyBuffer.Dispose();
+        BodyBuffer.Dispose();
         _probeBuffer.Dispose();
         _pressed.Dispose();
         _bodiesKernel.Dispose();

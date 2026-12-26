@@ -9,7 +9,7 @@ public struct FloatingBody
     public float3 from;
     public float radius;
     public float3 to;
-    float pad0;
+    public float onSand; // 1 if the heights are above the sand and not above y = 0, as for feet
     public float3 speed; // m/s, of its middle
     float pad1;
     public float3 spin;  // rad/s about the axes of the world
