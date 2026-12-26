@@ -66,6 +66,17 @@ public class TerrainRenderTests
         Gates.AssertMatchesGolden(result, 10);
     }
 
+    [Theory]
+    [InlineData(10)] // from the air
+    [InlineData(20)] // at eye height
+    public void AGeneratedTerrainMatchesGolden(int frame)
+    {
+        var result = HostRunner.Run("terrain-generated", Output($"terrain-generated-{frame}"), "--capture", $"{frame}", "--hidden");
+
+        Gates.AssertValidationClean(result);
+        Gates.AssertMatchesGolden(result, (uint)frame);
+    }
+
     [Fact]
     public void TerrainTilesSharingOneSplatMaterialRenderLikeOneTerrain()
     {

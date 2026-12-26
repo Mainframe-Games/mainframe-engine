@@ -156,6 +156,10 @@ public sealed partial class TerrainData : Resource
     [Export]
     public string GeneratedHash { get; set => field = value ?? ""; } = "";
 
+    /// <summary>The same for the splat layers that the generator laid by <see cref="TerrainRecipe.Surfaces"/>.</summary>
+    [Export]
+    public string GeneratedSurfaceHash { get; set => field = value ?? ""; } = "";
+
     /// <summary>
     /// The foliage scattered over the terrain (grass, ferns, pebbles; ADR 0157), drawn by the terrain's
     /// <see cref="TerrainFoliage"/>. Indices are part of each type's placement hash: append new types at the end.

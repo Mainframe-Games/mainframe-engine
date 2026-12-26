@@ -17,11 +17,11 @@ internal static class TerrainCommands
                 Writes a recipe to start from: alps, hills, canyon, dunes or island. --size is a side in metres (default 2048), --spacing
                 the metres between two heights (default 1). A recipe that is there already stays, unless --force is given.
           generate <recipe.mfres> [-o <folder>] [--seed <n>] [--force]
-                Makes the terrain: <folder>/terrain.mfres and its heightmap (default: a folder named like the recipe, with .terrain). What was
-                painted on a terrain of the same size stays. Heights that somebody changed since are only replaced with --force.
+                Makes the terrain: <folder>/terrain.mfres and its heightmap (default: a folder named like the recipe, with .terrain). Heights and
+                paint that somebody changed since are only replaced with --force. Foliage and water stay, and so does paint when the recipe has no Surfaces.
           render <recipe.mfres|terrain.mfres|preset> -o <picture.png> [--views air,foot,above,ridges] [--width <px>] [--seed <n>]
                 One picture of the views: from the air, on foot, the map from above, and the map of ridges and gullies (recipes only).
-                air and foot need a GPU and a display. The colours follow the slope and height, for the picture only.
+                air and foot need a GPU and a display. The colours are the PreviewColor of the recipe's surfaces.
 
         The same recipe gives the same terrain on every machine.
         """;
@@ -99,6 +99,8 @@ internal static class TerrainCommands
         {
             if (!force && !TerrainGenerator.IsUntouched(old))
                 throw new InputException($"the heights of {target} were changed after they were generated, or never generated. Nothing was written; --force replaces them.");
+            if (!force && recipe.Surfaces.Count > 0 && !TerrainGenerator.IsSurfaceUntouched(old))
+                throw new InputException($"somebody painted on {target}, and the recipe has surfaces of its own. Nothing was written; --force replaces the paint, and a recipe without Surfaces keeps it.");
             if (old.SizeMeters == recipe.SizeMeters && old.VertexSpacing == recipe.VertexSpacing && old.Profile == TerrainProfile.Realistic)
             {
                 data = (TerrainData)old.Duplicate();
