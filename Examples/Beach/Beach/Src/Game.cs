@@ -16,6 +16,8 @@ public static class Game
                 CoastTrialSystems.AddSystems(game.Schedules);
             }
 
+            if (game.World.Has<Footprints>(camera))
+                FootprintSystems.AddSystems(game.Schedules);
             if (game.World.Resource<SceneEntities>().Find("driftwood") is { IsNull: false })
             {
                 game.World.SetResource(new DriftwoodStore());

@@ -15,6 +15,7 @@ public struct Stroll()
 
     internal float Time;
     internal Vector3? Start;
+    internal float Velocity; // along X
 }
 
 /// <summary>The camera of the street, which can circle it or aim at the terminal.</summary>
@@ -81,8 +82,17 @@ public static partial class WorldUiSystems
     {
         var start = walk.Start ??= place.Translation;
         walk.Time += time.Value.Delta;
-        place.Translation = start + new Vector3(MathF.Sin(walk.Time * walk.Speed / walk.Range) * walk.Range, 0, 0);
+        var (sin, cos) = MathF.SinCos(walk.Time * walk.Speed / walk.Range);
+        place.Translation = start + new Vector3(sin * walk.Range, 0, 0);
+        walk.Velocity = cos * walk.Speed;
         plate.Value = 0.55f + 0.45f * MathF.Cos(walk.Time * 0.35f * walk.Speed);
+    }
+
+    [System, After(typeof(WorldUiSystems), nameof(Walk)), Before(typeof(Figures), "Step")]
+    private static void ShowWalk(ref Figure figure, in Parent walker, Lookup<Stroll> walks)
+    {
+        if (walks.TryGet(walker.Value, out var walk))
+            figure.Velocity = new Vector3(walk.Velocity, 0, 0);
     }
 
     [System]

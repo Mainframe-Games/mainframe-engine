@@ -47,24 +47,14 @@ public struct Pusher3D()
     internal float Time;
 }
 
-/// <summary>A figure of capsules (<see cref="MannequinPart"/>s) that stands until something that moves by itself touches it. Then it falls. "Reset" stands it up again.</summary>
+/// <summary>On a <see cref="Skeleton"/> with a <see cref="Ragdoll"/> that stands until something that moves by itself touches it. Then it falls. "Reset" stands it up again.</summary>
 [Component]
 public struct Mannequin3D
 {
-    public bool Fallen;
-
     /// <summary>How many times it was knocked down.</summary>
     public int Falls { readonly get; internal set; }
-}
 
-/// <summary>A part of a <see cref="Mannequin3D"/>: held while that stands, and loose when it falls.</summary>
-/// <param name="figure">The entity with the <see cref="Mannequin3D"/>.</param>
-[Component]
-public struct MannequinPart(Entity figure) : IEntityReferences
-{
-    public Entity Figure = figure;
-
-    public void VisitEntities(EntityVisitor visitor) => visitor.Visit(ref Figure);
+    internal bool Rises;
 }
 
 /// <summary>The Physics 3D scene: the crates, the pusher, the mannequin and the controls. <see cref="CrateSaves"/> has its save games.</summary>
@@ -96,22 +86,26 @@ public static partial class Physics3D
     }
 
     [System(Schedule.FixedUpdate)]
-    private static void Knock(Entity figure, ref Mannequin3D mannequin, EventReader<ContactBegan> contacts, Lookup<MannequinPart> parts, Lookup<Body3D> bodies)
+    private static void Knock(Entity figure, ref Mannequin3D mannequin, ref Ragdoll ragdoll, EventReader<ContactBegan> contacts, Lookup<RagdollBone> bones, Lookup<Body3D> bodies)
     {
         foreach (ref readonly var it in contacts)
         {
-            if (mannequin.Fallen || !parts.TryGet(it.Body, out var part) || part.Figure != figure || parts.Has(it.Other)
+            if (ragdoll.Simulated || !bones.TryGet(it.Body, out var bone) || bone.Skeleton != figure || bones.Has(it.Other)
                 || !bodies.TryGet(it.Other, out var other) || other.Mode != BodyMode.Dynamic)
                 continue;
-            mannequin.Fallen = true;
+            ragdoll.Simulated = true;
             mannequin.Falls++;
         }
     }
 
+    /// <summary>Its clip does not move every bone, and the others would stay as it fell. In the step, as the frame of the reset still draws the fallen bodies.</summary>
     [System(Schedule.FixedUpdate)]
-    [After(typeof(Physics3D), nameof(Knock))]
-    private static void LetGo(ref Body3D body, in MannequinPart part, Lookup<Mannequin3D> mannequins) =>
-        body.Mode = mannequins[part.Figure].Fallen ? BodyMode.Dynamic : BodyMode.Kinematic;
+    private static void Rise(Entity figure, ref Mannequin3D mannequin, ResMut<Skeletons> skeletons)
+    {
+        if (mannequin.Rises)
+            skeletons.Value.PoseOf(figure)?.Reset();
+        mannequin.Rises = false;
+    }
 
     [System]
     private static void Tell(in CratePile pile, ResMut<ServerRegistry> servers, ResMut<BorrowedSettings> settings, ResMut<UiPages> pages, Res<SceneEntities> scene)
@@ -241,10 +235,12 @@ public static partial class Physics3D
             }
         }
 
-        foreach (var chunk in world.Query<Mannequin3D>())
+        foreach (var chunk in world.Query<Mannequin3D, Ragdoll>())
         {
-            foreach (ref var mannequin in chunk.Column<Mannequin3D>())
-                mannequin.Fallen = false;
+            var mannequins = chunk.Column<Mannequin3D>();
+            var ragdolls = chunk.Column<Ragdoll>();
+            for (var i = 0; i < chunk.Count; i++)
+                (mannequins[i].Rises, ragdolls[i].Simulated) = (true, false);
         }
 
         foreach (var chunk in world.Query<BodyJoint3D>())

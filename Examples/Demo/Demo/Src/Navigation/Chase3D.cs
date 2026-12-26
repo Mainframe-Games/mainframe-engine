@@ -6,7 +6,7 @@ using Color = System.Drawing.Color;
 
 namespace Demo;
 
-/// <summary>A capsule that walks to its spot at the target, wherever its <see cref="PathAgent3D"/> leads, and stands there. They are on layer 2 and collide with layer 1.</summary>
+/// <summary>Somebody (<see cref="Figure"/>) who walks to its spot at the target, wherever its <see cref="PathAgent3D"/> leads, and stands there. They are on layer 2 and collide with layer 1.</summary>
 [Component]
 public struct Chaser3D()
 {
@@ -17,7 +17,7 @@ public struct Chaser3D()
     public Vector3 Spot;
 }
 
-/// <summary>Where the capsules go. A click on the level moves it.</summary>
+/// <summary>Where the chasers go. A click on the level moves it.</summary>
 [Component]
 public struct ChaseTarget3D
 {
@@ -25,14 +25,14 @@ public struct ChaseTarget3D
     public bool KeepsHeight;
 }
 
-/// <summary>The Navigation 3D and Navigation Mesh 3D scenes: the capsules, the click and the controls.</summary>
+/// <summary>The Navigation 3D and Navigation Mesh 3D scenes: the chasers, the click and the controls.</summary>
 public static partial class Chase3D
 {
     /// <summary>The target is a disc: this far above the place itself.</summary>
     public const float DiscHeight = 0.05f;
 
-    /// <summary>From the middle of a capsule to its feet.</summary>
-    public const float HalfHeight = 0.7f;
+    /// <summary>From the middle of a chaser to the feet.</summary>
+    public const float HalfHeight = 0.9f;
 
     private static readonly StringName s_click = "click", s_debug = "debug", s_arrived = "arrived", s_total = "total";
     private static readonly string[] s_chasers = [.. Enumerable.Range(0, 8).Select(static i => $"chaser{i}")];
@@ -84,10 +84,11 @@ public static partial class Chase3D
         values.Set(s_arrived, arrived);
     }
 
-    /// <summary>Spawns the capsules of a scene and the target they go to: the first on it, the others on a ring around it.</summary>
+    /// <summary>Spawns the chasers of a scene and the target they go to: the first on it, the others on a ring around it.</summary>
+    /// <param name="models">Gets their mannequins.</param>
     /// <param name="target">On the ground.</param>
-    /// <param name="start">Where the capsule of a number stands first.</param>
-    internal static void SpawnChasers(World world, Dictionary<string, Entity> ids, Vector3 target, bool keepsHeight, float disc, int count, Func<int, Vector3> start, float ring, float arrives)
+    /// <param name="start">Where the chaser of a number stands first.</param>
+    internal static void SpawnChasers(World world, List<SceneEntities> models, Dictionary<string, Entity> ids, Vector3 target, bool keepsHeight, float disc, int count, Func<int, Vector3> start, float ring, float arrives)
     {
         ids["target"] = world.Spawn(
             new LocalTransform(target + new Vector3(0f, DiscHeight, 0f)),
@@ -95,7 +96,6 @@ public static partial class Chase3D
             new ChaseTarget3D { KeepsHeight = keepsHeight });
         for (var i = 0; i < count; i++)
         {
-            var hue = Chase2D.ColorFor(i / (float)count);
             var angle = (i - 1) * MathF.Tau / (count - 1);
             var chaser = ids[s_chasers[i]] = world.Spawn(
                 new LocalTransform(start(i)),
@@ -105,11 +105,7 @@ public static partial class Chase3D
             world.Add(chaser, new BodyVelocity3D());
             world.Add(chaser, new PathAgent3D(target) { HeightOffset = HalfHeight, PathDesiredDistance = 0.4f, TargetDesiredDistance = arrives, TargetRepathDistance = 0.1f });
             world.Add(chaser, new Chaser3D { Spot = i == 0 ? Vector3.Zero : Rounded(new Vector3(MathF.Cos(angle), 0f, MathF.Sin(angle)) * ring) });
-            world.Add(chaser, Shown(new CapsuleMesh { Radius = 0.3f, Height = 2f * HalfHeight }, new StandardMaterial3D
-            {
-                AlbedoColor = Color.FromArgb((int)(hue.X * 255), (int)(hue.Y * 255), (int)(hue.Z * 255)),
-                Roughness = 0.5f,
-            }));
+            Figures.Add(world, models, ids, s_chasers[i], HalfHeight, female: i % 2 == 1);
         }
     }
 

@@ -42,7 +42,9 @@ internal readonly record struct OceanFrame(OceanWaves Waves, Vector2 Middle, Vec
 /// <param name="Level">The height of the still sea relative to the render origin.</param>
 /// <param name="Bed">Of <see cref="SurfWater.SetSurroundings"/>: the XZ of the first height relative to the render origin, heights per metre, and heights along a side.</param>
 /// <param name="Ocean">What the ocean is drawn with. Other water, such as a lake above the sea, is not of this patch.</param>
-internal readonly record struct SurfPatch(GpuStorageBuffer? Cells, Vector4 Place, Vector4 Grid, float Level, Vector4 Bed, Material? Ocean);
+/// <param name="Relief"><see cref="SurfTracks.Buffers"/>; null while nothing has left tracks.</param>
+/// <param name="Tracks"><see cref="SurfTracks.Place"/>; 0 without them.</param>
+internal readonly record struct SurfPatch(GpuStorageBuffer? Cells, Vector4 Place, Vector4 Grid, float Level, Vector4 Bed, Material? Ocean, GpuStorageBuffer[]? Relief = null, Vector3 Tracks = default);
 
 /// <summary>
 /// A square of water that is simulated on the GPU: waves come in at the side of -X, break, run up the ground and drain back (docs/worlds/surf.md). It knows only

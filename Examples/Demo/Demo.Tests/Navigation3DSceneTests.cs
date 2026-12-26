@@ -4,9 +4,9 @@ using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>Navigation 3D: the saved grid is what a bake of the walls gives, the capsules walk to the target and to the next one, and the controls.</summary>
+/// <summary>Navigation 3D: the saved grid is what a bake of the walls gives, the mannequins walk to the target and to the next one, and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
-public sealed class Navigation3DSceneTests() : CapsuleSceneTest("navigation_3d", Navigation3DScene.ChaserCount)
+public sealed class Navigation3DSceneTests() : ChaserSceneTest("navigation_3d", Navigation3DScene.ChaserCount)
 {
     [Fact]
     public void TheSavedGridIsWhatABakeOfTheWallsGives()
@@ -20,11 +20,11 @@ public sealed class Navigation3DSceneTests() : CapsuleSceneTest("navigation_3d",
     }
 
     [Fact]
-    public void EveryCapsuleWalksToTheTargetAndStaysOnTheFloor()
+    public void EveryoneWalksToTheTargetAndStaysOnTheFloor()
     {
-        AllArrive(0.6f, 0.8f);
+        AllArrive(0.8f, 1.0f);
         ClickOn(new Vector3(-9.5f, 0, -4.5f)); // behind the long wall, round its end
-        AllArrive(0.6f, 0.8f);
+        AllArrive(0.8f, 1.0f);
     }
 
     [Fact]
@@ -42,8 +42,8 @@ public sealed class Navigation3DSceneTests() : CapsuleSceneTest("navigation_3d",
     }
 }
 
-/// <summary>One of the two scenes with capsules that walk to a target in 3D.</summary>
-public abstract class CapsuleSceneTest(string scene, int capsules) : SceneTest(scene, static servers =>
+/// <summary>One of the two scenes with mannequins that walk to a target in 3D.</summary>
+public abstract class ChaserSceneTest(string scene, int chasers) : SceneTest(scene, static servers =>
 {
     servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));
     servers.Register(new NavigationServer3D());
@@ -55,10 +55,10 @@ public abstract class CapsuleSceneTest(string scene, int capsules) : SceneTest(s
     protected void AllArrive(float lowest, float highest)
     {
         Tick(3); // a new target is seen
-        for (var tick = 0; tick < 60 * 40 && Panel.Get<int>("arrived") < capsules; tick++)
+        for (var tick = 0; tick < 60 * 40 && Panel.Get<int>("arrived") < chasers; tick++)
             Tick();
-        Assert.Equal((capsules, capsules), (Panel.Get<int>("total"), Panel.Get<int>("arrived")));
-        for (var i = 0; i < capsules; i++)
+        Assert.Equal((chasers, chasers), (Panel.Get<int>("total"), Panel.Get<int>("arrived")));
+        for (var i = 0; i < chasers; i++)
         {
             var place = Read<LocalTransform>($"chaser{i}").Translation;
             Assert.InRange(place.Y, lowest, highest);

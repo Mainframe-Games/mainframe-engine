@@ -102,7 +102,7 @@ shows the Forest; games made with the engine are coming soon.
 
 The [Beach](Examples/Beach) simulates its water and sand on the GPU. Waves break, run up the sand and go around the rocks; the sand gets wet, dries, keeps
 footprints until a wave takes them, and logs float in and strand. In your own game, a [`Surf`](docs/worlds/surf.md) in an ocean does the same along a coast of any length,
-and whatever has a [`Floating3D`](docs/worlds/water.md#floating) floats and splashes in it. The moving sand is the example's own, on the engine's public API ([how it works](docs/proposals/beach-simulation-demo.md)).
+and whatever has a [`Floating3D`](docs/worlds/water.md#floating) floats and splashes in it, and feet leave [tracks](docs/worlds/surf.md#tracks). The moving sand is the example's own, on the engine's public API ([how it works](docs/proposals/beach-simulation-demo.md)).
 
 ### The Demo
 
