@@ -32,25 +32,36 @@ public static partial class CoastSystems
     private const float EyeHeight = 1.9f;
     private const float Beside = 6f; // metres from the waterline, up the beach
 
-    [System]
-    private static void Walk(ref LocalTransform place, ref CoastWalk walk, Res<ScheduleTime> time, Res<Terrains> terrains)
+    /// <summary>Where the sand meets the still sea.</summary>
+    /// <param name="walk">The walk.</param>
+    /// <param name="terrains">The ground.</param>
+    /// <param name="ahead">This far on from where it is now, in radians around the island.</param>
+    /// <param name="outwards">Out to sea from there.</param>
+    public static Vector3 Waterline(in CoastWalk walk, Terrains terrains, float ahead, out Vector3 outwards)
     {
-        walk.Walked += walk.MetersPerSecond * time.Value.Delta;
-        var angle = float.DegreesToRadians(walk.StartDegrees) + walk.Walked / walk.Reach.X;
-        var out3D = new Vector3(MathF.Cos(angle), 0f, MathF.Sin(angle));
+        var angle = float.DegreesToRadians(walk.StartDegrees) + walk.Walked / walk.Reach.X + ahead;
+        outwards = new Vector3(MathF.Cos(angle), 0f, MathF.Sin(angle));
         var middle = new Vector3(walk.Middle.X, 0f, walk.Middle.Y);
         var (inland, sea) = (walk.Reach.X, walk.Reach.Y);
         for (var i = 0; i < 12; i++)
         {
             var between = (inland + sea) / 2f;
-            var at = middle + out3D * between;
-            if (terrains.Value.TryGetHeight(at.X, at.Z, out var height) && height > 0f)
+            var at = middle + outwards * between;
+            if (terrains.TryGetHeight(at.X, at.Z, out var height) && height > 0f)
                 inland = between;
             else
                 sea = between;
         }
 
-        var stands = middle + out3D * (inland - Beside);
+        return middle + outwards * inland;
+    }
+
+    [System]
+    private static void Walk(ref LocalTransform place, ref CoastWalk walk, Res<ScheduleTime> time, Res<Terrains> terrains)
+    {
+        walk.Walked += walk.MetersPerSecond * time.Value.Delta;
+        var shore = Waterline(walk, terrains.Value, 0f, out var out3D);
+        var stands = shore - out3D * Beside;
         terrains.Value.TryGetHeight(stands.X, stands.Z, out var ground);
         var along = Vector3.Cross(out3D, Vector3.UnitY);
         place.Translation = stands with { Y = ground + EyeHeight };

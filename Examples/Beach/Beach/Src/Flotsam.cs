@@ -85,7 +85,7 @@ internal static class Flotsam
     }
 
     // A trunk that is not quite round or straight and thinner towards one end, with cut ends.
-    private static ArrayMesh Log(float radius, float length, int seed)
+    public static ArrayMesh Log(float radius, float length, int seed)
     {
         const int Rings = 14;
         const int Segments = 20;

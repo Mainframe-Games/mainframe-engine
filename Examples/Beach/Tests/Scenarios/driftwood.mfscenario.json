@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "description": "Trunks fall into the surf: they splash, float and push the water aside.",
+  "scene": "Assets/Scenes/trial_driftwood.mfscene",
+  "frames": 400,
+  "checks": [
+    "the trunks float",
+    "they splash as they fall in"
+  ]
+}

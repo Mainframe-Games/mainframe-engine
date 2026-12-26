@@ -1,0 +1,192 @@
+{
+  "format": 3,
+  "uid": "scn_5ea000000105",
+  "resources": {
+    "environment": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": {
+          "res": "sky"
+        },
+        "AmbientSource": "Sky",
+        "FogEnabled": true,
+        "FogDensity": 0.0012,
+        "WindDirection": [
+          0.72,
+          0,
+          0.69
+        ],
+        "WindStrength": 1
+      }
+    },
+    "sky": {
+      "type": "Sky",
+      "props": {
+        "Mode": "Physical"
+      }
+    },
+    "island": {
+      "ref": "res_49fd6cd6b9be",
+      "path": "Assets/Worlds/island.terrain/terrain.mfres"
+    },
+    "sandAlbedo": {
+      "path": "Assets/Textures/sand_albedo.png",
+      "ref": "tex_5ea000000201"
+    },
+    "sandNormal": {
+      "path": "Assets/Textures/sand_normal.png",
+      "ref": "tex_5ea000000202"
+    },
+    "sandLayer": {
+      "type": "TerrainLayer",
+      "props": {
+        "Name": "Sand",
+        "Tag": "sand",
+        "Albedo": {
+          "res": "sandAlbedo"
+        },
+        "Normal": {
+          "res": "sandNormal"
+        },
+        "TilingMeters": 2.0,
+        "Tint": [
+          0.8,
+          0.68,
+          0.51,
+          1
+        ],
+        "Porosity": 1.0
+      }
+    },
+    "sand": {
+      "type": "TerrainSplatMaterial3D",
+      "props": {
+        "Layers": [
+          {
+            "res": "sandLayer"
+          }
+        ],
+        "LayerTextureSize": 512,
+        "DetailDistance": 30.0,
+        "FarDistance": 90.0,
+        "MacroStrength": 0.12,
+        "MacroScaleMeters": 14.0
+      }
+    },
+    "sea": {
+      "type": "WaterMaterial3D",
+      "props": {
+        "RefractionEnabled": true,
+        "WaveHeight": 0.7,
+        "WaveLength": 34,
+        "WaveSpread": 45,
+        "WaveDisplacement": true,
+        "AntiTiling": true,
+        "MacroVariation": 0.35,
+        "SurfFoamDepth": 0.8,
+        "RibbonEdgeFoam": false,
+        "Absorption": [
+          0.6,
+          0.17,
+          0.13
+        ],
+        "ScatterStrength": 0.8
+      }
+    }
+  },
+  "environment": {
+    "res": "environment"
+  },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView": {
+          "Fov": 60,
+          "Far": 2500
+        },
+        "LocalTransform": {
+          "Translation": [
+            179,
+            3,
+            186
+          ],
+          "Rotation": [
+            -0.040888,
+            0.404149,
+            0.018088,
+            0.9136
+          ]
+        },
+        "CoastWalk": {
+          "MetersPerSecond": 0
+        }
+      }
+    },
+    {
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {
+          "Color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "Energy": 2.4
+        },
+        "LocalTransform": {
+          "Rotation": [
+            0.136859,
+            0.855554,
+            0.286188,
+            -0.409137
+          ]
+        }
+      }
+    },
+    {
+      "id": "island",
+      "components": {
+        "Terrain": {
+          "Data": {
+            "res": "island"
+          },
+          "Material": {
+            "res": "sand"
+          }
+        },
+        "LocalTransform": {}
+      }
+    },
+    {
+      "id": "sea",
+      "components": {
+        "Ocean": {
+          "Material": {
+            "res": "sea"
+          },
+          "Extent": 4000
+        },
+        "LocalTransform": {}
+      }
+    },
+    {
+      "id": "surf",
+      "components": {
+        "Surf": {
+          "Size": 96,
+          "Cells": 512,
+          "StepsPerTick": 3,
+          "FollowCamera": true
+        },
+        "LocalTransform": {}
+      }
+    },
+    {
+      "id": "driftwood",
+      "components": {
+        "Driftwood": {}
+      }
+    }
+  ]
+}

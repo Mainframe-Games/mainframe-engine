@@ -69,6 +69,17 @@ public sealed class SurfWater : IDisposable
     [StructLayout(LayoutKind.Sequential)]
     private record struct ShiftPush(int Cells, float CellSize, int MovedX, int MovedZ, int WaveCount, int Pad = 0);
 
+    // ReportPush in report.comp.slang.
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct ReportPush(int Cells, int Stride, int Side, int Pad, int MovedX, int MovedZ);
+
+    // PressPush in press.comp.slang.
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct PressPush(int Cells, float CellSize, float Elapsed, int Bodies, int Moved);
+
+    // Frames after the last body until the water has closed behind it.
+    private const int Closing = 180;
+
     private readonly RenderServer _render;
     private readonly float _seaDepth;
     private readonly bool _inOcean;
@@ -87,6 +98,17 @@ public sealed class SurfWater : IDisposable
     private readonly ComputeShader? _settle;
     private readonly ComputePass? _shiftPass;
     private readonly ComputePass? _settlePass;
+    private readonly ComputeShader _give = new("Assets/Surf/press.comp.slang");
+    private readonly GpuStorageBuffer<SurfPress> _bodyBuffer = new(SurfPress.Most);
+    private readonly GpuStorageBuffer<float> _pressed;
+    private readonly ComputePass _pressPass;
+    private readonly SurfPress[] _bodies = new SurfPress[SurfPress.Most];
+    private int _bodyCount;
+    private int _closing;
+    private readonly ComputeShader _tell = new("Assets/Surf/report.comp.slang");
+    private readonly GpuStorageBuffer<Vector4> _reportBuffer;
+    private readonly ComputePass _reportPass;
+    private readonly ReadbackCallback<Vector4> _takeReport;
     private readonly List<ComputePass> _passes = [];
     private readonly ComputePass _publishPass;
     private StepClock _clock;
@@ -149,6 +171,12 @@ public sealed class SurfWater : IDisposable
             _settlePass = Launch(new ComputePass("Surf settle") { Kernel = _settle }, cells, ("moved", _next.Read()), ("movedWetness", _nextWetness.Read()), ("water", State.ReadWrite()), ("wetness", Wetness.ReadWrite()));
         }
 
+        _pressed = new GpuStorageBuffer<float>(count);
+        _pressed.SetData(new float[count]);
+        _bodyBuffer.SetData(_bodies);
+        _pressPass = Launch(new ComputePass("Surf press") { Kernel = _give }, new PressPush(cells, CellSize, 0f, 0, 0),
+            ("bodies", _bodyBuffer.Read()), ("bed", Bed.Read()), ("water", State.ReadWrite()), ("pressed", _pressed.ReadWrite()));
+
         for (var i = 0; i < most; i++)
         {
             Add("Surf flow", _flow, State, ("bed", Bed.Read()), ("next", _next.ReadWrite()));
@@ -164,6 +192,13 @@ public sealed class SurfWater : IDisposable
             _share = new ComputeShader("Assets/Surf/share.comp.slang");
             Add("Surf share", _share, null, ("surface", _surface.ReadWrite()), ("drift", _drift.ReadWrite()), ("shared", Shared.ReadWrite())).Enabled = true;
         }
+
+        Report = new SurfReport(cells, CellSize);
+        _reportBuffer = new GpuStorageBuffer<Vector4>(Report.Count);
+        _takeReport = Report.Take;
+        _reportPass = Launch(new ComputePass("Surf report") { Kernel = _tell }, new ReportPush(cells, Report.Stride, Report.Side, 0, 0, 0),
+            ("surface", _surface.ReadWrite()), ("drift", _drift.ReadWrite()), ("report", _reportBuffer.ReadWrite()));
+        _reportPass.Dispatch(((uint)Report.Side + GroupSize - 1) / GroupSize, ((uint)Report.Side + GroupSize - 1) / GroupSize);
 
         Material = new ShaderMaterial { Shader = ResourceLoader.Load<Shader>("Assets/Surf/surf.slang") };
         Material.SetShaderParameter("surface", Surface);
@@ -208,6 +243,9 @@ public sealed class SurfWater : IDisposable
     /// </summary>
     public ShaderMaterial Material { get; }
 
+    /// <summary>What the CPU knows of the water, while <see cref="Tell"/> asks for it.</summary>
+    internal SurfReport Report { get; }
+
     /// <summary>What an ocean draws, packed by share.comp; null without one.</summary>
     internal GpuStorageBuffer<Vector4>? Shared { get; }
 
@@ -227,6 +265,26 @@ public sealed class SurfWater : IDisposable
         _render.AddComputePass(pass, ComputeStage.BeforeShadows);
         foreach (var own in _passes)
             _render.AddComputePass(own, ComputeStage.BeforeShadows);
+        _render.RemoveComputePass(_reportPass);
+        _render.AddComputePass(_reportPass, ComputeStage.BeforeShadows);
+    }
+
+    /// <summary>Has the next frame send its water to <see cref="Report"/>, or not. Once a frame.</summary>
+    /// <param name="wanted">Whether anything asks for it.</param>
+    /// <param name="movedX">Cells along x from the entity to the middle.</param>
+    /// <param name="movedZ">Cells along z.</param>
+    internal void Tell(bool wanted, int movedX, int movedZ)
+    {
+        if (_reportPass.Enabled != wanted)
+            _reportPass.Enabled = wanted;
+        if (!wanted)
+        {
+            Report.Forget();
+            return;
+        }
+
+        _reportPass.SetPushData(new ReportPush(Settings.Cells, Report.Stride, Report.Side, 0, movedX, movedZ));
+        _reportBuffer.ReadbackAsync(0, _reportBuffer.Count, _takeReport);
     }
 
     /// <summary>Tells the ocean how deep it is around the patch, coarsely: heights above the still sea on a grid along the world's axes, x first. They lie behind the cells in <see cref="Shared"/>.</summary>
@@ -262,6 +320,7 @@ public sealed class SurfWater : IDisposable
             pass.Enabled = false;
         if (_shiftPass is not null)
             (_shiftPass.Enabled, _settlePass!.Enabled) = (false, false);
+        (_pressPass.Enabled, _closing, _bodyCount) = (false, 0, 0);
         _enabled = 0;
     }
 
@@ -277,6 +336,7 @@ public sealed class SurfWater : IDisposable
 
         if (_shiftPass is { } shift && shift.Enabled != _moved)
             (shift.Enabled, _settlePass!.Enabled) = (_moved, _moved);
+        var moved = _moved;
         _moved = false;
         var due = _clock.Take(delta);
         for (var i = Math.Min(due, _enabled) * 2; i < Math.Max(due, _enabled) * 2; i++)
@@ -289,6 +349,32 @@ public sealed class SurfWater : IDisposable
         Steps += due;
         Elapsed = due * StepSeconds;
         _publishPass.SetPushData(PushFor(0, Elapsed));
+        SendBodies(moved);
+    }
+
+    /// <summary>Has the water of the next <see cref="Advance"/> give way to a body, in the axes of the square. More than <see cref="SurfPress.Most"/> are left out.</summary>
+    internal void Press(in SurfPress body)
+    {
+        var half = Settings.Size / 2f + body.Radius;
+        if (_bodyCount == SurfPress.Most || MathF.Min(body.From.X, body.To.X) > half || MathF.Max(body.From.X, body.To.X) < -half || MathF.Min(body.From.Z, body.To.Z) > half
+            || MathF.Max(body.From.Z, body.To.Z) < -half)
+            return;
+        _bodies[_bodyCount++] = body;
+    }
+
+    private void SendBodies(bool moved)
+    {
+        _closing = _bodyCount > 0 ? Closing : Math.Max(_closing - 1, 0);
+        var needed = _closing > 0;
+        if (_pressPass.Enabled != needed)
+            _pressPass.Enabled = needed;
+        if (needed)
+        {
+            _bodyBuffer.SetData(_bodies);
+            _pressPass.SetPushData(new PressPush(Settings.Cells, CellSize, Elapsed, _bodyCount, moved ? 1 : 0));
+        }
+
+        _bodyCount = 0;
     }
 
     // To the kernels for each step of the frame, and to the shader of the open sea for the last one.
@@ -372,6 +458,13 @@ public sealed class SurfWater : IDisposable
             _render.RemoveComputePass(_settlePass!);
         }
 
+        _render.RemoveComputePass(_pressPass);
+        _bodyBuffer.Dispose();
+        _pressed.Dispose();
+        _give.Dispose();
+        _render.RemoveComputePass(_reportPass);
+        _reportBuffer.Dispose();
+        _tell.Dispose();
         State.Dispose();
         Wetness.Dispose();
         Bed.Dispose();

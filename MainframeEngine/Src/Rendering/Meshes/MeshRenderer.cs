@@ -1000,7 +1000,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         {
             ShaderSetId.MeshObjectId or ShaderSetId.MeshObjectIdSpatial => _idPassPrototype,
             ShaderSetId.MeshDepth or ShaderSetId.MeshDepthFoliage or ShaderSetId.MeshDepthImpostor or ShaderSetId.MeshDepthSkinned
-                or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshDepthWater => PrepassRenderPass,
+                or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshDepthWater or ShaderSetId.MeshDepthWaterScene => PrepassRenderPass,
             _ => _ctx.RenderPass,
         };
         // A spatial material's own shaders (ADR 0205) key by its shader; the shared ID shaders do not.
@@ -1537,6 +1537,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         Pipeline boundPipeline = default;
         MaterialGpu? boundMaterial = null;
         MeshGpu? boundMesh = null;
+        var leanSets = false; // as in DrawList
         var count = list.Count;
         var i = 0;
         while (i < count)
@@ -1557,7 +1558,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             var range = item.Mesh.Range(item.Surface, item.Lod);
             // ADR 0207: a skinned instance's previous pose comes from last frame's skinned vertices (binding 5).
             var skinned = item.Mesh.Skin is not null && !range.HasStreams && material.DepthShaders == ShaderSetId.MeshDepth;
-            var pipeline = GetPipeline(material, skinned ? ShaderSetId.MeshDepthSkinned : material.DepthShaders, item.Mirrored,
+            // ADR 0449: refracting water has the shape of the simulated water, as in DrawList.
+            var surf = material.RefractsScene && view.Scene is not null && Surf.Cells is not null;
+            var pipeline = GetPipeline(material, surf ? ShaderSetId.MeshDepthWaterScene : skinned ? ShaderSetId.MeshDepthSkinned : material.DepthShaders, item.Mirrored,
                 streams: range.HasStreams, fade: item.Fades).Pipeline;
             if (pipeline.Handle != boundPipeline.Handle)
             {
@@ -1566,7 +1569,23 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Stats.PipelineBinds++;
             }
 
-            if (!ReferenceEquals(material, boundMaterial))
+            if (surf != leanSets)
+            {
+                if (surf)
+                    frame.BindLean(cb, _waterScenePipelineLayout, _shadowDescriptors);
+                else
+                    frame.Bind(cb, _pipelineLayout, _shadowDescriptors);
+                leanSets = surf;
+                boundMaterial = null;
+            }
+
+            if (surf && !ReferenceEquals(material, boundMaterial))
+            {
+                BindWaterScene(cb, view, material);
+                boundMaterial = material;
+                Stats.MaterialBinds++;
+            }
+            else if (!ReferenceEquals(material, boundMaterial))
             {
                 // The shared layout's set 2 (a terrain splat material's default set: the prepass reads no splat data); a
                 // spatial material's own set with its shader's layout (ADR 0205).
@@ -2120,13 +2139,14 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             DepthTest = true,
             DepthWrite = true,
             // Water's depth is in the scene already (#486): it draws over itself.
-            DepthCompare = key.Shaders == ShaderSetId.MeshDepthWater ? DepthConvention.CloserOrEqual : DepthConvention.Closer,
+            DepthCompare = key.Shaders is ShaderSetId.MeshDepthWater or ShaderSetId.MeshDepthWaterScene ? DepthConvention.CloserOrEqual : DepthConvention.Closer,
             Blend = BlendMode.Opaque,
         };
 
         var foliage = key.Shaders == ShaderSetId.MeshDepthFoliage;
         var impostor = key.Shaders == ShaderSetId.MeshDepthImpostor;
-        var water = key.Shaders == ShaderSetId.MeshDepthWater;
+        var surf = key.Shaders == ShaderSetId.MeshDepthWaterScene;
+        var water = surf || key.Shaders == ShaderSetId.MeshDepthWater;
         var skinned = key.Shaders == ShaderSetId.MeshDepthSkinned; // ADR 0207: last frame's skinned position at binding 5
         var streams = key.VertexLayout == VertexLayoutId.MeshInstancedExt;
         // 2 (MeshDepth.vk.frag, fade pipelines only): dither by the pushed fade pair (#309).
@@ -2147,6 +2167,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var vertex = foliage ? "Shaders/Foliage/FoliageDepth.vk.vert.spv"
             : impostor ? "Shaders/Impostor/ImpostorDepth.vk.vert.spv"
             : skinned ? "Shaders/Mesh/MeshDepthSkinned.vk.vert.spv"
+            : surf ? "Shaders/Water/WaterSceneDepth.vk.vert.spv"
             : water ? "Shaders/Water/WaterDepth.vk.vert.spv"
             : streams ? "Shaders/Mesh/MeshDepthExt.vk.vert.spv"
             : "Shaders/Mesh/MeshDepth.vk.vert.spv";
@@ -2156,8 +2177,9 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             : streams ? VertexLayouts.DepthExtAttributes : VertexLayouts.DepthAttributes;
         var fragment = foliage ? "Shaders/Foliage/FoliageDepth.vk.frag.spv"
             : impostor ? "Shaders/Impostor/ImpostorDepth.vk.frag.spv"
+            : surf ? "Shaders/Water/WaterSceneDepth.vk.frag.spv"
             : "Shaders/Mesh/MeshDepth.vk.frag.spv";
-        return PipelineBuilder.Create(_ctx, state, _pipelineLayout, new RenderPass(key.RenderPass), vertex, fragment,
+        return PipelineBuilder.Create(_ctx, state, LayoutFor(key.Shaders), new RenderPass(key.RenderPass), vertex, fragment,
             foliage ? VertexLayouts.DepthFoliageBindings : skinned ? VertexLayouts.DepthSkinnedBindings
                 : streams ? VertexLayouts.DepthExtBindings : VertexLayouts.DepthBindings, attributes,
             $"mesh prepass ({key.Shaders}, {key.Alpha}, cull {key.Cull}{(key.Mirrored ? ", mirrored" : "")}{(streams ? ", streams" : "")}{(key.Fade ? ", fade" : "")})",
