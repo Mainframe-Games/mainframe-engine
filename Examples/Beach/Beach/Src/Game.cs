@@ -6,10 +6,11 @@ public static class Game
 {
     public static void Setup(GameSetup game)
     {
-        WaterSystems.AddSystems(game.Schedules);
-        FloatingSystems.AddSystems(game.Schedules);
+        // The island has the water of the engine alone.
         if (game.World.Resource<SceneEntities>().Find("water") is not { IsNull: false } entity)
             return;
+        WaterSystems.AddSystems(game.Schedules);
+        FloatingSystems.AddSystems(game.Schedules);
         var render = game.Tree.Servers.Render ?? throw new InvalidOperationException("The water needs the GPU: run without --headless.");
         var patch = game.World.Get<WaterPatch>(entity);
         // More physics steps in a frame, each as long as ever.

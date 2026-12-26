@@ -1,4 +1,4 @@
-import shallow_water;
+import mainframe.shallow_water;
 import floating;
 import sand;
 // The tracks: bodies press dents with a rim, dry sand slides back into them, and waves wash them out. Runs once a frame, from `tracks` to

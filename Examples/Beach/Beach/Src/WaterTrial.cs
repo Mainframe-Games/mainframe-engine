@@ -38,7 +38,7 @@ internal sealed class WaterTrial
         _covered = new float[water.Start.Length];
         Array.Fill(_covered, float.NegativeInfinity);
         foreach (var column in water.Start)
-            _total += column.X;
+            _total += column;
     }
 
     public void Watch()

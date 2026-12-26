@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "description": "The engine's Surf on a generated terrain, turned to its coast, without code of the game.",
+  "scene": "Assets/Scenes/island.mfscene",
+  "frames": 60
+}
