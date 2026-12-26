@@ -67,6 +67,10 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
         {
             if (world.TryGet<MeshInstance>(entity, out var instance) && instance.Visible != visible)
                 world.Get<MeshInstance>(entity).Visible = visible;
+            if (world.TryGet<MultiMeshInstance>(entity, out var many) && many.Visible != visible)
+                world.Get<MultiMeshInstance>(entity).Visible = visible;
+            if (world.TryGet<Forest>(entity, out var trees) && trees.Visible != visible)
+                world.Get<Forest>(entity).Visible = visible;
         }
     }
 
@@ -92,9 +96,8 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
         token.ThrowIfCancellationRequested();
         if (cells.Land is { } land && land.Has(place))
         {
-            var tile = isFar ? land.MakeFarTile(place, _made, token) : land.MakeTile(place, _made, token);
-            Terrains.Prepare(tile, token);
-            _slices = [tile]; // the ground first: the rest may stand on it
+            _slices = isFar ? land.MakeFarTile(place, _made, token) : land.MakeTile(place, _made, token);
+            Terrains.Prepare(_slices[0], token);
         }
 
         if (isFar ? cells.HasFarFile(place) : cells.HasFile(place))

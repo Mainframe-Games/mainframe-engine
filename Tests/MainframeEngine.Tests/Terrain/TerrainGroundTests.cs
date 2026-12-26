@@ -62,6 +62,59 @@ public sealed class TerrainGroundTests : IDisposable
     }
 
     [Fact]
+    public void AHoleIsNeitherDrawnNorSolidAndRaysPassThroughIt()
+    {
+        var data = Data();
+        data.Holes = [new TerrainHole { Position = new Vector2(8f, 8f), Size = new Vector2(4f, 2f) }];
+        var terrain = _h.AddTerrain(data);
+
+        Assert.Equal([true, true, false, false], new[] { (6.5f, 7.5f), (9.9f, 8.9f), (5.5f, 8f), (8f, 9.1f) }.Select(it => terrain.IsHole(it.Item1, it.Item2)));
+        Assert.Equal((256 - 8) * 6, terrain.GetChunkShape(0, 0)!.Faces.Length);
+        Assert.Equal(256 * 6, terrain.GetChunkShape(1, 0)!.Faces.Length);
+        Assert.Equal(8 * 6, terrain.GetChunkMesh(1, 0, 0).GetSurface(0).Indices.Length - terrain.GetChunkMesh(0, 0, 0).GetSurface(0).Indices.Length);
+        Assert.False(terrain.Raycast(new Vector3(8f, 50f, 8f), -Vector3.UnitY, 100f, out _));
+        Assert.True(terrain.Raycast(new Vector3(8f, 50f, 5f), -Vector3.UnitY, 100f, out _));
+        var slanted = Vector3.Normalize(new Vector3(0.01f, -1f, 0.01f));
+        var above = new Vector3(8f, terrain.HeightAt(8f, 8f), 8f) - slanted * 10f;
+        Assert.False(terrain.Raycast(above, slanted, 15f, out _));
+
+        Assert.False(_h.Query.RayCast(new Vector3(8f, 50f, 8f), new Vector3(8f, -50f, 8f), out _));
+        Assert.True(_h.Query.RayCast(new Vector3(8f, 50f, 5f), new Vector3(8f, -50f, 5f), out _));
+    }
+
+    [Fact]
+    public void AChunkWithAHoleStaysFineAndChangedHolesAreTakenUp()
+    {
+        var data = Data();
+        var terrain = _h.AddTerrain(data);
+        var whole = terrain.GetChunkMesh(0, 0, 0).GetSurface(0).Indices;
+        terrain.UpdateLods(new Vector3(0f, 5000f, 0f));
+        Assert.Equal(3, terrain.GetChunkLod(0, 0));
+
+        data.Holes = [new TerrainHole { Position = new Vector2(8f, 8f), Size = new Vector2(6f, 6f), Round = true }];
+        terrain.UpdateLods(new Vector3(0f, 5000f, 0f));
+        Assert.Equal((0, 3), (terrain.GetChunkLod(0, 0), terrain.GetChunkLod(1, 0)));
+        Assert.True(terrain.GetChunkShape(0, 0)!.Faces.Length < 256 * 6);
+
+        data.Holes = [];
+        terrain.UpdateLods(new Vector3(0f, 5000f, 0f));
+        Assert.Equal(3, terrain.GetChunkLod(0, 0));
+        Assert.Same(whole, terrain.GetChunkMesh(0, 0, 0).GetSurface(0).Indices);
+        Assert.Equal(256 * 6, terrain.GetChunkShape(0, 0)!.Faces.Length);
+    }
+
+    [Fact]
+    public void AChunkThatIsAllHoleHasNoGround()
+    {
+        var data = Data();
+        data.Holes = [new TerrainHole { Position = new Vector2(8f, 8f), Size = new Vector2(16f, 16f) }];
+        var terrain = _h.AddTerrain(data);
+        _h.Run(2);
+        Assert.False(_h.Query.RayCast(new Vector3(8f, 50f, 8f), new Vector3(8f, -50f, 8f), out _));
+        Assert.True(terrain.IsHole(0.5f, 15.5f));
+    }
+
+    [Fact]
     public void CollisionFacesEqualTheLodZeroRenderTrianglesBitForBit()
     {
         var terrain = _h.AddTerrain(Data(), out var entity);

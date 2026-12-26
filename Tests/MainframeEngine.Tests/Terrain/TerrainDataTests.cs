@@ -435,6 +435,40 @@ public sealed class TerrainDataTests : IDisposable
     }
 
     [Fact]
+    public void TheGroundMapIsTheFourthLayerAndSavesOnlyWhenItChangesSomething()
+    {
+        var data = Small();
+        var all = new Rect2I(0, 0, data.CellsPerSide, data.CellsPerSide);
+        var texels = new uint[all.Area];
+        data.GetCells(TerrainLayers.Ground, 0, all, texels);
+        Assert.All(texels, static look => Assert.Equal(0x00808080u, look)); // no map: nothing changes
+        Assert.False(data.HasGroundMap);
+        Assert.Equal(2, data.GetSplatArray().Layers);
+
+        data.SetCells(TerrainLayers.Ground, 0, new Rect2I(2, 3, 1, 1), [0x00808080u]);
+        data.SaveLayers(_folder);
+        Assert.False(File.Exists(Path.Combine(_folder, TerrainData.GroundFile)));
+
+        data.SetCells(TerrainLayers.Ground, 0, new Rect2I(2, 3, 1, 1), [0xFF405060u]);
+        var array = data.GetSplatArray();
+        Assert.Equal((4, 2), (array.Layers, data.SplatImageCount));
+        var texel = (3 * data.CellsPerSide + 2) * 4;
+        Assert.Equal([0x60, 0x50, 0x40, 0xFF], array.GetLayerPixels(3).Slice(texel, 4).ToArray());
+        data.SetCells(TerrainLayers.Ground, 0, new Rect2I(2, 3, 1, 1), [0x80405060u]);
+        data.PaintSurface(new System.Numerics.Vector2(8.5f, 8.5f), 0.4f, 10); // the third map fills the empty layer
+        Assert.Same(array, data.GetSplatArray());
+        Assert.Equal(0x80, array.GetLayerPixels(3)[texel + 3]);
+        Assert.Equal(255, array.GetLayerPixels(2)[(8 * data.CellsPerSide + 8) * 4 + 2]);
+
+        data.SaveLayers(_folder);
+        var loaded = LoadFrom(data);
+        var read = new uint[1];
+        loaded.GetCells(TerrainLayers.Ground, 0, new Rect2I(2, 3, 1, 1), read);
+        Assert.Equal(0x80405060u, read[0]);
+        Assert.True(loaded.HasGroundMap);
+    }
+
+    [Fact]
     public void WaterLowersTheBed()
     {
         var data = Small();

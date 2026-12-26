@@ -73,6 +73,11 @@ public sealed class Terrains
         return ground is not null;
     }
 
+    /// <summary>Whether the ground at a place has a hole (<see cref="TerrainHole"/>). <see cref="TryGetHeight"/> gives its height all the same.</summary>
+    /// <param name="x">Across.</param>
+    /// <param name="z">Along.</param>
+    public bool IsHole(float x, float z) => At(x, z)?.IsHole(x, z) ?? false;
+
     /// <summary>The entity that draws level <paramref name="lod"/> of a chunk, for tests.</summary>
     internal Entity ChunkOf(Entity terrain, int cx, int cz, int lod)
     {

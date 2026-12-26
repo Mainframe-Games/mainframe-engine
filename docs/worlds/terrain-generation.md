@@ -64,6 +64,8 @@ Every step has `Enabled`, `Amount` (how much of its change is kept), `SeedOffset
 | `HeightmapShape` | A 16-bit grey PNG, for example of a real place |
 | `Terraces` | Shelves and steep faces, as in layered rock |
 | `IslandShape` | Land within a radius, then a beach at height 0 and the bed of the sea |
+| `ShoreShape` | Gentler ground near the height of the sea, so that a gentle coast gets a beach. Last, in a world of tiles too |
+| `LevelGround` | A level round or square place at a height you give, for a house or a camp, with a slope around it |
 | `GullyErosion` | Gullies and the ridges between them on every slope |
 | `ValleyErosion` | Valleys that join and grow on their way to the edge of the map or the sea |
 | `HydraulicErosion` | Rain: rivers that wind, small valleys between them, soil laid down as fans and valley floors |
@@ -152,6 +154,25 @@ A condition is a range `(from, to)`: not met at the first number, fully met at t
 - The presets use six layers, `TerrainPresets.Layers`: grass, earth, rock, scree, snow, sand. A `TerrainSplatMaterial3D` for them has its layers in this order.
 - **Plants follow by themselves.** Give a [`FoliageType`](terrain.md#foliage) the layers that it grows on (`LayerMask = 1` for the grass layer), and it keeps off the rock. Scattered objects do the same.
 - The weights are the same on every machine and in every tile, like the heights.
+
+## Colour and wet ground
+
+`TerrainRecipe.Ground` is a `GroundLook`: how the colours of the surfaces vary over the land. Without it each layer looks the same everywhere, and from the air it shows. The presets have one.
+
+![Hills without and with a GroundLook](../images/terrain-generation/ground-look.jpg)
+
+| Property | Default | What it does |
+|---|---|---|
+| `Lush` | (0.5, 0.78, 0.42) | What the colour is multiplied by, at most, where water gathers: valley floors, hollows, banks |
+| `Worn` | (1.8, 1.38, 1.2) | The same on crests, spurs and edges |
+| `ReachMeters` | 30 | How far from a stream its water shows on flat ground; it shows much less uphill |
+| `PatchMeters`, `Patches` | 460, 0.8 | Patches of drier and greener ground that have no other reason, and how much they show |
+| `Wetness` | 1 | How wet the ground is within some 7 m of streams and lakes: darker, and a little smoother |
+
+- The generator writes it into the terrain's [ground map](terrain.md#layers-and-files), which `TerrainSplatMaterial3D` draws its layers with. It needs `Surfaces`, and streams only show with a `HydraulicErosion` in the recipe.
+- **Say how much each layer takes** with [`TerrainLayer.ColorMap`](terrain.md#terrainsplatmaterial3d): 1 for grass and earth, about 0.3 for rock, 0 for snow, which would turn green.
+- On a terrain with water in its steps, the map ends at the edge of the terrain. The tiles of a [`TerrainWorld`](terrain-worlds.md) agree on it across their edges, and the land far away takes its colours too.
+- It adds about a sixth to the time that a tile takes (117 to 136 ms on a cloud machine, tiles of 256 m at 1 m).
 
 ## A step of your own
 
