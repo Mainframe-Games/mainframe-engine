@@ -96,7 +96,7 @@ lip, foot, width, drop, downstream).
    `speed = clamp(MinSpeed + SpeedPerSqrtSlope × √slope, MinSpeed, MaxSpeed)`: 1 % ≈ 0.9 m/s, 10 % ≈ 2.2 m/s. The slope
    is per metre of arc, not of horizontal run.
 4. **Ribbon:** `CrossSegments + 1` vertices per section at `x = −1 … 1` across (left bank to right bank, facing
-   downstream), normals up, triangles counter-clockwise seen from above. **UV.u = 0 … 1 across, UV.v = arc length /
+   downstream), normals square to the slope, triangles counter-clockwise seen from above. **UV.u = 0 … 1 across, UV.v = arc length /
    `UvLength`.**
 5. **`RiverMeshData`** (`Positions`, `Normals`, `UVs`, `Custom0`, `Indices`): `Custom0` is x = column depth
    `depth × (1 − x²)`, yz = flow along local X/Z (`tangent × speed × (1 − 0.6x²)`, slower at the banks), w = foam

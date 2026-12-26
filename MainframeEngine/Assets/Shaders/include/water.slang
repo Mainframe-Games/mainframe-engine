@@ -297,6 +297,8 @@ WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow 
     {
         OceanSum w = oceanWaves(x0, frame.clip.z, 2.0 * footprint, 4.0 * footprint, -1.0, 0.0);
         base = w.normal;
+        if (any(Ng.xz != 0.0) && Ng.y > 0.2) // the waves of a river that runs downhill lie on its slope
+            base = normalize(float3(base.x / base.y + Ng.x / Ng.y, 1.0, base.z / base.y + Ng.z / Ng.y));
         variance = w.variance;
     }
 

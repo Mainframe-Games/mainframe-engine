@@ -7,7 +7,7 @@ namespace MainframeEngine;
 /// (<see cref="Indices"/>: three per triangle, counter-clockwise seen from above).
 /// </summary>
 /// <param name="Positions">River-local positions at the (downhill-clamped) surface height.</param>
-/// <param name="Normals">Up.</param>
+/// <param name="Normals">Square to the surface, which slopes where the river runs downhill.</param>
 /// <param name="UVs">u = 0 … 1 across (left bank to right bank, facing downstream); v = arc length / <c>UvLength</c>.</param>
 /// <param name="Custom0">
 /// x = water column depth (depth × (1 − x²), x = −1 … 1 across), yz = surface flow in m/s along local X and Z (slower at
@@ -283,6 +283,7 @@ internal sealed class RiverBuilder
             var right = Right(_tangents[k]);
             var hw = _halfWidths[k];
             var speed = _speeds[k];
+            var normal = NormalAt(k);
             var foam = MathF.Max(0.6f * Math.Clamp((speed - RapidsSpeed) / 2f, 0f, 1f), PlungeFoam(k));
             for (var j = 0; j < columns; j++)
             {
@@ -291,7 +292,7 @@ internal sealed class RiverBuilder
                 var v = k * columns + j;
                 var position = centre + right * (x * hw);
                 _positions[v] = position;
-                _normals[v] = Vector3.UnitY;
+                _normals[v] = normal;
                 _uvs[v] = new Vector2(u, _offsets[k] / uvLength);
                 var across = 1f - x * x;
                 var flow = _tangents[k] * (speed * (1f - 0.6f * x * x));
@@ -324,6 +325,18 @@ internal sealed class RiverBuilder
 
         Bounds = bounds;
         Mesh = new RiverMeshData(_positions, _normals, _uvs, _custom0, _indices);
+    }
+
+    // Square to the ribbon at section k, from the sections beside it; a fall beside it does not count.
+    private Vector3 NormalAt(int k)
+    {
+        var before = k > 0 && !InFall(k - 1) ? k - 1 : k;
+        var after = k < SectionCount - 1 && !InFall(k) ? k + 1 : k;
+        var run = new Vector2(_centres[after].X - _centres[before].X, _centres[after].Z - _centres[before].Z).Length();
+        if (run < 1e-4f)
+            return Vector3.UnitY;
+        var rise = (_centres[after].Y - _centres[before].Y) / run;
+        return Vector3.Normalize(new Vector3(-_tangents[k].X * rise, 1f, -_tangents[k].Y * rise));
     }
 
     // True when segment k (sections k, k + 1) lies inside a fall.
