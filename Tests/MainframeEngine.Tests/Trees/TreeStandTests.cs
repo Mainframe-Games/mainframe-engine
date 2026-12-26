@@ -204,6 +204,61 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
         Assert.All(all.Where(b => b.Batch.Lod == 2), b => Assert.Equal(400f, b.Batch.End));
     }
 
+    // The renderer asks a batch only within its reach: nothing may be drawn, or cast, or be cubes, outside.
+    [Theory]
+    [InlineData(TreeLodSelection.PerInstance)]
+    [InlineData(TreeLodSelection.PerChunk)]
+    public void NothingIsSeenOutOfItsReach(TreeLodSelection selection)
+    {
+        var forest = AddForest(Grid(4, 5f, new Vector3(-9f, 2f, -9f)));
+        ref var trees = ref World.Get<Forest>(forest);
+        trees = trees with
+        {
+            Lod1Distance = 12f,
+            Lod2Distance = 20f,
+            VoxelDistance = 15f,
+            ImpostorDistance = 30f,
+            MaxDistance = 60f,
+            LodFadeMargin = 2f,
+            LodSelection = selection,
+            ShadowLod1Distance = 8f,
+            ShadowMaxLod = 1,
+            ShadowCoarseLod = 3,
+            ImpostorResolution = 16,
+            ImpostorFrames = 2,
+        };
+        _h.Run(1);
+        var stand = StandOf(forest);
+        Assert.NotEmpty(stand.Voxels);
+        Assert.Equal(stand.Voxels.Count, stand.VoxelChunks.Sum(chunk => chunk.Count));
+        var model = Matrix4x4.CreateScale(1.3f) * Matrix4x4.CreateRotationY(0.4f) * Matrix4x4.CreateTranslation(3f, 1f, -2f);
+        var random = new Random(5);
+        var (seen, unseen) = (0, 0);
+        for (var i = 0; i < 400; i++)
+        {
+            var camera = new Vector3(random.NextSingle() * 160f - 80f, random.NextSingle() * 40f, random.NextSingle() * 160f - 80f);
+            foreach (var batch in stand.Batches)
+            {
+                var bounds = batch.Trees.GetAabb().Transform(model);
+                var reach = batch.Reach;
+                var box = reach.Bounds.Transform(model);
+                var nearest = Vector3.Distance(camera, Vector3.Clamp(camera, box.Min, box.Max));
+                var farthest = Vector3.Max(camera - box.Min, box.Max - camera).Length();
+                if (nearest < reach.End && farthest >= reach.Begin)
+                {
+                    seen++;
+                    continue;
+                }
+
+                unseen++;
+                Assert.False(batch.IsDrawn(camera, model, bounds));
+                Assert.False(batch.CastsShadows && batch.HasShadowRange && batch.Casts(camera, model, bounds));
+            }
+        }
+
+        Assert.True(seen > 100 && unseen > 100, $"{seen} in reach, {unseen} out of it");
+    }
+
     [Fact]
     public void EveryTreeGetsATrunkCapsuleInItsChunk()
     {

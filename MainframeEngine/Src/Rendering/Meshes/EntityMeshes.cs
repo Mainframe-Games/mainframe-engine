@@ -203,7 +203,7 @@ internal sealed class EntityMeshes : IJobChunk
             (_renderer, _render) = (renderer, render);
         }
 
-        _multis.Extract(renderer, origin);
+        _multis.Extract(renderer, origin, _lastRun);
         (_frame, _moves) = (frame, moves);
         var all = origin != _origin;
         _origin = origin;

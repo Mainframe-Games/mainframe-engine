@@ -144,30 +144,69 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         look.ResolvedGeneration = -1;
     }
 
+    private readonly ShadowReach _shadowReach = new();
+    private readonly List<EntityMultiMeshes.Item> _nearMultis = [];
+
     // The multimeshes of entities, for one view.
     private void AddMultiMeshes(EntityMultiMeshes multis, in ViewPass pass)
     {
         var origin = pass.View.Origin;
-        foreach (var item in multis.Shown)
+        var casts = pass.Lens.CollectCasters;
+        if (casts)
+            _shadowReach.Read(pass.Lights, pass.Lens.CameraPosition);
+        var left = int.MaxValue;
+        while (multis.Fresh(ref left) is { } fresh)
+            SyncMultiMesh(ref fresh.Look!.GpuMulti, fresh.Given.Instances.Value!, fresh.Look.Gpu!, fresh.Model, fresh.ObjectId, origin);
+        _nearMultis.Clear();
+        var far = multis.Near(pass.Lens.CameraPosition, casts ? _shadowReach : null, _nearMultis);
+        Stats.Instances += far + _nearMultis.Count;
+        Stats.OutOfRange += far;
+        foreach (var item in _nearMultis)
         {
             var look = item.Look!;
-            Stats.Instances++;
-            if (SyncMultiMesh(ref look.GpuMulti, look.Multi!, look.Gpu!, item.Model, item.ObjectId, origin) is not { } multi)
-                continue;
-            var bounds = multi.WorldBounds;
-            var range = look.Multi!.Range;
+            var multimesh = item.Given.Instances.Value!;
+            var range = multimesh.Range;
+            var ofGpu = multimesh.GpuInstances is not null; // its bounds are those of the source
+            MultiMeshGpu? multi = null;
+            if (ofGpu)
+            {
+                if (!multis.Update(item) || (multi = SyncMultiMesh(ref look.GpuMulti, multimesh, look.Gpu!, item.Model, item.ObjectId, origin)) is null)
+                    continue;
+            }
+
+            var bounds = multi?.WorldBounds ?? multimesh.GetAabb().Transform(item.Model);
             var inRange = VisibilityRange.Holds(System.Numerics.Vector3.Distance(pass.Lens.CameraPosition, bounds.Center), item.Range.Begin, item.Range.End)
                 && range?.IsDrawn(pass.Lens.CameraPosition, item.Model, bounds) != false;
             var hasShadowRange = range?.HasShadowRange == true;
+            var passes = casts && item.Given.CastsShadows && !(range is not null && item.ShadowIsFar)
+                ? CasterPasses(item.Given.ShadowCasterLod, hasShadowRange ? range!.Casts(pass.Lens.CameraPosition, item.Model, bounds) : inRange)
+                : (byte)0;
+            if (multi is null)
+            {
+                // What is not seen is not on the GPU: the instances of a large world, relative to its origin, would all have to be written again when that moves.
+                if (passes == 0 && !inRange)
+                {
+                    Stats.OutOfRange++;
+                    continue;
+                }
+
+                if (passes == 0 && !pass.Lens.Frustum.Intersects(bounds))
+                {
+                    Stats.Culled++;
+                    continue;
+                }
+
+                if (!multis.Update(item) || (multi = SyncMultiMesh(ref look.GpuMulti, multimesh, look.Gpu!, item.Model, item.ObjectId, origin)) is null)
+                    continue;
+            }
+
             PrepareMaterials(look.Materials, look.Extras, CurrentFrame);
             var drawn = new InstanceLook
             {
                 ObjectId = item.ObjectId,
                 Materials = look.Materials,
                 Extras = look.Extras,
-                CasterPasses = pass.Lens.CollectCasters && item.Given.CastsShadows
-                    ? CasterPasses(item.Given.ShadowCasterLod, hasShadowRange ? range!.Casts(pass.Lens.CameraPosition, item.Model, bounds) : inRange)
-                    : (byte)0,
+                CasterPasses = passes,
                 ShadowRange = hasShadowRange,
             };
             AddInstance(pass, drawn, look.Gpu!, item.Model, bounds, multi, IsMirrored(item.Model), inRange, new System.Numerics.Vector2(1f, 0f), LodSelection.MaxScale(item.Model), item.Given.LodBias);

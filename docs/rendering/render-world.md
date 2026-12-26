@@ -87,7 +87,10 @@ world.Spawn(new LocalTransform(quarry), new MultiMeshInstance(ResourceHandle.Of(
   Things that live their own lives are an entity each with a `MeshInstance`: those are drawn together too, and culled one by one.
 - **It is culled as a whole**, has one level of detail and does not dither at the end of its `VisibilityRange`.
 - **Change the resource and it shows**: `SetInstanceTransform`, `VisibleInstanceCount` and the rest. Several entities may share one; each has a buffer of its own.
-- `EntityMultiMeshes` looks at all of them once a frame, and each view tests all. They have no rows in the `RenderWorld`.
+- They have no rows in the `RenderWorld`: `EntityMultiMeshes` reads those that changed, and each view asks it for those `Near` the camera. The trees of a forest say from
+  where they can be seen (`IMultiMeshRange.Reach`: a box and two distances), so the tens of thousands of batches in a large world cost a comparison of two boxes each until the
+  camera comes near. The impostors that cast into the coarse shadow passes from any distance are left out when no shadow of theirs reaches the view (`ShadowReach`: they are
+  not between the sun and what its cascades and the far shadow cover).
 
 ## Areas
 

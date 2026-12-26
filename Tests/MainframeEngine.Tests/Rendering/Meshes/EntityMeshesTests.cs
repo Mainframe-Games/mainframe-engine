@@ -69,6 +69,14 @@ public sealed class EntityMeshesTests : IDisposable
     private Entity Spawn(Vector3 position, Mesh? mesh = null) =>
         _world.Spawn(new LocalTransform(position), default(GlobalTransform), new MeshInstance(ResourceHandle.Of(mesh ?? _box)));
 
+    // As the renderer does for a view.
+    private List<EntityMultiMeshes.Item> Shown(Vector3 camera = default, ShadowReach? shadows = null)
+    {
+        var near = new List<EntityMultiMeshes.Item>();
+        _meshes.Multis.Near(camera, shadows, near);
+        return near.FindAll(_meshes.Multis.Update);
+    }
+
     [Fact]
     public void AMultiMeshIsShownWithALookOfItsOwn()
     {
@@ -78,27 +86,94 @@ public sealed class EntityMeshesTests : IDisposable
         var far = _world.Spawn(new LocalTransform(new Vector3(9, 0, 0)), new MultiMeshInstance(ResourceHandle.Of(grass)));
         Assert.True(_meshes.Any);
         Frame();
+        Assert.Equal(2, Shown().Count);
         Assert.Equal(2, _looks.Count);
         Assert.Equal(0, _render.Count);
-        var shown = _meshes.Multis.Shown.Single(item => item.ObjectId == (EntityMeshes.ObjectIdBit | (uint)near.Index));
+        var shown = Shown().Single(item => item.ObjectId == (EntityMeshes.ObjectIdBit | (uint)near.Index));
         Assert.Equal(new Vector3(1, 2, 3), shown.Model.Translation);
         Assert.Equal(50f, shown.Range.End);
 
         _world.Get<MultiMeshInstance>(near).Visible = false;
         _world.Get<MultiMeshInstance>(far).Material = ResourceHandle.Of<Material>(new StandardMaterial3D());
         Frame();
-        Assert.Equal((uint)far.Index, Assert.Single(_meshes.Multis.Shown).ObjectId & ~EntityMeshes.ObjectIdBit);
+        Assert.Equal((uint)far.Index, Assert.Single(Shown()).ObjectId & ~EntityMeshes.ObjectIdBit);
         Assert.Equal(2, _looks.Count); // the look with the old material is gone
 
         grass.Mesh = null;
         Frame();
-        Assert.Empty(_meshes.Multis.Shown);
+        Assert.Empty(Shown());
 
         _world.Despawn(near);
         _world.Despawn(far);
         Frame();
         Assert.Equal(0, _looks.Count);
         Assert.False(_meshes.Any);
+    }
+
+    private sealed class Between(Aabb bounds, float begin, float end) : IMultiMeshRange
+    {
+        public float End { get; set; } = end;
+        public int Asked { get; private set; }
+        public MultiMeshReach Reach
+        {
+            get
+            {
+                Asked++;
+                return new MultiMeshReach(bounds, begin, End);
+            }
+        }
+
+        public bool HasShadowRange => false;
+
+        public bool IsDrawn(Vector3 camera, in Matrix4x4 model, in Aabb around) => true;
+
+        public bool Casts(Vector3 camera, in Matrix4x4 model, in Aabb around) => true;
+    }
+
+    [Fact]
+    public void MultiMeshesOutOfReachCostNothing()
+    {
+        var range = new Between(new Aabb(new Vector3(-1f), new Vector3(1f)), 10f, 50f);
+        var trees = new MultiMesh { Mesh = _box, InstanceCount = 3, Range = range };
+        var entity = _world.Spawn(new LocalTransform(new Vector3(100, 0, 0)), new MultiMeshInstance(ResourceHandle.Of(trees)) { ShadowCasterLod = ShadowCasterLod.Coarse });
+        Frame();
+        Assert.Empty(Shown()); // 99 m away
+        Assert.Equal(0, _looks.Count);
+        Assert.Single(Shown(new Vector3(52, 0, 0)));
+        Assert.Empty(Shown(new Vector3(48, 0, 0)));
+        Assert.Single(Shown(new Vector3(90, 0, 0))); // the far corners are 11 m away
+        Assert.Empty(Shown(new Vector3(95, 0, 0)));
+
+        var asked = range.Asked;
+        Frame();
+        Frame();
+        Assert.Equal(asked, range.Asked);
+
+        range.End = 200f;
+        _world.Get<MultiMeshInstance>(entity).CastsShadows = true; // whoever changes the range says so
+        Frame();
+        Assert.Single(Shown());
+
+        _world.Get<LocalTransform>(entity).Translation = new Vector3(300, 0, 0);
+        Frame();
+        Assert.Empty(Shown());
+
+        var lights = new LightEnvironment();
+        lights.DirectionalLights.Add(new DirectionalLight { Direction = new Vector3(-1, -1, 0), CastsShadows = true, MaxShadowDistance = 50f });
+        var shadows = new ShadowReach();
+        shadows.Read(lights, default);
+        Assert.Empty(Shown(default, shadows)); // its shadow falls at x = 300
+        _world.Get<LocalTransform>(entity).Translation = new Vector3(300, 300, 0);
+        Frame();
+        Assert.Single(Shown(default, shadows)); // from up there it falls on the camera
+        _world.Get<LocalTransform>(entity).Translation = new Vector3(-300, -300, 0);
+        Frame();
+        Assert.Empty(Shown(default, shadows)); // behind it, seen from the sun
+
+        _world.Despawn(entity);
+        Frame();
+        Assert.Equal(0, _looks.Count);
+        Assert.Equal(0, _meshes.Multis.Count);
     }
 
     [Fact]
