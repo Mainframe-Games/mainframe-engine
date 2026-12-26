@@ -46,11 +46,13 @@ internal sealed unsafe partial class MeshRenderer
             new() { Binding = 6, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = 7, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = 8, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = 9, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = 10, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         _splatLayout = PipelineBuilder.CreateSetLayout(_ctx, bindings, "terrain splat set 2");
         _splatPipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_splatLayout], "mesh (terrain splat)",
             lean: true); // ADR 0299: 3 + 5 + 7 = 15 sampled images (the full set 0 would make 17)
-        _splatSets = new MaterialDescriptorAllocator(_ctx, _splatLayout, SplatSetSamplers, SplatSetImages, storage: 1);
+        _splatSets = new MaterialDescriptorAllocator(_ctx, _splatLayout, SplatSetSamplers, SplatSetImages, storage: 3);
 
         // Weight maps of a material without a (Realistic) terrain: one zero layer, which every map reads (layer 0 everywhere).
         ReadOnlySpan<byte> none = [0, 0, 0, 0];
@@ -346,11 +348,11 @@ internal sealed unsafe partial class MeshRenderer
     /// </summary>
     private void BindSplat(CommandBuffer cb, TerrainSplatGpu splat)
     {
-        if (!ReferenceEquals(splat.SurfCells, SurfCells))
+        if (!ReferenceEquals(splat.SurfCells, SurfCells) || !ReferenceEquals(splat.SurfRelief, SurfRelief(0)))
             WriteSplatSet(splat);
         var set = splat.Set;
         _ctx.Vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _splatPipelineLayout, 2, 1, &set, 0, null);
-        var push = new SurfPush { Patch = Surf.Place, Grid = Surf.Grid, Sea = new Vector4(Surf.Level, 0f, 0f, 0f) };
+        var push = new SurfPush { Patch = Surf.Place, Grid = Surf.Grid, Sea = Surf.Relief?[0].Buffer is null || Surf.Relief[1].Buffer is null ? new Vector4(Surf.Level, 0f, 0f, 0f) : new Vector4(Surf.Level, Surf.Tracks.X, Surf.Tracks.Y, Surf.Tracks.Z) };
         _ctx.Vk.CmdPushConstants(cb, _splatPipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(SurfPush), &push);
     }
 
@@ -360,12 +362,12 @@ internal sealed unsafe partial class MeshRenderer
     {
         public Vector4 Patch; // SurfPatch.Place
         public Vector4 Grid;  // SurfPatch.Grid
-        public Vector4 Sea;   // SurfPatch.Level, 0, 0, 0
+        public Vector4 Sea;   // SurfPatch.Level, SurfPatch.Tracks
     }
 
     private void WriteSplatSet(TerrainSplatGpu splat)
     {
-        splat.SurfCells = SurfCells;
+        (splat.SurfCells, splat.SurfRelief) = (SurfCells, SurfRelief(0));
         _splatSets.Free(splat.SetPool, splat.Set);
         splat.Set = _splatSets.Allocate(out var pool);
         splat.SetPool = pool;
@@ -384,7 +386,10 @@ internal sealed unsafe partial class MeshRenderer
         images[5] = new DescriptorImageInfo { ImageView = weights.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
         images[6] = new DescriptorImageInfo { ImageView = arrays.HeightView(), ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
 
-        var cells = new DescriptorBufferInfo(SurfCells.Handle, 0, Vk.WholeSize);
+        var surf = stackalloc DescriptorBufferInfo[3];
+        surf[0] = new DescriptorBufferInfo(SurfCells.Handle, 0, Vk.WholeSize);
+        surf[1] = new DescriptorBufferInfo(SurfRelief(0).Handle, 0, Vk.WholeSize);
+        surf[2] = new DescriptorBufferInfo(SurfRelief(1).Handle, 0, Vk.WholeSize);
         var writes = stackalloc WriteDescriptorSet[4];
         writes[0] = new WriteDescriptorSet
         {
@@ -418,9 +423,9 @@ internal sealed unsafe partial class MeshRenderer
             SType = StructureType.WriteDescriptorSet,
             DstSet = splat.Set,
             DstBinding = 8,
-            DescriptorCount = 1,
+            DescriptorCount = 3,
             DescriptorType = DescriptorType.StorageBuffer,
-            PBufferInfo = &cells,
+            PBufferInfo = surf,
         };
         _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 4, writes, 0, null);
     }

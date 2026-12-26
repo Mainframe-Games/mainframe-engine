@@ -38,6 +38,7 @@ public sealed class Surfs
     private readonly Action<Shown> _release;
     private World3D? _world3D;
     private Vector3? _eye;
+    private readonly List<SurfPress> _pressing = []; // with the places in the world
 
     internal Surfs(World world)
     {
@@ -70,6 +71,23 @@ public sealed class Surfs
         place.Origin = Vector3.Transform(moved, it.Place.ToMatrix4x4());
         return true;
     }
+
+    /// <summary>
+    /// Has a round body press the sand around the camera in this frame: a foot, a wheel, a crate. It leaves a dent with a rim where it is lower than the ground of the terrain, at most
+    /// 12 cm deep, in the layers with a <see cref="TerrainLayer.Porosity"/>. The tracks stay until a wave of the <see cref="Surf"/> washes them out or the camera is 16 m away.
+    /// What floats (<see cref="Floating3D"/>) does it by itself while it is in the water. Call it in every frame in which the body touches the ground; 64 bodies count.
+    /// </summary>
+    /// <param name="from">The middle of one end, in the world.</param>
+    /// <param name="to">Of the other; the same for a ball.</param>
+    /// <param name="radius">In metres.</param>
+    public void Press(Vector3 from, Vector3 to, float radius)
+    {
+        if (_pressing.Count < SurfTracks.Most && radius > 0f && _slots.InUse > 0)
+            _pressing.Add(new SurfPress(from, radius, to, default, default));
+    }
+
+    /// <summary>The tracks of an entity's <see cref="Surf"/>; null while there are none.</summary>
+    internal SurfTracks? TracksOf(Entity entity) => Of(entity) is null ? null : _slots[_world.Get<Surf>(entity).Slot].Tracks;
 
     /// <inheritdoc cref="Rivers.Sync"/>
     internal bool Sync(World3D world3D)
@@ -155,10 +173,12 @@ public sealed class Surfs
                 if (it.Given.Visible && shown.Cells is null)
                 {
                     ocean.Surf = it.Body;
+                    Track(it, water, rests, middle, axis, eye, delta, world3D);
                     var from = middle - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z);
                     shown = new SurfPatch(water.Shared, new Vector4(from, axis.X, axis.Y), new Vector4(rests ? 0f : water.Settings.Size, water.Settings.Cells, Blend, 1f),
                         it.Place.Origin.Y - world3D.RenderOrigin.Y,
-                        new Vector4(it.Surroundings - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z), 1f / SurroundingSpacing, SurfWater.SurroundingHeights));
+                        new Vector4(it.Surroundings - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z), 1f / SurroundingSpacing, SurfWater.SurroundingHeights),
+                        it.Tracks?.Buffers, it.Tracks?.Place(world3D.RenderOrigin) ?? default);
                 }
 
                 if (rests)
@@ -178,6 +198,42 @@ public sealed class Surfs
         }
 
         world3D.Surf = shown;
+        _pressing.Clear();
+    }
+
+    // What presses the sand, from the first body on.
+    private void Track(Shown it, SurfWater water, bool rests, Vector2 middle, Vector2 axis, Vector3? eye, float delta, World3D world3D)
+    {
+        const float Weight = 0.03f; // metres that a body which floats sinks into the sand where it lies on it
+        if (eye is not { } to)
+            return;
+        var floating = _world.Floaters.Pressing;
+        if (it.Tracks is null)
+        {
+            if (_pressing.Count == 0 && !Any(floating))
+                return;
+            it.Tracks = new SurfTracks(Tree!.Servers.Render!, water);
+        }
+
+        it.Tracks.Follow(to, world3D.OriginCell);
+        foreach (ref readonly var body in floating)
+            Press(it.Tracks, body, Weight);
+        foreach (var body in _pressing)
+            Press(it.Tracks, body, 0f);
+        it.Tracks.Advance(delta, rests ? null : water, middle, axis);
+
+        bool Any(ReadOnlySpan<SurfPress> bodies)
+        {
+            foreach (ref readonly var body in bodies)
+                if (MathF.Min(Above(body.From), Above(body.To)) - Weight < body.Radius)
+                    return true;
+            return false;
+        }
+
+        void Press(SurfTracks tracks, in SurfPress body, float sinks) =>
+            tracks.Press(body.From with { Y = Above(body.From) - sinks }, body.To with { Y = Above(body.To) - sinks }, body.Radius);
+
+        float Above(Vector3 place) => _world.Terrains.TryGetHeight(place.X, place.Z, out var ground) ? place.Y - ground : float.MaxValue;
     }
 
     internal void Clear()
@@ -338,7 +394,8 @@ public sealed class Surfs
             water.Dispose();
         }
 
-        it.Water = null;
+        it.Tracks?.Dispose();
+        (it.Water, it.Tracks) = (null, null);
         it.Body.Report = null;
         _world3D?.Water.Unregister(it.Body);
         if (it.Ocean is { } ocean && ReferenceEquals(ocean.Surf, it.Body))
@@ -352,6 +409,7 @@ public sealed class Surfs
         public Surf Given;
         public Transform3D Place;
         public SurfWater? Water;
+        public SurfTracks? Tracks;
         public Entity Sheet; // without an ocean
         public OceanSurface? Ocean;
         public readonly SurfBody Body = new();
