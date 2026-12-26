@@ -366,12 +366,12 @@ msgstr ""
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:254
-msgid "Navigation 3D"
+msgid "Navigation A* 3D"
 msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:9
-msgid "A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point."
+msgid "A grid on the floor baked from the walls, and dummies whose agents walk to the clicked point."
 msgstr ""
 
 #. RML <span>
@@ -398,7 +398,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:9
-msgid "A navigation mesh baked with Recast over uneven ground: mannequins walk to the clicked surface, up the ramp and the stairs."
+msgid "A navigation mesh baked with Recast over uneven ground: dummies walk to the clicked surface, up the ramp and the stairs."
 msgstr ""
 
 #. RML <h1>
@@ -441,7 +441,7 @@ msgstr ""
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:248
-msgid "Navigation 2D"
+msgid "Navigation A* 2D"
 msgstr ""
 
 #. RML <p>
@@ -571,7 +571,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths3D/panel.rml:9
-msgid "Platforms on PathFollower3Ds carry the mannequin: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgid "Platforms on PathFollower3Ds carry the dummy: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
 msgstr ""
 
 #. RML <span>

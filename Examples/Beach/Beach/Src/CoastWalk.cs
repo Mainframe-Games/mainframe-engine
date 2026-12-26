@@ -20,6 +20,12 @@ public struct CoastWalk()
     /// <summary>Where it begins, in degrees around the middle.</summary>
     [Export] public float StartDegrees = -138f;
 
+    /// <summary>How far it looks along the shore for each metre that it looks out to sea; back when below 0.</summary>
+    [Export] public float Along = -0.7f;
+
+    /// <summary>How far it looks down for each metre that it looks out to sea.</summary>
+    [Export] public float Down = 0.12f;
+
     /// <summary>Reads the water back and checks that it stays where it is (<see cref="CoastTrial"/>). For the scenarios.</summary>
     [Export] public bool Trial;
 
@@ -65,7 +71,7 @@ public static partial class CoastSystems
         terrains.Value.TryGetHeight(stands.X, stands.Z, out var ground);
         var along = Vector3.Cross(out3D, Vector3.UnitY);
         place.Translation = stands with { Y = ground + EyeHeight };
-        var forward = Vector3.Normalize(out3D - along * 0.7f - Vector3.UnitY * 0.12f);
+        var forward = Vector3.Normalize(out3D + along * walk.Along - Vector3.UnitY * walk.Down);
         var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
         var up = Vector3.Cross(right, forward);
         place.Rotation = Quaternion.CreateFromRotationMatrix(new Matrix4x4(

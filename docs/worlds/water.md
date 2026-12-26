@@ -375,8 +375,10 @@ reaching 400 m. Details: [Screen-space reflections → Cost](../rendering/screen
 | Sheet | `FoamTexture` (null: the foam cells), `StreakScale` 4, `StreakLength` 5, `FlowScale` 1, `Roughness` 0.2 |
 | Colour | `WaterColor` sRGB (46, 74, 70), `FoamColor` sRGB (232, 238, 236), `Opacity` 0.7, `Aeration` 1 |
 
-Two layers of the texture stretched along UV.v fall at the vertex speed (× 1 and × 1.35); the sheet whitens with the
-aeration and the streaks, thins out and breaks up over the outer 14 % of its width, and is opaque where white. Lit by the
+The streaks are four layers of noise, from lanes a metre wide down to threads, and the texture as the finest. Every drop keeps its
+pattern from the lip to the base, so the streaks stretch as the water falls faster, and they have the same size on a narrow fall and
+on one of 40 m. Before, the pattern moved at the speed of each vertex, which sheared it into ever smaller cells. The sheet whitens with the
+aeration and the streaks, thins out between the lanes, breaks up at its sides, and is opaque where white. Lit by the
 sky and the sun (two-sided, shadowed), a glow where the sun shines through it, glints on the clear water. Packing:
 albedo = foam colour + opacity, emission = water colour + aeration, uvTransform = streak scale, length, flow scale,
 roughness.

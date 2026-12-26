@@ -364,12 +364,12 @@ msgstr "F12"
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:254
-msgid "Navigation 3D"
-msgstr "Navegación 3D"
+msgid "Navigation A* 3D"
+msgstr "Navegación A* 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:9
-msgid "A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point."
+msgid "A grid on the floor baked from the walls, and dummies whose agents walk to the clicked point."
 msgstr "Una cuadrícula en el suelo horneada a partir de los muros, y maniquíes cuyos agentes caminan hasta el punto pulsado."
 
 #. RML <span>
@@ -396,7 +396,7 @@ msgstr "Malla de navegación 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:9
-msgid "A navigation mesh baked with Recast over uneven ground: mannequins walk to the clicked surface, up the ramp and the stairs."
+msgid "A navigation mesh baked with Recast over uneven ground: dummies walk to the clicked surface, up the ramp and the stairs."
 msgstr "Una malla de navegación horneada con Recast sobre un terreno irregular: los maniquíes caminan hasta la superficie pulsada, por la rampa y las escaleras."
 
 #. RML <h1>
@@ -439,8 +439,8 @@ msgstr "Cruces en transbordador"
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:248
-msgid "Navigation 2D"
-msgstr "Navegación 2D"
+msgid "Navigation A* 2D"
+msgstr "Navegación A* 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/panel.rml:9
@@ -569,7 +569,7 @@ msgstr "Trayectorias 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths3D/panel.rml:9
-msgid "Platforms on PathFollower3Ds carry the mannequin: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgid "Platforms on PathFollower3Ds carry the dummy: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
 msgstr "Las plataformas sobre PathFollower3D llevan el maniquí: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
 
 #. RML <span>

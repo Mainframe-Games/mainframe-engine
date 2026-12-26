@@ -440,7 +440,7 @@
     },
     "EntityScene_lj1o5": {
       "ref": "mdl_3a9e17c05b42",
-      "path": "Assets/Models/Mannequin/mannequin.glb"
+      "path": "Assets/Models/Dummy/dummy.glb"
     },
     "CapsuleShape3D_ss2np": {
       "type": "CapsuleShape3D",
@@ -451,7 +451,7 @@
     },
     "EntityScene_qzwjg": {
       "ref": "mdl_7c41d2f8a06e",
-      "path": "Assets/Models/Mannequin/mannequin_female.glb"
+      "path": "Assets/Models/Dummy/dummy_female.glb"
     },
     "CapsuleShape3D_dd39m": {
       "type": "CapsuleShape3D",

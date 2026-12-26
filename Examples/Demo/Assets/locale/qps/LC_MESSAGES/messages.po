@@ -210,11 +210,11 @@ msgstr "[Séttîñgs (F10 / Stårt) ~~~~]"
 msgid "F12"
 msgstr "[F12 ~]"
 
-msgid "Navigation 3D"
-msgstr "[Ñåvîgåtîöñ 3Ð ~~~]"
+msgid "Navigation A* 3D"
+msgstr "[Ñåvîgåtîöñ Å* 3Ð ~~~]"
 
-msgid "A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point."
-msgstr "[Å grîð öñ thé flöör båkéð fröm thé wålls, åñð måññéqûîñs whösé ågéñts wålk tö thé çlîçkéð pöîñt. ~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "A grid on the floor baked from the walls, and dummies whose agents walk to the clicked point."
+msgstr "[Å grîð öñ thé flöör båkéð fröm thé wålls, åñð ðûmmîés whösé ågéñts wålk tö thé çlîçkéð pöîñt. ~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Visible navigation"
 msgstr "[Vîsîblé ñåvîgåtîöñ ~~~~~]"
@@ -225,8 +225,8 @@ msgstr "[Årrîvéð ~~]"
 msgid "Navigation Mesh 3D"
 msgstr "[Ñåvîgåtîöñ Mésh 3Ð ~~~~]"
 
-msgid "A navigation mesh baked with Recast over uneven ground: mannequins walk to the clicked surface, up the ramp and the stairs."
-msgstr "[Å ñåvîgåtîöñ mésh båkéð wîth Réçåst övér ûñévéñ gröûñð: måññéqûîñs wålk tö thé çlîçkéð sûrfåçé, ûp thé råmp åñð thé ståîrs. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "A navigation mesh baked with Recast over uneven ground: dummies walk to the clicked surface, up the ramp and the stairs."
+msgstr "[Å ñåvîgåtîöñ mésh båkéð wîth Réçåst övér ûñévéñ gröûñð: ðûmmîés wålk tö thé çlîçkéð sûrfåçé, ûp thé råmp åñð thé ståîrs. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Navigation Mesh 2D"
 msgstr "[Ñåvîgåtîöñ Mésh 2Ð ~~~~]"
@@ -249,8 +249,8 @@ msgstr "[Båké ågåîñ ~~]"
 msgid "Ferry crossings"
 msgstr "[Férrý çrössîñgs ~~~~]"
 
-msgid "Navigation 2D"
-msgstr "[Ñåvîgåtîöñ 2Ð ~~~]"
+msgid "Navigation A* 2D"
+msgstr "[Ñåvîgåtîöñ Å* 2Ð ~~~]"
 
 msgid "A grid baked from the walls, mud that costs three times as much, and chasers whose agents walk to the clicked point, steering round each other and the rolling boulder."
 msgstr "[Å grîð båkéð fröm thé wålls, mûð thåt çösts thréé tîmés ås mûçh, åñð çhåsérs whösé ågéñts wålk tö thé çlîçkéð pöîñt, stéérîñg röûñð éåçh öthér åñð thé röllîñg böûlðér. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
@@ -324,8 +324,8 @@ msgstr "[Påûsé ~]"
 msgid "Paths 3D"
 msgstr "[Påths 3Ð ~~]"
 
-msgid "Platforms on PathFollower3Ds carry the mannequin: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
-msgstr "[Plåtförms öñ PåthFöllöwér3Ðs çårrý thé måññéqûîñ: rîðé thé lîft, thé férrý ör thé tûrñtåblé. WÅSÐ wålks, Spåçé jûmps. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Platforms on PathFollower3Ds carry the dummy: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgstr "[Plåtförms öñ PåthFöllöwér3Ðs çårrý thé ðûmmý: rîðé thé lîft, thé férrý ör thé tûrñtåblé. WÅSÐ wålks, Spåçé jûmps. ~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Ride the camera rail"
 msgstr "[Rîðé thé çåmérå råîl ~~~~~]"

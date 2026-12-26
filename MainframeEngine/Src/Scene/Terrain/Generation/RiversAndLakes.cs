@@ -20,6 +20,16 @@ public sealed class RiversAndLakes : TerrainStep
     [Export(Range = "0.5,60,0.5")]
     public float LakeMeters { get; set; } = 10f;
 
+    /// <summary>
+    /// Where the game wants lakes: X and Z in metres from the corner of the land, and Y how deep it is dug, in place of <see cref="LakeMeters"/>. The place is where the water leaves the
+    /// lake, which lies up the valley from there: the largest stream within <see cref="PlaceMeters"/> is dammed. They come before the <see cref="Lakes"/> that find a place by themselves.
+    /// </summary>
+    [Export]
+    public List<Vector3> LakesAt { get; set => field = value ?? []; } = [];
+
+    /// <summary>How far from a place of <see cref="LakesAt"/> the stream may be.</summary>
+    public const float PlaceMeters = 120f;
+
     /// <summary>How many rivers there may be, a tributary counted as one. The largest are taken.</summary>
     [ExportGroup("Rivers")]
     [Export(Range = "0,64,1")]
@@ -45,18 +55,62 @@ public sealed class RiversAndLakes : TerrainStep
     protected internal override void Apply(TerrainField field)
     {
         ArgumentNullException.ThrowIfNull(field);
-        var inLake = DigLakes(field);
+        KeepLandAboveTheSea(field);
+        var inLake = DigLakes(field, out var wanted);
         var drainage = new TerrainDrainage(field.Side);
         drainage.Flood(field.Heights, SeaMeters, field.Cancel);
-        FillLakes(field, drainage, inLake);
+        FillLakes(field, drainage, inLake, wanted);
         new Courses(field, drainage, this).Lay();
     }
 
-    // Lowers the ground above a place in a valley, so that what was a gentle floor becomes a basin. All heights up there go through one rising curve, which leaves no step at the shore.
-    private bool[] DigLakes(TerrainField field)
+    // Inland ground as low as the sea is land all the same when the sea does not reach it from the edge of the map. Without this, a river would end there.
+    private void KeepLandAboveTheSea(TerrainField field)
     {
+        var (side, heights) = (field.Side, field.Heights);
+        if (!Array.Exists(heights, height => height <= SeaMeters))
+            return;
+        var sea = new bool[heights.Length];
+        var open = new Stack<int>();
+        for (var i = 0; i < side; i++)
+        {
+            Reach(i);
+            Reach((side - 1) * side + i);
+            Reach(i * side);
+            Reach(i * side + side - 1);
+        }
+
+        while (open.TryPop(out var i))
+        {
+            var (x, z) = (i % side, i / side);
+            if (x > 0)
+                Reach(i - 1);
+            if (x < side - 1)
+                Reach(i + 1);
+            if (z > 0)
+                Reach(i - side);
+            if (z < side - 1)
+                Reach(i + side);
+        }
+
+        for (var i = 0; i < heights.Length; i++)
+            if (!sea[i] && heights[i] < SeaMeters + 0.1f)
+                heights[i] = SeaMeters + 0.1f;
+
+        void Reach(int i)
+        {
+            if (sea[i] || heights[i] > SeaMeters)
+                return;
+            sea[i] = true;
+            open.Push(i);
+        }
+    }
+
+    // Lowers the ground above a place in a valley, so that what was a gentle floor becomes a basin. All heights up there go through one rising curve, which leaves no step at the shore.
+    private bool[] DigLakes(TerrainField field, out HashSet<int> wantedAt)
+    {
+        wantedAt = [];
         var chosen = new bool[field.Side * field.Side];
-        if (Lakes <= 0)
+        if (Lakes <= 0 && LakesAt.Count == 0)
             return chosen;
         var length = (field.Side - 1) * field.Spacing;
         var side = Math.Clamp((int)MathF.Round(length / Math.Max(4f, field.Spacing)) + 1, 3, field.Side);
@@ -67,10 +121,10 @@ public sealed class RiversAndLakes : TerrainStep
         var filled = drainage.Filled;
         var (first, next) = Donors(drainage);
 
-        var candidates = new List<(int Size, int Place)>();
+        var candidates = new List<(int Size, int Place, float Depth)>();
         var margin = Math.Max(side / 12, 2);
         var stack = new Stack<int>();
-        var depth = Math.Max(LakeMeters, 0.1f);
+        var usual = Math.Max(LakeMeters, 0.1f);
         var number = 0;
         foreach (var place in drainage.Order)
         {
@@ -79,23 +133,26 @@ public sealed class RiversAndLakes : TerrainStep
                 number++ % 6 != 0)
                 continue;
             var size = 0;
-            Above(place, filled[place] + depth, _ => size++);
-            candidates.Add((size, place));
+            Above(place, filled[place] + usual, _ => size++);
+            candidates.Add((size, place, usual));
         }
 
         candidates.Sort(static (a, b) => a.Size != b.Size ? b.Size.CompareTo(a.Size) : a.Place.CompareTo(b.Place));
+        var wanted = LakesAt.Select(at => (int.MaxValue, LargestStream(at), Math.Max(at.Y, 0.1f))).ToArray();
+        candidates.InsertRange(0, wanted);
         var taken = new bool[side * side];
         var change = new float[side * side];
         var made = 0;
-        foreach (var (size, place) in candidates)
+        foreach (var (size, place, depth) in candidates)
         {
-            if (made >= Lakes || size * cell * cell < 400f)
+            if (made >= Lakes + wanted.Length || size * cell * cell < 400f)
                 break;
             var free = true;
             Above(place, filled[place] + 3f * depth, i => free &= !taken[i]);
             if (!free)
                 continue;
-            made++;
+            if (made++ < wanted.Length)
+                wantedAt.Add((int)(place / side * cell / field.Spacing + 0.5f) * field.Side + (int)(place % side * cell / field.Spacing + 0.5f));
             var level = filled[place];
             Above(place, level + 3f * depth, i =>
             {
@@ -132,11 +189,23 @@ public sealed class RiversAndLakes : TerrainStep
             for (var column = 0; column < field.Side; column++)
             {
                 var i = row * field.Side + column;
-                field.Heights[i] += added[i];
+                // No bed at the height of the sea: the water would run away there.
+                field.Heights[i] = Math.Max(field.Heights[i] + added[i], Math.Min(field.Heights[i], SeaMeters + 0.5f));
                 chosen[i] = taken[z * side + Math.Min((int)(column * field.Spacing / cell + 0.5f), side - 1)];
             }
         });
         return chosen;
+
+        int LargestStream(Vector3 at)
+        {
+            var (centerX, centerZ, reach) = ((int)(at.X / cell + 0.5f), (int)(at.Z / cell + 0.5f), (int)(PlaceMeters / cell));
+            var best = Math.Clamp(centerZ, 0, side - 1) * side + Math.Clamp(centerX, 0, side - 1);
+            for (var z = Math.Max(centerZ - reach, 0); z <= Math.Min(centerZ + reach, side - 1); z++)
+                for (var x = Math.Max(centerX - reach, 0); x <= Math.Min(centerX + reach, side - 1); x++)
+                    if (drainage.Area[z * side + x] > drainage.Area[best])
+                        best = z * side + x;
+            return best;
+        }
 
         void Above(int place, float below, Action<int> visit)
         {
@@ -152,7 +221,7 @@ public sealed class RiversAndLakes : TerrainStep
     }
 
     // A hollow that was dug holds water up to where it spills over. All others are filled with soil.
-    private static void FillLakes(TerrainField field, TerrainDrainage drainage, bool[] inLake)
+    private static void FillLakes(TerrainField field, TerrainDrainage drainage, bool[] inLake, HashSet<int> wanted)
     {
         var (side, heights, water, flow) = (field.Side, field.Heights, field.Water, field.Flow);
         var filled = drainage.Filled;
@@ -168,11 +237,13 @@ public sealed class RiversAndLakes : TerrainStep
             lake.Add(start);
             seen[start] = true;
             var (level, chosen, deepest, through) = (filled[start], 0, 0f, 0f);
+            var isWanted = false;
             for (var n = 0; n < lake.Count; n++)
             {
                 var i = lake[n];
                 (level, deepest, through) = (Math.Min(level, filled[i]), Math.Max(deepest, filled[i] - heights[i]), Math.Max(through, flow[i]));
                 chosen += inLake[i] ? 1 : 0;
+                isWanted |= wanted.Contains(i);
                 var (x, z) = (i % side, i / side);
                 Visit(x > 0, i - 1);
                 Visit(x < side - 1, i + 1);
@@ -180,7 +251,7 @@ public sealed class RiversAndLakes : TerrainStep
                 Visit(z < side - 1, i + side);
             }
 
-            var holds = chosen * 2 > lake.Count && deepest > 0.5f && lake.Count * field.Spacing * field.Spacing > 300f;
+            var holds = (isWanted || chosen * 2 > lake.Count) && deepest > 0.5f && lake.Count * field.Spacing * field.Spacing > 300f;
             foreach (var i in lake)
             {
                 if (holds && heights[i] < level - 0.02f)

@@ -25,7 +25,7 @@ public struct ChaseTarget3D
     public bool KeepsHeight;
 }
 
-/// <summary>The Navigation 3D and Navigation Mesh 3D scenes: the chasers, the click and the controls.</summary>
+/// <summary>The Navigation A* 3D and Navigation Mesh 3D scenes: the chasers, the click and the controls.</summary>
 public static partial class Chase3D
 {
     /// <summary>The target is a disc: this far above the place itself.</summary>
@@ -85,7 +85,7 @@ public static partial class Chase3D
     }
 
     /// <summary>Spawns the chasers of a scene and the target they go to: the first on it, the others on a ring around it.</summary>
-    /// <param name="models">Gets their mannequins.</param>
+    /// <param name="models">Gets their dummies.</param>
     /// <param name="target">On the ground.</param>
     /// <param name="start">Where the chaser of a number stands first.</param>
     internal static void SpawnChasers(World world, List<SceneEntities> models, Dictionary<string, Entity> ids, Vector3 target, bool keepsHeight, float disc, int count, Func<int, Vector3> start, float ring, float arrives)

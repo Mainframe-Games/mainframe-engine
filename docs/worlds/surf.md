@@ -36,7 +36,7 @@ An `Ocean` within half a metre of the level of a `Surf` drives it and draws it, 
 - **Look.** There is no second mesh and no hole. `share.comp` packs the simulated cells into a buffer, and the ocean's shaders read height, slope, foam and flow from it over the square, blended in over the outer 6 m (`include/surf_cells.slang`).
   Colour, ripples, reflections and refraction are the ocean's, so there is nothing to match along a seam; only the simulated foam has a pattern of its own, bubbles and streaks that can cover the water whole. Dry cells are not drawn.
 - **Shallows.** Seen from low down, a straight line through the water passes over a bed that falls away, and the green of the shallows ended in a line. So the ocean knows how deep it is: inside the square from the simulation, and around it from the
-  terrain's heights, 512 m across at every 4 m, which are read again a few rows a frame when the camera has gone 80 m. It looks up the bed where still water shows it on the screen. Where the dry beach or something that floats stands in front of that place, it takes the sand nearest below that for the bed.
+  terrain's heights, 512 m across at every 4 m, which are read again a few rows a frame when the camera has gone 80 m. It looks up the bed where still water shows it on the screen. Where the dry beach or something that floats stands in front of that place, or a far wave has the lookup pass over the bed into the dark behind it, it takes the sand nearest below that for the bed.
 - **Steep water.** At a beach the ocean bends the view of the bed only as far as the water is deep, does not mirror ripples that face away, and lets light through the front of a wave.
 - **Upscalers.** For [DLSS](../rendering/post-processing.md#dlss) the simulated water has its own depth and motion (`WaterSceneDepth`): its foam came from upstream, and its surface rose or fell by as much as the water ran together or apart.
 - **One a world.** An ocean draws the first visible `Surf` in it. For a coast, have it follow the camera.
@@ -54,6 +54,22 @@ new TerrainLayer { Name = "Sand", Porosity = 1f, ... }
 - **Outside it**, up to about half a metre above the sea looks wet, for the coast goes on.
 - It needs an `Ocean` around the `Surf`. Close above the sea the sand is always damp.
 
+## Tracks
+
+The sand around the camera keeps tracks: a dent with a rim, up to 12 cm deep, in ground with a `Porosity`. A wave that runs over them washes them out, the faster it flows the sooner; dry sand slides back into a steep dent, damp sand holds.
+
+```csharp
+static void Tread(Res<Surfs> surfs, ...) => surfs.Value.Press(heel, toe, radius: 0.045f); // in every frame in which the foot is down
+```
+
+- **`Res<Surfs>.Value.Press(from, to, radius)`** has a round body press the sand in this frame. Its depth is how far it is below the ground of the terrain, so let a foot sink in by a few centimetres. 64 bodies count.
+- **What floats** ([`Floating3D`](water.md#floating)) does it by itself where it touches the ground in the water.
+- **Where.** The tracks are 2048 × 2048 cells of 1.6 cm (`tracks.comp`, `SurfTracks`), 32 m around the camera; those that fall behind are gone. They need an `Ocean` around the `Surf`, and are there where the water rests too, up a dune.
+- **They are light, not shape:** the terrain's mesh stays as it is, and collisions know nothing of them.
+- They take 34 MB and their time on the GPU from the first body on, and nothing before.
+
+`Examples/Beach/Assets/Scenes/footprints.mfscene` has somebody walk along the shore ahead of the camera.
+
 ## Along a coast
 
 With `FollowCamera` one `Surf` does for a coast of any length. It needs an ocean; its entity then gives the sea level and the directions of the sides, and may stand anywhere.
@@ -65,6 +81,8 @@ world.Spawn(new LocalTransform(new Vector3(0f, seaLevel, 0f)), new Surf { Size =
 - **Moves.** The square moves in steps of a 32nd of its side. `shift.comp` hands each cell the water and wetness of the cell that was at its place in the world and `settle.comp` puts them back, so the water stays where it is.
   New cells begin with the ocean's waves, in the band where those are mixed in anyway.
 - **Ground.** The terrain is read again for the new cells only. Ground a kernel changed goes back to the terrain's when the square moves.
+  When a tile of a [streamed land](terrain-worlds.md) comes or goes under the square, all of it is read again and the water begins anew.
+- **Other water.** Only the ocean takes the shape of the surf. A lake or a river above the sea keeps its own.
 - **Rest.** Without ground between 6 m below and 1.5 m above the sea in the square, no kernel runs and the ocean draws the sea alone.
 - **Place.** `Res<Surfs>.Value.TryGetPlace(entity, out var place)` says where the cells are now, for passes of a game.
 - A jump of the camera by more than the square reads all of the ground in that frame.
@@ -88,7 +106,6 @@ lost by it. Up to 32 bodies at a time, those that are in water; without any the 
 These are the next steps of the [plan](../proposals/beach-simulation-demo.md#water-in-the-engine-b5):
 
 - Past the sides of the square the ocean's waves do not know the depth, so a trough can bare the sand in the shallows. A larger `Size` moves that further away.
-- What walks on a terrain leaves no tracks in it.
 - Without an ocean, waves are the same for all surfs of a world: two with different `WaveHeight` draw their open sea with the waves of one of them.
 
 ## `SurfWater` in code
@@ -125,7 +142,7 @@ A kernel of a game reads the cells with `import mainframe.shallow_water;`.
 ## Tests
 
 The scenarios of `Examples/Beach` check the water against numbers: still water stays still, a closed basin keeps its water, a breaking dam is no faster than theory, ten minutes stay finite, and waves run up the sand and drain back.
-`island` runs the component on a terrain in an ocean, and `coast` walks 80 m along its shore and compares the water of each place before and after a move, and with what `WaterQueries` say. `driftwood` drops trunks and checks that they splash and float. `StepClockTests`, `SurfTests`, `BuoyancyTests` and `FloatersTests` need no GPU.
+`island` runs the component on a terrain in an ocean, and `coast` walks 80 m along its shore and compares the water of each place before and after a move, and with what `WaterQueries` say. `driftwood` drops trunks and checks that they splash and float. `SurfRenderTests` reads the tracks back. `StepClockTests`, `SurfTests`, `BuoyancyTests` and `FloatersTests` need no GPU.
 
 ## Related
 

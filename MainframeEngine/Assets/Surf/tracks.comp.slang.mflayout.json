@@ -1,0 +1,37 @@
+{
+  "format": 1,
+  "kind": "compute",
+  "pushSize": 48,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "bodies",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "water",
+      "binding": 1,
+      "readOnly": true
+    },
+    {
+      "name": "wetness",
+      "binding": 2,
+      "readOnly": true
+    },
+    {
+      "name": "tracks",
+      "binding": 3,
+      "readOnly": true
+    },
+    {
+      "name": "next",
+      "binding": 4,
+      "readOnly": false
+    }
+  ]
+}

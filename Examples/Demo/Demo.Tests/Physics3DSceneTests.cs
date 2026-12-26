@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>Physics 3D: the crates, the pusher, the mannequin, the joints and the controls.</summary>
+/// <summary>Physics 3D: the crates, the pusher, the dummy, the joints and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
 public sealed class Physics3DSceneTests() : SceneTest("physics_3d", static servers => servers.Register(new PhysicsServer3D(new PhysicsSettings3D())))
 {
@@ -86,22 +86,22 @@ public sealed class Physics3DSceneTests() : SceneTest("physics_3d", static serve
     }
 
     [Fact]
-    public void TheMannequinStandsUntilACrateHitsItThenFallsAndResetStandsItUp()
+    public void TheDummyStandsUntilACrateHitsItThenFallsAndResetStandsItUp()
     {
         Tick(60);
-        Assert.False(Read<Ragdoll>("mannequinFigure/Armature").Simulated);
+        Assert.False(Read<Ragdoll>("dummyFigure/Armature").Simulated);
         var head = BodyOf("Head");
         var standing = PlaceOf(head);
         Assert.InRange(standing.Y, 1.55f, 1.85f);
 
         Drop(standing + new Vector3(0.1f, 1.5f, 0));
         Tick(180);
-        Assert.Equal((true, 1), (Read<Ragdoll>("mannequinFigure/Armature").Simulated, Read<Mannequin3D>("mannequinFigure/Armature").Falls));
+        Assert.Equal((true, 1), (Read<Ragdoll>("dummyFigure/Armature").Simulated, Read<Dummy3D>("dummyFigure/Armature").Falls));
         Assert.True(PlaceOf(head).Y < 1f, $"knocked down: head at {PlaceOf(head)}");
 
         Press("reset");
         Tick(30);
-        Assert.False(Read<Ragdoll>("mannequinFigure/Armature").Simulated);
+        Assert.False(Read<Ragdoll>("dummyFigure/Armature").Simulated);
         Assert.InRange(Vector3.Distance(PlaceOf(head), standing), 0f, 0.05f); // it breathes
     }
 
