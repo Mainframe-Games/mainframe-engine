@@ -55,9 +55,11 @@ Proposed design · Diagram · Task list · Open questions. See [milestones.md](m
 | [Mobile platform services](proposals/mobile-services.md): IAP, achievements/leaderboards/cloud saves, consent + ads, notifications, analytics/crash reporting via `mfplatform` shims | M13 |
 | [Consoles (PS5 + Xbox Series)](proposals/consoles.md): public readiness (M11 shaped for D3D12 and a console API, NativeAOT, platform seams, console-ready checklist), private ports after program access | — |
 | [Terrain](proposals/terrain.md): `Terrain`, Faceted and Realistic profiles, Terrain dock, `MultiMesh` scatter | G8a |
+| [Terrain generation](proposals/terrain-generation.md): recipes, erosion, rivers and surfaces from a simulation, `mfe terrain` | — |
 | [Procedural trees](worlds/procedural-trees.md): Ez Tree port, LowPoly and Realistic styles, wind, impostors | G8b |
 | [Water](proposals/water.md): ponds and lakes, `River` streams, `WaterMaterial3D`, open ocean G8c.12 | G8c |
 | [A beach that simulates its water and sand](proposals/beach-simulation-demo.md): a demo with a shallow-water grid, wet sand and floating bodies | — |
+| [DLSS upscaling for RTX cards](proposals/dlss.md): a hook for upscalers and the opt-in package `MainframeEngine.Dlss`, with TAAU everywhere else | — |
 | [Forest visual quality](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#visual-quality-g8e): the Unreal look in eight phases (probe GI, shadows, volumetrics, post, Ez Tree foliage, water, art, upscaling) | G8e |
 | [2D skeletal animation](proposals/skeleton-2d.md): engine-owned Spine-style rigs and clips, compute skinning, Spine JSON import · [Skeleton editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/skeleton-2d-editor.md) (editor repo) · [Animation graph](proposals/animation-graph.md) | G17 |
 
