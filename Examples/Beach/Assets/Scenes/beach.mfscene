@@ -7,11 +7,17 @@
       "props": {
         "Sky": {
           "res": "sky"
-        }
+        },
+        "AmbientSource": "Sky",
+        "FogEnabled": true,
+        "FogDensity": 0.0012
       }
     },
     "sky": {
-      "type": "Sky"
+      "type": "Sky",
+      "props": {
+        "Mode": "Physical"
+      }
     }
   },
   "environment": {
@@ -22,20 +28,20 @@
       "id": "camera",
       "components": {
         "CameraView": {
-          "Fov": 55,
-          "Far": 300
+          "Fov": 60,
+          "Far": 2500
         },
         "LocalTransform": {
           "Translation": [
-            26,
-            9,
-            24
+            23,
+            4.6,
+            15
           ],
           "Rotation": [
-            -0.157379,
-            0.416198,
-            0.073387,
-            0.892539
+            -0.072772,
+            0.42918,
+            0.034718,
+            0.899613
           ]
         }
       }
@@ -43,13 +49,20 @@
     {
       "id": "sun",
       "components": {
-        "DirectionalLightSource": {},
+        "DirectionalLightSource": {
+          "Color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "Energy": 2.4
+        },
         "LocalTransform": {
           "Rotation": [
-            -0.4082179,
-            0.23456971,
-            0.10938165,
-            0.87542605
+            0.136859,
+            0.855554,
+            0.286188,
+            -0.409137
           ]
         }
       }

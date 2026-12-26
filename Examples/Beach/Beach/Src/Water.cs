@@ -51,6 +51,8 @@ public sealed class Water : IServer
     // A frame of twice the usual length still keeps up.
     private const int LongestFrame = 2;
 
+    private static readonly string[] s_waveNames = [.. Enumerable.Range(0, Sea.Count).Select(static i => $"sea_wave{i}")];
+
     [StructLayout(LayoutKind.Sequential)]
     private record struct Push(int Cells, float CellSize, float Step, float Manning, float SeaBand, float SeaDepth, float FoamLife, float Soaking, Sea.Waves Waves);
 
@@ -139,8 +141,7 @@ public sealed class Water : IServer
             _passes[i].Enabled = i < due * 2;
         _enabled = due;
         if (Patch.WaveHeight > 0f)
-            for (var i = 0; i < due; i++)
-                _passes[i * 2 + 1].SetPushData(PushAt(Steps + i + 1));
+            SendWaves(due);
         Steps += due;
         _trial?.Watch();
     }
@@ -160,6 +161,17 @@ public sealed class Water : IServer
         return pass;
     }
 
+    // To the kernels for each step of the frame, and to the shader of the open sea for the last one.
+    private void SendWaves(int steps)
+    {
+        for (var i = 0; i < steps; i++)
+            _passes[i * 2 + 1].SetPushData(PushAt(Steps + i + 1));
+        var push = PushAt(Steps + steps);
+        for (var i = 0; i < Sea.Count; i++)
+            _render.SetGlobalShaderParameter(s_waveNames[i], push.Waves[i]);
+        _render.SetGlobalShaderParameter("sea_depth", push.SeaDepth);
+    }
+
     private Push PushAt(long step)
     {
         var (band, depth) = Patch.WaveHeight > 0f ? (SeaBand, -Shores.Bed(Patch.Shore, Patch.Size, -Patch.Size / 2f, 0f)) : (0f, 1f);
@@ -168,6 +180,13 @@ public sealed class Water : IServer
 
     private void Show(World world)
     {
+        // A trial is about numbers; the full look would only make it slow on a software renderer.
+        if (Patch.Shore == Shore.Beach && !Patch.Trial)
+        {
+            BeachView.Spawn(world, Patch.Size, Patch.Cells, _surface.Texture, _drift.Texture);
+            return;
+        }
+
         var sand = new StandardMaterial3D { AlbedoColor = Color.FromArgb(188, 176, 150), Roughness = 0.9f };
         world.Spawn(new LocalTransform(), new MeshInstance(ResourceHandle.Of<Mesh>(Sand()), ResourceHandle.Of<Material>(sand)));
 

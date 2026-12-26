@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "kind": "spatial",
+  "vertex": false,
+  "fragment": true,
+  "blockSize": 64,
+  "modes": {
+    "blend": 0,
+    "cull": "Back",
+    "depthDraw": "Opaque",
+    "alpha": "Opaque",
+    "noDepthTest": false,
+    "unshaded": false,
+    "lightOnly": false,
+    "worldVertexCoords": false,
+    "noFog": false,
+    "blinnPhong": false
+  },
+  "uniforms": [
+    {
+      "name": "surface",
+      "type": "Sampler2D",
+      "arrayLength": 0,
+      "offset": 0,
+      "size": 0,
+      "stride": 0,
+      "color": false,
+      "binding": 1,
+      "filter": "Linear",
+      "repeat": "Disabled",
+      "defaultTexture": "White"
+    },
+    {
+      "name": "patchSize",
+      "type": "Float",
+      "arrayLength": 0,
+      "offset": 0,
+      "size": 4,
+      "stride": 4,
+      "default": [
+        64
+      ],
+      "color": false,
+      "binding": -1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    },
+    {
+      "name": "drySand",
+      "type": "Vec3",
+      "arrayLength": 0,
+      "offset": 16,
+      "size": 12,
+      "stride": 12,
+      "default": [
+        0.74,
+        0.62,
+        0.46
+      ],
+      "color": true,
+      "binding": -1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    },
+    {
+      "name": "wetSand",
+      "type": "Vec3",
+      "arrayLength": 0,
+      "offset": 32,
+      "size": 12,
+      "stride": 12,
+      "default": [
+        0.42,
+        0.32,
+        0.23
+      ],
+      "color": true,
+      "binding": -1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    },
+    {
+      "name": "rock",
+      "type": "Vec3",
+      "arrayLength": 0,
+      "offset": 48,
+      "size": 12,
+      "stride": 12,
+      "default": [
+        0.44,
+        0.41,
+        0.38
+      ],
+      "color": true,
+      "binding": -1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    }
+  ],
+  "varyings": []
+}
