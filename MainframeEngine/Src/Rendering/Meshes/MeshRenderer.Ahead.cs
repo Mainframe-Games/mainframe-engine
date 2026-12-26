@@ -86,14 +86,14 @@ internal sealed unsafe partial class MeshRenderer
         if (_aheadFrame == CurrentFrame || TexturesAhead == 0)
             return;
         _aheadFrame = CurrentFrame;
-        var atOnce = SceneLoadPacing.IsActive ? AheadAtOnceLoading : AheadAtOnce;
+        var atOnce = SceneLoadPacing.IsLoading ? AheadAtOnceLoading : AheadAtOnce;
         while (_aheadWork.Count < atOnce && _aheadQueue.TryDequeue(out var next))
         {
             if (IsAhead(next))
                 _aheadWork.Add((next, ImagePrefetch.Ahead(next.Texture, next.Slot, _ctx)));
         }
 
-        var uploads = SceneLoadPacing.IsActive ? AheadAtOnceLoading : 1;
+        var uploads = SceneLoadPacing.IsLoading ? AheadAtOnceLoading : 1;
         for (var i = 0; i < _aheadWork.Count && uploads > 0; i++)
         {
             var (texture, work) = _aheadWork[i];

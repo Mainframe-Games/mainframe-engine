@@ -32,6 +32,9 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
     /// <summary>The mesh and materials are on the GPU, and there is something to draw.</summary>
     public bool Ready;
 
+    /// <summary>No entity shows it yet, and it is not on the GPU: a few of these are done each frame.</summary>
+    public bool Waits;
+
     /// <summary>The last <see cref="IEntityLooks.Update"/> changed something the instances' columns depend on.</summary>
     public bool Changed;
 
@@ -95,6 +98,7 @@ internal sealed class EntityMeshes : IJobChunk
     private const int SkinnedWeight = 64; // a palette takes as long as about this many matrices
     private const int PageBits = 10;
     private const int RowsPerPage = 1 << PageBits;
+    private const int HiddenPerFrame = 4; // looks that no entity shows yet and that are put on the GPU in a frame: a tile of a terrain comes with hundreds
     private const int RowsForJobs = 1024; // fewer are written before a sleeping worker would have started
 
     private static readonly ProfilerMarker ExtractMarker = new("Entity meshes extract", ProfilerCategory.Render);
@@ -119,6 +123,7 @@ internal sealed class EntityMeshes : IJobChunk
     private WorldCell _origin;
     private uint _lastRun;
     private uint _frame;
+    private int _hiddenLeft;
     private bool _moves;
 
     /// <summary>What the render world was last told of an entity.</summary>
@@ -218,6 +223,7 @@ internal sealed class EntityMeshes : IJobChunk
         var all = origin != _origin;
         _origin = origin;
         var looksChanged = false;
+        _hiddenLeft = HiddenPerFrame;
         for (var i = 0; i < _followed.Count;)
         {
             var look = _followed[i];
@@ -227,8 +233,13 @@ internal sealed class EntityMeshes : IJobChunk
                 continue;
             }
 
-            renderer.Update(look);
-            looksChanged |= look.Changed;
+            if (!look.Waits || look.Shown > 0 || TakesHidden())
+            {
+                look.Waits = false;
+                renderer.Update(look);
+                looksChanged |= look.Changed && look.Shown > 0; // hidden ones are read when they are shown
+            }
+
             i++;
         }
 
@@ -436,7 +447,9 @@ internal sealed class EntityMeshes : IJobChunk
         {
             look = new EntityLook(instance.Mesh, instance.Material, instance.Overlay, owner);
             _looks.Add(key, look);
-            _renderer!.Update(look);
+            look.Waits = !instance.Visible && !TakesHidden();
+            if (!look.Waits)
+                _renderer!.Update(look);
             look.Changed = false; // for those that have had it before, and there are none
             Follow(look);
         }
@@ -449,11 +462,16 @@ internal sealed class EntityMeshes : IJobChunk
     private void Show(EntityLook look)
     {
         look.Shown++;
-        if (look.Followed >= 0)
+        if (look.Followed >= 0 && look.Ready)
             return;
+        look.Waits = false;
         _renderer!.Update(look);
-        Follow(look);
+        if (look.Followed < 0)
+            Follow(look);
     }
+
+    // Whether there is time in this frame for one more look that nothing shows. Behind a loading screen there always is.
+    private bool TakesHidden() => SceneLoadPacing.IsLoading || _hiddenLeft-- > 0;
 
     private void Follow(EntityLook look)
     {
