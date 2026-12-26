@@ -3,6 +3,7 @@
 // (c0, c1.x, c1.y, c1.z; SphericalHarmonics in C#, band 1 as a vector in x, y, z order) per probe:
 //   slab 0 sky visibility (0..1 per direction), slabs 1-3 bounce radiance red, green, blue (ambient units), slab 4 the
 //   ground height under each column in r (terrain-following layouts).
+// Voxel GI (ADR 0448) has up to three such grids, cascades, behind each other along z.
 // FrameData.probe* describe the grid (frame.slang). Without a volume probeOrigin.w is 0, probesActive() is false and the
 // lit shaders take their old paths (bit-exact frames); the binding then holds a 1×1×1 zero volume that is never read.
 #pragma once
@@ -75,34 +76,98 @@ float probeLayerCoordinate(float height)
     return dot(f0, m0) + dot(f1, m1);
 }
 
-// The probes at world position p (already offset off the surface by the caller): five fetches for a terrain-following
-// volume (the ground height, then the four slabs), four for a box. Trilinear in x and z (and between layers), clamped to
-// the grid; Y is clamped to each slab's texel centres, so the hardware filter never blends two slabs.
-ProbeSample sampleProbes(float3 p)
+// A grid of the volume: the bake, or a cascade of the voxel GI (ADR 0448), which lie behind each other along z.
+struct ProbeGrid
+{
+    float3 origin;
+    float3 perMetre; // 1 / spacing
+    float first;     // the first of its slices
+};
+
+ProbeGrid probeGrid(int cascade)
+{
+    ProbeGrid grid;
+    grid.origin = frame.probeOrigin.xyz;
+    grid.perMetre = frame.probeSpacing.xyz;
+    grid.first = float(cascade) * frame.probeCounts.z;
+    if (cascade > 0)
+    {
+        grid.origin = frame.probeCascades[cascade - 1].xyz;
+        grid.perMetre = float3(frame.probeCascades[cascade - 1].w);
+    }
+
+    return grid;
+}
+
+// How far inside a cascade p is, in probes from its nearest edge.
+float probeInset(ProbeGrid grid, float3 p)
+{
+    float3 g = (p - grid.origin) * grid.perMetre;
+    float3 inset = min(g, frame.probeCounts.xyz - 1.0 - g);
+    float across = min(inset.x, inset.z);
+    return frame.probeSpacing.w > 0.5 ? across : min(across, inset.y);
+}
+
+// The finest cascade that p is in, or the last.
+int probeCascade(float3 p)
+{
+    int last = int(frame.probeTint.w + 0.5);
+    int cascade = 0;
+    while (cascade < last && probeInset(probeGrid(cascade), p) <= 0.0)
+        cascade++;
+    return cascade;
+}
+
+// Where p is in the texture: x and z, and the layer (y) with the ground looked up for a terrain-following volume.
+float3 probeCoordinates(ProbeGrid grid, float3 p)
 {
     float3 counts = frame.probeCounts.xyz;
     float layers = counts.y;
-    float rows = 5.0 * layers;
-    float2 g = clamp((p.xz - frame.probeOrigin.xz) * frame.probeSpacing.xz, float2(0.0), counts.xz - 1.0);
-    float2 uv = (g + 0.5) / counts.xz;
-
+    float2 g = clamp((p.xz - grid.origin.xz) * grid.perMetre.xz, float2(0.0), counts.xz - 1.0);
+    float2 uv = (g + float2(0.5, 0.5 + grid.first)) / float2(counts.x, counts.z * (1.0 + frame.probeTint.w));
     float layer;
     if (frame.probeSpacing.w > 0.5)
-    {
-        float ground = probeVolume.SampleLevel(float3(uv.x, (4.0 * layers + 0.5) / rows, uv.y), 0.0).r;
-        layer = probeLayerCoordinate(p.y - ground);
-    }
+        layer = probeLayerCoordinate(p.y - probeVolume.SampleLevel(float3(uv.x, (4.0 * layers + 0.5) / (5.0 * layers), uv.y), 0.0).r);
     else
+        layer = clamp((p.y - grid.origin.y) * grid.perMetre.y, 0.0, layers - 1.0);
+    return float3(uv.x, layer + 0.5, uv.y);
+}
+
+ProbeSample sampleProbeGrid(ProbeGrid grid, float3 p)
+{
+    float layers = frame.probeCounts.y;
+    float rows = 5.0 * layers;
+    float3 at = probeCoordinates(grid, p);
+    ProbeSample s;
+    s.sky = probeVolume.SampleLevel(float3(at.x, at.y / rows, at.z), 0.0);
+    s.red = probeVolume.SampleLevel(float3(at.x, (layers + at.y) / rows, at.z), 0.0);
+    s.green = probeVolume.SampleLevel(float3(at.x, (2.0 * layers + at.y) / rows, at.z), 0.0);
+    s.blue = probeVolume.SampleLevel(float3(at.x, (3.0 * layers + at.y) / rows, at.z), 0.0);
+    return s;
+}
+
+// The probes at world position p (already offset off the surface by the caller): five fetches for a terrain-following
+// volume (the ground height, then the four slabs), four for a box; twice that in the band where a cascade fades into the
+// next. Trilinear in x and z (and between layers), clamped to the grid; Y is clamped to each slab's texel centres and z to
+// each cascade's, so the hardware filter never blends two slabs or cascades.
+ProbeSample sampleProbes(float3 p)
+{
+    int cascade = probeCascade(p);
+    ProbeGrid grid = probeGrid(cascade);
+    ProbeSample s = sampleProbeGrid(grid, p);
+    if (frame.probeTint.w > 0.5 && cascade < int(frame.probeTint.w + 0.5))
     {
-        layer = clamp((p.y - frame.probeOrigin.y) * frame.probeSpacing.y, 0.0, layers - 1.0);
+        float inside = saturate(probeInset(grid, p) * 0.25);
+        if (inside < 1.0)
+        {
+            ProbeSample next = sampleProbeGrid(probeGrid(cascade + 1), p);
+            s.sky = lerp(next.sky, s.sky, inside);
+            s.red = lerp(next.red, s.red, inside);
+            s.green = lerp(next.green, s.green, inside);
+            s.blue = lerp(next.blue, s.blue, inside);
+        }
     }
 
-    float v = layer + 0.5;
-    ProbeSample s;
-    s.sky = probeVolume.SampleLevel(float3(uv.x, v / rows, uv.y), 0.0);
-    s.red = probeVolume.SampleLevel(float3(uv.x, (layers + v) / rows, uv.y), 0.0);
-    s.green = probeVolume.SampleLevel(float3(uv.x, (2.0 * layers + v) / rows, uv.y), 0.0);
-    s.blue = probeVolume.SampleLevel(float3(uv.x, (3.0 * layers + v) / rows, uv.y), 0.0);
     return s;
 }
 
@@ -113,17 +178,8 @@ float3 probeOpenSky(float3 p)
 {
     if (!probesActive())
         return float3(1.0);
-    float3 counts = frame.probeCounts.xyz;
-    float layers = counts.y;
-    float rows = 5.0 * layers;
-    float2 g = clamp((p.xz - frame.probeOrigin.xz) * frame.probeSpacing.xz, float2(0.0), counts.xz - 1.0);
-    float2 uv = (g + 0.5) / counts.xz;
-    float layer;
-    if (frame.probeSpacing.w > 0.5)
-        layer = probeLayerCoordinate(p.y - probeVolume.SampleLevel(float3(uv.x, (4.0 * layers + 0.5) / rows, uv.y), 0.0).r);
-    else
-        layer = clamp((p.y - frame.probeOrigin.y) * frame.probeSpacing.y, 0.0, layers - 1.0);
-    float sky = probeVolume.SampleLevel(float3(uv.x, (layer + 0.5) / rows, uv.y), 0.0).r;
+    float3 at = probeCoordinates(probeGrid(probeCascade(p)), p);
+    float sky = probeVolume.SampleLevel(float3(at.x, at.y / (5.0 * frame.probeCounts.y), at.z), 0.0).r;
     return probeSkyLight(saturate(2.0 * kProbeY0 * sky));
 }
 

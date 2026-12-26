@@ -228,7 +228,8 @@ bed's). Spine and the overloads without `ssao` are unchanged.
 plus sky light occlusion) is baked global illumination for a region: a grid of probes, each storing how much of the sky
 it sees in every direction and the light bounced to it. Every lit surface in the world samples it, so the shade under a
 canopy loses most of the sky and takes the colour of what surrounds it, and reflections there are occluded too. Code in
-[`Src/Lighting/Probes/`](../../MainframeEngine/Src/Lighting/Probes/).
+[`Src/Lighting/Probes/`](../../MainframeEngine/Src/Lighting/Probes/). A world with a `VoxelGi` takes the same light from
+probes worked out while it runs: [Voxel global illumination](voxel-gi.md).
 
 | Type | What |
 |---|---|

@@ -117,4 +117,32 @@ public class LightProbeRenderTests
         Gates.AssertValidationClean(result);
         AssertSelfChecks(result); // the re-bake ran through the window
     }
+
+    // ADR 0448: the same shed lit by a VoxelGi, whose probes are worked out on the GPU.
+    [Fact]
+    public void VoxelGiLightsTheRedWallsFloorAndShadesTheShed()
+    {
+        var result = HostRunner.Run("probes", Output("probes-voxels"), "--capture", $"{Host.Scenes.ProbesScene.VoxelFrame}", "--count", "10", "--hidden");
+        Gates.AssertValidationClean(result);
+        AssertSelfChecks(result);
+        Gates.AssertMatchesGolden(result, Host.Scenes.ProbesScene.VoxelFrame, goldenFile: "probes-voxels_frame0120.png");
+    }
+
+    [Fact]
+    public void VoxelGiDarkensTheShedAsTheBakeDoes()
+    {
+        var result = HostRunner.Run("probes", Output("probes-voxels-sky"), "--capture", $"{Host.Scenes.ProbesScene.VoxelFrame}", "--count", "11", "--hidden");
+        Gates.AssertValidationClean(result);
+        AssertSelfChecks(result);
+    }
+
+    [Fact]
+    public void VoxelGiAllocatesNothingPerFrame()
+    {
+        const int warmup = 60, measured = 240;
+        var result = HostRunner.Run("probes", Output("probes-voxels-alloc"), "--count", "12", "--jitter", "--alloc", $"{warmup}:{measured}", "--hidden");
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Voxel GI allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+        Gates.AssertValidationClean(result);
+    }
 }
