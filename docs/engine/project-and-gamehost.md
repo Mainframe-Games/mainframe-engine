@@ -250,6 +250,7 @@ does not load), 64 (bad command line), 70 (unhandled exception) or the game's ow
 | `--watch-code` | build and reload the game's code when a source file is saved; Debug builds only ([Code reload](../tools/code-reload.md)) |
 | `--dev-overlay` | start with the developer overlay (F12) shown (QA captures) |
 | `--sync-load` | load the start scene synchronously, without the loading screen (as `loading.async: false`; before/after timings) |
+| `--async-cells` | read the cells of [streamed worlds](world-streaming.md) on workers although the frame rate is fixed: a benchmark flight with the frame times of the played game |
 | `--loading-hold <s>` | keep the loading screen up at least this long before the scene enters (QA of its look) |
 | `--loading-screenshot <file.png>` | save the loading screen's first frame at or past half progress (QA) |
 | `--record <file.mp4>` | record gameplay (live; offline with `--fixed-fps`) with the user's ffmpeg and write `file.mp4.mfcap.json`; starts on the first update, so loading is recorded; implies frame capture; rejected with `--headless` ([Gameplay recording](../tools/recording.md)) |

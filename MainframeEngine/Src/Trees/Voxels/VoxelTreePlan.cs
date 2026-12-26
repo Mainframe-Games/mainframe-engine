@@ -25,6 +25,13 @@ internal sealed class VoxelTreeBatch
     public bool PerTree { get; init; }
 }
 
+/// <summary>Those of <see cref="TreeStand.Voxels"/> that are in one chunk.</summary>
+/// <param name="Chunk">Which.</param>
+/// <param name="Around">What holds them, and every point that distances are measured to.</param>
+/// <param name="First">The first of them.</param>
+/// <param name="Count">How many there are.</param>
+internal readonly record struct VoxelTreeChunk(Vector2I Chunk, Aabb Around, int First, int Count);
+
 /// <summary>A forest with trees drawn as cubes, where it is this frame.</summary>
 internal readonly record struct VoxelForest(TreeStand Stand, Matrix4x4 Model);
 
@@ -74,24 +81,33 @@ internal sealed class VoxelTreePlan
         {
             var settings = forest.Stand.Settings;
             var (begin, end) = settings.VoxelRange;
-            foreach (var batch in CollectionsMarshal.AsSpan(forest.Stand.Voxels))
+            var fade = MathF.Max(settings.LodFadeMargin, 0f);
+            var (near, far) = (MathF.Max(begin - fade, 0f), end > 0f ? end + fade : float.PositiveInfinity);
+            foreach (ref readonly var chunk in CollectionsMarshal.AsSpan(forest.Stand.VoxelChunks))
             {
-                var bounds = batch.Bounds.Transform(forest.Model);
-                if (!frustum.Intersects(bounds) || !first.TryGetValue(batch.Voxels, out var start) || start == uint.MaxValue)
+                var around = chunk.Around.Transform(forest.Model);
+                if (Vector3.Distance(camera, Vector3.Clamp(camera, around.Min, around.Max)) > far
+                    || Vector3.Max(camera - around.Min, around.Max - camera).Length() < near || !frustum.Intersects(around))
                     continue;
-                var margin = batch.PerTree ? MathF.Max(settings.LodFadeMargin, 0f) : 0f;
-                var middle = Vector3.Distance(camera, bounds.Center);
-                foreach (ref readonly var place in batch.Places.AsSpan())
+                foreach (var batch in CollectionsMarshal.AsSpan(forest.Stand.Voxels).Slice(chunk.First, chunk.Count))
                 {
-                    var model = place.ToMatrix4x4() * forest.Model;
-                    var distance = TreeStand.Distance(camera, model.Translation, new Vector3(model.M21, model.M22, model.M23) * batch.Height);
-                    var share = VisibilityRange.Share(batch.PerTree ? distance : middle, begin, end, margin);
-                    if (share <= 0f || !frustum.Intersects(batch.Voxels.Bounds.Transform(model)))
+                    var bounds = batch.Bounds.Transform(forest.Model);
+                    if (!frustum.Intersects(bounds) || !first.TryGetValue(batch.Voxels, out var start) || start == uint.MaxValue)
                         continue;
-                    var scale = new Vector3(model.M21, model.M22, model.M23).Length();
-                    if (Pick(batch.Voxels, scale * pixels / MathF.Max(distance, 0.01f)) is not { Count: > 0 } level)
-                        continue;
-                    Add(distance, Row(batch, model, level, start, scale, share, origin, settings));
+                    var margin = batch.PerTree ? fade : 0f;
+                    var middle = Vector3.Distance(camera, bounds.Center);
+                    foreach (ref readonly var place in batch.Places.AsSpan())
+                    {
+                        var model = place.ToMatrix4x4() * forest.Model;
+                        var distance = TreeStand.Distance(camera, model.Translation, new Vector3(model.M21, model.M22, model.M23) * batch.Height);
+                        var share = VisibilityRange.Share(batch.PerTree ? distance : middle, begin, end, margin);
+                        if (share <= 0f || !frustum.Intersects(batch.Voxels.Bounds.Transform(model)))
+                            continue;
+                        var scale = new Vector3(model.M21, model.M22, model.M23).Length();
+                        if (Pick(batch.Voxels, scale * pixels / MathF.Max(distance, 0.01f)) is not { Count: > 0 } level)
+                            continue;
+                        Add(distance, Row(batch, model, level, start, scale, share, origin, settings));
+                    }
                 }
             }
         }

@@ -181,6 +181,15 @@ public sealed partial class TerrainWorld
         static float One(float v) => v <= 0.0031308f ? v * 12.92f : (1.055f * MathF.Pow(v, 1f / 2.4f)) - 0.055f;
     }
 
+    /// <summary>What water is where no ground shows through, so that a lake does not change its colour where the near tiles end.</summary>
+    internal static System.Drawing.Color DeepColor(WaterMaterial3D water)
+    {
+        var scatter = water.ScatterColor;
+        var linear = ColorSpace.SrgbToLinear(new Vector3(scatter.R, scatter.G, scatter.B) / 255f) * Math.Clamp(water.ScatterStrength, 0f, 1f);
+        var deep = ColorSpace.LinearToSrgb(linear) * 255f;
+        return System.Drawing.Color.FromArgb((int)MathF.Round(deep.X), (int)MathF.Round(deep.Y), (int)MathF.Round(deep.Z));
+    }
+
     // The lakes, flat, and a ribbon for each part of a river.
     private MeshSurface? FarWater(in TerrainGenerator.Made land, int fine, int quads, Vector2I tile)
     {
@@ -228,8 +237,13 @@ public sealed partial class TerrainWorld
             return null;
         var normals = new Vector3[positions.Count];
         Array.Fill(normals, Vector3.UnitY);
-        var scatter = ((WaterMaterial as WaterMaterial3D) ?? TerrainGround.DefaultWaterMaterial).ScatterColor;
-        _farWater ??= new StandardMaterial3D { ResourceName = "Far water", AlbedoColor = scatter, Roughness = 0.12f, CullMode = CullMode.Disabled };
+        _farWater ??= new StandardMaterial3D
+        {
+            ResourceName = "Far water",
+            AlbedoColor = DeepColor((WaterMaterial as WaterMaterial3D) ?? TerrainGround.DefaultWaterMaterial),
+            Roughness = 0.12f,
+            CullMode = CullMode.Disabled,
+        };
         return new MeshSurface([.. positions], normals, [], [.. indices], _farWater);
     }
 
