@@ -106,7 +106,7 @@ internal sealed unsafe partial class MeshRenderer
         public Vector4 Refraction; // strength, blur, the last level the blur scales to (5 at most), 1 with the view's copy
         public Vector4 Caustics;   // 1 / scale, strength, max depth, 1 for SSR
         public Vector4 Ssr;        // Hi-Z iteration budget, 0, max distance (0 = the screen edge), thickness
-        public Vector4 Extra;      // TAA reactivity, the copy's last level, 1 - ReflectionRipple
+        public Vector4 Extra;      // TAA reactivity, the copy's last level, 1 - ReflectionRipple, 1 - GlintStrength
         public Vector4 SurfPlace;  // SurfPatch.Place
         public Vector4 SurfGrid;   // SurfPatch.Grid
         public Vector4 SurfBed;    // SurfPatch.Bed
@@ -149,6 +149,7 @@ internal sealed unsafe partial class MeshRenderer
                 push.Caustics = new Vector4(1f / MathF.Max(water.CausticsScale, 0.01f), MathF.Max(water.CausticsStrength, 0f),
                     MathF.Max(water.CausticsMaxDepth, 0.01f), water.ScreenSpaceReflections && quality != WaterSsrQuality.Off ? 1f : 0f);
                 push.Extra.Z = 1f - Math.Clamp(water.ReflectionRipple, 0f, 1f);
+                push.Extra.W = 1f - Math.Clamp(water.GlintStrength, 0f, 1f);
             }
 
             return push;

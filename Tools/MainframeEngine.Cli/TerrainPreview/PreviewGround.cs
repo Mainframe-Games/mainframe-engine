@@ -11,14 +11,12 @@ using Color = System.Drawing.Color;
 internal sealed class PreviewGround
 {
     private const int TextureSize = 256;
-    private readonly TerrainData _data;
     private readonly Color[] _tints = new Color[TerrainData.MaxLayers];
     private readonly bool[] _steep = new bool[TerrainData.MaxLayers];
-    private readonly int _layers = 1;
+    private int _layers = 1;
 
     public PreviewGround(TerrainData data, TerrainRecipe? recipe)
     {
-        _data = data;
         var (lowest, highest) = data.BedRange;
         Sea = lowest < -4f && recipe?.Steps.Any(static s => s is IslandShape) != false;
         var standard = new TerrainRecipe { Surfaces = TerrainPresets.Temperate(highest > 500f ? highest * 0.55f : 0f, Sea) };
@@ -26,73 +24,94 @@ internal sealed class PreviewGround
             TerrainGenerator.Cover(standard, data);
         Array.Fill(_tints, Rgb(150, 150, 150));
         foreach (var rule in recipe is { Surfaces.Count: > 0 } ? recipe.Surfaces : standard.Surfaces)
-        {
-            _tints[rule.Layer] = rule.PreviewColor;
-            _steep[rule.Layer] |= rule.Slope.X > 28f;
-            _layers = Math.Max(_layers, rule.Layer + 1);
-        }
-
+            Know(rule);
         for (var layer = _layers; layer < TerrainData.MaxLayers; layer++)
             if (data.SplatImageCount > layer / 4 && recipe is null)
                 _layers = layer + 1;
+    }
+
+    /// <summary>The colours of a land of many tiles.</summary>
+    public PreviewGround(TerrainWorld land)
+    {
+        Sea = land.HeightMin < -20f && land.Recipe!.Steps.Any(static s => s is IslandShape);
+        Array.Fill(_tints, Rgb(150, 150, 150));
+        foreach (var rule in land.Recipe!.Surfaces)
+            Know(rule);
+    }
+
+    private void Know(SurfaceRule rule)
+    {
+        _tints[rule.Layer] = rule.PreviewColor;
+        _steep[rule.Layer] |= rule.Slope.X > 28f;
+        _layers = Math.Max(_layers, rule.Layer + 1);
     }
 
     /// <summary>The land goes below 0 and has a coast, so the picture has a sea.</summary>
     public bool Sea { get; }
 
     /// <summary>The colour of a cell, 0 to 1.</summary>
-    public Vector3 ColorAt(int u, int v)
+    public Vector3 ColorOf(TerrainData data, int u, int v)
     {
         var colour = Vector3.Zero;
         for (var layer = 0; layer < _layers; layer++)
-            colour += _data.GetLayerWeight(layer, u, v) * new Vector3(_tints[layer].R, _tints[layer].G, _tints[layer].B) / 255f;
+            colour += data.GetLayerWeight(layer, u, v) * new Vector3(_tints[layer].R, _tints[layer].G, _tints[layer].B) / 255f;
+        return colour;
+    }
+
+    /// <summary>The same, from splat images.</summary>
+    public Vector3 ColorOf(uint[][] surfaces, int cell)
+    {
+        var colour = Vector3.Zero;
+        for (var layer = 0; layer < _layers; layer++)
+            colour += ((surfaces[layer / 4][cell] >> (layer % 4 * 8)) & 255u) * new Vector3(_tints[layer].R, _tints[layer].G, _tints[layer].B) / (255f * 255f);
         return colour;
     }
 
     /// <summary>
-    /// Lets grass grow around the place that a picture is taken from, on the layers that are green. It is a type of foliage like a game's, so it keeps to its surfaces by itself.
+    /// Lets grass grow around the places that pictures are taken from, on the layers that are green. It is a type of foliage like a game's, so it keeps to its surfaces by itself.
     /// </summary>
-    public void Plant(Vector3 eye)
+    public void Plant(TerrainData data, IReadOnlyList<Vector3> eyes)
     {
         const float reach = 110f;
-        var (green, side) = (0, _data.CellsPerSide);
-        for (var layer = 0; layer < _layers; layer++)
-            if (_tints[layer].G > _tints[layer].R && _tints[layer].G > _tints[layer].B)
-                green |= 1 << layer;
-        if (green == 0 || _data.FoliageTypes.Length > 0)
+        var side = data.CellsPerSide;
+        var green = Green();
+        if (green == 0 || eyes.Count == 0 || data.FoliageTypes.Length > 0)
             return;
-        var tint = _tints[System.Numerics.BitOperations.TrailingZeroCount(green)];
-        var colour = new Vector4(tint.R / 255f, tint.G / 255f, tint.B / 255f, 1f);
         var texels = new uint[side * side];
         for (var v = 0; v < side; v++)
         {
             for (var u = 0; u < side; u++)
             {
-                var (dx, dz) = ((u + 0.5f) * _data.CellSize - eye.X, (v + 0.5f) * _data.CellSize - eye.Z);
-                if (dx * dx + dz * dz > reach * reach)
+                var place = new Vector2((u + 0.5f) * data.CellSize, (v + 0.5f) * data.CellSize);
+                if (!eyes.Any(eye => Vector2.DistanceSquared(place, new Vector2(eye.X, eye.Z)) <= reach * reach))
                     continue;
                 var weight = 0f;
                 for (var layer = 0; layer < _layers; layer++)
                     if ((green >> layer & 1) != 0)
-                        weight += _data.GetLayerWeight(layer, u, v);
-                texels[v * side + u] = (uint)Math.Clamp((weight - 0.35f) * 1.5f * 255f, 0f, 255f);
+                        weight += data.GetLayerWeight(layer, u, v);
+                texels[v * side + u] = (uint)Math.Clamp((weight - 0.35f) * 1.5f * 255f, 0f, 255f) * 0x01010101u; // the first four types
             }
         }
 
-        _data.SetCells(TerrainLayers.Foliage, 0, new Rect2I(0, 0, side, side), texels);
-        _data.FoliageTypes =
-        [
-            new()
-            {
-                Mesh = GrassMesh.Clump(12, 0.3f, 0.04f, 0.3f, 3, colour * 0.8f, colour * 1.2f),
-                Material = GrassMesh.CreateMaterial(),
-                AutoGrowth = false,
-                Density = 9f,
-                CullDistance = reach,
-                ThinBand = 70f,
-            },
-        ];
+        data.SetCells(TerrainLayers.Foliage, 0, new Rect2I(0, 0, side, side), texels);
+        data.FoliageTypes = Meadow(green, reach);
+        foreach (var type in data.FoliageTypes)
+            type.AutoGrowth = false;
     }
+
+    /// <summary>Grass for every tile of a land, on the layers that are green.</summary>
+    public FoliageType[] Grass() => Green() is var green and not 0 ? Meadow(green, 110f) : [];
+
+    private int Green()
+    {
+        var green = 0;
+        for (var layer = 0; layer < _layers; layer++)
+            if (_tints[layer].G > _tints[layer].R && _tints[layer].G > _tints[layer].B)
+                green |= 1 << layer;
+        return green;
+    }
+
+    private FoliageType[] Meadow(int green, float reach) => GrassMesh.Meadow((uint)green, _tints[System.Numerics.BitOperations.TrailingZeroCount(green)], reach: reach);
 
     /// <summary>The material that shows the layers.</summary>
     public TerrainSplatMaterial3D Material() => new()

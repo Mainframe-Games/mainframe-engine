@@ -448,16 +448,27 @@ internal sealed class CurveBaker
     }
 
     // Rings of cells outward from the point's cell (clamped into the grid) until no cell left out can hold a closer
-    // segment: the distance from the point to the searched block's open faces bounds every cell outside it.
+    // segment: the distance from the point to the searched block's open faces bounds every cell outside it. A point far
+    // from the curve would walk thousands of empty cells, so once that is more work than all segments, those are searched.
     private void SearchGrid(Vector3 toPoint, ref float best, ref int bestSegment, ref float bestT)
     {
         CellOf(toPoint, out var cx, out var cy, out var cz);
         var maxRing = Math.Max(Math.Max(_nx, _ny), _nz);
+        var segments = Count - 1;
+        var work = 0;
         for (var r = 0; r <= maxRing; r++)
         {
             int x0 = Math.Max(cx - r, 0), x1 = Math.Min(cx + r, _nx - 1);
             int y0 = Math.Max(cy - r, 0), y1 = Math.Min(cy + r, _ny - 1);
             int z0 = Math.Max(cz - r, 0), z1 = Math.Min(cz + r, _nz - 1);
+            work += (x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1);
+            if (work > segments)
+            {
+                for (var i = 0; i < segments; i++)
+                    Consider(i, toPoint, ref best, ref bestSegment, ref bestT);
+                return;
+            }
+
             for (var z = z0; z <= z1; z++)
                 for (var y = y0; y <= y1; y++)
                     for (var x = x0; x <= x1; x++)

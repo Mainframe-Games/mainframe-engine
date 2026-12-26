@@ -47,6 +47,22 @@ public sealed class MfeTerrainTests : IDisposable
     }
 
     [Fact]
+    public void AboveOneTerrainItIsALandOfTiles()
+    {
+        var path = Path.Combine(_scratch, "wide.mfres");
+        Assert.Equal(0, Run("new", path, "--preset", "dunes", "--size", "4096", "--spacing", "2"));
+        Assert.Contains("16 × 16 tiles", _output.ToString(), StringComparison.Ordinal);
+        Assert.False(ResourceLoader.Load<TerrainWorld>(path).HasMap);
+
+        Assert.Equal(0, Run("generate", path));
+        ResourceLoader.ClearCache();
+        var land = ResourceLoader.Load<TerrainWorld>(path);
+        Assert.True(land.HasMap);
+        Assert.False(land.IsMapOutdated);
+        Assert.True(land.HeightMax > land.HeightMin);
+    }
+
+    [Fact]
     public void PaintIsNotReplacedWithoutForce()
     {
         NewHills();

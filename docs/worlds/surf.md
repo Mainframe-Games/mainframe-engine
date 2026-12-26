@@ -35,8 +35,8 @@ An `Ocean` within half a metre of the level of a `Surf` drives it and draws it, 
   turns the ocean's.
 - **Look.** There is no second mesh and no hole. `share.comp` packs the simulated cells into a buffer, and the ocean's shaders read height, slope, foam and flow from it over the square, blended in over the outer 6 m (`include/surf_cells.slang`).
   Colour, ripples, reflections and refraction are the ocean's, so there is nothing to match along a seam; only the simulated foam has a pattern of its own, bubbles and streaks that can cover the water whole. Dry cells are not drawn.
-- **Shallows.** Seen from low down, a straight line through the water passes over a bed that falls away, and the green of the shallows ended in a line. At a beach the ocean follows the bent ray to the bed in the picture behind it, in 9 steps, and inside the
-  square it knows the depth from the simulation.
+- **Shallows.** Seen from low down, a straight line through the water passes over a bed that falls away, and the green of the shallows ended in a line. So the ocean knows how deep it is: inside the square from the simulation, and around it from the
+  terrain's heights, 512 m across at every 4 m, which are read again a few rows a frame when the camera has gone 80 m. It looks up the bed where still water shows it on the screen.
 - **Steep water.** At a beach the ocean bends the view of the bed only as far as the water is deep, does not mirror ripples that face away, and lets light through the front of a wave.
 - **One a world.** An ocean draws the first visible `Surf` in it. For a coast, have it follow the camera.
 - **The bed** under the sea must reach far enough down that it fades out before the terrain ends, or its edge shows as a line.

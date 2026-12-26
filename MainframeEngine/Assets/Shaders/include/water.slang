@@ -299,6 +299,8 @@ WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow 
     {
         OceanSum w = oceanWaves(x0, frame.clip.z, 2.0 * footprint, 4.0 * footprint, -1.0, 0.0);
         base = w.normal;
+        if (any(Ng.xz != 0.0) && Ng.y > 0.2) // the waves of a river that runs downhill lie on its slope
+            base = normalize(float3(base.x / base.y + Ng.x / Ng.y, 1.0, base.z / base.y + Ng.z / Ng.y));
         variance = w.variance;
     }
     if (surfShare > 0.0)
@@ -414,7 +416,6 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
         white = lerp(surfFroth(xz - f.flow * (p1 * kFrothCycle), surfFoam, size), surfFroth(xz - f.flow * (p0 * kFrothCycle), surfFoam, size), 1.0 - abs(2.0 * p0 - 1.0))
               * smoothstep(0.02, 0.12, surfFoam) * 0.92 * surfShare;
     }
-
 
     // Surf: bands of constant b move towards shallower water as time passes, faded out towards the surf depth. The
     // band phase's change across the pixel (derivatives taken here, outside the branch) is its footprint: once a pixel

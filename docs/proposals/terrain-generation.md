@@ -1,6 +1,6 @@
 # Proposal: Terrain generation with erosion and rivers
 
-**Status:** plan asked for by the owner (2026-12-26), as a part of 2.0. T0 and T1 are built: [Terrain generation](../worlds/terrain-generation.md).
+**Status:** plan asked for by the owner (2026-12-26), as a part of 2.0. T0 to T4 are built: [Terrain generation](../worlds/terrain-generation.md), [Worlds of tiles](../worlds/terrain-worlds.md).
 **Milestone:** [Terrain generation](https://github.com/Mainframe-Games/mainframe-engine/milestone/20), issues [below](#steps).
 **Pulled by:** the owner, who wants landscapes like those of [QuadSpinner Gaea](https://quadspinner.com/) in the engine. This is an exception to
 [ADR 0290](../../memory/decisions/0290-game-pulled-engine-scope.md).

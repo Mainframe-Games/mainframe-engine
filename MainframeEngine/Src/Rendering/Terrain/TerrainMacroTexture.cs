@@ -166,6 +166,27 @@ public sealed class TerrainMacroTexture
         static byte Encode(float v) => (byte)Math.Clamp(MathF.Round(v * 255f), 0f, 255f);
     }
 
+    /// <summary>The mean colour of each layer of a material, linear and tinted: what the ground looks like from far away.</summary>
+    internal static Vector3[] MeanColors(TerrainSplatMaterial3D material)
+    {
+        var layers = new TerrainLayer?[material.LayerCount];
+        for (var l = 0; l < layers.Length; l++)
+            layers[l] = material.Layers[l];
+        var packed = TerrainLayerPacker.Pack(layers, LayerSampleSize);
+        var means = new Vector3[layers.Length];
+        for (var l = 0; l < means.Length; l++)
+        {
+            var pixels = packed.Albedo.GetLayerPixels(l);
+            var sum = Vector3.Zero;
+            for (var p = 0; p < pixels.Length; p += 4)
+                sum += ColorSpace.SrgbToLinear(new Vector3(pixels[p], pixels[p + 1], pixels[p + 2]) / 255f);
+            var tint = layers[l]?.Tint ?? System.Drawing.Color.White;
+            means[l] = sum / (pixels.Length / 4) * ColorSpace.SrgbToLinear(new Vector3(tint.R, tint.G, tint.B) / 255f);
+        }
+
+        return means;
+    }
+
     /// <summary>The terrain's look at macro scale: the splat material's blend (or a plain colour).</summary>
     private sealed class SurfaceModel
     {

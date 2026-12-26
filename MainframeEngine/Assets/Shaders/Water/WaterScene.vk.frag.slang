@@ -25,6 +25,13 @@ float waterCausticsInvScale() { return waterScene.caustics.x; }
 float waterCausticsStrength() { return waterScene.caustics.y; }
 float waterCausticsMaxDepth() { return waterScene.caustics.z; }
 
+// The water above a point of the bed under a surface with normal Ng. The bed behind the surface lies further along the view:
+// straight down from P it is above the water where a river comes down towards the camera, and the river faded away there.
+float waterAbove(float3 P, float3 bed, float3 Ng)
+{
+    return max(Ng.y > 0.2 ? P.y - bed.y + dot(P.xz - bed.xz, Ng.xz) / Ng.y : P.y - bed.y, 0.0);
+}
+
 // The bed's caustics: a factor on the sunlit bed's colour (1 = none).
 float3 waterCaustics(float3 bed, float depthBelow, float3 normalOffset)
 {
@@ -85,7 +92,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float roughness = surface.roughness;
     float F = kWaterF0 + (1.0 - kWaterF0) * pow(1.0 - NdotV, 5.0);
     float sunShadow;
-    float3 glints = waterLights(N, Ng, V, P, roughness, sunShadow);
+    float3 glints = waterLights(N, Ng, V, P, roughness, sunShadow) * (1.0 - waterScene.extra.w);
 
     // 1. The bed straight behind the surface.
     int2 pixel = int2(fragCoord.xy);
@@ -95,7 +102,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float4 behind = sceneCopy.Load(int3(pixel, 0));
     float behindZ = sceneDepthAt(pixel, 0);
     float3 straightBed = sceneWorldPosition(sceneViewPosition(uv, behindZ));
-    float column = max(P.y - straightBed.y, 0.0);
+    float column = waterAbove(P, straightBed, Ng);
     // Seen low over a bed that falls away, the straight ray misses the ground under the water, which drew the edge of the shallows as a
     // line. Near a beach the depth is known: coarsely from the terrain, and from the simulation.
     if (beach)
@@ -152,7 +159,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float path = max(distance(P, bed), 0.0);
     if (beach)
         path = min(path, bentPath);
-    float depthBelow = max(P.y - bed.y, 0.0);
+    float depthBelow = waterAbove(P, bed, Ng);
     float blur = waterScene.refraction.y * waterScene.refraction.z * saturate(path / 2.0);
     float3 refracted = sceneCopy.SampleLevel(bentUv, blur).rgb;
 
