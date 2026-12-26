@@ -2221,6 +2221,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             mesh.Release();
         _meshes.Clear();
         _sets.Clear();
+        DisposeAhead();
         foreach (var multi in _multiMeshes)
             multi.Invalidate();
         _multiMeshes.Clear();

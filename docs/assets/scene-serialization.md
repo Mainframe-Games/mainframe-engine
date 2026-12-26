@@ -202,6 +202,9 @@ returns a `SceneLoad`. Most of the work runs on a worker thread:
   later frames). The warm-up ends only when no late decode is pending and a frame created everything it met. Off, the
   warm-up keeps its frame count (games' captures and physics timelines count on it).
   `SceneLoad.StageDetail` is the stage's detail line ("112 / 274 textures", "40 objects to upload").
+- **After the load** (`MeshRenderer.Ahead.cs`): a multimesh out of reach of the camera and the plants of a terrain tell the renderer of
+  their materials. It prepares the textures of those on the pool, two at a time, uploads one a frame, and keeps them as long as
+  something may be drawn with them. A frame that has to prepare a texture itself for more than 10 ms says so in the log (Debug).
 - `SceneTree.CurrentLoad` is the load in progress; `SceneTree.IsLoading` is true while one runs or a `LoadingScreen` is
   shown. Tests: `SceneLoadTests` (stages and monotonic progress, failures, cancellation, replacement, hold, `LoadThreaded`,
   pacing), `ImagePrefetchTests` (late textures), `LoadingScreenTests`.

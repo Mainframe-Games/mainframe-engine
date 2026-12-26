@@ -40,7 +40,13 @@ public sealed class EntityMeshesTests : IDisposable
 
         public void Skin(EntityLook look) => Skinned.Add(look);
 
-        public void Release(EntityLook look) => Assert.True(_places.Remove(look));
+        public void Release(EntityLook look) => Assert.True(_places.Remove(look) || !look.Ready); // one out of reach was never updated
+
+        public List<Material> Expected { get; } = [];
+
+        public void Expect(Material material) => Expected.Add(material);
+
+        public void Forget(Material material) => Assert.True(Expected.Remove(material));
 
         public void EndFrame()
         {
@@ -128,6 +134,42 @@ public sealed class EntityMeshesTests : IDisposable
         public bool IsDrawn(Vector3 camera, in Matrix4x4 model, in Aabb around) => true;
 
         public bool Casts(Vector3 camera, in Matrix4x4 model, in Aabb around) => true;
+    }
+
+    [Fact]
+    public void TheRendererKnowsTheMaterialsOfMultiMeshesOutOfReach()
+    {
+        var (bark, other) = (new StandardMaterial3D(), new StandardMaterial3D());
+        var trees = new MultiMesh { Mesh = _box, InstanceCount = 3, Range = new Between(new Aabb(new Vector3(-1f), new Vector3(1f)), 10f, 50f) };
+        var entity = _world.Spawn(new LocalTransform(new Vector3(100, 0, 0)), new MultiMeshInstance(ResourceHandle.Of(trees), ResourceHandle.Of<Material>(bark)));
+        Frame();
+        Assert.Empty(Shown());
+        Assert.Equal([bark], _looks.Expected);
+
+        _world.Get<MultiMeshInstance>(entity).Material = ResourceHandle.Of<Material>(other);
+        Frame();
+        Assert.Equal([other], _looks.Expected);
+        _world.Despawn(entity);
+        Frame();
+        Assert.Empty(_looks.Expected);
+    }
+
+    [Fact]
+    public void TheRendererKnowsWhatMayGrowOnATerrain()
+    {
+        var (grass, fern) = (new StandardMaterial3D(), new StandardMaterial3D());
+        var data = new TerrainData { FoliageTypes = [new FoliageType { Mesh = _box, Material = grass }, new FoliageType { Mesh = _box, Material = fern }] };
+        var terrain = _world.Spawn(LocalTransform.Identity, new global::MainframeEngine.Ecs.Terrain(ResourceHandle.Of(data)));
+        var world3D = new World3D();
+        _world.Terrains.Sync(world3D);
+        Frame();
+        Assert.Equal([grass, fern], _looks.Expected);
+        Frame();
+        Assert.Equal(2, _looks.Expected.Count);
+        _world.Despawn(terrain);
+        _world.Terrains.Sync(world3D);
+        Frame();
+        Assert.Empty(_looks.Expected);
     }
 
     [Fact]

@@ -69,6 +69,16 @@ internal interface IEntityLooks
 
     /// <summary>No entity has the look any more.</summary>
     void Release(EntityLook look);
+
+    /// <summary>Something that may be drawn later has <paramref name="material"/>: what takes long for it can be prepared ahead.</summary>
+    void Expect(Material material)
+    {
+    }
+
+    /// <summary>The end of one <see cref="Expect"/>.</summary>
+    void Forget(Material material)
+    {
+    }
 }
 
 /// <summary>
