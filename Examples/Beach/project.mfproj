@@ -2,7 +2,7 @@
   "format": 9,
   "name": "Beach",
   "userDataName": "MainframeBeach",
-  "mainScene": "Assets/Scenes/slope.mfscene",
+  "mainScene": "Assets/Scenes/beach.mfscene",
   "assemblies": [
     "Beach"
   ],

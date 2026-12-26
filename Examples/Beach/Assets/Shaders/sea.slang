@@ -1,10 +1,11 @@
 import mainframe.spatial;
-// The water of the patch as a grey sheet (B0 of docs/proposals/beach-simulation-demo.md), displaced by what water_publish
-// wrote: height, depth, slope along x and z.
+// The water of the patch as a grey sheet (docs/proposals/beach-simulation-demo.md), white where it foams, displaced by what water_publish
+// wrote: height, depth, slope along x and z; foam.
 
 struct Material
 {
     [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D surface;
+    [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D drift;
 };
 
 void vertex(inout SurfaceVertex v, Material m)
@@ -17,6 +18,7 @@ void vertex(inout SurfaceVertex v, Material m)
 void fragment(inout SurfaceFragment s, Material m)
 {
     float depth = m.surface.Sample(s.uv).y;
-    s.albedo = lerp(float3(0.62, 0.66, 0.68), float3(0.30, 0.34, 0.37), saturate(depth / 2.0));
+    s.albedo = lerp(float3(0.34, 0.38, 0.40), float3(0.14, 0.18, 0.21), saturate(depth / 2.0));
+    s.albedo = lerp(s.albedo, float3(0.95), m.drift.Sample(s.uv).x);
     s.roughness = 0.35;
 }
