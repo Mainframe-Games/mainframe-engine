@@ -277,8 +277,8 @@ struct WaterSurface
 
 // The surface at rest position x0 (world XZ): the rippled normal with the material's roughness, or with any ocean
 // export the 12 waves' normal (include/ocean_waves.slang) under the ocean ripples, the slope variance both filtered
-// away added to α² (Toksvig), so a distant sea widens and dims its highlight instead of turning to a mirror.
-WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow f)
+// away added to α² (Toksvig); a share of `surfShare` of the waves is the simulated ones', which slope by `surfSlope`. So a distant sea widens and dims its highlight instead of turning to a mirror.
+WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow f, float2 surfSlope = float2(0.0), float surfShare = 0.0)
 {
     WaterSurface s;
     float r = clamp(waterRoughness(), 0.02, 1.0);
@@ -298,6 +298,11 @@ WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow 
         OceanSum w = oceanWaves(x0, frame.clip.z, 2.0 * footprint, 4.0 * footprint, -1.0, 0.0);
         base = w.normal;
         variance = w.variance;
+    }
+    if (surfShare > 0.0)
+    {
+        base = normalize(lerp(base, normalize(float3(-surfSlope.x, 1.0, -surfSlope.y)), surfShare));
+        variance *= 1.0 - surfShare;
     }
 
     float rippleVariance;
@@ -336,9 +341,20 @@ float waterFoamFromMask(float mask, float foamTexture, float foam0, float foam1,
     return threshold * saturate(mask * 2.0);
 }
 
+// The foam that a Surf simulates, in bubbles and streaks: `amount` says how much of the noise shows, up to all of it, which the
+// foam texture does not (kFoamCoverage).
+float surfFroth(float2 xz, float amount)
+{
+    float2 p = originToWorldXZ(xz);
+    float bubbles = 0.37 * waterNoise(p * 1.9) + 0.19 * waterNoise(p * 3.9 + 17.3) + 0.09 * waterNoise(p * 7.7 + 34.6) + 0.35 * waterNoise(p * 11.0);
+    amount *= 0.65 + 0.5 * waterNoise(p * 0.45 + 5.1); // no wave breaks evenly
+    return smoothstep(1.0 - amount, 1.25 - 0.75 * amount, bubbles + 0.15);
+}
+
 // Foam coverage 0..1: shore (shallow column, the ribbon's edges), vertex foam (rapids, plunges), fast flow and the
 // ocean's surf bands mask the flow-advected foam texture.
-float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, float2 dy, WaterFlow f)
+// `surfFoam`: the foam that a Surf simulates; its `surfShare` replaces the surf bands.
+float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, float2 dy, WaterFlow f, float surfFoam = 0.0, float surfShare = 0.0)
 {
     float invFoam = waterInvFoamScale();
     float2 foamOrigin = renderOriginUv(invFoam);
@@ -353,6 +369,7 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
         shore = max(shore, shoreDistance > 0.0 ? 1.0 - saturate(bank / kFoamBand) : 0.0);
     }
     float rapids = saturate((length(water.yz) - 1.5) / 2.5) * 0.5;
+    shore *= 1.0 - 0.7 * surfShare; // the simulation knows where the water is white
     float base = max(max(shore, water.w), rapids);
 
     // Distance-stable (ocean only): once the foam texture is mip-averaged (more than one texel per pixel), the threshold
@@ -367,6 +384,10 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
         far = smoothstep(0.0, 1.0, log2(max(texels, 1.0)));
     }
 
+    float white = 0.0;
+    if (surfFoam * surfShare > 0.02)
+        white = lerp(surfFroth(xz - f.off1, surfFoam), surfFroth(xz - f.off0, surfFoam), f.w0) * smoothstep(0.02, 0.12, surfFoam) * 0.92 * surfShare;
+
     // Surf: bands of constant b move towards shallower water as time passes, faded out towards the surf depth. The
     // band phase's change across the pixel (derivatives taken here, outside the branch) is its footprint: once a pixel
     // spans more than a tenth of a band period, 16 stratified phases across it (a whole period at most) are averaged,
@@ -377,7 +398,7 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
     float footprint = max(abs(ddx(phase)), abs(ddy(phase)));
     if (surfDepth > 0.0 && column < surfDepth)
     {
-        float fade = 1.0 - column / surfDepth;
+        float fade = (1.0 - column / surfDepth) * (1.0 - surfShare);
         float b0 = phase + frame.clip.z / oceanSurfPeriod();
         int samples = footprint < 0.1 ? 1 : 16;
         float span = min(footprint, 1.0);
@@ -388,7 +409,7 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
             float band = saturate(1.0 - abs(b - 0.85) / 0.12) * fade;
             sum += waterFoamFromMask(saturate(max(base, band) * waterFoamStrength()), foamTexture, foam0, foam1, f, far);
         }
-        return sum / float(samples);
+        return max(white, sum / float(samples));
     }
-    return waterFoamFromMask(saturate(base * waterFoamStrength()), foamTexture, foam0, foam1, f, far);
+    return max(white, waterFoamFromMask(saturate(base * waterFoamStrength()), foamTexture, foam0, foam1, f, far));
 }

@@ -49,7 +49,7 @@ public enum ShaderSetId : byte
     MeshDepthImpostor,
 
     /// <summary>
-    /// <c>Water/Water.vk.vert</c> + <c>Water/WaterScene.vk.frag</c>: a refracting <see cref="WaterMaterial3D"/> (ADR 0173)
+    /// <c>Water/WaterScene.vk.vert</c> + <c>Water/WaterScene.vk.frag</c>: a refracting <see cref="WaterMaterial3D"/> (ADR 0173)
     /// in a view with a scene copy, with the water-scene pipeline layout (set 3: the copy).
     /// </summary>
     MeshWaterScene,

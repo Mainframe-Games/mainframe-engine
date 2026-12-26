@@ -10,6 +10,9 @@ public sealed class Surfs
 {
     private const int MostQuads = 256;
 
+    // Metres at the sides over which the ocean's waves turn into the simulated ones. Less than the band that is steered to them.
+    private const float Blend = 6f;
+
     // Metres below the still sea where there is no terrain.
     private const float NoGround = -10f;
 
@@ -17,6 +20,7 @@ public sealed class Surfs
     private readonly Query _query;
     private readonly EntitySlots<Shown> _slots = new();
     private readonly Action<Shown> _release;
+    private World3D? _world3D;
 
     internal Surfs(World world)
     {
@@ -39,6 +43,7 @@ public sealed class Surfs
     {
         if ((_slots.InUse == 0 && _query.IsEmpty) || Tree?.Servers.Render is not { Vulkan: not null } render)
             return false;
+        _world3D = world3D;
         _slots.Begin();
         foreach (var chunk in _query)
         {
@@ -65,11 +70,15 @@ public sealed class Surfs
             if (_slots.Find(i) is not { } it)
                 continue;
             var settings = it.Given.Settings;
-            if (it.Water is { } old && old.Settings != settings)
+            var ocean = _world.Oceans.Around(it.Place.Origin);
+            if (it.Water is { } old && (old.Settings != settings || ocean is null != it.Ocean is null))
                 Drop(it);
+            it.Ocean = ocean;
             if (it.Water is null && GroundUnder(it.Place, settings) is { } ground)
             {
-                it.Water = new SurfWater(render, settings, ground);
+                it.Water = new SurfWater(render, settings, ground, default, inOcean: ocean is not null);
+                if (ocean is not null)
+                    continue;
                 var quads = Math.Min(settings.Cells, MostQuads);
                 var sheet = new PlaneMesh { Size = new Vector2(settings.Size), SubdivideWidth = quads - 1, SubdivideDepth = quads - 1 };
                 it.Sheet = Generated.Spawn(_world, it.Owner, LocalTransform.Identity,
@@ -84,14 +93,43 @@ public sealed class Surfs
         return spawned;
     }
 
-    /// <summary>Lets the water run. Once a frame.</summary>
+    /// <summary>Lets the water run and gives it to the ocean to draw. Once a frame, when transforms are final.</summary>
+    /// <param name="delta">Seconds; 0 while the game is paused.</param>
     internal void Advance(float delta)
     {
+        if (_world3D is not { } world3D)
+            return;
+        var shown = default(SurfPatch);
         for (var i = 1; i <= _slots.Last; i++)
-            _slots.Find(i)?.Water?.Advance(delta);
+        {
+            if (_slots.Find(i) is not { Water: { } water } it)
+                continue;
+            if (it.Ocean is { } ocean)
+            {
+                var across = Vector3.TransformNormal(Vector3.UnitX, it.Place.ToMatrix4x4());
+                var (middle, axis) = (new Vector2(it.Place.Origin.X, it.Place.Origin.Z), Vector2.Normalize(new Vector2(across.X, across.Z)));
+                water.FollowOcean(new OceanFrame(OceanWaves.Under(ocean.Material, world3D.ActiveEnvironment), middle, axis, Tree!.ShaderTime));
+                if (it.Given.Visible && shown.Cells is null)
+                {
+                    var from = middle - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z);
+                    shown = new SurfPatch(water.Shared, new Vector4(from, axis.X, axis.Y), new Vector4(water.Settings.Size, water.Settings.Cells, Blend, 0f));
+                }
+            }
+
+            if (delta > 0f)
+                water.Advance(delta);
+        }
+
+        world3D.Surf = shown;
     }
 
-    internal void Clear() => _slots.Clear(_release);
+    internal void Clear()
+    {
+        _slots.Clear(_release);
+        if (_world3D is { } world3D)
+            world3D.Surf = default;
+        _world3D = null;
+    }
 
     // Above the still sea, by cell; null while there is no terrain under the middle.
     private float[]? GroundUnder(in Transform3D place, in SurfSettings settings)
@@ -130,6 +168,7 @@ public sealed class Surfs
         public Surf Given;
         public Transform3D Place;
         public SurfWater? Water;
-        public Entity Sheet;
+        public Entity Sheet; // without an ocean
+        public OceanSurface? Ocean;
     }
 }

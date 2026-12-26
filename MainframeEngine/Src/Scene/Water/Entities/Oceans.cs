@@ -28,6 +28,19 @@ internal sealed class Oceans
         return (it.Surface, it.Parts);
     }
 
+    /// <summary>The sea around a place that can draw simulated water: one with waves and a view of the scene behind it, at the same level.</summary>
+    public OceanSurface? Around(Vector3 place)
+    {
+        const float SameLevel = 0.5f;
+        for (var i = 1; i <= _slots.Last; i++)
+        {
+            if (_slots.Find(i) is { Visible: true, Surface: var surface } && MathF.Abs(surface.Place.Origin.Y - place.Y) < SameLevel && surface.Material.RefractionEnabled && surface.Material.WaveHeight > 0f)
+                return surface;
+        }
+
+        return null;
+    }
+
     /// <inheritdoc cref="Rivers.Sync"/>
     public bool Sync(World3D world3D)
     {
