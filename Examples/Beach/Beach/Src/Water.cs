@@ -34,6 +34,9 @@ public struct WaterPatch()
     /// <summary>Puts drift logs and coconuts into the water of <see cref="Shore.Beach"/>.</summary>
     [Export] public bool Flotsam;
 
+    /// <summary>How many times faster than in nature the waves carry sand; 0 leaves the bed as it is. Needs <see cref="Flotsam"/>.</summary>
+    [Export] public float SandTransport;
+
     /// <summary>How many times faster than the clock the scene runs.</summary>
     [Export] public int Speed = 1;
 
@@ -67,6 +70,8 @@ public sealed class Water : IServer
     private readonly GpuStorageBuffer<Vector4> _next;
     private readonly GpuStorageBuffer<float> _bedBuffer;
     private readonly FloatingWater? _floating;
+    private readonly Sand? _sand;
+    private readonly Stroll _stroll = new();
     private readonly ComputeTexture _surface;
     private readonly ComputeTexture _drift;
     private readonly ComputeShader _flow = new("Assets/Shaders/water_flow.comp.slang");
@@ -75,6 +80,7 @@ public sealed class Water : IServer
     private readonly List<ComputePass> _passes = [];
     private readonly WaterTrial? _trial;
     private readonly FlotsamTrial? _flotsamTrial;
+    private readonly SandTrial? _sandTrial;
     private readonly ComputePass _publishPass;
     private StepClock _clock;
     private int _enabled;
@@ -128,11 +134,21 @@ public sealed class Water : IServer
         publish.Enabled = true;
         _publishPass = publish;
         if (_floating is not null)
+        {
             _render.AddComputePass(_floating.Probe, ComputeStage.BeforeShadows);
+            if (patch.SandTransport > 0f)
+            {
+                _sand = new Sand(patch, SeaBand, Bed, State, _bedBuffer, Wetness, _floating.BodyBuffer);
+                _sand.AddTo(_render);
+            }
+        }
+
         if (patch.Trial)
             _trial = new WaterTrial(this);
         if (patch.Trial && patch.Flotsam)
             _flotsamTrial = new FlotsamTrial(Flotsam.Count);
+        if (patch.Trial && _sand is not null)
+            _sandTrial = new SandTrial(this, _sand);
         Show(world);
         if (patch.Flotsam)
             Flotsam.Spawn(world, patch.Size);
@@ -148,7 +164,10 @@ public sealed class Water : IServer
     /// <summary>Steps taken so far.</summary>
     public long Steps { get; private set; }
 
-    /// <summary>Height of the sand by cell.</summary>
+    /// <summary>Height of the sand by cell as it is now.</summary>
+    internal GpuStorageBuffer<float> BedNow => _bedBuffer;
+
+    /// <summary>Height of the sand by cell at the start.</summary>
     internal float[] Bed { get; }
 
     /// <summary>The water at the start, as <see cref="State"/> holds it.</summary>
@@ -185,8 +204,15 @@ public sealed class Water : IServer
         Steps += due;
         var push = PushAt(Steps, due * StepSeconds);
         _publishPass.SetPushData(push);
-        _floating?.Exchange(push);
+        if (_floating is not null)
+        {
+            _stroll.Advance(due * StepSeconds, _floating.Feet);
+            _floating.Exchange(push);
+        }
+
+        _sand?.Advance(due * StepSeconds);
         _trial?.Watch();
+        _sandTrial?.Watch(_stroll, Steps * StepSeconds);
         _flotsamTrial?.Report(Steps * StepSeconds);
     }
 
@@ -229,7 +255,7 @@ public sealed class Water : IServer
         // A trial is about numbers; the full look would only make it slow on a software renderer.
         if (Patch.Shore == Shore.Beach && !Patch.Trial)
         {
-            BeachView.Spawn(world, Patch.Size, Patch.Cells, _surface.Texture, _drift.Texture);
+            BeachView.Spawn(world, Patch.Size, Patch.Cells, _surface.Texture, _drift.Texture, _sand);
             return;
         }
 
@@ -284,6 +310,7 @@ public sealed class Water : IServer
     {
         foreach (var pass in _passes)
             _render.RemoveComputePass(pass);
+        _sand?.RemoveFrom(_render);
         _floating?.RemoveFrom(_render);
         State.Dispose();
         Wetness.Dispose();

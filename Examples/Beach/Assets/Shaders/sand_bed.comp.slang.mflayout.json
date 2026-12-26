@@ -1,0 +1,39 @@
+{
+  "format": 2,
+  "kind": "compute",
+  "pushSize": 40,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "water",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "bed",
+      "binding": 1,
+      "readOnly": true
+    },
+    {
+      "name": "ground",
+      "binding": 2,
+      "readOnly": true
+    },
+    {
+      "name": "next",
+      "binding": 3,
+      "readOnly": false
+    }
+  ],
+  "textures": [
+    {
+      "name": "shape",
+      "binding": 4,
+      "format": "rgba16f"
+    }
+  ]
+}

@@ -11,6 +11,9 @@ internal static class Flotsam
     private const float WoodDensity = 560f;
     private const float CoconutDensity = 480f;
 
+    // Metres a body lies in the sand: the shape that collides is that much smaller.
+    private const float Sink = 0.025f;
+
     private const float GroundStep = 0.25f;
 
     private static readonly (Vector3 Place, float Turn, float Radius, float Length)[] s_logs =
@@ -38,14 +41,14 @@ internal static class Flotsam
         {
             var lying = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2f);
             var floater = new Floater { Radius = radius, Length = length, Mass = WoodDensity * MathF.PI * radius * radius * length, Index = index++ };
-            Add(world, new LocalTransform(place, lying), floater, new CylinderShape3D { Radius = radius, Height = length }, Log(radius, length, index), material);
+            Add(world, new LocalTransform(place, lying), floater, new CylinderShape3D { Radius = radius - Sink, Height = length }, Log(radius, length, index), material);
         }
 
         var husk = new ShaderMaterial { Shader = material.Shader };
         husk.SetShaderParameter("bark", new Vector3(0.30f, 0.17f, 0.08f));
         husk.SetShaderParameter("grain", 2.5f);
         const float Size = 0.13f;
-        var ball = new SphereShape3D { Radius = Size };
+        var ball = new SphereShape3D { Radius = Size - Sink / 2f };
         var coconut = Coconut(Size);
         foreach (var place in s_coconuts)
         {

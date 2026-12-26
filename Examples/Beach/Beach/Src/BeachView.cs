@@ -14,13 +14,15 @@ internal static class BeachView
     /// <param name="size">Metres along each side of the patch.</param>
     /// <param name="cells">Cells of the water along each side.</param>
     /// <param name="surface">Height, depth and slope of the water.</param>
-    /// <param name="drift">Its foam and flow.</param>
-    public static void Spawn(World world, float size, int cells, Texture2D surface, Texture2D drift)
+    /// <param name="drift">Its foam and flow, and how wet the sand is.</param>
+    /// <param name="sand">The sand, if it moves.</param>
+    public static void Spawn(World world, float size, int cells, Texture2D surface, Texture2D drift, Sand? sand)
     {
         var ground = new ShaderMaterial { Shader = ResourceLoader.Load<Shader>("Assets/Shaders/ground.slang") };
         ground.SetShaderParameter("surface", surface);
         ground.SetShaderParameter("drift", drift);
         ground.SetShaderParameter("patchSize", size);
+        sand?.Show(ground);
         var half = size / 2f;
         var inside = Even(-half, half, Math.Min(cells, MostGroundCells));
         Add(world, Sheet(inside, inside, size, Shores.BeachGround, Rockiness), ground);

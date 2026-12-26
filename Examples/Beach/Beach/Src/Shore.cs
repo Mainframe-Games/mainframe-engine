@@ -60,6 +60,15 @@ public static class Shores
         return 7f * (1f - MathF.Exp(-side / 5f)) * rough * seaward;
     }
 
+    /// <summary>Whether a place of <see cref="Shore.Beach"/> is rock, not sand.</summary>
+    public static bool IsRock(float x, float z)
+    {
+        foreach (var (middle, radius) in Rocks)
+            if (new Vector2(x - middle.X, z - middle.Z).LengthSquared() < radius * radius)
+                return true;
+        return Headland(x, z) > 0.05f;
+    }
+
     /// <summary>The ground of <see cref="Shore.Beach"/> without its loose rocks, also outside the patch.</summary>
     public static float BeachGround(float x, float z)
     {
