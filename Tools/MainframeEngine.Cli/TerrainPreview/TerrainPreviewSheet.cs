@@ -26,7 +26,7 @@ internal static class TerrainPreviewSheet
         var height = width * 9 / 16;
         var pictures = views.Where(static v => v is "air" or "foot").ToList();
         var maps = views.Where(static v => v is "above" or "ridges").ToList();
-        IReadOnlyDictionary<string, FrameCapture> shots = pictures.Count == 0 ? new Dictionary<string, FrameCapture>() : TerrainPreviewRenderer.Render(data, ground, pictures, width, height, error);
+        IReadOnlyDictionary<string, FrameCapture> shots = pictures.Count == 0 ? new Dictionary<string, FrameCapture>() : TerrainPreviewRenderer.Render(data, ground, pictures, 2 * width, 2 * height, error); // twice as large, so that Blit smooths the edges
         if (views.Count == 1)
         {
             var single = new SheetCanvas(width, pictures.Count == 1 ? height : width, Rgba.Hex(0x101214));
@@ -59,7 +59,6 @@ internal static class TerrainPreviewSheet
         var heights = data.Heights;
         var side = data.VerticesPerSide;
         var sun = Vector3.Normalize(new Vector3(-0.55f, 0.6f, -0.55f));
-        Span<float> weights = stackalloc float[PreviewGround.Count];
         for (var py = 0; py < size; py++)
         {
             for (var px = 0; px < size; px++)
@@ -75,14 +74,7 @@ internal static class TerrainPreviewSheet
                 {
                     var normal = Vector3.Normalize(new Vector3(heights[i - 1] - heights[i + 1], 2f * data.VertexSpacing, heights[i - side] - heights[i + side]));
                     var light = 0.28f + 1.05f * MathF.Max(0f, Vector3.Dot(normal, sun));
-                    ground.Weights(x, z, weights);
-                    colour = Vector3.Zero;
-                    for (var layer = 0; layer < PreviewGround.Count; layer++)
-                    {
-                        var tint = ground.Tint(layer);
-                        colour += weights[layer] * new Vector3(tint.R, tint.G, tint.B) / 255f;
-                    }
-
+                    colour = ground.ColorAt(x, z);
                     colour *= light;
                     if (ground.Sea && heights[i] < 0f)
                         colour = Vector3.Lerp(colour * new Vector3(0.45f, 0.85f, 0.95f), new Vector3(0.05f, 0.17f, 0.26f), Math.Clamp(0.35f - heights[i] / 14f, 0f, 1f));

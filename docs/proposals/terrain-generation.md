@@ -1,6 +1,6 @@
 # Proposal: Terrain generation with erosion and rivers
 
-**Status:** plan asked for by the owner (2026-12-26), as a part of 2.0. T0 is built: [Terrain generation](../worlds/terrain-generation.md).
+**Status:** plan asked for by the owner (2026-12-26), as a part of 2.0. T0 and T1 are built: [Terrain generation](../worlds/terrain-generation.md).
 **Milestone:** [Terrain generation](https://github.com/Mainframe-Games/mainframe-engine/milestone/20), issues [below](#steps).
 **Pulled by:** the owner, who wants landscapes like those of [QuadSpinner Gaea](https://quadspinner.com/) in the engine. This is an exception to
 [ADR 0290](../../memory/decisions/0290-game-pulled-engine-scope.md).
@@ -209,7 +209,7 @@ One pull request into `2.0` for each, except where a step says otherwise.
 | **T7** [#683](https://github.com/Mainframe-Games/mainframe-engine/issues/683) | The Forest's new world: the map, coast and sea, fly and first person. In the showcase repository | The owner has flown over it and walked in it, at 60 fps or more on the 3070 Ti |
 | **T8** [#684](https://github.com/Mainframe-Games/mainframe-engine/issues/684) | Its forests at full size, the simulated surf along the beach, light and finish | The same, with everything on. The owner accepts it as the new Forest |
 
-T0 left out what no preset needed: a warp, a plateau, a curve of heights, a path that raises or lowers, limits for the checks, and the two render tests, which come with T1's surfaces.
+T0 left out what no preset needed: a warp, a plateau, a curve of heights, a path that raises or lowers, and limits for the checks, which T2 brings where it needs them. T1 has no `Deposit` and `Flow` maps yet, as nothing moves soil or water before T2: scree lies by `BelowCliffs`, and the maps for `user.png` wait too.
 
 T1 and T2 need T0. T3 needs T2. T4 needs T2 for its rivers, T5 needs T1. T7 needs T3 and T4, and T8 needs the beach's water in the engine.
 Engine changes that T7 and T8 turn up are pull requests into `2.0`; the showcase itself goes straight to its `main`.

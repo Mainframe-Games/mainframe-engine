@@ -1,13 +1,13 @@
 # Terrain generation
 
-A `TerrainRecipe` is a seed and a list of steps. `TerrainGenerator` makes ordinary [`TerrainData`](terrain.md) of it: mountains, hills, canyons, dunes and islands with eroded slopes.
+A `TerrainRecipe` is a seed, a list of steps and a list of surfaces. `TerrainGenerator` makes ordinary [`TerrainData`](terrain.md) of it: mountains, hills, canyons, dunes and islands with eroded slopes, and rock,
+grass, scree and snow where they belong.
 Nothing of it runs while the game draws, and what comes out can be sculpted, painted and planted like any other terrain.
 ([Plan](../proposals/terrain-generation.md), [ADR 0446](../../memory/decisions/0446-land-is-generated-on-the-cpu-with-exact-maths.md).)
 
 ![The alps preset from the air and on foot](../images/terrain-generation/alps.jpg)
 
-It makes shapes only so far. Surfaces by slope and height, water that carves valleys, rivers and worlds of many tiles are [planned](../proposals/terrain-generation.md#steps). The colours in these pictures are those
-of the preview.
+Water that carves valleys, rivers and worlds of many tiles are [planned](../proposals/terrain-generation.md#steps). The colours and the grass in these pictures are the preview's: a game brings its own textures and plants.
 
 ## mfe terrain
 
@@ -19,10 +19,10 @@ just mfe terrain render Assets/Worlds/alps.mfres -o /tmp/alps.png  # from the ai
 just mfe terrain generate Assets/Worlds/alps.mfres                 # writes Assets/Worlds/alps.terrain/
 ```
 
-- `render` also takes a finished `terrain.mfres`, or the name of a preset. `--seed 7` shows another land of the same kind, and `--views above,ridges` needs no GPU. Its colours follow slope and height for the picture alone.
+- `render` also takes a finished `terrain.mfres`, or the name of a preset. `--seed 7` shows another land of the same kind, and `--views above,ridges` needs no GPU. It shows each surface in its `PreviewColor`, and lets grass grow around the camera on the green ones.
 - `generate` prints the time, the lowest and highest point, the shares of flat (under 10°) and steep ground (over 40°), and the *pits*, points lower than all around them. Rain would stand there: they go when the water simulation comes.
-- **Work done by hand is safe.** The terrain remembers what the generator wrote (`TerrainData.GeneratedHash`). When the heights were changed since, or were never generated, `generate` writes nothing and says so. `--force`
-  replaces them. Paint, foliage and water of a terrain of the same size stay either way.
+- **Work done by hand is safe.** The terrain remembers what the generator wrote (`TerrainData.GeneratedHash`). When the heights or the paint were changed since, or were never generated, `generate` writes nothing and says so. `--force`
+  replaces them. Foliage and water of a terrain of the same size stay either way, and so does the paint when the recipe has no surfaces.
 - `--json` gives the numbers to a script or an agent.
 
 ![The hills preset from the air and on foot](../images/terrain-generation/hills.jpg)
@@ -46,7 +46,7 @@ var report = TerrainGenerator.Generate(recipe, data);   // or over one that is t
 
 - `TerrainPresets.Create("alps")` gives a preset to change.
 - **Several tiles**: `Generate(recipe, data, origin)` takes the place of the tile's corner in the world of the recipe. Tiles side by side get the same heights along their edge.
-- **Time**: 2049² points of `alps` take 2 s on four cores of a cloud machine, in Release. It runs on the [job workers](../engine/jobs.md) and waits for them, so a game calls it from a loading screen or a thread of its own, and not from
+- **Time**: 2049² points of `alps` with its surfaces take 2.7 s on four cores of a cloud machine, in Release. It runs on the [job workers](../engine/jobs.md) and waits for them, so a game calls it from a loading screen or a thread of its own, and not from
   inside a job. A `CancellationToken` stops it, and the terrain is then as it was.
 - **A range of its own**: `Generate` keeps the terrain's `HeightMin` and `HeightMax`. `TerrainGenerationReport.CutOff` counts the points beyond them, and `Lowest` and `Highest` say what would fit.
 
@@ -77,7 +77,38 @@ A shape is added to the land, or joins it as `Blend` says: `Highest`, `Lowest` o
 It looks at each point alone. So it is fast and tiles fit, but it does not know where water would run: a gully can end halfway down, and valleys do not join into rivers. Put it after the shapes, and before `IslandShape` or `Terraces`,
 which would otherwise get gullies on the beach and the shelves.
 
-### A step of your own
+## Surfaces
+
+`TerrainRecipe.Surfaces` says what lies where. Each `SurfaceRule` covers a splat layer's share of the ground, and is laid over the ones before it:
+
+```csharp
+Surfaces =
+[
+    new() { Layer = 0 },                                                                              // grass, everywhere
+    new() { Layer = 1, Amount = 0.45f, PatchMeters = 90, PatchShare = 0.3f },                         // dry patches in it
+    new() { Layer = 3, Slope = new(12, 22), SlopeLimit = new(44, 37), BelowCliffs = 1 },              // scree, where stones come down
+    new() { Layer = 2, Slope = new(35, 44) },                                                         // rock, on steep ground
+    new() { Layer = 4, Height = new(360, 460), SlopeLimit = new(62, 50) },                            // snow, but not on walls
+],
+```
+
+A condition is a range `(from, to)`: not met at the first number, fully met at the second, and fading between them. With the larger number first it is met *below*. `(0, 0)` is no condition.
+
+| Condition | What it looks at |
+|---|---|
+| `Slope`, `SlopeLimit` | Steepness in degrees; two of them, for ground between two slopes |
+| `Height`, `HeightLimit` | Height in metres |
+| `Hollow` | Above 0 in gullies and at the foot of slopes, below 0 on crests |
+| `Ridge` | The ridge map of `GullyErosion`: −1 in a gully, 1 on the crest between two |
+| `BelowCliffs`, `CliffMeters` | Going uphill from here, is there a cliff, and how near |
+| `PatchMeters`, `PatchShare` | Only in patches |
+
+- `Ragged` breaks the edge between two surfaces into tongues and islands.
+- The presets use six layers, `TerrainPresets.Layers`: grass, earth, rock, scree, snow, sand. A `TerrainSplatMaterial3D` for them has its layers in this order.
+- **Plants follow by themselves.** Give a [`FoliageType`](terrain.md#foliage) the layers that it grows on (`LayerMask = 1` for the grass layer), and it keeps off the rock. Scattered objects do the same.
+- The weights are the same on every machine and in every tile, like the heights.
+
+## A step of your own
 
 Derive from `TerrainShape` (a height for a place), `TerrainChanger` (a new height for a height) or `TerrainStep` (the whole `TerrainField`, with `ForRows` for the workers). A step that reads its neighbours says how far in `Apron`.
 

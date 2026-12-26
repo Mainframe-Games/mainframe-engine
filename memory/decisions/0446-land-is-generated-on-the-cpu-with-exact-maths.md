@@ -15,7 +15,7 @@ The owner wants landscapes like those of QuadSpinner Gaea, made by the engine it
 - **Only operations that IEEE 754 defines exactly decide a height**: `+ − × ÷ √`, `Floor` and integers. Waves are a polynomial of our own. No fused multiply-add. Each row writes only itself, so the workers cannot change the result.
 - **`GullyErosion` is written from the published article** by Rune Skovbo Johansen, not from its code, which is MPL-2.0. The article is credited in the source and the notices.
 - **The terrain keeps a hash of what the generator wrote** (`TerrainData.GeneratedHash`, over the 16-bit heights). `mfe terrain generate` refuses to replace anything else without `--force`. There is no merging of hand work and generated land.
-- **The colours of `mfe terrain render` belong to the picture.** They are never written: surfaces are T1's, with rules in the recipe.
+- **The colours of `mfe terrain render` belong to the picture.** A rule has a `PreviewColor` that only the picture uses.
 
 ## Consequences
 

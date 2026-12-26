@@ -22,4 +22,8 @@ public sealed class TerrainRecipe : Resource
     /// <summary>What is done, first to last.</summary>
     [Export]
     public List<TerrainStep> Steps { get; set; } = [];
+
+    /// <summary>What lies on the land: each rule is laid over the ones before it. Without any, the generator leaves the paint of the terrain alone.</summary>
+    [Export]
+    public List<SurfaceRule> Surfaces { get; set; } = [];
 }

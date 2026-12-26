@@ -10,7 +10,7 @@ detail and wind.
 | Page | What it covers |
 |---|---|
 | [Terrain](terrain.md) | `Terrain`: heightmaps, levels of detail, collision, painted layers, foliage and objects |
-| [Terrain generation](terrain-generation.md) | `TerrainRecipe`: landscapes from a seed, with eroded slopes, and `mfe terrain` |
+| [Terrain generation](terrain-generation.md) | `TerrainRecipe`: landscapes from a seed, with eroded slopes and surfaces that fit them, and `mfe terrain` |
 | [Water](water.md) | Ponds and lakes, `River`, `Ocean`, the water material and water queries |
 | [Procedural trees](procedural-trees.md) | The tree generator, `TreeInstance`, tree materials and `Forest` |
 | [Voxel trees](voxel-trees.md) | `Forest.VoxelDistance`: trees at middle distance as cubes, drawn by compute |
@@ -20,7 +20,7 @@ detail and wind.
 Proposals for work that is not built yet, or that records how a shipped feature was designed.
 
 - [Terrain](../proposals/terrain.md): the proposal the terrain was built from
-- [Terrain generation](../proposals/terrain-generation.md): the plan for what is still to come there: painted surfaces, water that carves valleys, rivers, worlds of tiles
+- [Terrain generation](../proposals/terrain-generation.md): the plan for what is still to come there: water that carves valleys, rivers, worlds of tiles
 - [Water](../proposals/water.md): the proposal the water was built from
 - [A beach that simulates its water and sand](../proposals/beach-simulation-demo.md): a demo with flowing water, wet sand
   and floating bodies on the GPU
