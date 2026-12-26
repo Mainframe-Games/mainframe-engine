@@ -4,7 +4,7 @@
 
 Leaf cards are the dear part of a forest at middle distance: each is a few pixels large, alpha-tested and hidden by others. Octahedral impostors are cheap, but nearer than about 80 m
 one can see that they are flat. In between, a [`Forest`](procedural-trees.md#forests) can draw its trees as cubes of 5 to 40 cm, each about two pixels large
-([ADR 0439](../../memory/decisions/0439-far-trees-are-cubes-drawn-by-compute.md)).
+([ADR 0443](../../memory/decisions/0443-far-trees-are-cubes-drawn-by-compute.md)).
 
 ```csharp
 world.Spawn(new LocalTransform(), new Forest(ResourceHandle.Of(trees))

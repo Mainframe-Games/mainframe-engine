@@ -1,4 +1,4 @@
-# ADR 0439 — Trees at middle distance are cubes that a compute kernel draws
+# ADR 0443 — Trees at middle distance are cubes that a compute kernel draws
 
 - **Date:** 2026-12-26
 - **Status:** accepted
