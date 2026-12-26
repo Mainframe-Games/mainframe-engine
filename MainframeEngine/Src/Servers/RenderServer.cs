@@ -524,6 +524,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             Meshes!.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled);
         if (world.VoxelForests.Count > 0)
             (_voxelTrees ??= new VoxelTreeRenderer(vk, Shadows)).Prepare(world.VoxelForests);
+        if (camera is not null)
+            world.VoxelGi?.Prepare(this, vk, world, camera.Position);
         if (world.HasLabels)
             Text3D?.Prepare(world); // ADR 0258: glyph runs and atlas pages before the frame records
 
@@ -635,8 +637,11 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     /// </summary>
     public void SimulateParticles()
     {
-        if (Vulkan is { FrameStarted: true } vk && !_disposed && _particles is { } particles)
-            particles.Simulator.Dispatch(vk.CurrentCommandBuffer);
+        if (Vulkan is not { FrameStarted: true } vk || _disposed)
+            return;
+        _particles?.Simulator.Dispatch(vk.CurrentCommandBuffer);
+        if (_root?.World3D is { VoxelGi.Renderer: { } gi } world)
+            gi.Record(vk.CurrentCommandBuffer, world.RenderOrigin);
     }
 
     /// <summary>Skinned instances the last <see cref="SkinMeshes"/> dispatched (diagnostics, tests).</summary>
@@ -1306,6 +1311,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     // null. No allocation once uploaded.
     private ProbeVolumeBinding? ProbeBinding(World3D world)
     {
+        if (world.VoxelGi?.Binding() is { } live)
+            return live;
         if (world.EntityProbes is not { } volume || Vulkan is not { } vk || volume.RenderData is not { } data || data.ToTexture() is not { } texture)
             return null;
         if (volume.Gpu is null || !ReferenceEquals(volume.Gpu.Texture, texture))

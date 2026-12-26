@@ -88,8 +88,14 @@ public struct FrameData
     /// <summary>Layers 4–7.</summary>
     public Vector4 ProbeLayers1;
 
-    /// <summary>xyz = the volume's <see cref="Ecs.LightProbes.OcclusionTint"/> (linear), w unused.</summary>
+    /// <summary>xyz = the volume's <see cref="Ecs.LightProbes.OcclusionTint"/> (linear), w = how many cascades follow the first.</summary>
     public Vector4 ProbeTint;
+
+    /// <summary>The cascades of the voxel GI after the first (ADR 0448): xyz = probe (0, 0, 0)'s position, w = 1 / probe spacing (1/m).</summary>
+    public Vector4 ProbeCascade1;
+
+    /// <inheritdoc cref="ProbeCascade1"/>
+    public Vector4 ProbeCascade2;
 
     /// <summary>
     /// ADR 0174: the material textures' LOD bias, log2 of the render scale (<see cref="RenderScaling.MipBias"/>; −0.42 at
@@ -171,7 +177,7 @@ public struct FrameData
     public Vector4 RenderOrigin;
 
     /// <summary>Bytes in the std140 block.</summary>
-    public const int Size = 6 * 64 + 31 * 16 + ReflectionProbeRows.Size;
+    public const int Size = 6 * 64 + 33 * 16 + ReflectionProbeRows.Size;
 
     /// <summary>Fills the block from a camera's matrices.</summary>
     public static FrameData From(in Matrix4x4 view, in Matrix4x4 projection, Vector3 cameraPosition, Extent2D extent,
@@ -1130,6 +1136,8 @@ public sealed unsafe class FrameContext : IDisposable
             data.ProbeLayers0 = probes.Layers0;
             data.ProbeLayers1 = probes.Layers1;
             data.ProbeTint = probes.Tint;
+            data.ProbeCascade1 = probes.Cascade1 - new Vector4(Origin, 0f);
+            data.ProbeCascade2 = probes.Cascade2 - new Vector4(Origin, 0f);
         }
         if (TerrainMacro is { } macro)
         {
@@ -1284,6 +1292,12 @@ public sealed unsafe class FrameContext : IDisposable
 internal readonly record struct ProbeVolumeBinding(DescriptorImageInfo Image, long Id, Vector4 Origin, Vector4 Spacing, Vector4 Counts,
     Vector4 Layers0, Vector4 Layers1, Vector4 Tint)
 {
+    /// <summary>The further cascades of the voxel GI (ADR 0448): xyz = probe (0, 0, 0)'s position, w = 1 / spacing. <see cref="Tint"/>.W counts them.</summary>
+    public Vector4 Cascade1 { get; init; }
+
+    /// <inheritdoc cref="Cascade1"/>
+    public Vector4 Cascade2 { get; init; }
+
     /// <summary>
     /// The binding of <paramref name="data"/>'s grid uploaded as <paramref name="texture"/>, with the bounce scaled by
     /// <paramref name="energy"/>, the sky occlusion by <paramref name="skyOcclusion"/> (0..1) and the occluded sky light

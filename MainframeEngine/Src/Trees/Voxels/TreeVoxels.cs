@@ -227,15 +227,21 @@ internal static class TreeVoxelBaker
     private static uint Pack(in Sum sum)
     {
         var scale = 1f / sum.Area;
-        var color = Vector3.SquareRoot(Vector3.Clamp(sum.Color * scale, Vector3.Zero, Vector3.One));
-        var n = sum.Normal.LengthSquared() > 1e-12f ? Vector3.Normalize(sum.Normal) : Vector3.UnitY;
+        return Pack(sum.Color * scale, sum.Normal, sum.Occlusion * scale, sum.Leaf > 0.5f * sum.Area);
+    }
+
+    /// <summary>The second word of a cube: see <see cref="TreeVoxels.Data"/>.</summary>
+    internal static uint Pack(Vector3 linear, Vector3 normal, float occlusion, bool leaf)
+    {
+        var color = Vector3.SquareRoot(Vector3.Clamp(linear, Vector3.Zero, Vector3.One));
+        var n = normal.LengthSquared() > 1e-12f ? Vector3.Normalize(normal) : Vector3.UnitY;
         n /= MathF.Abs(n.X) + MathF.Abs(n.Y) + MathF.Abs(n.Z);
         var oct = n.Y >= 0f
             ? new Vector2(n.X, n.Z)
             : new Vector2((1f - MathF.Abs(n.Z)) * (n.X >= 0f ? 1f : -1f), (1f - MathF.Abs(n.X)) * (n.Z >= 0f ? 1f : -1f));
         return Bits(color.X, 31) | (Bits(color.Y, 63) << 5) | (Bits(color.Z, 31) << 11) |
                (Bits(oct.X * 0.5f + 0.5f, 31) << 16) | (Bits(oct.Y * 0.5f + 0.5f, 31) << 21) |
-               (Bits(sum.Occlusion * scale, 31) << 26) | (sum.Leaf > 0.5f * sum.Area ? 1u << 31 : 0u);
+               (Bits(occlusion, 31) << 26) | (leaf ? 1u << 31 : 0u);
     }
 
     private static uint Bits(float value, uint most) => (uint)(Math.Clamp(value, 0f, 1f) * most + 0.5f);

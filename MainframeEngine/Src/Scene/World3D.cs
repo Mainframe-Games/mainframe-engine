@@ -105,6 +105,9 @@ public sealed class World3D
     /// <summary>The baked light probes this world's lit surfaces sample (ADR 0170), while an entity has some.</summary>
     internal EntityLightProbes? EntityProbes { get; set; }
 
+    /// <summary>The light probes this world works out while it runs (ADR 0448), while an entity asks for them. They go before <see cref="EntityProbes"/>.</summary>
+    internal EntityVoxelGi? VoxelGi { get; set; }
+
     /// <summary>The reflection probes in this world (ADR 0307), in the order they entered.</summary>
     internal List<IReflectionProbe> ReflectionProbeList => _reflectionProbes;
 
