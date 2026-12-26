@@ -5,7 +5,8 @@ import sea_waves;
 // that the edge of the patch is steered to. The colour is already multiplied by the alpha, so that the sky's reflection does not
 // fade where the water is clear.
 
-[blend(Blend.PremulAlpha), alpha(Alpha.Blend), cull(Cull.Disabled)]
+// Writes depth: a wave behind another one must not be drawn over it.
+[blend(Blend.PremulAlpha), alpha(Alpha.Blend), cull(Cull.Disabled), depthDraw(DepthDraw.Always)]
 struct Material
 {
     [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D surface;
