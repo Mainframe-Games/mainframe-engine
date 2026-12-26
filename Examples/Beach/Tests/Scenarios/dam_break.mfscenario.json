@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "description": "The front of a dam break on a dry bed is no faster than theory allows.",
+  "scene": "Assets/Scenes/trial_dam.mfscene",
+  "frames": 150,
+  "checks": [
+    "no value is infinite",
+    "no depth is below zero",
+    "the water stays the same to 0.1 %",
+    "the front is no faster than 2 sqrt(g depth)",
+    "the front is no slower than 0.6 of that"
+  ]
+}

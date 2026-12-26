@@ -1,0 +1,217 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using MainframeEngine;
+using MainframeEngine.Ecs;
+
+namespace Beach;
+
+using Color = System.Drawing.Color;
+
+/// <summary>A square of simulated water. The entity called "water" of a scene has one.</summary>
+[Component]
+public struct WaterPatch()
+{
+    [Export] public Shore Shore;
+
+    /// <summary>Metres along each side.</summary>
+    [Export] public float Size = 64f;
+
+    /// <summary>Cells along each side.</summary>
+    [Export] public int Cells = 512;
+
+    /// <summary>Steps in a 60th of a second. The smaller the cells, the more it takes: 4 for 12.5 cm, 2 for 25 cm.</summary>
+    [Export] public int StepsPerTick = 4;
+
+    /// <summary>Manning's roughness of the bed, s/m^(1/3): 0.02 for sand, 0 for none.</summary>
+    [Export] public float Roughness = 0.02f;
+
+    /// <summary>How many times faster than the clock the water runs.</summary>
+    [Export] public int Speed = 1;
+
+    /// <summary>Reads the water back and checks it (<see cref="WaterTrial"/>). For the scenarios.</summary>
+    [Export] public bool Trial;
+}
+
+/// <summary>
+/// The water of a <see cref="WaterPatch"/>: its buffers, the passes that step it and publish its surface, and the meshes that
+/// show it. Every step is two passes, and there are as many as the longest frame may take, of which <see cref="Advance"/>
+/// turns on those that are due.
+/// </summary>
+public sealed class Water : IServer
+{
+    private const int GroupSize = 8;
+    private const int MostMeshCells = 256;
+
+    // A frame of twice the usual length still keeps up.
+    private const int LongestFrame = 2;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct Push(int Cells, float CellSize, float Step, float Manning);
+
+    private readonly RenderServer _render;
+    private readonly GpuStorageBuffer<Vector4> _next;
+    private readonly GpuStorageBuffer<float> _bedBuffer;
+    private readonly ComputeTexture _surface;
+    private readonly ComputeShader _flow = new("Assets/Shaders/water_flow.comp.slang");
+    private readonly ComputeShader _depth = new("Assets/Shaders/water_depth.comp.slang");
+    private readonly ComputeShader _publish = new("Assets/Shaders/water_publish.comp.slang");
+    private readonly List<ComputePass> _passes = [];
+    private readonly WaterTrial? _trial;
+    private StepClock _clock;
+    private int _enabled;
+
+    public Water(World world, in WaterPatch patch, RenderServer render)
+    {
+        _render = render;
+        Patch = patch;
+        StepSeconds = 1f / (60 * patch.StepsPerTick);
+        var most = patch.StepsPerTick * patch.Speed * LongestFrame;
+        _clock = new StepClock(StepSeconds, most);
+
+        var (count, cells) = (patch.Cells * patch.Cells, patch.Cells);
+        Bed = new float[count];
+        Start = new Vector4[count];
+        for (var z = 0; z < cells; z++)
+            for (var x = 0; x < cells; x++)
+            {
+                var (px, pz) = (Place(x), Place(z));
+                var bed = Bed[z * cells + x] = Shores.Bed(patch.Shore, patch.Size, px, pz);
+                Start[z * cells + x].X = MathF.Max(0f, Shores.Level(patch.Shore, patch.Size, px, pz) - bed);
+            }
+
+        State = new GpuStorageBuffer<Vector4>(count);
+        _next = new GpuStorageBuffer<Vector4>(count);
+        _bedBuffer = new GpuStorageBuffer<float>(count);
+        _surface = new ComputeTexture(cells, cells);
+        State.SetData(Start);
+        _bedBuffer.SetData(Bed);
+
+        for (var i = 0; i < most; i++)
+        {
+            Add("Water flow", _flow, State, ("next", _next.ReadWrite()));
+            Add("Water depth", _depth, _next, ("next", State.ReadWrite()));
+        }
+
+        Add("Water publish", _publish, State, ("surface", _surface.ReadWrite())).Enabled = true;
+        if (patch.Trial)
+            _trial = new WaterTrial(this);
+        Show(world);
+    }
+
+    public WaterPatch Patch { get; }
+
+    public float CellSize => Patch.Size / Patch.Cells;
+
+    /// <summary>The length of a step.</summary>
+    public float StepSeconds { get; }
+
+    /// <summary>Steps taken so far.</summary>
+    public long Steps { get; private set; }
+
+    /// <summary>Height of the sand by cell.</summary>
+    internal float[] Bed { get; }
+
+    /// <summary>The water at the start, as <see cref="State"/> holds it.</summary>
+    internal Vector4[] Start { get; }
+
+    /// <summary>By cell: depth, speed towards x + 1, speed towards z + 1 (shallow_water.slang).</summary>
+    internal GpuStorageBuffer<Vector4> State { get; }
+
+    /// <summary>Metres from the middle of the patch to the middle of the cells with index <paramref name="cell"/>.</summary>
+    internal float Place(int cell) => (cell + 0.5f) * CellSize - Patch.Size / 2f;
+
+    /// <summary>Has the next frame take the steps that are due after <paramref name="delta"/> seconds.</summary>
+    public void Advance(float delta)
+    {
+        var due = _clock.Take((double)delta * Patch.Speed);
+        for (var i = Math.Min(due, _enabled) * 2; i < Math.Max(due, _enabled) * 2; i++)
+            _passes[i].Enabled = i < due * 2;
+        _enabled = due;
+        Steps += due;
+        _trial?.Watch();
+    }
+
+    private ComputePass Add(string name, ComputeShader kernel, GpuStorageBuffer<Vector4> water, (string Name, ComputeBinding Binding) output)
+    {
+        var pass = new ComputePass(name)
+        {
+            Kernel = kernel,
+            Bindings = { ["water"] = water.Read(), ["bed"] = _bedBuffer.Read(), [output.Name] = output.Binding },
+            Enabled = false,
+        };
+        pass.SetPushData(new Push(Patch.Cells, CellSize, StepSeconds, Patch.Roughness));
+        var groups = (uint)((Patch.Cells + GroupSize - 1) / GroupSize);
+        pass.Dispatch(groups, groups);
+        _render.AddComputePass(pass, ComputeStage.BeforeShadows);
+        _passes.Add(pass);
+        return pass;
+    }
+
+    private void Show(World world)
+    {
+        var sand = new StandardMaterial3D { AlbedoColor = Color.FromArgb(188, 176, 150), Roughness = 0.9f };
+        world.Spawn(new LocalTransform(), new MeshInstance(ResourceHandle.Of<Mesh>(Sand()), ResourceHandle.Of<Material>(sand)));
+
+        var material = new ShaderMaterial { Shader = ResourceLoader.Load<Shader>("Assets/Shaders/sea.slang") };
+        material.SetShaderParameter("surface", _surface.Texture);
+        var split = Math.Min(Patch.Cells, MostMeshCells) - 1;
+        var sheet = new PlaneMesh { Size = new Vector2(Patch.Size), SubdivideWidth = split, SubdivideDepth = split };
+        world.Spawn(new LocalTransform(), new MeshInstance(ResourceHandle.Of<Mesh>(sheet), ResourceHandle.Of<Material>(material)) { CastsShadows = false });
+    }
+
+    private ArrayMesh Sand()
+    {
+        var quads = Math.Min(Patch.Cells, MostMeshCells);
+        var side = quads + 1;
+        var positions = new Vector3[side * side];
+        var normals = new Vector3[side * side];
+        var uvs = new Vector2[side * side];
+        for (var j = 0; j < side; j++)
+            for (var i = 0; i < side; i++)
+            {
+                var uv = new Vector2(i, j) / quads;
+                var place = (uv - new Vector2(0.5f)) * Patch.Size;
+                positions[j * side + i] = new Vector3(place.X, BedAt(place.X, place.Y), place.Y);
+                var slopeX = BedAt(place.X + CellSize, place.Y) - BedAt(place.X - CellSize, place.Y);
+                var slopeZ = BedAt(place.X, place.Y + CellSize) - BedAt(place.X, place.Y - CellSize);
+                normals[j * side + i] = Vector3.Normalize(new Vector3(-slopeX, 2f * CellSize, -slopeZ));
+                uvs[j * side + i] = uv;
+            }
+
+        var indices = new int[quads * quads * 6];
+        var next = 0;
+        for (var j = 0; j < quads; j++)
+            for (var i = 0; i < quads; i++)
+            {
+                var corner = j * side + i;
+                foreach (var offset in (ReadOnlySpan<int>)[0, side, 1, 1, side, side + 1])
+                    indices[next++] = corner + offset;
+            }
+
+        var mesh = new ArrayMesh();
+        mesh.AddSurface(new MeshSurface(positions, normals, uvs, indices));
+        return mesh;
+    }
+
+    private float BedAt(float x, float z) => Shores.Bed(Patch.Shore, Patch.Size, x, z);
+
+    public void Dispose()
+    {
+        foreach (var pass in _passes)
+            _render.RemoveComputePass(pass);
+        State.Dispose();
+        _next.Dispose();
+        _bedBuffer.Dispose();
+        _surface.Dispose();
+        _flow.Dispose();
+        _depth.Dispose();
+        _publish.Dispose();
+    }
+}
+
+public static partial class WaterSystems
+{
+    [System]
+    [With(typeof(WaterPatch))]
+    private static void Advance(ResMut<Water> water, Res<ScheduleTime> time) => water.Value.Advance(time.Value.Delta);
+}
