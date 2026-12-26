@@ -259,6 +259,71 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
         Assert.True(seen > 100 && unseen > 100, $"{seen} in reach, {unseen} out of it");
     }
 
+    private static TreeStand Stand(TreeStandSettings settings, TreeSpecies[] species, TreePlacement[] trees)
+    {
+        var stand = new TreeStand();
+        stand.Build(species, new TreePlacements(species, trees).Data, settings);
+        return stand;
+    }
+
+    private static TreeStandSettings PerTree => new Forest
+    {
+        ChunkSize = 64f,
+        Lod1Distance = 12f,
+        Lod2Distance = 20f,
+        ImpostorDistance = 30f,
+        MaxDistance = 400f,
+        LodSelection = TreeLodSelection.PerInstance,
+        ImpostorResolution = 16,
+        ImpostorFrames = 2,
+        CastsShadows = true,
+    }.Settings;
+
+    [Fact]
+    public void ForestsWithTheSameSettingsShareTheirMaterials()
+    {
+        var species = Species();
+        var (a, b) = (Stand(PerTree, species, Grid(4, 5f, default)), Stand(PerTree, species, Grid(4, 5f, default)));
+        var other = Stand(PerTree with { MaxDistance = 401f }, species, Grid(4, 5f, default));
+        Assert.All(a.Batches.Zip(b.Batches), both => Assert.True(both.First.Bark == both.Second.Bark && both.First.Leaves == both.Second.Leaves));
+        var impostor = a.Batches.FindIndex(it => it.IsImpostor);
+        Assert.NotSame(a.Batches[impostor].Bark, other.Batches[impostor].Bark);
+
+        // New numbers for one of them must not change the other: it is built again.
+        Assert.False(a.Apply(PerTree with { MaxDistance = 300f }));
+        Assert.Equal(400f, Assert.IsType<ImpostorMaterial3D>(b.Batches[impostor].Bark).InstanceVisibilityEnd);
+        a.Release();
+        Assert.True(b.Apply(PerTree with { MaxDistance = 300f }));
+        Assert.Equal(300f, Assert.IsType<ImpostorMaterial3D>(b.Batches[impostor].Bark).InstanceVisibilityEnd);
+        var third = Stand(PerTree with { MaxDistance = 300f }, species, Grid(4, 5f, default));
+        Assert.Same(b.Batches[impostor].Bark, third.Batches[impostor].Bark);
+    }
+
+    [Fact]
+    public void LevelsThatNeverShowHaveNoBatches()
+    {
+        var far = PerTree with { ImpostorDistance = 1f, VoxelDistance = 10f, CastShadows = false, LodSelection = TreeLodSelection.PerChunk };
+        var stand = Stand(far with { Lod1Distance = 0f, Lod2Distance = 0f }, Species(), Grid(4, 5f, default));
+        Assert.All(stand.Batches, batch => Assert.True(batch.Begin < float.MaxValue));
+        Assert.DoesNotContain(stand.Batches, batch => batch.Lod == 1);
+        Assert.Empty(stand.Voxels);
+        Assert.False(stand.Apply(far with { ImpostorDistance = 60f }));
+    }
+
+    [Fact]
+    public void ImpostorsOfSingleTreesAreInLargerChunks()
+    {
+        var trees = Grid(20, 25f, new Vector3(-250f, 0f, -250f));
+        var stand = Stand(PerTree, Species(), trees);
+        var impostors = stand.Batches.Where(it => it.IsImpostor && it.Species == 0).ToArray(); // the others are LowPoly: they switch with their chunk
+        Assert.Equal(4, impostors.Select(it => it.Chunk).Distinct().Count()); // of 256 m, where the meshes have 64
+        Assert.True(stand.Batches.Where(it => !it.IsImpostor).Select(it => it.Chunk).Distinct().Count() >= 64);
+        Assert.Equal(trees.Count(it => it.Species == 0), impostors.Sum(it => it.Trees.InstanceCount));
+        Assert.All(impostors, it => Assert.Equal(it.Trees.Transforms.Select(place => place.Origin), it.Origins!));
+        stand.Take(trees[7]);
+        Assert.All(stand.Batches.GroupBy(it => it.Lod), level => Assert.Equal(trees.Length - 1, level.Sum(it => it.Trees.InstanceCount)));
+    }
+
     [Fact]
     public void EveryTreeGetsATrunkCapsuleInItsChunk()
     {

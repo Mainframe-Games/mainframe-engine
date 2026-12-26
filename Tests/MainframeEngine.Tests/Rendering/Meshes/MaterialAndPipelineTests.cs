@@ -57,16 +57,26 @@ public sealed class MaterialAndPipelineTests
         Assert.True(extra.ExtraPass);
         Assert.Equal(CullMode.Front, extra.Cull);
         Assert.False(extra.DepthWrite);
-        var indices = new HashSet<int>();
-        for (var shaders = 0; shaders < MaterialGpu.ShaderSetCount; shaders++)
-            for (var e = 0; e < 2; e++)
-                for (var m = 0; m < 2; m++)
-                    for (var streams = 0; streams < 2; streams++)
-                        for (var prepassed = 0; prepassed < 2; prepassed++) // ADR 0163
-                            indices.Add(MaterialGpu.PipelineIndex((ShaderSetId)shaders, e == 1, m == 1, streams == 1, prepassed == 1));
-        Assert.Equal(MaterialGpu.ShaderSetCount * 16, indices.Count);
-        Assert.Equal(MaterialGpu.ShaderSetCount * 16 - 1, indices.Max());
-        Assert.Equal(MaterialGpu.ShaderSetCount * 16, new MaterialGpu(outline, 1).Pipelines.Length);
+        var gpu = new MaterialGpu(outline, 1);
+        var slots = 0;
+        for (var pass = 0; pass < 2; pass++) // each kind of draw has a place of its own
+        {
+            for (var shaders = 0; shaders < MaterialGpu.ShaderSetCount; shaders++)
+            {
+                for (var bits = 0; bits < 16; bits++) // ADR 0163: the last is a prepassed one
+                {
+                    ref var entry = ref gpu.Pipeline((ShaderSetId)shaders, (bits & 1) != 0, (bits & 2) != 0, (bits & 4) != 0, (bits & 8) != 0);
+                    var id = shaders * 16 + bits + 1;
+                    Assert.Equal(pass == 0 ? 0 : id, entry.Id);
+                    entry = new PipelineEntry(default, id);
+                    slots++;
+                }
+            }
+        }
+
+        Assert.Equal(MaterialGpu.ShaderSetCount * 32, slots);
+        gpu.ResetPipelines();
+        Assert.Equal(0, gpu.Pipeline(ShaderSetId.MeshOutline, false, false).Id);
 
         var parameters = MaterialParams.From(outline);
         Assert.Equal(MaterialParams.ShadingUnshaded, parameters.Shading);

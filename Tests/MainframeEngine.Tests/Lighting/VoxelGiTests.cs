@@ -89,4 +89,23 @@ public sealed class VoxelGiTests : IDisposable
         Assert.Equal(1, scene.Items.Length);
         Assert.InRange(scene.Items[0].Middle.X, 6f, 12f);
     }
+
+    [Fact]
+    public void OnlyTheTreesAroundTheCameraAreFound()
+    {
+        var trees = new TreePlacements { Species = [new TreeSpecies { Preset = "Aspen Small", Seeds = [1] }] };
+        trees.Set([.. Enumerable.Range(0, 40).Select(i => new TreePlacement(new Vector3(i * 50f, 0f, 0f), 0f, 1f, 0))]);
+        World.Spawn(new LocalTransform(new Vector3(100f, 0f, 0f)), new Forest(ResourceHandle.Of(trees)));
+        _tree.Tick(new GameTime { DeltaTime = 1f / 60f });
+        var scene = Gathered(World);
+        Assert.Equal(40, scene.Items.Length);
+
+        var camera = new Vector3(1100f, 900f, 0f); // how high it is does not matter
+        scene.Gather(World, default, camera, 200f);
+        var near = scene.Items.ToArray().Select(item => item.Middle.X).ToArray();
+        Assert.InRange(near.Length, 9, 14);
+        Assert.Equal(9, near.Count(x => MathF.Abs(x - camera.X) < 215f)); // 200 m to each side
+        scene.Gather(World, default, camera + new Vector3(0f, 0f, 500f), 200f);
+        Assert.Equal(0, scene.Items.Length);
+    }
 }
