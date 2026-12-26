@@ -16,6 +16,9 @@ internal sealed class ChangeReview(SceneTree tree, EditHistory history)
 
     public List<PendingChange> Rows { get; private set; } = [];
 
+    /// <summary>Is told which files of the game have something new.</summary>
+    public Action<IEnumerable<string>>? Written { get; init; }
+
     /// <summary>The list is shown.</summary>
     public bool IsOpen { get; set; }
 
@@ -130,6 +133,7 @@ internal sealed class ChangeReview(SceneTree tree, EditHistory history)
             }
         }
 
+        Written?.Invoke(written.Select(static file => file.Path));
         Update();
         Message = Describe(written, refused.Count, edits, reverted);
         if (Message.Length > 0)

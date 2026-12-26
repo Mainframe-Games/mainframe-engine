@@ -68,6 +68,7 @@ On the right are the components of the selection, each with its fields. The game
 | Text | click and type |
 | Entity | shown by name; click to select it |
 | Resource, such as a mesh | opens to its exported properties, which change for everybody who uses it |
+| List of resources, such as the steps of a recipe | opens to them; they are not added or taken away here |
 | Anything else | shown, not changed |
 
 - **`[Export(Range = "0,1")]`** on a field limits what can be set, and a drag of 300 points goes from one end to the other.
@@ -77,6 +78,21 @@ On the right are the components of the selection, each with its fields. The game
 - Components that the engine works out itself, or that files do not hold, can be opened but not changed.
 
 A change is an ordinary write to the component, so systems that ask for what has changed see it in the same frame. Something that writes the same field each frame, such as an animation, wins while the game plays.
+
+## Terrain recipes
+
+Select a terrain that [`mfe terrain generate`](../worlds/terrain-generation.md#mfe-terrain) made, and its recipe is listed under the components: the seed, the steps and the surfaces, each with its numbers. Change them as any other value.
+
+![The recipe of a terrain, with its first step open](../images/terrain-generation/edit-mode.jpg)
+
+- **While you drag** a number, the terrain is made with a quarter of the points along each side. When you let go, all of it is made. That takes as long as `mfe terrain generate`: a few seconds for 1 km, and the row **Terrain** says how far it is.
+  The game can be played meanwhile; plants come with the full terrain.
+- **Undo and revert** bring back the terrain that was there.
+- **Keep** writes the recipe, and then the layers of the terrain, as soon as all of it is made. You can go back to the game before that, and a game that ends finishes it first.
+- **What you sculpted or painted by hand is safe:** such a terrain is not made again, and the row says why.
+- `River`s that the game made from `TerrainData.Rivers`, and what stands on the ground, stay where they are until the scene loads again.
+
+The recipe is found by its place: `alps.mfres` beside `alps.terrain/`. For a [world of tiles](../worlds/terrain-worlds.md) change the file and run `mfe terrain generate`.
 
 ## Handles
 
@@ -169,10 +185,11 @@ Closed, it costs a key check: nothing is made before it is first opened. Open wi
 | `EditsFile` | [EditsFile.cs](../../MainframeEngine.DevTools/EditMode/EditsFile.cs) | The `.mfedits.json` |
 | `TransformHandles` | [TransformHandles.cs](../../MainframeEngine.DevTools/EditMode/TransformHandles.cs) | The handles: where they are, what a drag does, drawing them |
 | `HandleView` | [HandleView.cs](../../MainframeEngine.DevTools/EditMode/HandleView.cs) | From the world to the window and back |
+| `RecipePreview` | [RecipePreview.cs](../../MainframeEngine.DevTools/EditMode/RecipePreview.cs) | Makes a terrain again while its recipe is changed, and writes it |
 | `EntityIcons` | [EntityIcons.cs](../../MainframeEngine.DevTools/EditMode/EntityIcons.cs) | Signs of lights, cameras and sounds, and their shapes |
 | `EntityBox` | [EntityBox.cs](../../MainframeEngine.DevTools/EditMode/EntityBox.cs) | The box around the selection |
 | `EditModeLink`, `IEngineTool` | [EditModeLink.cs](../../MainframeEngine/Src/Debugging/EditMode/EditModeLink.cs) | How the engine finds it |
 
 ## Tests
 
-`EditModeTests`, `InspectorTests`, `TransformHandlesTests`, `EntityCopyTests` and `ChangeReviewTests` (unit), and `EditModeRenderTests`, which clicks a box in a drawn scene.
+`EditModeTests`, `InspectorTests`, `TransformHandlesTests`, `EntityCopyTests`, `ChangeReviewTests` and `RecipePreviewTests` (unit), and `EditModeRenderTests`, which clicks a box in a drawn scene.

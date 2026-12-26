@@ -92,6 +92,18 @@ internal sealed class PropertySlot(Resource resource, ExportPropertyInfo propert
         : [];
 }
 
+/// <summary>One of the resources in a list. It opens to its properties; another cannot be put in its place.</summary>
+internal sealed class ItemSlot(Slot list, int index) : Slot($"{list.Name}[{index}]", typeof(Resource))
+{
+    public override Slot Whole => list.Whole;
+
+    public override bool Exists => list.Exists && list.Get() is System.Collections.IList items && index < items.Count;
+
+    public override object? Get() => ((System.Collections.IList)list.Get()!)[index];
+
+    public override void Set(object? value) => throw new NotSupportedException("a list is not changed here");
+}
+
 /// <summary>The material that a mesh is drawn with: that of the entity, or else that of the mesh. Setting it gives the entity one.</summary>
 internal sealed class MaterialSlot(World world, Entity entity) : Slot(nameof(MeshInstance.Material), typeof(ResourceHandle<Material>))
 {

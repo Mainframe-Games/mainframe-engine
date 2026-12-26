@@ -108,16 +108,21 @@ public sealed class Terrains
             foreach (ref readonly var row in System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Terrain>(part.Columns[column]))
             {
                 token.ThrowIfCancellationRequested();
-                if (row.Data.Value is not { Prepared: null } data)
-                    continue;
-                var ground = new TerrainGround(data);
-                Describe(ground, row);
-                ground.Build();
-                ground.Foliage.Sync();
-                ground.BuildColliders(token);
-                data.Prepared = ground;
+                if (row.Data.Value is { Prepared: null } data)
+                    Prepare(data, row, token);
             }
         }
+    }
+
+    /// <summary>Builds the ground of <paramref name="data"/> as <paramref name="like"/> shows its own, on a worker, so that giving it to a <see cref="Terrain"/> costs little.</summary>
+    internal static void Prepare(TerrainData data, in Terrain like, CancellationToken token)
+    {
+        var ground = new TerrainGround(data);
+        Describe(ground, like);
+        ground.Build();
+        ground.Foliage.Sync();
+        ground.BuildColliders(token);
+        data.Prepared = ground;
     }
 
     /// <summary>Writes the data of the terrains in <paramref name="prefab"/> beside the scene that refers to it.</summary>
