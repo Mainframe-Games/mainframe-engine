@@ -18,7 +18,7 @@ layers saved beside the scene, the Realistic look (`TerrainSplatMaterial3D` with
 (`TerrainMaterial3D`), [foliage scatter](#foliage) (grass, ferns, pebbles), [object scatter](#objects) (scenes with
 stable ids), and the editor's [Terrain dock](#editing) (create, sculpt, paint, water, foliage, objects; ADR 0270) with
 painted foliage density, and [worlds of several terrains](#tiles-several-terrains-one-material) sharing one splat
-material. Not yet: the objects' `MultiMesh` render mode, the foliage build radius,
+material. [Terrain generation](terrain-generation.md) makes the heights from a recipe. Not yet: the objects' `MultiMesh` render mode, the foliage build radius,
 `CollisionMode.NearBodies` (a stub that builds every chunk) and sub-rectangle texture uploads.
 
 ## Terrains of entities

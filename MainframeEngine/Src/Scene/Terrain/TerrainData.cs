@@ -152,6 +152,10 @@ public sealed partial class TerrainData : Resource
     [Export]
     public bool CastShadows { get; set; } = true;
 
+    /// <summary>A mark of the heights that <see cref="TerrainGenerator"/> wrote, empty for a terrain made another way: <see cref="TerrainGenerator.IsUntouched"/>.</summary>
+    [Export]
+    public string GeneratedHash { get; set => field = value ?? ""; } = "";
+
     /// <summary>
     /// The foliage scattered over the terrain (grass, ferns, pebbles; ADR 0157), drawn by the terrain's
     /// <see cref="TerrainFoliage"/>. Indices are part of each type's placement hash: append new types at the end.
