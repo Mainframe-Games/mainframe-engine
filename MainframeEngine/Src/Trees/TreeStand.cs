@@ -11,6 +11,7 @@ internal readonly record struct TreeStandSettings
     public float Lod2Distance { get; init; }
     public float MaxDistance { get; init; }
     public float ImpostorDistance { get; init; }
+    public float VoxelDistance { get; init; }
     public float ImpostorShadowDensity { get; init; }
     public int ImpostorFrames { get; init; }
     public int ImpostorResolution { get; init; }
@@ -25,6 +26,11 @@ internal readonly record struct TreeStandSettings
 
     public bool HasImpostors => ImpostorDistance > 0f;
 
+    public bool HasVoxels => VoxelDistance > 0f;
+
+    /// <summary>The distances between which trees are cubes: up to the impostors, or to the end.</summary>
+    public (float Begin, float End) VoxelRange => (VoxelDistance, HasImpostors ? ImpostorDistance : MaxDistance);
+
     public bool Varies => InstanceValueJitter > 0f || InstanceHueJitter > 0f;
 
     /// <summary>The distances between which level <paramref name="lod"/> of <paramref name="count"/> is drawn (<see cref="TreeMesh.LodRange"/>); with an impostor, the last mesh level ends where the impostor begins.</summary>
@@ -36,6 +42,26 @@ internal readonly record struct TreeStandSettings
             return (ImpostorDistance, MaxDistance);
         var (begin, end) = TreeMesh.LodRange(lod, count - 1, Lod1Distance, Lod2Distance, ImpostorDistance);
         return begin < ImpostorDistance ? (begin, end <= 0f ? ImpostorDistance : MathF.Min(end, ImpostorDistance)) : (float.MaxValue, float.MaxValue);
+    }
+
+    /// <summary>As <see cref="LevelRange"/>, but where a mesh level is seen: it ends where the cubes begin. Its shadow stays, since cubes cast none.</summary>
+    public (float Begin, float End) DrawnRange(int lod, int count, bool impostor)
+    {
+        var (begin, end) = LevelRange(lod, count, impostor);
+        if (!HasVoxels || (impostor && lod == count - 1) || begin == float.MaxValue)
+            return (begin, end);
+        return begin < VoxelDistance ? (begin, end <= 0f ? VoxelDistance : MathF.Min(end, VoxelDistance)) : (float.MaxValue, float.MaxValue);
+    }
+
+    /// <summary>
+    /// The distances between which a level casts into the shadow passes near the camera, when they are not those of <see cref="DrawnRange"/>; −1 otherwise. An end of 0 is
+    /// none.
+    /// </summary>
+    public (float Begin, float End) ShadowRange(int lod, int count, bool impostor)
+    {
+        if (IsCoarseShadowLevel(lod))
+            return (ShadowHandOff(count, impostor), 0f);
+        return HasVoxels ? LevelRange(lod, count, impostor) : (-1f, -1f);
     }
 
     /// <summary>
@@ -64,7 +90,7 @@ internal readonly record struct TreeStandSettings
 
     /// <summary>Whether what was built for <paramref name="other"/> only needs new numbers, not new batches.</summary>
     public bool BuildsSame(in TreeStandSettings other) =>
-        ChunkSize == other.ChunkSize && HasImpostors == other.HasImpostors && LodSelection == other.LodSelection && Collision == other.Collision &&
+        ChunkSize == other.ChunkSize && HasImpostors == other.HasImpostors && HasVoxels == other.HasVoxels && LodSelection == other.LodSelection && Collision == other.Collision &&
         (!HasImpostors || (ImpostorFrames == other.ImpostorFrames && ImpostorResolution == other.ImpostorResolution));
 }
 
@@ -97,8 +123,11 @@ internal sealed class TreeBatch : IMultiMeshRange
     public bool CastsShadows { get; private set; }
     public ShadowCasterLod CasterLod { get; private set; }
 
-    /// <summary>From where the coarse level casts into the shadow passes near the camera (ADR 0179); negative: where it is drawn.</summary>
+    /// <summary>From where it casts into the shadow passes near the camera (ADR 0179: the coarse level; with cubes, the others too); negative: where it is drawn.</summary>
     public float ShadowBegin { get; private set; } = -1f;
+
+    /// <summary>To where; 0 or less: no end.</summary>
+    public float ShadowEnd { get; private set; } = -1f;
 
     /// <inheritdoc/>
     public bool HasShadowRange => ShadowBegin >= 0f;
@@ -107,9 +136,9 @@ internal sealed class TreeBatch : IMultiMeshRange
 
     public void Apply(in TreeStandSettings settings)
     {
-        (Begin, End) = settings.LevelRange(Lod, LodCount, HasImpostorLevel);
+        (Begin, End) = settings.DrawnRange(Lod, LodCount, HasImpostorLevel);
         _margin = MathF.Max(settings.LodFadeMargin, 0f);
-        ShadowBegin = settings.IsCoarseShadowLevel(Lod) ? settings.ShadowHandOff(LodCount, HasImpostorLevel) : -1f;
+        (ShadowBegin, ShadowEnd) = settings.ShadowRange(Lod, LodCount, HasImpostorLevel);
         if (settings.ShadowCoarseLod < 0)
             (CastsShadows, CasterLod) = (settings.CastShadows && Lod <= settings.ShadowMaxLod, ShadowCasterLod.All);
         else if (Lod == settings.ShadowCoarseLod)
@@ -130,10 +159,10 @@ internal sealed class TreeBatch : IMultiMeshRange
         return AnyIn(origins, camera, model, near * near, far * far);
     }
 
-    /// <summary>Whether a tree of it, or the middle of the chunk, is where the finer levels no longer cast. The vertex shader switches each tree exactly there.</summary>
+    /// <summary>Whether a tree of it, or the middle of the chunk, is in the range of its shadow. The vertex shader switches each tree exactly there.</summary>
     public bool Casts(Vector3 camera, in Matrix4x4 model, in Aabb bounds) => Origins is { } origins
-        ? AnyIn(origins, camera, model, ShadowBegin * ShadowBegin, float.PositiveInfinity)
-        : Vector3.Distance(camera, bounds.Center) >= ShadowBegin;
+        ? AnyIn(origins, camera, model, ShadowBegin * ShadowBegin, ShadowEnd > 0f ? ShadowEnd * ShadowEnd : float.PositiveInfinity)
+        : VisibilityRange.Holds(Vector3.Distance(camera, bounds.Center), ShadowBegin, ShadowEnd);
 
     private static bool AnyIn(Vector3[] origins, Vector3 camera, in Matrix4x4 model, float near2, float far2)
     {
@@ -165,6 +194,9 @@ internal sealed class TreeStand
 
     /// <summary>In chunk, species, variant, level order.</summary>
     public List<TreeBatch> Batches { get; } = [];
+
+    /// <summary>Those that are cubes from <see cref="TreeStandSettings.VoxelDistance"/> on; empty without one.</summary>
+    public List<VoxelTreeBatch> Voxels { get; } = [];
 
     public List<TreeTrunks> Trunks { get; } = [];
 
@@ -297,6 +329,8 @@ internal sealed class TreeStand
             bounds = bounds.Merge(trees[lod].GetAabb());
         }
 
+        if (settings.HasVoxels)
+            AddVoxels(species, mesh, places, bounds);
         for (var lod = 0; lod < levels; lod++)
         {
             var isImpostor = lod >= meshLevels;
@@ -320,6 +354,21 @@ internal sealed class TreeStand
             (trees[lod].CustomAabb, trees[lod].Range) = (bounds, batch);
             Batches.Add(batch);
         }
+    }
+
+    // The same trees as cubes. They switch with their finest leaves, or trunks where there are none.
+    private void AddVoxels(TreeSpecies species, TreeMesh mesh, Transform3D[] places, in Aabb bounds)
+    {
+        var (bark, leaves) = (species.ResolveBarkMaterial(mesh), species.ResolveLeafMaterial(mesh));
+        Voxels.Add(new VoxelTreeBatch
+        {
+            Voxels = mesh.GetVoxels(bark, leaves),
+            Places = places,
+            Bounds = bounds,
+            Bark = bark,
+            Leaves = leaves,
+            PerTree = Settings.LodSelection == TreeLodSelection.PerInstance && (leaves ?? bark) is FoliageMaterial3D,
+        });
     }
 
     // When each tree picks its level (ADR 0172), or its colour (ADR 0175): a copy of the material, which draws only the trees in the level's range.
@@ -382,11 +431,10 @@ internal sealed class TreeStand
         var margin = MathF.Max(settings.LodFadeMargin, 0f);
         foreach (var (material, (lod, levels, impostor)) in _levels)
         {
-            var (begin, end) = settings.LevelRange(lod, levels, impostor);
+            var (begin, end) = settings.DrawnRange(lod, levels, impostor);
             begin = begin == float.MaxValue ? 0f : begin;
             end = end == float.MaxValue ? 0f : end;
-            // The coarse level's shadow near the camera: from the hand-off on, without end (-1: where it is drawn).
-            var (shadowBegin, shadowEnd) = settings.IsCoarseShadowLevel(lod) ? (settings.ShadowHandOff(levels, impostor), 0f) : (-1f, -1f);
+            var (shadowBegin, shadowEnd) = settings.ShadowRange(lod, levels, impostor);
             switch (material)
             {
                 case FoliageMaterial3D foliage:
@@ -416,6 +464,7 @@ internal sealed class TreeStand
     private void Clear()
     {
         Batches.Clear();
+        Voxels.Clear();
         Trunks.Clear();
         _levelMaterials.Clear();
         _impostorMaterials.Clear();

@@ -251,8 +251,8 @@ public sealed class TerrainFoliageTests : IDisposable
         foliage.UpdateDistances(new Vector3(8 + 60f, 0, 8));
         Assert.InRange(multimesh.DrawnInstanceCount, 0.4f * count, 0.6f * count);
         Assert.Equal(80f, world.Read<VisibilityRange>(tile.Entity).End);
-        terrain.FoliageDistanceScale = 3f;
-        Assert.Equal(2f, terrain.FoliageDistanceScale);
+        terrain.FoliageDistanceScale = 300f;
+        Assert.Equal(100f, terrain.FoliageDistanceScale);
 
         terrain.FoliageDensityScale = 3f;
         terrain.FoliageDistanceScale = 0f;

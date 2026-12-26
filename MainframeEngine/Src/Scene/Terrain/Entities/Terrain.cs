@@ -27,7 +27,7 @@ public struct Terrain(ResourceHandle<TerrainData> data, ResourceHandle<Material>
     /// <summary>The share of the plants that is drawn, from 0 to 1: for a settings menu. Nothing is rebuilt.</summary>
     public float FoliageDensity = 1f;
 
-    /// <summary>Scales how far plants are drawn, from 0.1 to 2: for a settings menu. Nothing is rebuilt.</summary>
+    /// <summary>Scales how far plants are drawn, from 0.1 to 100: for a settings menu. Nothing is rebuilt.</summary>
     public float FoliageDistance = 1f;
 
     /// <summary>Texels per side of the macro texture (2048: 12.5 cm over 256 m).</summary>

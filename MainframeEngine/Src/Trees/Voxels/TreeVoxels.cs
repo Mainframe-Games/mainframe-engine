@@ -11,7 +11,7 @@ namespace MainframeEngine;
 internal readonly record struct TreeVoxelLevel(float CellSize, int First, int Count);
 
 /// <summary>
-/// A tree as cubes of 5 to 40 cm, each with a colour, a normal and an occlusion of its own (docs/worlds/voxel-trees.md): what <c>VoxelTreeRenderer</c> draws from where
+/// A tree as cubes of 5 to 40 cm, each with a colour, a normal and an occlusion of its own (docs/worlds/voxel-trees.md): what <see cref="VoxelTreeRenderer"/> draws from where
 /// the cubes are about a pixel. Made on the CPU from the finest mesh, by <see cref="TreeVoxelBaker"/>.
 /// </summary>
 internal sealed class TreeVoxels(Vector3 origin, Aabb bounds, TreeVoxelLevel[] levels, uint[] data)

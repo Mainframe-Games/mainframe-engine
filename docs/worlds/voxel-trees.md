@@ -1,0 +1,64 @@
+# Voxel trees
+
+## Purpose
+
+Leaf cards are the dear part of a forest at middle distance: each is a few pixels large, alpha-tested and hidden by others. Octahedral impostors are cheap, but nearer than about 80 m
+one can see that they are flat. In between, a [`Forest`](procedural-trees.md#forests) can draw its trees as cubes of 5 to 40 cm, each about two pixels large
+([ADR 0439](../../memory/decisions/0439-far-trees-are-cubes-drawn-by-compute.md)).
+
+```csharp
+world.Spawn(new LocalTransform(), new Forest(ResourceHandle.Of(trees))
+{
+    VoxelDistance = 35f,      // meshes up to here, then cubes
+    ImpostorDistance = 150f,  // then flat pictures
+    LodSelection = TreeLodSelection.PerInstance,
+});
+```
+
+`VoxelDistance` is 0, off, by default. It turns the depth prepass on.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| [`Src/Trees/Voxels/TreeVoxels.cs`](../../MainframeEngine/Src/Trees/Voxels/TreeVoxels.cs) | `TreeVoxels`, the cubes of a tree at four sizes, and `TreeVoxelBaker` |
+| [`Src/Trees/Voxels/VoxelTreePlan.cs`](../../MainframeEngine/Src/Trees/Voxels/VoxelTreePlan.cs) | Which trees a camera sees as cubes, and of which size |
+| [`Src/Trees/Voxels/VoxelTreeRenderer.cs`](../../MainframeEngine/Src/Trees/Voxels/VoxelTreeRenderer.cs) | The buffers, dispatches and the two fullscreen draws |
+| [`Assets/Shaders/Voxels/`](../../MainframeEngine/Assets/Shaders/Voxels/) | `VoxelTrees.vk.comp` (the kernel), `VoxelTreesDepth.vk.frag`, `VoxelTrees.vk.frag`; the data in `include/voxel_trees.slang` |
+
+## The bake
+
+`TreeVoxelBaker` puts points all over the triangles of a variant's finest mesh, five to the side of a finest cube, and drops those that fail the alpha test. Each adds its colour, normal,
+occlusion and area to the cube it is in, on every level. A cube with bark is kept. One with leaves is kept as often as leaves of that area, lying anyhow, would hide what is behind them, so
+that a crown lets as much light through as its mesh does. Cubes with six neighbours are left out.
+
+A cube is two 32-bit words: its place (10 bits an axis), and its colour, normal, occlusion and whether it is a leaf. A tree has 50,000 to 800,000 at 5 cm; the 22 variants of the Forest demo
+take 44 MB in all. The bake takes up to three seconds a variant and is cached beside the impostors' (`TreeBakeCache`).
+
+## Drawing
+
+1. `VoxelTreePlan` culls the chunks and trees on the CPU, takes for each tree the finest cubes that are at least 1.5 pixels large, and sorts the nearest first.
+2. The kernel runs once per tree, one thread per cube, and writes the greatest depth of every pixel (depth is reversed) with `InterlockedMax`. A second run writes the tree and cube that has
+   that depth. Two runs with 32-bit atomics work on every device; one with 64-bit atomics would not.
+3. In the depth prepass a fullscreen triangle writes those depths and the motion of the cubes, tested against the meshes. So occlusion, temporal anti-aliasing and reflections see them.
+4. In the scene pass another one lights the pixels whose depth is still a cube's, as leaves and bark are lit: PBR, shadows, probes, light through the leaves, fog.
+
+It costs about as much as there are cubes and pixels. Triangles do not matter, and neither does how often leaves lie behind each other, since only the front cube of a pixel is lit. The GPU zone
+is `Voxel trees`; the two fullscreen draws are in `Prepass` and `Main pass`.
+
+Between meshes and cubes, and cubes and impostors, a tree fades over ±`LodFadeMargin`: a share of its cubes is drawn.
+
+## Shadows
+
+Cubes cast none. The meshes keep the shadow ranges they have without cubes (`TreeStandSettings.ShadowRange`), so a forest has the same shadows either way.
+
+## Limits
+
+- Only the main view draws them. Sub-viewports, reflection probes and picking do not see the trees between `VoxelDistance` and `ImpostorDistance`.
+- They do not move in the wind. Begin where a swaying leaf is less than a pixel or two.
+- At most 4,095 trees of a view, the nearest, are drawn; a level with more than 2²⁰ cubes is skipped for the next.
+- A `LowPoly` tree switches with its chunk, as with impostors.
+
+## Tests
+
+`TreeVoxelTests` (bake, ranges, plan, no allocation) and the render test `tree-voxels` (`TreeTests.VoxelsMatchTheMeshAndAllocateNothing`: against the meshes, a golden, validation, no allocation).

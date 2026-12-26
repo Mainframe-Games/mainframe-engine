@@ -98,6 +98,25 @@ public class TreeTests
     }
 
     [Fact]
+    public void VoxelsMatchTheMeshAndAllocateNothing()
+    {
+        // docs/worlds/voxel-trees.md: the trees of tree-impostor at 62 m as cubes, drawn by compute through the depth prepass, with their meshes' shadows.
+        var mesh = HostRunner.Run("tree-impostor", Output("tree-voxels-mesh"), "--capture", "30", "--hidden");
+        var voxels = HostRunner.Run("tree-voxels", Output("tree-voxels"), "--capture", "30", "--hidden");
+        var still = HostRunner.Run("tree-voxels", Output("tree-voxels-alloc"), "--alloc", "30:60", "--hidden");
+
+        Assert.True(voxels.SceneCheckFailures.Count == 0, string.Join("\n", voxels.SceneCheckFailures));
+        Gates.AssertValidationClean(voxels);
+        Gates.AssertAllocationWindow(still, 60);
+        Gates.AssertMatchesGolden(voxels, 30);
+        var comparison = ImageComparison.Compare(Png.ReadRgba8(mesh.Captures[0].Path), Png.ReadRgba8(voxels.Captures[0].Path), channelTolerance: 24);
+        TestContext.Current.SendDiagnosticMessage(
+            $"tree-voxels: {comparison.DifferingPixels} of {comparison.TotalPixels} pixels differ from the mesh by more than 24 levels");
+        Assert.True(comparison.DifferingPixels < comparison.TotalPixels * 8 / 100,
+            $"The voxels differ from the mesh in {comparison.DifferingPixels} of {comparison.TotalPixels} pixels.");
+    }
+
+    [Fact]
     public void HierarchicalWindSwaysTreesAndMatchesGolden()
     {
         // ADR 0172: pivot-stream wind (trunk sway, branch and twig bends, leaf flutter) in a strong wind at t = 1.5 s; the

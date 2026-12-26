@@ -255,6 +255,7 @@ RenderTestGame game = options.Scene switch
     "tree-forest-g8e" => new TreeForestScene(options, foliageQuality: true),
     "tree-clusters" => new TreeClusterScene(options),
     "tree-impostor" => new TreeImpostorScene(options),
+    "tree-voxels" => new TreeImpostorScene(options with { Count = 2 }),
     "tree-wind" => new TreeWindScene(options),
     "tree-bark" => new TreeBarkScene(options),
     "tree-species" => new TreeSpeciesScene(options),
@@ -272,7 +273,7 @@ RenderTestGame game = options.Scene switch
         "csm, shadow-pcf, shadow-opacity, glow, shadow-lights, light-selection, clustered-lights, render-origin, render-origin-taa, shadow-cutout, sprite-billboard, spatial-shaders, spatial-shaders-taa, spatial-cull, spatial-cull-taa, label3d, label3d-layout, label3d-batch, label3d-exposure, particles-campfire, particles-rain, particles-stress, particles-gpu-match, particles-gpu-preprocess, particles-gpu-draw, particles-gpu-resize, particles-gpu-oneshot, particles-gpu-sort, particles-gpu-emit, particles-million, particles-sorted-smoke, particles-2d, particles-2d-match, particles-2d-draw, shadow-shimmer, shadow-pcss, contact-shadows, shadow-staggered, far-shadow, " +
         "sky-physical, fxaa, auto-exposure, auto-exposure-histogram, auto-exposure-average, pbr, fog, vertex-colors, multimesh, multimesh-motion, " +
         "foliage-wind, terrain, water, water-refraction, water-ssr, water-ssr-far, ssr-opaque, water-fall, terrain-splat, terrain-splat-layers, terrain-blend, terrain-foliage, light-shafts, volumetric-fog, volumetric-fog-high, volumetric-fog-night, velocity, post-copy, taa-edges, taa-edges-drift, taa-ghost, taa-ghost-glass, taa-label, taa-flicker, taa-flicker-glass, taa-foliage, taau, fsr1, taau-foliage, ssao, " +
-        "post-grade, post-dof, post-film, tree-realistic, tree-lowpoly, tree-forest, tree-forest-g8e, tree-clusters, tree-impostor, tree-wind, tree-bark, tree-species, tree-shadow-handoff, forest-mini, gamehost."),
+        "post-grade, post-dof, post-film, tree-realistic, tree-lowpoly, tree-forest, tree-forest-g8e, tree-clusters, tree-impostor, tree-voxels, tree-wind, tree-bark, tree-species, tree-shadow-handoff, forest-mini, gamehost."),
 };
 
 using (game)
