@@ -60,7 +60,8 @@ world.Spawn(LocalTransform.Identity, default(GlobalTransform), new Parent(car), 
 `GetClosestOffset` and `GetClosestPoint` project the point on the baked segments. On curves of 32 segments or more, the
 first query after a bake buckets the segments into a uniform grid (cell = max(4 × step, length / 256), at most 64 k
 cells, `int[]` arrays reused across bakes), and each query walks rings of cells outward from the point until no cell
-left can hold a closer segment. The answer is the full scan's, ties included (the lower offset wins):
+left can hold a closer segment. A point far from the curve searches all segments instead, as soon as the cells would be
+more than those. The answer is the full scan's, ties included (the lower offset wins):
 `ClosestPointTests` checks 8 000 random queries against a scan. `GetClosestOffset(point, hintOffset, window)` searches
 only the segments within `window` of `hintOffset` (wrapping on a closed curve), for a walker that moves a little each
 frame. On a 10 km rail baked every 0.2 m (`PathBenchmarks`), a grid query takes about 0.7 µs and a hinted one about
