@@ -2,7 +2,7 @@
 // blends what they bring into what it has.
 #include "../include/voxel_gi.slang"
 
-static const int kRays = 48;
+static const int kRays = 32;
 
 float3 turn(float3 v, float4 q) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
@@ -49,7 +49,7 @@ void main(uint3 id : SV_DispatchThreadID)
         float ring = sqrt(max(1.0 - y * y, 0.0));
         float phi = float(r) * 2.39996323;
         float3 d = turn(float3(cos(phi) * ring, y, sin(phi) * ring), q);
-        GiRay ray = giTrace(p, d, start * 0.5, 0.12, finest);
+        GiRay ray = giTrace(p, d, start * 0.5, 0.16, finest);
         behind += ray.behind ? 1 : 0;
         float4 basis = float4(kGiY0, kGiY1 * d);
         sky += basis * ray.through;
