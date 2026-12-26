@@ -7,7 +7,7 @@
   "modes": {
     "blend": 2,
     "cull": "Disabled",
-    "depthDraw": "Opaque",
+    "depthDraw": "Always",
     "alpha": "Blend",
     "noDepthTest": false,
     "unshaded": false,

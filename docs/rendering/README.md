@@ -42,7 +42,7 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 - [Speed and image quality](../proposals/speed-and-image-quality.md): renderer architecture and photoreal lighting
 - [Reflection probes](../proposals/reflection-probes.md): the proposal behind probes that follow the time of day
 - [Texture streaming](../proposals/texture-streaming.md): the proposal behind streaming and its later phases
-- [DLSS upscaling for RTX cards](../proposals/dlss.md): NVIDIA's upscaler as an opt-in package, TAAU everywhere else
+- [DLSS upscaling for RTX cards](../proposals/dlss.md): NVIDIA's upscaler in the engine, TAAU everywhere else
 - [TAA resolve in compute](../proposals/taa-compute-resolve.md): tried, measured and dropped
 
 ## Related

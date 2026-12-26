@@ -548,7 +548,8 @@ public sealed class RenderingProjectSettings
 
     /// <summary>
     /// How the 3D view upscales from its render resolution (Godot's <c>scaling_3d_mode</c>; <see cref="IVulkanContext.Scaling3DMode"/>,
-    /// ADR 0174): bilinear (default), FSR 1 or TAAU (which turns TAA on). Only with a <see cref="Scaling3DScale"/> below 1.
+    /// ADR 0174): bilinear (default), FSR 1 or TAAU (which turns TAA on), only with a <see cref="Scaling3DScale"/> below 1; or
+    /// DLSS, which is DLAA at a scale of 1 and TAAU where it cannot run.
     /// </summary>
     public Scaling3DMode Scaling3DMode { get; set; } = Scaling3DMode.Bilinear;
 
