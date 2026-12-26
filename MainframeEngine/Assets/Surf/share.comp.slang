@@ -1,5 +1,5 @@
 import mainframe.shallow_water;
-// Packs what the other passes drew for shaders into one buffer, which the engine's ocean reads (include/surf_patch.slang).
+// Packs what the other passes drew for shaders into one buffer, which the engine's ocean and terrain read (include/surf_cells.slang).
 
 [[vk::push_constant]] ConstantBuffer<WaterPush> push;
 [[vk::image_format("rgba16f")]] RWTexture2D<float4> surface;

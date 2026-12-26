@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "kind": "compute",
+  "pushSize": 4,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "moved",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "movedWetness",
+      "binding": 1,
+      "readOnly": true
+    },
+    {
+      "name": "water",
+      "binding": 2,
+      "readOnly": false
+    },
+    {
+      "name": "wetness",
+      "binding": 3,
+      "readOnly": false
+    }
+  ]
+}

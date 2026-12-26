@@ -1401,6 +1401,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     private void DrawWorld(World3D world, ICamera camera, MeshRenderer? meshes, MeshViewDraws draws, CommandBuffer cb,
         RenderTarget target, ref WaterSceneTextures? scene, float exposure, bool afterPost = false)
     {
+        if (meshes is not null)
+            meshes.Surf = world.Surf;
         world.ActiveEnvironment?.DrawSky(this, camera);
         if (!afterPost)
             world.ReferenceGrids?.Draw(camera);
@@ -1425,7 +1427,6 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             if (draws.SceneReaders > 0 && target.Depth is { } depth)
             {
                 scene ??= new WaterSceneTextures(Vulkan!, meshes.SceneSetLayout, depth.Format, target.Description.Name);
-                meshes.Surf = world.Surf;
                 scene.SplitScenePass(cb, target, meshes.SurfCells);
                 draws.Scene = scene;
             }

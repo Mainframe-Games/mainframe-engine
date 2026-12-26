@@ -1705,9 +1705,16 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     // Terrain splat colour draws bind their own set 2 with their layout (sets 0 and 1: the lean ones, above).
                     // A spatial material binds its own set in every pass, with its shader's layout (ADR 0205).
                     var splat = shaders != ShaderSetId.MeshObjectId && item.Material.ColorShaders == ShaderSetId.MeshTerrainSplat;
-                    var set = item.Material.Spatial is { } spatial ? spatial.Set : splat ? item.Material.Splat!.Set : item.Material.Set;
-                    var layout = item.Material.Spatial?.Shader.Layout ?? (splat ? _splatPipelineLayout : _pipelineLayout);
-                    vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, layout, 2, 1, &set, 0, null);
+                    if (splat && item.Material.Spatial is null)
+                    {
+                        BindSplat(cb, item.Material.Splat!);
+                    }
+                    else
+                    {
+                        var set = item.Material.Spatial is { } spatial ? spatial.Set : item.Material.Set;
+                        var layout = item.Material.Spatial?.Shader.Layout ?? _pipelineLayout;
+                        vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, layout, 2, 1, &set, 0, null);
+                    }
                 }
                 boundMaterial = item.Material;
                 Stats.MaterialBinds++;

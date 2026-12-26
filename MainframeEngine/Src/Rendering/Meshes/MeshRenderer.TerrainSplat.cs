@@ -1,10 +1,12 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
 using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
 /// <summary>
 /// <see cref="TerrainSplatMaterial3D"/> in the mesh renderer (ADR 0156): a second set-2 layout (UBO, two samplers, three
-/// layer arrays, the weight-map array, the height array: ADR 0301) and a second pipeline layout sharing sets 0 and 1, so the frame and shadow sets
+/// layer arrays, the weight-map array, the height array: ADR 0301, the cells of a <see cref="SurfWater"/>) and a second pipeline layout sharing sets 0 and 1, so the frame and shadow sets
 /// bound once per list stay valid when a terrain draw rebinds set 2. Splat materials keep a default
 /// <see cref="MaterialGpu.Set"/> too, which the object-ID pass binds with the shared layout.
 /// </summary>
@@ -43,11 +45,12 @@ internal sealed unsafe partial class MeshRenderer
             new() { Binding = 5, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = 6, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
             new() { Binding = 7, DescriptorType = DescriptorType.SampledImage, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
+            new() { Binding = 8, DescriptorType = DescriptorType.StorageBuffer, DescriptorCount = 1, StageFlags = ShaderStageFlags.FragmentBit },
         ];
         _splatLayout = PipelineBuilder.CreateSetLayout(_ctx, bindings, "terrain splat set 2");
         _splatPipelineLayout = _ctx.Frame.CreatePipelineLayout(_shadowDescriptors, [_splatLayout], "mesh (terrain splat)",
             lean: true); // ADR 0299: 3 + 5 + 7 = 15 sampled images (the full set 0 would make 17)
-        _splatSets = new MaterialDescriptorAllocator(_ctx, _splatLayout, SplatSetSamplers, SplatSetImages);
+        _splatSets = new MaterialDescriptorAllocator(_ctx, _splatLayout, SplatSetSamplers, SplatSetImages, storage: 1);
 
         // Weight maps of a material without a (Realistic) terrain: one zero layer, which every map reads (layer 0 everywhere).
         ReadOnlySpan<byte> none = [0, 0, 0, 0];
@@ -337,8 +340,32 @@ internal sealed unsafe partial class MeshRenderer
         return arrays;
     }
 
+    /// <summary>
+    /// Binds a terrain's set 2 and pushes where the simulated water is that wets its ground (<see cref="Surf"/>). The set is written here
+    /// when the water came or went, for the renderer learns of it only when it draws the world.
+    /// </summary>
+    private void BindSplat(CommandBuffer cb, TerrainSplatGpu splat)
+    {
+        if (!ReferenceEquals(splat.SurfCells, SurfCells))
+            WriteSplatSet(splat);
+        var set = splat.Set;
+        _ctx.Vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _splatPipelineLayout, 2, 1, &set, 0, null);
+        var push = new SurfPush { Patch = Surf.Place, Grid = Surf.Grid, Sea = new Vector4(Surf.Level, 0f, 0f, 0f) };
+        _ctx.Vk.CmdPushConstants(cb, _splatPipelineLayout, FrameContext.PushConstantStages, 0, (uint)sizeof(SurfPush), &push);
+    }
+
+    /// <summary>The push block of <c>Terrain/TerrainSplat.vk.frag</c> (48 bytes).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SurfPush
+    {
+        public Vector4 Patch; // SurfPatch.Place
+        public Vector4 Grid;  // SurfPatch.Grid
+        public Vector4 Sea;   // SurfPatch.Level, 0, 0, 0
+    }
+
     private void WriteSplatSet(TerrainSplatGpu splat)
     {
+        splat.SurfCells = SurfCells;
         _splatSets.Free(splat.SetPool, splat.Set);
         splat.Set = _splatSets.Allocate(out var pool);
         splat.SetPool = pool;
@@ -357,7 +384,8 @@ internal sealed unsafe partial class MeshRenderer
         images[5] = new DescriptorImageInfo { ImageView = weights.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
         images[6] = new DescriptorImageInfo { ImageView = arrays.HeightView(), ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
 
-        var writes = stackalloc WriteDescriptorSet[3];
+        var cells = new DescriptorBufferInfo(SurfCells.Handle, 0, Vk.WholeSize);
+        var writes = stackalloc WriteDescriptorSet[4];
         writes[0] = new WriteDescriptorSet
         {
             SType = StructureType.WriteDescriptorSet,
@@ -385,7 +413,16 @@ internal sealed unsafe partial class MeshRenderer
             DescriptorType = DescriptorType.SampledImage,
             PImageInfo = images + 2,
         };
-        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 3, writes, 0, null);
+        writes[3] = new WriteDescriptorSet
+        {
+            SType = StructureType.WriteDescriptorSet,
+            DstSet = splat.Set,
+            DstBinding = 8,
+            DescriptorCount = 1,
+            DescriptorType = DescriptorType.StorageBuffer,
+            PBufferInfo = &cells,
+        };
+        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, 4, writes, 0, null);
     }
 
     private void DestroySplat(MaterialGpu gpu)

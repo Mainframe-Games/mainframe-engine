@@ -1,0 +1,66 @@
+using System.Numerics;
+using MainframeEngine;
+using MainframeEngine.Ecs;
+
+namespace Beach;
+
+/// <summary>Walks the camera along the waterline of an island, looking out over the surf.</summary>
+[Component]
+public struct CoastWalk()
+{
+    /// <summary>The middle of the island, x and z.</summary>
+    [Export] public Vector2 Middle = new(256f, 256f);
+
+    /// <summary>The waterline lies between these distances from the middle, in metres.</summary>
+    [Export] public Vector2 Reach = new(80f, 150f);
+
+    /// <summary>How fast it walks.</summary>
+    [Export] public float MetersPerSecond = 5f;
+
+    /// <summary>Where it begins, in degrees around the middle.</summary>
+    [Export] public float StartDegrees = -138f;
+
+    /// <summary>Reads the water back and checks that it stays where it is (<see cref="CoastTrial"/>). For the scenarios.</summary>
+    [Export] public bool Trial;
+
+    /// <summary>Metres walked.</summary>
+    public float Walked;
+}
+
+public static partial class CoastSystems
+{
+    private const float EyeHeight = 1.9f;
+    private const float Beside = 6f; // metres from the waterline, up the beach
+
+    [System]
+    private static void Walk(ref LocalTransform place, ref CoastWalk walk, Res<ScheduleTime> time, Res<Terrains> terrains)
+    {
+        walk.Walked += walk.MetersPerSecond * time.Value.Delta;
+        var angle = float.DegreesToRadians(walk.StartDegrees) + walk.Walked / walk.Reach.X;
+        var out3D = new Vector3(MathF.Cos(angle), 0f, MathF.Sin(angle));
+        var middle = new Vector3(walk.Middle.X, 0f, walk.Middle.Y);
+        var (inland, sea) = (walk.Reach.X, walk.Reach.Y);
+        for (var i = 0; i < 12; i++)
+        {
+            var between = (inland + sea) / 2f;
+            var at = middle + out3D * between;
+            if (terrains.Value.TryGetHeight(at.X, at.Z, out var height) && height > 0f)
+                inland = between;
+            else
+                sea = between;
+        }
+
+        var stands = middle + out3D * (inland - Beside);
+        terrains.Value.TryGetHeight(stands.X, stands.Z, out var ground);
+        var along = Vector3.Cross(out3D, Vector3.UnitY);
+        place.Translation = stands with { Y = ground + EyeHeight };
+        var forward = Vector3.Normalize(out3D - along * 0.7f - Vector3.UnitY * 0.12f);
+        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitY));
+        var up = Vector3.Cross(right, forward);
+        place.Rotation = Quaternion.CreateFromRotationMatrix(new Matrix4x4(
+            right.X, right.Y, right.Z, 0f,
+            up.X, up.Y, up.Z, 0f,
+            -forward.X, -forward.Y, -forward.Z, 0f,
+            0f, 0f, 0f, 1f));
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "description": "A walk along the shore of the island: the water goes with the camera, and what is there already stays where it is.",
+  "scene": "Assets/Scenes/trial_coast.mfscene",
+  "frames": 240,
+  "checks": [
+    "no value is infinite and no depth is below zero",
+    "a move leaves the water where it was"
+  ]
+}
