@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "kind": "compute",
+  "pushSize": 16,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "water",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "bed",
+      "binding": 1,
+      "readOnly": true
+    },
+    {
+      "name": "next",
+      "binding": 2,
+      "readOnly": false
+    }
+  ]
+}

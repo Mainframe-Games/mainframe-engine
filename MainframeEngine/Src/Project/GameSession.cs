@@ -527,16 +527,18 @@ public sealed class GameSession : IDisposable
 
 /// <summary>
 /// Sends this run's crash reports to the editor (<see cref="EditorLinkMessageType.CrashReport"/>, protocol 5), waiting at
-/// most <see cref="Timeout"/> on the way down so the frame is out before the process dies.
+/// most <see cref="Timeout"/> on the way down so the frame is out before the process dies, and longer for a link that is still connecting.
 /// </summary>
 internal sealed class EditorLinkCrashSink(EditorLinkClient client) : ICrashSink
 {
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(1);
 
+    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+
     public void OnCrash(CrashReport report)
     {
-        // A crash in the first frames can beat the link's connection: give it the same moment the report gets.
-        var deadline = DateTime.UtcNow + Timeout;
+        // A crash in the first frames can beat the link's connection, by more than a second on a busy computer.
+        var deadline = DateTime.UtcNow + ConnectTimeout;
         while (!client.IsConnected && DateTime.UtcNow < deadline)
             Thread.Sleep(10);
         var json = System.Text.Encoding.UTF8.GetString(report.ToJson());

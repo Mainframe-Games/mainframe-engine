@@ -39,7 +39,7 @@ public sealed class ComputeShader : IDisposable
     /// <summary>The kernel's file name (diagnostics).</summary>
     public string Name { get; }
 
-    /// <summary>The kernel's storage buffers, push size and thread-group size.</summary>
+    /// <summary>The kernel's storage buffers, written textures, push size and thread-group size.</summary>
     public ComputeShaderLayout Layout { get; }
 
     internal string SpvPath { get; }

@@ -74,7 +74,7 @@ public sealed class ComputePassTests
     public void ABindingToADisposedBufferIsReported()
     {
         var pass = Pass();
-        pass.Bindings["input"].Buffer.Dispose();
+        pass.Bindings["input"].Buffer!.Dispose();
         Assert.Contains(pass.Problems(), p => p.Contains("disposed buffer", StringComparison.Ordinal));
     }
 
@@ -144,5 +144,55 @@ public sealed class ComputePassTests
         Assert.Empty(pass.Problems());
         args.Resize(3);
         Assert.Contains("do not fit", Assert.Single(pass.Problems()), StringComparison.Ordinal);
+    }
+
+    private static ComputePass TexturePass()
+    {
+        var layout = new ComputeShaderLayout([new ComputeBufferSlot("input", 0, ReadOnly: true)], 0, 8, 8, 1)
+        {
+            Textures = [new ComputeTextureSlot("target", 1, ComputeTextureFormat.Rgba16Float)],
+        };
+        var pass = new ComputePass("draw") { Kernel = new ComputeShader("draw.comp.slang.spv", layout, "draw.comp.slang") };
+        pass.Bindings["input"] = new GpuStorageBuffer<uint>(16).Read();
+        pass.Bindings["target"] = new ComputeTexture(8, 8).ReadWrite();
+        return pass;
+    }
+
+    [Fact]
+    public void ATextureIsBoundWhereTheKernelWritesOne()
+    {
+        Assert.Empty(TexturePass().Problems());
+
+        var missing = TexturePass();
+        missing.Bindings.Remove("target");
+        Assert.Contains("'target' has no binding", Assert.Single(missing.Problems()), StringComparison.Ordinal);
+
+        var swapped = TexturePass();
+        swapped.Bindings["input"] = new ComputeTexture(8, 8).ReadWrite();
+        swapped.Bindings["target"] = new GpuStorageBuffer<uint>(16).ReadWrite();
+        Assert.Contains(swapped.Problems(), p => p.Contains("'input' is a buffer", StringComparison.Ordinal));
+        Assert.Contains(swapped.Problems(), p => p.Contains("'target' is a texture", StringComparison.Ordinal));
+
+        var disposed = TexturePass();
+        disposed.Bindings["target"].Texture!.Dispose();
+        Assert.Contains("disposed texture", Assert.Single(disposed.Problems()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABindingHoldsABufferOrATexture()
+    {
+        var pass = TexturePass();
+        Assert.Throws<ArgumentException>(() => pass.Bindings["target"] = default);
+        Assert.Throws<ArgumentException>(() => pass.Bindings["target"] = new GpuStorageBuffer<uint>(1).Read() with { Texture = new ComputeTexture(1, 1) });
+    }
+
+    [Fact]
+    public void AComputeTextureHasASizeAndNoPixels()
+    {
+        var texture = new ComputeTexture(32, 16);
+        Assert.Equal((32, 16), (texture.Texture.Width, texture.Texture.Height));
+        Assert.Throws<InvalidOperationException>(() => texture.Texture.DecodePixels());
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ComputeTexture(0, 16));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ComputeTexture(16, 16, (ComputeTextureFormat)9));
     }
 }
