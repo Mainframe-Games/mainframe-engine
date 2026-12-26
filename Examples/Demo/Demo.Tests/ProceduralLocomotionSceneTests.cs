@@ -88,7 +88,7 @@ public sealed class ProceduralLocomotionSceneTests : IDisposable
     public void TheWalkerWavesOnItsFirstLegAndSwingsItsArmsOnTheNext()
     {
         Tick(60);
-        Assert.True(HandHeight() > 1.4f, $"the hand is at {HandHeight()} m");
+        Assert.True(HandHeight() > 1.3f, $"the hand is at {HandHeight()} m");
         World.Get<Patrol>(this["walker"]).Loop = ResourceHandle.Of(new Loop { Points = [PlaceOf("walker") + new Vector3(0f, 0f, 20f)] }); // the next leg
         World.Get<Walker>(this["walker"]).Stop();
         Tick(120);

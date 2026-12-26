@@ -9,7 +9,7 @@ namespace Demo;
 /// <summary>
 /// Procedural locomotion (<see cref="Walker"/>): characters with no walk clips walk, run and limp loops of points over a hill
 /// (15° ramps) and a field of ridges. Their feet plant where a ray finds the ground and stay there until they lift; the pelvis
-/// sits as high as both legs reach; the legs are solved to the feet. The mannequin (<c>mannequin.glb</c>) walks and
+/// sits as high as both legs reach; the legs are solved to the feet. The dummy (<c>dummy.glb</c>) walks and
 /// stops at each corner, turning on the spot; a box robot of separate parts (<see cref="WalkerJoint"/>, no skeleton, as
 /// MOTH's) walks the same loop; a second character limps on its right leg; a third runs a wide loop; a fourth walks a loop over
 /// a flight of stairs (17 cm risers, 28 cm treads, up to a landing and down again), stepping onto each tread. The walker waves
@@ -103,8 +103,8 @@ public static class ProceduralLocomotionScene
             var body = Body(id, place, route, pause, 1, new Body3D(BodyMode.Kinematic) { Layer = CollisionLayers.Layer(3), Mask = CollisionLayers.Layer(1) });
             var figure = model.Spawn(world);
             models.Add(figure);
-            ids[id + "Model"] = figure["mannequin"];
-            world.Add(figure["mannequin"], new Parent(body));
+            ids[id + "Model"] = figure["dummy"];
+            world.Add(figure["dummy"], new Parent(body));
             world.Add(figure["Armature"], new Topples());
             world.Add(body, new Walker(figure["Armature"]) { Style = style });
             world.Add(body, new Footsteps(shoes));
@@ -166,8 +166,8 @@ public static class ProceduralLocomotionScene
     // A right-hand wave, looping, baked on the character's own skeleton.
     private const string Wave = """
         {
-          "model": "Assets/Models/Mannequin/mannequin.glb",
-          "library": "Assets/Models/Mannequin/mannequin_anims.mfres",
+          "model": "Assets/Models/Dummy/dummy.glb",
+          "library": "Assets/Models/Dummy/dummy_anims.mfres",
           "name": "wave",
           "length": 1.0,
           "loop": "Linear",

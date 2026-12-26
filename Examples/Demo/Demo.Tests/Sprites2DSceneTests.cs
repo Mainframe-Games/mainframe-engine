@@ -7,14 +7,16 @@ namespace Demo.Tests;
 [Collection(nameof(SerialRmlUi))]
 public sealed class Sprites2DSceneTests() : SceneTest("sprites_2d")
 {
-    [Fact]
-    public void TheCommittedSheetAndFramesAreTheGeneratedOnes()
+    [Theory]
+    [InlineData(Sprites2DScene.SheetPath, Sprites2DScene.FramesPath, false)]
+    [InlineData(Sprites2DScene.FemaleSheetPath, Sprites2DScene.FemaleFramesPath, true)]
+    public void TheCommittedSheetsAndFramesAreTheGeneratedOnes(string sheetPath, string framesPath, bool female)
     {
-        var png = Png.ReadRgba8(ContentPaths.Resolve(Sprites2DScene.SheetPath));
+        var png = Png.ReadRgba8(ContentPaths.Resolve(sheetPath));
         Assert.Equal((HeroArt.Width, HeroArt.Height), (png.Width, png.Height));
-        Assert.Equal(HeroArt.Pixels(), png.Pixels);
+        Assert.Equal(HeroArt.Pixels(female), png.Pixels);
 
-        var frames = ResourceLoader.Load<SpriteFrames>(Sprites2DScene.FramesPath);
+        var frames = ResourceLoader.Load<SpriteFrames>(framesPath);
         try
         {
             Assert.Equal(HeroArt.Animations.Select(a => a.Name), frames.Animations.Select(a => a.Name));

@@ -20,6 +20,10 @@
     "SpriteFrames_1b3bs": {
       "ref": "res_6f03ebb0e621",
       "path": "Assets/Sprites2D/hero.mfres"
+    },
+    "SpriteFrames_ajxc3": {
+      "ref": "res_172173c6b8a4",
+      "path": "Assets/Sprites2D/hero_female.mfres"
     }
   },
   "entities": [
@@ -74,36 +78,6 @@
         "SpriteAnimator": {
           "Frames": { "res": "SpriteFrames_1b3bs" },
           "Animation": "idle"
-        }
-      }
-    },
-    {
-      "id": "patrol",
-      "components": {
-        "CanvasLook": {
-          "Filter": "Nearest"
-        },
-        "DrawOrder": {
-          "Z": 2
-        },
-        "LocalTransform2D": {
-          "Translation": [240, 160],
-          "Scale": [4, 4]
-        },
-        "Patrol2D": {
-          "MinX": 120,
-          "MaxX": 540,
-          "Speed": 140
-        },
-        "Spinning": {
-          "Speed": 1
-        },
-        "Sprite": {
-          "Offset": [0, -14]
-        },
-        "SpriteAnimator": {
-          "Frames": { "res": "SpriteFrames_1b3bs" },
-          "Animation": "run"
         }
       }
     },
@@ -219,6 +193,36 @@
         "SpriteAnimator": {
           "Frames": { "res": "SpriteFrames_1b3bs" },
           "Animation": "coin"
+        }
+      }
+    },
+    {
+      "id": "patrol",
+      "components": {
+        "CanvasLook": {
+          "Filter": "Nearest"
+        },
+        "DrawOrder": {
+          "Z": 2
+        },
+        "LocalTransform2D": {
+          "Translation": [240, 160],
+          "Scale": [4, 4]
+        },
+        "Patrol2D": {
+          "MinX": 120,
+          "MaxX": 540,
+          "Speed": 140
+        },
+        "Spinning": {
+          "Speed": 1
+        },
+        "Sprite": {
+          "Offset": [0, -14]
+        },
+        "SpriteAnimator": {
+          "Frames": { "res": "SpriteFrames_ajxc3" },
+          "Animation": "run"
         }
       }
     },

@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>Navigation 3D: the saved grid is what a bake of the walls gives, the mannequins walk to the target and to the next one, and the controls.</summary>
+/// <summary>Navigation 3D: the saved grid is what a bake of the walls gives, the dummies walk to the target and to the next one, and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
 public sealed class Navigation3DSceneTests() : ChaserSceneTest("navigation_3d", Navigation3DScene.ChaserCount)
 {
@@ -42,7 +42,7 @@ public sealed class Navigation3DSceneTests() : ChaserSceneTest("navigation_3d", 
     }
 }
 
-/// <summary>One of the two scenes with mannequins that walk to a target in 3D.</summary>
+/// <summary>One of the two scenes with dummies that walk to a target in 3D.</summary>
 public abstract class ChaserSceneTest(string scene, int chasers) : SceneTest(scene, static servers =>
 {
     servers.Register(new PhysicsServer3D(new PhysicsSettings3D()));

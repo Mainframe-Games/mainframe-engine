@@ -105,8 +105,8 @@ Breaking one of these fails a build, a test or a game.
   SDK is pinned in `global.json`.
 - **Scope (ADR 0290):** a feature starts from a game's issue that names what it is blocked on. Genre systems live in the game;
   the engine adds the hook they need, and takes a system over when a second game needs it.
-- **A person is the mannequin (ADR 0454):** demos, examples and pictures that need a humanoid use
-  `mannequin.glb` or `mannequin_female.glb` in `Examples/Demo/Assets/Models/Mannequin/`, which `build/models/mannequin.py` writes ([mannequin](docs/tools/demo.md#the-mannequin)).
+- **A person is the dummy (ADR 0455):** demos, examples and pictures that need a humanoid use
+  `dummy.glb` or `dummy_female.glb` in `Examples/Demo/Assets/Models/Dummy/`, which `build/models/dummy.py` writes ([dummies](docs/tools/demo.md#the-dummies)).
 
 **Upgrades to 2.0**
 

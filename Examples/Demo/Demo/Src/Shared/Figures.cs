@@ -5,7 +5,7 @@ using MainframeEngine.Ecs;
 namespace Demo;
 
 /// <summary>
-/// On a mannequin that shows the entity it is attached to: it faces where that goes, and stands, walks or runs as fast as that goes. <see cref="Figures.Add"/> makes one.
+/// On a dummy that shows the entity it is attached to: it faces where that goes, and stands, walks or runs as fast as that goes. <see cref="Figures.Add"/> makes one.
 /// </summary>
 [Component]
 public struct Figure
@@ -16,7 +16,7 @@ public struct Figure
     internal float? Yaw;
 }
 
-/// <summary>The mannequins that stand in for people (docs/tools/demo.md#the-mannequin).</summary>
+/// <summary>The dummies that stand in for people (docs/tools/demo.md#the-dummies).</summary>
 public static partial class Figures
 {
     /// <summary>The speeds at which the feet of the clips do not slide, in metres per second.</summary>
@@ -26,9 +26,9 @@ public static partial class Figures
 
     private static readonly StringName s_idle = "idle", s_walk = "walk", s_run = "run";
 
-    /// <summary>Attaches a mannequin to an entity.</summary>
+    /// <summary>Attaches a dummy to an entity.</summary>
     /// <param name="models">Gets the model, for <see cref="EntityScene.FromWorld(World, IReadOnlyDictionary{string, Entity}?, SceneEnvironment?, IEnumerable{SceneEntities}?)"/>.</param>
-    /// <param name="ids">Gets the mannequin, as <c>&lt;id&gt;Figure</c>.</param>
+    /// <param name="ids">Gets the dummy, as <c>&lt;id&gt;Figure</c>.</param>
     /// <param name="id">The name of the entity in <paramref name="ids"/>.</param>
     /// <param name="feet">How far below the entity the feet are, in metres.</param>
     /// <param name="female">Which of the two it is.</param>
@@ -36,7 +36,7 @@ public static partial class Figures
     {
         var model = ResourceLoader.Load<EntityScene>(female ? Animation3DScene.FemalePath : Animation3DScene.CharacterPath).Spawn(world);
         models.Add(model);
-        var figure = ids[id + "Figure"] = model[female ? "mannequin_female" : "mannequin"];
+        var figure = ids[id + "Figure"] = model[female ? "dummy_female" : "dummy"];
         world.Get<LocalTransform>(figure).Translation = new Vector3(0, -feet, 0);
         ref var animator = ref world.Get<Animator>(figure);
         (animator.Clip, animator.Blend) = (s_idle, 0.2f);
