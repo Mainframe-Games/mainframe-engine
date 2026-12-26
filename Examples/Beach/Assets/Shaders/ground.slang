@@ -7,7 +7,10 @@ struct Material
 {
     [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D surface;
     [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D drift;
+    [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D shape;
+    [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D relief;
     float patchSize = 64.0;
+    float4 tracks = float4(0.0, 0.0, 1.0, 0.0); // where the tracks are: the corner at -x and -z, the size, and 1 if there are any
     [color] float3 drySand = float3(0.74, 0.62, 0.46);
     [color] float3 wetSand = float3(0.42, 0.32, 0.23);
     [color] float3 murky = float3(0.30, 0.44, 0.40);
@@ -37,6 +40,13 @@ float reachedAround(float2 place, Material m)
     return sum;
 }
 
+// The waves have carried sand here or away.
+void vertex(inout SurfaceVertex v, Material m)
+{
+    if (all(v.uv > 0.0) && all(v.uv < 1.0))
+        v.vertex.y += m.shape.SampleLevel(v.uv, 0.0).x;
+}
+
 void fragment(inout SurfaceFragment s, Material m)
 {
     float3 world = mul(float4(s.vertex, 1.0), s.invViewMatrix).xyz;
@@ -45,6 +55,12 @@ void fragment(inout SurfaceFragment s, Material m)
     float rock = smoothstep(0.25, 0.75, s.color.r + 0.3 * (valueNoise(world.xz * 2.1) - 0.5) + 0.35 * (valueNoise(world.xz * 7.0) - 0.5));
     // On a steep side the noise runs along the wall instead of being drawn out over it.
     float3 up = mul(s.normal, (float3x3)s.invViewMatrix);
+    if (inside)
+    {
+        float2 moved = m.shape.Sample(uv).yz * (1.0 - rock);
+        up = normalize(up - float3(moved.x, 0.0, moved.y) * up.y);
+    }
+
     float2 place = world.xz + float2(0.0, 1.0) * world.y * (1.0 - saturate(up.y)) * 1.7;
 
     float2 water = inside ? m.surface.Sample(uv).xy : float2(0.0, max(-world.y, 0.0));
@@ -66,6 +82,9 @@ void fragment(inout SurfaceFragment s, Material m)
     const float STEP = 0.03;
     float height = relief(place, rock);
     float2 bump = float2(relief(place + float2(STEP, 0.0), rock) - height, relief(place + float2(0.0, STEP), rock) - height) / STEP;
+    float2 within = (world.xz - m.tracks.xy) / m.tracks.z;
+    float3 track = m.tracks.w > 0.0 && all(within > 0.0) && all(within < 1.0) ? m.relief.Sample(within).xyz * (1.0 - rock) : 0.0;
+    bump += track.yz / max(fine, 0.2);
     float3 normal = normalize(up - float3(bump.x, 0.0, bump.y) * fine * (1.0 - max(0.6 * wet, 0.9 * film) * (1.0 - rock)));
     s.normal = normalize(mul(normal, (float3x3)s.viewMatrix));
 
@@ -75,6 +94,8 @@ void fragment(inout SurfaceFragment s, Material m)
     float layers = fbm(float2(world.y * 3.0, place.x * 0.35) + place.yx * 0.2, 4);
     float3 stone = m.rock * (0.75 + 0.7 * layers) * lerp(1.0, 0.62, wet);
     s.albedo = lerp(sand, stone, rock);
+    // Less light reaches the bottom of a dent.
+    s.albedo *= 1.0 - 0.45 * saturate(-track.x / 0.05);
     s.roughness = lerp(lerp(lerp(0.95, 0.55, wet), 0.3, film), lerp(0.85, 0.4, wet), rock);
 
     float light = caustics(world.xz * 1.6, s.time) * smoothstep(0.03, 0.35, covered) * exp(-0.9 * covered);

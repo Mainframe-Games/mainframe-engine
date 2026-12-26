@@ -1,9 +1,9 @@
 {
   "format": 1,
   "kind": "spatial",
-  "vertex": false,
+  "vertex": true,
   "fragment": true,
-  "blockSize": 80,
+  "blockSize": 96,
   "modes": {
     "blend": 0,
     "cull": "Back",
@@ -44,6 +44,32 @@
       "defaultTexture": "White"
     },
     {
+      "name": "shape",
+      "type": "Sampler2D",
+      "arrayLength": 0,
+      "offset": 0,
+      "size": 0,
+      "stride": 0,
+      "color": false,
+      "binding": 3,
+      "filter": "Linear",
+      "repeat": "Disabled",
+      "defaultTexture": "White"
+    },
+    {
+      "name": "relief",
+      "type": "Sampler2D",
+      "arrayLength": 0,
+      "offset": 0,
+      "size": 0,
+      "stride": 0,
+      "color": false,
+      "binding": 4,
+      "filter": "Linear",
+      "repeat": "Disabled",
+      "defaultTexture": "White"
+    },
+    {
       "name": "patchSize",
       "type": "Float",
       "arrayLength": 0,
@@ -60,10 +86,29 @@
       "defaultTexture": "White"
     },
     {
+      "name": "tracks",
+      "type": "Vec4",
+      "arrayLength": 0,
+      "offset": 16,
+      "size": 16,
+      "stride": 16,
+      "default": [
+        0,
+        0,
+        1,
+        0
+      ],
+      "color": false,
+      "binding": -1,
+      "filter": "ParentNode",
+      "repeat": "ParentNode",
+      "defaultTexture": "White"
+    },
+    {
       "name": "drySand",
       "type": "Vec3",
       "arrayLength": 0,
-      "offset": 16,
+      "offset": 32,
       "size": 12,
       "stride": 12,
       "default": [
@@ -81,7 +126,7 @@
       "name": "wetSand",
       "type": "Vec3",
       "arrayLength": 0,
-      "offset": 32,
+      "offset": 48,
       "size": 12,
       "stride": 12,
       "default": [
@@ -99,7 +144,7 @@
       "name": "murky",
       "type": "Vec3",
       "arrayLength": 0,
-      "offset": 48,
+      "offset": 64,
       "size": 12,
       "stride": 12,
       "default": [
@@ -117,7 +162,7 @@
       "name": "rock",
       "type": "Vec3",
       "arrayLength": 0,
-      "offset": 64,
+      "offset": 80,
       "size": 12,
       "stride": 12,
       "default": [

@@ -1,7 +1,7 @@
 # Proposal: A beach that simulates its water and sand (demo)
 
 **Status:** B0 to B2 accepted (owner, 2026-12-26). B0 is built, before the 2.0 release after all (owner, the same day), and
-within its [budget on both machines](#measured-in-b0); B1 and B2 are built. B3 is accepted too (owner, 2026-12-26) and next; B4 is decided with the demo in hand.
+within its [budget on both machines](#measured-in-b0); B1 to B3 are built (B3 accepted by the owner on 2026-12-26 too); B4 is decided with the demo in hand.
 **Milestone:** [Beach demo](https://github.com/Mainframe-Games/mainframe-engine/milestone/18), issues [#668](https://github.com/Mainframe-Games/mainframe-engine/issues/668) (B0),
 [#669](https://github.com/Mainframe-Games/mainframe-engine/issues/669) (B1) and [#670](https://github.com/Mainframe-Games/mainframe-engine/issues/670) (B2).
 **Pulled by:** the owner, after TimurMurMurik's [My GPU-driven Physics Game Engine That
@@ -155,8 +155,16 @@ B3 lets the sand move, in this order, each step being useful alone:
 2. **Slumping:** a slope steeper than sand can hold slides; damp sand holds more.
 3. **Transport:** flowing water carries sand by the Meyer-Peter–Müller formula and drops it where it slows down.
 
-Jolt keeps its copy of the beach, and the parts that changed by more than a few centimetres are read back and replaced
-now and then, not every frame.
+As built (`Sand.cs`, `sand_bed.comp`, `sand_tracks.comp`) the sand is two layers:
+
+- **The bed** has the cells of the water. Two passes a frame carry sand over the edges between the cells, so none is made or lost, and let slide
+  what is too steep. Below it lies rock, or sand 40 cm down that never moves. The start is taken as the shape the waves keep the beach in: from where sand
+  has gathered more goes away than comes. In a sped-up run of six and a half minutes' worth of transport no place changed by more than 9 cm.
+- **The tracks** are cells of 3 cm on the 32 × 32 m where one walks. Logs, coconuts and feet press dents with a rim, dry sand slides back into them,
+  damp sand holds, and flowing water wipes them out. They only show; nothing collides with them.
+
+The feet belong to a walker who is not drawn (`Stroll.cs`). Jolt keeps the beach as it was at the start: the change of the bed is too small to matter for what floats.
+Logs and coconuts collide with a slightly smaller shape than they show, so they lie in the sand.
 
 ### Bodies
 
@@ -235,7 +243,7 @@ too high than too low. The desktop drew 1280 × 720, which does not change the c
 
 B5 and B6 were added on 2026-12-26: the owner wants the beach in the showcase, in one scene with the Forest's trees, and later in the colony sim. So the water moves into the engine
 ([ADR 0290](../../memory/decisions/0290-game-pulled-engine-scope.md) asks for a second game first; the showcase and the colony sim are those). Where beaches are, and what the water does to buildings and people, stays in the game.
-They come straight after B2, before B3 and B4 are decided.
+They come after B3.
 
 **B0 stops the project** if 256² costs more than 2.5 ms on the M5 or the water cannot be kept stable. One pull request a
 phase for B0 and B2, and two for B1 (simulation, then look).
@@ -264,6 +272,14 @@ B2 (wet sand and bodies):
 - Given a log at the sea edge, when waves carry it, then it floats in, strands, and a larger wave lifts it again.
 
 The first is checked by `surf`, the second by `flotsam`: in 110 s all ten bodies floated, six stranded and five of those were lifted again. `FloatingTests` holds the draught of a log against Archimedes.
+
+B3 (moving sand):
+
+- Given somebody who walks along the beach, when no wave comes, then the prints stay, and their sides are no steeper than dry sand holds.
+- Given a print near the water, when a wave runs over it, then it is gone.
+- Given waves, when they run for a minute, then they have moved sand, and there is as much as before.
+
+`tracks` checks all three: in 50 s the waves moved about 1 m³, and the sum of the bed changed by 0.02 litres.
 
 ## Testing
 

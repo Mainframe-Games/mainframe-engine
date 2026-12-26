@@ -1,0 +1,49 @@
+{
+  "format": 2,
+  "kind": "compute",
+  "pushSize": 40,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "bodies",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "water",
+      "binding": 1,
+      "readOnly": true
+    },
+    {
+      "name": "bed",
+      "binding": 2,
+      "readOnly": true
+    },
+    {
+      "name": "wetness",
+      "binding": 3,
+      "readOnly": true
+    },
+    {
+      "name": "tracks",
+      "binding": 4,
+      "readOnly": true
+    },
+    {
+      "name": "next",
+      "binding": 5,
+      "readOnly": false
+    }
+  ],
+  "textures": [
+    {
+      "name": "relief",
+      "binding": 6,
+      "format": "rgba16f"
+    }
+  ]
+}

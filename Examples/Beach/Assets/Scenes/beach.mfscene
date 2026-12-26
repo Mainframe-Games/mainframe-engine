@@ -73,7 +73,8 @@
         "WaterPatch": {
           "Shore": "Beach",
           "WaveHeight": 0.7,
-          "Flotsam": true
+          "Flotsam": true,
+          "SandTransport": 1
         }
       }
     }
