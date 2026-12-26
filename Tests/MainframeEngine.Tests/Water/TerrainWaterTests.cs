@@ -58,6 +58,20 @@ public sealed class TerrainWaterTests : IDisposable
     }
 
     [Fact]
+    public void WaterDoesNotClimbASteepShore()
+    {
+        var data = TerrainData.Create(TerrainProfile.Realistic, 64, 1f);
+        var side = data.VerticesPerSide;
+        var heights = new float[side * side];
+        for (var i = 0; i < heights.Length; i++)
+            heights[i] = i % side < 10 ? 3f : 20f; // a lake at 3 m under a cliff
+        data.SetHeights(new Rect2I(0, 0, side, side), heights);
+        data.SetWaterDepthFrom(static (x, _) => x < 10f ? 1f : 0f);
+        var surface = TerrainWaterMesh.Build(data, 0, 0)!;
+        Assert.All(surface.Positions, p => Assert.Equal(3f - TerrainWaterMesh.ShoreDrop, p.Y, 0.01f));
+    }
+
+    [Fact]
     public void TheTerrainAnswersWaterQueriesForItsPonds()
     {
         var ground = AddPondTerrain(out var terrain, new Vector3(-16, 1, -16));

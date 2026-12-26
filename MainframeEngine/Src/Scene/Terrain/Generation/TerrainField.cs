@@ -42,6 +42,21 @@ public sealed class TerrainField
     /// <summary>How much land drains through each point, in square metres, written by <see cref="HydraulicErosion"/>.</summary>
     public float[] Flow => FlowOrNull ??= new float[Side * Side];
 
+    /// <summary>How deep the water of the lakes is, in metres, written by <see cref="RiversAndLakes"/>. <see cref="Heights"/> is the ground under it.</summary>
+    public float[] Water => WaterOrNull ??= new float[Side * Side];
+
+    /// <summary>The courses of the rivers, from the first point of the field (not of the terrain), written by <see cref="RiversAndLakes"/>.</summary>
+    public List<Curve3D> Rivers { get; } = [];
+
+    /// <summary>The points that a river's channel was cut into.</summary>
+    internal bool[] InRiver => InRiverOrNull ??= new bool[Side * Side];
+
+    /// <inheritdoc cref="InRiver"/>
+    internal bool[]? InRiverOrNull { get; private set; }
+
+    /// <inheritdoc cref="DepositOrNull"/>
+    internal float[]? WaterOrNull { get; private set; }
+
     /// <summary>Null until a step asks for the map: most recipes have no use for it.</summary>
     internal float[]? DepositOrNull { get; private set; }
 

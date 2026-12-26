@@ -1000,7 +1000,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         {
             ShaderSetId.MeshObjectId or ShaderSetId.MeshObjectIdSpatial => _idPassPrototype,
             ShaderSetId.MeshDepth or ShaderSetId.MeshDepthFoliage or ShaderSetId.MeshDepthImpostor or ShaderSetId.MeshDepthSkinned
-                or ShaderSetId.MeshDepthSpatial => PrepassRenderPass,
+                or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshDepthWater => PrepassRenderPass,
             _ => _ctx.RenderPass,
         };
         // A spatial material's own shaders (ADR 0205) key by its shader; the shared ID shaders do not.
@@ -1489,17 +1489,19 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     /// loads the scene depth and velocity, before TAA resolves; the view <see cref="MeshViewDraws.Prepassed"/>): every
     /// blended surface of a <see cref="MaterialGpu.TranslucentPrepassable"/> material, with the prepass shaders.
     /// </summary>
-    public void DrawTranslucentDepthAndVelocity(MeshViewDraws view, CommandBuffer cb) =>
-        DrawDepthAndVelocity(view, view.Transparent, translucent: true, cb);
+    /// <param name="water">Water too (<see cref="MaterialGpu.WaterPrepassable"/>): an upscaler takes the frame.</param>
+    public void DrawTranslucentDepthAndVelocity(MeshViewDraws view, CommandBuffer cb, bool water) =>
+        DrawDepthAndVelocity(view, view.Transparent, translucent: true, cb, water);
 
     /// <summary>Whether <see cref="DrawTranslucentDepthAndVelocity"/> has anything to draw this frame.</summary>
-    public bool HasTranslucentDepthAndVelocity(MeshViewDraws view)
+    public bool HasTranslucentDepthAndVelocity(MeshViewDraws view, bool water)
     {
         if (!view.Prepassed || IsStale(view))
             return false;
         for (var k = 0; k < view.Transparent.Count; k++)
         {
-            if (!view.Transparent[k].Extra && view.Transparent[k].Material.TranslucentPrepassable)
+            var material = view.Transparent[k].Material;
+            if (!view.Transparent[k].Extra && (material.TranslucentPrepassable || (water && material.WaterPrepassable)))
                 return true;
         }
 
@@ -1510,7 +1512,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     // geometry, which prepares nothing) has released their meshes and materials: only this frame's draws are recorded.
     private bool IsStale(MeshViewDraws view) => view.PreparedFrame != CurrentFrame;
 
-    private void DrawDepthAndVelocity(MeshViewDraws view, DrawList<MeshDrawItem> list, bool translucent, CommandBuffer cb)
+    private void DrawDepthAndVelocity(MeshViewDraws view, DrawList<MeshDrawItem> list, bool translucent, CommandBuffer cb, bool water = false)
     {
         if (list.Count == 0 || !view.Prepassed || IsStale(view))
             return;
@@ -1546,7 +1548,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 instanceCount += (uint)list[end++].Count;
 
             var material = item.Material;
-            if (item.Extra || !(translucent ? material.TranslucentPrepassable : material.Prepassable))
+            if (item.Extra || !(translucent ? material.TranslucentPrepassable || (water && material.WaterPrepassable) : material.Prepassable))
             {
                 i = end;
                 continue;
@@ -2110,12 +2112,14 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             FrontFace = key.Mirrored ? FrontFace.Clockwise : FrontFace.CounterClockwise,
             DepthTest = true,
             DepthWrite = true,
-            DepthCompare = DepthConvention.Closer,
+            // Water's depth is in the scene already (#486): it draws over itself.
+            DepthCompare = key.Shaders == ShaderSetId.MeshDepthWater ? DepthConvention.CloserOrEqual : DepthConvention.Closer,
             Blend = BlendMode.Opaque,
         };
 
         var foliage = key.Shaders == ShaderSetId.MeshDepthFoliage;
         var impostor = key.Shaders == ShaderSetId.MeshDepthImpostor;
+        var water = key.Shaders == ShaderSetId.MeshDepthWater;
         var skinned = key.Shaders == ShaderSetId.MeshDepthSkinned; // ADR 0207: last frame's skinned position at binding 5
         var streams = key.VertexLayout == VertexLayoutId.MeshInstancedExt;
         // 2 (MeshDepth.vk.frag, fade pipelines only): dither by the pushed fade pair (#309).
@@ -2136,10 +2140,12 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         var vertex = foliage ? "Shaders/Foliage/FoliageDepth.vk.vert.spv"
             : impostor ? "Shaders/Impostor/ImpostorDepth.vk.vert.spv"
             : skinned ? "Shaders/Mesh/MeshDepthSkinned.vk.vert.spv"
+            : water ? "Shaders/Water/WaterDepth.vk.vert.spv"
             : streams ? "Shaders/Mesh/MeshDepthExt.vk.vert.spv"
             : "Shaders/Mesh/MeshDepth.vk.vert.spv";
         var attributes = foliage ? VertexLayouts.DepthFoliageAttributes : impostor ? VertexLayouts.ImpostorDepthAttributes
             : skinned ? VertexLayouts.DepthSkinnedAttributes
+            : water ? VertexLayouts.DepthWaterAttributes
             : streams ? VertexLayouts.DepthExtAttributes : VertexLayouts.DepthAttributes;
         var fragment = foliage ? "Shaders/Foliage/FoliageDepth.vk.frag.spv"
             : impostor ? "Shaders/Impostor/ImpostorDepth.vk.frag.spv"
