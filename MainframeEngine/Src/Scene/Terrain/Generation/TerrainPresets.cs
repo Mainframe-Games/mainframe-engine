@@ -78,7 +78,12 @@ public static class TerrainPresets
             rules.Add(new SurfaceRule { ResourceName = "stones above the grass", Layer = Scree, Amount = 0.85f, Height = new Vector2(snowLine - 170f, snowLine), PreviewColor = Rgb(150, 142, 130) });
         rules.Add(new SurfaceRule
         {
-            ResourceName = "scree below cliffs", Layer = Scree, Slope = new Vector2(12f, 22f), SlopeLimit = new Vector2(44f, 37f), BelowCliffs = 1f, PreviewColor = Rgb(150, 142, 130),
+            ResourceName = "scree below cliffs",
+            Layer = Scree,
+            Slope = new Vector2(12f, 22f),
+            SlopeLimit = new Vector2(44f, 37f),
+            BelowCliffs = 1f,
+            PreviewColor = Rgb(150, 142, 130),
         });
         rules.Add(new SurfaceRule { ResourceName = "rock", Layer = Rock, Slope = new Vector2(35f, 44f), PreviewColor = Rgb(128, 121, 113) });
         if (shore)
@@ -86,7 +91,11 @@ public static class TerrainPresets
         if (snowLine > 0f)
             rules.Add(new SurfaceRule
             {
-                ResourceName = "snow", Layer = Snow, Height = new Vector2(snowLine - 40f, snowLine + 60f), SlopeLimit = new Vector2(62f, 50f), PreviewColor = Rgb(236, 240, 246),
+                ResourceName = "snow",
+                Layer = Snow,
+                Height = new Vector2(snowLine - 40f, snowLine + 60f),
+                SlopeLimit = new Vector2(62f, 50f),
+                PreviewColor = Rgb(236, 240, 246),
             });
         return rules;
     }
