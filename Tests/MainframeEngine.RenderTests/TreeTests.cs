@@ -103,10 +103,14 @@ public class TreeTests
         // docs/worlds/voxel-trees.md: the trees of tree-impostor at 62 m as cubes, drawn by compute through the depth prepass, with their meshes' shadows.
         var mesh = HostRunner.Run("tree-impostor", Output("tree-voxels-mesh"), "--capture", "30", "--hidden");
         var voxels = HostRunner.Run("tree-voxels", Output("tree-voxels"), "--capture", "30", "--hidden");
+        var twoRuns = HostRunner.RunWithEnvironment(new Dictionary<string, string> { ["MAINFRAME_NO_ATOMIC64"] = "1" }, "tree-voxels", Output("tree-voxels-atomic32"),
+            "--capture", "30", "--hidden");
         var still = HostRunner.Run("tree-voxels", Output("tree-voxels-alloc"), "--alloc", "30:60", "--hidden");
 
         Assert.True(voxels.SceneCheckFailures.Count == 0, string.Join("\n", voxels.SceneCheckFailures));
         Gates.AssertValidationClean(voxels);
+        Gates.AssertValidationClean(twoRuns);
+        Assert.Equal(Png.ReadRgba8(voxels.Captures[0].Path).Pixels, Png.ReadRgba8(twoRuns.Captures[0].Path).Pixels); // without 64-bit atomics: the same picture
         Gates.AssertAllocationWindow(still, 60);
         Gates.AssertMatchesGolden(voxels, 30);
         var comparison = ImageComparison.Compare(Png.ReadRgba8(mesh.Captures[0].Path), Png.ReadRgba8(voxels.Captures[0].Path), channelTolerance: 24);

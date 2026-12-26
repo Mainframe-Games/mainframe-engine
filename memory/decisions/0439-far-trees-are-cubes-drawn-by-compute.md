@@ -13,7 +13,7 @@ the triangles (0.7 million a view) but alpha-tested leaf cards on top of each ot
 
 - **Cubes of about two pixels** between the meshes and the impostors: `Forest.VoxelDistance`, off by default. They are opaque, have a place in space, and four sizes are baked from the finest mesh.
 - **A compute kernel draws them**, not the rasterizer, which shades triangles of a pixel four at a time and would need more of them than the leaf cards have.
-- **Two runs with 32-bit atomics** (depth, then which cube), not one with 64-bit atomics, which not every device we support has.
+- **One run with 64-bit atomics, two with 32-bit ones** (depth, then which cube) on devices that have only those. Two runs took 0.93 ms on the RTX 3070 Ti, about all that was saved in the prepass.
 - **Fullscreen passes bring them into the scene's depth, motion and colour**, so that everything after the prepass treats them as meshes.
 - **The shadows stay the meshes'.** Without the mesh shadows between 22 and 55 m the demo gained 0.7 ms and lost the shade on its paths.
 

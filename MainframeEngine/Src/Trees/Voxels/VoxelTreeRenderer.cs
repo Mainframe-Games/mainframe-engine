@@ -5,21 +5,28 @@ using Silk.NET.Vulkan;
 
 namespace MainframeEngine;
 
+/// <summary>A renderer that may be able to run 64-bit atomics on buffers.</summary>
+internal interface IAtomic64Host
+{
+    /// <summary>Whether kernels can (<c>shaderInt64</c> and <c>shaderBufferInt64Atomics</c>). <c>MAINFRAME_NO_ATOMIC64=1</c> says no, to test the other path.</summary>
+    bool HasBufferAtomic64 { get; }
+}
+
 /// <summary>
-/// Draws the trees that are cubes (docs/worlds/voxel-trees.md) in the main view. A compute kernel writes the nearest cube of every pixel and its depth into two buffers; a
+/// Draws the trees that are cubes (docs/worlds/voxel-trees.md) in the main view. A compute kernel writes the nearest cube of every pixel and its depth into a buffer; a
 /// fullscreen triangle in the depth prepass takes the depths into the scene, and one in the scene pass lights the pixels that no mesh hides. So it costs about as much as there are
 /// cubes and pixels, not triangles. Recording allocates nothing.
 /// </summary>
 internal sealed unsafe class VoxelTreeRenderer : IDisposable
 {
-    private const int Bindings = 4; // cubes, trees, depths, ids: as in the shaders
+    private const int Bindings = 3; // cubes, trees, pixels: as in the shaders
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Push
     {
         public Matrix4x4 ViewProjection;
         public Vector2 Viewport;
-        public float Pixels;
+        public float Scale;
         public uint Tree;
         public uint Pass;
     }
@@ -44,7 +51,8 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
     private readonly Dictionary<TreeVoxels, uint> _first = new(ReferenceEqualityComparer.Instance); // of each, its first cube in _cubes
     private readonly VoxelTreePlan _plan = new();
     private GpuBuffer? _cubes;
-    private GpuBuffer? _depths, _ids;
+    private GpuBuffer? _pixels;
+    private readonly int _passes;
     private int _generation;
     private ulong _recorded = ulong.MaxValue; // the frame that has something to draw
     private bool _disposed;
@@ -53,9 +61,11 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
     {
         _ctx = ctx;
         _shadows = ShadowFallback.Resolve(shadows, ctx);
-        _shader = new ComputeShader("Shaders/Voxels/VoxelTrees.vk.comp.spv", new ComputeShaderLayout(
+        var atomic64 = ctx is IAtomic64Host { HasBufferAtomic64: true };
+        _passes = atomic64 ? 1 : 2;
+        _shader = new ComputeShader(atomic64 ? "Shaders/Voxels/VoxelTrees64.vk.comp.spv" : "Shaders/Voxels/VoxelTrees.vk.comp.spv", new ComputeShaderLayout(
             [new ComputeBufferSlot("cubes", 0, ReadOnly: true), new ComputeBufferSlot("trees", 1, ReadOnly: true),
-             new ComputeBufferSlot("depths", 2, ReadOnly: false), new ComputeBufferSlot("ids", 3, ReadOnly: false)], sizeof(Push), 64, 1, 1), "voxel trees");
+             new ComputeBufferSlot("pixels", 2, ReadOnly: false)], sizeof(Push), 64, 1, 1), "voxel trees");
         _kernel = _shader.Kernel(ctx);
 
         Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[Bindings];
@@ -130,7 +140,7 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
             at += (ulong)cubes.Length * sizeof(uint);
         }
 
-        Log.Debug($"[Trees] The voxels of {data.Count} trees: {words * sizeof(uint) >> 20} MB.");
+        Log.Debug($"[Trees] The voxels of {data.Count} trees: {words * sizeof(uint) >> 20} MB, drawn in {_passes} run(s).");
     }
 
     private bool HasAll(List<VoxelForest> forests)
@@ -147,7 +157,7 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
         return true;
     }
 
-    /// <summary>Draws the trees that <paramref name="camera"/> sees into the buffers. The frame's camera is written; no render pass is active.</summary>
+    /// <summary>Draws the trees that <paramref name="camera"/> sees into the buffer. The frame's camera is written; no render pass is active.</summary>
     public void Record(World3D world, ICamera camera, CommandBuffer cb)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -164,21 +174,20 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
 
         using var zone = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuVoxelTrees);
         var slot = _slots[_ctx.FrameSlot];
-        Resize((ulong)extent.Width * extent.Height * sizeof(uint));
+        Resize((ulong)extent.Width * extent.Height * sizeof(ulong));
         Bind(slot);
         slot.Trees.Write(rows);
 
-        // Last frame's draws are done with the buffers, and they are empty.
+        // Last frame's draws are done with the buffer, and it is empty.
         var vk = _ctx.Vk;
         ComputeBarriers.Memory(_ctx, cb, PipelineStageFlags.FragmentShaderBit | PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit);
-        vk.CmdFillBuffer(cb, _depths!.Handle, 0, Vk.WholeSize, 0);
-        vk.CmdFillBuffer(cb, _ids!.Handle, 0, Vk.WholeSize, 0);
+        vk.CmdFillBuffer(cb, _pixels!.Handle, 0, Vk.WholeSize, 0);
         ComputeBarriers.BeforeCompute(_ctx, cb);
 
         _kernel.Bind(cb);
         _kernel.BindSet(cb, slot.Compute);
-        var push = new Push { ViewProjection = frame.CurrentViewProjection, Viewport = new Vector2(extent.Width, extent.Height), Pixels = pixels };
-        for (push.Pass = 0; push.Pass < 2; push.Pass++)
+        var push = new Push { ViewProjection = frame.CurrentViewProjection, Viewport = new Vector2(extent.Width, extent.Height), Scale = pixels };
+        for (push.Pass = 0; push.Pass < _passes; push.Pass++)
         {
             for (var i = 0; i < rows.Length; i++)
             {
@@ -187,7 +196,7 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
                 vk.CmdDispatch(cb, (rows[i].Count + 63) / 64, 1, 1);
             }
 
-            if (push.Pass == 0)
+            if (push.Pass + 1 < _passes)
                 ComputeBarriers.ComputeToCompute(_ctx, cb);
         }
 
@@ -216,13 +225,10 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
 
     private void Resize(ulong size)
     {
-        if (_depths?.Size == size)
+        if (_pixels?.Size == size)
             return;
-        _depths?.Dispose();
-        _ids?.Dispose();
-        const BufferUsageFlags usage = BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit;
-        _depths = GpuBuffer.Create(_ctx, size, usage, GpuMemoryUsage.DeviceLocal);
-        _ids = GpuBuffer.Create(_ctx, size, usage, GpuMemoryUsage.DeviceLocal);
+        _pixels?.Dispose();
+        _pixels = GpuBuffer.Create(_ctx, size, BufferUsageFlags.StorageBufferBit | BufferUsageFlags.TransferDstBit, GpuMemoryUsage.DeviceLocal);
         _generation++;
     }
 
@@ -232,7 +238,7 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
         if (slot.Written == _generation)
             return;
         slot.Written = _generation;
-        ReadOnlySpan<Silk.NET.Vulkan.Buffer> buffers = [_cubes!.Handle, slot.Trees.Handle, _depths!.Handle, _ids!.Handle];
+        ReadOnlySpan<Silk.NET.Vulkan.Buffer> buffers = [_cubes!.Handle, slot.Trees.Handle, _pixels!.Handle];
         _kernel.WriteSet(slot.Compute, buffers);
         for (var i = 0; i < buffers.Length; i++)
             PipelineBuilder.WriteStorageBuffer(_ctx, slot.Draw, (uint)i, new DescriptorBufferInfo { Buffer = buffers[i], Range = Vk.WholeSize });
@@ -244,8 +250,7 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
             return;
         _disposed = true;
         _cubes?.Dispose();
-        _depths?.Dispose();
-        _ids?.Dispose();
+        _pixels?.Dispose();
         foreach (var slot in _slots)
             slot.Trees.Dispose();
         var deletions = _ctx.Deletions;

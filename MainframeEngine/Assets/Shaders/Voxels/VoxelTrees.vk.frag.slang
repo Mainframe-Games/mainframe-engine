@@ -38,8 +38,8 @@ float3 voxelTranslucency(VoxelTree tree, float3 albedo, float3 N, float3 worldPo
 [shader("fragment")]
 FsOut main(float4 fragCoord : SV_Position)
 {
-    uint pixel = uint(fragCoord.y) * uint(frame.viewport.x) + uint(fragCoord.x);
-    uint id = ids[pixel];
+    uint2 pixel = pixels[uint(fragCoord.y) * uint(frame.viewport.x) + uint(fragCoord.x)];
+    uint id = pixel.x;
     if (id == 0u)
         discard;
     VoxelTree tree = trees[(id >> kVoxelBits) - 1u];
@@ -64,6 +64,6 @@ FsOut main(float4 fragCoord : SV_Position)
         color += voxelTranslucency(tree, s.albedo, s.N, lit, directAo);
     FsOut o;
     o.color = float4(applyFog(color, world), 1.0);
-    o.depth = asfloat(depths[pixel]);
+    o.depth = asfloat(pixel.y);
     return o;
 }

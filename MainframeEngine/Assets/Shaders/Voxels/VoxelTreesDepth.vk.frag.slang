@@ -14,14 +14,14 @@ struct FsOut
 [shader("fragment")]
 FsOut main(float4 fragCoord : SV_Position)
 {
-    uint pixel = uint(fragCoord.y) * uint(frame.viewport.x) + uint(fragCoord.x);
-    uint id = ids[pixel];
+    uint2 pixel = pixels[uint(fragCoord.y) * uint(frame.viewport.x) + uint(fragCoord.x)];
+    uint id = pixel.x;
     if (id == 0u)
         discard;
     VoxelTree tree = trees[(id >> kVoxelBits) - 1u];
     float4 world = float4(voxelWorld(tree, voxelPlace(cubes[tree.range.x + (id & ((1u << kVoxelBits) - 1u))].x)), 1.0);
     FsOut o;
-    o.depth = asfloat(depths[pixel]);
+    o.depth = asfloat(pixel.y);
     o.velocity = velocityFromClip(unjitterClip(mul(world, frame.viewProjection)), mul(world, frame.prevViewProjection));
     return o;
 }

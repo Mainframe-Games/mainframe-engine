@@ -3,5 +3,4 @@
 
 [[vk::binding(0, VOXEL_SET)]] StructuredBuffer<uint2> cubes;
 [[vk::binding(1, VOXEL_SET)]] StructuredBuffer<VoxelTree> trees;
-[[vk::binding(2, VOXEL_SET)]] StructuredBuffer<uint> depths;
-[[vk::binding(3, VOXEL_SET)]] StructuredBuffer<uint> ids;
+[[vk::binding(2, VOXEL_SET)]] StructuredBuffer<uint2> pixels; // x: the cube, y: its depth

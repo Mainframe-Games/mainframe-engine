@@ -24,7 +24,7 @@ world.Spawn(new LocalTransform(), new Forest(ResourceHandle.Of(trees))
 | [`Src/Trees/Voxels/TreeVoxels.cs`](../../MainframeEngine/Src/Trees/Voxels/TreeVoxels.cs) | `TreeVoxels`, the cubes of a tree at four sizes, and `TreeVoxelBaker` |
 | [`Src/Trees/Voxels/VoxelTreePlan.cs`](../../MainframeEngine/Src/Trees/Voxels/VoxelTreePlan.cs) | Which trees a camera sees as cubes, and of which size |
 | [`Src/Trees/Voxels/VoxelTreeRenderer.cs`](../../MainframeEngine/Src/Trees/Voxels/VoxelTreeRenderer.cs) | The buffers, dispatches and the two fullscreen draws |
-| [`Assets/Shaders/Voxels/`](../../MainframeEngine/Assets/Shaders/Voxels/) | `VoxelTrees.vk.comp` (the kernel), `VoxelTreesDepth.vk.frag`, `VoxelTrees.vk.frag`; the data in `include/voxel_trees.slang` |
+| [`Assets/Shaders/Voxels/`](../../MainframeEngine/Assets/Shaders/Voxels/) | `VoxelTrees64.vk.comp` and `VoxelTrees.vk.comp` (the kernel, `include/voxel_trees_kernel.slang`), `VoxelTreesDepth.vk.frag`, `VoxelTrees.vk.frag`; the data in `include/voxel_trees.slang` |
 
 ## The bake
 
@@ -38,8 +38,9 @@ take 44 MB in all. The bake takes up to three seconds a variant and is cached be
 ## Drawing
 
 1. `VoxelTreePlan` culls the chunks and trees on the CPU, takes for each tree the finest cubes that are at least 1.5 pixels large, and sorts the nearest first.
-2. The kernel runs once per tree, one thread per cube, and writes the greatest depth of every pixel (depth is reversed) with `InterlockedMax`. A second run writes the tree and cube that has
-   that depth. Two runs with 32-bit atomics work on every device; one with 64-bit atomics would not.
+2. The kernel runs once per tree, one thread per cube. With 64-bit atomics (`VoxelTrees64.vk.comp`) one `InterlockedMax` keeps the nearest cube of a pixel: its depth, which is reversed, is
+   in the upper half and the tree and cube in the lower. Devices without them run it twice (`VoxelTrees.vk.comp`): first for the depths, then for the cubes that
+   have them. The pictures are the same; `MAINFRAME_NO_ATOMIC64=1` tests the second way.
 3. In the depth prepass a fullscreen triangle writes those depths and the motion of the cubes, tested against the meshes. So occlusion, temporal anti-aliasing and reflections see them.
 4. In the scene pass another one lights the pixels whose depth is still a cube's, as leaves and bark are lit: PBR, shadows, probes, light through the leaves, fog.
 
