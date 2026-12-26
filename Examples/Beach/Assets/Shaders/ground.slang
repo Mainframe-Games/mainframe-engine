@@ -68,14 +68,14 @@ void fragment(inout SurfaceFragment s, Material m)
     // What a wave has reached dries from the simulation; close above the sea the sand draws water up and stays damp. It dries in patches.
     // The edge runs unevenly through the sand, and around it the damp creeps on a little.
     float2 astray = (float2(fbm(world.xz * 1.7, 3), fbm(world.xz * 1.7 + 23.0, 3)) - 0.5) * 0.7
-        + (float2(valueNoise(world.xz * 9.0), valueNoise(world.xz * 9.0 + 41.0)) - 0.5) * 0.12;
+        + (float2(valueNoise(world.xz * 9.0), valueNoise(world.xz * 9.0 + 41.0)) - 0.5) * 0.05;
     float lately = inside ? reachedAround(world.xz + astray, m) : 0.0;
     float dampTo = 0.1 + 0.08 * (fbm(world.xz * 0.35, 2) - 0.5);
     float damp = 0.6 * (1.0 - smoothstep(dampTo - 0.08, dampTo + 0.08, world.y));
     float drying = 0.3 * fbm(world.xz * 0.9 + 11.0, 3);
     float wet = max(max(smoothstep(0.0, 0.01, covered), damp), smoothstep(0.02 + drying, 0.75 + drying, lately + 0.12 * (valueNoise(world.xz * 23.0) - 0.5) * lately));
     // A film of water lies on it for a few seconds and mirrors the sky.
-    float film = smoothstep(0.86, 0.98, lately) * (1.0 - rock);
+    float film = smoothstep(0.6, 1.0, lately) * (1.0 - rock);
 
     float distance = length(s.vertex);
     float fine = saturate(1.0 - distance / 45.0);
