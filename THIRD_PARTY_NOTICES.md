@@ -947,3 +947,7 @@ These notices ask for nothing. The engine's code for them is its own.
 - `GullyErosion` follows the method that Rune Skovbo Johansen describes in
   [Fast and Gorgeous Erosion Filter](https://blog.runevision.com/2026/03/fast-and-gorgeous-erosion-filter.html). It was written from the
   article. The code published with it (MPL-2.0) was not used.
+- `HydraulicErosion` follows the method of Nicholas McDonald's
+  [SimpleHydrology](https://github.com/weigert/SimpleHydrology) (MIT): drops that leave behind how much water passed and which way.
+- `ValleyErosion` solves the stream power law from the mouths of the rivers upwards, after J. Braun and S. Willett, "A very efficient
+  O(n), implicit and parallel method to solve the stream power equation", Geomorphology 180 (2013).

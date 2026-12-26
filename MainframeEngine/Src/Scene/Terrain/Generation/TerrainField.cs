@@ -36,6 +36,18 @@ public sealed class TerrainField
     /// <summary>From −1 in the bottom of a gully to 1 on the crest between two, written by <see cref="GullyErosion"/>.</summary>
     public float[] Ridges { get; }
 
+    /// <summary>How much soil was laid down, in metres, written by <see cref="HydraulicErosion"/> and <see cref="ThermalErosion"/>.</summary>
+    public float[] Deposit => DepositOrNull ??= new float[Side * Side];
+
+    /// <summary>How much land drains through each point, in square metres, written by <see cref="HydraulicErosion"/>.</summary>
+    public float[] Flow => FlowOrNull ??= new float[Side * Side];
+
+    /// <summary>Null until a step asks for the map: most recipes have no use for it.</summary>
+    internal float[]? DepositOrNull { get; private set; }
+
+    /// <inheritdoc cref="DepositOrNull"/>
+    internal float[]? FlowOrNull { get; private set; }
+
     /// <summary>The place in the world of a column or row.</summary>
     public float X(int column) => OriginX + column * Spacing;
 
@@ -49,18 +61,24 @@ public sealed class TerrainField
     /// Runs <paramref name="row"/> for every row, on the job workers. A row may write only itself, and may read others only from a copy, or the result depends on who was first.
     /// </summary>
     /// <exception cref="OperationCanceledException">The generation was cancelled.</exception>
-    public void ForRows(Action<int> row)
+    public void ForRows(Action<int> row) => For(Side, row);
+
+    /// <summary>Stops the generation.</summary>
+    internal CancellationToken Cancel => _cancel;
+
+    /// <summary><see cref="ForRows"/> for something else than rows.</summary>
+    internal void For(int count, Action<int> row)
     {
         ArgumentNullException.ThrowIfNull(row);
         _cancel.ThrowIfCancellationRequested();
         if (OneThread)
         {
-            for (var z = 0; z < Side; z++)
+            for (var z = 0; z < count; z++)
                 row(z);
             return;
         }
 
-        Jobs.Schedule(Side, z =>
+        Jobs.Schedule(count, z =>
         {
             if (!_cancel.IsCancellationRequested)
                 row(z);
