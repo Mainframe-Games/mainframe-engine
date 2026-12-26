@@ -127,13 +127,14 @@ updates its entry here.
   `Resources/CurveBaker.cs`; followers in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are kinematic bodies that a `Character3D`/`2D` rides; see
   `docs/navigation/paths.md`
 - Terrain (`docs/worlds/terrain.md`): `Scene/Terrain/` (`TerrainGround`, the terrain itself, and `Entities/Terrains.cs`, which shows it for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
-  `Generation/` makes `TerrainData` from a `TerrainRecipe` (ADR 0446; the water is `ValleyErosion` and `HydraulicErosion` on `TerrainDrainage`, ADR 0447; `docs/worlds/terrain-generation.md`; `mfe terrain` in `Tools/MainframeEngine.Cli/TerrainCommands.cs`, its pictures in `TerrainPreview/`);
+  `Generation/` makes `TerrainData` from a `TerrainRecipe` (ADR 0446; the water is `ValleyErosion` and `HydraulicErosion` on `TerrainDrainage`, ADR 0447, and the lakes and rivers `RiversAndLakes`; `docs/worlds/terrain-generation.md`; `mfe terrain` in `Tools/MainframeEngine.Cli/TerrainCommands.cs`, its pictures in `TerrainPreview/`);
   materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
 - Trees of entities (ADR 0396, `docs/worlds/procedural-trees.md#trees-of-entities`): `Src/Trees/Entities/` (`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`), on `Src/Trees/TreeStand.cs`;
   `SurfaceMaterials` is a material per surface behind one handle, `MultiMesh.Range` who sees a batch, `Physics/3D/CompoundShape3D.cs` several shapes in one collider
 - Water (G8c, ADR 0395, `docs/worlds/water.md`): `Scene/Water/` (`RiverWater` with its builder, `RiverChannel` for carving, `WaterQueries`;
   `OceanSurface`, a camera-centred clipmap, and `OceanWaves`, the CPU replica of the 12 Gerstner waves, ADR 0298; `SprayMesh`), its `Entities/` (`River`, `Ocean`, `SprayCards`; `Rivers`),
   `Rendering/Resources/WaterMaterial3D.cs`, `Rendering/Water/` (`WaterTextures`, the scene copy), `Assets/Shaders/Water/`
+- Surf (ADR 0449, `docs/worlds/surf.md`): `Scene/Water/SurfWater.cs` (the simulation), `SurfWaves.cs`, `StepClock.cs`, `Entities/Surfs.cs` (the `Surf`s of a world), `Assets/Surf/` (kernels and look, built with `mf-shaders`)
   with `include/water.slang`, `include/ocean_waves.slang` and `include/hex_tiling.slang` (shared with the terrain splat)
 - `MainframeEngine/Src/Jobs/` — the job system (#242, ADR 0293): static `Jobs` (`Schedule`/`Run`/`CompleteAll`,
   `WorkerCount`, `project.mfproj` `jobs.workers`), `JobHandle` (`Combine` for fan-in, `Complete` helps), `JobLane` (frame before background), the internal
@@ -307,7 +308,7 @@ updates its entry here.
   `docs/export/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
 - `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/tools/demo.md`
 - `Examples/Scale/` — the scale scene (#422, `docs/tools/perf-runs.md#the-scale-scene`): a game that is a city of 454,400 pieces and 100,000 pedestrians, timed by `mfe perf`. Standalone like the Demo (`Scale.slnx`)
-- `Examples/Beach/` — the simulated beach (#668, `docs/proposals/beach-simulation-demo.md`): shallow water in compute kernels, drawn through a `ComputeTexture`; its trials are scenarios. Standalone like the Demo (`Beach.slnx`)
+- `Examples/Beach/` — the simulated beach (#668, `docs/proposals/beach-simulation-demo.md`): the engine's `SurfWater` with logs, moving sand and tracks as passes of its own, and `Surf` on an island; its trials are scenarios. Standalone like the Demo (`Beach.slnx`)
 - `Examples/UpgradeSample/` — the upgrade sample (issue #430): a small complete game (character controller, spawner, timer,
   pickups, a clip, RmlUi HUD, audio, save). `v1/` is its source on the nodes of 1.x, which no longer builds, with the replay
   (`upgrade/replays`) and the baseline that 1.x recorded (`upgrade/baseline`); `v2/` is the same game of entities and systems,

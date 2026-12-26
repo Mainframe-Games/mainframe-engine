@@ -1,0 +1,122 @@
+{
+  "format": 3,
+  "uid": "scn_5ea000000102",
+  "resources": {
+    "environment": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": {
+          "res": "sky"
+        },
+        "AmbientSource": "Sky",
+        "FogEnabled": true,
+        "FogDensity": 0.0012
+      }
+    },
+    "sky": {
+      "type": "Sky",
+      "props": {
+        "Mode": "Physical"
+      }
+    },
+    "island": {
+      "ref": "res_49fd6cd6b9be",
+      "path": "Assets/Worlds/island.terrain/terrain.mfres"
+    },
+    "sand": {
+      "type": "StandardMaterial3D",
+      "props": {
+        "AlbedoColor": [
+          0.74,
+          0.62,
+          0.46,
+          1
+        ],
+        "Roughness": 0.95
+      }
+    }
+  },
+  "environment": {
+    "res": "environment"
+  },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView": {
+          "Fov": 60,
+          "Far": 2500
+        },
+        "LocalTransform": {
+          "Translation": [
+            108,
+            6.5,
+            118
+          ],
+          "Rotation": [
+            -0.05643,
+            0.284453,
+            0.016775,
+            0.956881
+          ]
+        }
+      }
+    },
+    {
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {
+          "Color": [
+            1,
+            0.94,
+            0.84
+          ],
+          "Energy": 2.4
+        },
+        "LocalTransform": {
+          "Rotation": [
+            0.136859,
+            0.855554,
+            0.286188,
+            -0.409137
+          ]
+        }
+      }
+    },
+    {
+      "id": "island",
+      "components": {
+        "Terrain": {
+          "Data": {
+            "res": "island"
+          },
+          "Material": {
+            "res": "sand"
+          }
+        },
+        "LocalTransform": {}
+      }
+    },
+    {
+      "id": "surf",
+      "components": {
+        "Surf": {
+          "WaveHeight": 0.6
+        },
+        "LocalTransform": {
+          "Translation": [
+            93,
+            0,
+            77
+          ],
+          "Rotation": [
+            0,
+            -0.372988,
+            0,
+            0.927836
+          ]
+        }
+      }
+    }
+  ]
+}

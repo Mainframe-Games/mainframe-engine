@@ -140,6 +140,48 @@ public struct Ocean(ResourceHandle<WaterMaterial3D> material)
 }
 
 /// <summary>
+/// Makes an entity a square of simulated water where a sea meets a <see cref="Terrain"/> (docs/worlds/surf.md): waves come in, break, run up the ground and drain back. The entity is its
+/// middle, its Y is the sea level, and its -X points out to sea; turn it about Y, but do not tilt or scale it. Ask <see cref="Surfs"/> for its <see cref="SurfWater"/>. A change
+/// of the size, the cells or the waves starts the water anew.
+/// </summary>
+[Component]
+public struct Surf()
+{
+    /// <summary>Metres along each side.</summary>
+    public float Size = 64f;
+
+    /// <summary>Cells along each side.</summary>
+    public int Cells = 512;
+
+    /// <summary>Steps in a 60th of a second. The smaller the cells, the more it takes: 4 for 12.5 cm, 2 for 25 cm.</summary>
+    public int StepsPerTick = 4;
+
+    /// <summary>Metres the highest waves from the sea stand above it when still.</summary>
+    public float WaveHeight = 0.6f;
+
+    /// <summary>Manning's roughness of the ground, s/m^(1/3): 0.02 for sand.</summary>
+    public float Roughness = 0.02f;
+
+    /// <summary>Seconds until ground that a wave has reached is dry again.</summary>
+    public float DryTime = 45f;
+
+    /// <summary>False hides it. It runs on.</summary>
+    public bool Visible = true;
+
+    internal int Slot; // in Surfs, from 1
+
+    internal readonly SurfSettings Settings => new()
+    {
+        Size = MathF.Max(Size, 1f),
+        Cells = Math.Clamp(Cells, 8, 2048),
+        StepsPerTick = Math.Clamp(StepsPerTick, 1, 16),
+        WaveHeight = MathF.Max(WaveHeight, 0f),
+        Roughness = MathF.Max(Roughness, 0f),
+        DryTime = MathF.Max(DryTime, 0.1f),
+    };
+}
+
+/// <summary>
 /// Mist and spray around an entity, as a few soft cards that face the camera (docs/worlds/water.md#water-of-entities). A <see cref="River"/> has its own at every fall.
 /// </summary>
 /// <param name="material">What the cards are drawn with; <c>default</c> for a <see cref="SprayMaterial3D"/>.</param>

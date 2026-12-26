@@ -8,7 +8,7 @@ namespace MainframeEngine;
 /// <param name="Lowest">The lowest height in metres, before it was fitted into the terrain's range.</param>
 /// <param name="Highest">The highest one.</param>
 /// <param name="CutOff">Points outside <see cref="TerrainData.HeightMin"/> to <see cref="TerrainData.HeightMax"/>, which were cut off there.</param>
-/// <param name="Pits">Points that are lower than all eight around them.</param>
+/// <param name="Pits">Points that are lower than all eight around them, not counting the beds of lakes and rivers.</param>
 /// <param name="Flat">The share of the ground under 10°.</param>
 /// <param name="Steep">The share of the ground over 40°.</param>
 public readonly record struct TerrainGenerationReport(TimeSpan Elapsed, float Lowest, float Highest, int CutOff, int Pits, float Flat, float Steep);
@@ -17,7 +17,7 @@ public readonly record struct TerrainGenerationReport(TimeSpan Elapsed, float Lo
 public static class TerrainGenerator
 {
     /// <summary>Grows whenever a change to the engine makes other land from the same recipe. A game that saves only the seed saves this beside it.</summary>
-    public const int Version = 1;
+    public const int Version = 2;
 
     /// <summary>A new Realistic terrain of the recipe's size, with a range of heights that fits it.</summary>
     public static TerrainData Create(TerrainRecipe recipe, CancellationToken cancel = default) => Create(recipe, out _, cancel);
@@ -46,13 +46,21 @@ public static class TerrainGenerator
         const float step = 32f; // round numbers, and room to sculpt
         data.HeightMin = MathF.Floor((Math.Min(lowest, 0f) - 16f) / step) * step;
         data.HeightMax = MathF.Ceiling((Math.Max(highest, 0f) + 16f) / step) * step;
+        if (land.Water is { } water)
+        {
+            var deepest = 0f;
+            foreach (var depth in water)
+                deepest = Math.Max(deepest, depth);
+            data.MaxWaterDepth = Math.Max(MathF.Ceiling(deepest), 1f);
+        }
+
         data.EnsureLoaded();
         Write(data, land);
-        return Report(data, land.Heights, clock);
+        return Report(data, land, clock);
     }
 
     /// <summary>
-    /// Writes the recipe's heights, and its surfaces when it has any, over those of a terrain, at the terrain's own size, spacing and range. Cancelled, the terrain stays as it was.
+    /// Writes the recipe's heights, and its surfaces, lakes and rivers when it has any, over those of a terrain, at the terrain's own size, spacing and range. Cancelled, the terrain stays as it was.
     /// </summary>
     /// <param name="recipe">What to make.</param>
     /// <param name="data">The terrain.</param>
@@ -66,7 +74,7 @@ public static class TerrainGenerator
         data.EnsureLoaded();
         var land = Land(recipe, data, origin, cancel);
         Write(data, land);
-        return Report(data, land.Heights, clock);
+        return Report(data, land, clock);
     }
 
     /// <summary>
@@ -97,7 +105,7 @@ public static class TerrainGenerator
         var field = Field(recipe, side, spacing, origin, 0, out var apron, cancel, oneThread);
         if (ridges is not null)
             Crop(field.Ridges, field.Side, apron, ridges, side);
-        return Middle(field, apron, side);
+        return Middle(field.Heights, field, apron, side);
     }
 
     /// <summary>The surfaces alone, for the cells of a terrain: one array for each splat image.</summary>
@@ -117,12 +125,57 @@ public static class TerrainGenerator
         WriteSurfaces(data, surfaces.Weights(field, 0, data.CellsPerSide));
     }
 
-    private static (float[] Heights, uint[][]? Surfaces) Land(TerrainRecipe recipe, TerrainData data, Vector2 origin, CancellationToken cancel)
+    /// <param name="Heights">The ground, below the water where there is some.</param>
+    /// <param name="Surfaces">The splat images, when the recipe has surfaces.</param>
+    /// <param name="Water">Metres of water, when a step of the recipe makes any.</param>
+    /// <param name="InRiver">The points in the channel of a river.</param>
+    /// <param name="Rivers">From the corner of the terrain.</param>
+    private readonly record struct Made(float[] Heights, uint[][]? Surfaces, float[]? Water, bool[]? InRiver, List<Curve3D> Rivers);
+
+    private static Made Land(TerrainRecipe recipe, TerrainData data, Vector2 origin, CancellationToken cancel)
     {
         var side = data.VerticesPerSide;
         var surfaces = recipe.Surfaces.Count > 0 && data.Profile == TerrainProfile.Realistic ? new TerrainSurfaces(recipe, data.VertexSpacing) : null;
         var field = Field(recipe, side, data.VertexSpacing, origin, surfaces?.Apron ?? 0, out var apron, cancel);
-        return (Middle(field, apron, side), surfaces?.Weights(field, apron, side - 1));
+        var corner = new Vector3(-apron * field.Spacing, 0f, -apron * field.Spacing);
+        if (apron > 0)
+            field.Rivers.RemoveAll(river => !Trim(river, corner, (side - 1) * field.Spacing));
+        return new Made(Middle(field.Heights, field, apron, side), surfaces?.Weights(field, apron, side - 1), field.WaterOrNull is { } water ? Middle(water, field, apron, side) : null,
+            field.InRiverOrNull is { } channel ? Middle(channel, field, apron, side) : null, field.Rivers);
+    }
+
+    // Moves a river to the corner of the terrain, and ends it at the edge: it was found on a field that is a little larger. False when nothing of it is left.
+    private static bool Trim(Curve3D river, Vector3 corner, float size)
+    {
+        for (var i = 0; i < river.PointCount; i++)
+            river.SetPointPosition(i, river.GetPointPosition(i) + corner);
+        while (river.PointCount > 1 && !Inside(river.GetPointPosition(1)))
+            river.RemovePoint(0);
+        var last = 1;
+        while (last < river.PointCount && Inside(river.GetPointPosition(last)))
+            last++;
+        while (river.PointCount > last + 1)
+            river.RemovePoint(river.PointCount - 1);
+        if (river.PointCount < 2)
+            return false;
+        End(0, 1);
+        End(river.PointCount - 1, river.PointCount - 2);
+        return true;
+
+        bool Inside(Vector3 at) => at.X >= 0f && at.Z >= 0f && at.X <= size && at.Z <= size;
+
+        void End(int end, int beside)
+        {
+            var (from, to) = (river.GetPointPosition(beside), river.GetPointPosition(end));
+            if (Inside(to))
+                return;
+            var share = Math.Min(Share(from.X, to.X), Share(from.Z, to.Z));
+            river.SetPointPosition(end, from + (to - from) * share);
+            river.SetPointIn(end, river.GetPointIn(end) * share);
+            river.SetPointOut(end, river.GetPointOut(end) * share);
+        }
+
+        float Share(float from, float to) => to < 0f ? from / (from - to) : to > size ? (size - from) / (to - from) : 1f;
     }
 
     // The steps, run on a field with room around it: what they read of their neighbours, and "more" for whoever reads the result.
@@ -144,28 +197,43 @@ public static class TerrainGenerator
         return field;
     }
 
-    private static float[] Middle(TerrainField field, int apron, int side)
+    private static T[] Middle<T>(T[] of, TerrainField field, int apron, int side)
     {
         if (apron == 0)
-            return field.Heights;
-        var heights = new float[side * side];
-        Crop(field.Heights, field.Side, apron, heights, side);
-        return heights;
+            return of;
+        var middle = new T[side * side];
+        Crop(of, field.Side, apron, middle, side);
+        return middle;
     }
 
-    private static void Crop(float[] from, int fromSide, int apron, float[] to, int side)
+    private static void Crop<T>(T[] from, int fromSide, int apron, T[] to, int side)
     {
         for (var row = 0; row < side; row++)
             from.AsSpan((row + apron) * fromSide + apron, side).CopyTo(to.AsSpan(row * side));
     }
 
-    private static void Write(TerrainData data, (float[] Heights, uint[][]? Surfaces) land)
+    private static void Write(TerrainData data, in Made land)
     {
         var heights = land.Heights;
         foreach (var height in heights)
             if (!float.IsFinite(height))
                 throw new InvalidDataException("The recipe gives a height that is no number. Look for a width or a spacing of 0 in its steps.");
-        data.SetHeights(new Rect2I(0, 0, data.VerticesPerSide, data.VerticesPerSide), heights);
+        var all = new Rect2I(0, 0, data.VerticesPerSide, data.VerticesPerSide);
+        if (land.Water is { } water)
+        {
+            // The terrain keeps the surface of the water, and its depth. A terrain made before may hold less of it: then the lake is less deep.
+            var surface = new float[heights.Length];
+            for (var i = 0; i < surface.Length; i++)
+                surface[i] = heights[i] + water[i];
+            data.SetHeights(all, surface);
+            data.SetWaterDepth(all, water);
+            data.Rivers = land.Rivers;
+        }
+        else
+        {
+            data.SetHeights(all, heights);
+        }
+
         data.GeneratedHash = Hash(data);
         if (land.Surfaces is { } surfaces)
             WriteSurfaces(data, surfaces);
@@ -220,8 +288,9 @@ public static class TerrainGenerator
         return (lowest, highest);
     }
 
-    private static TerrainGenerationReport Report(TerrainData data, float[] heights, Stopwatch clock)
+    private static TerrainGenerationReport Report(TerrainData data, in Made land, Stopwatch clock)
     {
+        var heights = land.Heights;
         var elapsed = clock.Elapsed;
         var (lowest, highest) = Range(heights);
         var side = data.VerticesPerSide;
@@ -237,7 +306,7 @@ public static class TerrainGenerator
                 var i = z * side + x;
                 var h = heights[i];
                 if (h < heights[i - 1] && h < heights[i + 1] && h < heights[i - side] && h < heights[i + side] &&
-                    h < heights[i - side - 1] && h < heights[i - side + 1] && h < heights[i + side - 1] && h < heights[i + side + 1])
+                    h < heights[i - side - 1] && h < heights[i - side + 1] && h < heights[i + side - 1] && h < heights[i + side + 1] && !(land.Water?[i] > 0f) && land.InRiver?[i] != true)
                     pits++;
                 var (dx, dz) = ((heights[i + 1] - heights[i - 1]) * perMeter, (heights[i + side] - heights[i - side]) * perMeter);
                 var square = dx * dx + dz * dz;

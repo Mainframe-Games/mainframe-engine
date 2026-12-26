@@ -99,8 +99,9 @@ public sealed partial class SceneTree
         _world.Streaming.LoadsHere = LoadsCellsHere;
         _world.SetResource(_world.Streaming);
         _world.SetResource(_world.Terrains);
-        (_world.Rivers.Tree, _world.Oceans.Tree) = (this, this);
+        (_world.Rivers.Tree, _world.Oceans.Tree, _world.Surfs.Tree) = (this, this, this);
         _world.SetResource(_world.Rivers);
+        _world.SetResource(_world.Surfs);
         _world.LightProbeBakes.Tree = this;
         _world.SetResource(_world.LightProbeBakes);
         _world.SetResource(Root.World3D.Water);
@@ -199,7 +200,7 @@ public sealed partial class SceneTree
     private void SyncScenery(World world)
     {
         world.Terrains.Sync(Root.World3D);
-        if (world.Rivers.Sync(Root.World3D) | world.Oceans.Sync(Root.World3D) | world.Sprays.Sync()
+        if (world.Rivers.Sync(Root.World3D) | world.Oceans.Sync(Root.World3D) | world.Surfs.Sync(Root.World3D) | world.Sprays.Sync()
             | world.TreeInstances.Sync() | world.Forests.Sync())
             world.PropagateTransforms();
     }
@@ -250,6 +251,8 @@ public sealed partial class SceneTree
         var view = Root.ViewCamera;
         _world.Terrains.Show(Root.CameraOverride?.Position ?? view?.Eye, delta);
         _world.Oceans.Show(Root.CameraOverride?.Position ?? view?.Eye, (Root.CameraOverride as PerspectiveCamera)?.FieldOfView ?? view?.Fov ?? 0f, Root.Size.Y);
+        if (!Paused)
+            _world.Surfs.Advance(delta);
         _world.SpineFigures.Gather(Root.World3D, Servers.Render);
         _world.ReferenceGrids.Gather(Root.World3D, Servers.Render);
         _world.Forests.Gather(Root.World3D);
@@ -316,6 +319,7 @@ public sealed partial class SceneTree
         _world?.Terrains.Clear();
         _world?.Rivers.Clear();
         _world?.Oceans.Clear();
+        _world?.Surfs.Clear();
         _world?.Sprays.Clear();
         _world?.TreeInstances.Clear();
         _world?.Forests.Clear();

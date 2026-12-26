@@ -30,6 +30,7 @@ public static class TerrainPresets
                 new ValleyErosion { Strength = 0.7f, SteepestSlope = 58f },
                 new GullyErosion { WidthMeters = 190f, Strength = 0.6f, Octaves = 6 },
                 new HydraulicErosion { Strength = 0.2f, SteepestSlope = 52f, Softness = 0.05f },
+                new RiversAndLakes { Lakes = 1, LakeMeters = 16f },
             ],
             "hills" =>
             [
@@ -37,6 +38,7 @@ public static class TerrainPresets
                 new ValleyErosion { Strength = 0.5f, SteepestSlope = 30f },
                 new GullyErosion { WidthMeters = 170f, Strength = 0.4f, Octaves = 5, Slope = 0.28f, Detail = 0.7f },
                 new HydraulicErosion { Strength = 0.12f, SteepestSlope = 30f, Softness = 1f },
+                new RiversAndLakes(),
             ],
             "canyon" =>
             [
@@ -60,6 +62,7 @@ public static class TerrainPresets
                 new GullyErosion { WidthMeters = 120f, Strength = 0.65f },
                 new IslandShape(),
                 new HydraulicErosion { Strength = 0.16f, SteepestSlope = 54f, Softness = 0.15f, SeaMeters = 0f },
+                new RiversAndLakes { Lakes = 0, SeaMeters = 0f },
             ],
             _ => throw new ArgumentException($"There is no terrain preset '{name}'. There are: {string.Join(", ", Names)}.", nameof(name)),
         },
