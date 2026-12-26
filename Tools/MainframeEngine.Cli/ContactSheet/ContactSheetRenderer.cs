@@ -56,30 +56,8 @@ internal sealed class ContactSheetRenderer : Engine
     public static IReadOnlyDictionary<(int View, int Frame), FrameCapture> Render(EntityScene model, int skeletonNumber, Animation clip, NodePath skeletonPath,
         HumanoidRig rig, ContactSheetLayout layout, bool flat, TextWriter error)
     {
-        // The engine logs to stdout, which carries mfe's own output (and --json): its warnings and errors go to stderr instead.
-        var sink = new ErrorSink(error);
-        var consoleWasOn = Log.RemoveSink(Log.ConsoleSink);
-        Log.AddSink(sink);
-        try
-        {
-            return RenderCells(model, skeletonNumber, clip, skeletonPath, rig, layout, flat);
-        }
-        finally
-        {
-            Log.RemoveSink(sink);
-            if (consoleWasOn)
-                Log.AddSink(Log.ConsoleSink);
-        }
-    }
-
-    private sealed class ErrorSink(TextWriter error) : ILogSink
-    {
-        public void Write(in LogEntry entry)
-        {
-            if (entry.Level is Log.Level.Warning or Log.Level.Error or Log.Level.Fatal)
-                lock (error)
-                    error.WriteLine($"mfe: render {LogEntry.LevelTag(entry.Level)} {entry.Category}: {entry.Message}");
-        }
+        using var quiet = EngineLogToError.Redirect(error);
+        return RenderCells(model, skeletonNumber, clip, skeletonPath, rig, layout, flat);
     }
 
     private static Dictionary<(int View, int Frame), FrameCapture> RenderCells(EntityScene model, int skeletonNumber, Animation clip, NodePath skeletonPath,
