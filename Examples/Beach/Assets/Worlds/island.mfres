@@ -1,0 +1,41 @@
+{
+  "format": 2,
+  "uid": "res_5ea000000101",
+  "type": "TerrainRecipe",
+  "resources": {
+    "hills": {
+      "type": "HillShape",
+      "props": {
+        "WidthMeters": 70,
+        "HeightMeters": 14
+      }
+    },
+    "island": {
+      "type": "IslandShape",
+      "props": {
+        "Center": [
+          190,
+          170
+        ],
+        "RadiusMeters": 120,
+        "Raggedness": 0.12,
+        "CoastMeters": 90,
+        "SeaDepthMeters": 9
+      }
+    }
+  },
+  "props": {
+    "ResourceName": "island",
+    "Seed": 4,
+    "SizeMeters": 256,
+    "VertexSpacing": 0.5,
+    "Steps": [
+      {
+        "res": "hills"
+      },
+      {
+        "res": "island"
+      }
+    ]
+  }
+}

@@ -5,7 +5,7 @@ set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 solution := "MainframeEngine.slnx"
 # Folders with committed surface-shader SPIR-V (.slang, ADR 0237; canvas-shaders, shaders-check)
-surface_shader_folders := "Tests/MainframeEngine.RenderTests.Host/Assets Examples/Demo/Assets Examples/Beach/Assets Templates/MainframeEngine.Templates/content/mfgame/Assets"
+surface_shader_folders := "Tests/MainframeEngine.RenderTests.Host/Assets MainframeEngine/Assets/Surf Examples/Demo/Assets Examples/Beach/Assets Templates/MainframeEngine.Templates/content/mfgame/Assets"
 artifacts := justfile_directory() / "artifacts"
 # The render suites hold one machine-wide lock, so worktrees queue for the GPU (build/render-lock.sh; none on Windows)
 render_lock := if os_family() == "windows" { "" } else { "sh build/render-lock.sh" }
@@ -24,7 +24,7 @@ test:
 
 # Unit tests with coverage (Cobertura XML under artifacts/coverage)
 coverage:
-    dotnet test Tests/MainframeEngine.Tests --collect:"XPlat Code Coverage" --results-directory {{artifacts / "coverage"}} -- "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[MainframeEngine.Studio]*"
+    dotnet test Tests/MainframeEngine.Tests --collect:"XPlat Code Coverage" --results-directory {{artifacts / "coverage"}} -- "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[MainframeEngine.Studio]*" "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile=**/Terrain/Generation/*.cs"
 
 # Render tests: golden images, validation gate, allocation gate (needs a Vulkan device + display). The full suite: run it
 # once before pushing; test-render-filter while developing

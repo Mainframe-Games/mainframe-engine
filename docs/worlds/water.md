@@ -411,7 +411,7 @@ A [terrain](terrain.md) draws its water layer (`water.png`): one entity per chun
 
 - the chunk's render triangles (same diagonal rule) with **any** wet vertex, LOD 0 only;
 - vertices at the stored height (the water surface) − `ShoreDrop` (0.02 m; 0.04 m Faceted), so a dry shore vertex's bank
-  stands above the water and the shoreline is a clean cut; normals up; UV (0.5, 0) (no ribbon-edge foam);
+  stands above the water and the shoreline is a clean cut. A dry vertex whose ground is higher than the water beside it takes the water's height, or the water would climb a steep shore; normals up; UV (0.5, 0) (no ribbon-edge foam);
 - `Custom0` = (column depth in metres, 0, 0, 0): 0 at dry vertices, so the soft edge fades the shore;
 - material `Terrain.WaterMaterial` (none: `TerrainGround.DefaultWaterMaterial`, a `WaterMaterial3D`); no shadows cast.
 
@@ -455,6 +455,8 @@ private static void Wade(ref Walk walk, in LocalTransform place, Res<WaterQuerie
 ```
 
 ## Open ocean
+
+For waves that break and run up a beach there is [`Surf`](surf.md), which simulates a square of water.
 
 G8c.10–G8c.11, [ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md), asked for by
 [#258](https://github.com/Mainframe-Games/mainframe-engine/issues/258) (Walkaway's strategy camera, 70 m to 2300 m). A sea

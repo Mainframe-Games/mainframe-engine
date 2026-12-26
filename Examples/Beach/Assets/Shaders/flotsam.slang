@@ -1,5 +1,5 @@
 import mainframe.spatial;
-import noise;
+import mainframe.noise;
 // Drift logs and coconuts. The UV runs around the body and along it (in metres); the red of the vertex colour is 1 on the cut ends of a log.
 
 struct Material

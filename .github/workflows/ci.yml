@@ -130,6 +130,7 @@ jobs:
         run: dotnet build MainframeEngine.slnx -c Release --no-restore -warnaserror -p:CompileShaders=false
 
       # Studio is left out of the coverage: counting every line of loops that run per sample makes its synth 10 to 20 times slower.
+      # So is the erosion of generated terrain, whose tests then took longer than the job may.
       - name: Unit tests
         run: >-
           dotnet test Tests/MainframeEngine.Tests -c Release --no-build
@@ -137,6 +138,7 @@ jobs:
           --results-directory TestResults
           --collect:"XPlat Code Coverage"
           -- "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[MainframeEngine.Studio]*"
+          "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile=**/Terrain/Generation/*.cs"
 
       # Committed .mo files match their .po, translations keep their placeholders (and msgfmt -c agrees where installed).
       - name: Localization catalogs
@@ -522,7 +524,7 @@ jobs:
             dotnet build "$project" -c "$CONFIGURATION" -warnaserror $BUILD_ARGS
           done
           dotnet test Examples/Beach/Beach.Tests -c "$CONFIGURATION" --no-build
-          xvfb-run -a -s "-screen 0 1280x1024x24" dotnet "Tools/MainframeEngine.Cli/bin/$CONFIGURATION/net11.0/mfe.dll" test still_water closed_basin dam_break ten_minutes surf flotsam tracks \
+          xvfb-run -a -s "-screen 0 1280x1024x24" dotnet "Tools/MainframeEngine.Cli/bin/$CONFIGURATION/net11.0/mfe.dll" test still_water closed_basin dam_break ten_minutes surf flotsam tracks island \
             --project Examples/Beach --configuration "$CONFIGURATION" --no-build --timeout 240
 
       # Issue #430: Examples/UpgradeSample/v2 must do what v1 did on 1.x (watched values per tick, events), and reproduce its own pictures on lavapipe.
