@@ -48,7 +48,7 @@ float simulated(float2 place, float patchSize)
 /// The far sea is too coarse a mesh for its waves, so they flatten out.
 float calm(float2 place)
 {
-    return 1.0 - smoothstep(60.0, 260.0, length(place));
+    return 1.0 - smoothstep(45.0, 170.0, length(place));
 }
 
 void vertex(inout SurfaceVertex v, Material m, Globals g)
@@ -90,8 +90,11 @@ void fragment(inout SurfaceFragment s, Material m, Globals g)
     {
         surface = m.surface.Sample(s.uv);
         drift = m.drift.Sample(s.uv).xyz;
-        if (surface.y < 0.004)
+        // The front of the last thin water is ragged, as the sand under it is.
+        float ragged = 0.002 + 0.012 * fbm(place * 3.1, 3);
+        if (share >= 1.0 && surface.y < ragged)
             discard;
+        surface.y = max(surface.y, 0.0);
     }
 
     // The sea floor falls away from the edge of the patch.

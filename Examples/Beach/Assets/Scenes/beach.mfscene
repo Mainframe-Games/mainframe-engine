@@ -72,7 +72,8 @@
       "components": {
         "WaterPatch": {
           "Shore": "Beach",
-          "WaveHeight": 0.7
+          "WaveHeight": 0.7,
+          "Flotsam": true
         }
       }
     }

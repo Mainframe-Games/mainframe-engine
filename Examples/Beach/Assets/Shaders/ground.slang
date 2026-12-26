@@ -6,9 +6,11 @@ import noise;
 struct Material
 {
     [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D surface;
+    [filter(Filter.Linear), repeat(Repeat.Disabled)] Sampler2D drift;
     float patchSize = 64.0;
     [color] float3 drySand = float3(0.74, 0.62, 0.46);
     [color] float3 wetSand = float3(0.42, 0.32, 0.23);
+    [color] float3 murky = float3(0.30, 0.44, 0.40);
     [color] float3 rock = float3(0.44, 0.41, 0.38);
 };
 
@@ -23,33 +25,54 @@ void fragment(inout SurfaceFragment s, Material m)
     float3 world = mul(float4(s.vertex, 1.0), s.invViewMatrix).xyz;
     float2 uv = world.xz / m.patchSize + 0.5;
     bool inside = all(uv > 0.0) && all(uv < 1.0);
-    float rock = smoothstep(0.35, 0.65, s.color.r + 0.25 * (valueNoise(world.xz * 2.1) - 0.5));
+    float rock = smoothstep(0.25, 0.75, s.color.r + 0.3 * (valueNoise(world.xz * 2.1) - 0.5) + 0.35 * (valueNoise(world.xz * 7.0) - 0.5));
     // On a steep side the noise runs along the wall instead of being drawn out over it.
     float3 up = mul(s.normal, (float3x3)s.invViewMatrix);
     float2 place = world.xz + float2(0.0, 1.0) * world.y * (1.0 - saturate(up.y)) * 1.7;
 
-    // What the waves have reached lately is not known yet, so the ground near the still sea counts as wet.
     float2 water = inside ? m.surface.Sample(uv).xy : float2(0.0, max(-world.y, 0.0));
-    float covered = water.y > 0.002 ? max(water.x - world.y, 0.0) : 0.0;
-    float reach = 0.22 + 0.16 * (fbm(world.xz * 0.35, 2) - 0.5);
-    float wet = max(smoothstep(0.0, 0.01, covered), 1.0 - smoothstep(reach - 0.12, reach + 0.12, world.y));
+    float covered = max(water.x - world.y, 0.0) * step(0.0, water.y);
+    // What a wave has reached dries from the simulation; close above the sea the sand draws water up and stays damp. It dries in patches.
+    // The edge runs unevenly through the sand, and around it the damp creeps on a little.
+    float2 astray = (float2(fbm(world.xz * 1.7, 3), fbm(world.xz * 1.7 + 23.0, 3)) - 0.5) * 0.5;
+    float lately = 0.0;
+    float creeping = 0.0;
+    if (inside)
+        for (int i = 0; i < 6; i++)
+        {
+            float2 way;
+            sincos(i * 1.0472, way.x, way.y);
+            lately += m.drift.Sample((world.xz + astray + 0.09 * way) / m.patchSize + 0.5).w / 6.0;
+            creeping += m.drift.Sample((world.xz + astray + 0.38 * way) / m.patchSize + 0.5).w / 6.0;
+        }
+    float dampTo = 0.1 + 0.08 * (fbm(world.xz * 0.35, 2) - 0.5);
+    float damp = 0.6 * (1.0 - smoothstep(dampTo - 0.08, dampTo + 0.08, world.y));
+    float drying = 0.3 * fbm(world.xz * 0.9 + 11.0, 3);
+    float wet = max(max(smoothstep(0.0, 0.01, covered), damp), max(smoothstep(drying, drying + 0.45, lately), 0.45 * smoothstep(0.1, 0.8, creeping)));
+    // A film of water lies on it for a few seconds and mirrors the sky.
+    float film = smoothstep(0.86, 0.98, lately) * (1.0 - rock);
 
     float distance = length(s.vertex);
     float fine = saturate(1.0 - distance / 45.0);
     const float STEP = 0.03;
     float height = relief(place, rock);
     float2 bump = float2(relief(place + float2(STEP, 0.0), rock) - height, relief(place + float2(0.0, STEP), rock) - height) / STEP;
-    float3 normal = normalize(up - float3(bump.x, 0.0, bump.y) * fine * (1.0 - 0.6 * wet * (1.0 - rock)));
+    float3 normal = normalize(up - float3(bump.x, 0.0, bump.y) * fine * (1.0 - max(0.6 * wet, 0.9 * film) * (1.0 - rock)));
     s.normal = normalize(mul(normal, (float3x3)s.viewMatrix));
 
     float patches = fbm(world.xz * 0.22 + 3.0, 3);
     float grain = lerp(0.5, valueNoise(place * 60.0), saturate(1.0 - distance / 14.0));
     float3 sand = lerp(m.drySand, m.wetSand, wet) * (0.86 + 0.18 * patches + 0.2 * (grain - 0.5));
     float layers = fbm(float2(world.y * 3.0, place.x * 0.35) + place.yx * 0.2, 4);
-    float3 stone = m.rock * (0.55 + 0.8 * layers) * lerp(1.0, 0.5, wet);
+    float3 stone = m.rock * (0.75 + 0.7 * layers) * lerp(1.0, 0.62, wet);
     s.albedo = lerp(sand, stone, rock);
-    s.roughness = lerp(lerp(0.95, 0.42, wet), lerp(0.85, 0.4, wet), rock);
+    s.roughness = lerp(lerp(lerp(0.95, 0.55, wet), 0.3, film), lerp(0.85, 0.4, wet), rock);
 
     float light = caustics(world.xz * 1.6, s.time) * smoothstep(0.03, 0.35, covered) * exp(-0.9 * covered);
     s.albedo *= 1.0 + 1.3 * light * fine;
+
+    // Water between here and the eye takes the light of the ground and puts its own in its place, so what lies deep has no hard edge.
+    float murk = 1.0 - exp(-1.3 * covered / max(dot(up, float3(0.0, 1.0, 0.0)), 0.6));
+    s.albedo = lerp(s.albedo, m.murky, murk);
+    s.emission = 0.3 * m.murky * murk * rock;
 }

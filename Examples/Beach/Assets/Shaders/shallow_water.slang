@@ -25,6 +25,10 @@ public struct WaterPush
     public float foamLife; // seconds until a third of it is left
     public float soaking;  // metres of water a second that sand above the still sea takes in
     public float4 waves[4];
+    public float elapsed;  // seconds the steps of the frame take together
+    public float dryTime;  // seconds until wet sand is dry
+    public int bodies;     // that float
+    float pad;
 };
 
 /// The sum of the waves of the open sea (seaWave).

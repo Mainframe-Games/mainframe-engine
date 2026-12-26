@@ -75,6 +75,8 @@ public static class Shores
         var inland = x - shoreline;
         var sand = inland < 0f ? -3f * (1f - MathF.Exp(inland / 14f)) * 1.06f : 1.9f * (1f - MathF.Exp(-inland / 14f));
         sand += 0.06f * MathF.Sin(x * 0.55f + 0.8f * MathF.Sin(z * 0.21f)) * MathF.Exp(-MathF.Abs(inland) / 12f);
+        // Low mounds and hollows: the last thin water of a wave runs in tongues between them.
+        sand += 0.09f * (Noise(x * 0.31f + 70f, z * 0.37f) - 0.5f) + 0.035f * (Noise(x * 0.9f, z * 1.1f + 30f) - 0.5f);
         return sand;
     }
 

@@ -1,7 +1,7 @@
 {
   "format": 2,
   "kind": "compute",
-  "pushSize": 96,
+  "pushSize": 112,
   "groupSize": [
     8,
     8,
@@ -17,17 +17,22 @@
       "name": "bed",
       "binding": 1,
       "readOnly": true
+    },
+    {
+      "name": "wetness",
+      "binding": 2,
+      "readOnly": false
     }
   ],
   "textures": [
     {
       "name": "surface",
-      "binding": 2,
+      "binding": 3,
       "format": "rgba16f"
     },
     {
       "name": "drift",
-      "binding": 3,
+      "binding": 4,
       "format": "rgba16f"
     }
   ]

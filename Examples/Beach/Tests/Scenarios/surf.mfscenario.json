@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "description": "A minute and three quarters of waves: they run up the sand, drain back, part at a rock and foam.",
+  "description": "A minute and three quarters of waves: they run up the sand, drain back, part at a rock and foam, and the sand dries behind them.",
   "scene": "Assets/Scenes/trial_surf.mfscene",
   "frames": 400,
   "checks": [
@@ -10,6 +10,9 @@
     "a wave runs up the sand",
     "the water drains back",
     "the water goes around the rock",
-    "breakers foam"
+    "breakers foam",
+    "covered sand is wet",
+    "sand dries no faster than the scene says",
+    "sand gets dry again"
   ]
 }
