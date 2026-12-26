@@ -45,7 +45,7 @@ DLSS gives speed and cleaner edges. It does not make the lighting more real; tha
 | Motion vectors | `R16G16_SFLOAT`, this frame's UV minus last frame's, without jitter | DLSS wants pixels, pointing back to last frame. It takes a scale, so minus the render size, and no extra pass |
 | Projection jitter in render pixels | Halton (2, 3), 8 samples / scale², rounded up to a power of two | None: as it is, x right and y down |
 | Texture mip bias | log2(scale) | NVIDIA advises 1 lower. Compared in D2; foliage may shimmer with it |
-| Exposure | Auto exposure runs after the upscale | DLSS works it out itself (a flag) |
+| Exposure | Auto exposure runs after the upscale | None passed. DLSS's own (a flag) dims thin bright lines in a dark frame: 23.9 dB against 35.3 dB without it |
 | A reset on camera cuts | `ResetTemporalHistory`, `HistoryValid` | None |
 | An output image that compute can write | `scene output` can only be drawn to, and exists only below a scale of 1 | Storage usage while an upscaler is on, and the image at a scale of 1 too, for DLAA |
 | Its own Vulkan extensions and two device features | The renderer picks its extensions itself | A question to the upscaler before the instance and the device are made; `bufferDeviceAddress` and `shaderStorageImageWriteWithoutFormat` on |
@@ -81,7 +81,7 @@ D0, on 2026-12-26: SDK 310.9.16 from C# on the owner's RTX 3070 Ti, driver 620.8
 | Memory | 151 MB | 207 to 482 MB |
 | dB against 4 × 4 samples a pixel at 0.667, moving (bilinear: 29.93) | 34.93 | 35.50 |
 
-- **Signs:** the engine's jitter unchanged, the motion times minus the render size. Every other combination was 1 to 13 dB worse. Flags: HDR, low-resolution motion, inverted depth, auto exposure.
+- **Signs:** the engine's jitter unchanged, the motion times minus the render size. Every other combination was 1 to 13 dB worse. Flags: HDR, low-resolution motion, inverted depth. The auto exposure flag, used in this step, turned out worse in the engine (D2).
 - **Images:** colour and motion in `SHADER_READ_ONLY_OPTIMAL` and depth in `DEPTH_STENCIL_READ_ONLY_OPTIMAL`, as the engine has them. NGX clears the output with a transfer before it writes it.
 - **Validation:** K is clean. M gives one error on an image inside NGX (`VUID-VkImageMemoryBarrier-oldLayout-01197`).
 - **Start-up** takes 0.26 s. DLAA takes only 2534 × 1426 to 2560 × 1440 as its input at 1440p, so scales just under 1 need rounding to one or the other.

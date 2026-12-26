@@ -12,8 +12,9 @@ namespace MainframeEngine;
 /// </summary>
 internal sealed unsafe class DlssUpscaler : TemporalUpscaler
 {
-    // NVSDK_NGX_DLSS_Feature_Flags: linear HDR colour, motion at the render size, reversed depth, exposure worked out by DLSS.
-    private const int Flags = 1 << 0 | 1 << 1 | 1 << 3 | 1 << 6;
+    // NVSDK_NGX_DLSS_Feature_Flags: linear HDR colour, motion at the render size, reversed depth. Not AutoExposure (1 << 6):
+    // in a dark frame it makes thin bright lines dimmer (taa-edges-drift at 0.75: 23.9 dB with it, 35.3 dB without).
+    private const int Flags = 1 << 0 | 1 << 1 | 1 << 3;
 
     /// <summary>
     /// NVSDK_NGX_DLSS_Hint_Render_Preset_K at every scale. On an RTX 3070 Ti it takes 1.8 ms at 1440p, and the newer networks
