@@ -282,20 +282,21 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
     [Fact]
     public void ForestsWithTheSameSettingsShareTheirMaterials()
     {
+        var settings = PerTree with { InstanceHueJitter = 0.031f }; // no other test's: a stand of theirs that is only forgotten shares the materials too
         var species = Species();
-        var (a, b) = (Stand(PerTree, species, Grid(4, 5f, default)), Stand(PerTree, species, Grid(4, 5f, default)));
-        var other = Stand(PerTree with { MaxDistance = 401f }, species, Grid(4, 5f, default));
+        var (a, b) = (Stand(settings, species, Grid(4, 5f, default)), Stand(settings, species, Grid(4, 5f, default)));
+        var other = Stand(settings with { MaxDistance = 401f }, species, Grid(4, 5f, default));
         Assert.All(a.Batches.Zip(b.Batches), both => Assert.True(both.First.Bark == both.Second.Bark && both.First.Leaves == both.Second.Leaves));
         var impostor = a.Batches.FindIndex(it => it.IsImpostor);
         Assert.NotSame(a.Batches[impostor].Bark, other.Batches[impostor].Bark);
 
         // New numbers for one of them must not change the other: it is built again.
-        Assert.False(a.Apply(PerTree with { MaxDistance = 300f }));
+        Assert.False(a.Apply(settings with { MaxDistance = 300f }));
         Assert.Equal(400f, Assert.IsType<ImpostorMaterial3D>(b.Batches[impostor].Bark).InstanceVisibilityEnd);
         a.Release();
-        Assert.True(b.Apply(PerTree with { MaxDistance = 300f }));
+        Assert.True(b.Apply(settings with { MaxDistance = 300f }));
         Assert.Equal(300f, Assert.IsType<ImpostorMaterial3D>(b.Batches[impostor].Bark).InstanceVisibilityEnd);
-        var third = Stand(PerTree with { MaxDistance = 300f }, species, Grid(4, 5f, default));
+        var third = Stand(settings with { MaxDistance = 300f }, species, Grid(4, 5f, default));
         Assert.Same(b.Batches[impostor].Bark, third.Batches[impostor].Bark);
     }
 
