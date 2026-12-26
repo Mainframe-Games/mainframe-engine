@@ -198,8 +198,8 @@ msgstr "[Séttîñgs (F10 / Stårt) ~~~~]"
 msgid "F12"
 msgstr "[F12 ~]"
 
-msgid "Navigation 3D"
-msgstr "[Ñåvîgåtîöñ 3Ð ~~~]"
+msgid "Navigation A* 3D"
+msgstr "[Ñåvîgåtîöñ Å* 3Ð ~~~]"
 
 msgid "A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point."
 msgstr "[Å grîð öñ thé flöör båkéð fröm thé wålls, åñð måññéqûîñs whösé ågéñts wålk tö thé çlîçkéð pöîñt. ~~~~~~~~~~~~~~~~~~~~~~~]"
@@ -237,8 +237,8 @@ msgstr "[Båké ågåîñ ~~]"
 msgid "Ferry crossings"
 msgstr "[Férrý çrössîñgs ~~~~]"
 
-msgid "Navigation 2D"
-msgstr "[Ñåvîgåtîöñ 2Ð ~~~]"
+msgid "Navigation A* 2D"
+msgstr "[Ñåvîgåtîöñ Å* 2Ð ~~~]"
 
 msgid "A grid baked from the walls, mud that costs three times as much, and chasers whose agents walk to the clicked point, steering round each other and the rolling boulder."
 msgstr "[Å grîð båkéð fröm thé wålls, mûð thåt çösts thréé tîmés ås mûçh, åñð çhåsérs whösé ågéñts wålk tö thé çlîçkéð pöîñt, stéérîñg röûñð éåçh öthér åñð thé röllîñg böûlðér. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"

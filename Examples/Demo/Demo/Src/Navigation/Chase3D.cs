@@ -25,7 +25,7 @@ public struct ChaseTarget3D
     public bool KeepsHeight;
 }
 
-/// <summary>The Navigation 3D and Navigation Mesh 3D scenes: the chasers, the click and the controls.</summary>
+/// <summary>The Navigation A* 3D and Navigation Mesh 3D scenes: the chasers, the click and the controls.</summary>
 public static partial class Chase3D
 {
     /// <summary>The target is a disc: this far above the place itself.</summary>

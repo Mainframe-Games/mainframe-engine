@@ -345,7 +345,7 @@ msgstr ""
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:234
-msgid "Navigation 3D"
+msgid "Navigation A* 3D"
 msgstr ""
 
 #. RML <p>
@@ -420,7 +420,7 @@ msgstr ""
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
 #: Examples/Demo/Demo/Src/Nav/DemoNav.cs:228
-msgid "Navigation 2D"
+msgid "Navigation A* 2D"
 msgstr ""
 
 #. RML <p>

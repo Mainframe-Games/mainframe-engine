@@ -66,7 +66,7 @@ public struct Pond
     internal bool OwnsGround;
 }
 
-/// <summary>The Navigation 2D and Navigation Mesh 2D scenes: the chasers, the boulder, the clicks and the controls.</summary>
+/// <summary>The Navigation A* 2D and Navigation Mesh 2D scenes: the chasers, the boulder, the clicks and the controls.</summary>
 public static partial class Chase2D
 {
     private static readonly StringName s_click = "click", s_debug = "debug", s_avoidance = "avoidance", s_walls = "walls", s_arrived = "arrived", s_total = "total";

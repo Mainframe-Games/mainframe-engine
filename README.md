@@ -139,11 +139,11 @@ game. The moving pictures are recorded without the nav bar and the scene's panel
     <td align="center" valign="top" width="50%"><img src="docs/images/demo/gif/paths_2d.gif" width="380" alt="Paths 2D"><br><b>Paths 2D</b><br>cars, a lift and a guard following curves</td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="50%"><img src="docs/images/demo/gif/navigation_2d.gif" width="380" alt="Navigation 2D"><br><b>Navigation 2D</b><br>chasers on a baked grid, steering round each other</td>
+    <td align="center" valign="top" width="50%"><img src="docs/images/demo/gif/navigation_2d.gif" width="380" alt="Navigation A* 2D"><br><b>Navigation A* 2D</b><br>chasers on a baked grid, steering round each other</td>
     <td align="center" valign="top" width="50%"><img src="docs/images/demo/gif/navmesh_2d.gif" width="380" alt="Navigation Mesh 2D"><br><b>Navigation Mesh 2D</b><br>funnel paths round walls, with ferry links</td>
   </tr>
   <tr>
-    <td align="center" valign="top" width="50%"><img src="docs/images/demo/gif/navigation_3d.gif" width="380" alt="Navigation 3D"><br><b>Navigation 3D</b><br>agents walking a grid baked from the walls</td>
+    <td align="center" valign="top" width="50%"><img src="docs/images/demo/gif/navigation_3d.gif" width="380" alt="Navigation A* 3D"><br><b>Navigation A* 3D</b><br>agents walking a grid baked from the walls</td>
     <td align="center" valign="top" width="50%"><img src="docs/images/demo/gif/navmesh_3d.gif" width="380" alt="Navigation Mesh 3D"><br><b>Navigation Mesh 3D</b><br>a Recast mesh over a ramp and stairs</td>
   </tr>
   <tr>

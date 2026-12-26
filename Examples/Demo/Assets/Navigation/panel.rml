@@ -5,7 +5,7 @@
 </head>
 <body class="hud" data-model="page">
     <div class="demo-panel">
-        <h1>Navigation 2D</h1>
+        <h1>Navigation A* 2D</h1>
         <p class="hint">A grid baked from the walls, mud that costs three times as much, and chasers whose agents walk to the clicked point, steering round each other and the rolling boulder.</p>
         <div class="demo-row"><span>Diagonals</span>
             <select data-value="diagonal">

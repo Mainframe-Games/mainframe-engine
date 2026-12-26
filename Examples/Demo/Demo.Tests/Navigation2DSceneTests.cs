@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>Navigation 2D: the saved grid is what a bake of the walls gives, the chasers reach the target while they avoid each other and the boulder, clicked walls send them round, and the controls.</summary>
+/// <summary>Navigation A* 2D: the saved grid is what a bake of the walls gives, the chasers reach the target while they avoid each other and the boulder, clicked walls send them round, and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
 public sealed class Navigation2DSceneTests() : SceneTest("navigation_2d", static servers =>
 {
