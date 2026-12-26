@@ -179,6 +179,7 @@ internal sealed class Forests
             Generated.Despawn(_world, ref it.Trunks[i]);
         }
 
+        it.Stand.Release();
         (it.Batches, it.Trunks) = ([], []);
         (it.Stand, it.Grown) = (new TreeStand(), default);
     }

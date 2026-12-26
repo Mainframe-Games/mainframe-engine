@@ -988,7 +988,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         streams &= shaders is ShaderSetId.MeshLit or ShaderSetId.MeshDepth;
         if (fade && PipelineKey.SupportsFade(shaders))
             return Pipelines.GetOrCreate(MaterialKey(gpu, shaders, mirrored, extraPass, streams, prepassed) with { Fade = true });
-        ref var entry = ref gpu.Pipelines[MaterialGpu.PipelineIndex(shaders, extraPass, mirrored, streams, prepassed)];
+        ref var entry = ref gpu.Pipeline(shaders, extraPass, mirrored, streams, prepassed);
         if (entry.Pipeline.Handle == 0)
             entry = Pipelines.GetOrCreate(MaterialKey(gpu, shaders, mirrored, extraPass, streams, prepassed));
         return entry;

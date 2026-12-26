@@ -179,11 +179,11 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
 
         if (fresh || _next == 0 || _scene.HasNew)
         {
-            _scene.Gather(entities, world.OriginCell);
+            _scene.Gather(entities, world.OriginCell, camera, GroundReach);
             if (!_started && _scene.IsMaking)
             {
                 _scene.Finish(); // the first picture has all light
-                _scene.Gather(entities, world.OriginCell);
+                _scene.Gather(entities, world.OriginCell, camera, GroundReach);
             }
 
             UploadPoints();
