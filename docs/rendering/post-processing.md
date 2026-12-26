@@ -470,6 +470,8 @@ the files yet: until then a game carries `libmfdlss.so`, NVIDIA's library and it
 - **Before the device is made** an upscaler is asked for its Vulkan extensions, and the renderer enables `bufferDeviceAddress` and `shaderStorageImageWriteWithoutFormat` for it.
   When one is missing, or it does not start, the renderer drops it.
 - **Sub-viewports** keep their own anti-aliasing.
+- **Known problem:** a river's glitter smears into streaks while the camera moves, as water writes no motion of its own.
+- **Against TAAU** on the 3070 Ti at 1440p it takes 1.1 ms more, so at the same scale it is slower, with cleaner edges ([measurements](../proposals/dlss.md#measurements)).
 - **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
 - **Cost** (the Forest, `just forest-bench`, Apple M5, MoltenVK): 0.75 renders a 2560-wide window about 26 % faster
   than native (p50 19.3–19.9 vs 26.3–26.5 ms) and a 1920 × 1080 one 16 % faster (15.3 vs 18.2 ms);
