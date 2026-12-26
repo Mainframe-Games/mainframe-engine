@@ -123,6 +123,13 @@ internal static class FoliagePlacement
                     probability = MathF.Max(probability, data.GetFoliageDensity(typeIndex, (int)(x / cellSize), (int)(z / cellSize)));
                 if (probability <= 0f || WaterDepthFraction(grid, water, x, z) > 0f)
                     continue;
+                if (!data.HoleQuads.IsEmpty)
+                {
+                    grid.Locate(x, z, out var i, out var j, out _, out _);
+                    if (data.IsHoleQuad(i, j))
+                        continue;
+                }
+
                 var height = grid.HeightAt(bed, x, z);
                 if (height < type.HeightMin || height > type.HeightMax)
                     continue;

@@ -292,7 +292,7 @@ the mesh renderer it is the one material with **its own set 2**, kept to two con
 - `MeshRenderer.TerrainSplat.cs` (a partial of `MeshRenderer`) owns a second set layout (b0 `TerrainSplatParams` UBO,
   432 B; b1 layer sampler: linear, repeat, anisotropic, mipmapped; b2 map sampler: linear, clamp; b3–b5 the albedo,
   normal and ORM `Texture2DArray`s; b6 the terrain's splat maps as one `Texture2DArray`, two layers or three with
-  layers 8–11, `TerrainData.GetSplatArray`; b7 the height array: BC4 for block-compressed layers, else the RGBA8 albedo
+  layers 8–11, and always four with a ground map, which is the last, `TerrainData.GetSplatArray`; b7 the height array: BC4 for block-compressed layers, else the RGBA8 albedo
   array again, whose alpha the shader reads, ADR 0301), a second pipeline layout
   (`Frame.CreatePipelineLayout(shadows, [splat layout])`, so sets 0 and 1 and the push range are identical to the mesh
   layout's and stay bound) and its own `MaterialDescriptorAllocator` (pools sized per layout). `PrepareMaterial`
@@ -581,7 +581,7 @@ closer-or-equal, and cutouts compare EQUAL with specialization constant 0 = opaq
 | 1 | shadow uniforms + maps (`ShadowSystem` or the fallback) | shadows |
 | 2 | material: b0 parameters UBO (96 B, device-local), b1 one `sampler`, b2–b5 albedo/normal/emission/ORM `texture2D` (1×1 fallbacks; the ORM one is linear white) | `MaterialGpu` |
 | 2 (spatial shader) | b0 the shader's std140 uniform block, b1…n (≤ 4) combined image samplers, vertex + fragment stages (ADR 0205) | `SpatialMaterialGpu` (`MaterialGpu.Spatial`) |
-| 2 (terrain splat) | b0 `TerrainSplatParams` (432 B), b1–b2 layer and map `sampler`s, b3–b5 albedo/normal/ORM `texture2DArray`, b6 the splat maps `texture2DArray` (2 or 3 layers; a 1×1×1 zero fallback: layer 0 everywhere) | `TerrainSplatGpu` (`MaterialGpu.Splat`) |
+| 2 (terrain splat) | b0 `TerrainSplatParams` (432 B), b1–b2 layer and map `sampler`s, b3–b5 albedo/normal/ORM `texture2DArray`, b6 the splat maps `texture2DArray` (2 or 3 layers, 4 with a ground map; a 1×1×1 zero fallback: layer 0 everywhere) | `TerrainSplatGpu` (`MaterialGpu.Splat`) |
 | binding 1 (vertex) | per-instance model matrix, object id, `INSTANCE_CUSTOM`, `INSTANCE_ID`, decal mask (location 10) | `InstanceBuffer`, or a `MultiMeshGpu` |
 | binding 2 (vertex) | the second stream: RGBA8 colour + float4 custom0 | `MeshGpu.Streams` |
 | binding 3 (vertex, prepass) | last frame's `MeshInstanceData` (motion vectors) | the view's instance allocation, a `MultiMeshGpu`, or a GPU source's `PreviousInstances` |

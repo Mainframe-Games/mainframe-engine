@@ -72,6 +72,12 @@ public static class TerrainPresets
             "dunes" => [new SurfaceRule { Layer = Sand, PreviewColor = Rgb(214, 178, 128) }],
             _ => Temperate(name == "alps" ? 400f : 0f, name == "island"),
         },
+        Ground = name switch
+        {
+            "canyon" => new GroundLook { Lush = new Vector3(0.78f, 0.8f, 0.7f), Worn = new Vector3(1.25f, 1.2f, 1.12f) },
+            "dunes" => new GroundLook { Lush = new Vector3(0.86f, 0.84f, 0.8f), Worn = new Vector3(1.12f, 1.12f, 1.1f), Patches = 0.6f, Wetness = 0f },
+            _ => new GroundLook(),
+        },
     };
 
     /// <summary>

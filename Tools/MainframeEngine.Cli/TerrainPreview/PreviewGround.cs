@@ -18,7 +18,7 @@ internal sealed class PreviewGround
     public PreviewGround(TerrainData data, TerrainRecipe? recipe)
     {
         var (lowest, highest) = data.BedRange;
-        Sea = lowest < -4f && recipe?.Steps.Any(static s => s is IslandShape) != false;
+        Sea = lowest < -4f && recipe?.Steps.Any(static s => s is IslandShape or ShoreShape) != false;
         var standard = new TerrainRecipe { Surfaces = TerrainPresets.Temperate(highest > 500f ? highest * 0.55f : 0f, Sea) };
         if (recipe is { Surfaces.Count: 0 } || recipe is null && TerrainGenerator.IsSurfaceUntouched(data) && data.GeneratedSurfaceHash.Length == 0)
             TerrainGenerator.Cover(standard, data);
@@ -33,7 +33,7 @@ internal sealed class PreviewGround
     /// <summary>The colours of a land of many tiles.</summary>
     public PreviewGround(TerrainWorld land)
     {
-        Sea = land.HeightMin < -20f && land.Recipe!.Steps.Any(static s => s is IslandShape);
+        Sea = land.HeightMin < -20f && land.Recipe!.Steps.Any(static s => s is IslandShape or ShoreShape);
         Array.Fill(_tints, Rgb(150, 150, 150));
         foreach (var rule in land.Recipe!.Surfaces)
             Know(rule);
@@ -52,20 +52,40 @@ internal sealed class PreviewGround
     /// <summary>The colour of a cell, 0 to 1.</summary>
     public Vector3 ColorOf(TerrainData data, int u, int v)
     {
+        Span<uint> look = [TerrainGroundMap.Neutral];
+        if (data.HasGroundMap)
+            data.GetCells(TerrainLayers.Ground, 0, new Rect2I(u, v, 1, 1), look);
         var colour = Vector3.Zero;
         for (var layer = 0; layer < _layers; layer++)
-            colour += data.GetLayerWeight(layer, u, v) * new Vector3(_tints[layer].R, _tints[layer].G, _tints[layer].B) / 255f;
+            colour += data.GetLayerWeight(layer, u, v) * ColorOf(layer, look[0]);
         return colour;
     }
 
-    /// <summary>The same, from splat images.</summary>
-    public Vector3 ColorOf(uint[][] surfaces, int cell)
+    /// <summary>The same, from splat images and a ground map.</summary>
+    public Vector3 ColorOf(uint[][] surfaces, uint[]? ground, int cell)
     {
         var colour = Vector3.Zero;
         for (var layer = 0; layer < _layers; layer++)
-            colour += ((surfaces[layer / 4][cell] >> (layer % 4 * 8)) & 255u) * new Vector3(_tints[layer].R, _tints[layer].G, _tints[layer].B) / (255f * 255f);
+            if (((surfaces[layer / 4][cell] >> (layer % 4 * 8)) & 255u) is var weight and not 0)
+                colour += weight / 255f * ColorOf(layer, ground?[cell] ?? TerrainGroundMap.Neutral);
         return colour;
     }
+
+    // The ground map multiplies light, and these are colours of a screen: the square root is near enough for a map.
+    private Vector3 ColorOf(int layer, uint look)
+    {
+        var change = new Vector3(look & 255u, look >> 8 & 255u, look >> 16 & 255u) / 128f;
+        change = Vector3.Lerp(Vector3.One, change, ColorMap(layer)) * TerrainGroundMap.Darken(look >> 24);
+        return Vector3.Min(new Vector3(_tints[layer].R, _tints[layer].G, _tints[layer].B) / 255f * Vector3.SquareRoot(change), Vector3.One);
+    }
+
+    // Grass changes most, rock little, and snow stays white.
+    private float ColorMap(int layer) => _tints[layer] switch
+    {
+        { R: > 220, B: > 220 } => 0f,
+        var tint when tint.G > tint.R && tint.G > tint.B => 1f,
+        _ => _steep[layer] ? 0.3f : 0.6f,
+    };
 
     /// <summary>
     /// Lets grass grow around the places that pictures are taken from, on the layers that are green. It is a type of foliage like a game's, so it keeps to its surfaces by itself.
@@ -155,6 +175,7 @@ internal sealed class PreviewGround
             Normal = Texture2D.FromPixels(TextureSize, TextureSize, normal),
             TilingMeters = tiling,
             Tint = _tints[index],
+            ColorMap = ColorMap(index),
         };
     }
 
