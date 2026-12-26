@@ -1,6 +1,6 @@
 # Proposal: DLSS upscaling for RTX cards
 
-**Status:** D0 to D3 accepted (owner, 2026-12-26), and 2.0 waits for DLSS on Linux (D0 to D2). D0 and D1 are done, and D2 but for the [river](#measurements). D4, DLSS 5, waits for NVIDIA's SDK.
+**Status:** D0 to D3 accepted (owner, 2026-12-26), and 2.0 waits for DLSS on Linux (D0 to D2). D0 to D2 are done ([measurements](#measurements)). D4, DLSS 5, waits for NVIDIA's SDK.
 **Milestone:** [DLSS upscaling](https://github.com/Mainframe-Games/mainframe-engine/milestone/19), issue
 [#674](https://github.com/Mainframe-Games/mainframe-engine/issues/674).
 **Pulled by:** the owner, for the Forest and the games on RTX cards.
@@ -50,9 +50,8 @@ DLSS gives speed and cleaner edges. It does not make the lighting more real; tha
 | An output image that compute can write | `scene output` can only be drawn to, and exists only below a scale of 1 | Storage usage while an upscaler is on, and the image at a scale of 1 too, for DLAA |
 | Its own Vulkan extensions and two device features | The renderer picks its extensions itself | A question to the upscaler before the instance and the device are made; `bufferDeviceAddress` and `shaderStorageImageWriteWithoutFormat` on |
 
-**Water and particles** write no motion vectors, so TAAU trusts their history less through a mask. NVIDIA's guide says not
-to use its mask with the current networks. So this is the risk to the picture: in the Forest the river is looked at first. If it smears,
-these surfaces write depth and motion before the upscale, as glass and labels already do.
+**Water and particles** wrote no motion vectors, so TAAU trusts their history less through a mask. NVIDIA's guide says not
+to use its mask with the current networks. The river did smear in the Forest, so water now writes its depth and motion before the upscale, as glass and labels do. Particles do not yet.
 
 ## Design
 
@@ -187,18 +186,19 @@ dB against the supersampled frame, `taa-edges-drift` (thin bright lines, moving)
 
 The picture in the Forest, DLSS at 0.75 and 0.667 beside TAAU at 0.75, from screenshots:
 
-- **The river is worse.** With the camera moving, its glitter turns into diagonal streaks. The likely cause is the one named [above](#what-the-engine-has-and-lacks): water writes no motion, so DLSS follows the
-  river bed's. Not proven yet.
+- **The river** smeared at first: with the camera moving, its glitter turned into diagonal streaks, as water wrote no motion and DLSS followed the river bed's. Now that it
+  [does](../rendering/post-processing.md#dlss), the streaks are gone at 0.75, for no measurable GPU time. At 0.5 faint ones remain in one stretch. The motion needs the whole flow: with half of it, or the camera's alone, streaks stay.
 - **The pond is better:** calmer, with finer glints. TAAU's are blocky and sparkle more.
 - **Leaves and ferns** have smoother edges and are a little softer, 0.667 more so. **Far trees** hardly differ.
-- **Not judged:** particles, and the picture at 0.5.
+- **At 0.5** the picture is clearly softer than TAAU's at 0.75: less detail inside leaves and on the ground. It is a performance setting, not a replacement.
+- **Not judged:** particles, waterfalls, spray, the ocean, and the river at 0.667 and with DLAA after the fix.
 
-So TAAU stays the default, and DLSS is a choice. Before 2.0, water writes its depth and motion ahead of the upscale.
+So TAAU stays the default, and DLSS is a choice.
 
 ## Risks
 
 - **The gain is small on this card.** At the same scale DLSS is slower than TAAU ([measurements](#measurements)). What it buys is mostly picture, which only the owner's eye settles.
-- **Water smears** in the Forest's river, and particles may.
+- **Particles, waterfalls and spray may smear**: they write no motion.
 - **A closed library.** A driver or SDK update can change the picture or break it. The version is pinned, TAAU stays first-class, and no other code may depend on DLSS.
 - **No Windows machine** with an RTX card is among the owner's, and D3 needs one.
 
