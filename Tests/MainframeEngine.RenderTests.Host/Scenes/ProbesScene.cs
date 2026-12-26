@@ -31,12 +31,20 @@ using Color = System.Drawing.Color;
 /// <see cref="LightProbeVolume.Invalidate"/> (#311, ADR 0310): by frame <see cref="RebakeAfterFrame"/> the re-bake is done,
 /// the floor beside the tower is darker than before it by <see cref="RebakeDarkening"/> and its ratio to the open floor
 /// matches the re-baked probes' prediction ± 10 %. 9 the sun and probes with the tower placed at frame 2 and the re-bake
-/// running four probes a batch through the window (the allocation run).
+/// running four probes a batch through the window (the allocation run). 10-12 the same scene lit by a <see cref="VoxelGi"/>
+/// (ADR 0448), which goes before the baked probes: 10 with the sun (a golden; red bleed), 11 without (the shed's floor against
+/// what the bake predicts, ± <see cref="VoxelTolerance"/>), 12 with the camera orbiting (the allocation run).
 /// </summary>
 public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 {
     /// <summary>The inside/outside ratio's tolerance against the bake's prediction (relative).</summary>
     public const float RatioTolerance = 0.1f;
+
+    /// <summary>The voxel GI against the bake (relative): its shed is half a metre rough.</summary>
+    public const float VoxelTolerance = 0.25f;
+
+    /// <summary><c>--count 10 and 11</c>: the frame captured, when the probes have settled.</summary>
+    public const uint VoxelFrame = 120;
 
     /// <summary>Without probes, the two floor points' linear luminance may differ by this much (relative).</summary>
     public const float SameTolerance = 0.05f;
@@ -94,7 +102,9 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
     private Material _plaster = null!;
     private float _beforeTower = float.NaN;
 
-    private bool Sun => Host.Count is 0 or 3 or 5 or 9;
+    private bool Sun => Host.Count is 0 or 3 or 5 or 9 or 10 or 12;
+
+    private bool Voxels => Host.Count >= 10;
 
     private bool Probes => Host.Count != 2;
 
@@ -188,6 +198,8 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         };
         scene.AddChild(_volume);
         Show(scene);
+        if (Voxels)
+            World.Spawn(new VoxelGi());
         if (Probes)
         {
             Bake = World.LightProbeBakes.Bake(Shown[_volume]);
@@ -198,7 +210,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
 
     protected override void UpdateScene(in GameTime gameTime)
     {
-        if (Host.Count == 3)
+        if (Host.Count is 3 or 12)
         {
             var angle = gameTime.FrameCount * 0.01f;
             _camera.Position = new Vector3(MathF.Sin(angle) * 3f - 1.5f, 6f, 10.5f + MathF.Cos(angle));
@@ -221,7 +233,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         // The allocation run measures frames 60…300: the re-bake must be tracing through them.
         if (Host.Count == 9 && gameTime.FrameCount is 70 or 290 && Baking.Rebaker is not { IsIdle: false })
             Fail($"Frame {gameTime.FrameCount}: the re-bake is not running.");
-        _checking = Host.Count is not (3 or 7 or 9) && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
+        _checking = Host.Count is not (3 or 7 or 9 or 12) && Array.BinarySearch(Host.CaptureFrames, gameTime.FrameCount) >= 0;
         if (_checking)
             _captureFrame = (uint)gameTime.FrameCount;
     }
@@ -251,14 +263,14 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
         Log.Info($"Probes: inside {inside}, outside {outside}, ratio {ratio:F3}");
         switch (Host.Count)
         {
-            case 1 or 4 or 5:
+            case 1 or 4 or 5 or 11:
                 {
                     var expected = Luminance(Predicted(Inside)) / Luminance(Predicted(Outside));
                     Log.Info($"Probes: the bake predicts the ratio {expected:F3}");
                     if (!(expected < 0.8f))
                         Fail($"The bake does not darken the shed ({expected:F3}): the scene is wrong.");
-                    if (MathF.Abs(ratio - expected) > RatioTolerance * expected)
-                        Fail($"Inside/outside {ratio:F3}, the bake predicts {expected:F3} (± {RatioTolerance:P0}).");
+                    if (MathF.Abs(ratio - expected) > (Voxels ? VoxelTolerance : RatioTolerance) * expected)
+                        Fail($"Inside/outside {ratio:F3}, the bake predicts {expected:F3} (± {(Voxels ? VoxelTolerance : RatioTolerance):P0}).");
                     if (Tinted)
                     {
                         var insideGreen = inside.Y / (inside.X + inside.Y + inside.Z);
@@ -277,7 +289,7 @@ public sealed class ProbesScene(HostOptions host) : RenderTestGame(host)
                 if (MathF.Abs(ratio - 1f) > SameTolerance)
                     Fail($"Without probes the shed's floor and the open floor should shade alike (ratio {ratio:F3}).");
                 break;
-            case 0:
+            case 0 or 10:
                 {
                     CheckRedBleed(capture);
                     if (!(ratio < 0.5f))

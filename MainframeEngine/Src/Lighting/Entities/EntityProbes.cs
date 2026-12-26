@@ -214,6 +214,7 @@ internal sealed class EntityLighting(SceneViewport viewport, World world)
     private readonly EntityLabels _labels = new(world);
     private readonly EntityReflectionProbes _reflections = new(world);
     private readonly EntityLightProbes _probes = new(world);
+    private readonly EntityVoxelGi _voxelGi = new(world);
     private readonly DayCycles _days = new(world);
 
     public void Gather()
@@ -232,6 +233,7 @@ internal sealed class EntityLighting(SceneViewport viewport, World world)
         _reflections.Gather(world3D, sunSteps);
         world.LightProbeBakes.Update();
         _probes.Gather(world3D);
+        _voxelGi.Gather(world3D);
     }
 
     public void Clear()
@@ -246,5 +248,6 @@ internal sealed class EntityLighting(SceneViewport viewport, World world)
         _labels.Clear();
         _reflections.Clear();
         _probes.Clear();
+        _voxelGi.Clear();
     }
 }
