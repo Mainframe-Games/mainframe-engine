@@ -9,7 +9,8 @@ one can see that they are flat. In between, a [`Forest`](procedural-trees.md#for
 ```csharp
 world.Spawn(new LocalTransform(), new Forest(ResourceHandle.Of(trees))
 {
-    VoxelDistance = 35f,      // meshes up to here, then cubes
+    Lod1Distance = 50f,       // the finest mesh up to the cubes, which are baked from it: the coarser ones are fuller
+    VoxelDistance = 50f,      // meshes up to here, then cubes
     ImpostorDistance = 150f,  // then flat pictures
     LodSelection = TreeLodSelection.PerInstance,
 });
@@ -55,6 +56,7 @@ the roots and still right beside the leaves. A forest without cubes keeps measur
 ## Shadows
 
 Cubes cast none. The meshes keep the shadow ranges they have without cubes (`TreeStandSettings.ShadowRange`), so a forest has the same shadows either way.
+`ShadowLod1Distance` lets level 1 cast from nearer than it is drawn: the Forest demo draws the finest meshes to 50 m and casts them to 22 m.
 
 ## Limits
 

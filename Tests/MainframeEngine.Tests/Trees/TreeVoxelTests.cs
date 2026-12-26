@@ -59,6 +59,23 @@ public sealed class TreeVoxelTests
     }
 
     [Fact]
+    public void Level1CanCastFromNearerThanItIsDrawn()
+    {
+        var settings = Settings with { Lod1Distance = 50f, VoxelDistance = 50f, ShadowLod1Distance = 22f };
+        Assert.Equal((0f, 50f), settings.DrawnRange(0, 4, impostor: true));
+        Assert.Equal((float.MaxValue, float.MaxValue), settings.DrawnRange(1, 4, impostor: true));
+        Assert.Equal((0f, 22f), settings.ShadowRange(0, 4, impostor: true));
+        Assert.Equal((22f, 55f), settings.ShadowRange(1, 4, impostor: true));
+        Assert.Equal((55f, 0f), settings.ShadowRange(3, 4, impostor: true));
+
+        // Without cubes too, and not beyond level 2.
+        settings = settings with { VoxelDistance = 0f };
+        Assert.Equal((0f, 22f), settings.ShadowRange(0, 4, impostor: true));
+        settings = settings with { ShadowLod1Distance = 70f };
+        Assert.Equal((0f, 55f), settings.ShadowRange(0, 4, impostor: true));
+    }
+
+    [Fact]
     public void MeshesEndWhereTheCubesBeginButCastOn()
     {
         Assert.Equal((0f, 22f), Settings.DrawnRange(0, 4, impostor: true));
