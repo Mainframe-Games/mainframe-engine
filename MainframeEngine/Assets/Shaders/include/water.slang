@@ -277,8 +277,8 @@ struct WaterSurface
 
 // The surface at rest position x0 (world XZ): the rippled normal with the material's roughness, or with any ocean
 // export the 12 waves' normal (include/ocean_waves.slang) under the ocean ripples, the slope variance both filtered
-// away added to α² (Toksvig); a share of `surfShare` of the waves is the simulated ones', which slope by `surfSlope`. So a distant sea widens and dims its highlight instead of turning to a mirror.
-WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow f, float2 surfSlope = float2(0.0), float surfShare = 0.0)
+// away added to α² (Toksvig); a share of `surfShare` of the waves is the simulated ones', which slope by `surfSlope`; `ripples` scales the ocean's ripples. So a distant sea widens and dims its highlight instead of turning to a mirror.
+WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow f, float2 surfSlope = float2(0.0), float surfShare = 0.0, float ripples = 1.0)
 {
     WaterSurface s;
     float r = clamp(waterRoughness(), 0.02, 1.0);
@@ -309,7 +309,7 @@ WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow 
     float3 T = normalize(float3(1.0, 0.0, 0.0) - base * base.x);
     float3 B = cross(base, T);
     float3 n = waterRipplesOcean(x0, dx, dy, f, footprint, macro, rippleVariance);
-    s.N = normalize(T * n.x + B * n.y + base * n.z);
+    s.N = normalize((T * n.x + B * n.y) * ripples + base * n.z);
     float a = r * r;
     s.roughness = min(sqrt(sqrt(a * a + variance + rippleVariance)), 1.0);
     return s;
@@ -341,13 +341,25 @@ float waterFoamFromMask(float mask, float foamTexture, float foam0, float foam1,
     return threshold * saturate(mask * 2.0);
 }
 
+// Layers of waterNoise from 0 to 1, each finer and turned against the one before: noise on one grid shows its straight lines.
+float waterRough(float2 p)
+{
+    const float2x2 turn = float2x2(1.6, 1.2, -1.2, 1.6); // twice as fine, by 37 degrees
+    float2 q = mul(turn, p) + 17.3;
+    float2 r = mul(turn, q) + 17.3;
+    return 0.57 * waterNoise(p) + 0.29 * waterNoise(q) + 0.14 * waterNoise(r);
+}
+
 // The foam that a Surf simulates, in bubbles and streaks: `amount` says how much of the noise shows, up to all of it, which the
 // foam texture does not (kFoamCoverage).
 float surfFroth(float2 xz, float amount)
 {
-    float2 p = originToWorldXZ(xz);
-    float bubbles = 0.37 * waterNoise(p * 1.9) + 0.19 * waterNoise(p * 3.9 + 17.3) + 0.09 * waterNoise(p * 7.7 + 34.6) + 0.35 * waterNoise(p * 11.0);
-    amount *= 0.65 + 0.5 * waterNoise(p * 0.45 + 5.1); // no wave breaks evenly
+    const float2x2 turn = float2x2(0.829, 0.559, -0.559, 0.829); // away from the axes of the world and of the simulation's cells
+    float2 p = mul(turn, originToWorldXZ(xz));
+    float wide = waterRough(p * 0.45 + 5.1);
+    p += 0.9 * (float2(wide, waterNoise(p.yx * 0.8 + 9.7)) - 0.5); // bends what is left of the grid
+    float bubbles = 0.65 * waterRough(p * 1.9) + 0.35 * waterNoise(mul(p, turn) * 11.0);
+    amount *= 0.6 + 0.6 * wide; // no wave breaks evenly
     return smoothstep(1.0 - amount, 1.25 - 0.75 * amount, bubbles + 0.15);
 }
 

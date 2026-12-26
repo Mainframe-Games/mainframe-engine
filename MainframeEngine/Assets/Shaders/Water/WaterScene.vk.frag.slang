@@ -68,12 +68,13 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     if (!waterOcean())
         surf.share = 0.0;
     bool beach = waterOcean() && waterScene.surfGrid.x > 0.0; // also beside the simulation, so its sides do not show
-    if (surf.share >= 1.0 && surf.depth < 0.002 + 0.012 * waterNoise(originToWorldXZ(xz) * 5.0))
+    if (surf.share >= 1.0 && surf.depth < 0.002 + 0.012 * waterRough(originToWorldXZ(xz) * 3.1))
         discard;
 
     WaterFlow f = waterFlow(input.inWater.yz + surf.flow * surf.share, xz);
     float3 Ng = normalize(input.inNormal);
-    WaterSurface surface = waterSurface(Ng, xz, dx, dy, f, surf.slope, surf.share);
+    float thin = surf.share * (1.0 - smoothstep(0.03, 0.35, surf.depth)); // water that runs up the sand has neither ripples nor caustics
+    WaterSurface surface = waterSurface(Ng, xz, dx, dy, f, surf.slope, surf.share, 1.0 - 0.85 * thin);
     float3 N = surface.N;
 
     float3 V = normalize(frame.cameraPosition.xyz - P);
@@ -134,7 +135,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float3 refracted = sceneCopy.SampleLevel(bentUv, blur).rgb;
 
     // 3. Caustics.
-    refracted *= waterCaustics(bed, depthBelow, N - Ng);
+    refracted *= lerp(waterCaustics(bed, depthBelow, N - Ng), float3(1.0), thin);
 
     // 4. The water body along the refracted path.
     float scatterAo = ambientOcclusionAt(fragCoord);
