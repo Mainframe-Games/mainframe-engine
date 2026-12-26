@@ -28,7 +28,13 @@ public struct WaterPatch()
     /// <summary>Metres the highest waves from the sea stand above it when still; 0 for a closed basin.</summary>
     [Export] public float WaveHeight;
 
-    /// <summary>How many times faster than the clock the water runs.</summary>
+    /// <summary>Seconds until sand that a wave has reached is dry again.</summary>
+    [Export] public float DryTime = 45f;
+
+    /// <summary>Puts drift logs and coconuts into the water of <see cref="Shore.Beach"/>.</summary>
+    [Export] public bool Flotsam;
+
+    /// <summary>How many times faster than the clock the scene runs.</summary>
     [Export] public int Speed = 1;
 
     /// <summary>Reads the water back and checks it (<see cref="WaterTrial"/>). For the scenarios.</summary>
@@ -54,11 +60,13 @@ public sealed class Water : IServer
     private static readonly string[] s_waveNames = [.. Enumerable.Range(0, Sea.Count).Select(static i => $"sea_wave{i}")];
 
     [StructLayout(LayoutKind.Sequential)]
-    private record struct Push(int Cells, float CellSize, float Step, float Manning, float SeaBand, float SeaDepth, float FoamLife, float Soaking, Sea.Waves Waves);
+    private record struct Push(int Cells, float CellSize, float Step, float Manning, float SeaBand, float SeaDepth, float FoamLife, float Soaking, Sea.Waves Waves,
+        float Elapsed, float DryTime, int Bodies, float Pad = 0f);
 
     private readonly RenderServer _render;
     private readonly GpuStorageBuffer<Vector4> _next;
     private readonly GpuStorageBuffer<float> _bedBuffer;
+    private readonly FloatingWater? _floating;
     private readonly ComputeTexture _surface;
     private readonly ComputeTexture _drift;
     private readonly ComputeShader _flow = new("Assets/Shaders/water_flow.comp.slang");
@@ -66,6 +74,8 @@ public sealed class Water : IServer
     private readonly ComputeShader _publish = new("Assets/Shaders/water_publish.comp.slang");
     private readonly List<ComputePass> _passes = [];
     private readonly WaterTrial? _trial;
+    private readonly FlotsamTrial? _flotsamTrial;
+    private readonly ComputePass _publishPass;
     private StepClock _clock;
     private int _enabled;
 
@@ -96,6 +106,15 @@ public sealed class Water : IServer
         State.SetData(Start);
         _bedBuffer.SetData(Bed);
 
+        Wetness = new GpuStorageBuffer<float>(count);
+        Wetness.SetData(new float[count]);
+        if (patch.Flotsam)
+        {
+            _floating = new FloatingWater(cells, Groups, Flotsam.Count, State, _bedBuffer);
+            _floating.SetPushData(PushAt(0));
+            _render.AddComputePass(_floating.Bodies, ComputeStage.BeforeShadows);
+        }
+
         for (var i = 0; i < most; i++)
         {
             _render.AddComputePass(Add("Water flow", _flow, State, ("next", _next.ReadWrite())), ComputeStage.BeforeShadows);
@@ -104,11 +123,19 @@ public sealed class Water : IServer
 
         var publish = Add("Water publish", _publish, State, ("surface", _surface.ReadWrite()));
         publish.Bindings["drift"] = _drift.ReadWrite();
+        publish.Bindings["wetness"] = Wetness.ReadWrite();
         _render.AddComputePass(publish, ComputeStage.BeforeShadows);
         publish.Enabled = true;
+        _publishPass = publish;
+        if (_floating is not null)
+            _render.AddComputePass(_floating.Probe, ComputeStage.BeforeShadows);
         if (patch.Trial)
             _trial = new WaterTrial(this);
+        if (patch.Trial && patch.Flotsam)
+            _flotsamTrial = new FlotsamTrial(Flotsam.Count);
         Show(world);
+        if (patch.Flotsam)
+            Flotsam.Spawn(world, patch.Size);
     }
 
     public WaterPatch Patch { get; }
@@ -130,21 +157,40 @@ public sealed class Water : IServer
     /// <summary>By cell: depth, speed towards x + 1, speed towards z + 1, foam (shallow_water.slang).</summary>
     internal GpuStorageBuffer<Vector4> State { get; }
 
+    /// <summary>By cell: 1 under water, then falling to 0 within <see cref="WaterPatch.DryTime"/>.</summary>
+    internal GpuStorageBuffer<float> Wetness { get; }
+
+    /// <summary>The water at the points of a floating body, as of some frames ago (water_probe.comp).</summary>
+    public ReadOnlySpan<Vector4> Probes(int body) => _floating!.Probes(body);
+
+    /// <summary>Tells the water where a floating body is and how it moves.</summary>
+    public void Place(in Floater floater, in LocalTransform place, in BodyVelocity3D velocity, float delta)
+    {
+        _floating!.Place(floater, place, velocity);
+        _flotsamTrial?.Follow(floater, place, Probes(floater.Index), delta);
+    }
+
     /// <summary>Metres from the middle of the patch to the middle of the cells with index <paramref name="cell"/>.</summary>
     internal float Place(int cell) => (cell + 0.5f) * CellSize - Patch.Size / 2f;
 
     /// <summary>Has the next frame take the steps that are due after <paramref name="delta"/> seconds.</summary>
     public void Advance(float delta)
     {
-        var due = _clock.Take((double)delta * Patch.Speed);
+        var due = _clock.Take(delta);
         for (var i = Math.Min(due, _enabled) * 2; i < Math.Max(due, _enabled) * 2; i++)
             _passes[i].Enabled = i < due * 2;
         _enabled = due;
         if (Patch.WaveHeight > 0f)
             SendWaves(due);
         Steps += due;
+        var push = PushAt(Steps, due * StepSeconds);
+        _publishPass.SetPushData(push);
+        _floating?.Exchange(push);
         _trial?.Watch();
+        _flotsamTrial?.Report(Steps * StepSeconds);
     }
+
+    private uint Groups => (uint)((Patch.Cells + GroupSize - 1) / GroupSize);
 
     private ComputePass Add(string name, ComputeShader kernel, GpuStorageBuffer<Vector4> water, (string Name, ComputeBinding Binding) output)
     {
@@ -155,8 +201,7 @@ public sealed class Water : IServer
             Enabled = false,
         };
         pass.SetPushData(PushAt(0));
-        var groups = (uint)((Patch.Cells + GroupSize - 1) / GroupSize);
-        pass.Dispatch(groups, groups);
+        pass.Dispatch(Groups, Groups);
         _passes.Add(pass);
         return pass;
     }
@@ -172,10 +217,11 @@ public sealed class Water : IServer
         _render.SetGlobalShaderParameter("sea_depth", push.SeaDepth);
     }
 
-    private Push PushAt(long step)
+    private Push PushAt(long step, float elapsed = 0f)
     {
         var (band, depth) = Patch.WaveHeight > 0f ? (SeaBand, -Shores.Bed(Patch.Shore, Patch.Size, -Patch.Size / 2f, 0f)) : (0f, 1f);
-        return new Push(Patch.Cells, CellSize, StepSeconds, Patch.Roughness, band, depth, FoamLife, band > 0f ? Soaking : 0f, Sea.At(Patch.WaveHeight, depth, step * (double)StepSeconds));
+        return new Push(Patch.Cells, CellSize, StepSeconds, Patch.Roughness, band, depth, FoamLife, band > 0f ? Soaking : 0f, Sea.At(Patch.WaveHeight, depth, step * (double)StepSeconds), elapsed, Patch.DryTime,
+            Patch.Flotsam ? Flotsam.Count : 0);
     }
 
     private void Show(World world)
@@ -238,7 +284,9 @@ public sealed class Water : IServer
     {
         foreach (var pass in _passes)
             _render.RemoveComputePass(pass);
+        _floating?.RemoveFrom(_render);
         State.Dispose();
+        Wetness.Dispose();
         _next.Dispose();
         _bedBuffer.Dispose();
         _surface.Dispose();

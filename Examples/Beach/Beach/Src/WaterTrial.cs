@@ -26,11 +26,17 @@ internal sealed class WaterTrial
     private float _backwash;
     private float _parting;
     private float _foam;
+    private readonly ReadbackCallback<float> _readWetness;
+    private readonly float[] _covered;
+    private float _seconds;
 
     public WaterTrial(Water water)
     {
         _water = water;
         _read = Read;
+        _readWetness = ReadWetness;
+        _covered = new float[water.Start.Length];
+        Array.Fill(_covered, float.NegativeInfinity);
         foreach (var column in water.Start)
             _total += column.X;
     }
@@ -41,11 +47,14 @@ internal sealed class WaterTrial
             return;
         _stepsRead.Enqueue(_water.Steps);
         _water.State.ReadbackAsync(0, _water.State.Count, _read);
+        if (_water.Patch.Shore == Shore.Beach)
+            _water.Wetness.ReadbackAsync(0, _water.Wetness.Count, _readWetness);
     }
 
     private void Read(ReadOnlySpan<Vector4> water)
     {
         var steps = _stepsRead.Dequeue();
+        _seconds = steps * _water.StepSeconds;
         var (total, lowest, speed, finite) = (0.0, float.MaxValue, 0f, true);
         foreach (var column in water)
         {
@@ -100,8 +109,12 @@ internal sealed class WaterTrial
         var front = Cell(middle.X - 0.7f * radius);
         var parting = water[Cell(middle.Z + radius) * cells + front].Z - water[Cell(middle.Z - radius) * cells + front].Z;
         _parting = MathF.Max(_parting, parting);
-        foreach (var column in water)
-            _foam = MathF.Max(_foam, column.W);
+        for (var i = 0; i < water.Length; i++)
+        {
+            _foam = MathF.Max(_foam, water[i].W);
+            if (water[i].X > Wet)
+                _covered[i] = seconds;
+        }
 
         RunReport.Value("run-up in m", _highest);
         RunReport.Value("backwash in m", _backwash);
@@ -114,6 +127,28 @@ internal sealed class WaterTrial
         RunReport.Check("the water drains back", _backwash > 1f);
         RunReport.Check("the water goes around the rock", _parting > 0.3f);
         RunReport.Check("breakers foam", _foam > 0.5f);
+    }
+
+    // Comes right after the water of the same frame. Sand that is covered is wet, dries no faster than it should, and does get dry.
+    private void ReadWetness(ReadOnlySpan<float> wetness)
+    {
+        const float Rounding = 0.01f;
+        var (wet, slow, dried) = (true, true, 0);
+        for (var i = 0; i < wetness.Length; i++)
+        {
+            if (_covered[i] == _seconds)
+                wet &= wetness[i] > 1f - Rounding;
+            else if (float.IsFinite(_covered[i]))
+                slow &= wetness[i] >= 1f - (_seconds - _covered[i]) / _water.Patch.DryTime - Rounding;
+            if (float.IsFinite(_covered[i]) && wetness[i] == 0f)
+                dried++;
+        }
+
+        RunReport.Value("cells that dried", dried);
+        RunReport.Check("covered sand is wet", wet);
+        RunReport.Check("sand dries no faster than the scene says", slow);
+        if (_seconds > 60f)
+            RunReport.Check("sand gets dry again", dried > 0);
     }
 
     private int Cell(float place) => (int)((place + _water.Patch.Size / 2f) / _water.CellSize);
