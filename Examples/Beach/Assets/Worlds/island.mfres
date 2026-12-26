@@ -7,27 +7,27 @@
       "type": "HillShape",
       "props": {
         "WidthMeters": 70,
-        "HeightMeters": 14
+        "HeightMeters": 110
       }
     },
     "island": {
       "type": "IslandShape",
       "props": {
         "Center": [
-          190,
-          170
+          256,
+          256
         ],
         "RadiusMeters": 120,
         "Raggedness": 0.12,
-        "CoastMeters": 90,
-        "SeaDepthMeters": 9
+        "CoastMeters": 900,
+        "SeaDepthMeters": 60
       }
     }
   },
   "props": {
     "ResourceName": "island",
     "Seed": 4,
-    "SizeMeters": 256,
+    "SizeMeters": 512,
     "VertexSpacing": 0.5,
     "Steps": [
       {

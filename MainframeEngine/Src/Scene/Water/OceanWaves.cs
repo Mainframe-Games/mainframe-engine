@@ -22,18 +22,22 @@ public readonly struct OceanWaves
     /// <summary>1 / (4 √(Σ ratioᵢ² / 2)): aᵢ = Hs × this × ratioᵢ.</summary>
     public const float AmplitudeScale = 0.24541f;
 
+    // Arrays, not spans of constants: without optimization every read of such a span makes a new array.
+    private static readonly float[] s_lengthRatio = [1f, 0.72f, 0.5184f, 0.373248f, 0.26873856f, 0.19349176f, 0.13931407f, 0.10030613f, 0.07222041f, 0.0519987f, 0.03743906f, 0.02695612f];
+    private static readonly float[] s_direction = [0f, -0.62f, 0.55f, -0.21f, 0.83f, -0.94f, 0.33f, -0.47f, 0.71f, -0.08f, 0.96f, -0.77f];
+    private static readonly float[] s_phase = [0f, 2.41f, 4.87f, 1.13f, 3.62f, 5.71f, 0.58f, 2.96f, 4.25f, 1.79f, 5.18f, 3.3f];
+
     /// <summary>Gravity in the dispersion relation, m/s².</summary>
     public const float Gravity = 9.81f;
 
     /// <summary>λᵢ / λ₀ (0.72ⁱ).</summary>
-    public static ReadOnlySpan<float> LengthRatio =>
-        [1f, 0.72f, 0.5184f, 0.373248f, 0.26873856f, 0.19349176f, 0.13931407f, 0.10030613f, 0.07222041f, 0.0519987f, 0.03743906f, 0.02695612f];
+    public static ReadOnlySpan<float> LengthRatio => s_lengthRatio;
 
     /// <summary>Each wave's turn from the wind, in −1..1 of half the spread.</summary>
-    public static ReadOnlySpan<float> Direction => [0f, -0.62f, 0.55f, -0.21f, 0.83f, -0.94f, 0.33f, -0.47f, 0.71f, -0.08f, 0.96f, -0.77f];
+    public static ReadOnlySpan<float> Direction => s_direction;
 
     /// <summary>Each wave's phase, radians.</summary>
-    public static ReadOnlySpan<float> Phase => [0f, 2.41f, 4.87f, 1.13f, 3.62f, 5.71f, 0.58f, 2.96f, 4.25f, 1.79f, 5.18f, 3.3f];
+    public static ReadOnlySpan<float> Phase => s_phase;
 
     private readonly float _height;
     private readonly float _length;
@@ -135,6 +139,24 @@ public readonly struct OceanWaves
         }
 
         return offset;
+    }
+
+    /// <summary>The waves at a time as <c>seaWave</c> of include/mainframe/sea_waves.slang takes them, without the pull of the crests: wave vector (XY), amplitude (Z), phase (W).</summary>
+    /// <param name="to"><see cref="Count"/> of them.</param>
+    /// <param name="middle">What the places are measured from, world XZ.</param>
+    /// <param name="across">The axis they are measured along; the second one is at a right angle to it.</param>
+    /// <param name="time">The shader clock.</param>
+    internal void CopyTo(Span<Vector4> to, Vector2 middle, Vector2 across, double time)
+    {
+        var steepness = 2f * MathF.PI * AmplitudeScale * SignificantHeightAt(middle) / _length;
+        var cycle = time / SceneTree.ShaderTimePeriod;
+        for (var i = 0; i < Count; i++)
+        {
+            var k = 2f * MathF.PI / (_length * LengthRatio[i]);
+            var d = WaveDirection(i);
+            var phase = (double)k * Vector2.Dot(d, middle) - 2.0 * Math.PI * (Turns(k) * cycle % 1.0) + Phase[i];
+            to[i] = new Vector4(k * Vector2.Dot(d, across), k * Vector2.Dot(d, new Vector2(-across.Y, across.X)), steepness / k, (float)Math.IEEERemainder(phase, Math.Tau));
+        }
     }
 
     /// <summary>

@@ -250,7 +250,7 @@ phase for B0 and B2, and two for B1 (simulation, then look).
 
 ## Water in the engine (B5)
 
-Status: B5a is done ([surf](../worlds/surf.md)), the rest is planned. The first user is the coast of the Forest's large world ([terrain generation](terrain-generation.md), T8), the second the colony sim. There a beach is kilometres long and the camera walks along it,
+Status: B5a and B5b are done ([surf](../worlds/surf.md)), the rest is planned. The first user is the coast of the Forest's large world ([terrain generation](terrain-generation.md), T8), the second the colony sim. There a beach is kilometres long and the camera walks along it,
 so one fixed patch is not enough.
 
 **What a game writes.** An `Ocean`, a `Terrain`, and one entity more:
@@ -262,13 +262,13 @@ world.Spawn(new LocalTransform(new Vector3(0, seaLevel, 0)), new Surf { Size = 6
 | Step | What | Done when |
 | --- | --- | --- |
 | **B5a** Component | `Surf` with the kernels and look of the example (floating bodies stay in the example, as passes of a game); its bed from the `Terrain` under it. `Examples/Beach` uses it and loses its copy | The example's scenarios pass on it; a second scene on a `Terrain` needs no code of its own |
-| **B5b** Sea | The waves of the engine's `Ocean` drive it, from any direction, over a band at its edges; the `Ocean` leaves out the area of the patch | No visible seam from 2 m and from 50 m above the shore, while the wind turns |
+| **B5b** Sea | The waves of the engine's `Ocean` drive it, from any direction, over a band at its edges; the `Ocean` draws the simulated water itself instead of leaving a hole for it | No visible seam from 2 m and from 50 m above the shore, while the wind turns |
 | **B5c** Along the coast | The patch follows the camera in steps of whole cells. What stays inside keeps its water and wetness; new cells start from the ocean's height | A walk of 500 m along a shore has no jump in the water, no frame over budget and 0 B a frame |
 | **B5d** Sand | Wet sand and tracks in the ground of `TerrainSplatMaterial3D`, for layers that say they are sand; `WaterQueries` answers with the simulated water where there is some | Prints of a character stay on the Forest's beach until a wave takes them |
 
 What has to be found out first, in this order:
 
-1. **Which waves reach the shore.** The `Ocean`'s 12 waves are deep-water waves. The example has its own few long ones, which break well. Either the band passes on only the long ones, or the patch keeps its own swell, which fades into the ocean's waves.
+1. **Which waves reach the shore.** The `Ocean`'s 12 waves are deep-water waves. The example has its own few long ones, which break well. Answered in B5b: all 12 go in, held to 0.4 of the depth, and they break well.
 2. **How the patch ends on the land side and at its sides along the shore.** The example has headlands there; an open coast has none. Outside the patch the ocean's own surf bands go on.
 3. **Moving sand on a patch that moves.** The change of the bed would have to be kept for the whole coast, so B5 lets it go when the patch leaves. Tracks go the same way.
 

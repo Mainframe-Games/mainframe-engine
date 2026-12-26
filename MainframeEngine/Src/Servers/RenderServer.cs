@@ -1425,7 +1425,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             if (draws.SceneReaders > 0 && target.Depth is { } depth)
             {
                 scene ??= new WaterSceneTextures(Vulkan!, meshes.SceneSetLayout, depth.Format, target.Description.Name);
-                scene.SplitScenePass(cb, target);
+                meshes.Surf = world.Surf;
+                scene.SplitScenePass(cb, target, meshes.SurfCells);
                 draws.Scene = scene;
             }
 
