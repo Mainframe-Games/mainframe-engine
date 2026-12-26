@@ -161,8 +161,8 @@ its collider as well. They are `Generated`: scenes leave them out. Other `Data` 
   level would have an odd quad count). Each level is a separate compact mesh (≈ 1.33× the LOD 0 vertices) because G6.4's
   index-only `MeshSurface.Lods` do not exist yet; showing one
   level means toggling the visibility of prebuilt entities, which is free. Every level carries a skirt: each edge vertex repeated
-  below by the chunk's worst level error + one quad, triangles in both windings, so a chunk next to any level shows no
-  crack. Skirts on the map border collapse (zero depth, degenerate), unless a neighbouring terrain continues the ground
+  below, triangles in both windings, so a chunk next to any level shows no crack. It hangs as deep as two levels can be apart
+  at that part of the edge, plus one quad, and not beside a [hole](#holes): deeper ones hung into caves. Skirts on the map border collapse (zero depth, degenerate), unless a neighbouring terrain continues the ground
   there.
 - **Selection** (once a frame, when the camera's place is final): per chunk, the coarsest level
   whose error (the largest height difference from LOD 0 over the chunk, `GetChunkLodError`) projects to at most 1 px at

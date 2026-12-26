@@ -301,9 +301,6 @@ public sealed class TerrainGroundTests : IDisposable
     public void EveryLevelHasASkirtBelowItsInnerEdges()
     {
         var terrain = AddTerrain();
-        var depth = 1f; // one quad below the worst level
-        for (var level = 1; level < terrain.LodLevels; level++)
-            depth = MathF.Max(depth, terrain.GetChunkLodError(1, 1, level) + 1f);
         for (var level = 0; level < terrain.LodLevels; level++)
         {
             // Chunk (1, 1) of 2 × 2: edges 0 (z = 16) and 2 (x = 16) face neighbours, 1 and 3 are the map border.
@@ -313,11 +310,62 @@ public sealed class TerrainGroundTests : IDisposable
             Assert.Equal((n - 1) * (n - 1) * 6 + 4 * (n - 1) * 12, surface.IndexCount);
             for (var e = 0; e < n; e++)
             {
-                Assert.Equal(surface.Positions[e] - new Vector3(0, depth, 0), surface.Positions[n * n + e]);                    // edge 0
+                AssertHangs(surface.Positions[e], surface.Positions[n * n + e]);                                                 // edge 0
                 Assert.Equal(surface.Positions[(n - 1) * n + e], surface.Positions[n * n + n + e]);                              // edge 1: border
-                Assert.Equal(surface.Positions[e * n] - new Vector3(0, depth, 0), surface.Positions[n * n + 2 * n + e]);        // edge 2
+                AssertHangs(surface.Positions[e * n], surface.Positions[n * n + 2 * n + e]);                                     // edge 2
                 Assert.Equal(surface.Positions[e * n + n - 1], surface.Positions[n * n + 3 * n + e]);                           // edge 3: border
                 Assert.Equal(surface.Normals[e], surface.Normals[n * n + e]);
+            }
+        }
+
+        static void AssertHangs(Vector3 top, Vector3 bottom)
+        {
+            Assert.Equal((top.X, top.Z), (bottom.X, bottom.Z));
+            Assert.True(top.Y - bottom.Y >= 0.999f, "one quad at least");
+        }
+    }
+
+    [Fact]
+    public void ASkirtHidesTheGapToEveryLevelBesideIt()
+    {
+        var terrain = AddTerrain();
+        for (var fine = 0; fine < terrain.LodLevels; fine++)
+        {
+            for (var coarse = 0; coarse < terrain.LodLevels; coarse++)
+            {
+                // Chunk (0, 0)'s edge 3 and chunk (1, 0)'s edge 2 are the same line, x = 16.
+                var (west, east) = (terrain.GetChunkMesh(0, 0, fine).GetSurface(0), terrain.GetChunkMesh(1, 0, coarse).GetSurface(0));
+                var (n, m) = ((16 >> fine) + 1, (16 >> coarse) + 1);
+                for (var z = 0f; z <= 16f; z += 0.25f)
+                {
+                    var (top, bottom) = (Along(west, z, n, e => e * n + n - 1), Along(west, z, n, e => n * n + 3 * n + e));
+                    var (otherTop, otherBottom) = (Along(east, z, m, e => e * m), Along(east, z, m, e => m * m + 2 * m + e));
+                    Assert.True(bottom <= otherTop && otherBottom <= top, $"a gap at z = {z} between the levels {fine} and {coarse}");
+                }
+            }
+        }
+
+        static float Along(MeshSurface surface, float z, int row, Func<int, int> vertex)
+        {
+            var at = z / 16f * (row - 1);
+            var e = Math.Min((int)at, row - 2);
+            return float.Lerp(surface.Positions[vertex(e)].Y, surface.Positions[vertex(e + 1)].Y, at - e);
+        }
+    }
+
+    [Fact]
+    public void NoSkirtHangsInAHole()
+    {
+        var data = Data(TerrainDataTests.Hills);
+        data.Holes = [new TerrainHole { Position = new Vector2(16f, 8f), Size = new Vector2(4f, 4f) }]; // across the line between two chunks
+        var terrain = _h.AddTerrain(data);
+        foreach (var (chunk, from) in ((int, float)[])[(0, 0f), (1, 16f)])
+        {
+            var surface = terrain.GetChunkMesh(chunk, 0, 0).GetSurface(0);
+            for (var i = 0; i < surface.IndexCount; i += 3)
+            {
+                var middle = (surface.Positions[surface.Indices[i]] + surface.Positions[surface.Indices[i + 1]] + surface.Positions[surface.Indices[i + 2]]) / 3f;
+                Assert.False(MathF.Abs(middle.X + from - 16f) < 1.9f && MathF.Abs(middle.Z - 8f) < 1.9f, $"something hangs at {middle}");
             }
         }
     }
