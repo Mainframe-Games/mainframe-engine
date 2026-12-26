@@ -346,7 +346,7 @@ updates its entry here.
   over meshoptimizer, `mfbcn` over bc7enc_rdo, `mfjolt` over Jolt Physics, ENet), built per platform by
   `.github/workflows/natives.yml`; the binaries are committed under `MainframeEngine/runtimes/<rid>/native`
   (`Native/natives.lock`, `docs/export/natives.md`)
-- `build/models/mannequin.py` — writes the mannequin, the standard humanoid (ADR 0454, `docs/tools/demo.md#the-mannequin`)
+- `build/models/mannequin.py` — writes the mannequins, the standard humanoids (ADR 0454, `docs/tools/demo.md#the-mannequin`)
 - `build/` — scripts shared by `justfile` and CI: `shaders.sh` (+ `Shaders.targets`), `Localization.targets`,
   `template-smoke.sh`, `package-example.sh` / `pack-nuget.sh` / `next-version.sh` (release), `linux/` (the Docker Linux test
   environment), `macos/` (the dev `.app` bundles; release bundles: `BundleAppHost.targets` + `sign-app.sh`, the apphost

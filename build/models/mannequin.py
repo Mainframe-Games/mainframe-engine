@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Writes the mannequin: the engine's standard humanoid (1.8 m, CC0), as a rigged glTF binary.
+"""Writes the mannequins: the engine's standard humanoids (1.8 m, CC0), as rigged glTF binaries.
 
-Usage: python3 build/models/mannequin.py [output.glb]     (needs numpy)
+Usage: python3 build/models/mannequin.py [output folder]     (needs numpy)
 
-It has the bones of the skinned test character (Tests/Assets/Models/Character/character.glb: 31 bones, T-pose, +Y up,
+There are two, mannequin.glb and mannequin_female.glb. The second has other shapes and pink joints.
+
+Each has the bones of the skinned test character (Tests/Assets/Models/Character/character.glb: 31 bones, T-pose, +Y up,
 facing +Z, its left at +X) at its own proportions, and that character's ten clips. The clips turn bones and move only the
 hips, whose rest is the same on both, so they fit as they are.
 
@@ -20,11 +22,11 @@ import numpy as np
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 CLIPS_FROM = REPO / "Tests/Assets/Models/Character/character.glb"
-OUTPUT = REPO / "Examples/Demo/Assets/Models/Mannequin/mannequin.glb"
+OUTPUT = REPO / "Examples/Demo/Assets/Models/Mannequin"
 
 X, Y, Z = np.eye(3)
 SHELL, JOINT, ACCENT = 0, 1, 2
-MATERIALS = [("Shell", "#ECE7DC", 0.4), ("Joint", "#172554", 0.45), ("Accent", "#F59E0B", 0.35)]
+MATERIALS = [("Shell", "#ECE7DC", 0.4), ("Joint", None, 0.45), ("Accent", "#F59E0B", 0.35)]
 
 # Where the bones are at rest (m), for the middle and the left side.
 MIDDLE = {
@@ -38,16 +40,17 @@ LEFT = {
 }
 
 
-def place(bone):
+def place(bone, reshape):
     name, _, side = bone.partition(".")
-    p = np.array(MIDDLE[name] if not side else LEFT[name], float)
+    p = np.array(MIDDLE[name], float) if not side else reshape(np.array(LEFT[name], float))
     return p * (-1, 1, 1) if side == "R" else p
 
 
 class Body:
-    """Triangles per material, every vertex with its bone weights."""
+    """Triangles per material, every vertex with its bone weights. The limbs go through `reshape`, a function of a point on the left side."""
 
-    def __init__(self):
+    def __init__(self, reshape=lambda p: p):
+        self.reshape = reshape
         self.parts = [([], [], [], []) for _ in MATERIALS]  # positions, normals, weights, triangles
 
     def add(self, material, points, triangles, weights, mirror=False):
@@ -65,7 +68,7 @@ class Body:
         all_triangles.extend((triangles + len(all_points)).tolist())
         all_points.extend(points.tolist())
         all_normals.extend(normals.tolist())
-        all_weights.extend(weights(p) if callable(weights) else {weights: 1.0} for p in points)
+        all_weights.extend(weights if isinstance(weights, list) else [weights(p) if callable(weights) else {weights: 1.0} for p in points])
 
 
 def smooth(rows, steps):
@@ -165,7 +168,7 @@ def waist(p):
         else between("Chest", "UpperChest", 1, 1.2, 1.27)(p)
 
 
-def build():
+def male():
     body = Body()
     body.add(SHELL, *shell((0, 0.98, 0), Y, X, Z, [(-.07, .05, .056, 0), (-.045, .092, .08, 0), (-.01, .137, .095, -.003), (.03, .156, .1, -.005),
         (.07, .15, .097, 0), (.097, .133, .087, 0)], sides=22, square=.95, ends=("dome", "rim")), "Hips")
@@ -182,14 +185,63 @@ def build():
     body.add(JOINT, *rod(eyes, .009), "Head")
     # The diamond of the engine's logo, on the chest. Flat faces, so no two share a vertex.
     rings = [[(k[0] * r, 1.392 + k[1] * r, z) for k in ((1, 0), (0, 1), (-1, 0), (0, -1))] for r, z in ((.049, .105), (.049, .131), (.041, .137))]
+    diamond(body, rings)
+    for side in "LR":
+        limbs(body, side)
+    return body
+
+
+def female():
+    """Narrower shoulders, a bust, a waist and slimmer limbs. The bones of the arms and legs move with their shells."""
+    body = Body(slimmer)
+    body.add(SHELL, *shell((0, .98, 0), Y, X, Z, [(-.075, .05, .056, 0), (-.05, .098, .079, -.004), (-.015, .145, .097, -.008), (.02, .158, .099, -.01),
+        (.06, .147, .092, -.007), (.1, .123, .079, -.002), (.125, .104, .071, 0)], sides=24, square=.97, ends=("dome", "rim")), "Hips")
+    body.add(JOINT, *shell((0, 1.05, 0), Y, X, Z, [(0, .085, .065, 0), (.06, .082, .062, .002), (.11, .08, .062, .004), (.2, .083, .065, .005)], sides=16), waist)
+    points, triangles = shell((0, 1.435, 0), Y, X, Z, [(-.195, .093, .074, .006), (-.165, .1, .08, .008), (-.11, .112, .086, .009), (-.05, .137, .09, .008),
+        (0, .141, .088, .004), (.04, .127, .078, -.002), (.072, .087, .06, -.006), (.092, .047, .042, -.006)], sides=32, steps=2, square=.97, ends=("rim", "dome"))
+    chest = np.array([bust(p) for p in points])
+    body.add(SHELL, chest, triangles, "UpperChest")
+    body.add(JOINT, *shell((0, 1.5, 0), Y, X, Z, [(-.02, .037, .037, 0), (.04, .033, .033, 0), (.1, .036, .037, 0)], sides=12), "Neck")
+    body.add(SHELL, *shell((0, 1.667, 0), Y, X, Z, [(-.104, .032, .04, .028), (-.084, .048, .06, .022), (-.047, .065, .08, .01), (.019, .078, .097, 0),
+        (.065, .074, .093, -.002), (.091, .063, .081, -.004), (.109, .047, .061, -.005), (.121, .024, .031, -.005)], sides=20), "Head")
+    eyes = [(.078 * math.sin(a), 1.688, .0972 * math.cos(a)) for a in np.radians(np.linspace(-42, 42, 5))]
+    body.add(JOINT, *rod(eyes, .0085), "Head")
+    # The diamond lies on the slope above the bust.
+    front = np.array(sorted((p[1], p[2]) for p in chest if abs(p[0]) < .02 and p[2] > 0))
+    low, high = np.interp((1.438, 1.498), front[:, 0], front[:, 1])
+    slope = lambda y: low + (high - low) * (y - 1.438) / .06
+    diamond(body, [[(k[0] * r, 1.468 + k[1] * r, slope(1.468 + k[1] * r) + z) for k in ((1, 0), (0, 1), (-1, 0), (0, -1))]
+        for r, z in ((.03, -.02), (.03, .012), (.025, .017))])
+    for side in "LR":
+        limbs(body, side)
+    return body
+
+
+def bust(p):
+    """Moves a point of the chest forward, more the nearer it is to one of two places. The power makes the top round, not a peak."""
+    out = 0
+    for x in (-.062, .062):
+        across, up = (p[0] - x) / .068, (p[1] - 1.372) / (.078 if p[1] > 1.372 else .06)
+        out = math.hypot(out, .066 * math.exp(-.8 * (across * across + up * up) ** 1.6))
+    return p + Z * out * min(max((p[2] + .02) / .06, 0), 1)
+
+
+def slimmer(p):
+    x, y, z = p
+    if y > 1.3:
+        thick = .81 if x < .73 else .86  # the hands keep a little more
+        return np.array((.171 + (x - .2) * .95, 1.432 + (y - 1.44) * thick, z * thick))
+    thigh = min(max((y - .52) / .38, 0), 1)
+    thick = .88 if y < .13 else .9 + .1 * thigh ** 1.5
+    return np.array((.095 + (x - .1) * thick, y, z * (thick if y > .13 else .92)))
+
+
+def diamond(body, rings):
     for i in range(2):
         for k in range(4):
             quad = [rings[i][k], rings[i][(k + 1) % 4], rings[i + 1][(k + 1) % 4], rings[i + 1][k]]
             body.add(ACCENT, quad, [(0, 1, 2), (0, 2, 3)], "UpperChest")
     body.add(ACCENT, rings[2], [(0, 1, 2), (0, 2, 3)], "UpperChest")
-    for side in "LR":
-        limbs(body, side)
-    return body
 
 
 def limbs(body, side):
@@ -197,7 +249,10 @@ def limbs(body, side):
     at = {name: np.array(p, float) for name, p in LEFT.items()}
 
     def add(material, part, weights):
-        body.add(material, *part, weights if callable(weights) else f"{weights}.{side}", mirror=side == "R")
+        points, triangles = part
+        # The weights go by where a point was before it is reshaped.
+        shares = [weights(np.asarray(p)) for p in points] if callable(weights) else [{f"{weights}.{side}": 1.0}] * len(points)
+        body.add(material, [body.reshape(np.asarray(p)) for p in points], triangles, shares, mirror=side == "R")
 
     # The shoulders and the hips cut into the body, so they are finer. The others only show between two rims.
     for bone, radius, sides in (("UpperArm", .06, 16), ("LowerArm", .042, 12), ("Hand", .029, 10), ("UpperLeg", .078, 18), ("LowerLeg", .056, 12),
@@ -252,11 +307,10 @@ def linear(colour):
     return [round(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4, 5) for c in channels] + [1]
 
 
-def write(path):
+def write(path, body, joint_colour):
     source, source_bin = read_glb(CLIPS_FROM)
     skin_joints = source["skins"][0]["joints"]
     names = [source["nodes"][j]["name"] for j in skin_joints]
-    body = build()
     binary, views, accessors = bytearray(), [], []
 
     def store(raw, target=None, **accessor):
@@ -293,7 +347,7 @@ def write(path):
 
     inverse = np.tile(np.eye(4), (len(names), 1, 1))
     for i, name in enumerate(names):
-        inverse[i, 3, :3] = -place(name)
+        inverse[i, 3, :3] = -place(name, body.reshape)
     bind = store(inverse.astype("<f4").tobytes(), componentType=5126, count=len(names), type="MAT4")
 
     copied = {}
@@ -316,8 +370,8 @@ def write(path):
     for i, node in enumerate(source["nodes"]):
         node = dict(node)
         if i in skin_joints:
-            parent = place(source["nodes"][parents[i]]["name"]) if parents[i] in skin_joints else np.zeros(3)
-            node["translation"] = np.round(place(node["name"]) - parent, 6).tolist()
+            parent = place(source["nodes"][parents[i]]["name"], body.reshape) if parents[i] in skin_joints else np.zeros(3)
+            node["translation"] = np.round(place(node["name"], body.reshape) - parent, 6).tolist()
         nodes.append(node)
 
     while len(binary) % 4:
@@ -327,7 +381,7 @@ def write(path):
         "scene": 0, "scenes": source["scenes"], "nodes": nodes,
         "skins": [{**source["skins"][0], "inverseBindMatrices": bind}],
         "meshes": [{"name": "Body", "primitives": primitives}],
-        "materials": [{"name": name, "pbrMetallicRoughness": {"baseColorFactor": linear(colour), "metallicFactor": 0, "roughnessFactor": rough}}
+        "materials": [{"name": name, "pbrMetallicRoughness": {"baseColorFactor": linear(colour or joint_colour), "metallicFactor": 0, "roughnessFactor": rough}}
             for name, colour, rough in MATERIALS],
         "animations": animations, "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(binary)}],
     }
@@ -343,4 +397,6 @@ def write(path):
 
 
 if __name__ == "__main__":
-    write(pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else OUTPUT)
+    folder = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else OUTPUT
+    write(folder / "mannequin.glb", male(), "#172554")
+    write(folder / "mannequin_female.glb", female(), "#EC6FA0")

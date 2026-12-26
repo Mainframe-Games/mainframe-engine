@@ -9,13 +9,14 @@ namespace Demo;
 /// <summary>
 /// The mannequin, a skinned glTF character (<c>Assets/Models/Mannequin/mannequin.glb</c>, 31 bones, ten clips) played by its <see cref="Animator"/>, with a hammer and a torch on its right
 /// hand through a <see cref="BoneAttachment"/>, under a shadowing sun. A <see cref="Ragdoll"/> follows the animation and lets the character fall on demand. The panel picks the
-/// clip, the crossfade and the speed, shows the clip's events as they come, and drops or stands up the ragdoll. Behind it a second character is moved only by the root motion
+/// clip, the crossfade and the speed, shows the clip's events as they come, and drops or stands up the ragdoll. Behind it the female mannequin is moved only by the root motion
 /// of its clips: half circles and forward jumps around a closed loop (<see cref="Rounds"/>). To the left one looping clip runs a workshop: a lift that is a body and a door
 /// (<see cref="AnimationTarget"/>), and through events a latch, a flickering lamp and a chime. <see cref="AnimationSystems"/> has what they do.
 /// </summary>
 public static class Animation3DScene
 {
     public const string CharacterPath = "Assets/Models/Mannequin/mannequin.glb";
+    public const string FemalePath = "Assets/Models/Mannequin/mannequin_female.glb";
 
     /// <summary>The length of the workshop's clip in seconds. It loops.</summary>
     public const float WorkshopLength = 6f;
@@ -23,8 +24,8 @@ public static class Animation3DScene
     public static EntityScene Build()
     {
         using var world = new World();
-        var model = ResourceLoader.Load<EntityScene>(CharacterPath);
-        var (crew, walker) = (model.Spawn(world), model.Spawn(world));
+        var crew = ResourceLoader.Load<EntityScene>(CharacterPath).Spawn(world);
+        var walker = ResourceLoader.Load<EntityScene>(FemalePath).Spawn(world);
         var ground = new Vector3(30, 1, 30);
         var ids = new Dictionary<string, Entity>
         {
@@ -36,7 +37,7 @@ public static class Animation3DScene
                 new Collider3D(new BoxShape3D { Size = ground }, new Vector3(0, -0.5f, 0), Quaternion.Identity),
                 Plain(new PlaneMesh { Size = new Vector2(ground.X, ground.Z) }, Color.FromArgb(92, 104, 96))),
             ["crew"] = crew["mannequin"],
-            ["walker"] = walker["mannequin"],
+            ["walker"] = walker["mannequin_female"],
         };
 
         world.Get<LocalTransform>(ids["crew"]).Rotation = Turn(0, 20);

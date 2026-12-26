@@ -1,0 +1,20 @@
+{
+  "format": 2,
+  "uid": "mdl_7c41d2f8a06e",
+  "importer": "model",
+  "settings": {
+    "scale": 1,
+    "clips": [
+      {
+        "name": "craft",
+        "loop": "Linear",
+        "events": [
+          {
+            "name": "Tap",
+            "time": 0.5
+          }
+        ]
+      }
+    ]
+  }
+}

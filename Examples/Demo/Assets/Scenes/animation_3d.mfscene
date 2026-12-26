@@ -12,6 +12,10 @@
       "ref": "mdl_3a9e17c05b42",
       "path": "Assets/Models/Mannequin/mannequin.glb"
     },
+    "EntityScene_qzwjg": {
+      "ref": "mdl_7c41d2f8a06e",
+      "path": "Assets/Models/Mannequin/mannequin_female.glb"
+    },
     "CapsuleShape3D_6oxj8": {
       "type": "CapsuleShape3D",
       "props": {
@@ -210,7 +214,7 @@
     },
     {
       "id": "walker",
-      "scene": { "res": "EntityScene_lj1o5" },
+      "scene": { "res": "EntityScene_qzwjg" },
       "components": {
         "Animator": {
           "Clip": "circle",
