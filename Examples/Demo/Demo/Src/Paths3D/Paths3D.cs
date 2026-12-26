@@ -31,7 +31,7 @@ public struct LooksAt
 }
 
 /// <summary>
-/// The capsule that WASD, the arrows or the left stick walk (the <c>move_*</c> actions, along the world's X and Z) and the <c>jump</c> action has jump. It rides the lifts,
+/// The one that WASD, the arrows or the left stick walk (the <c>move_*</c> actions, along the world's X and Z) and the <c>jump</c> action has jump. It rides the lifts,
 /// the ferry and the turntable as every <see cref="Character3D"/> does, and keeps their velocity when it jumps off.
 /// </summary>
 [Component]

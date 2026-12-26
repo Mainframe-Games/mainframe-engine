@@ -22,6 +22,7 @@ public static class DemoSystems
         PathFollowers.AddSystems(tree.Schedules);
         AnimationSystems.AddTo(tree);
         RagdollSystems.AddTo(tree);
+        Figures.AddSystems(tree.Schedules);
         SpineSystems.AddTo(tree);
         WalkSystems.AddTo(tree);
         OrbitViews.AddSystems(tree.Schedules);

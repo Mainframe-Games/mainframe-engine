@@ -31,6 +31,7 @@ public static class Physics3DScene
     public static EntityScene Build()
     {
         using var world = new World();
+        var models = new List<SceneEntities>();
         var ids = new Dictionary<string, Entity>
         {
             ["camera"] = world.Spawn(new LocalTransform(new(0, 6, 13), Turn(-19.093493f, 0)), new CameraView()), // looks at (0, 1.5, 0)
@@ -40,13 +41,13 @@ public static class Physics3DScene
         Fixed("floor", new(0, -0.5f, 0), new(30, 1, 16), Color.FromArgb(78, 90, 112));
         world.Get<LocalTransform>(Fixed("ramp", new(5.5f, 1f, 0), new(6, 0.3f, 4), Slate)).Rotation = Turn(0, 0, 18);
         ids["pusher"] = world.Spawn(
-            new LocalTransform(new(-6, 1.05f, 0)),
+            new LocalTransform(new(-6, 0.95f, 0)),
             new Body3D(BodyMode.Kinematic),
-            new Collider3D(new CapsuleShape3D { Radius = 0.5f, Height = 2f }),
-            new BodyVelocity3D(),
-            Plain(new CapsuleMesh { Radius = 0.5f, Height = 2f }, Pale));
+            new Collider3D(new CapsuleShape3D { Radius = 0.5f, Height = 1.8f }),
+            new BodyVelocity3D());
         world.Add(ids["pusher"], new Character3D());
         world.Add(ids["pusher"], new Pusher3D());
+        Figures.Add(world, models, ids, "pusher", feet: 0.9f, female: false);
 
         AddBridge();
         AddSign();
@@ -55,7 +56,7 @@ public static class Physics3DScene
         AddDrawer();
         ids["crates"] = world.Spawn(new CratePile());
         ids["panel"] = world.Spawn(Panel("Assets/Physics/panel3d.rml"));
-        return EntityScene.FromWorld(world, ids, PlainSky());
+        return EntityScene.FromWorld(world, ids, PlainSky(), models);
 
         Entity Fixed(string id, Vector3 at, Vector3 size, Color color) =>
             ids[id] = world.Spawn(new LocalTransform(at), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = size }), Plain(new BoxMesh { Size = size }, color));
@@ -99,37 +100,14 @@ public static class Physics3DScene
             Join("sign weld", at + new Vector3(0, 0.5f, 0), Quaternion.Identity, new BodyJoint3D(arm, board, JointKind3D.Weld) { BreakForce = 90 });
         }
 
+        // It stands on its own bones until a crate hits one.
         void AddMannequin()
         {
-            var feet = new Vector3(3f, 0, 1.6f);
-            var down = Turn(0, 0, -90); // the X axis of a cone points down the limb
-            var figure = ids["mannequin"] = world.Spawn(new Mannequin3D());
-            var torso = Part("torso", new(0, 1.3f, 0), 0.2f, 0.75f, Blue, 8f);
-            var head = Part("head", new(0, 1.88f, 0), 0.15f, 0.3f, Pale, 2f);
-            Join("neck", feet + new Vector3(0, 1.7f, 0), down, Cone(torso, head, 35, 40));
-            foreach (var (side, x) in ((string, float)[])[("left", -1f), ("right", 1f)])
-            {
-                var arm = Part($"{side} arm", new(x * 0.33f, 1.32f, 0), 0.07f, 0.62f, Pale, 1.5f);
-                Join($"{side} shoulder", feet + new Vector3(x * 0.33f, 1.6f, 0), down, Cone(torso, arm, 80, 45));
-                var leg = Part($"{side} leg", new(x * 0.11f, 0.45f, 0), 0.09f, 0.88f, Blue, 3f);
-                Join($"{side} hip", feet + new Vector3(x * 0.11f, 0.9f, 0), Turn(0, 90), new BodyJoint3D(torso, leg, JointKind3D.Hinge) { Axis = Degrees(-30, 90) });
-            }
-
-            Entity Part(string id, Vector3 at, float radius, float height, Color color, float mass)
-            {
-                var part = ids[id] = world.Spawn(
-                    new LocalTransform(feet + at),
-                    new Body3D(BodyMode.Kinematic) { Mass = mass, Layer = Physics3D.MannequinLayer, Mask = CollisionLayers.Default | Physics3D.CrateLayer, ReportsContacts = true },
-                    new Collider3D(new CapsuleShape3D { Radius = radius, Height = height }),
-                    new BodyVelocity3D(),
-                    Plain(new CapsuleMesh { Radius = radius, Height = height }, color));
-                world.Add(part, new MannequinPart(figure));
-                world.Add(part, new Home3D(feet + at));
-                return part;
-            }
-
-            static BodyJoint3D Cone(Entity a, Entity b, float swing, float twist) =>
-                new(a, b, JointKind3D.Cone) { Swing = float.DegreesToRadians(swing), Twist = float.DegreesToRadians(twist) };
+            ids["mannequin"] = world.Spawn(new LocalTransform(new(2.2f, 0, 1.9f)));
+            var model = Figures.Add(world, models, ids, "mannequin", feet: 0f, female: true);
+            var bones = model["Armature"];
+            world.Add(bones, new Mannequin3D());
+            world.Add(bones, new Topples { Strength = 0f, Layer = Physics3D.MannequinLayer, Mask = CollisionLayers.Default | Physics3D.CrateLayer, ReportsContacts = true });
         }
 
         // It tilts up to 40 degrees about X and Z, and springs back level.

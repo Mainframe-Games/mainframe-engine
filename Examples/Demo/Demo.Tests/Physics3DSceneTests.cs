@@ -27,6 +27,7 @@ public sealed class Physics3DSceneTests() : SceneTest("physics_3d", static serve
         Press("reset");
         Assert.Equal(15, Crates);
         Tree.Show(DemoScenes.ById("basic_3d")!);
+        Tick(); // the bodies of the ragdoll go after its skeleton
         Assert.Equal(0, World.Query<Body3D>().EntityCount);
     }
 
@@ -88,21 +89,35 @@ public sealed class Physics3DSceneTests() : SceneTest("physics_3d", static serve
     public void TheMannequinStandsUntilACrateHitsItThenFallsAndResetStandsItUp()
     {
         Tick(60);
-        Assert.False(Read<Mannequin3D>("mannequin").Fallen);
-        var standing = PlaceOf("head");
-        Assert.InRange(standing.Y, 1.8f, 1.95f);
+        Assert.False(Read<Ragdoll>("mannequinFigure/Armature").Simulated);
+        var head = BodyOf("Head");
+        var standing = PlaceOf(head);
+        Assert.InRange(standing.Y, 1.55f, 1.85f);
 
         Drop(standing + new Vector3(0.1f, 1.5f, 0));
         Tick(180);
-        Assert.Equal((true, 1), (Read<Mannequin3D>("mannequin").Fallen, Read<Mannequin3D>("mannequin").Falls));
-        Assert.True(PlaceOf("head").Y < 1f, $"knocked down: head at {PlaceOf("head")}");
-        foreach (var joint in new[] { "neck", "left shoulder", "right shoulder", "left hip", "right hip" })
-            Assert.True(Read<JointState>(joint) is { Holds: true, Separation: < 0.05f }, $"{joint}: {Read<JointState>(joint).Separation} m apart");
+        Assert.Equal((true, 1), (Read<Ragdoll>("mannequinFigure/Armature").Simulated, Read<Mannequin3D>("mannequinFigure/Armature").Falls));
+        Assert.True(PlaceOf(head).Y < 1f, $"knocked down: head at {PlaceOf(head)}");
 
         Press("reset");
         Tick(30);
-        Assert.False(Read<Mannequin3D>("mannequin").Fallen);
-        Assert.InRange(Vector3.Distance(PlaceOf("head"), standing), 0f, 0.01f);
+        Assert.False(Read<Ragdoll>("mannequinFigure/Armature").Simulated);
+        Assert.InRange(Vector3.Distance(PlaceOf(head), standing), 0f, 0.05f); // it breathes
+    }
+
+    private Entity BodyOf(string bone)
+    {
+        foreach (var chunk in World.Query<RagdollBone>())
+        {
+            var bones = chunk.ReadColumn<RagdollBone>();
+            for (var i = 0; i < chunk.Count; i++)
+            {
+                if (bones[i].Bone.Value == bone)
+                    return chunk.Entities[i];
+            }
+        }
+
+        throw new InvalidOperationException($"No body for {bone}.");
     }
 
     [Fact]

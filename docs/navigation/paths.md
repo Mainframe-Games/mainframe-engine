@@ -198,7 +198,7 @@ Ground, is one `SetCurvePointsAction`.
 - `paths_2d` (Paths 2D, [Demo](../tools/demo.md)): cars lapping a closed track at their own speeds, a lift that ping-pongs along
   an open arc and a guard (`Guard2D`) walking a patrol route by the carrot recipe. All are entities; a `Road` (a
   `CanvasDrawing`) draws each curve.
-- `paths_3d` (Paths 3D, in the Physics category): a capsule (`Rider`: WASD walks, Space or the panel's Jump jumps)
+- `paths_3d` (Paths 3D, in the Physics category): a mannequin (`Rider`: WASD walks, Space or the panel's Jump jumps)
   on a lift that ping-pongs up to a landing, a ferry between two pads, a turntable (`Turntable`, a
   kinematic body that a system turns), a guard (`Guard3D`) on a patrol route with the hinted query, and a closed
   camera rail the panel can ride. `Dotted` shows each curve.

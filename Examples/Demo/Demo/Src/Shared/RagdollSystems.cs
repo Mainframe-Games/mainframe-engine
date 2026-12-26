@@ -12,6 +12,15 @@ public struct Topples()
 
     /// <summary>A bone that is held in its place as the pelvis is, or none.</summary>
     public StringName Held;
+
+    /// <summary>The layers of its bodies. A character's own capsule is on layer 3, so neither pushes the other.</summary>
+    public uint Layer = CollisionLayers.Layer(2);
+
+    /// <summary>What they touch: the ground is on layer 1.</summary>
+    public uint Mask = CollisionLayers.Layer(1);
+
+    /// <summary>Whether what they touch is told (<see cref="ContactBegan"/>).</summary>
+    public bool ReportsContacts;
 }
 
 /// <summary>
@@ -32,8 +41,7 @@ public static partial class RagdollSystems
         foreach (var body in Ragdoll.BodiesOf(rig, entity))
         {
             var bone = !topples.Held.IsEmpty && body.Bone.Bone == topples.Held ? body.Bone with { HoldStrength = 1f } : body.Bone;
-            // They touch the ground (layer 1). The capsule of a character is on layer 3, so neither pushes the other.
-            var made = commands.Spawn(body.Place, new Body3D(BodyMode.Kinematic) { Layer = CollisionLayers.Layer(2), Mask = CollisionLayers.Layer(1) }, body.Shape, bone);
+            var made = commands.Spawn(body.Place, new Body3D(BodyMode.Kinematic) { Layer = topples.Layer, Mask = topples.Mask, ReportsContacts = topples.ReportsContacts }, body.Shape, bone);
             commands.Add(made, new BodyVelocity3D());
         }
     }
