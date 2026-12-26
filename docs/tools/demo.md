@@ -49,6 +49,8 @@ is `Assets/Nav/nav.rml` on layer 100, above any scene UI; the resource `DemoNav`
   category so stepping walks a category before the next. A category's row has room for about ten scenes, and a new
   category is one more entry in `Categories` (the A6 bar, one row of sixteen tabs at 14 dp, had run out of room);
 - an FPS readout and a **language picker** (`en`, `es`, `qps`; it sets `UserSettings.Language`, so it persists);
+- in Debug builds, an **Edit** button that opens [edit mode](edit-mode.md) (as F9 does) and a **Studio** button that opens [Studio](../audio/daw.md) with the song of the Music scene. Release builds have
+  neither tool, so the buttons are not there, nor in the screenshots;
 - a **gear button** (tooltip "Settings (F10 / Start)") that opens the engine's
   [settings menu](../ui/game-ui.md#settings-menu-g4) with all three tabs, pausing the game (bus labels: SFX → "Effects",
   UI → "Interface");
@@ -166,7 +168,7 @@ dotnet run --project Examples/Demo/Demo.Desktop -c Release -- --scene Assets/Sce
 
 Each clip has a poster beside it (`<id>.jpg`, its first frame), and the README's Demo table shows the same clips as GIFs
 (`docs/images/demo/gif/<id>.gif`, made from the clips with ffmpeg's `palettegen`/`paletteuse` at 400 to 480 px and 10 to
-12 fps, each under 2 MB). Re-record a clip, its poster and its GIF together when its scene changes visibly.
+12 fps, each under 2 MB). `edit_mode.gif` and `studio.gif` are captures of the screen of a Debug build, 800 px wide, since they show the mouse. Re-record a clip, its poster and its GIF together when its scene changes visibly.
 
 ## The mannequin
 

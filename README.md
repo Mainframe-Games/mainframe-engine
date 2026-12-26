@@ -72,6 +72,22 @@ The [Beach](Examples/Beach) simulates its water and sand on the GPU. Waves break
 footprints until a wave takes them, and logs float in and strand. In your own game, a [`Surf`](docs/worlds/surf.md) in an ocean does the same along a coast of any length,
 and whatever has a [`Floating3D`](docs/worlds/water.md#floating) floats and splashes in it. The moving sand is the example's own, on the engine's public API ([how it works](docs/proposals/beach-simulation-demo.md)).
 
+### Edit mode
+
+<p align="center"><img src="docs/images/demo/gif/edit_mode.gif" width="800" alt="The Edit button in the Demo opens edit mode; a box is moved and given another colour, and the game goes on with it"></p>
+
+Press F9 in any Debug build, or **Edit** in the Demo. [Edit mode](docs/tools/edit-mode.md) holds the game still while you fly around, select what you see, move it and change its components. Then play on
+with the changes, and keep the ones you like in the scene file.
+
+### Studio
+
+<p align="center"><img src="docs/images/demo/gif/studio.gif" width="800" alt="The Studio button in the Demo opens its song; notes are added in the piano roll while it plays, then the mixer shows its meters"></p>
+
+[Studio](docs/audio/daw.md) is a music editor inside your game: tracks, a piano roll, a mixer, a synth and adaptive music. **Studio** in the Demo opens the song that its Music scene plays. Add it to your own game with
+`mfe add studio`.
+
+There is no editor to install. The separate [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) works with games on 1.3 and does not open 2.0 projects.
+
 ### The Demo
 
 The [Demo](Examples/Demo) has one scene per feature, switched from its nav bar; F12 opens the developer overlay in any
@@ -127,12 +143,6 @@ game. The moving pictures are recorded without the nav bar and the scene's panel
     <td align="center" valign="top" width="50%"><img src="docs/images/demo/settings.png" width="380" alt="Settings"><br><b>Settings</b><br>the drop-in settings menu with rebinding</td>
   </tr>
 </table>
-
-### The editor
-
-There is none to install: [edit mode](docs/tools/edit-mode.md) opens inside your game with F9. The separate
-[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) works with games on 1.3 and does not open 2.0
-projects.
 
 ### The Forest and Neon
 

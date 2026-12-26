@@ -50,6 +50,11 @@ While the section is collapsed or the overlay hidden, nothing is read and nothin
 `WorldInspector` is what reads the world, also for a tool of your own: `Archetypes(world)`, `Entities(world, archetype, skip, span)`, `Describe(world, entity)`, `NameOf(world, entity)`. Editors get the same over the
 [editor link](../engine/project-and-gamehost.md#editor-link).
 
+### Opening the tools from a game
+
+`DevOverlay.ToggleEditMode()` and `DevOverlay.OpenStudio(song)` open [edit mode](edit-mode.md) and [Studio](../audio/daw.md) at the next update, for a button of the game's own. `HasEditMode` and `HasStudio` say whether the build has
+them, so that a Release build shows no button. The [Demo](demo.md#navigation) does this in its nav bar.
+
 ### Adding a panel
 
 `DevOverlay.AddPanel(id, title, rml, bind)` appends a section and returns its `DevOverlayPanel`. `rml` is an RML

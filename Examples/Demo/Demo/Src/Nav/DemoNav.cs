@@ -10,6 +10,7 @@ namespace Demo;
 /// The bar on top, which stays while the scenes change. Two rows: the scene categories (with FPS, language picker and the settings menu: gear, F12 hint,
 /// F10 / Start), and under them the open category's scenes. The input actions <c>scene_next</c>/<c>scene_prev</c> (Page Down/Up, RB/LB) step through every
 /// scene, crossing categories; <c>category_…</c> (the number keys) open a category; <c>quit</c> (Escape) quits.
+/// Debug builds also have buttons for the developer tools: edit mode and Studio.
 /// </summary>
 public sealed partial class DemoNav
 {
@@ -19,8 +20,12 @@ public sealed partial class DemoNav
     /// </summary>
     public const string CleanArg = "--clean";
 
+    /// <summary>What the Studio button opens the first time: the song of the Music scene.</summary>
+    public const string Song = "Assets/Music/adaptive_theme.mfsong";
+
     private static readonly StringName s_categories = "categories", s_scenes = "scenes", s_locales = "locales", s_locale = "locale", s_fps = "fps";
     private static readonly StringName s_category = "category", s_open = "open", s_settings = "settings", s_next = "scene_next", s_previous = "scene_prev", s_quit = "quit";
+    private static readonly StringName s_edit = "edit", s_studio = "studio", s_hasEdit = "has_edit", s_hasStudio = "has_studio";
     private static readonly StringName[] s_categoryActions = [.. DemoScenes.Categories.Select(static it => (StringName)("category_" + it.Id))];
 
     private static readonly RmlStructType<Tab> s_tab = new RmlStructType<Tab>()
@@ -32,7 +37,9 @@ public sealed partial class DemoNav
     private readonly Tab[] _categories = [.. DemoScenes.Categories.Select(static (_, i) => new Tab { Index = i })];
     private readonly Tab[] _scenes = [.. DemoScenes.All.Select(static (_, i) => new Tab { Index = i })];
     private readonly int[] _lastInCategory = [.. DemoScenes.Categories.Select(static it => DemoScenes.All.TakeWhile(scene => scene.Category != it.Id).Count())];
+    private readonly DevOverlay? _tools; // null without a window
     private bool _openSettings;
+    private bool _studioWasOpened;
     private SceneEntities? _entities;
     private string? _locale;
     private int _scene = -1;
@@ -46,7 +53,7 @@ public sealed partial class DemoNav
         public bool Active { get; set; }
     }
 
-    private DemoNav(Entity page, bool clean, bool openSettings) => (Page, _clean, _openSettings) = (page, clean, openSettings);
+    private DemoNav(Entity page, DevOverlay? tools, bool clean, bool openSettings) => (Page, _tools, _clean, _openSettings) = (page, tools, clean, openSettings);
 
     /// <summary>The entity with the bar's <see cref="UiPage"/>.</summary>
     public Entity Page { get; }
@@ -63,7 +70,7 @@ public sealed partial class DemoNav
     {
         var clean = args.Contains(CleanArg);
         var page = tree.World.Spawn(new UiPage("Assets/Nav/nav.rml") { Layer = 100, AutoFocus = false, Visible = !clean });
-        var nav = new DemoNav(page, clean, args.Contains("--settings"));
+        var nav = new DemoNav(page, tree.Servers.Get<DevOverlay>(), clean, args.Contains("--settings"));
         tree.World.SetResource(nav);
         AddSystems(tree.Schedules);
         return nav;
@@ -87,6 +94,10 @@ public sealed partial class DemoNav
                 wanted = int.Parse(it.Value, CultureInfo.InvariantCulture);
             else if (it.Action == s_settings)
                 openSettings = true;
+            else if (it.Action == s_edit)
+                nav._tools?.ToggleEditMode();
+            else if (it.Action == s_studio)
+                nav.OpenStudio();
             else if (it.Action == s_locale)
                 SetLanguage(it.Value);
         }
@@ -128,6 +139,8 @@ public sealed partial class DemoNav
                 values.List<string>(s_locales).AddRange(Tr.GetAvailableLocales());
                 values.Changed(s_locales);
                 values.List(s_categories, s_tab).AddRange(self._categories);
+                values.Set(s_hasEdit, self._tools?.HasEditMode == true);
+                values.Set(s_hasStudio, self._tools?.HasStudio == true);
             }
 
             self._locale = Tr.CurrentLocale;
@@ -156,6 +169,13 @@ public sealed partial class DemoNav
             return;
         self._sinceFps = 0f;
         values.Set(s_fps, (int)MathF.Round(1f / MathF.Max(time.Value.Delta, 1e-4f)));
+    }
+
+    // Later the song that is open by then stays, with what is not saved.
+    private void OpenStudio()
+    {
+        _tools?.OpenStudio(_studioWasOpened ? null : Song);
+        _studioWasOpened = true;
     }
 
     private void ShowTabs(UiValues values)
