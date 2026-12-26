@@ -1,6 +1,6 @@
 {
   "format": 2,
-  "uid": "mdl_c4a2ac7e2000",
+  "uid": "mdl_7c41d2f8a06e",
   "importer": "model",
   "settings": {
     "scale": 1,
@@ -15,7 +15,6 @@
           }
         ]
       }
-    ],
-    "shading": "blinnPhong"
+    ]
   }
 }

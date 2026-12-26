@@ -1109,7 +1109,8 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 - **Render** (`SkinnedTests`): `skinned` (two posed characters with CSM and point shadows, an outline overlay and a
   hand-attached hammer and torch; self-checks the dispatch count, a pick on the raised hand and the torch position;
   golden), `skinned-crowd` (12 characters crossfading: 0 B with the prepass and TAA, and the 120 fps budget).
-- **Demo:** the `animation_3d` scene ([Demo](../tools/demo.md)) plays the same clips on [entities](entities.md).
+- **Demo:** the `animation_3d` scene ([Demo](../tools/demo.md)) plays the same clips on [entities](entities.md), on
+  the [mannequin](../tools/demo.md#the-mannequin).
 
 ## Known issues
 
