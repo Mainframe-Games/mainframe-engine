@@ -161,6 +161,13 @@ public sealed partial class TerrainData : Resource
     public string GeneratedSurfaceHash { get; set => field = value ?? ""; } = "";
 
     /// <summary>
+    /// The rivers that <see cref="RiversAndLakes"/> found, from the corner of the terrain. Their channels are in the ground already: give each to an <see cref="Ecs.River"/> on an entity
+    /// where the terrain is, and do not carve it.
+    /// </summary>
+    [Export]
+    public List<Curve3D> Rivers { get; set => field = value ?? []; } = [];
+
+    /// <summary>
     /// The foliage scattered over the terrain (grass, ferns, pebbles; ADR 0157), drawn by the terrain's
     /// <see cref="TerrainFoliage"/>. Indices are part of each type's placement hash: append new types at the end.
     /// </summary>
