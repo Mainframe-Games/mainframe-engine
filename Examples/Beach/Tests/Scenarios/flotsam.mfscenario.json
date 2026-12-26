@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "description": "Two minutes of waves with logs and coconuts: they float in, strand on the sand, and a larger wave lifts them again.",
+  "scene": "Assets/Scenes/trial_flotsam.mfscene",
+  "frames": 900,
+  "checks": [
+    "everything floats",
+    "everything stays in the cove",
+    "waves leave things on the sand",
+    "a larger wave takes them up again",
+    "no value is infinite",
+    "no depth is below zero"
+  ]
+}
