@@ -480,7 +480,7 @@ internal sealed class ShadowPlanner
 
         // Staggered caching: reuse a cascade's layer while its settings hold, it is not due and the camera stays inside
         // the (grown) sphere it was rendered for.
-        var staggered = haveCamera && light.CacheMode == ShadowCacheMode.Staggered;
+        var staggered = haveCamera && light.CacheMode != ShadowCacheMode.Off;
         if (staggered && !CacheMatches(light, resolution, count, CascadeLayers, splits))
         {
             Array.Clear(_cache);
@@ -523,7 +523,7 @@ internal sealed class ShadowPlanner
                 // and turn over the cascade's interval: a constant, so the texel grid stays put between renders), and while
                 // the light has turned by no more than the tolerance since it rendered.
                 var inside = Vector3.Distance(center, cached.Center) + radius <= cached.Radius;
-                if (cached.Valid && inside && !ShadowCacheSchedule.IsDue(c, count, _frame) &&
+                if (cached.Valid && inside && !ShadowCacheSchedule.IsDue(light.CacheMode, c, count, _frame) &&
                     ShadowCacheSchedule.WithinTurn(cached.Direction, light.Direction, CacheDirectionToleranceDegrees))
                 {
                     var data = cached.Data;
@@ -535,7 +535,7 @@ internal sealed class ShadowPlanner
                     continue;
                 }
 
-                var margin = ShadowCacheSchedule.Margin(c, count, CacheMaxSpeed, CacheMaxTurnRate, centerDistance);
+                var margin = ShadowCacheSchedule.Margin(light.CacheMode, c, count, CacheMaxSpeed, CacheMaxTurnRate, centerDistance);
                 radius = MathF.Ceiling((radius + margin) / ShadowMath.RadiusQuantum) * ShadowMath.RadiusQuantum;
             }
 

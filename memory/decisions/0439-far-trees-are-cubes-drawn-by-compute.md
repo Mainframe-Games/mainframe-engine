@@ -23,3 +23,8 @@ the triangles (0.7 million a view) but alpha-tested leaf cards on top of each ot
 - **Impostors from nearer, with more views or pixels:** still flat, and still alpha-tested.
 - **Clusters with continuous levels of detail** (virtual geometry): it reduces triangles, which are not what costs here.
 - **Ray marching a volume for each tree:** many steps through a sparse crown, and a box to shade for every tree on top of each other.
+
+## Added on the way: `ShadowCacheMode.Alternating`
+
+With voxels the sun's shadows were the next largest cost of the Forest: 1.7 ms of 8.4 on an RTX 3070 Ti, nearly all of it trees, for two cascade passes a frame of about the same cost.
+The staggered schedule (ADR 0167) assumes 60 fps; above that, cascade 0 can take turns as well. `Alternating` renders one cascade a frame (0 1 0 2 0 1 0 3). `Staggered` is unchanged.

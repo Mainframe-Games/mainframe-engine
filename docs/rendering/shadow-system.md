@@ -110,7 +110,7 @@ all off by default, so existing scenes and goldens do not change. The Forest tur
 
 | `DirectionalLightSource` | Default | Forest | What it does |
 |---|---|---|---|
-| `ShadowCacheMode` | `Off` | `Staggered` | [Staggered cascades](#staggered-cascades) |
+| `ShadowCacheMode` | `Off` | `Alternating` (`Staggered` before 2.0) | [Staggered cascades](#staggered-cascades) |
 | `ShadowCoarseCascades` | 0 | 0 (2 before ADR 0179) | the last N cascades draw [coarse casters](#coarse-casters) |
 | `LightAngularDistance` | 0 | 0.5° | Godot's `light_angular_distance`: [PCSS](#pcss) on `High` |
 | `ContactShadows`, `ContactShadowLength` | false, 0.5 m | true, 0.4 m | [contact shadows](#contact-shadows) on `High` |
@@ -144,6 +144,12 @@ matrix, its depth range and whether it had casters (`ShadowPlanner`'s cache), an
   others stay in `DEPTH_STENCIL_READ_ONLY_OPTIMAL`.
 - **Stale casters.** A moving caster lags in a cached cascade by up to its interval (67 ms for cascades 2–3: wind sway
   at 30 m and more is not visible).
+
+`ShadowCacheMode.Alternating` lets cascade 0 take turns, too: one cascade renders per frame, in the order 0 1 0 2 0 1 0 3
+(30 / 15 / 7.5 / 7.5 Hz at 60 fps, twice that at 120), so the pass costs about half of the staggered one. Everything else
+is the same; cascade 0 is grown as well, by 0.33 m at 10 m/s. It suits a scene where little moves near the camera, or
+one that runs well above 60 fps: the shadow of a moving thing is up to a frame old near the camera and up to seven far
+away. A camera that turns faster than `CacheMaxTurnRate` re-renders more cascades, as with `Staggered`.
 
 ### Coarse casters
 
@@ -526,7 +532,7 @@ Per-light settings live on `Light`, set from the `Shadow` of a light component (
 | `ShadowSplitLambda` (`CascadeSplitLambda`) | directional | 0.75 | 0–1 |
 | `ShadowMaxDistance` (`MaxShadowDistance`) | directional | 100 | |
 | `ShadowCascadeBlend` (`CascadeBlend`) | directional | 0.1 | 0–0.5 |
-| `ShadowCacheMode` (`CacheMode`) | directional | `Off` | `Off`, `Staggered` |
+| `ShadowCacheMode` (`CacheMode`) | directional | `Off` | `Off`, `Staggered`, `Alternating` |
 | `ShadowCoarseCascades` (`CoarseCascades`) | directional | 0 | 0–3 |
 | `LightAngularDistance` (`AngularDistance`) | directional | 0° | 0–90 (the editor offers 0–10) |
 | `ContactShadows`, `ContactShadowLength` | directional | false, 0.5 m | 0.01–10 m |
