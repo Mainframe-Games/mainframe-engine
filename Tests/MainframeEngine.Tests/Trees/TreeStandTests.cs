@@ -214,8 +214,18 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
         ref var trees = ref World.Get<Forest>(forest);
         trees = trees with
         {
-            Lod1Distance = 12f, Lod2Distance = 20f, VoxelDistance = 15f, ImpostorDistance = 30f, MaxDistance = 60f, LodFadeMargin = 2f, LodSelection = selection,
-            ShadowLod1Distance = 8f, ShadowMaxLod = 1, ShadowCoarseLod = 3, ImpostorResolution = 16, ImpostorFrames = 2,
+            Lod1Distance = 12f,
+            Lod2Distance = 20f,
+            VoxelDistance = 15f,
+            ImpostorDistance = 30f,
+            MaxDistance = 60f,
+            LodFadeMargin = 2f,
+            LodSelection = selection,
+            ShadowLod1Distance = 8f,
+            ShadowMaxLod = 1,
+            ShadowCoarseLod = 3,
+            ImpostorResolution = 16,
+            ImpostorFrames = 2,
         };
         _h.Run(1);
         var stand = StandOf(forest);
