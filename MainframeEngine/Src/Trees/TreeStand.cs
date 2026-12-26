@@ -133,6 +133,9 @@ internal sealed class TreeBatch : IMultiMeshRange
     /// <summary>Where the trees stand when each picks its own level (ADR 0172); null when the chunk picks one.</summary>
     public Vector3[]? Origins { get; private set; }
 
+    /// <summary>What is around each at every level, with room for the wind.</summary>
+    private Aabb[] _bounds = [];
+
     /// <summary>How far each reaches up from there, when distances are to the nearest point of that line (<see cref="TreeStand.Distance"/>); null when they are to the origin.</summary>
     public float[]? Heights { get; private set; }
 
@@ -149,6 +152,8 @@ internal sealed class TreeBatch : IMultiMeshRange
 
     /// <inheritdoc/>
     public bool HasShadowRange => ShadowBegin >= 0f;
+
+    private const float Slack = 0.02f; // metres: the vertex shader, which has the last word, may round to the other side of a switch
 
     private float _margin;
 
@@ -170,7 +175,8 @@ internal sealed class TreeBatch : IMultiMeshRange
     /// <summary>Lets each tree pick its own level.</summary>
     /// <param name="origins">Where they stand.</param>
     /// <param name="heights">How far each reaches up, or null.</param>
-    public void PickPerTree(Vector3[] origins, float[]? heights) => (Origins, Heights) = (origins, heights);
+    /// <param name="bounds">What is around each, or nothing: then they are always drawn together.</param>
+    public void PickPerTree(Vector3[] origins, float[]? heights, Aabb[] bounds) => (Origins, Heights, _bounds) = (origins, heights, bounds);
 
     /// <summary>Takes out the tree that stands at <paramref name="place"/>, if it is one of these.</summary>
     public bool Take(Vector3 place)
@@ -181,6 +187,7 @@ internal sealed class TreeBatch : IMultiMeshRange
         Trees.Transforms = TreeStand.Without(Trees.Transforms, index);
         Origins = Origins is null ? null : TreeStand.Without(Origins, index);
         Heights = Heights is null ? null : TreeStand.Without(Heights, index);
+        _bounds = _bounds.Length == 0 ? _bounds : TreeStand.Without(_bounds, index);
         return true;
     }
 
@@ -214,13 +221,50 @@ internal sealed class TreeBatch : IMultiMeshRange
         ? AnyIn(origins, camera, model, ShadowBegin * ShadowBegin, ShadowEnd > 0f ? ShadowEnd * ShadowEnd : float.PositiveInfinity)
         : VisibilityRange.Holds(Vector3.Distance(camera, bounds.Center), ShadowBegin, ShadowEnd);
 
+    /// <inheritdoc/>
+    public bool Split(Vector3 camera, in Frustum frustum, in Matrix4x4 model, bool casts, List<MultiMeshRun> runs)
+    {
+        if (Origins is not { } origins || _bounds.Length != origins.Length)
+            return false;
+        var (begin, end) = Begin >= float.MaxValue ? (float.MaxValue, float.MaxValue) : (MathF.Max(Begin - _margin, 0f), End > 0f ? End + _margin : float.PositiveInfinity);
+        var (castBegin, castEnd) = HasShadowRange ? (ShadowBegin, ShadowEnd > 0f ? ShadowEnd : float.PositiveInfinity) : (begin, end);
+        var up = new Vector3(model.M21, model.M22, model.M23);
+        var run = default(MultiMeshRun);
+        for (var i = 0; i < origins.Length; i++)
+        {
+            var distance = DistanceOf(i, camera, model, up);
+            var (nearer, farther) = (distance - Slack, distance + Slack);
+            var (drawn, shadow) = (farther >= begin && nearer < end, casts && farther >= castBegin && nearer < castEnd);
+            var bounds = drawn || shadow ? _bounds[i].Transform(model) : default;
+            drawn = drawn && frustum.Intersects(bounds);
+            if (run.Count > 0 && (drawn, shadow) == (run.IsDrawn, run.Casts))
+            {
+                run = run with { Count = run.Count + 1, Bounds = run.Bounds.Merge(bounds) };
+                continue;
+            }
+
+            if (run.Count > 0)
+                runs.Add(run);
+            run = drawn || shadow ? new MultiMeshRun(i, 1, drawn, shadow, bounds) : default;
+        }
+
+        if (run.Count > 0)
+            runs.Add(run);
+        return true;
+    }
+
+    private float DistanceOf(int tree, Vector3 camera, in Matrix4x4 model, Vector3 up)
+    {
+        var origin = Vector3.Transform(Origins![tree], model);
+        return Heights is { } heights ? TreeStand.Distance(camera, origin, up * heights[tree]) : Vector3.Distance(camera, origin);
+    }
+
     private bool AnyIn(Vector3[] origins, Vector3 camera, in Matrix4x4 model, float near2, float far2)
     {
         var up = new Vector3(model.M21, model.M22, model.M23);
         for (var i = 0; i < origins.Length; i++)
         {
-            var origin = Vector3.Transform(origins[i], model);
-            var distance = Heights is { } heights ? TreeStand.Distance(camera, origin, up * heights[i]) : Vector3.Distance(camera, origin);
+            var distance = DistanceOf(i, camera, model, up);
             var d2 = distance * distance;
             if (d2 >= near2 && d2 < far2)
                 return true;
@@ -240,6 +284,8 @@ internal sealed record TreeTrunks(Vector2I Chunk, CapsuleShape3D[] Shapes, Trans
 internal sealed class TreeStand
 {
     private const float ImpostorChunkSize = 256f; // impostors are drawn far away, where many small chunks cost more than drawing a few trees too many
+
+    private const float WindRoom = 0.5f; // metres that the wind may move a leaf out of the bounds of its tree
 
     private readonly HashSet<(int Lod, int Levels, bool Impostor)> _leftOut = []; // the levels without batches, since nothing of them shows
     private TreeLevelMaterials? _materials; // null until a level needs a copy
@@ -470,7 +516,7 @@ internal sealed class TreeStand
             Around = group.Around,
             Bark = group.Material,
         };
-        batch.PickPerTree(Array.ConvertAll(trees.Transforms, static p => p.Origin), Settings.HasVoxels ? [.. group.Heights] : null);
+        batch.PickPerTree(Array.ConvertAll(trees.Transforms, static p => p.Origin), Settings.HasVoxels ? [.. group.Heights] : null, []); // two triangles each
         (trees.CustomAabb, trees.Range) = (group.Bounds, batch);
         Batches.Add(batch);
     }
@@ -505,6 +551,7 @@ internal sealed class TreeStand
             around = around.Encapsulate(origins[i]).Encapsulate(origins[i] + Vector3.UnitY * heights[i]);
         if (settings.ShowsVoxels)
             AddVoxels(chunk, species, s, mesh, places, bounds, around);
+        Aabb[]? each = null; // one array for all levels
         for (var lod = 0; lod < levels; lod++)
         {
             var isImpostor = lod >= meshLevels;
@@ -545,10 +592,23 @@ internal sealed class TreeStand
                 Leaves = isImpostor ? null : LevelMaterial(species.ResolveLeafMaterial(mesh, lod), s, lod, levels, impostor is not null),
             };
             if (perTree)
-                batch.PickPerTree(origins, settings.HasVoxels ? heights : null);
+                batch.PickPerTree(origins, settings.HasVoxels ? heights : null, isImpostor ? [] : each ??= Around(mesh, places));
             (trees[lod].CustomAabb, trees[lod].Range) = (bounds, batch);
             Batches.Add(batch);
         }
+    }
+
+    // What is around each tree at every level.
+    private static Aabb[] Around(TreeMesh mesh, Transform3D[] places)
+    {
+        var levels = Aabb.Empty;
+        foreach (var level in mesh.Lods)
+            levels = levels.Merge(level.Bounds);
+        return Array.ConvertAll(places, place =>
+        {
+            var tree = levels.Transform(place.ToMatrix4x4());
+            return new Aabb(tree.Min - new Vector3(WindRoom), tree.Max + new Vector3(WindRoom));
+        });
     }
 
     // The same trees as cubes. They switch with their finest leaves, or trunks where there are none.

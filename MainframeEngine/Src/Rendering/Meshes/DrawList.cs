@@ -20,6 +20,15 @@ public static class DrawSortKey
         ((ulong)(uint)surface & Mask(SurfaceBits)) << LodBits |
         ((ulong)(uint)lod & Mask(LodBits));
 
+    /// <summary>[pipeline 12][depth 8, in steps of 2 m][material 20][mesh 17][surface 4][lod 3]: the nearest first, for what covers much of itself and does not merge.</summary>
+    public static ulong FrontToBack(int pipelineId, float viewDepth, int materialId, int meshId, int surface, int lod = 0) =>
+        ((ulong)(uint)pipelineId & Mask(PipelineBits)) << 52 |
+        (ulong)Math.Clamp(viewDepth * 0.5f, 0f, 255f) << 44 |
+        ((ulong)(uint)materialId & Mask(MaterialBits)) << 24 |
+        ((ulong)(uint)meshId & Mask(MeshBits)) << 7 |
+        ((ulong)(uint)surface & Mask(4)) << LodBits |
+        ((ulong)(uint)lod & Mask(LodBits));
+
     /// <summary>
     /// [render priority 8][inverted depth 32][pipeline 12][material 12]: lower priority first, then farther first
     /// (back to front), ties grouped by pipeline and material.

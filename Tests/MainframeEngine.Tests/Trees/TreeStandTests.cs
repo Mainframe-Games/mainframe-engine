@@ -259,6 +259,49 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
         Assert.True(seen > 100 && unseen > 100, $"{seen} in reach, {unseen} out of it");
     }
 
+    // Each tree on its own: those left out are out of the range or the view, and those that follow each other are one run.
+    [Fact]
+    public void OnlyTheTreesInRangeAndInViewAreDrawn()
+    {
+        TreeSpecies[] species = [new() { Preset = "Aspen Small", Seeds = [1] }];
+        var trees = Enumerable.Range(0, 60).Select(static i => new TreePlacement(new Vector3(i % 10 * 6f + 1f, i % 3, i / 10 * 9f + 1f), i, 0.8f + 0.01f * i, 0)).ToArray();
+        var stand = Stand(PerTree with { VoxelDistance = 25f, ShadowLod1Distance = 8f, ShadowMaxLod = 1, ShadowCoarseLod = 3, LodFadeMargin = 2f }, species, trees);
+        var model = Matrix4x4.CreateTranslation(-256f, 3f, 512f);
+        var random = new Random(3);
+        var runs = new List<MultiMeshRun>();
+        var (left, taken, cast) = (0, 0, 0);
+        for (var view = 0; view < 60; view++)
+        {
+            var camera = new Vector3(random.NextSingle() * 60f, 2f + random.NextSingle() * 10f, random.NextSingle() * 60f) + model.Translation;
+            var turn = random.NextSingle() * MathF.Tau;
+            var frustum = new Frustum(Matrix4x4.CreateLookAt(camera, camera + new Vector3(MathF.Sin(turn), 0f, MathF.Cos(turn)), Vector3.UnitY) * DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(1f, 1.6f, 0.1f, 500f)));
+            foreach (var batch in stand.Batches.Where(static it => !it.IsImpostor))
+            {
+                runs.Clear();
+                Assert.True(batch.Split(camera, frustum, model, batch.CastsShadows, runs));
+                Assert.Equal(runs.OrderBy(static it => it.First), runs);
+                for (var i = 0; i < batch.Trees.InstanceCount; i++)
+                {
+                    var place = batch.Trees.Transforms[i];
+                    var distance = TreeStand.Distance(camera, Vector3.Transform(place.Origin, model), Vector3.UnitY * batch.Heights![i]);
+                    var bounds = batch.Trees.Mesh!.Bounds.Transform(place.ToMatrix4x4() * model);
+                    var run = runs.SingleOrDefault(it => i >= it.First && i < it.First + it.Count);
+                    if (distance >= batch.Begin - 2f && distance < batch.End + 2f && frustum.Intersects(bounds))
+                        Assert.True(run.IsDrawn);
+                    if (batch.CastsShadows && distance >= batch.ShadowBegin && distance < batch.ShadowEnd)
+                        Assert.True(run.Casts);
+                    if (run.IsDrawn || run.Casts)
+                        Assert.Equal(run.Bounds, run.Bounds.Merge(bounds));
+                    if (distance > MathF.Max(batch.End, batch.ShadowEnd) + 2.1f)
+                        Assert.Equal(0, run.Count);
+                    (left, taken, cast) = (left + (run.Count == 0 ? 1 : 0), taken + (run.IsDrawn ? 1 : 0), cast + (run.Casts ? 1 : 0));
+                }
+            }
+        }
+
+        Assert.True(left > 1000 && taken > 200 && cast > 200, $"{left} left out, {taken} drawn, {cast} cast");
+    }
+
     private static TreeStand Stand(TreeStandSettings settings, TreeSpecies[] species, TreePlacement[] trees)
     {
         var stand = new TreeStand();
