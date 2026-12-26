@@ -180,7 +180,8 @@ world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees
 - Trees with the same preset, seed and style share their meshes, whichever species resource they come from.
 - What draws a tree is attached to its entity: one entity for each level of detail, and in a forest one for each batch and one for the trunks of each chunk. A ray that hits a trunk names that entity, and its
   `Parent` is the tree or forest. None of them is saved with a scene.
-- A forest of thousands is one entity on purpose. Trees that burn, fall or are cut one by one are better a `TreeInstance` each: take the tree out of the placements and spawn one in its place.
+- A forest of thousands is one entity on purpose. A tree that burns, falls or is cut becomes an entity of its own: `var tree = placements.Take(index)` takes it out of the forest
+  (its meshes, cubes, impostor, shadow and trunk) in the same frame, and the others stay as they are and keep their index. Spawn a `TreeInstance`, or what the game makes of it, at `tree.Position`.
 - A scene that is loaded behind a loading screen generates its trees on the loading thread. `mfe scene upgrade` converts `Tree3D` and `TreeScatter`.
 - `TreeSpecies.Bake()` generates every variant and makes them its `Baked`, so the game never runs the generator; `GetBakeStatus()` says whether they still fit the options, seeds and style. Save each variant with
   `ResourceSaver.Save(mesh, path)` to give it a file of its own. A species draws its bake as it is, stale or not.
