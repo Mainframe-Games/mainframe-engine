@@ -365,34 +365,9 @@
         "Height": 1.8
       }
     },
-    "CapsuleMesh_r47ku": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.4,
-        "Height": 1.8
-      }
-    },
-    "StandardMaterial3D_r47ku": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.43137255, 0.8627451, 0.5882353, 1],
-        "ShadingMode": "BlinnPhong"
-      }
-    },
-    "BoxMesh_nrks5": {
-      "type": "BoxMesh",
-      "props": {
-        "Size": [0.5, 0.15, 0.15]
-      }
-    },
-    "StandardMaterial3D_nrks5": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.11764706, 0.16078432, 0.23137255, 1],
-        "ShadingMode": "BlinnPhong"
-      }
+    "EntityScene_qzwjg": {
+      "ref": "mdl_7c41d2f8a06e",
+      "path": "Assets/Models/Mannequin/mannequin_female.glb"
     },
     "Curve3D_w2ttg": {
       "type": "Curve3D",
@@ -503,23 +478,12 @@
       "type": "CapsuleShape3D",
       "props": {
         "Radius": 0.35,
-        "Height": 1.6
+        "Height": 1.8
       }
     },
-    "CapsuleMesh_zhxt1": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.35,
-        "Height": 1.6
-      }
-    },
-    "StandardMaterial3D_zhxt1": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.8862745, 0.9098039, 0.9411765, 1],
-        "ShadingMode": "BlinnPhong"
-      }
+    "EntityScene_lj1o5": {
+      "ref": "mdl_3a9e17c05b42",
+      "path": "Assets/Models/Mannequin/mannequin.glb"
     },
     "Sky_je212": {
       "type": "Sky"
@@ -787,22 +751,21 @@
         },
         "LocalTransform": {
           "Translation": [-1, 1, -9]
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_r47ku" },
-          "Material": { "res": "StandardMaterial3D_r47ku" }
         }
       }
     },
     {
+      "id": "guardFigure",
       "parent": "guard",
+      "scene": { "res": "EntityScene_qzwjg" },
       "components": {
-        "LocalTransform": {
-          "Translation": [0, 0.45, -0.35]
+        "Animator": {
+          "Clip": "idle",
+          "Blend": 0.2
         },
-        "MeshInstance": {
-          "Mesh": { "res": "BoxMesh_nrks5" },
-          "Material": { "res": "StandardMaterial3D_nrks5" }
+        "Figure": {},
+        "LocalTransform": {
+          "Translation": [0, -0.9, 0]
         }
       }
     },
@@ -842,13 +805,24 @@
           "Shape": { "res": "CapsuleShape3D_gpxvo" }
         },
         "LocalTransform": {
-          "Translation": [-8, 1.4, 0]
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_zhxt1" },
-          "Material": { "res": "StandardMaterial3D_zhxt1" }
+          "Translation": [-8, 1.45, 0]
         },
         "Rider": {}
+      }
+    },
+    {
+      "id": "riderFigure",
+      "parent": "rider",
+      "scene": { "res": "EntityScene_lj1o5" },
+      "components": {
+        "Animator": {
+          "Clip": "idle",
+          "Blend": 0.2
+        },
+        "Figure": {},
+        "LocalTransform": {
+          "Translation": [0, -0.9, 0]
+        }
       }
     },
     {

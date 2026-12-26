@@ -9,7 +9,7 @@ namespace Demo;
 /// <summary>
 /// Navigation Mesh 3D: uneven ground that a grid cannot describe, a floor, a terrace 1.5 m up reached by a ramp, a deck reached by stairs (0.2 m steps, under the climb
 /// height), pillars and crates, on a <see cref="WalkableArea3D"/> whose <see cref="NavigationMesh"/> is baked with Recast when the scene is built (saved inline; the Demo's
-/// tests check it against a new one). The <see cref="Chaser3D"/> capsules walk to the clicked surface, up the ramp and the stairs. <see cref="Chase3D"/> has what moves.
+/// tests check it against a new one). The <see cref="Chaser3D"/> mannequins walk to the clicked surface, up the ramp and the stairs. <see cref="Chase3D"/> has what moves.
 /// </summary>
 public static class NavigationMesh3DScene
 {
@@ -31,8 +31,9 @@ public static class NavigationMesh3DScene
     {
         using var world = new World();
         var ids = new Dictionary<string, Entity>();
+        var models = new List<SceneEntities>();
         Chase3D.SpawnView(world, ids, new Vector3(-3, 15, 15), -46.974937f); // looking at (-3, 0, 1)
-        var mesh = new NavigationMesh { AgentRadius = 0.35f, AgentHeight = 1.4f, AgentMaxClimb = 0.3f, CellSize = 0.15f, CellHeight = 0.1f };
+        var mesh = new NavigationMesh { AgentRadius = 0.35f, AgentHeight = 1.8f, AgentMaxClimb = 0.3f, CellSize = 0.15f, CellHeight = 0.1f };
         var level = ids["level"] = world.Spawn(new LocalTransform(Vector3.Zero), new WalkableArea3D(ResourceHandle.Of(mesh)));
         for (var i = 0; i < Blocks.Length; i++)
         {
@@ -50,10 +51,10 @@ public static class NavigationMesh3DScene
         if (!GroundBaker.Bake(world, level, out var error))
             throw new InvalidOperationException(error);
         Chase3D.SpawnChasers(
-            world, ids, new Vector3(8, 1.5f, -5), keepsHeight: true, disc: 0.3f, ChaserCount, static i => new Vector3(-10 + i % 3 * 1.1f, Chase3D.HalfHeight, -6 + i / 3 * 1.1f),
+            world, models, ids, new Vector3(8, 1.5f, -5), keepsHeight: true, disc: 0.3f, ChaserCount, static i => new Vector3(-10 + i % 3 * 1.1f, Chase3D.HalfHeight, -6 + i / 3 * 1.1f),
             ring: 0.8f, arrives: 0.35f);
         ids["panel"] = world.Spawn(Panel("Assets/Navigation/navmesh_3d_panel.rml"));
-        return EntityScene.FromWorld(world, ids, PlainSky());
+        return EntityScene.FromWorld(world, ids, PlainSky(), models);
 
         void Block(string id, LocalTransform place, Vector3 size, Color color) // attached, so that it is baked
         {
