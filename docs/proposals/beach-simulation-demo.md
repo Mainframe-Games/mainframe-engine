@@ -9,6 +9,13 @@ Simulates an Entire Island](https://youtu.be/S9sXiY7JiLA). No game is blocked on
 [Water proposal, G8c.12](water.md#g8c12-later-each-only-when-a-game-asks), [Physics](../physics/physics.md),
 [Particles](../rendering/particles-3d.md).
 
+## Problem
+
+The engine draws good-looking water, but none of it moves by itself. The ocean's waves are a formula, surf is a painted
+band, and a river's flow is fixed when it is built. Water cannot run up a beach, go around a rock, wet the sand or carry
+a log. A game could write that simulation today, because it can run its own compute kernels, but it could not draw the
+result: kernels write buffers, and a game's surface shaders read only textures and parameters.
+
 ## Summary and recommendation
 
 Build one small beach, 64 × 64 m, as an example game (`Examples/Beach`). Waves come in from the sea, run up the sand,
@@ -70,7 +77,7 @@ with its own shader.
 - Water drops or sand grains as the simulation (SPH, FLIP, DEM, MPM).
 - A general simulation framework in the engine.
 - An island, new plants, simulated wind, procedural audio.
-- Exact physics. It should behave believably and pass the checks under [Testing](#testing).
+- Exact physics. It should behave believably and pass the [scenarios](#scenarios).
 - Multiplayer, saves and bit-exact replays of the water.
 
 ## Design
@@ -190,7 +197,7 @@ These are targets to test in B0, not measurements.
 
 | Phase | What | Where | Size | Done when |
 | --- | --- | --- | --- | --- |
-| **B0** Hook and spike | `ComputeTexture`; the water kernels on a plain slope with a grey shader | Engine, `Examples/Beach` | Medium | The checks pass and both machines are timed at 256² and 512² |
+| **B0** Hook and spike | `ComputeTexture`; the water kernels on a plain slope with a grey shader | Engine, `Examples/Beach` | Medium | Its scenarios pass and both machines are timed at 256² and 512² |
 | **B1** Water on the beach | Sand and rocks, waves from the sea, run-up and backwash, foam, both shaders | `Examples/Beach` | Large | The owner has looked at it on both machines |
 | **B2** Wet sand and bodies | Wetness and drying, floating logs and coconuts, water pushed by bodies | `Examples/Beach` | Medium | A log floats in, strands and is lifted again; budgets hold |
 | **Stop and decide** | | | | |
@@ -200,15 +207,32 @@ These are targets to test in B0, not measurements.
 **B0 stops the project** if 256² costs more than 2.5 ms on the M5 or the water cannot be kept stable. One pull request a
 phase for B0 and B2, and two for B1 (simulation, then look).
 
+## Scenarios
+
+B0 (hook and water kernels):
+
+- Given a kernel that writes a `ComputeTexture`, when a surface shader displaces a mesh by it, then the mesh shows this
+  frame's values, with 0 B a frame and no validation messages. Test: a render test with goldens on both drivers.
+- Given still water over an uneven bed, when 1,000 steps run, then it does not flow beyond rounding.
+- Given a closed basin, when the water sloshes, then its total stays within 0.1 %.
+- Given a dam on a flat, dry, frictionless bed, when it breaks, then the front moves at 2√(g·depth) at most.
+- Given a 10 minute run, then no cell goes below zero depth and no value becomes infinite.
+
+B1 (water on the beach):
+
+- Given waves from the sea, when one reaches the slope, then it runs up the sand and drains back.
+- Given a rock in the shallows, when a wave passes, then the water goes around it.
+
+B2 (wet sand and bodies):
+
+- Given dry sand, when water covers it and leaves, then it is dark at once and dry again after the time the scene sets.
+- Given a log at the sea edge, when waves carry it, then it floats in, strands, and a larger wave lifts it again.
+
 ## Testing
 
-- **Still water stays still** over an uneven bed: no flow after 1,000 steps beyond rounding.
-- **No water appears or vanishes** in a closed basin: the total stays within 0.1 %.
-- **A dam break** on a flat, dry, frictionless bed follows the known solution (front speed at most 2√(g·depth)).
-- **Dry stays dry:** no cell goes below zero depth, no value becomes infinite in a 10 minute run.
-- **The hook:** a render test in which a kernel writes a texture that displaces and colours a mesh, with goldens on both
-  drivers, 0 B a frame and no validation messages.
-- **The demo:** scenario tests with `mfe test` at fixed fps, and `mfe perf` on both machines.
+The scenarios of B0 are unit and render tests; the solver's run on lavapipe in CI like every compute test. Those of B1
+and B2 are scenario tests with `mfe test` at fixed fps. `mfe perf` times the demo on both machines. The owner judges the
+look.
 
 ## Risks
 
