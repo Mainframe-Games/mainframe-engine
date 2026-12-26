@@ -8,9 +8,9 @@
         "Sky": { "res": "Sky_je212" }
       }
     },
-    "EntityScene_g7bz3": {
-      "ref": "mdl_c4a2ac7e2000",
-      "path": "Assets/Models/Character/character.glb"
+    "EntityScene_lj1o5": {
+      "ref": "mdl_3a9e17c05b42",
+      "path": "Assets/Models/Mannequin/mannequin.glb"
     },
     "CapsuleShape3D_6oxj8": {
       "type": "CapsuleShape3D",
@@ -188,7 +188,7 @@
   "entities": [
     {
       "id": "crew",
-      "scene": { "res": "EntityScene_g7bz3" },
+      "scene": { "res": "EntityScene_lj1o5" },
       "components": {
         "Animator": {
           "Clip": "run"
@@ -210,7 +210,7 @@
     },
     {
       "id": "walker",
-      "scene": { "res": "EntityScene_g7bz3" },
+      "scene": { "res": "EntityScene_lj1o5" },
       "components": {
         "Animator": {
           "Clip": "circle",

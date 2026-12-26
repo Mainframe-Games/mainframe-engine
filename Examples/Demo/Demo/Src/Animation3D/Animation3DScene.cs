@@ -7,7 +7,7 @@ using Color = System.Drawing.Color;
 namespace Demo;
 
 /// <summary>
-/// A skinned glTF character (<c>Assets/Models/Character/character.glb</c>, 31 bones, ten clips) played by its <see cref="Animator"/>, with a hammer and a torch on its right
+/// The mannequin, a skinned glTF character (<c>Assets/Models/Mannequin/mannequin.glb</c>, 31 bones, ten clips) played by its <see cref="Animator"/>, with a hammer and a torch on its right
 /// hand through a <see cref="BoneAttachment"/>, under a shadowing sun. A <see cref="Ragdoll"/> follows the animation and lets the character fall on demand. The panel picks the
 /// clip, the crossfade and the speed, shows the clip's events as they come, and drops or stands up the ragdoll. Behind it a second character is moved only by the root motion
 /// of its clips: half circles and forward jumps around a closed loop (<see cref="Rounds"/>). To the left one looping clip runs a workshop: a lift that is a body and a door
@@ -15,7 +15,7 @@ namespace Demo;
 /// </summary>
 public static class Animation3DScene
 {
-    public const string CharacterPath = "Assets/Models/Character/character.glb";
+    public const string CharacterPath = "Assets/Models/Mannequin/mannequin.glb";
 
     /// <summary>The length of the workshop's clip in seconds. It loops.</summary>
     public const float WorkshopLength = 6f;
@@ -35,8 +35,8 @@ public static class Animation3DScene
                 new Body3D(BodyMode.Static),
                 new Collider3D(new BoxShape3D { Size = ground }, new Vector3(0, -0.5f, 0), Quaternion.Identity),
                 Plain(new PlaneMesh { Size = new Vector2(ground.X, ground.Z) }, Color.FromArgb(92, 104, 96))),
-            ["crew"] = crew["character"],
-            ["walker"] = walker["character"],
+            ["crew"] = crew["mannequin"],
+            ["walker"] = walker["mannequin"],
         };
 
         world.Get<LocalTransform>(ids["crew"]).Rotation = Turn(0, 20);

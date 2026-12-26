@@ -516,9 +516,9 @@
         ]
       }
     },
-    "EntityScene_g7bz3": {
-      "ref": "mdl_c4a2ac7e2000",
-      "path": "Assets/Models/Character/character.glb"
+    "EntityScene_lj1o5": {
+      "ref": "mdl_3a9e17c05b42",
+      "path": "Assets/Models/Mannequin/mannequin.glb"
     },
     "AnimationLibrary_3rzl7": {
       "type": "AnimationLibrary",
@@ -1544,7 +1544,7 @@
     {
       "id": "walkerModel",
       "parent": "walker",
-      "scene": { "res": "EntityScene_g7bz3" },
+      "scene": { "res": "EntityScene_lj1o5" },
       "components": {
         "Animator": {
           "Library": { "res": "AnimationLibrary_3rzl7" },
@@ -1590,7 +1590,7 @@
     {
       "id": "limperModel",
       "parent": "limper",
-      "scene": { "res": "EntityScene_g7bz3" },
+      "scene": { "res": "EntityScene_lj1o5" },
       "overrides": {
         "Armature": {
           "Topples": {}
@@ -1629,7 +1629,7 @@
     {
       "id": "runnerModel",
       "parent": "runner",
-      "scene": { "res": "EntityScene_g7bz3" },
+      "scene": { "res": "EntityScene_lj1o5" },
       "overrides": {
         "Armature": {
           "Topples": {}
@@ -1668,7 +1668,7 @@
     {
       "id": "climberModel",
       "parent": "climber",
-      "scene": { "res": "EntityScene_g7bz3" },
+      "scene": { "res": "EntityScene_lj1o5" },
       "overrides": {
         "Armature": {
           "Topples": {}
@@ -1708,7 +1708,7 @@
     {
       "id": "matcherModel",
       "parent": "matcher",
-      "scene": { "res": "EntityScene_g7bz3" },
+      "scene": { "res": "EntityScene_lj1o5" },
       "overrides": {
         "Armature": {
           "Topples": {}
