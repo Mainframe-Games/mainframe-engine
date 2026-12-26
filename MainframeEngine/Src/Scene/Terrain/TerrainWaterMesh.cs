@@ -5,7 +5,7 @@ namespace MainframeEngine;
 /// <summary>
 /// Pond and lake surfaces from a terrain's water layer (G8c.1, ADR 0159): per chunk, the render triangles (same diagonal
 /// rule) with any wet vertex, at the stored height (the water surface) minus <see cref="ShoreDrop"/>, so a dry shore
-/// vertex's bank stands just above the water and the shoreline is a clean cut. Plain C#, no tree.
+/// vertex's bank stands just above the water and the shoreline is a clean cut. A dry vertex takes the height of the water beside it when its own ground is higher. Plain C#, no tree.
 /// </summary>
 /// <remarks>
 /// Vertices are shared (smooth); normals point up; UV = (0.5, 0) so <see cref="WaterMaterial3D"/>'s ribbon-edge foam
@@ -77,7 +77,7 @@ internal static class TerrainWaterMesh
                             var lb = local / row;
                             var k = (cz * q + lb) * stride + cx * q + la;
                             remap[local] = positions.Count;
-                            positions.Add(new Vector3(la * spacing, heights[k] - drop, lb * spacing));
+                            positions.Add(new Vector3(la * spacing, Level(heights, water, stride, k) - drop, lb * spacing));
                             custom.Add(new Vector4(water[k * 4] * depthPerUnit, 0f, 0f, 0f));
                         }
 
@@ -93,6 +93,20 @@ internal static class TerrainWaterMesh
         var uvs = new Vector2[positions.Count];
         Array.Fill(uvs, new Vector2(0.5f, 0f));
         return new MeshSurface([.. positions], normals, uvs, [.. indices]) { Custom0 = [.. custom] };
+    }
+
+    // The stored height of a dry vertex is its ground. On a steep bank that is far above the lake, and the water must not climb it.
+    private static float Level(ReadOnlySpan<float> heights, byte[] water, int stride, int k)
+    {
+        if (water[k * 4] != 0)
+            return heights[k];
+        var (x, z) = (k % stride, k / stride);
+        var level = float.NegativeInfinity;
+        for (var j = Math.Max(z - 1, 0); j <= Math.Min(z + 1, stride - 1); j++)
+            for (var i = Math.Max(x - 1, 0); i <= Math.Min(x + 1, stride - 1); i++)
+                if (water[(j * stride + i) * 4] != 0)
+                    level = Math.Max(level, heights[j * stride + i]);
+        return Math.Min(heights[k], level);
     }
 
     private static byte Depth(byte[] water, int stride, int i0, int j0, int row, int local) =>
