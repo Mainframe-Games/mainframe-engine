@@ -66,13 +66,13 @@ msgstr "Golpe"
 #. RML <span>
 #: Examples/Demo/Assets/AdaptiveMusic/panel.rml:26
 #: Examples/Demo/Assets/Audio/panel2d.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:240
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:260
 msgid "Music"
 msgstr "Música"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Animation3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:237
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:257
 msgid "Animation 3D"
 msgstr "Animación 3D"
 
@@ -178,7 +178,7 @@ msgstr "Empujar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:238
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:258
 msgid "Audio 2D"
 msgstr "Audio 2D"
 
@@ -209,7 +209,7 @@ msgstr "Distancia máxima"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Audio/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:239
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:259
 msgid "Audio 3D"
 msgstr "Audio 3D"
 
@@ -270,7 +270,7 @@ msgstr "Velocidad de órbita"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:225
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:245
 msgid "Basic 2D"
 msgstr "2D básico"
 
@@ -291,7 +291,7 @@ msgstr "Pausar animación"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Basic3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:221
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:241
 msgid "Basic 3D"
 msgstr "3D básico"
 
@@ -325,26 +325,47 @@ msgstr "Exposición"
 msgid "Demo navigation"
 msgstr "Navegación de la demo"
 
-#. RML <span>
+#. RML <button>
+#. RML <p>
+#: Examples/Demo/Assets/Nav/nav.rml:15 Examples/Demo/Assets/UI/showcase.rml:11
+msgid "Edit"
+msgstr "Edita"
+
+#. RML <button title="…">
 #: Examples/Demo/Assets/Nav/nav.rml:15
+msgid "Fly around and change the scene (F9)"
+msgstr "Volar por la escena y cambiarla (F9)"
+
+#. RML <button title="…">
+#: Examples/Demo/Assets/Nav/nav.rml:16
+msgid "Open the Demo's song in the music editor"
+msgstr "Abrir la canción en el editor de música"
+
+#. RML <button>
+#: Examples/Demo/Assets/Nav/nav.rml:16
+msgid "Studio"
+msgstr "Studio"
+
+#. RML <span>
+#: Examples/Demo/Assets/Nav/nav.rml:17
 msgid "{{fps}} FPS"
 msgstr "{{fps}} FPS"
 
 #. RML <button title="…">
-#: Examples/Demo/Assets/Nav/nav.rml:19
+#: Examples/Demo/Assets/Nav/nav.rml:21
 msgid "Settings (F10 / Start)"
 msgstr "Ajustes (F10 / Start)"
 
 #. RML <span>
-#: Examples/Demo/Assets/Nav/nav.rml:20
+#: Examples/Demo/Assets/Nav/nav.rml:22
 msgid "F12"
 msgstr "F12"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:234
-msgid "Navigation 3D"
-msgstr "Navegación 3D"
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:254
+msgid "Navigation A* 3D"
+msgstr "Navegación A* 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:9
@@ -369,7 +390,7 @@ msgstr "Llegados"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:235
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:255
 msgid "Navigation Mesh 3D"
 msgstr "Malla de navegación 3D"
 
@@ -380,7 +401,7 @@ msgstr "Una malla de navegación horneada con Recast sobre un terreno irregular:
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:229
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:249
 msgid "Navigation Mesh 2D"
 msgstr "Malla de navegación 2D"
 
@@ -417,9 +438,9 @@ msgstr "Cruces en transbordador"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:228
-msgid "Navigation 2D"
-msgstr "Navegación 2D"
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:248
+msgid "Navigation A* 2D"
+msgstr "Navegación A* 2D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/panel.rml:9
@@ -488,7 +509,7 @@ msgstr "Clic añade muros"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Particles/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:222
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:242
 msgid "Particles"
 msgstr "Partículas"
 
@@ -524,7 +545,7 @@ msgstr "Ráfaga de chispas"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:230
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:250
 msgid "Paths 2D"
 msgstr "Trayectorias 2D"
 
@@ -542,7 +563,7 @@ msgstr "Pausa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Paths3D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:233
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:253
 msgid "Paths 3D"
 msgstr "Trayectorias 3D"
 
@@ -567,7 +588,7 @@ msgstr "Saltar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel2d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:231
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:251
 msgid "Physics 2D"
 msgstr "Física 2D"
 
@@ -602,7 +623,7 @@ msgstr "Reiniciar"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Physics/panel3d.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:232
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:252
 msgid "Physics 3D"
 msgstr "Física 3D"
 
@@ -745,7 +766,7 @@ msgstr "Verja"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Shaders/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:223
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:243
 msgid "Shaders"
 msgstr "Shaders"
 
@@ -777,7 +798,7 @@ msgstr "Golpear los objetos"
 
 #. RML <h1>
 #: Examples/Demo/Assets/SkyClouds/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:224
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:244
 msgid "Sky & Clouds"
 msgstr "Cielo y nubes"
 
@@ -804,7 +825,7 @@ msgstr "Sombras"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Spine/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:236
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:256
 msgid "Spine"
 msgstr "Spine"
 
@@ -822,7 +843,7 @@ msgstr "Cámara 2D"
 #. project.mfproj input action "category_animation"
 #: Examples/Demo/Assets/Spine/panel.rml:11
 #: Examples/Demo/Assets/Sprites2D/panel.rml:10
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:213 Examples/Demo/project.mfproj
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:233 Examples/Demo/project.mfproj
 msgid "Animation"
 msgstr "Animación"
 
@@ -859,7 +880,7 @@ msgstr "Activado"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Sprites2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:226
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:246
 msgid "Sprites 2D"
 msgstr "Sprites 2D"
 
@@ -890,7 +911,7 @@ msgstr "Vueltas"
 
 #. RML <h1>
 #: Examples/Demo/Assets/Tiles2D/panel.rml:8
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:227
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:247
 msgid "Tiles 2D"
 msgstr "Mosaicos 2D"
 
@@ -973,11 +994,6 @@ msgstr ".rml"
 #: Examples/Demo/Assets/UI/showcase.rml:11
 msgid "Assets/UI/showcase.rcss"
 msgstr "Assets/UI/showcase.rcss"
-
-#. RML <p>
-#: Examples/Demo/Assets/UI/showcase.rml:11
-msgid "Edit"
-msgstr "Edita"
 
 #. RML <p>
 #: Examples/Demo/Assets/UI/showcase.rml:12
@@ -1069,7 +1085,7 @@ msgstr "Rosa"
 
 #. RML <h1>
 #: Examples/Demo/Assets/WorldUi/panel.rml:12
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:242
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:262
 msgid "World UI"
 msgstr "UI en el mundo"
 
@@ -1138,39 +1154,39 @@ msgstr "Tab: apuntar con una mira"
 msgid "Crosshair: aim and press E · Tab: mouse"
 msgstr "Mira: apunta y pulsa E · Tab: ratón"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:115
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:126
 msgid "Effects"
 msgstr "Efectos"
 
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:115
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:126
 msgid "Interface"
 msgstr "Interfaz"
 
 #. project.mfproj input action "category_3d"
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:210 Examples/Demo/project.mfproj
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:230 Examples/Demo/project.mfproj
 msgid "3D"
 msgstr "3D"
 
 #. project.mfproj input action "category_2d"
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:211 Examples/Demo/project.mfproj
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:231 Examples/Demo/project.mfproj
 msgid "2D"
 msgstr "2D"
 
 #. project.mfproj input action "category_physics"
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:212 Examples/Demo/project.mfproj
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:232 Examples/Demo/project.mfproj
 msgid "Physics"
 msgstr "Física"
 
 #. RML <button>
 #. project.mfproj input action "category_audio"
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:214 Examples/Demo/project.mfproj
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:234 Examples/Demo/project.mfproj
 #: MainframeEngine/Assets/UI/settings/settings.rml:28
 msgid "Audio"
 msgstr "Audio"
 
 #. project.mfproj input action "category_ui"
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:215
-#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:241 Examples/Demo/project.mfproj
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:235
+#: Examples/Demo/Demo/Src/Nav/DemoNav.cs:261 Examples/Demo/project.mfproj
 msgid "UI"
 msgstr "Interfaz"
 
