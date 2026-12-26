@@ -460,6 +460,31 @@ public sealed class EntityMeshesTests : IDisposable
         Assert.Equal(0, _looks.Count);
     }
 
+    // As when a tile of a terrain comes with the levels of all its chunks: what is seen is there at once, and the rest does not hold up the frame.
+    [Fact]
+    public void HiddenMeshesComeAFewAFrame()
+    {
+        var hidden = Enumerable.Range(0, 30).Select(i => Spawn(new Vector3(i, 0f, 0f), new BoxMesh())).ToArray();
+        foreach (var entity in hidden)
+            _world.Get<MeshInstance>(entity).Visible = false;
+        var shown = Enumerable.Range(0, 10).Select(i => Spawn(new Vector3(i, 5f, 0f), new BoxMesh())).ToArray();
+
+        Frame();
+        Assert.All(shown, entity => Assert.True(IsDrawn(entity)));
+        Assert.InRange(_looks.Count, 11, 20);
+
+        var before = _looks.Count;
+        _world.Get<MeshInstance>(hidden[29]).Visible = true;
+        Frame();
+        Assert.True(IsDrawn(hidden[29])); // in the frame in which it is shown
+        Assert.InRange(_looks.Count, before + 1, before + 6);
+
+        for (var i = 0; i < 10; i++)
+            Frame();
+        Assert.Equal(40, _looks.Count);
+        Assert.Equal(11, shown.Concat(hidden).Count(IsDrawn));
+    }
+
     [Fact]
     public void AHiddenMeshIsLookedAtUntilItIsReady()
     {

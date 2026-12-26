@@ -85,7 +85,7 @@ internal sealed class EntityMultiMeshes(World world)
 
         if (rows != _slots.InUse)
             TakeBack();
-        if (!SceneLoadPacing.IsActive)
+        if (!SceneLoadPacing.IsLoading)
             return;
         for (var slot = 1; slot <= _slots.Last; slot++) // behind the loading screen, what is out of reach too: flying there makes no new meshes
         {
