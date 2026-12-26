@@ -9,7 +9,7 @@ namespace Demo;
 
 /// <summary>
 /// World UI (G11): a street at dusk. Shop signs are <see cref="TextLabel"/>s (a fixed three-line menu, a billboarded market sign, an autowrapped notice, a debug tag of
-/// fixed size under each walker); six walkers carry nameplates (<see cref="UiMarker"/>) whose health bars drain and refill; a crate has a "press E" prompt and the gate a
+/// fixed size under each walker); six walkers (<see cref="Figure"/>) carry nameplates (<see cref="UiMarker"/>) whose health bars drain and refill; a crate has a "press E" prompt and the gate a
 /// waypoint that clamps to the screen edge. Buildings have colliders, so markers behind them fade out. A terminal (<see cref="UiPanel"/>) near the camera opens the gate
 /// across the far street. <see cref="WorldUiSystems"/> has what moves and what the controls do.
 /// </summary>
@@ -48,18 +48,18 @@ public static class WorldUiScene
             OutlineSize = 0,
         });
 
-        var body = new CapsuleMesh { Radius = 0.35f, Height = 1.8f };
         var plate = ResourceHandle.Of(new MarkerStyle { ScaleWithDistance = true, ReferenceDistance = 18, Occlusion = MarkerOcclusion.Physics });
         var tag = ResourceHandle.Of(new LabelStyle { FontSize = 18, OutlineSize = 6, FixedSize = true, NoDepthTest = true, Billboard = BillboardMode.Enabled });
+        var models = new List<SceneEntities>();
         string[] names = ["Nell", "Whitlock", "Ada", "Brann", "Corin", "Maeve"];
         for (var i = 0; i < names.Length; i++)
         {
             var id = names[i].ToLowerInvariant();
             ids[id] = world.Spawn(
                 new LocalTransform(new(-9 + i * 3.6f, 0.9f, -1 + (i % 3) * 2.5f)),
-                Plain(body, Color.FromArgb(120 + i * 20, 160, 220 - i * 20)),
                 new Stroll { Range = 2.5f + i % 3, Speed = 0.8f + 0.25f * i },
                 new UiMarker(names[i], plate) { Subtext = i == 0 ? "Trader" : default(StringName), Offset = new Vector3(0, 1.3f, 0) });
+            Figures.Add(world, models, ids, id, feet: 0.9f, female: i % 2 == 0);
             ids[id + "Tag"] = world.Spawn(new LocalTransform(new(0, -1.1f, 0)), new Parent(ids[id]), new TextLabel($"#{i + 1} walk", tag) { Color = DebugTag.Hidden }, new DebugTag());
         }
 
@@ -81,7 +81,7 @@ public static class WorldUiScene
 
         ids["markers"] = world.Spawn(new UiPage(MarkerBoard.DefaultSource) { Layer = 9, AutoFocus = false }, new MarkerBoard());
         ids["panel"] = world.Spawn(new UiPage("Assets/WorldUi/panel.rml") { Layer = 10, AutoFocus = false }, new StreetPanel());
-        return EntityScene.FromWorld(world, ids, PlainSky());
+        return EntityScene.FromWorld(world, ids, PlainSky(), models);
 
         Entity Box(string id, Vector3 place, Vector3 size, Color color) => ids[id] = world.Spawn(
             new LocalTransform(place), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = size }, Vector3.Zero, Quaternion.Identity), Plain(new BoxMesh { Size = size }, color));

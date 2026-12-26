@@ -4,10 +4,10 @@
   "frames": 60,
   "screenshots": [60],
   "counters": {
-    "Draw calls": 20,
-    "Shadow draws": 60,
+    "Draw calls": 32,
+    "Shadow draws": 96,
     "UI draws": 32,
-    "Triangles": 14000,
-    "Entities": 25
+    "Triangles": 40000,
+    "Entities": 43
   }
 }

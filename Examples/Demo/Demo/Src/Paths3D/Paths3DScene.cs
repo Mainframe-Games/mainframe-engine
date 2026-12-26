@@ -7,7 +7,7 @@ using Color = System.Drawing.Color;
 namespace Demo;
 
 /// <summary>
-/// Paths 3D: rails and moving platforms. A capsule (<see cref="Rider"/>, WASD and Space) starts on a lift that ping-pongs up to a landing; a ferry shuttles between two
+/// Paths 3D: rails and moving platforms. A mannequin (<see cref="Rider"/>, WASD and Space) starts on a lift that ping-pongs up to a landing; a ferry shuttles between two
 /// pads; a turntable turns; a guard (<see cref="Guard3D"/>) walks a patrol route by the carrot recipe; and a camera on a rail circles the yard (the panel rides it). Every
 /// platform is a kinematic <see cref="Body3D"/> that a <see cref="PathFollower3D"/> with <see cref="PathFollower3D.FixedStep"/> or a system moves, and carries what stands on it.
 /// </summary>
@@ -17,7 +17,7 @@ public static class Paths3DScene
     public const float FerrySpeed = 2.2f;
     public static readonly Vector3 LiftBottom = new(-8f, 0.25f, 0f);
     public static readonly Vector3 LiftTop = new(-8f, 4.75f, 0f);
-    public static readonly Vector3 RiderStart = LiftBottom + new Vector3(0, 1.15f, 0);
+    public static readonly Vector3 RiderStart = LiftBottom + new Vector3(0, 1.2f, 0);
 
     private static readonly Color Slate = Color.FromArgb(78, 90, 112);
     private static readonly Color Pad = Color.FromArgb(100, 116, 139);
@@ -28,6 +28,7 @@ public static class Paths3DScene
     public static EntityScene Build()
     {
         using var world = new World();
+        var models = new List<SceneEntities>();
         var ids = new Dictionary<string, Entity>
         {
             ["camera"] = world.Spawn(new LocalTransform(new(-6, 11, 19), Turn(-32, -12)), new CameraView()),
@@ -53,14 +54,12 @@ public static class Paths3DScene
         // A rounded route the guard walks, starting off it.
         var route = Smooth([new(-6, 0, -11), new(2, 0, -12), new(4, 0, -8), new(-2, 0, -6), new(-8, 0, -7)], closed: true);
         Dots("route", route, 1f, Green);
-        var guard = AddCapsule("guard", new(-1, 1, -9), 0.4f, 1.8f, Green);
-        world.Add(guard, new Guard3D(ResourceHandle.Of(route)));
-        world.Spawn(new LocalTransform(new(0, 0.45f, -0.35f)), new Parent(guard), Plain(new BoxMesh { Size = new Vector3(0.5f, 0.15f, 0.15f) }, Dark));
+        world.Add(AddPerson("guard", new(-1, 1, -9), 0.4f, female: true), new Guard3D(ResourceHandle.Of(route)));
 
         AddRail();
-        world.Add(AddCapsule("rider", RiderStart, 0.35f, 1.6f, Color.FromArgb(226, 232, 240)), new Rider());
+        world.Add(AddPerson("rider", RiderStart, 0.35f, female: false), new Rider());
         ids["panel"] = world.Spawn(Panel("Assets/Paths3D/panel.rml"));
-        return EntityScene.FromWorld(world, ids, PlainSky());
+        return EntityScene.FromWorld(world, ids, PlainSky(), models);
 
         void Block(string id, Vector3 place, Vector3 size, Color color) =>
             ids[id] = world.Spawn(new LocalTransform(place), Plain(new BoxMesh { Size = size }, color), new Body3D(BodyMode.Static), new Collider3D(new BoxShape3D { Size = size }));
@@ -74,15 +73,15 @@ public static class Paths3DScene
             world.Add(platform, new Paced(speed));
         }
 
-        Entity AddCapsule(string id, Vector3 place, float radius, float height, Color color)
+        Entity AddPerson(string id, Vector3 place, float radius, bool female)
         {
             var body = ids[id] = world.Spawn(
                 new LocalTransform(place),
-                Plain(new CapsuleMesh { Radius = radius, Height = height }, color),
                 new Body3D(BodyMode.Kinematic),
-                new Collider3D(new CapsuleShape3D { Radius = radius, Height = height }));
+                new Collider3D(new CapsuleShape3D { Radius = radius, Height = 1.8f }));
             world.Add(body, new BodyVelocity3D());
             world.Add(body, new Character3D());
+            Figures.Add(world, models, ids, id, feet: 0.9f, female);
             return body;
         }
 

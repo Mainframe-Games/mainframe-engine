@@ -201,8 +201,8 @@ msgstr "[F12 ~]"
 msgid "Navigation 3D"
 msgstr "[Ñåvîgåtîöñ 3Ð ~~~]"
 
-msgid "A grid on the floor baked from the walls, and capsules whose agents walk to the clicked point."
-msgstr "[Å grîð öñ thé flöör båkéð fröm thé wålls, åñð çåpsûlés whösé ågéñts wålk tö thé çlîçkéð pöîñt. ~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point."
+msgstr "[Å grîð öñ thé flöör båkéð fröm thé wålls, åñð måññéqûîñs whösé ågéñts wålk tö thé çlîçkéð pöîñt. ~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Visible navigation"
 msgstr "[Vîsîblé ñåvîgåtîöñ ~~~~~]"
@@ -213,8 +213,8 @@ msgstr "[Årrîvéð ~~]"
 msgid "Navigation Mesh 3D"
 msgstr "[Ñåvîgåtîöñ Mésh 3Ð ~~~~]"
 
-msgid "A navigation mesh baked with Recast over uneven ground: capsules walk to the clicked surface, up the ramp and the stairs."
-msgstr "[Å ñåvîgåtîöñ mésh båkéð wîth Réçåst övér ûñévéñ gröûñð: çåpsûlés wålk tö thé çlîçkéð sûrfåçé, ûp thé råmp åñð thé ståîrs. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "A navigation mesh baked with Recast over uneven ground: mannequins walk to the clicked surface, up the ramp and the stairs."
+msgstr "[Å ñåvîgåtîöñ mésh båkéð wîth Réçåst övér ûñévéñ gröûñð: måññéqûîñs wålk tö thé çlîçkéð sûrfåçé, ûp thé råmp åñð thé ståîrs. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Navigation Mesh 2D"
 msgstr "[Ñåvîgåtîöñ Mésh 2Ð ~~~~]"
@@ -312,8 +312,8 @@ msgstr "[Påûsé ~]"
 msgid "Paths 3D"
 msgstr "[Påths 3Ð ~~]"
 
-msgid "Platforms on PathFollower3Ds carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
-msgstr "[Plåtförms öñ PåthFöllöwér3Ðs çårrý thé çåpsûlé: rîðé thé lîft, thé férrý ör thé tûrñtåblé. WÅSÐ wålks, Spåçé jûmps. ~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
+msgid "Platforms on PathFollower3Ds carry the mannequin: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgstr "[Plåtförms öñ PåthFöllöwér3Ðs çårrý thé måññéqûîñ: rîðé thé lîft, thé férrý ör thé tûrñtåblé. WÅSÐ wålks, Spåçé jûmps. ~~~~~~~~~~~~~~~~~~~~~~~~~~~~]"
 
 msgid "Ride the camera rail"
 msgstr "[Rîðé thé çåmérå råîl ~~~~~]"

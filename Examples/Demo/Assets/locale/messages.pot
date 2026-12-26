@@ -350,7 +350,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:9
-msgid "A grid on the floor baked from the walls, and capsules whose agents walk to the clicked point."
+msgid "A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point."
 msgstr ""
 
 #. RML <span>
@@ -377,7 +377,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:9
-msgid "A navigation mesh baked with Recast over uneven ground: capsules walk to the clicked surface, up the ramp and the stairs."
+msgid "A navigation mesh baked with Recast over uneven ground: mannequins walk to the clicked surface, up the ramp and the stairs."
 msgstr ""
 
 #. RML <h1>
@@ -550,7 +550,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths3D/panel.rml:9
-msgid "Platforms on PathFollower3Ds carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgid "Platforms on PathFollower3Ds carry the mannequin: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
 msgstr ""
 
 #. RML <span>
