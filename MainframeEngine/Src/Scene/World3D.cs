@@ -135,8 +135,8 @@ public sealed class World3D
         }
     }
 
-    /// <summary>The ground in this world.</summary>
-    internal IReadOnlyList<TerrainGround> Grounds => _grounds;
+    /// <summary>The ground in this world; to read only. The list itself, because a loop over an interface allocates, and frames read it.</summary>
+    internal List<TerrainGround> Grounds => _grounds;
 
     /// <summary>The decals of the entities that are drawn in this world.</summary>
     internal EntityDecals? EntityDecals { get; set; }

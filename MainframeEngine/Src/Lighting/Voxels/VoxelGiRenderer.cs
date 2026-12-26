@@ -27,6 +27,7 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
     private const int Stride = 8; // a probe is traced every so many frames
     private const int MaxInstances = 32768, MaxBlocks = 131072;
     private const float NoGround = -1e9f;
+    private const float GroundReach = 272f; // the coarsest level reaches 256 m from the camera, and moves in steps of 32
     private static readonly float[] OutdoorSpacings = [2f, 5f, 10f];
     private static readonly float[] Spacings3 = [1f, 3f, 9f]; // without a ground, where layers are as far apart as columns
     private const float Raised = 0.3f; // of a spacing: no layer lies in a floor at 0
@@ -110,22 +111,19 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
     private readonly Vector3[] _corners = new Vector3[Levels];
     private readonly Place[] _places = new Place[Cascades];
     private readonly Vector3[] _sky = new Vector3[9];
-    private readonly Vector3[] _layerColors = new Vector3[TerrainData.MaxLayers];
     private readonly ProbeBakeSceneBuilder _colors = new();
-    private Material? _groundMaterial;
-    private int _layerCount;
-    private Vector3 _groundColor;
+    private readonly GiGrounds _grounds;
     private int _instanceCount, _blockCount, _buildingCount, _next;
     private Scene _frame;
     private uint _frames;
     private bool _prepared, _started, _hasGround;
     private WorldCell _cell;
-    private (TerrainData? Data, int Version, Vector3 Place) _groundOf;
     private (Vector3 Direction, Vector3 Light, Sky? Sky, float Energy, Vector3 Color, AmbientSource Source) _skyOf;
 
     public VoxelGiRenderer(IVulkanContext ctx)
     {
         _ctx = ctx;
+        _grounds = new GiGrounds(LookOf);
         var slots = new ComputeBufferSlot[Bindings];
         for (var i = 0; i < Bindings; i++)
             slots[i] = new ComputeBufferSlot($"b{i}", i, i is 0 or 1 or 2 or 3 or 7 or 9);
@@ -175,14 +173,9 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         var fresh = !_started || _cell != world.OriginCell;
         _cell = world.OriginCell;
-        var ground = FindGround(world);
-        var groundIs = (ground?.Data, ground?.Data.Version ?? 0, ground?.Position ?? default);
-        var newGround = fresh || groundIs != _groundOf;
-        fresh |= (groundIs.Data is null) != (_groundOf.Data is null);
-        _groundOf = groundIs;
-        _hasGround = ground is not null;
-        if (newGround && ground is not null)
-            FindGroundColors(ground);
+        var newGround = _grounds.Gather(world.Grounds, camera, GroundReach) || fresh;
+        fresh |= _grounds.Any != _hasGround;
+        _hasGround = _grounds.Any;
 
         if (fresh || _next == 0 || _scene.HasNew)
         {
@@ -200,17 +193,17 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
         if (fresh)
         {
             for (var level = 0; level < Levels; level++)
-                Build(level, camera, ground);
+                Build(level, camera);
             _next = 0;
         }
         else
         {
-            Build(_next, camera, ground);
+            Build(_next, camera);
             _next = (_next + 1) % Levels;
         }
 
         for (var c = 0; c < Cascades; c++)
-            Move(c, camera, ground, newGround);
+            Move(c, camera, newGround);
         Light(world);
         _frame.Fresh = fresh ? 1u : 0u;
         _frame.Frame = _frames++;
@@ -350,39 +343,20 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
 
     private Vector3 Corner(int cascade) => new Vector3(_places[cascade].X, _hasGround ? 0f : _places[cascade].Y + Raised, _places[cascade].Z) * Spacings[cascade];
 
-    private static TerrainGround? FindGround(World3D world)
-    {
-        foreach (var ground in world.Grounds)
-        {
-            if (ground.Shown)
-                return ground;
-        }
-
-        return null;
-    }
-
-    private void FindGroundColors(TerrainGround ground)
-    {
-        if (ReferenceEquals(_groundMaterial, ground.Material) && _groundMaterial is not null)
-            return;
-        _groundMaterial = ground.Material;
-        var layers = ground.Data.Profile == TerrainProfile.Realistic ? _colors.LayerAlbedos(ground.Material) : [];
-        _layerCount = Math.Min(layers.Length, _layerColors.Length);
-        layers.AsSpan(0, _layerCount).CopyTo(_layerColors);
-        _groundColor = _colors.MaterialAlbedo(ground.RenderMaterial).Color;
-    }
+    private GiGrounds.Look LookOf(TerrainGround ground) => new(ground.RenderMaterial,
+        ground.Data.Profile == TerrainProfile.Realistic ? _colors.LayerAlbedos(ground.Material) : [], _colors.MaterialAlbedo(ground.RenderMaterial).Color);
 
     // Puts a level around the camera and lists what stands in it.
-    private void Build(int level, Vector3 camera, TerrainGround? ground)
+    private void Build(int level, Vector3 camera)
     {
         var cell = FinestVoxel * (1 << level);
         var snap = cell * 4f; // it moves in steps, so that voxels stay as they are for longer
         var corner = new Vector3(MathF.Floor(camera.X / snap) * snap, MathF.Floor(camera.Y / snap) * snap, MathF.Floor(camera.Z / snap) * snap)
             - new Vector3(VoxelsX, VoxelsY, VoxelsZ) * (cell * 0.5f);
-        if (ground is not null)
+        if (_hasGround)
         {
             // Trees stand on the ground: most of a level is above it, however high the camera flies.
-            corner.Y = MathF.Floor((ground.HeightAt(camera.X, camera.Z) - cell * VoxelsY * 0.25f) / snap) * snap;
+            corner.Y = MathF.Floor((_grounds.HeightAt(camera.X, camera.Z) - cell * VoxelsY * 0.25f) / snap) * snap;
         }
 
         corner.Y -= cell * 0.5f; // a floor at 0 is in the middle of a voxel, so that it does not reach far up
@@ -415,35 +389,35 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
             _instanceCount++;
         }
 
-        if (ground is not null)
+        if (_hasGround)
         {
             var into = _newGround.AsSpan(_buildingCount * Columns, Columns);
             for (var z = 0; z < Ground; z++)
             {
                 for (var x = 0; x < Ground; x++)
-                    into[z * Ground + x] = ColumnAt(ground, corner.X + (x + 0.5f) * cell, corner.Z + (z + 0.5f) * cell);
+                    into[z * Ground + x] = ColumnAt(corner.X + (x + 0.5f) * cell, corner.Z + (z + 0.5f) * cell);
             }
         }
 
         _building[_buildingCount++] = (level, first, _blockCount - first);
     }
 
-    private (float, uint) ColumnAt(TerrainGround ground, float x, float z)
+    private (float, uint) ColumnAt(float x, float z)
     {
-        if (!ground.Contains(x, z))
+        if (_grounds.At(x, z) is not var (ground, look))
             return (NoGround, 0);
-        var color = _groundColor;
+        var color = look.Flat;
         if (ground.WaterDepthAt(x, z) > 0.05f)
         {
             color = new Vector3(0.05f);
         }
-        else if (_layerCount > 0)
+        else if (look.Layers.Length > 0)
         {
             var (sum, total) = (Vector3.Zero, 0f);
-            for (var l = 0; l < _layerCount; l++)
+            for (var l = 0; l < Math.Min(look.Layers.Length, TerrainData.MaxLayers); l++)
             {
                 var weight = ground.LayerWeightAt(l, x, z);
-                (sum, total) = (sum + _layerColors[l] * weight, total + weight);
+                (sum, total) = (sum + look.Layers[l] * weight, total + weight);
             }
 
             if (total > 0f)
@@ -454,15 +428,15 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
     }
 
     // Keeps a cascade around the camera. Its probes stay where they are; the ones left behind become those ahead.
-    private void Move(int cascade, Vector3 camera, TerrainGround? ground, bool newGround)
+    private void Move(int cascade, Vector3 camera, bool newGround)
     {
         var spacing = Spacings[cascade];
         var place = new Place((int)MathF.Round(camera.X / spacing) - Probes / 2,
-            ground is null ? (int)MathF.Round(camera.Y / spacing) - Layers * 3 / 4 : 0, (int)MathF.Round(camera.Z / spacing) - Probes / 2);
+            _hasGround ? 0 : (int)MathF.Round(camera.Y / spacing) - Layers * 3 / 4, (int)MathF.Round(camera.Z / spacing) - Probes / 2);
         if (place == _places[cascade] && !newGround)
             return;
         _places[cascade] = place;
-        if (ground is null)
+        if (!_hasGround)
             return;
         var corner = Corner(cascade);
         for (var z = 0; z < Probes; z++)
@@ -470,9 +444,7 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
             for (var x = 0; x < Probes; x++)
             {
                 // Past the edge of the map: the height at the edge.
-                var (gx, gz) = (corner.X + x * spacing, corner.Z + z * spacing);
-                var (low, size) = (ground.Position, ground.Data.Grid.Size);
-                _probeGround[(cascade * Probes + z) * Probes + x] = ground.HeightAt(Math.Clamp(gx, low.X, low.X + size), Math.Clamp(gz, low.Z, low.Z + size));
+                _probeGround[(cascade * Probes + z) * Probes + x] = _grounds.HeightAt(corner.X + x * spacing, corner.Z + z * spacing);
             }
         }
     }
