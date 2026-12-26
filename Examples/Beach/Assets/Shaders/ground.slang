@@ -20,6 +20,23 @@ float relief(float2 p, float rock)
     return lerp(sand, 0.28 * fbm(p * 1.4 + 9.0, 4), rock);
 }
 
+/// How wet waves have left the sand around a place. The simulation knows it by cell; over a few cells it fades out, as sand draws water.
+float reachedAround(float2 place, Material m)
+{
+    uint across, down;
+    m.drift.GetDimensions(across, down);
+    float cell = m.patchSize / float(across);
+    float sum = 0.16 * m.drift.Sample(place / m.patchSize + 0.5).w;
+    for (int i = 0; i < 12; i++)
+    {
+        float2 way;
+        sincos(i * 1.0472 + (i < 6 ? 0.0 : 0.5236), way.x, way.y);
+        sum += (i < 6 ? 0.09 : 0.05) * m.drift.Sample((place + (i < 6 ? 1.1 : 2.3) * cell * way) / m.patchSize + 0.5).w;
+    }
+
+    return sum;
+}
+
 void fragment(inout SurfaceFragment s, Material m)
 {
     float3 world = mul(float4(s.vertex, 1.0), s.invViewMatrix).xyz;
@@ -34,21 +51,13 @@ void fragment(inout SurfaceFragment s, Material m)
     float covered = max(water.x - world.y, 0.0) * step(0.0, water.y);
     // What a wave has reached dries from the simulation; close above the sea the sand draws water up and stays damp. It dries in patches.
     // The edge runs unevenly through the sand, and around it the damp creeps on a little.
-    float2 astray = (float2(fbm(world.xz * 1.7, 3), fbm(world.xz * 1.7 + 23.0, 3)) - 0.5) * 0.5;
-    float lately = 0.0;
-    float creeping = 0.0;
-    if (inside)
-        for (int i = 0; i < 6; i++)
-        {
-            float2 way;
-            sincos(i * 1.0472, way.x, way.y);
-            lately += m.drift.Sample((world.xz + astray + 0.09 * way) / m.patchSize + 0.5).w / 6.0;
-            creeping += m.drift.Sample((world.xz + astray + 0.38 * way) / m.patchSize + 0.5).w / 6.0;
-        }
+    float2 astray = (float2(fbm(world.xz * 1.7, 3), fbm(world.xz * 1.7 + 23.0, 3)) - 0.5) * 0.7
+        + (float2(valueNoise(world.xz * 9.0), valueNoise(world.xz * 9.0 + 41.0)) - 0.5) * 0.12;
+    float lately = inside ? reachedAround(world.xz + astray, m) : 0.0;
     float dampTo = 0.1 + 0.08 * (fbm(world.xz * 0.35, 2) - 0.5);
     float damp = 0.6 * (1.0 - smoothstep(dampTo - 0.08, dampTo + 0.08, world.y));
     float drying = 0.3 * fbm(world.xz * 0.9 + 11.0, 3);
-    float wet = max(max(smoothstep(0.0, 0.01, covered), damp), max(smoothstep(drying, drying + 0.45, lately), 0.45 * smoothstep(0.1, 0.8, creeping)));
+    float wet = max(max(smoothstep(0.0, 0.01, covered), damp), smoothstep(0.02 + drying, 0.75 + drying, lately + 0.12 * (valueNoise(world.xz * 23.0) - 0.5) * lately));
     // A film of water lies on it for a few seconds and mirrors the sky.
     float film = smoothstep(0.86, 0.98, lately) * (1.0 - rock);
 
