@@ -123,6 +123,8 @@ public sealed class TreeMesh : Resource
 
     private readonly Dictionary<(Material?, Material?), TreeImpostor> _impostors = [];
     private readonly Lock _impostorGate = new();
+    private readonly Dictionary<(Material?, Material?), TreeVoxels> _voxels = [];
+    private readonly Lock _voxelGate = new();
 
     /// <summary>
     /// The octahedral impostor of the finest level (LowPoly: the coarsest) drawn with <paramref name="bark"/> and <paramref name="leaves"/>
@@ -142,6 +144,21 @@ public sealed class TreeMesh : Resource
             Log.Debug($"[Trees] Baked the impostor of '{Options?.ResourceName}' seed {Seed} in {watch.Elapsed.TotalMilliseconds:0} ms.");
             _impostors.Add((bark, leaves), impostor);
             return impostor;
+        }
+    }
+
+    /// <summary>The finest level drawn with <paramref name="bark"/> and <paramref name="leaves"/> as cubes (<see cref="TreeVoxelBaker"/>), kept like the impostor.</summary>
+    internal TreeVoxels GetVoxels(Material? bark, Material? leaves)
+    {
+        lock (_voxelGate)
+        {
+            if (_voxels.TryGetValue((bark, leaves), out var voxels))
+                return voxels;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            voxels = TreeVoxelBaker.BakeCached(Style == TreeStyle.LowPoly ? Lods[^1] : Lods[0], bark, leaves);
+            Log.Debug($"[Trees] Baked the voxels of '{Options?.ResourceName}' seed {Seed} in {watch.Elapsed.TotalMilliseconds:0} ms.");
+            _voxels.Add((bark, leaves), voxels);
+            return voxels;
         }
     }
 

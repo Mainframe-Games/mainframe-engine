@@ -17,7 +17,7 @@ namespace MainframeEngine;
 /// Vulkan rendering backend.
 /// Implements IVulkanContext so shapes can record draw commands into the active command buffer.
 /// </summary>
-internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext, IFrameStreamSource, IGpuSceneHost
+internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext, IFrameStreamSource, IGpuSceneHost, IAtomic64Host
 {
     private readonly IWindow _window;
 
@@ -51,6 +51,9 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
 
     /// <inheritdoc/>
     public ulong MaxGpuSceneBuffer { get; private set; }
+
+    /// <inheritdoc/>
+    public bool HasBufferAtomic64 { get; private set; }
 
     private bool _textureCompressionBC;       // the textureCompressionBC feature is enabled
     private readonly Dictionary<Format, bool> _sampledFormats = [];
@@ -1056,7 +1059,6 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             extensionList.Add("VK_KHR_portability_subset");
         AddPresentationExtensions(extensionList); // sRGB swapchain with a UNORM overlay view, when available
         _deviceFaultEnabled = QueryDeviceFault(extensionList, out var faultFeatures); // G15: VK_EXT_device_fault, when available
-        var deviceExtensions = extensionList.ToArray();
 
         // The lit shaders index their shadow sampler arrays with a loop counter, which needs
         // shaderSampledImageArrayDynamicIndexing (supported by MoltenVK, lavapipe and desktop GPUs).
@@ -1066,8 +1068,10 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         // Point shadows are one cube array (ADR 0285; in core-feature terms every desktop GPU, MoltenVK and ABP 2022).
         if (!supported.ImageCubeArray)
             throw new VulkanException("[Vulkan] imageCubeArray is not supported; point-light shadows need it.");
+        HasBufferAtomic64 = supported.ShaderInt64 && QueryAtomic64(extensionList);
         var features = new PhysicalDeviceFeatures
         {
+            ShaderInt64 = HasBufferAtomic64, // voxel trees in one run; optional
             ImageCubeArray = true,
             ShaderSampledImageArrayDynamicIndexing = supported.ShaderSampledImageArrayDynamicIndexing,
             SamplerAnisotropy = supported.SamplerAnisotropy, // material textures (M3); optional
@@ -1083,6 +1087,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             _vk.GetPhysicalDeviceProperties(_physicalDevice, out var deviceProps);
             _maxSamplerAnisotropy = deviceProps.Limits.MaxSamplerAnisotropy;
         }
+        var deviceExtensions = extensionList.ToArray();
         var createInfo = new DeviceCreateInfo
         {
             SType = StructureType.DeviceCreateInfo,
@@ -1094,6 +1099,14 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         };
         if (_deviceFaultEnabled)
             createInfo.PNext = &faultFeatures;
+        var atomicFeatures = new PhysicalDeviceShaderAtomicInt64Features
+        {
+            SType = StructureType.PhysicalDeviceShaderAtomicInt64Features,
+            PNext = createInfo.PNext,
+            ShaderBufferInt64Atomics = true,
+        };
+        if (HasBufferAtomic64)
+            createInfo.PNext = &atomicFeatures;
 
         if (_vk!.CreateDevice(_physicalDevice, in createInfo, null, out _device) != Result.Success)
             throw new VulkanException("[Vulkan] Failed to create logical device!");
@@ -1103,6 +1116,21 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         _vk!.GetDeviceQueue(_device, indices.PresentFamily!.Value, 0, out _presentQueue);
 
         SilkMarshal.Free((nint)createInfo.PpEnabledExtensionNames);
+    }
+
+    // Called while building the device: enables VK_KHR_shader_atomic_int64 when the device has it for buffers.
+    private bool QueryAtomic64(List<string> extensions)
+    {
+        const string extension = "VK_KHR_shader_atomic_int64";
+        if (Environment.GetEnvironmentVariable("MAINFRAME_NO_ATOMIC64") == "1" || !IsDeviceExtensionAvailable(_physicalDevice, extension))
+            return false;
+        var query = new PhysicalDeviceShaderAtomicInt64Features { SType = StructureType.PhysicalDeviceShaderAtomicInt64Features };
+        var features2 = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = &query };
+        _vk!.GetPhysicalDeviceFeatures2(_physicalDevice, &features2);
+        if (!query.ShaderBufferInt64Atomics)
+            return false;
+        extensions.Add(extension);
+        return true;
     }
 
     private void CreateSwapchain(SwapchainKHR oldSwapchain = default)

@@ -22,7 +22,7 @@ The node tree is gone since [#381](https://github.com/Mainframe-Games/mainframe-
 | `Node3D` and `Node2D`, `AddChild`, `Reparent` | [`Parent`](../../engine/transforms.md), `World.Hierarchy.ChildrenOf`, `LocalTransform`/`GlobalTransform`, in 2D `LocalTransform2D`/`GlobalTransform2D` | Propagation happens once per frame at a fixed point | |
 | `PackedScene.Instantiate()` | A prefab spawned through `Commands` | Spawned entities appear at the next sync point | [MF2007](#MF2007) |
 | `PackedScene.Pack`, `SceneSaver.Save` | [`EntityScene.FromWorld(…).Save`](../../assets/entity-scenes.md#saving) | Every component is written; there is no `Owner` that leaves some out | [MF2007](#MF2007) |
-| `ISceneLoadable` | None: start a task in the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems), and have a system take its result | The loading screen does not wait for it | |
+| `ISceneLoadable` | [`SceneTree.AddToSceneAsync`](../../assets/scene-serialization.md#a-part-made-by-code) with a function that makes entities on a worker | Show a `LoadingScreen` with it for the game to wait | |
 | `SceneTree.InstantiateSceneAsync`, `SceneLoad.Scene` | `ResourceLoader.LoadThreaded<EntityScene>`, then `Spawn` | Spawn on the main thread or through `Commands` | |
 | `RemovedNodeTypes`, `MissingNode` | A `[SerializedMigration]` on the component | A component that no type has is an error, not kept as it was | |
 | `QueueFree`, `CallDeferred` | `Commands.Despawn`, [commands](../../engine/ecs.md#commands) at the next sync point; `SceneTree.CallDeferred` stays for other code | Commands run between systems, not at the end of the frame | |

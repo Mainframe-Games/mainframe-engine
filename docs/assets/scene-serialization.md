@@ -182,8 +182,8 @@ returns a `SceneLoad`. Most of the work runs on a worker thread:
 | `WarmingUp` | main | `WarmUpFrames` (default 2) frames rendered behind the loading screen |
 | `Done` / `Failed` / `Canceled` | — | `Completed` is raised; `Error` holds a failure |
 
-- **A game's own data** is not part of the load. The [setup](../engine/project-and-gamehost.md#a-game-of-systems) starts a task for what
-  takes long, and a system takes the result when it is there.
+- **A game's own data** is not part of the load. What a game generates, such as a valley, it adds as [a part made by code](#a-part-made-by-code). For other data, the
+  [setup](../engine/project-and-gamehost.md#a-game-of-systems) starts a task, and a system takes the result when it is there.
 - **Progress** (`Progress`, 0–1, never back) weights the stages: loading 10 %, preparing 55 %, decoding 12 %,
   entering 5 %, warming up 18 %. `StageText` says what the stage does.
 - **`ImagePrefetch`** (internal): while a load runs, textures created on its flow (`Texture2D.FromFile`, and
@@ -207,6 +207,26 @@ returns a `SceneLoad`. Most of the work runs on a worker thread:
   pacing), `ImagePrefetchTests` (late textures), `LoadingScreenTests`.
 - References from files resolve by UID first; the path is only a hint, so a moved file still loads (with a
   warning when the UID is unknown but the hint exists).
+
+### A part made by code
+
+`SceneTree.AddToSceneAsync(name, build, options?)` adds entities that code makes to the current scene, without stopping the game:
+
+```csharp
+var load = game.Tree.AddToSceneAsync("valley", progress =>
+{
+    using var world = new World();          // on a worker: nothing here touches the game's world
+    progress.Report(0.1f, "Raising hills"); // for the loading screen; throws once the load is cancelled
+    world.Spawn(LocalTransform.Identity, new Terrain(ResourceHandle.Of(MakeGround())));
+    return EntityScene.FromWorld(world);
+});
+LoadingScreen.Show(game.Tree, load);        // only when the game has to wait for it
+```
+
+- It goes through the stages above: `Loading` is `build`, then the meshes of terrain, trees and forests, and the images of textures, are prepared on workers too.
+- The entities are spawned at the start of a frame. `SceneLoad.Added` finds them by name. They leave with the scene they were added to.
+- `SceneTree.IsLoading` is true until it is done, so captures and `--max-frames` wait for it. Several parts can load at a time.
+- Another scene, or the end of the game, cancels it. When `build` throws, the load has `Failed`, and the scene stays as it is.
 
 ## Saving
 

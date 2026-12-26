@@ -75,7 +75,7 @@ public sealed class SceneLoad
 {
     // Stage weights of the progress bar (sum 1): terrain and trees dominate heavy scenes.
     private const float LoadingWeight = 0.1f, PreparingWeight = 0.55f, DecodingWeight = 0.12f,
-        EnteringWeight = 0.05f, WarmingUpWeight = 0.18f;
+        EnteringWeight = 0.05f, WarmingUpWeight = 0.18f, BuildingWeight = 0.35f;
 
     private const int PreparingSteps = 3;
 
@@ -94,15 +94,19 @@ public sealed class SceneLoad
     private string? _stageDetail;
     private bool _completedRaised;
     private bool _pacing;
+    private readonly Func<SceneBuildProgress, EntityScene>? _build; // for a part that code makes, instead of a file
+    private readonly SceneBuildProgress? _building;
 
-    internal SceneLoad(SceneTree tree, string pathOrUid, SceneLoadOptions options)
+    internal SceneLoad(SceneTree tree, string pathOrUid, SceneLoadOptions options, Func<SceneBuildProgress, EntityScene>? build = null)
     {
         _tree = tree;
         Path = pathOrUid;
         Options = options;
+        _build = build;
+        _building = build is null ? null : new SceneBuildProgress(_cancel.Token);
     }
 
-    /// <summary>The scene's path or UID.</summary>
+    /// <summary>The scene's path or UID; the name that was given to a part of a scene (<see cref="SceneTree.AddToSceneAsync"/>).</summary>
     public string Path { get; }
 
     public SceneLoadOptions Options { get; }
@@ -134,6 +138,9 @@ public sealed class SceneLoad
 
     /// <summary>Time since the load started.</summary>
     public TimeSpan Elapsed => _watch.Elapsed;
+
+    /// <summary>The entities of a part that was added to the scene (<see cref="SceneTree.AddToSceneAsync"/>), from <see cref="SceneLoadStage.WarmingUp"/> on; else null.</summary>
+    public SceneEntities? Added { get; private set; }
 
     /// <summary>Called on the main thread once the scene is current, before anything of it runs. What it throws is not a failure of the load.</summary>
     internal Action? Entered { get; set; }
@@ -183,7 +190,7 @@ public sealed class SceneLoad
         var token = _cancel.Token;
         _prefetch?.CollectOnCurrentFlow(); // the textures this flow (and the tasks it starts) creates decode ahead
         SetStage(SceneLoadStage.Loading);
-        var scene = _scene = ResourceLoader.Load<EntityScene>(Path); // reading it makes the prefab, meshes and materials
+        var scene = _scene = _build?.Invoke(_building!) ?? ResourceLoader.Load<EntityScene>(Path); // reading it makes the prefab, meshes and materials
         token.ThrowIfCancellationRequested();
 
         SetStage(SceneLoadStage.Preparing);
@@ -272,7 +279,10 @@ public sealed class SceneLoad
         SetStage(SceneLoadStage.Entering);
         var scene = _scene!;
         _scene = null;
-        _tree.EnterLoadedScene(scene);
+        if (_build is null)
+            _tree.EnterLoadedScene(scene);
+        else
+            Added = _tree.EnterPart(scene);
 
         // PaceWarmUp: textures the scene's first frames use that no load prepared (process-wide caches made them earlier)
         // decode on the pool too, and new GPU resources spread over frames; the warm-up waits for both.
@@ -321,7 +331,8 @@ public sealed class SceneLoad
     {
         if (Stage == SceneLoadStage.Done || _worker is { IsCompleted: false })
             return;
-        _scene?.Release();
+        if (_scene is { ReferenceCount: > 0 } scene)
+            scene.Release();
         _scene = null;
     }
 
@@ -352,11 +363,13 @@ public sealed class SceneLoad
         switch (stage)
         {
             case SceneLoadStage.Loading:
-                value = 0f;
-                text = "Loading";
+                value = _building is { } part ? BuildingWeight * part.Fraction : 0f;
+                text = _building?.Text ?? "Loading";
                 break;
             case SceneLoadStage.Preparing:
-                value = LoadingWeight + PreparingWeight * _prepared / PreparingSteps;
+                // What code builds takes most of the time that a file has for its meshes.
+                var before = _building is null ? LoadingWeight : BuildingWeight;
+                value = before + (LoadingWeight + PreparingWeight - before) * _prepared / PreparingSteps;
                 text = "Preparing the world";
                 break;
             case SceneLoadStage.Decoding:

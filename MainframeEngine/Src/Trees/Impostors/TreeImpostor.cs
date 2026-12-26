@@ -250,6 +250,32 @@ public static class TreeImpostorBaker
         options ??= new TreeImpostorOptions();
         using var hash = TreeBakeCache.Hasher("impostor");
         TreeBakeCache.Add(hash, $"{options.Frames}|{options.CellSize}|{options.Hemi}|{options.Supersample}|{mesh.SurfaceCount}|");
+        AddLook(hash, mesh, bark, leaves);
+
+        var entry = TreeBakeCache.Name(hash, "impostor");
+        if (Load(entry) is { } cached)
+            return cached;
+        var impostor = Bake(mesh, bark, leaves, options);
+        TreeBakeCache.Write(entry, writer =>
+        {
+            writer.Write(impostor.Frames);
+            writer.Write(impostor.CellSize);
+            writer.Write(impostor.Hemi);
+            writer.Write(impostor.Center.X);
+            writer.Write(impostor.Center.Y);
+            writer.Write(impostor.Center.Z);
+            writer.Write(impostor.Radius);
+            writer.Write(impostor.Cutoff);
+            TreeBakeCache.WriteBytes(writer, impostor.AlbedoPixels);
+            TreeBakeCache.WriteBytes(writer, impostor.NormalPixels);
+            TreeBakeCache.WriteBytes(writer, impostor.DetailPixels);
+        });
+        return impostor;
+    }
+
+    /// <summary>Adds what a bake of <paramref name="mesh"/> with these materials sees: the surfaces' arrays, the materials and their textures.</summary>
+    internal static void AddLook(System.Security.Cryptography.IncrementalHash hash, Mesh mesh, Material? bark, Material? leaves)
+    {
         for (var s = 0; s < mesh.SurfaceCount; s++)
         {
             var surface = mesh.GetSurface(s);
@@ -279,26 +305,6 @@ public static class TreeImpostorBaker
                     break;
             }
         }
-
-        var entry = TreeBakeCache.Name(hash, "impostor");
-        if (Load(entry) is { } cached)
-            return cached;
-        var impostor = Bake(mesh, bark, leaves, options);
-        TreeBakeCache.Write(entry, writer =>
-        {
-            writer.Write(impostor.Frames);
-            writer.Write(impostor.CellSize);
-            writer.Write(impostor.Hemi);
-            writer.Write(impostor.Center.X);
-            writer.Write(impostor.Center.Y);
-            writer.Write(impostor.Center.Z);
-            writer.Write(impostor.Radius);
-            writer.Write(impostor.Cutoff);
-            TreeBakeCache.WriteBytes(writer, impostor.AlbedoPixels);
-            TreeBakeCache.WriteBytes(writer, impostor.NormalPixels);
-            TreeBakeCache.WriteBytes(writer, impostor.DetailPixels);
-        });
-        return impostor;
     }
 
     private static TreeImpostor? Load(string entry)
@@ -350,7 +356,7 @@ public static class TreeImpostorBaker
 
     // A material's look in the bake: albedo texture × colour, its alpha test, two-sided cards, a foliage thickness map; leaves
     // mask 1. Hidden fragments are skipped (no layer count: the thickness comes from the material's map).
-    private static BakeMaterial BakeMaterialOf(Material? material, Dictionary<Texture2D, BakeTexture> textures, bool leaves)
+    internal static BakeMaterial BakeMaterialOf(Material? material, Dictionary<Texture2D, BakeTexture> textures, bool leaves)
     {
         Texture2D? texture = null;
         Texture2D? thickness = null;

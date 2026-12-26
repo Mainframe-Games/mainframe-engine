@@ -74,6 +74,13 @@ public struct Forest(ResourceHandle<TreePlacements> trees)
     public float ImpostorDistance;
 
     /// <summary>
+    /// From how far, in m, a tree is drawn as cubes of 5 to 40 cm, each about two pixels large (docs/worlds/voxel-trees.md): up to <see cref="ImpostorDistance"/>, or to
+    /// <see cref="MaxDistance"/>; 0 (default) for never. They are lit as leaves and bark are, cost much less than leaf cards of the same size and keep their depth, but do not
+    /// move in the wind, so begin where that is hard to see: 25 m or more. The trees still cast the shadows of their meshes. Only the main view shows them.
+    /// </summary>
+    public float VoxelDistance;
+
+    /// <summary>
     /// The share of each impostor's silhouette that casts into the sun's shadow maps (<see cref="ImpostorMaterial3D.ShadowDensity"/>,
     /// ADR 0172): 1 (default) casts the whole baked view; less lets light through the far trees' canopies, as the sparse mesh
     /// levels do.
@@ -152,6 +159,7 @@ public struct Forest(ResourceHandle<TreePlacements> trees)
         Lod2Distance = Lod2Distance,
         MaxDistance = MaxDistance,
         ImpostorDistance = ImpostorDistance,
+        VoxelDistance = VoxelDistance,
         ImpostorShadowDensity = ImpostorShadowDensity,
         ImpostorFrames = ImpostorFrames,
         ImpostorResolution = ImpostorResolution,

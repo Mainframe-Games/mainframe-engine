@@ -46,6 +46,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
     private MeshRenderer? _meshes;
     private ParticleRenderer? _particles;
     private Text3DRenderer? _text3D;
+    private VoxelTreeRenderer? _voxelTrees; // docs/worlds/voxel-trees.md
     private SubViewportCompositor? _compositor;
     private ObjectIdPicker? _rootPicker;
     private WaterSceneTextures? _mainWater; // ADR 0173: the main view's scene copy for refracting water
@@ -518,6 +519,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         PrepareOcclusion(camera);
         if (world.HasGeometry && camera is not null)
             Meshes!.Prepare(_mainDraws, world, camera, collectCasters: ShadowsEnabled);
+        if (world.VoxelForests.Count > 0)
+            (_voxelTrees ??= new VoxelTreeRenderer(vk, Shadows)).Prepare(world.VoxelForests);
         if (world.HasLabels)
             Text3D?.Prepare(world); // ADR 0258: glyph runs and atlas pages before the frame records
 
@@ -1060,7 +1063,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             host.ShadowDescriptors = _shadows;
             needs = host.PostEffects.GetNeeds(host.PostSettings);
         }
-        if (ForceDepthPrepass || TestsOcclusion)
+        if (ForceDepthPrepass || TestsOcclusion || root.World3D.VoxelForests.Count > 0)
             needs |= PostEffectNeeds.DepthPrepass;
         if (ForceProjectionJitter)
             needs |= PostEffectNeeds.Jitter;
@@ -1180,8 +1183,10 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
             meshes.Prepare(_mainDraws, world, camera!, collectCasters: ShadowsEnabled); // no-op when PrepareFrame ran
         }
 
+        _voxelTrees?.Record(world, camera!, vk.CurrentCommandBuffer);
         host.BeginPrepass();
         meshes?.DrawPrepass(_mainDraws, vk.CurrentCommandBuffer);
+        _voxelTrees?.DrawDepth(vk.CurrentCommandBuffer);
         host.EndPrepass();
         _prepassFrame = vk.FrameNumber;
         if (_pyramid is not null)
@@ -1401,6 +1406,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         {
             if (!opaqueDrawn)
                 meshes.DrawOpaque(draws, cb);
+            if (ReferenceEquals(draws, _mainDraws) && !afterPost && draws.Prepassed)
+                _voxelTrees?.Draw(cb);
 
             // ADR 0173: refracting water reads what the opaque half drew: split the scene pass around a scene copy.
             if (draws.SceneReaders > 0 && target.Depth is { } depth)
@@ -1621,6 +1628,8 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         _pyramid = null;
         _meshes?.Dispose();
         _meshes = null;
+        _voxelTrees?.Dispose();
+        _voxelTrees = null;
         _particles?.Dispose();
         _particles = null;
         _text3D?.Dispose();

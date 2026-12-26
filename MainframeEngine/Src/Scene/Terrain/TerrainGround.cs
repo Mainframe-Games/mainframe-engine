@@ -378,7 +378,7 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
     public float FoliageDistanceScale
     {
         get;
-        internal set => field = Math.Clamp(value, 0.1f, 2f);
+        internal set => field = Math.Clamp(value, 0.1f, 100f);
     } = 1f;
 
     /// <summary>Records edits for undo (<see cref="TerrainEdit.Begin"/> / <see cref="TerrainEdit.End"/>).</summary>
