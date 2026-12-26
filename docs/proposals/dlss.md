@@ -1,7 +1,6 @@
 # Proposal: DLSS upscaling for RTX cards
 
-**Status:** the owner wants DLSS in 2.0, and DLSS 5 usable in the engine too, as far as that can be done without a card to test it on
-(2026-12-26). The [open decisions](#decisions-for-the-owner) are at the end.
+**Status:** D0 to D3 accepted (owner, 2026-12-26), and 2.0 waits for DLSS on Linux (D0 to D2). D4, DLSS 5, waits for NVIDIA's SDK.
 **Milestone:** [DLSS upscaling](https://github.com/Mainframe-Games/mainframe-engine/milestone/19), issue
 [#674](https://github.com/Mainframe-Games/mainframe-engine/issues/674).
 **Pulled by:** the owner, for the Forest and the games on RTX cards.
@@ -166,6 +165,16 @@ One pull request for each of D1 to D3. D0 changes no engine code and D1 does not
 **Stop after D0** if NGX does not run with the driver on cachyos, or if a frame at 1440p costs more than 2.5 ms with network K. The hook
 is then built only if something else needs it.
 
+## Scenarios
+
+- Given a game without the package, or a machine without an RTX card, when it asks for `Scaling3DMode.Dlss`, then it gets TAAU, pixel for pixel, and one
+  log line with the reason.
+- Given an RTX card and the package, when the Forest runs at 0.667, then DLSS brings it to the window's size, with no validation messages and 0 B a frame.
+- Given a scale of 1, when DLSS is on, then the frame is anti-aliased at full resolution (DLAA).
+- Given a camera cut, a resize or a new scale, when the next frame draws, then nothing of the old picture shows in it.
+- Given a download whose hash is wrong, when `mfe add dlss` runs, then it stops and leaves the game as it was.
+- Given a game with DLSS, when it is exported, then the release library and its licence are in it, and the development library never is.
+
 ## Tests
 
 CI has no NVIDIA card, so what it can prove is the hook, not the picture.
@@ -204,7 +213,7 @@ To fill in from D2, on the 3070 Ti in the Forest at 1440p, full screen. The targ
 - **Loading a DLSS library that the player supplies:** a mod's way, not a product's.
 - **Only improving TAAU instead:** it goes on anyway, for the Mac, but it has no trained network.
 
-## Decisions for the owner
+## Decided by the owner (2026-12-26)
 
-1. **NVIDIA's files:** fetched on the developer's machine (recommended), or in our package after a yes from NVIDIA.
-2. **The 2.0 release:** it waits for DLSS, or DLSS follows it. Recommended: D0 to D2 before the release, and Windows (D3) after it if no machine is at hand by then.
+1. **2.0 waits for D0 to D2.** Windows (D3) may follow the release, if no machine is at hand by then.
+2. **NVIDIA's files are fetched on the developer's machine.** The owner accepted the SDK's licence for the work on their Linux PC.
