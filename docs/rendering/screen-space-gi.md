@@ -55,7 +55,7 @@ that light is now measured.
 
 - Memory: two half-resolution images, a full-resolution image of two layers and the reflections' chain, all
   `R16G16B16A16_SFLOAT`. `RenderServer.SsgiGpuMilliseconds` has the GPU time.
-- What is off screen, or behind something, gives no light. Turning the camera makes such light come and go at the edges.
+- What is off screen, or behind something, gives no light ([voxel GI](voxel-gi.md) has that). Turning the camera makes such light come and go at the edges.
 - Normals come from depth, so normal maps do not bend this light.
 - Moving things are looked up where they were by the camera's motion only.
 

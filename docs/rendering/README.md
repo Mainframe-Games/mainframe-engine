@@ -27,6 +27,7 @@ expects: particles, reflections, clouds, level of detail, decals and texture str
 | [Reflection probes](reflection-probes.md) | Captured cube maps for local reflections |
 | [Screen-space reflections](screen-space-reflections.md) | Hi-Z traced reflections for water and opaque surfaces |
 | [Screen-space global illumination](screen-space-gi.md) | Light that surfaces on screen give each other |
+| [Voxel global illumination](voxel-gi.md) | Bounced light and shade worked out while the game runs, with nothing to bake |
 | [Rendering features](rendering-features.md) | Mesh levels of detail, visibility-range fade, decals and HDR sky panoramas |
 | [Texture streaming](texture-streaming.md) | Loading texture detail on demand under a memory budget |
 | [Particles](particles-3d.md) | CPU and GPU particles in 2D and 3D |

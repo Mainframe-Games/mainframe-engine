@@ -73,8 +73,8 @@ public sealed class TaauTests
         Assert.Equal(1f, RenderScaling.ScaleOf(default, default));
 
         // The frame block carries it after the probe fields; every block starts at native (bias 0, gradient scale 1).
-        Assert.Equal(672, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.MipBias)));
-        Assert.Equal(676, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.MipScale)));
+        Assert.Equal(704, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.MipBias)));
+        Assert.Equal(708, (int)Marshal.OffsetOf<FrameData>(nameof(FrameData.MipScale)));
         var data = FrameData.From(Matrix4x4.Identity, Matrix4x4.CreatePerspectiveFieldOfView(1f, 1f, 0.1f, 10f), Vector3.Zero,
             new Extent2D(8, 8), 0f, 1f);
         Assert.Equal((0f, 1f), (data.MipBias, data.MipScale));
