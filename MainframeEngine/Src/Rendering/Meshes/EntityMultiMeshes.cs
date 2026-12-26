@@ -5,15 +5,19 @@ using MainframeEngine.Ecs;
 namespace MainframeEngine;
 
 /// <summary>
-/// The <see cref="MultiMeshInstance"/>s of a tree's entities. There are few, each with a buffer of its own, so they have no rows in the <see cref="RenderWorld"/>: they are
-/// all looked at once a frame, and by each view.
+/// The <see cref="MultiMeshInstance"/>s of a tree's entities. Each has a buffer of its own, so they have no rows in the <see cref="RenderWorld"/>: each view asks
+/// <see cref="Near"/> for those that it may show. A large world has tens of thousands of them, nearly all too far away or too near (the levels of its trees), so what
+/// does not change is not read again, and those out of reach cost a comparison of two boxes.
 /// </summary>
 internal sealed class EntityMultiMeshes(World world)
 {
     private readonly Query _query = world.Query<MultiMeshInstance, LocalTransform>();
     private readonly EntitySlots<Item> _slots = new();
+    private Reach[] _reaches = new Reach[16]; // by slot
     private Action<Item>? _release;
     private IEntityLooks? _renderer;
+    private WorldCell _origin;
+    private uint _frame;
 
     /// <summary>One of them.</summary>
     public sealed class Item
@@ -23,66 +27,190 @@ internal sealed class EntityMultiMeshes(World world)
         public Matrix4x4 Model;
         public uint ObjectId;
         public EntityLook? Look;
+
+        /// <summary>The frame in which its look was brought up to date.</summary>
+        public uint Updated;
+
+        /// <summary>Whether no shadow of it reaches what the camera sees.</summary>
+        public bool ShadowIsFar;
     }
 
-    /// <summary>Those that are to be drawn in this frame.</summary>
-    public List<Item> Shown { get; } = [];
+    // Where an item may be drawn from. Squared distances; an End2 of 0 or less is hidden.
+    private struct Reach
+    {
+        public Vector3 Min;
+        public float Begin2;
+        public Vector3 Max;
+        public float End2;
+        public bool Measured; // false: only the item itself knows
+        public bool CastsFar; // into the coarse shadow passes, at any distance
+    }
 
     /// <summary>Whether there is one, or was one.</summary>
     public bool Any => _slots.InUse > 0 || !_query.IsEmpty;
 
-    /// <summary>Reads them, before the first view of a frame.</summary>
-    public void Extract(IEntityLooks renderer, WorldCell origin)
+    /// <summary>How many there are, hidden ones too.</summary>
+    public int Count => _slots.InUse;
+
+    /// <summary>Reads what changed since <paramref name="lastRun"/>, before the first view of a frame.</summary>
+    public void Extract(IEntityLooks renderer, WorldCell origin, uint lastRun)
     {
         _renderer = renderer;
-        Shown.Clear();
+        _frame++;
         if (!Any)
             return;
-        _slots.Begin();
+        var all = origin != _origin;
+        _origin = origin;
+        var rows = 0;
         foreach (var chunk in _query)
         {
-            var instances = chunk.ReadColumn<MultiMeshInstance>();
-            var ranges = chunk.Has<VisibilityRange>() ? chunk.ReadColumn<VisibilityRange>() : default;
-            for (var i = 0; i < instances.Length; i++)
-            {
-                var slot = instances[i].Slot;
-                if (!_slots.Meet(slot, chunk.Entities[i]))
-                {
-                    slot = _slots.Give(chunk.Entities[i], static () => new Item());
-                    chunk.Column<MultiMeshInstance>()[i].Slot = slot;
-                }
-
-                var item = _slots[slot];
-                item.Given = instances[i];
-                item.Range = ranges.IsEmpty ? default : ranges[i];
-                item.ObjectId = EntityMeshes.ObjectIdBit | (uint)chunk.Entities[i].Index;
-                if (item.Look is null || item.Look.Material != item.Given.Material || item.Look.Overlay != item.Given.Overlay)
-                {
-                    if (item.Look is not null)
-                        renderer.Release(item.Look);
-                    item.Look = new EntityLook(default, item.Given.Material, item.Given.Overlay);
-                }
-
-                item.Look.Multi = item.Given.Instances.Value;
-                if (!item.Given.Visible || item.Look.Multi is null)
-                    continue;
-                renderer.Update(item.Look);
-                if (!item.Look.Ready)
-                    continue;
-                item.Model = EntityPlace.Transform3D(chunk, i, origin).ToMatrix4x4();
-                Shown.Add(item);
-            }
+            rows += chunk.Count;
+            var settings = chunk.HasChanged<MultiMeshInstance>(lastRun) || (chunk.Has<VisibilityRange>() && chunk.HasChanged<VisibilityRange>(lastRun));
+            if (settings || all || (chunk.Has<GlobalTransform>() ? chunk.HasChanged<GlobalTransform>(lastRun) : chunk.HasChanged<LocalTransform>(lastRun))
+                || (chunk.Has<WorldCell>() && chunk.HasChanged<WorldCell>(lastRun)))
+                Read(chunk, origin);
         }
 
-        _slots.TakeBack(_release ??= Release);
+        if (rows != _slots.InUse)
+            TakeBack();
+        if (!SceneLoadPacing.IsActive)
+            return;
+        for (var slot = 1; slot <= _slots.Last; slot++) // behind the loading screen, what is out of reach too: flying there makes no new meshes
+        {
+            if (_reaches[slot].End2 > 0f)
+                Update(_slots[slot]);
+        }
+    }
+
+    /// <summary>
+    /// Adds those to <paramref name="into"/> that a camera may see, or whose shadow it may: all but those that <see cref="IMultiMeshRange.Reach"/> rules out. Those that are
+    /// to be drawn need <see cref="Update"/> first.
+    /// </summary>
+    /// <returns>How many are out of reach.</returns>
+    public int Near(Vector3 camera, ShadowReach? shadows, List<Item> into)
+    {
+        var far = 0;
+        var reaches = _reaches.AsSpan(0, Math.Min(_reaches.Length, _slots.Last + 1));
+        for (var slot = 1; slot < reaches.Length; slot++)
+        {
+            ref readonly var reach = ref reaches[slot];
+            if (reach.End2 <= 0f)
+                continue;
+            if (!reach.Measured)
+            {
+                into.Add(_slots[slot]);
+                continue;
+            }
+
+            var (below, above) = (reach.Min - camera, camera - reach.Max);
+            var nearest = Vector3.Max(Vector3.Max(below, above), Vector3.Zero).LengthSquared();
+            var farthest = Vector3.Max(-below, -above).LengthSquared();
+            var seen = nearest < reach.End2 && farthest >= reach.Begin2;
+            if (!seen && !(reach.CastsFar && shadows is not null))
+            {
+                far++;
+                continue;
+            }
+
+            var item = _slots[slot];
+            item.ShadowIsFar = !item.Given.CastsShadows || shadows?.Holds(new Aabb(reach.Min, reach.Max)) != true;
+            if (seen || !item.ShadowIsFar)
+                into.Add(item);
+            else
+                far++;
+        }
+
+        return far;
+    }
+
+    /// <summary>Brings the mesh and the materials of one that is to be drawn up to date, once a frame. False when there is nothing to draw.</summary>
+    public bool Update(Item item)
+    {
+        var look = item.Look!;
+        if (item.Updated != _frame)
+        {
+            item.Updated = _frame;
+            look.Multi = item.Given.Instances.Value;
+            _renderer!.Update(look);
+        }
+
+        return look.Ready;
     }
 
     /// <summary>Lets go of everything.</summary>
     public void Clear(IEntityLooks? renderer)
     {
         _renderer = renderer;
-        Shown.Clear();
         _slots.Clear(_release ??= Release);
+        Array.Clear(_reaches);
+    }
+
+    private void Read(in ChunkView chunk, WorldCell origin)
+    {
+        var instances = chunk.ReadColumn<MultiMeshInstance>();
+        var ranges = chunk.Has<VisibilityRange>() ? chunk.ReadColumn<VisibilityRange>() : default;
+        for (var i = 0; i < instances.Length; i++)
+        {
+            var slot = instances[i].Slot;
+            if (!_slots.IsOf(slot, chunk.Entities[i]))
+            {
+                slot = _slots.Give(chunk.Entities[i], static () => new Item());
+                chunk.Column<MultiMeshInstance>()[i].Slot = slot;
+                if (slot >= _reaches.Length)
+                    Array.Resize(ref _reaches, Math.Max(slot + 1, _reaches.Length * 2));
+            }
+
+            var item = _slots[slot];
+            item.Given = instances[i];
+            item.Range = ranges.IsEmpty ? default : ranges[i];
+            item.ObjectId = EntityMeshes.ObjectIdBit | (uint)chunk.Entities[i].Index;
+            item.Model = EntityPlace.Transform3D(chunk, i, origin).ToMatrix4x4();
+            if (item.Look is null || item.Look.Material != item.Given.Material || item.Look.Overlay != item.Given.Overlay)
+            {
+                if (item.Look is not null)
+                    _renderer!.Release(item.Look);
+                item.Look = new EntityLook(default, item.Given.Material, item.Given.Overlay);
+                item.Updated = 0;
+            }
+
+            _reaches[slot] = ReachOf(item);
+        }
+    }
+
+    private static Reach ReachOf(Item item)
+    {
+        if (!item.Given.Visible || item.Given.Instances.Value is not { } multi)
+            return default;
+        if (multi.Range?.Reach is not { } reach || multi.GpuInstances is not null)
+            return new Reach { End2 = float.PositiveInfinity };
+        var bounds = reach.Bounds.Transform(item.Model);
+        return new Reach
+        {
+            Min = bounds.Min,
+            Max = bounds.Max,
+            Begin2 = reach.Begin <= 0f ? 0f : reach.Begin * reach.Begin,
+            End2 = reach.End > reach.Begin ? reach.End * reach.End : float.Epsilon, // nothing is so near
+            Measured = true,
+            CastsFar = item.Given.CastsShadows && item.Given.ShadowCasterLod == ShadowCasterLod.Coarse,
+        };
+    }
+
+    private void TakeBack()
+    {
+        _slots.Begin();
+        foreach (var chunk in _query)
+        {
+            var instances = chunk.ReadColumn<MultiMeshInstance>();
+            for (var i = 0; i < instances.Length; i++)
+                _slots.Meet(instances[i].Slot, chunk.Entities[i]);
+        }
+
+        _slots.TakeBack(_release ??= Release);
+        for (var slot = 1; slot <= _slots.Last; slot++)
+        {
+            if (_slots.Find(slot) is null)
+                _reaches[slot] = default;
+        }
     }
 
     private void Release(Item item)
