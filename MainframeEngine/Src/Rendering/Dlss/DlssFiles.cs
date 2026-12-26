@@ -15,6 +15,15 @@ internal static class DlssFiles
     public const string Shim = "libmfdlss.so";
     public const string Library = "libnvidia-ngx-dlss.so." + Version;
 
+    /// <summary>The SHA-256 of NVIDIA's release library. The development one, which draws a watermark, has the same name.</summary>
+    public const string LibrarySha256 = "30982c937afed85c96b8d313323de9a650a2eec6de1bb0f714b21750f4ce98f6";
+
+    /// <summary>NVIDIA's licence, which goes wherever the library goes.</summary>
+    public const string License = "NVIDIA-DLSS-LICENSE.txt";
+
+    /// <summary>The folder beside a game's executable that they ship in.</summary>
+    public const string GameFolder = "dlss";
+
     /// <summary>A folder with both files instead of the usual ones, or <c>off</c>.</summary>
     public const string Variable = "MAINFRAME_DLSS";
 
@@ -33,7 +42,7 @@ internal static class DlssFiles
     {
         if (!string.IsNullOrEmpty(overrideValue))
             return !overrideValue.Equals("off", StringComparison.OrdinalIgnoreCase) && IsComplete(overrideValue) ? Path.GetFullPath(overrideValue) : null;
-        var shipped = Path.Combine(applicationFolder, "dlss");
+        var shipped = Path.Combine(applicationFolder, GameFolder);
         return IsComplete(shipped) ? shipped : IsComplete(userFolder) ? userFolder : null;
     }
 

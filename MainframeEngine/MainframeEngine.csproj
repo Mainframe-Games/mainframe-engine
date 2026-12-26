@@ -72,6 +72,7 @@
       <InternalsVisibleTo Include="MainframeEngine.Studio.Daw" /> <!-- its window, built on the shell of DevTools -->
       <InternalsVisibleTo Include="MainframeEngine.DevTools" /> <!-- the debug server of Debug builds of games -->
       <InternalsVisibleTo Include="mfe" /> <!-- mfe sfx renders on the device-less NullAudioEngine -->
+      <InternalsVisibleTo Include="MainframeEngine.Export" /> <!-- the names of the DLSS files that a game ships -->
       <InternalsVisibleTo Include="MainframeEngine.Upgrade" /> <!-- what 1.x scenes have, and entities are made from -->
     </ItemGroup>
 

@@ -128,7 +128,7 @@ public sealed class ExportRunner(ExportEnvironment environment) : IExportRunner
 
             // Stage.
             Report(ExportPhase.Stage, 0f, "Staging");
-            var stageError = Stage(plan, Line);
+            var stageError = Stage(plan, Environment, Line);
             if (stageError is not null)
                 return Failed(preset.Name, stopwatch.Elapsed, warnings, diagnostics, stageError);
             Report(ExportPhase.Stage, 0.5f, "Staging");
@@ -179,7 +179,7 @@ public sealed class ExportRunner(ExportEnvironment environment) : IExportRunner
     }
 
     // Rename the apphost, prune natives, check Steam, filter content, write the project file and the asset index.
-    private static string? Stage(ExportPlan plan, Action<string> line)
+    private static string? Stage(ExportPlan plan, ExportEnvironment environment, Action<string> line)
     {
         var publish = plan.PublishDirectory;
         var apphost = Path.Combine(publish, plan.PublishedApphost);
@@ -208,6 +208,12 @@ public sealed class ExportRunner(ExportEnvironment environment) : IExportRunner
             var missing = required.Where(f => !File.Exists(Path.Combine(publish, f))).ToArray();
             if (missing.Length > 0)
                 return $"Steam is on, but the publish lacks {string.Join(" and ", missing)}: Steam would report NativeLibraryMissing.";
+        }
+
+        if (plan.Desktop.Dlss && plan.Rid == DlssShipping.Rid)
+        {
+            DlssShipping.Copy(environment, publish);
+            line(DlssShipping.Duties);
         }
 
         var removed = ContentFilter.Apply(publish, plan.ProjectDirectory, plan.Preset.Include, plan.Preset.Exclude);

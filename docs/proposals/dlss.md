@@ -1,6 +1,6 @@
 # Proposal: DLSS upscaling for RTX cards
 
-**Status:** D0 to D3 accepted (owner, 2026-12-26), and 2.0 waits for DLSS on Linux (D0 to D2). D0 to D2 are done ([measurements](#measurements)). D4, DLSS 5, waits for NVIDIA's SDK.
+**Status:** D0 to D3 accepted (owner, 2026-12-26), and 2.0 waits for DLSS on Linux (D0 to D2). D0 to D2 are done ([measurements](#measurements)), and of D3 the export on Linux. D4, DLSS 5, waits for NVIDIA's SDK.
 **Milestone:** [DLSS upscaling](https://github.com/Mainframe-Games/mainframe-engine/milestone/19), issue
 [#674](https://github.com/Mainframe-Games/mainframe-engine/issues/674).
 **Pulled by:** the owner, for the Forest and the games on RTX cards.
@@ -176,6 +176,19 @@ One TAAU run at 81 fps with no known cause is left out, and so is a first set of
 
 DLSS costs 1.1 ms more than TAAU here, so of these scales only 0.5 is faster than TAAU at 0.75.
 
+The same evening with voxel GI and the finest trees out to 50 m, from the showcase's menu option (928ed9e): two flights of 1,800 frames each. The per-frame GPU total was not recorded.
+
+| | Average fps | Average frame | p99 frame | Frames over 16.7 ms (each flight) |
+| --- | --- | --- | --- | --- |
+| TAAU 0.75 (the Forest's setting) | 84 | 11.9 ms | 14.5 ms | 0, 1 |
+| DLSS 0.75 | 70 | 14.2 ms | 17.2 ms | 34, 69 |
+| DLSS 0.65 | 83 | 12.1 ms | 14.5 ms | 0, 0 |
+| DLSS 0.5 | 93 | 10.7 ms | 13.1 ms | 0, 0 |
+| TAAU 0.5 | 104 | 9.6 ms | 13.0 ms | 0, 0 |
+| DLAA (1) | 61 | 16.4 ms | 19.5 ms | 666, 697 |
+
+DLSS at 0.65 runs as fast as TAAU at 0.75. Both DLSS flights at 0.75 had one frame of about 54 ms, with no known cause.
+
 dB against the supersampled frame, `taa-edges-drift` (thin bright lines, moving) at 640 × 480:
 
 | Scale | DLSS | TAAU | Bilinear |
@@ -191,14 +204,16 @@ The picture in the Forest, DLSS at 0.75 and 0.667 beside TAAU at 0.75, from scre
 - **The pond is better:** calmer, with finer glints. TAAU's are blocky and sparkle more.
 - **Leaves and ferns** have smoother edges and are a little softer, 0.667 more so. **Far trees** hardly differ.
 - **At 0.5** the picture is clearly softer than TAAU's at 0.75: less detail inside leaves and on the ground. It is a performance setting, not a replacement.
-- **Not judged:** particles, waterfalls, spray, the ocean, and the river at 0.667 and with DLAA after the fix.
+- **Moving water from a still camera**, consecutive frames: TAAU at 0.75 flickers with many bright specks on the river; DLSS at 0.75 is much calmer, without streaks or trails. At 0.5 it is softer, with dotted patches in
+  the rapids. The waterfall is clean with both, and the pool under it glitters less with DLSS.
+- **Not judged:** the river after the fix as a video with the camera moving, particles, the ocean, and the river at 0.667 and with DLAA after the fix.
 
 So TAAU stays the default, and DLSS is a choice.
 
 ## Risks
 
 - **The gain is small on this card.** At the same scale DLSS is slower than TAAU ([measurements](#measurements)). What it buys is mostly picture, which only the owner's eye settles.
-- **Particles, waterfalls and spray may smear**: they write no motion.
+- **Particles and spray may smear**: they write no motion. The waterfall writes none either, and looked clean from a still camera.
 - **A closed library.** A driver or SDK update can change the picture or break it. The version is pinned, TAAU stays first-class, and no other code may depend on DLSS.
 - **No Windows machine** with an RTX card is among the owner's, and D3 needs one.
 

@@ -457,8 +457,8 @@ To use it:
    shim, for which it needs a C and C++ compiler and the Vulkan headers.
 2. In `project.mfproj`, under `rendering`: `"scaling3DMode": "Dlss"` and `"scaling3DScale"`: 0.667 is NVIDIA's Quality, 0.58 Balanced, 0.5 Performance, 1 DLAA.
 
-Players without an RTX card get TAAU, and TAA at a scale of 1, with nothing to set. `MAINFRAME_DLSS=off` turns DLSS off for one run; a folder there replaces the usual one. `mf-export` does not copy
-the files yet: until then a game carries `libmfdlss.so`, NVIDIA's library and its licence in a `dlss` folder beside its executable.
+Players without an RTX card get TAAU, and TAA at a scale of 1, with nothing to set. `MAINFRAME_DLSS=off` turns DLSS off for one run; a folder there replaces the usual one.
+A game ships with DLSS when its export preset says [`dlss: true`](../export/game-export.md#dlss).
 
 - **Every scale uses NVIDIA's network K** (`DlssUpscaler`): 1.6 to 1.9 ms at 1440p on the 3070 Ti, where the newer ones take up to 9.5.
 - **NGX**, NVIDIA's library behind DLSS, starts when the mode is first chosen (a quarter of a second). Whether the card can run it is asked before the device is made.
@@ -472,7 +472,8 @@ the files yet: until then a game carries `libmfdlss.so`, NVIDIA's library and it
 - **Sub-viewports** keep their own anti-aliasing.
 - **Water** (`WaterMaterial3D`) writes its depth and motion then too, only for an upscaler: TAA has a mask for it, an upscaler has none. `Water/WaterDepth.vk.vert` moves each point as its waves do and
   downstream with the flow that carries its near ripples (the far ones run at half of it). Without this it gets the motion of the bed below. Waterfalls and spray still do.
-- **Against TAAU** on the 3070 Ti at 1440p it takes 1.1 ms more, so at the same scale it is slower, with cleaner edges ([measurements](../proposals/dlss.md#measurements)).
+- **Against TAAU** on the 3070 Ti at 1440p it takes 1.1 ms more, so at the same scale it is slower, with cleaner edges and calmer water. DLSS at 0.65 runs about as fast as TAAU at 0.75
+  ([measurements](../proposals/dlss.md#measurements)).
 - **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
 - **Cost** (the Forest, `just forest-bench`, Apple M5, MoltenVK): 0.75 renders a 2560-wide window about 26 % faster
   than native (p50 19.3–19.9 vs 26.3–26.5 ms) and a 1920 × 1080 one 16 % faster (15.3 vs 18.2 ms);

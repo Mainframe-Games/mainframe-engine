@@ -53,6 +53,7 @@ written, like every other section.
 | `configuration` | all | `Release` | `Debug` exports are development runs (see [Steam](#steam)). |
 | `demo` | all | `false` | `-p:MainframeDemo=true\|false`: one project ships the full game and its demo. The top-level `isDemo` stays the editor and Play setting. |
 | `steam` | desktop | `false` | Off: the exported `project.mfproj` gets app ids 0 (Steam stays inert). On: validated, see [Steam](#steam). |
+| `dlss` | desktop | `false` | Ship NVIDIA's DLSS library with the game, see [DLSS](#dlss). Linux only so far. |
 | `version` | all | `""` = project `version`, else `0.0.0` | Names the archive and fills `CFBundleShortVersionString`. Mobile maps it to `versionName`. |
 | `icon` | all | `""` = `window.icon` | A PNG; becomes `.ico` (Windows) and `.icns` (macOS). An explicit preset icon also wins over the desktop project's own `ApplicationIcon`/`MacAppIcon`. |
 | `exe` | desktop | the project name without spaces | The player-facing executable. |
@@ -266,6 +267,21 @@ Project Settings › Steamworks. For `steam: true`:
 | the RID's `steam_api` native and `steamworks/<win64\|posix>/` in the stage (with `nativeAot`, `steam_api` only: the shim is compiled in) | export error | only a broken publish lacks them |
 | `configuration` is `Release` (`steam-debug`) | warning | a Debug build is a development run: it writes `steam_appid.txt` on players' machines and never relaunches through Steam |
 
+### DLSS
+
+`dlss: true` puts NVIDIA's release library, the engine's shim over it and NVIDIA's licence in a `dlss/` folder beside the executable, where the engine looks first ([DLSS](../rendering/post-processing.md#dlss)). The files are
+those that `mfe add dlss` put on the exporting machine, or the folder in `MAINFRAME_DLSS`. Players need nothing but an RTX card and its driver; everyone else gets TAAU.
+
+Set it for a game that starts with `scaling3DMode: Dlss` and for one that offers it in its menu. The game then has to show NVIDIA's mark on its splash screen, in its about box and in its credits, and NVIDIA has to be told
+before a commercial release. The export's log says so each time.
+
+| Check | Severity | Why |
+|---|---|---|
+| the three files are there (`dlss-missing`) | error | the engine's package has none of them |
+| the library is NVIDIA's release one, by its hash (`dlss-library`) | error | the development library has the same name and may not ship |
+| the target is `linux-x64` (`dlss-platform`) | warning | elsewhere the export leaves DLSS out |
+| `scaling3DMode` is `Dlss` without `dlss: true` (`dlss-not-shipped`) | warning | players would get TAAU |
+
 ### Hosts and platforms
 
 | Target | From macOS | From Windows | From Linux |
@@ -301,6 +317,7 @@ The dialog re-runs it on every edit; the CLI before each preset.
 | `pack-key-invalid` | error | `MF_PACK_KEY` is set but is not 32 bytes in base64 |
 | `loose-without-pack` | warning | `loose` globs with `pack: false` (everything ships loose anyway) |
 | `steam-app-id` / `steam-debug` | error / warning | see [Steam](#steam) |
+| `dlss-missing`, `dlss-library` / `dlss-platform`, `dlss-not-shipped` | error / warning | see [DLSS](#dlss) |
 | `notarize-needs-sign` | error | a notary profile with ad hoc signing |
 | `single-file` | error / warning | error on macOS (a bundle), else experimental |
 | `trim` | warning | experimental for game code (JIT builds) |
@@ -327,7 +344,7 @@ Export… (`file.export`, Ctrl/Cmd+Shift+E, `package-export`) is enabled when th
   - `--project <dir> --preset "<name>" [--output <dir>]`, `--project <dir> --all`, `--project <dir> --list` (the presets
     with ✓/⚠/✕ and their issues);
   - the legacy form `<Desktop.csproj> <rid> <out> [--name] [--exe] [--version] [--bundle-id] [--copyright] [--icon]
-    [--sign] [--notarize] [--demo] [--steam] [--symbols ship|separate] [--configuration] [--folder]`, mapped onto an
+    [--sign] [--notarize] [--demo] [--steam] [--dlss] [--symbols ship|separate] [--configuration] [--folder]`, mapped onto an
     unsaved preset (`just package-game`). The project is the folder above the desktop project's.
   - `--pack-list <Assets.mfpak>` and `--pack-extract <Assets.mfpak> <dir>` show what a packed export ships (with
     `--project <dir>` or `MF_PACK_KEY` for an encrypted pack); `--project <dir> --init-pack-key` saves a pack key into
