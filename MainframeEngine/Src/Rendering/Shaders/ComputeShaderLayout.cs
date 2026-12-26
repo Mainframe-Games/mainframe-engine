@@ -10,9 +10,12 @@ namespace MainframeEngine;
 /// </summary>
 public sealed record ComputeBufferSlot(string Name, int Binding, bool ReadOnly);
 
+/// <summary>One texture a compute kernel writes (<c>RWTexture2D&lt;float4&gt;</c>): its name, its binding in set 0 and the format it declares.</summary>
+public sealed record ComputeTextureSlot(string Name, int Binding, ComputeTextureFormat Format);
+
 /// <summary>
-/// What the engine needs about a built compute kernel without slangc (docs/shaders/compute.md): its storage buffers, its
-/// push block's size and its thread-group size. mf-shaders writes it next to the SPIR-V as
+/// What the engine needs about a built compute kernel without slangc (docs/shaders/compute.md): its storage buffers, the
+/// textures it writes, its push block's size and its thread-group size. mf-shaders writes it next to the SPIR-V as
 /// <c>x.comp.slang.mflayout.json</c> (<see cref="Write"/>); <see cref="ComputeShader"/> reads it (<see cref="Read"/>).
 /// </summary>
 public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffers, int PushSize, int GroupSizeX, int GroupSizeY, int GroupSizeZ)
@@ -20,7 +23,22 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
     /// <summary>The largest push block a kernel may declare (the Vulkan minimum guarantee; M11's push data limit).</summary>
     public const int MaxPushSize = 128;
 
-    /// <summary>The slot named <paramref name="name"/>, or null.</summary>
+    // The layout file's version: 2 only when the kernel writes textures, so a kernel without them builds to the same bytes as before.
+    private const int BuffersFormat = 1, TexturesFormat = 2;
+
+    /// <summary>The textures the kernel writes, by binding.</summary>
+    public IReadOnlyList<ComputeTextureSlot> Textures { get; init; } = [];
+
+    /// <summary>The texture slot named <paramref name="name"/>, or null.</summary>
+    public ComputeTextureSlot? FindTexture(string name)
+    {
+        foreach (var slot in Textures)
+            if (slot.Name == name)
+                return slot;
+        return null;
+    }
+
+    /// <summary>The buffer slot named <paramref name="name"/>, or null.</summary>
     public ComputeBufferSlot? Find(string name)
     {
         foreach (var slot in Buffers)
@@ -30,8 +48,8 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
     }
 
     /// <summary>
-    /// The layout from slangc's <c>-reflection-json</c> output for one compute entry point. Only storage buffers in set 0
-    /// and one push block are supported.
+    /// The layout from slangc's <c>-reflection-json</c> output for one compute entry point. Only storage buffers and
+    /// written 2D textures in set 0 and one push block are supported.
     /// </summary>
     /// <exception cref="FormatException">The kernel declares something else, or its push block is over <see cref="MaxPushSize"/>.</exception>
     public static ComputeShaderLayout FromReflection(string json, string name)
@@ -39,6 +57,7 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var buffers = new List<ComputeBufferSlot>();
+        var textures = new List<ComputeTextureSlot>();
         var push = 0;
         foreach (var p in root.GetProperty("parameters").EnumerateArray())
         {
@@ -53,13 +72,18 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
             }
 
             var shape = type.TryGetProperty("baseShape", out var s) ? s.GetString() : null;
+            var readOnly = !type.TryGetProperty("access", out var access) || access.GetString() == "read";
+            var writtenTexture = shape == "texture2D" && !readOnly && !type.TryGetProperty("array", out _);
             if (kind != "descriptorTableSlot" || type.GetProperty("kind").GetString() != "resource"
-                || shape is not ("structuredBuffer" or "byteAddressBuffer"))
-                throw new FormatException($"{name}: '{paramName}' is not a storage buffer; compute kernels bind storage buffers and one push block only.");
+                || !(shape is "structuredBuffer" or "byteAddressBuffer" || writtenTexture))
+                throw new FormatException($"{name}: '{paramName}' is not a storage buffer or a RWTexture2D; compute kernels bind those and one push block only.");
             if (binding.TryGetProperty("space", out var space) && space.GetInt32() != 0)
                 throw new FormatException($"{name}: '{paramName}' is in descriptor set {space.GetInt32().ToString(CultureInfo.InvariantCulture)}; compute kernels use set 0 only.");
-            var readOnly = !type.TryGetProperty("access", out var access) || access.GetString() == "read";
-            buffers.Add(new ComputeBufferSlot(paramName, binding.GetProperty("index").GetInt32(), readOnly));
+            var index = binding.GetProperty("index").GetInt32();
+            if (writtenTexture)
+                textures.Add(new ComputeTextureSlot(paramName, index, TextureFormat(p, paramName, name)));
+            else
+                buffers.Add(new ComputeBufferSlot(paramName, index, readOnly));
         }
 
         if (push > MaxPushSize)
@@ -69,8 +93,17 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
             throw new FormatException($"{name}: a compute kernel has exactly one [shader(\"compute\")] entry point.");
         var group = entries[0].GetProperty("threadGroupSize");
         buffers.Sort((a, b) => a.Binding.CompareTo(b.Binding));
-        return new ComputeShaderLayout(buffers, push, group[0].GetInt32(), group[1].GetInt32(), group[2].GetInt32());
+        textures.Sort((a, b) => a.Binding.CompareTo(b.Binding));
+        return new ComputeShaderLayout(buffers, push, group[0].GetInt32(), group[1].GetInt32(), group[2].GetInt32()) { Textures = textures };
     }
+
+    // A declared format is required: without one the SPIR-V needs a device feature Vulkan does not promise.
+    private static ComputeTextureFormat TextureFormat(JsonElement parameter, string texture, string name) =>
+        (parameter.TryGetProperty("format", out var format) ? format.GetString() : null) switch
+        {
+            "rgba16f" => ComputeTextureFormat.Rgba16Float,
+            var other => throw new FormatException($"{name}: '{texture}' declares {(other is null ? "no format" : $"the format {other}")}; write [[vk::image_format(\"rgba16f\")]] before it."),
+        };
 
     /// <summary>The layout as JSON (stable order, so a rebuild of an unchanged kernel writes the same bytes).</summary>
     public string Write()
@@ -79,7 +112,7 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
         using (var w = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
         {
             w.WriteStartObject();
-            w.WriteNumber("format", 1);
+            w.WriteNumber("format", Textures.Count > 0 ? TexturesFormat : BuffersFormat);
             w.WriteString("kind", "compute");
             w.WriteNumber("pushSize", PushSize);
             w.WriteStartArray("groupSize");
@@ -98,6 +131,25 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
             }
 
             w.WriteEndArray();
+            if (Textures.Count > 0)
+            {
+                w.WriteStartArray("textures");
+                foreach (var t in Textures)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("name", t.Name);
+                    w.WriteNumber("binding", t.Binding);
+                    w.WriteString("format", t.Format switch
+                    {
+                        ComputeTextureFormat.Rgba16Float => "rgba16f",
+                        _ => throw new InvalidOperationException($"No name for {t.Format}."),
+                    });
+                    w.WriteEndObject();
+                }
+
+                w.WriteEndArray();
+            }
+
             w.WriteEndObject();
         }
 
@@ -112,12 +164,15 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
-            if (root.GetProperty("format").GetInt32() != 1 || root.GetProperty("kind").GetString() != "compute")
-                throw new FormatException($"{name}: not a compute layout of format 1; rebuild the kernel.");
+            var version = root.GetProperty("format").GetInt32();
+            if (version is not (BuffersFormat or TexturesFormat) || root.GetProperty("kind").GetString() != "compute")
+                throw new FormatException($"{name}: not a compute layout of format {BuffersFormat} or {TexturesFormat}; rebuild the kernel.");
             var group = root.GetProperty("groupSize");
             var buffers = root.GetProperty("buffers").EnumerateArray().Select(b => new ComputeBufferSlot(
                 b.GetProperty("name").GetString()!, b.GetProperty("binding").GetInt32(), b.GetProperty("readOnly").GetBoolean())).ToList();
-            return new ComputeShaderLayout(buffers, root.GetProperty("pushSize").GetInt32(), group[0].GetInt32(), group[1].GetInt32(), group[2].GetInt32());
+            List<ComputeTextureSlot> textures = version < TexturesFormat ? [] : root.GetProperty("textures").EnumerateArray().Select(t => new ComputeTextureSlot(
+                t.GetProperty("name").GetString()!, t.GetProperty("binding").GetInt32(), TextureFormat(t, t.GetProperty("name").GetString()!, name))).ToList();
+            return new ComputeShaderLayout(buffers, root.GetProperty("pushSize").GetInt32(), group[0].GetInt32(), group[1].GetInt32(), group[2].GetInt32()) { Textures = textures };
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
         {
@@ -128,5 +183,5 @@ public sealed record ComputeShaderLayout(IReadOnlyList<ComputeBufferSlot> Buffer
     /// <summary>Equal by value, buffers included (records compare lists by reference).</summary>
     public bool SameAs(ComputeShaderLayout other) =>
         PushSize == other.PushSize && GroupSizeX == other.GroupSizeX && GroupSizeY == other.GroupSizeY && GroupSizeZ == other.GroupSizeZ
-        && Buffers.SequenceEqual(other.Buffers);
+        && Buffers.SequenceEqual(other.Buffers) && Textures.SequenceEqual(other.Textures);
 }

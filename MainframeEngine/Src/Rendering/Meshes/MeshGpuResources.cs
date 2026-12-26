@@ -652,8 +652,11 @@ internal sealed class TextureGpu
             _samplerMips = mips;
         }
 
-        // The images hold sRGB-encoded values in UNORM images: colour slots decode them through an sRGB view.
-        var view = image.ViewAs(ColorSpace == TextureColorSpace.Srgb ? Format.R8G8B8A8Srgb : Format.R8G8B8A8Unorm);
+        // The 8-bit images hold sRGB-encoded values in UNORM images: colour slots decode them through an sRGB view. A
+        // float image (a ComputeTexture's) holds linear data, whatever the slot.
+        var view = image.Format == Format.R16G16B16A16Sfloat
+            ? image.View
+            : image.ViewAs(ColorSpace == TextureColorSpace.Srgb ? Format.R8G8B8A8Srgb : Format.R8G8B8A8Unorm);
         Gpu = GpuTexture.Borrow(_ctx, image, view, _borrowedSampler, ColorSpace);
         return true;
     }

@@ -420,8 +420,8 @@ public class Texture2D : Resource
     /// <summary>
     /// A texture over an engine-owned GPU image (G11.5: a <see cref="Ecs.UiPanel"/>'s): 3D materials sample whatever image
     /// <paramref name="source"/> returns each frame (null: nothing yet), through an sRGB view for colour slots, with the
-    /// image's mips; the image must be <c>R8G8B8A8_UNORM</c> created <c>MUTABLE_FORMAT</c>, sampled in
-    /// <c>SHADER_READ_ONLY_OPTIMAL</c>. It has no CPU pixels; <see cref="SetGpuSourceSize"/> keeps its size current.
+    /// image's mips; the image must be <c>R8G8B8A8_UNORM</c> created <c>MUTABLE_FORMAT</c>, or <c>R16G16B16A16_SFLOAT</c>
+    /// (a <see cref="ComputeTexture"/>'s linear data, in every slot), sampled in <c>SHADER_READ_ONLY_OPTIMAL</c>. It has no CPU pixels; <see cref="SetGpuSourceSize"/> keeps its size current.
     /// </summary>
     internal static Texture2D FromGpuSource(Func<GpuImage?> source, int width, int height, string name)
     {

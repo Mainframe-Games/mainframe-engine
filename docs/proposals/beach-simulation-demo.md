@@ -1,7 +1,7 @@
 # Proposal: A beach that simulates its water and sand (demo)
 
-**Status:** B0 to B2 accepted (owner, 2026-12-26), to start after the 2.0 release. Nothing is built. B3 and B4 are decided
-with the demo in hand.
+**Status:** B0 to B2 accepted (owner, 2026-12-26). B0 is built, before the 2.0 release after all (owner, the same day), and
+within its [budget on both machines](#measured-in-b0); the simulation of B1 is built, its look is next. B3 and B4 are decided with the demo in hand.
 **Milestone:** [Beach demo](https://github.com/Mainframe-Games/mainframe-engine/milestone/18), issues [#668](https://github.com/Mainframe-Games/mainframe-engine/issues/668) (B0),
 [#669](https://github.com/Mainframe-Games/mainframe-engine/issues/669) (B1) and [#670](https://github.com/Mainframe-Games/mainframe-engine/issues/670) (B2).
 **Pulled by:** the owner, after TimurMurMurik's [My GPU-driven Physics Game Engine That
@@ -104,14 +104,14 @@ var surface = new ComputeTexture(512, 512, ComputeTextureFormat.Rgba16Float);
 var publish = new ComputePass("Beach publish")
 {
     Kernel = publishKernel,
-    Bindings = { ["water"] = water.Read(), ["surface"] = surface.Write() },
+    Bindings = { ["water"] = water.Read(), ["surface"] = surface.ReadWrite() },
 };
 sea.SetShaderParameter("surface", surface.Texture); // an ordinary Sampler2D in the shader
 ```
 
-The names are a proposal. What has to change:
+It is built ([Compute](../shaders/compute.md#textures)). What changed:
 
-- `ComputeShaderLayout` accepts a `RWTexture2D<float4>` beside storage buffers, and its layout file gets a new version.
+- `ComputeShaderLayout` accepts a `RWTexture2D<float4>` beside storage buffers. The layout file of a kernel that has one is version 2.
 - `ComputeScheduler` moves the image between its written and sampled layouts and adds the barrier to the vertex and
   fragment stages.
 - `Texture2D.FromGpuSource`, which is internal and already lends an engine image to a material, serves the texture.
@@ -136,6 +136,9 @@ and the total amount right.
 - **Sea edge:** in a band at the outer edge the water is steered to the Gerstner waves of the sea, so waves enter the
   patch and returning ones fade out. Shallow water moves long waves well and short ones badly. Short ripples therefore
   stay in the shader, carried by the simulated flow.
+  As built, the band is 9 m wide on the side of the sea and the other three edges are walls, so the waves come in nearly straight. Four sines of 12 to 31 m
+  make sets of higher and lower waves.
+- **Soaking:** sand above the still sea takes in 2 mm of water a second, or a film stays where a wave has been.
 - **Foam** is made where the surface steepens or the flow is squeezed together, drifts with the water, and fades.
 
 ### Sand
@@ -186,7 +189,7 @@ The owner shared a ChatGPT conversation on the same video. Its author had not se
 
 ## Budgets
 
-These are targets to test in B0, not measurements.
+These are the targets that B0 tested.
 
 | | MacBook M5 (MoltenVK) | RTX 3070 Ti |
 | --- | --- | --- |
@@ -194,6 +197,19 @@ These are targets to test in B0, not measurements.
 | Whole frame | 14 ms | 10 ms |
 | All simulation passes | 2.5 ms at 512², else 256² | 1.5 ms at 512² |
 | Main thread for the demo's own systems | 0.5 ms | 0.5 ms |
+
+### Measured in B0
+
+All water passes together, summed over the frame, in Release without VSync: the median of three runs of 600 frames, p50 / p95
+(the p95 adds up those of the passes). 2026-12-26, commit 2b1ecd19.
+
+| Cells, steps a frame | MacBook M5 | RTX 3070 Ti |
+| --- | --- | --- |
+| 256², 2 | 0.14 / 0.59 ms | 0.04 / 0.04 ms |
+| 512², 4 | 0.78 / 0.95 ms | 0.20 / 0.23 ms |
+
+The M5 drew 2560 × 1440 and still kept to its display's 120 Hz, so its GPU was not under full load and may have run at a lower clock; its times are more likely
+too high than too low. The desktop drew 1280 × 720, which does not change the cost of the water. With VSync the 3070 Ti lowers its clock and reports ten times as much.
 
 ## Phases
 
@@ -225,6 +241,8 @@ B1 (water on the beach):
 - Given waves from the sea, when one reaches the slope, then it runs up the sand and drains back.
 - Given a rock in the shallows, when a wave passes, then the water goes around it.
 
+Both are checked by the scenario `surf`: in 113 s of waves of up to 0.7 m the water ran 7.5 m up the sand and back again, and parted at the lone rock at 0.9 m/s.
+
 B2 (wet sand and bodies):
 
 - Given dry sand, when water covers it and leaves, then it is dark at once and dry again after the time the scene sets.
@@ -232,8 +250,8 @@ B2 (wet sand and bodies):
 
 ## Testing
 
-The scenarios of B0 are unit and render tests; the solver's run on lavapipe in CI like every compute test. Those of B1
-and B2 are scenario tests with `mfe test` at fixed fps. `mfe perf` times the demo on both machines. The owner judges the
+The hook has a render test. The solver's scenarios, like those of B1 and B2, are scenario tests with `mfe test` at fixed
+fps, which CI runs on lavapipe. `mfe perf` times the demo on both machines. The owner judges the
 look.
 
 ## Risks
@@ -248,11 +266,11 @@ look.
 
 ## Decisions for the owner
 
-Decided on 2026-12-26: build B0 to B2 in `Examples/Beach`, after 2.0 ships.
+Decided on 2026-12-26: build B0 to B2 in `Examples/Beach`, at first after 2.0 ships, later that day at once.
 
 1. **Without a game asking.** ADR 0290 says games pull engine features and demos do not. This demo is an exception. The
    engine gets only the texture hook, and the simulation stays in the example.
 2. **Where.** `Examples/Beach` in this repository, because B0 changes the engine and the example together. It can move to
    the showcase repository once it looks good.
-3. **When.** After the 2.0 release, since the hook adds public API and nothing in 2.0 waits for it.
+3. **When.** Now. The recommendation was to wait for the 2.0 release, since the hook adds public API and nothing in 2.0 waits for it.
 4. **How far.** B0 to B2. B3 and B4 are open.

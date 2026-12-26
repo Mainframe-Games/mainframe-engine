@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "description": "For mfe perf: the beach in 512 x 512 cells.",
+  "scene": "Assets/Scenes/beach.mfscene",
+  "frames": 600
+}

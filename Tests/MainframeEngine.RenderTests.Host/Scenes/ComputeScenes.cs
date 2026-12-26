@@ -343,3 +343,80 @@ public sealed class ComputeResizeScene(HostOptions host) : ComputeSceneBase(host
         _double.Kernel?.Dispose();
     }
 }
+
+/// <summary>
+/// <c>compute-texture</c> (docs/shaders/compute.md#textures): every frame <c>Ripple</c> writes a ring wave of that frame's
+/// phase into a <see cref="ComputeTexture"/> and <c>Crest</c> reads it back and marks the crests of its left half; a plane is
+/// displaced and coloured by it. Both passes are off before <see cref="FirstWave"/>, when the plane shows the cleared, flat
+/// texture. With <c>dispose</c> the passes, the texture and the kernels go in frame <see cref="DisposeFrame"/> while the
+/// material still samples it.
+/// </summary>
+public sealed class ComputeTextureScene(HostOptions host, bool dispose) : RenderTestGame(host)
+{
+    public const uint FlatFrame = 5, FirstWave = 8, WaveFrame = 20, DisposeFrame = 12;
+    private const int Size = 128;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct Push(uint Size, float Value);
+
+    private readonly ComputeTexture _surface = new(Size, Size);
+    private ComputePass _ripple = null!, _crest = null!;
+
+    protected override void LoadScene()
+    {
+        var scene = new Node3D { Name = "ComputeTexture" };
+        var camera = new Camera3D { Name = "Camera", Position = new Vector3(0, 2.6f, 3.4f) };
+        camera.LookAt(new Vector3(0, 0, 0.2f));
+        scene.AddChild(camera);
+        var sun = new DirectionalLight3D { Name = "Sun", Position = new Vector3(0, 5, 0) };
+        sun.LookAt(new Vector3(1.5f, 0, -2f));
+        scene.AddChild(sun);
+        var material = new ShaderMaterial { Shader = Shader.Load(ContentPaths.Resolve("Assets/Shaders/spatial_ripple.slang")) };
+        material.SetShaderParameter("surface", _surface.Texture);
+        scene.AddChild(new MeshInstance3D
+        {
+            Name = "Pool",
+            Mesh = new PlaneMesh { Size = new Vector2(4, 4), SubdivideWidth = Size - 1, SubdivideDepth = Size - 1 },
+            MaterialOverride = material,
+        });
+        Show(scene);
+        _ripple = Pass("Ripple");
+        _crest = Pass("Crest");
+        _crest.SetPushData(new Push(Size, 0.04f));
+    }
+
+    private ComputePass Pass(string name)
+    {
+        var pass = new ComputePass(name)
+        {
+            Kernel = new ComputeShader($"Assets/Shaders/Compute/{name.ToLowerInvariant()}.comp.slang"),
+            Bindings = { ["surface"] = _surface.ReadWrite() },
+            Enabled = false,
+        };
+        pass.SetPushData(new Push(Size, 0f));
+        pass.Dispatch(Size / 8, Size / 8);
+        Servers.Render!.AddComputePass(pass, ComputeStage.BeforeShadows);
+        return pass;
+    }
+
+    protected override void UpdateScene(in GameTime gameTime)
+    {
+        var frame = gameTime.FrameCount;
+        _ripple.Enabled = _crest.Enabled = frame >= FirstWave;
+        _ripple.SetPushData(new Push(Size, frame * 0.5f));
+        if (!dispose || frame != DisposeFrame)
+            return;
+        Servers.Render!.RemoveComputePass(_ripple);
+        Servers.Render!.RemoveComputePass(_crest);
+        _surface.Dispose();
+        _ripple.Kernel!.Dispose();
+        _crest.Kernel!.Dispose();
+    }
+
+    protected override void DisposeScene()
+    {
+        _surface.Dispose();
+        _ripple.Kernel?.Dispose();
+        _crest.Kernel?.Dispose();
+    }
+}

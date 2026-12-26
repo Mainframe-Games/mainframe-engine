@@ -1,0 +1,71 @@
+{
+  "format": 3,
+  "uid": "scn_5ea000000003",
+  "resources": {
+    "environment": {
+      "type": "SceneEnvironment",
+      "props": {
+        "Sky": {
+          "res": "sky"
+        }
+      }
+    },
+    "sky": {
+      "type": "Sky"
+    }
+  },
+  "environment": {
+    "res": "environment"
+  },
+  "entities": [
+    {
+      "id": "camera",
+      "components": {
+        "CameraView": {
+          "Fov": 55,
+          "Far": 300
+        },
+        "LocalTransform": {
+          "Translation": [
+            -8,
+            14,
+            44
+          ],
+          "Rotation": [
+            -0.2164396,
+            0,
+            0,
+            0.976296
+          ]
+        }
+      }
+    },
+    {
+      "id": "sun",
+      "components": {
+        "DirectionalLightSource": {},
+        "LocalTransform": {
+          "Rotation": [
+            -0.4082179,
+            0.23456971,
+            0.10938165,
+            0.87542605
+          ]
+        }
+      }
+    },
+    {
+      "id": "water",
+      "components": {
+        "WaterPatch": {
+          "Shore": "Uneven",
+          "Size": 16,
+          "Cells": 64,
+          "StepsPerTick": 2,
+          "Speed": 8,
+          "Trial": true
+        }
+      }
+    }
+  ]
+}

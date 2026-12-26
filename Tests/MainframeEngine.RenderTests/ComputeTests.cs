@@ -1,4 +1,5 @@
 using MainframeEngine.RenderTests.Host;
+using MainframeEngine.RenderTests.Host.Scenes;
 
 namespace MainframeEngine.RenderTests;
 
@@ -72,4 +73,33 @@ public class ComputeTests
         Gates.AssertAllocationWindow(result, measured);
         Assert.True(result.AllocatedBytes == 0, $"Frames after a resize allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
     }
+
+    [Fact]
+    public void ATextureAPassWritesDisplacesAMeshTheSameFrame()
+    {
+        const uint Flat = ComputeTextureScene.FlatFrame, Wave = ComputeTextureScene.WaveFrame;
+        var result = HostRunner.Run("compute-texture", Output("compute-texture"), "--capture", $"{Flat},{Wave}", "--frames", "22", "--hidden");
+        AssertClean(result);
+        Gates.AssertMatchesGolden(result, Flat);
+        Gates.AssertMatchesGolden(result, Wave);
+    }
+
+    [Fact]
+    public void AComputeTextureUnderTaaIsValidationClean() =>
+        AssertClean(HostRunner.Run("compute-texture-taa", Output("compute-texture-taa"), "--frames", "14", "--hidden"));
+
+    [Fact]
+    public void ComputeTextureFramesAllocateNothing()
+    {
+        const int warmup = 30, measured = 120;
+        var result = HostRunner.Run("compute-texture", Output("compute-texture-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        AssertClean(result);
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Compute texture frames allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+    }
+
+    [Fact]
+    public void AComputeTextureDisposedWhileAMaterialSamplesItIsClean() =>
+        AssertClean(HostRunner.Run("compute-texture-dispose", Output("compute-texture-dispose"), "--frames", "20", "--hidden"));
 }

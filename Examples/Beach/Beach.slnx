@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Beach/Beach.csproj" />
+  <Project Path="Beach.Desktop/Beach.Desktop.csproj" />
+  <Project Path="Beach.Tests/Beach.Tests.csproj" />
+</Solution>
