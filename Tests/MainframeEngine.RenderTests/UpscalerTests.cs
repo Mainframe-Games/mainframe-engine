@@ -113,6 +113,37 @@ public class UpscalerTests
         }
     }
 
+    [Fact]
+    public void SimulatedWaterTellsTheUpscalerHowItMoves()
+    {
+        // A still camera above a beach (SurfScene), the sea to its left: the water moves there, and the dry sand does not.
+        string[] still = ["--render-scale", "1", "--velocity-view", "--capture", "200"];
+        var dlss = Run("surf", "surf-motion", [.. still, "--scaling", "dlss", "--upscaler", "works"]);
+        var taau = Run("surf", "surf-motion-taa", [.. still, "--aa", "taa"]);
+        AssertClean(dlss);
+        AssertClean(taau);
+
+        double sea = Moving(Capture(dlss), 0f, 0.4f), sand = Moving(Capture(dlss), 0.85f, 1f);
+        TestContext.Current.SendDiagnosticMessage($"{sea:P0} of the sea moves, {sand:P0} of the sand");
+        Assert.True(sea > 0.3, $"{sea:P0} of the sea moves.");
+        Assert.Equal(0.0, sand);
+        Assert.Equal(0.0, Moving(Capture(taau), 0f, 1f));
+
+        static double Moving(PngImage image, float from, float to)
+        {
+            var (left, right) = ((int)(from * image.Width), (int)(to * image.Width));
+            var moving = 0;
+            for (var y = 0; y < image.Height; y++)
+                for (var x = left; x < right; x++)
+                {
+                    var at = (y * image.Width + x) * 4;
+                    moving += Math.Abs(image.Pixels[at] - 128) > 1 || Math.Abs(image.Pixels[at + 1] - 128) > 1 ? 1 : 0;
+                }
+
+            return moving / (double)((right - left) * image.Height);
+        }
+    }
+
     [Theory]
     [InlineData("0.75")]
     [InlineData("0.5")]
@@ -151,6 +182,7 @@ public class UpscalerTests
     [InlineData("water")]
     [InlineData("water-refraction")]
     [InlineData("ocean")]
+    [InlineData("surf")]
     public void TheUpscalerAllocatesNothingPerFrame(string scene)
     {
         const int warmup = 150, measured = 240; // the water scenes orbit in 120 frames

@@ -70,12 +70,12 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float2 dx = materialGrad(ddx(xz)); // texture gradients (ADR 0174: mip bias under upscaling)
     float2 dy = materialGrad(ddy(xz));
 
-    // An ocean draws the simulated water of a Surf where there is one (ADR 0449). Its shoreline is a little ragged, as the sand is.
+    // An ocean draws the simulated water of a Surf where there is one (ADR 0449).
     SurfSample surf = surfAt(xz);
     if (!waterOcean())
         surf.share = 0.0;
     bool beach = waterOcean() && waterScene.surfGrid.w > 0.0; // also beside the simulation, so its sides do not show
-    if (surf.share >= 1.0 && surf.depth < 0.002 + 0.012 * waterRough(originToWorldXZ(xz) * 3.1))
+    if (surfIsDry(surf, xz))
         discard;
 
     WaterFlow f = waterFlow(input.inWater.yz + surf.flow * surf.share, xz);
@@ -157,11 +157,23 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     bool sand = false;
     if (bentZ < surfaceZ + 0.02)
     {
-        // The dry sand of a beach stands in front of the bed behind it. It is the same sand, so it shows that bed, and a patch without one
-        // does not. Any other foreground at the bent pixel leaves the bed straight behind.
-        float3 front = sceneWorldPosition(sceneViewPosition(bentUv, bentZ));
-        float2 ground = beach ? surfGround(front.xz) : float2(0.0);
-        sand = ground.y >= 1.0 && abs(front.y - (P.y - surf.height * surf.share) - ground.x) < 0.6;
+        // Something stands in front of the bed: at a beach its own dry sand, or what floats. The ground nearest below that on the screen is
+        // the same sand, so it shows the bed, where the straight ray would pass over it into the dark. Elsewhere the bed straight behind.
+        float below = 0.0;
+        for (int i = 0; beach && i < 6 && !sand; i++)
+        {
+            float2 lower = float2(bentUv.x, bentUv.y + below);
+            below = below * 1.6 + 0.01;
+            if (lower.y >= 1.0)
+                break;
+            float lowerZ = sceneDepthAt(int2(lower * float2(size)), 0);
+            float3 front = sceneWorldPosition(sceneViewPosition(lower, lowerZ));
+            float2 ground = surfGround(front.xz);
+            sand = ground.y >= 1.0 && abs(front.y - (P.y - surf.height * surf.share) - ground.x) < 0.3;
+            if (sand)
+                bentUv = lower;
+        }
+
         if (!sand)
         {
             bentUv = uv;

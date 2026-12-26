@@ -33,13 +33,13 @@ public struct Driftwood()
 /// <summary>What the trunks and their splashes are drawn with, and how many there were.</summary>
 public sealed class DriftwoodStore
 {
-    private const float Density = 620f; // kg/m³, of wet wood
+    private const float Density = 740f; // kg/m³, of wet wood
 
     private readonly ShaderMaterial _bark = new() { Shader = ResourceLoader.Load<Shader>("Assets/Shaders/flotsam.slang") };
     private readonly ParticleEffect3D _drops = Drops();
     private readonly ParticleEffect3D _mist = Mist();
 
-    public DriftwoodStore() => _bark.SetShaderParameter("bark", new Vector3(0.40f, 0.33f, 0.25f));
+    public DriftwoodStore() => _bark.SetShaderParameter("bark", new Vector3(0.55f, 0.47f, 0.38f));
 
     public int Splashes { get; private set; }
 
@@ -50,7 +50,7 @@ public sealed class DriftwoodStore
         for (var i = 0; i < wood.Count; i++)
         {
             var (radius, length) = (0.34f - 0.04f * i, 8f - 1.1f * i);
-            var at = CoastSystems.Waterline(walk, terrains, -0.05f - i * 0.04f, out var outwards) + outwards * (wood.Out + i * 2.5f);
+            var at = CoastSystems.Waterline(walk, terrains, -0.05f - i * 0.06f, out var outwards) + outwards * (wood.Out + i * 3.5f);
             var along = Vector3.Normalize(Vector3.Cross(outwards, Vector3.UnitY) + outwards * (0.3f * i - 0.4f));
             var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(along.X, along.Z)) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, MathF.PI / 2f + (i == 0 ? 0.35f : 0.1f));
             var mass = Density * MathF.PI * radius * radius * length;
@@ -83,8 +83,8 @@ public sealed class DriftwoodStore
         Explosiveness = 0.75f,
         FixedFps = 0,
         VisibilityAabb = new Aabb(new Vector3(-8f), new Vector3(8f)),
-        DrawPass1 = new QuadMesh { Size = new Vector2(0.07f, 0.24f) },
-        MaterialOverride = Water(0.95f),
+        DrawPass1 = new QuadMesh { Size = new Vector2(0.045f, 0.2f) },
+        MaterialOverride = Water(0.6f),
         ProcessMaterial = new ParticleProcessMaterial
         {
             EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,
@@ -112,7 +112,7 @@ public sealed class DriftwoodStore
         FixedFps = 0,
         VisibilityAabb = new Aabb(new Vector3(-8f), new Vector3(8f)),
         DrawPass1 = new QuadMesh { Size = new Vector2(1.5f, 1.5f) },
-        MaterialOverride = Water(0.07f),
+        MaterialOverride = Water(0.05f),
         ProcessMaterial = new ParticleProcessMaterial
         {
             EmissionShape = ParticleProcessMaterial.EmissionShapeEnum.Box,

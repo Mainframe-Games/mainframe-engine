@@ -345,15 +345,6 @@ float waterFoamFromMask(float mask, float foamTexture, float foam0, float foam1,
     return threshold * saturate(mask * 2.0);
 }
 
-// Layers of waterNoise from 0 to 1, each finer and turned against the one before: noise on one grid shows its straight lines.
-float waterRough(float2 p)
-{
-    const float2x2 turn = float2x2(1.6, 1.2, -1.2, 1.6); // twice as fine, by 37 degrees
-    float2 q = mul(turn, p) + 17.3;
-    float2 r = mul(turn, q) + 17.3;
-    return 0.57 * waterNoise(p) + 0.29 * waterNoise(q) + 0.14 * waterNoise(r);
-}
-
 // The foam that a Surf simulates, in bubbles and streaks: `amount` says how much of the noise shows, up to all of it, which the
 // foam texture does not (kFoamCoverage). `footprint`: metres per pixel; up close the bubbles get smaller ones between them.
 float surfFroth(float2 xz, float amount, float footprint)

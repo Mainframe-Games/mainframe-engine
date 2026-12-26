@@ -92,6 +92,12 @@ public enum ShaderSetId : byte
     /// <c>Mesh/MeshDepth.vk.frag</c>; always <see cref="VertexLayoutId.MeshInstancedExt"/>.
     /// </summary>
     MeshDepthWater,
+
+    /// <summary>
+    /// As <see cref="MeshDepthWater"/>, for refracting water that shows the simulated water of a <see cref="SurfWater"/>: <c>Water/WaterSceneDepth.vk.vert</c>,
+    /// with the layout of <see cref="MeshWaterScene"/>.
+    /// </summary>
+    MeshDepthWaterScene,
 }
 
 /// <summary>
@@ -180,7 +186,7 @@ public readonly record struct PipelineKey(
         {
             ShaderSetId.MeshFoliage or ShaderSetId.MeshWater or ShaderSetId.MeshDepthFoliage or ShaderSetId.MeshWaterScene
                 or ShaderSetId.MeshWaterfall or ShaderSetId.MeshSpray or ShaderSetId.MeshSpatial or ShaderSetId.MeshDepthSpatial
-                or ShaderSetId.MeshObjectIdSpatial or ShaderSetId.MeshDepthWater => VertexLayoutId.MeshInstancedExt,
+                or ShaderSetId.MeshObjectIdSpatial or ShaderSetId.MeshDepthWater or ShaderSetId.MeshDepthWaterScene => VertexLayoutId.MeshInstancedExt,
             ShaderSetId.MeshLit or ShaderSetId.MeshDepth when streams => VertexLayoutId.MeshInstancedExt,
             _ => VertexLayoutId.MeshInstanced,
         };
@@ -190,7 +196,7 @@ public readonly record struct PipelineKey(
 
     /// <summary>True for the depth prepass's shader sets (ADR 0163).</summary>
     public bool IsDepthPrepass => Shaders is ShaderSetId.MeshDepth or ShaderSetId.MeshDepthFoliage or ShaderSetId.MeshDepthImpostor
-        or ShaderSetId.MeshDepthSkinned or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshDepthWater;
+        or ShaderSetId.MeshDepthSkinned or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshDepthWater or ShaderSetId.MeshDepthWaterScene;
 }
 
 /// <summary>A cached pipeline and its small dense id (used in draw sort keys).</summary>
