@@ -3,11 +3,11 @@
 A `TerrainRecipe` is a seed, a list of steps and a list of surfaces. `TerrainGenerator` makes ordinary [`TerrainData`](terrain.md) of it: mountains, hills, canyons, dunes and islands with eroded slopes, and rock,
 grass, scree and snow where they belong.
 Nothing of it runs while the game draws, and what comes out can be sculpted, painted and planted like any other terrain.
-([Plan](../proposals/terrain-generation.md), [ADR 0446](../../memory/decisions/0446-land-is-generated-on-the-cpu-with-exact-maths.md).)
+([Plan](../proposals/terrain-generation.md), [ADR 0446](../../memory/decisions/0446-land-is-generated-on-the-cpu-with-exact-maths.md), [ADR 0447](../../memory/decisions/0447-water-runs-in-rounds-and-counts-in-integers.md).)
 
 ![The alps preset from the air and on foot](../images/terrain-generation/alps.jpg)
 
-Water that carves valleys, rivers and worlds of many tiles are [planned](../proposals/terrain-generation.md#steps). The colours and the grass in these pictures are the preview's: a game brings its own textures and plants.
+Rivers and lakes with water in them, and worlds of many tiles, are [planned](../proposals/terrain-generation.md#steps). The colours and the grass in these pictures are the preview's: a game brings its own textures and plants.
 
 ## mfe terrain
 
@@ -20,7 +20,7 @@ just mfe terrain generate Assets/Worlds/alps.mfres                 # writes Asse
 ```
 
 - `render` also takes a finished `terrain.mfres`, or the name of a preset. `--seed 7` shows another land of the same kind, and `--views above,ridges` needs no GPU. It shows each surface in its `PreviewColor`, and lets grass grow around the camera on the green ones.
-- `generate` prints the time, the lowest and highest point, the shares of flat (under 10°) and steep ground (over 40°), and the *pits*, points lower than all around them. Rain would stand there: they go when the water simulation comes.
+- `generate` prints the time, the lowest and highest point, the shares of flat (under 10°) and steep ground (over 40°), and the *pits*, points lower than all around them. Rain would stand there. [`HydraulicErosion`](#water) leaves none above the sea.
 - **Work done by hand is safe.** The terrain remembers what the generator wrote (`TerrainData.GeneratedHash`). When the heights or the paint were changed since, or were never generated, `generate` writes nothing and says so. `--force`
   replaces them. Foliage and water of a terrain of the same size stay either way, and so does the paint when the recipe has no surfaces.
 - `--json` gives the numbers to a script or an agent.
@@ -45,8 +45,8 @@ var report = TerrainGenerator.Generate(recipe, data);   // or over one that is t
 ```
 
 - `TerrainPresets.Create("alps")` gives a preset to change.
-- **Several tiles**: `Generate(recipe, data, origin)` takes the place of the tile's corner in the world of the recipe. Tiles side by side get the same heights along their edge.
-- **Time**: 2049² points of `alps` with its surfaces take 2.7 s on four cores of a cloud machine, in Release. It runs on the [job workers](../engine/jobs.md) and waits for them, so a game calls it from a loading screen or a thread of its own, and not from
+- **Several tiles**: `Generate(recipe, data, origin)` takes the place of the tile's corner in the world of the recipe. Tiles side by side get the same heights along their edge, unless the recipe has `ValleyErosion` or `HydraulicErosion`: [water](#water) needs the whole map.
+- **Time**: 2049² points of `alps` with its surfaces take about 14 s on four cores of a cloud machine, in Release, and 2.7 s without the water. It runs on the [job workers](../engine/jobs.md) and waits for them, so a game calls it from a loading screen or a thread of its own, and not from
   inside a job. A `CancellationToken` stops it, and the terrain is then as it was.
 - **A range of its own**: `Generate` keeps the terrain's `HeightMin` and `HeightMax`. `TerrainGenerationReport.CutOff` counts the points beyond them, and `Lowest` and `Highest` say what would fit.
 
@@ -64,6 +64,9 @@ Every step has `Enabled`, `Amount` (how much of its change is kept), `SeedOffset
 | `Terraces` | Shelves and steep faces, as in layered rock |
 | `IslandShape` | Land within a radius, then a beach at height 0 and the bed of the sea |
 | `GullyErosion` | Gullies and the ridges between them on every slope |
+| `ValleyErosion` | Valleys that join and grow on their way to the edge of the map or the sea |
+| `HydraulicErosion` | Rain: rivers that wind, small valleys between them, soil laid down as fans and valley floors |
+| `ThermalErosion` | Loose ground slides until it lies no steeper than it can |
 
 A shape is added to the land, or joins it as `Blend` says: `Highest`, `Lowest` or `Replace`.
 
@@ -74,8 +77,29 @@ A shape is added to the land, or joins it as `Blend` says: `Highest`, `Lowest` o
 `GullyErosion` lays stripes that run down the slope, and repeats that with smaller ones that follow the slopes the larger made. That is where the branches come from. The method is Rune Skovbo Johansen's
 [Fast and Gorgeous Erosion Filter](https://blog.runevision.com/2026/03/fast-and-gorgeous-erosion-filter.html), written here from the article. The published code has another licence (MPL-2.0), so **do not copy from it**.
 
-It looks at each point alone. So it is fast and tiles fit, but it does not know where water would run: a gully can end halfway down, and valleys do not join into rivers. Put it after the shapes, and before `IslandShape` or `Terraces`,
+It looks at each point alone. So it is fast and tiles fit, but a gully can end halfway down, and valleys do not join into rivers: that takes [water](#water). Put it after the shapes, and before `IslandShape` or `Terraces`,
 which would otherwise get gullies on the beach and the shelves.
+
+### Water
+
+`GullyErosion` does not know where water runs. Two steps do:
+
+- **`ValleyErosion`** works out how much land drains through each place, and cuts down faster where that is more and the ground is steeper. It sets the large layout. Put it after the shapes and before the gullies.
+- **`HydraulicErosion`** lets drops of rain run down the land. They dig where they are fast and much, and drop their soil where they slow down. It runs on coarse grids first, for the large rivers, and on finer ones after (`Sizes`).
+  Put it last. The method is that of Nicholas McDonald's [SimpleHydrology](https://github.com/weigert/SimpleHydrology).
+
+What to turn first:
+
+| To get | Set |
+|---|---|
+| Deeper valleys | `Strength` of either, or `Rivers` for the large rivers only |
+| Crags, or soft hills | `SteepestSlope` of both, and `Softness` |
+| An island | `SeaMeters = 0`, and `HydraulicErosion` after `IslandShape` |
+| It faster | A larger `CellMeters`: twice as large takes about a quarter of the time |
+
+- **All land drains.** After `HydraulicErosion` no point above the sea is lower than all around it. Lakes are step T3 of the [plan](../proposals/terrain-generation.md).
+- It writes two maps for the surfaces and for steps after it: `TerrainField.Flow`, the land that drains through each point in square metres, and `TerrainField.Deposit`, the soil laid down in metres.
+- **They need the whole map**, so tiles made one by one do not fit each other. `ThermalErosion` reads only its neighbours, and tiles with it fit.
 
 ## Surfaces
 
@@ -100,6 +124,8 @@ A condition is a range `(from, to)`: not met at the first number, fully met at t
 | `Height`, `HeightLimit` | Height in metres |
 | `Hollow` | Above 0 in gullies and at the foot of slopes, below 0 on crests |
 | `Ridge` | The ridge map of `GullyErosion`: −1 in a gully, 1 on the crest between two |
+| `Deposit` | Metres of soil that the water and the slides laid down: fans, valley floors |
+| `Flow` | Square metres of land that drain through here: some 50 000 for a brook, a million for a river |
 | `BelowCliffs`, `CliffMeters` | Going uphill from here, is there a cliff, and how near |
 | `PatchMeters`, `PatchShare` | Only in patches |
 

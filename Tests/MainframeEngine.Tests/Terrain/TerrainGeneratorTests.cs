@@ -35,18 +35,29 @@ public sealed class TerrainGeneratorTests : IDisposable
         return recipe;
     }
 
+    // Water runs across the whole map, so those steps cannot make a tile.
+    private static TerrainRecipe WithoutWater(string preset)
+    {
+        var recipe = Small(preset);
+        recipe.Steps.RemoveAll(static step => step is ValleyErosion or HydraulicErosion);
+        recipe.Steps.Add(new ThermalErosion());
+        return recipe;
+    }
+
     // Recorded on Linux x64. CI runs this on macOS and Windows too, so a machine that rounds in another way shows here. When a change to the generator is meant to make other
     // land, raise TerrainGenerator.Version and record these again.
     [Theory]
-    [InlineData("alps", "1cc1c0b11bc62b34", "2b6fc12924aaa142")]
-    [InlineData("hills", "b67326ea50c25909", "dcb4d636eda60e61")]
-    [InlineData("canyon", "1ec51d82468909e4", "dcea0b395c0f5625")]
+    [InlineData("alps", "abe667faf67f5811", "374864e3ff318f94")]
+    [InlineData("hills", "105f4bd9d6262fcf", "67be2378069021d9")]
+    [InlineData("canyon", "c625e0f221439c0b", "fc5d73111e832925")]
     [InlineData("dunes", "06bdd9ed2f882626", "5776030b374a2325")]
-    [InlineData("island", "289037f717b1589c", "d885d132def2f69a")]
+    [InlineData("island", "01685d679c3bc717", "6f6755a10c13c8b2")]
     public void ARecipeGivesTheSameLandOnEveryMachine(string preset, string heights, string surfaces)
     {
-        var data = TerrainGenerator.Create(Small(preset), Stop);
+        var data = TerrainGenerator.Create(Small(preset), out var report, Stop);
         Assert.Equal((heights, surfaces), (data.GeneratedHash, data.GeneratedSurfaceHash));
+        if (preset is not "dunes" and not "island") // the wind makes hollows, and the bed of the sea may have some
+            Assert.Equal(0, report.Pits);
     }
 
     [Theory]
@@ -63,7 +74,7 @@ public sealed class TerrainGeneratorTests : IDisposable
     [MemberData(nameof(Presets))]
     public void TilesSideBySideHaveTheSameEdge(string preset)
     {
-        var recipe = Small(preset);
+        var recipe = WithoutWater(preset);
         const int side = 65;
         const float size = 64 * 4f;
         var here = TerrainGenerator.Heights(recipe, side, 4f, new Vector2(size, size), null, Stop);
@@ -147,6 +158,7 @@ public sealed class TerrainGeneratorTests : IDisposable
         var recipe = Small("hills");
         var hills = new TerrainRecipe { SizeMeters = 1024, VertexSpacing = 4f, Steps = [recipe.Steps[0]] };
         var alone = TerrainGenerator.Create(hills, Stop);
+        recipe.Steps.RemoveRange(2, recipe.Steps.Count - 2);
         recipe.Steps[1].Enabled = false;
         Assert.Equal(alone.Heights.ToArray(), TerrainGenerator.Create(recipe, Stop).Heights.ToArray());
         (recipe.Steps[1].Enabled, recipe.Steps[1].Amount) = (true, 0f);
@@ -213,11 +225,86 @@ public sealed class TerrainGeneratorTests : IDisposable
         Assert.Contains(ridges, static r => r < -0.3f);
     }
 
+    [Fact]
+    public void AnIslandDrainsToTheSea()
+    {
+        const int side = 257;
+        var heights = TerrainGenerator.Heights(Small("island"), side, 4f, Vector2.Zero, null, Stop);
+        var drainage = new TerrainDrainage(side);
+        drainage.Flood(heights, 0f, Stop);
+        for (var i = 0; i < heights.Length; i++)
+            Assert.Equal(heights[i], drainage.Filled[i], 0.01f);
+    }
+
+    [Fact]
+    public void WaterFindsTheWayOutOfAHollow()
+    {
+        // A bowl with a rim of 10 that is 6 high in one place.
+        const int side = 9;
+        var heights = new float[side * side];
+        for (var i = 0; i < heights.Length; i++)
+            heights[i] = Math.Max(Math.Abs(i % side - 4), Math.Abs(i / side - 4)) switch { 4 => 1f, 3 => 10f, _ => 2f };
+        heights[4 * side + 7] = 6f;
+        var drainage = new TerrainDrainage(side);
+        drainage.Flood(heights, -1f, Stop);
+        Assert.InRange(drainage.Filled[4 * side + 4], 6f, 6.01f);
+        Assert.Equal(26f, drainage.Area[4 * side + 7]); // the 25 points of the bowl, and itself
+        var places = new int[heights.Length];
+        for (var n = 0; n < places.Length; n++)
+            places[drainage.Order[n]] = n;
+        for (var i = 0; i < places.Length; i++)
+            Assert.True(drainage.Receiver[i] == i || places[drainage.Receiver[i]] < places[i]);
+        drainage.Breach(heights);
+        Assert.Equal(2f, heights[4 * side + 7]);
+    }
+
+    [Fact]
+    public void LooseGroundSlidesAndNothingIsLost()
+    {
+        const int side = 65;
+        var recipe = new TerrainRecipe { Steps = [new Tower()] };
+        var before = TerrainGenerator.Heights(recipe, side, 1f, Vector2.Zero, null, Stop);
+        recipe.Steps.Add(new ThermalErosion { Rounds = 64, Strength = 1f });
+        var after = TerrainGenerator.Heights(recipe, side, 1f, Vector2.Zero, null, Stop);
+        Assert.True(after.Max() < before.Max() * 0.7f, $"{after.Max()} m of {before.Max()} m are left");
+        Assert.Equal(before.Sum(), after.Sum(), 1f);
+    }
+
+    [Fact]
+    public void RiversGrowOnTheirWayDown()
+    {
+        var recipe = Small("hills");
+        var most = 0f;
+        recipe.Steps.Add(new Reads(field =>
+        {
+            foreach (var flow in field.Flow)
+                most = Math.Max(most, flow);
+            Assert.Contains(field.Deposit, static soil => soil > 1f);
+        }));
+        TerrainGenerator.Heights(recipe, 257, 4f, Vector2.Zero, null, Stop);
+        Assert.InRange(most, 0.1f * 1024 * 1024, 1.1f * 1024 * 1024); // the largest river has a tenth of the map or more
+    }
+
+    [Fact]
+    public void GroundCanFollowTheWaterAndTheSoil()
+    {
+        var recipe = Small("hills");
+        recipe.Surfaces = [new() { Layer = 0 }, new() { Layer = 1, Deposit = new Vector2(1f, 2f), Ragged = 0f }, new() { Layer = 3, Flow = new Vector2(30_000f, 60_000f), Ragged = 0f }];
+        var data = TerrainGenerator.Create(recipe, Stop);
+        var (soil, beds) = (0f, 0f);
+        for (var z = 0; z < data.CellsPerSide; z++)
+            for (var x = 0; x < data.CellsPerSide; x++)
+                (soil, beds) = (soil + data.GetLayerWeight(1, x, z), beds + data.GetLayerWeight(3, x, z));
+        var cells = (float)(data.CellsPerSide * data.CellsPerSide);
+        Assert.InRange(soil / cells, 0.01f, 0.6f);
+        Assert.InRange(beds / cells, 0.005f, 0.2f);
+    }
+
     [Theory]
     [MemberData(nameof(Presets))]
     public void SurfacesAreTheSameInTilesAndWithOneThread(string preset)
     {
-        var recipe = Small(preset);
+        var recipe = WithoutWater(preset);
         const int side = 129, half = 65;
         var whole = TerrainGenerator.Surfaces(recipe, side, 4f, new Vector2(256f, 256f), Stop);
         var east = TerrainGenerator.Surfaces(recipe, half, 4f, new Vector2(256f + 64 * 4f, 256f), Stop, oneThread: true);
@@ -279,6 +366,16 @@ public sealed class TerrainGeneratorTests : IDisposable
         public static float At(float x) => Math.Max(x - 64f, 0f);
 
         protected override float HeightAt(float x, float z, uint seed) => At(x);
+    }
+
+    private sealed class Tower : TerrainShape
+    {
+        protected override float HeightAt(float x, float z, uint seed) => x is >= 28f and <= 36f && z is >= 28f and <= 36f ? 30f : 0f;
+    }
+
+    private sealed class Reads(Action<TerrainField> look) : TerrainStep
+    {
+        protected internal override void Apply(TerrainField field) => look(field);
     }
 
     private sealed class CancelsStep(CancellationTokenSource source) : TerrainStep

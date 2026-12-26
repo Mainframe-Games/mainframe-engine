@@ -17,7 +17,7 @@ are effects in this system. The world's settings are a `PostProcessProfile` reso
 ```mermaid
 flowchart LR
     SH["Shadows, offscreen views<br/>(sub-viewports, picking)"] --> PP["Depth prepass (when needed)<br/>opaque + cutout → scene depth<br/>+ RG16F velocity, sky velocity"]
-    PP --> AP["AfterPrepass stage<br/>(SSAO, then contact shadows<br/>→ set 0 binding 5;<br/>SSR pyramid and trace → binding 10)"]
+    PP --> AP["AfterPrepass stage<br/>(SSAO, then contact shadows<br/>→ set 0 binding 5;<br/>SSR pyramid and trace → binding 10,<br/>SSGI → binding 5)"]
     AP --> SC["Scene pass<br/>loads the prepass depth;<br/>prepassed surfaces: LEQUAL / EQUAL, no writes<br/>(split around the water scene copy<br/>when refracting water draws)"]
     SC --> BT["BeforeTonemap stage (HDR)<br/>volumetric fog · SSR history · depth of field · TAA/TAAU · spatial upscale<br/>· auto exposure · glow · light shafts"]
     BT --> TM["Tonemap<br/>engine or post (composites exposure, glow, shafts; ACES, linear, Reinhard, filmic, AgX)"]
@@ -481,8 +481,8 @@ the files yet: until then a game carries `libmfdlss.so`, NVIDIA's library and it
 ## Ambient occlusion binding
 
 Set 0 binding 5 (`FrameContext.AmbientOcclusionBinding`) is `ssaoTexture` (`include/ambient_occlusion.slang`), a
-combined image sampler with the frame set's linear clamp sampler: the **screen-space occlusion** image, one
-`R16G16B16A16_SFLOAT` target for everything screen-space the lit shaders read ([ADR 0170](../../memory/decisions/0170-light-probe-volume.md)):
+combined image sampler (an array) with the frame set's linear clamp sampler. Layer 0 is the **screen-space occlusion** image, one
+`R16G16B16A16_SFLOAT` layer for everything screen-space the lit shaders read ([ADR 0170](../../memory/decisions/0170-light-probe-volume.md)):
 
 | Channel | What | Without it |
 |---|---|---|
@@ -490,6 +490,8 @@ combined image sampler with the frame set's linear clamp sampler: the **screen-s
 | g | the primary sun's contact shadow (`contactShadow(worldPos)`, ADR 0167) | 1 |
 | b | the view depth of the prepass surface at the pixel (contact shadows and the bent normal apply only where it matches the shaded point's) | — |
 | a | GTAO's view-space bent normal, its x and y quantised to 32 steps and packed as one exactly representable half float, 2 + 32 i + j (`gtaoPackBentNormal`; `screenBentNormal(worldPos)` unpacks it, read unfiltered) | < 2: none |
+
+With [screen-space global illumination](screen-space-gi.md) (ADR 0444) the image has a layer 1, the light; `frame.ambientOcclusion.w` says so.
 
 Without SSAO or contact shadows it is a white 1×1 `R8G8B8A8_UNORM` image, in every view (a = 1: no bent normal). SSAO's
 upsample writes r, b and a with g = 1; the contact-shadow effect, when it runs, writes the whole image: SSAO's r and a

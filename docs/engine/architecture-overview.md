@@ -127,7 +127,7 @@ updates its entry here.
   `Resources/CurveBaker.cs`; followers in `Ecs/Paths/PathFollowers.cs` (ADR 0336, curves through `ResourceHandle<T>`); moving platforms are kinematic bodies that a `Character3D`/`2D` rides; see
   `docs/navigation/paths.md`
 - Terrain (`docs/worlds/terrain.md`): `Scene/Terrain/` (`TerrainGround`, the terrain itself, and `Entities/Terrains.cs`, which shows it for the `Terrain` component, ADR 0394; `TerrainFoliage` likewise);
-  `Generation/` makes `TerrainData` from a `TerrainRecipe` (ADR 0446, `docs/worlds/terrain-generation.md`; `mfe terrain` in `Tools/MainframeEngine.Cli/TerrainCommands.cs`, its pictures in `TerrainPreview/`);
+  `Generation/` makes `TerrainData` from a `TerrainRecipe` (ADR 0446; the water is `ValleyErosion` and `HydraulicErosion` on `TerrainDrainage`, ADR 0447; `docs/worlds/terrain-generation.md`; `mfe terrain` in `Tools/MainframeEngine.Cli/TerrainCommands.cs`, its pictures in `TerrainPreview/`);
   materials and meshes are keyed by `TerrainData`; `Generated` marks entities that the engine made and scenes leave out
 - Trees of entities (ADR 0396, `docs/worlds/procedural-trees.md#trees-of-entities`): `Src/Trees/Entities/` (`TreeInstance` of a `TreeSpecies`, `Forest` of `TreePlacements`), on `Src/Trees/TreeStand.cs`;
   `SurfaceMaterials` is a material per surface behind one handle, `MultiMesh.Range` who sees a batch, `Physics/3D/CompoundShape3D.cs` several shapes in one collider
@@ -239,7 +239,9 @@ updates its entry here.
   stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/rendering/post-processing.md`),
   `UpscalerEffect` with `TemporalUpscaler`, DLSS's place in the frame, and `Rendering/Dlss/` (ADR 0445, its shim in `Tools/MainframeEngine.Cli/Dlss/`, `docs/rendering/post-processing.md#dlss`),
   screen-space reflections (ADR 0299: `include/hiz.slang`'s Hi-Z trace for water and opaque PBR, `Post/ScreenSpaceReflections.cs`
-  and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`)
+  and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`,
+  screen-space global illumination (ADR 0444: `Post/SsgiEffect.cs`, `include/ssgi.slang`, `screenLight` in set 0 binding 5;
+  `docs/rendering/screen-space-gi.md`)
 - World-space UI (G11, `docs/ui/world-space-ui.md`): `Rendering/Text/` (labels: multi-line, fallbacks, `FixedSize` via
   `Rendering/Meshes/Billboard.cs`), `Text/TextLayout.cs` (line breaking), `Text/LocaleFallbackFonts.cs`,
   `UI/World/` (`MarkerRows` + `Assets/UI/markers/`, ADR 0254; `PanelHost` + `UiPanelTarget`, ADRs

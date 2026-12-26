@@ -57,6 +57,7 @@ internal sealed unsafe class ContactShadows() : PostEffect("contact shadows", Po
     private Pipeline _pipeline;
     private int _targetGeneration = -1;
     private long _id;
+    private ImageView _outputArray; // the output as the one-layer array binding 5 takes
 
     public override PostEffectNeeds Needs => PostEffectNeeds.DepthPrepass;
 
@@ -98,6 +99,7 @@ internal sealed unsafe class ContactShadows() : PostEffect("contact shadows", Po
         if (_targetGeneration != context.Targets.Generation)
         {
             _targetGeneration = context.Targets.Generation;
+            _outputArray = target.GetColor(0).CreateView(ImageViewType.Type2DArray, 0, 1);
             _id++;
         }
 
@@ -106,7 +108,7 @@ internal sealed unsafe class ContactShadows() : PostEffect("contact shadows", Po
         context.Vulkan.Frame.SetAmbientOcclusion(new DescriptorImageInfo
         {
             Sampler = context.Scene.LinearSampler,
-            ImageView = target.GetColor(0).View,
+            ImageView = _outputArray,
             ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
         }, _id, ssao ? world.SsaoLightAffect : 0f, ssao ? world.SsaoAoChannelAffect : 0f);
     }
