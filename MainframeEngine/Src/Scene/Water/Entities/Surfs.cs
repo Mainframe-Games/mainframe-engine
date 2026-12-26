@@ -11,7 +11,7 @@ public sealed class Surfs
     private const int MostQuads = 256;
 
     // Metres at the sides over which the ocean's waves turn into the simulated ones. Less than the band that is steered to them.
-    private const float Blend = 6f;
+    internal const float Blend = 6f;
 
     // Metres below the still sea where there is no terrain.
     private const float NoGround = -10f;
@@ -110,8 +110,10 @@ public sealed class Surfs
             if (it.Water is null && FirstGround(it, settings) is { } ground)
             {
                 it.Water = new SurfWater(render, settings, ground, default, inOcean: ocean is not null);
+                it.Body.Report = it.Water.Report;
                 if (ocean is not null)
                     continue;
+                world3D.Water.Register(it.Body);
                 var quads = Math.Min(settings.Cells, MostQuads);
                 var sheet = new PlaneMesh { Size = new Vector2(settings.Size), SubdivideWidth = quads - 1, SubdivideDepth = quads - 1 };
                 it.Sheet = Generated.Spawn(_world, it.Owner, LocalTransform.Identity,
@@ -139,10 +141,10 @@ public sealed class Surfs
         {
             if (_slots.Find(i) is not { Water: { } water } it)
                 continue;
+            var across = Vector3.TransformNormal(Vector3.UnitX, it.Place.ToMatrix4x4());
+            var axis = Vector2.Normalize(new Vector2(across.X, across.Z));
             if (it.Ocean is { } ocean)
             {
-                var across = Vector3.TransformNormal(Vector3.UnitX, it.Place.ToMatrix4x4());
-                var axis = Vector2.Normalize(new Vector2(across.X, across.Z));
                 var (movedX, movedZ) = it.Given.FollowCamera && eye is { } to ? Follow(it, axis, to, water.Settings) : default;
                 var middle = Middle(it, axis, water.CellSize);
                 water.FollowOcean(new OceanFrame(OceanWaves.Under(ocean.Material, world3D.ActiveEnvironment), middle, axis, Tree!.ShaderTime));
@@ -152,6 +154,7 @@ public sealed class Surfs
                     water.Move(movedX, movedZ, it.Ground);
                 if (it.Given.Visible && shown.Cells is null)
                 {
+                    ocean.Surf = it.Body;
                     var from = middle - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z);
                     shown = new SurfPatch(water.Shared, new Vector4(from, axis.X, axis.Y), new Vector4(rests ? 0f : water.Settings.Size, water.Settings.Cells, Blend, 1f),
                         it.Place.Origin.Y - world3D.RenderOrigin.Y,
@@ -160,11 +163,17 @@ public sealed class Surfs
 
                 if (rests)
                 {
+                    water.Tell(false, 0, 0);
                     water.Rest();
                     continue;
                 }
             }
 
+            var at = Middle(it, axis, water.CellSize);
+            it.Body.Put(it.Place.Origin, axis, at, water.Settings.Size);
+            foreach (ref readonly var body in _world.Floaters.Pressing)
+                water.Press(body.Within(new Vector3(at.X, it.Place.Origin.Y, at.Y), axis));
+            water.Tell(it.Body.IsAsked, it.X, it.Z);
             water.Advance(delta); // in a pause too: it has to be told that no step is due
         }
 
@@ -330,6 +339,10 @@ public sealed class Surfs
         }
 
         it.Water = null;
+        it.Body.Report = null;
+        _world3D?.Water.Unregister(it.Body);
+        if (it.Ocean is { } ocean && ReferenceEquals(ocean.Surf, it.Body))
+            ocean.Surf = null;
         (it.Heights, it.RowsRead) = ([], 0);
     }
 
@@ -341,6 +354,7 @@ public sealed class Surfs
         public SurfWater? Water;
         public Entity Sheet; // without an ocean
         public OceanSurface? Ocean;
+        public readonly SurfBody Body = new();
         public float[] Ground = [];
         public int X; // cells from the entity to the middle, along its axes
         public int Z;

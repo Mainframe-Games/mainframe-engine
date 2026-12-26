@@ -70,12 +70,12 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float2 dx = materialGrad(ddx(xz)); // texture gradients (ADR 0174: mip bias under upscaling)
     float2 dy = materialGrad(ddy(xz));
 
-    // An ocean draws the simulated water of a Surf where there is one (ADR 0449). Its shoreline is a little ragged, as the sand is.
+    // An ocean draws the simulated water of a Surf where there is one (ADR 0449).
     SurfSample surf = surfAt(xz);
     if (!waterOcean())
         surf.share = 0.0;
     bool beach = waterOcean() && waterScene.surfGrid.w > 0.0; // also beside the simulation, so its sides do not show
-    if (surf.share >= 1.0 && surf.depth < 0.002 + 0.012 * waterRough(originToWorldXZ(xz) * 3.1))
+    if (surfIsDry(surf, xz))
         discard;
 
     WaterFlow f = waterFlow(input.inWater.yz + surf.flow * surf.share, xz);
@@ -86,8 +86,13 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
 
     float3 V = normalize(frame.cameraPosition.xyz - P);
     // Waves at a beach are steep: a ripple on one turned away from the camera would mirror what is under the water, in black.
+    // The foot of a breaking one would mirror the sky all at once, as a flat patch: it is seen the less flat the steeper the wave is.
     if (beach)
-        N = normalize(N + V * max(0.08 - dot(N, V), 0.0));
+    {
+        float least = lerp(0.08, 0.32, surf.share * smoothstep(0.05, 0.5, length(surf.slope)));
+        float facing = dot(N, V);
+        N = normalize(N + V * (0.5 * (least - facing + sqrt((least - facing) * (least - facing) + 0.004))));
+    }
     float NdotV = max(dot(N, V), 1e-4);
     float roughness = surface.roughness;
     float F = kWaterF0 + (1.0 - kWaterF0) * pow(1.0 - NdotV, 5.0);
@@ -107,8 +112,8 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     // line. Near a beach the depth is known: coarsely from the terrain, and from the simulation.
     if (beach)
     {
-        float2 under = surfBed(xz);
-        column = lerp(column, min(column, under.x), under.y);
+        float2 ground = surfGround(xz);
+        column = lerp(column, min(column, max(-ground.x, 0.0)), ground.y);
     }
     column = lerp(column, min(column, max(surf.depth, 0.0)), surf.share);
     float straightPath = max(distance(P, straightBed), 0.0);
@@ -149,17 +154,38 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     int2 size = int2(frame.viewport.xy);
     int2 bentPixel = clamp(int2(bentUv * float2(size)), int2(0), size - 1);
     float bentZ = sceneDepthAt(bentPixel, 0);
+    bool sand = false;
     if (bentZ < surfaceZ + 0.02)
     {
-        bentUv = uv; // a foreground object at the bent pixel: keep the bed straight behind
-        bentZ = behindZ;
+        // Something stands in front of the bed: at a beach its own dry sand, or what floats. The ground nearest below that on the screen is
+        // the same sand, so it shows the bed, where the straight ray would pass over it into the dark. Elsewhere the bed straight behind.
+        float below = 0.0;
+        for (int i = 0; beach && i < 6 && !sand; i++)
+        {
+            float2 lower = float2(bentUv.x, bentUv.y + below);
+            below = below * 1.6 + 0.01;
+            if (lower.y >= 1.0)
+                break;
+            float lowerZ = sceneDepthAt(int2(lower * float2(size)), 0);
+            float3 front = sceneWorldPosition(sceneViewPosition(lower, lowerZ));
+            float2 ground = surfGround(front.xz);
+            sand = ground.y >= 1.0 && abs(front.y - (P.y - surf.height * surf.share) - ground.x) < 0.3;
+            if (sand)
+                bentUv = lower;
+        }
+
+        if (!sand)
+        {
+            bentUv = uv;
+            bentZ = behindZ;
+        }
     }
 
-    float3 bed = sceneWorldPosition(sceneViewPosition(bentUv, bentZ));
+    float3 bed = sand ? P + direction * bentPath : sceneWorldPosition(sceneViewPosition(bentUv, bentZ));
     float path = max(distance(P, bed), 0.0);
     if (beach)
         path = min(path, bentPath);
-    float depthBelow = waterAbove(P, bed, Ng);
+    float depthBelow = sand ? column : waterAbove(P, bed, Ng);
     float blur = waterScene.refraction.y * waterScene.refraction.z * saturate(path / 2.0);
     float3 refracted = sceneCopy.SampleLevel(bentUv, blur).rgb;
 

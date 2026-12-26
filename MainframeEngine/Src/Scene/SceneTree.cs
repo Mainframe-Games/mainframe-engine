@@ -365,6 +365,7 @@ public sealed partial class SceneTree
             SortNearby();
             RunSchedule(Ecs.Schedule.FixedUpdate, delta);
             _world?.Walkers.Drive(this, delta);
+            Float(delta);
             var fixedServers = Servers.FixedStepServers;
             var fixedMarkers = Servers.FixedStepServerMarkers;
             ShowWorldToServers();
@@ -376,6 +377,14 @@ public sealed partial class SceneTree
         }
 
         PhysicsFrames++;
+    }
+
+    // Bodies in water, before the physics takes their velocities.
+    private void Float(float delta)
+    {
+        if (_world is null || Root.World3D is not { PhysicsSpace: { } space } world3D)
+            return;
+        _world.Floaters.Drive(world3D.Water, world3D.OriginCell, -space.Gravity.Y, delta);
     }
 
     private void ShowWorldToServers()

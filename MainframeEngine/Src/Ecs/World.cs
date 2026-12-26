@@ -155,6 +155,8 @@ public sealed unsafe partial class World : IDisposable
     /// <summary>The simulated water of its <see cref="Surf"/>s.</summary>
     internal Surfs Surfs => field ??= new Surfs(this);
 
+    internal Floaters Floaters => field ??= new Floaters(this);
+
     /// <summary>The cards of its <see cref="SprayCards"/>.</summary>
     internal Sprays Sprays => field ??= new Sprays(this);
 

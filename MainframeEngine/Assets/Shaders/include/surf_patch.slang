@@ -3,6 +3,7 @@
 // buffer and not textures: the water-scene fragment stage already has the 16 sampled images that MoltenVK allows.
 #pragma once
 
+#include "ocean_waves.slang"
 #include "water_scene.slang"
 #include "surf_cells.slang"
 
@@ -20,8 +21,14 @@ float surfBedAt(int2 at)
     return asfloat(surfCells[cells.x * cells.x + index / 4][index % 4]);
 }
 
-// Metres from the still sea down to the ground of the terrain (x), and how far that is known here (y, 0 to 1).
-float2 surfBed(float2 xz)
+// Where the simulation says that there is no water. Its shoreline is a little ragged, as the sand is.
+bool surfIsDry(SurfSample surf, float2 xz)
+{
+    return surf.share >= 1.0 && surf.depth < 0.002 + 0.012 * waterRough(originToWorldXZ(xz) * 3.1);
+}
+
+// The ground of the terrain, in metres above the still sea (x), and how far that is known here (y, 0 to 1).
+float2 surfGround(float2 xz)
 {
     float4 bed = waterScene.surfBed;
     float2 at = (xz - bed.xy) * bed.z;
@@ -32,5 +39,5 @@ float2 surfBed(float2 xz)
     int2 cell = int2(at);
     float2 f = at - float2(cell);
     float height = lerp(lerp(surfBedAt(cell), surfBedAt(cell + int2(1, 0)), f.x), lerp(surfBedAt(cell + int2(0, 1)), surfBedAt(cell + int2(1, 1)), f.x), f.y);
-    return float2(max(-height, 0.0), known);
+    return float2(height, known);
 }

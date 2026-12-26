@@ -101,8 +101,8 @@ shows the Forest; games made with the engine are coming soon.
 <p align="center"><img src="docs/images/demo/gif/beach.gif" width="560" alt="Footprints on a beach; a wave runs up the sand, wipes them out and leaves it wet"></p>
 
 The [Beach](Examples/Beach) simulates its water and sand on the GPU. Waves break, run up the sand and go around the rocks; the sand gets wet, dries, keeps
-footprints until a wave takes them, and logs float in and strand. It is a game's own compute kernels on the engine's public API
-([how it works](docs/proposals/beach-simulation-demo.md)).
+footprints until a wave takes them, and logs float in and strand. In your own game, a [`Surf`](docs/worlds/surf.md) in an ocean does the same along a coast of any length,
+and whatever has a [`Floating3D`](docs/worlds/water.md#floating) floats and splashes in it. The moving sand is the example's own, on the engine's public API ([how it works](docs/proposals/beach-simulation-demo.md)).
 
 ### The Demo
 
@@ -210,7 +210,7 @@ The short version. Each row links to the doc that describes that part as it is i
 |---|---|
 | [Terrain](docs/worlds/terrain.md) | Chunked heightmap terrain with painted layers, foliage and object scatter |
 | [Procedural trees](docs/worlds/procedural-trees.md) | Trees from a seed with wind, levels of detail and impostors |
-| [Water](docs/worlds/water.md) | Streams, ponds and falls carved into the terrain, and an open ocean |
+| [Water](docs/worlds/water.md) | Streams, ponds and falls carved into the terrain, an open ocean, [surf](docs/worlds/surf.md) that breaks on the beach, and things that float |
 | [Asset import](docs/assets/asset-pipeline.md) | glTF, FBX and OBJ models as scenes you can instance |
 
 ### Gameplay

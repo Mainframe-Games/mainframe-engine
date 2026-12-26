@@ -60,6 +60,15 @@ float waterNoise(float2 p)
     return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
 }
 
+// Layers of waterNoise from 0 to 1, each finer and turned against the one before: noise on one grid shows its straight lines.
+float waterRough(float2 p)
+{
+    const float2x2 turn = float2x2(1.6, 1.2, -1.2, 1.6); // twice as fine, by 37 degrees
+    float2 q = mul(turn, p) + 17.3;
+    float2 r = mul(turn, q) + 17.3;
+    return 0.57 * waterNoise(p) + 0.29 * waterNoise(q) + 0.14 * waterNoise(r);
+}
+
 // The macro variation at a point, −1..1: x for the ripples (340 m), y for the waves (1.9 km). Neither period is a
 // multiple of any layer's repeat.
 float2 oceanMacro(float2 xz)
