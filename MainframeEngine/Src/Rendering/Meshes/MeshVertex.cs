@@ -270,6 +270,9 @@ internal static class VertexLayouts
     /// <summary><c>Mesh/MeshDepthExt.vk.vert</c>: <see cref="DepthAttributes"/> + colour.</summary>
     public static readonly VertexInputAttributeDescription[] DepthExtAttributes = [.. DepthAttributes, ColorAttribute];
 
+    /// <summary><c>Water/WaterDepth.vk.vert</c>: <see cref="DepthAttributes"/> + normal + custom0.</summary>
+    public static readonly VertexInputAttributeDescription[] DepthWaterAttributes = [.. DepthAttributes, MeshInstancedAttributes[1], Custom0Attribute];
+
     /// <summary><c>Foliage/FoliageDepth.vk.vert</c>: <see cref="DepthAttributes"/> + colour + custom0 + the wind stream.</summary>
     public static readonly VertexInputAttributeDescription[] DepthFoliageAttributes = [.. DepthAttributes, ColorAttribute, Custom0Attribute, .. WindAttributes];
 
