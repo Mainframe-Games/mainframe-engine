@@ -57,11 +57,11 @@ internal static class BeachView
         return places;
     }
 
-    // Steps that grow by 6 %: fine where the waves show, coarse at the horizon.
+    // Steps that grow by 3 %: fine where the waves show, coarse at the horizon.
     private static List<float> Growing(float from, float to, float step)
     {
         List<float> places = [from];
-        for (; places[^1] < to; step *= 1.06f)
+        for (; places[^1] < to; step *= 1.03f)
             places.Add(places[^1] + step);
         return places;
     }
