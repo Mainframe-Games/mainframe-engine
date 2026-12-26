@@ -56,6 +56,25 @@ internal sealed class ImagePrefetch : IDisposable
         return prefetch;
     }
 
+    /// <summary>
+    /// Prepares one texture on the thread pool for an upload that is not urgent, which finds the work done as long as the result lives. Null when there is nothing to do.
+    /// </summary>
+    internal static ImagePrefetch? Ahead(Texture2D texture, TextureSlot slot, IVulkanContext ctx)
+    {
+        var format = CompressedTextures.EncodeFormat(texture, slot, ctx);
+        if (format is null && (texture.AnyCookedPath() is not null || texture.IsGpuOnly))
+            return null;
+        var prefetch = Begin();
+        if (format is { } encode)
+            prefetch.QueueEncode((texture, encode, texture.Version), slot);
+        else
+            prefetch.Queue(texture);
+        if (prefetch.Count > 0)
+            return prefetch;
+        prefetch.Dispose();
+        return null;
+    }
+
     /// <summary>Textures created from now on by the calling thread's execution flow (and the tasks it starts) are prepared ahead.</summary>
     public void CollectOnCurrentFlow() => Collecting.Value = this;
 
@@ -154,7 +173,12 @@ internal sealed class ImagePrefetch : IDisposable
 
         if (accepting is null)
             return false;
-        accepting._encodes.GetOrAdd(key, static (k, a) =>
+        accepting.QueueEncode(key, slot);
+        return true;
+    }
+
+    private void QueueEncode((Texture2D Texture, Silk.NET.Vulkan.Format Format, int Version) key, TextureSlot slot) =>
+        _encodes.GetOrAdd(key, static (k, a) =>
         {
             var (prefetch, slot) = a;
             Interlocked.Increment(ref prefetch._queued);
@@ -175,9 +199,7 @@ internal sealed class ImagePrefetch : IDisposable
             });
             prefetch._jobs.Add(task);
             return task;
-        }, (accepting, slot));
-        return true;
-    }
+        }, (this, slot));
 
     /// <summary>
     /// The levels a live prefetch read or encoded for <paramref name="texture"/>'s current version in
