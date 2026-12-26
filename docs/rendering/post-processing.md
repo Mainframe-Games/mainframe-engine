@@ -470,7 +470,8 @@ the files yet: until then a game carries `libmfdlss.so`, NVIDIA's library and it
 - **Before the device is made** an upscaler is asked for its Vulkan extensions, and the renderer enables `bufferDeviceAddress` and `shaderStorageImageWriteWithoutFormat` for it.
   When one is missing, or it does not start, the renderer drops it.
 - **Sub-viewports** keep their own anti-aliasing.
-- **Known problem:** a river's glitter smears into streaks while the camera moves, as water writes no motion of its own.
+- **Water** (`WaterMaterial3D`) writes its depth and motion then too, only for an upscaler: TAA has a mask for it, an upscaler has none. `Water/WaterDepth.vk.vert` moves each point as its waves do and
+  downstream with the flow that carries its near ripples (the far ones run at half of it). Without this it gets the motion of the bed below. Waterfalls and spray still do.
 - **Against TAAU** on the 3070 Ti at 1440p it takes 1.1 ms more, so at the same scale it is slower, with cleaner edges ([measurements](../proposals/dlss.md#measurements)).
 - **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
 - **Cost** (the Forest, `just forest-bench`, Apple M5, MoltenVK): 0.75 renders a 2560-wide window about 26 % faster
