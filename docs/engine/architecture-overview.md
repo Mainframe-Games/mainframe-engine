@@ -302,6 +302,7 @@ updates its entry here.
   `docs/export/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
 - `Examples/Demo/` — the Demo game (a `GameHost` project of its own: `Demo`, `Demo.Desktop`, `Demo.Tests`): one scene per feature, nav bar; README screenshots (`just demo-screenshots`). Standalone, not part of `MainframeEngine.slnx` (`Examples/Demo/Demo.slnx`); see `docs/tools/demo.md`
 - `Examples/Scale/` — the scale scene (#422, `docs/tools/perf-runs.md#the-scale-scene`): a game that is a city of 454,400 pieces and 100,000 pedestrians, timed by `mfe perf`. Standalone like the Demo (`Scale.slnx`)
+- `Examples/Beach/` — the simulated beach (#668, `docs/proposals/beach-simulation-demo.md`): shallow water in compute kernels, drawn through a `ComputeTexture`; its trials are scenarios. Standalone like the Demo (`Beach.slnx`)
 - `Examples/UpgradeSample/` — the upgrade sample (issue #430): a small complete game (character controller, spawner, timer,
   pickups, a clip, RmlUi HUD, audio, save). `v1/` is its source on the nodes of 1.x, which no longer builds, with the replay
   (`upgrade/replays`) and the baseline that 1.x recorded (`upgrade/baseline`); `v2/` is the same game of entities and systems,

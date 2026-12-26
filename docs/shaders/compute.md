@@ -4,7 +4,7 @@
 
 How a game or engine subsystem runs its own compute kernels every frame: a Slang kernel built ahead by mf-shaders, GPU
 buffers from the engine's allocator, passes with declared access from which the engine derives the barriers, and
-results read back to the main thread; and draws whose instances and count those passes write ([GPU instance
+results read back to the main thread; [textures](#textures) that kernels write and surface shaders read; and draws whose instances and count those passes write ([GPU instance
 sources](#gpu-instance-sources)). These are phases 1 and 2 of [GPU-driven rendering](../proposals/gpu-driven-rendering.md). The types are backend-neutral in shape (named bindings, declared access,
 push data ≤ 128 B), so M11's [backend abstraction](../proposals/rendering-backend-abstraction.md) can replace the Vulkan
 recording under them without changing their surface.
@@ -35,9 +35,10 @@ agents.ReadbackAsync(0, 16, data => Log.Info($"first agent at {data[0].Position}
 | Type | File | Role |
 |---|---|---|
 | `ComputeShader` | [ComputeShader.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeShader.cs) | A built kernel: its SPIR-V and layout; the pipeline is created when the first pass using it is added |
-| `ComputeShaderLayout`, `ComputeBufferSlot` | [ComputeShaderLayout.cs](../../MainframeEngine/Src/Rendering/Shaders/ComputeShaderLayout.cs) | The kernel's storage buffers (name, binding, read-only), push size and thread-group size |
+| `ComputeShaderLayout`, `ComputeBufferSlot`, `ComputeTextureSlot` | [ComputeShaderLayout.cs](../../MainframeEngine/Src/Rendering/Shaders/ComputeShaderLayout.cs) | The kernel's storage buffers (name, binding, read-only), written textures (name, binding, format), push size and thread-group size |
 | `ComputeShaderBuild` | [ComputeShaderBuild.cs](../../MainframeEngine/Src/Rendering/Shaders/ComputeShaderBuild.cs) | mf-shaders' compute build and check |
 | `GpuStorageBuffer<T>`, `GpuBufferUsage`, `ComputeBinding`, `ComputeAccess`, `ReadbackCallback<T>` | [GpuStorageBuffer.cs](../../MainframeEngine/Src/Rendering/Compute/GpuStorageBuffer.cs) | Buffers for passes; `.Read()` / `.ReadWrite()`; `SetData`; `ReadbackAsync`; `Resize`; `CopyTo` |
+| `ComputeTexture`, `ComputeTextureFormat` | [ComputeTexture.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeTexture.cs) | An image passes write (`.ReadWrite()`) and materials sample (`.Texture`) |
 | `ComputePass`, `ComputeBindings`, `ComputeStage` | [ComputePass.cs](../../MainframeEngine/Src/Rendering/Compute/ComputePass.cs) | One dispatch per frame with its bindings, push data and `Problems()` |
 | `ComputeScheduler` | [ComputeScheduler.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeScheduler.cs) | internal — the render server's passes per stage, their sets, barriers and the readback ring |
 | `ComputeKernel`, `ComputeBarriers` | [ComputeKernel.cs](../../MainframeEngine/Src/Rendering/Compute/ComputeKernel.cs) | internal — a kernel's Vulkan objects, and the barriers (also used by `MeshSkinner`) |
@@ -47,9 +48,9 @@ agents.ReadbackAsync(0, 16, data => Log.Info($"first agent at {data[0].Position}
 ## Writing and building kernels
 
 A kernel is a file named `x.comp.slang` with one `[shader("compute")]` entry, storage buffers in set 0
-(`StructuredBuffer<T>` and `ByteAddressBuffer` are read-only slots, their `RW` forms writable) and at most one
-`[[vk::push_constant]]` block of up to 128 bytes. Textures, samplers, uniform buffers and other sets are refused at
-build time (phase 4 adds the storage image its depth pyramid needs).
+(`StructuredBuffer<T>` and `ByteAddressBuffer` are read-only slots, their `RW` forms writable), [textures it writes](#textures) and
+at most one `[[vk::push_constant]]` block of up to 128 bytes. Sampled textures, samplers, uniform buffers and other sets are
+refused at build time.
 
 mf-shaders builds kernels with the surface shaders ([Shaders → Building](shaders.md#building)): one slangc run per
 kernel, with the engine's flags and `-obfuscate`, writes `x.comp.slang.spv`, `x.comp.slang.mflayout.json` (from slangc's
@@ -89,6 +90,37 @@ The engine derives them from the declared access; all are core `vkCmdPipelineBar
 
 A buffer bound `Read` to a slot the kernel declares writable is refused (`ComputePass.Problems`), since the engine would
 not order other passes after its writes. A read-only slot may be bound `ReadWrite`: that only costs a barrier.
+
+## Textures
+
+What a kernel computes for each point of a surface, such as the height of simulated water, a map of heat or painted snow, goes to
+the shader that draws it in a `ComputeTexture` ([ADR 0439](../../memory/decisions/0439-kernels-write-textures.md)):
+
+```csharp
+var surface = new ComputeTexture(512, 512);                              // Rgba16Float
+var publish = new ComputePass("Water publish")
+{
+    Kernel = publishKernel,
+    Bindings = { ["water"] = water.Read(), ["surface"] = surface.ReadWrite() },
+};
+sea.SetShaderParameter("surface", surface.Texture);                      // an ordinary Sampler2D in the surface shader
+```
+
+```hlsl
+[[vk::image_format("rgba16f")]] RWTexture2D<float4> surface;             // in the kernel; without the format mf-shaders refuses it
+```
+
+- **Contents:** 0 until a pass writes them, then what was written last: a frame without a write shows the last one. The kernel may read its own texture.
+- **When:** a texture written in `BeforeShadows` is this frame's in every later pass, `vertex()` included. One written in
+  `AfterPrepass` is new to the main pass only, so a mesh displaced by it would not match its own prepass.
+- **`vertex()`** samples with `SampleLevel`, as there is no level of detail to derive. There are no mipmaps.
+- **Bounds** are the mesh's, not the displaced ones: a flat plane is culled as a flat plane.
+- **Precision:** a half float steps by 2 mm between 2 and 4 and by 4 mm up to 8. Keep state in buffers and publish what is drawn.
+- **Layouts:** the image rests in `SHADER_READ_ONLY_OPTIMAL`. The scheduler moves it to `GENERAL` before the first pass of a stage that
+  writes it and back at the end of the stage. Between passes the rules for buffers apply.
+- **Format:** `RGBA16F` can be written and filtered on every Vulkan device. Another format is another value of `ComputeTextureFormat`.
+
+`Examples/Beach` is a game that uses it.
 
 ## Readback
 
@@ -184,10 +216,11 @@ multimesh.GpuInstances = new GpuInstanceSource(visible, counts, countIndex: 0)
 
 ## Disposal
 
-`GpuStorageBuffer`, `ComputeShader` and a removed pass's descriptor pool go through the deletion queue, so disposing
-them while frames in flight still use them is safe. A buffer disposed while its pass is still added makes the pass
-skip (with an error in the log) until it is bound to a live buffer. The render server disposes its passes' sets with it; buffers and
-kernels belong to the game.
+`GpuStorageBuffer`, `ComputeTexture`, `ComputeShader` and a removed pass's descriptor pool go through the deletion queue, so disposing
+them while frames in flight still use them is safe. A buffer or texture disposed while its pass is still added makes the pass
+skip (with an error in the log) until it is bound to a live one. The render server disposes its passes' sets with it; buffers, textures and
+kernels belong to the game, which has to dispose them before the renderer goes. A class that owns them can be an `IServer`: registered with
+`tree.Servers`, it is disposed before the render server (`Water` in `Examples/Beach`).
 
 ## Testing
 
@@ -206,7 +239,8 @@ kernels belong to the game.
   `ComputePassBarrierBetweenPasses` (three passes over two stages), `ComputePassesAndReadbackAllocateNothingPerFrame`,
   `EachComputePassIsAGpuZoneNamedAfterIt`, `ComputePassDisposeDefersToDeletions`, `ComputeBufferResizeKeepsContents`
   (`compute-resize`: a filled buffer and a pass's output grow with no rebinding, the old values and the new tail read
-  back, `CopyTo` into an unbound buffer), `ComputeFramesAfterAResizeAllocateNothing`; and `SkinnedTests`, unchanged, for
+  back, `CopyTo` into an unbound buffer), `ComputeFramesAfterAResizeAllocateNothing`; the `compute-texture` scenes (a kernel writes a texture that displaces and colours a plane: goldens
+  of the cleared and the written texture, with TAA, 0 B, disposed while sampled); and `SkinnedTests`, unchanged, for
   `MeshSkinner` on the shared kernel code.
 
 ## Known issues

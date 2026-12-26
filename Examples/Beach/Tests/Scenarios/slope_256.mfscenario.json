@@ -1,0 +1,6 @@
+{
+  "format": 1,
+  "description": "For mfe perf: the plain slope in 256 x 256 cells.",
+  "scene": "Assets/Scenes/slope_256.mfscene",
+  "frames": 600
+}

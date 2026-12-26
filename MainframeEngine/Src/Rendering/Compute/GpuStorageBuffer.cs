@@ -18,15 +18,24 @@ public enum GpuBufferUsage
     Indirect = 2,
 }
 
-/// <summary>How a <see cref="ComputePass"/> uses a buffer; the engine derives the barriers from it (docs/shaders/compute.md).</summary>
+/// <summary>How a <see cref="ComputePass"/> uses a buffer or texture; the engine derives the barriers from it (docs/shaders/compute.md).</summary>
 public enum ComputeAccess : byte
 {
     Read,
     ReadWrite,
 }
 
-/// <summary>A buffer bound to a <see cref="ComputePass"/> slot with its declared access.</summary>
-public readonly record struct ComputeBinding(GpuStorageBuffer Buffer, ComputeAccess Access);
+/// <summary>
+/// A buffer or a <see cref="ComputeTexture"/> bound to a <see cref="ComputePass"/> slot with its declared access: exactly one
+/// of <see cref="Buffer"/> and <see cref="Texture"/> is set.
+/// </summary>
+public readonly record struct ComputeBinding(GpuStorageBuffer? Buffer, ComputeAccess Access)
+{
+    /// <summary>The texture bound (<see cref="ComputeTexture.ReadWrite"/>), or null for a buffer.</summary>
+    public ComputeTexture? Texture { get; init; }
+
+    internal bool IsDisposed => Buffer?.IsDisposed ?? Texture?.IsDisposed ?? false;
+}
 
 /// <summary>Receives a <see cref="GpuStorageBuffer{T}.ReadbackAsync"/>; <paramref name="data"/> is valid only during the call.</summary>
 public delegate void ReadbackCallback<T>(ReadOnlySpan<T> data) where T : unmanaged;

@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "description": "Water that sloshes in a closed basin for 40 seconds stays the same amount.",
+  "scene": "Assets/Scenes/trial_basin.mfscene",
+  "frames": 300,
+  "checks": [
+    "no value is infinite",
+    "no depth is below zero",
+    "the water stays the same to 0.1 %",
+    "the water moves"
+  ]
+}

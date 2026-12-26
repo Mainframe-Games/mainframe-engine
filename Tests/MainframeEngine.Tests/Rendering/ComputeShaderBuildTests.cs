@@ -23,13 +23,43 @@ public sealed class ComputeShaderBuildTests
         Assert.Equal(layout.Write(), again.Write());
     }
 
+    private static string WithTexture(string json, string shape, string format)
+    {
+        var texture = json.Replace("\"baseShape\": \"structuredBuffer\",\n        \"access\"", $"\"baseShape\": \"{shape}\",\n        \"access\"", StringComparison.Ordinal)
+            .Replace("\"name\": \"output\",", $"\"name\": \"output\",{format}", StringComparison.Ordinal);
+        Assert.NotEqual(json, texture);
+        return texture;
+    }
+
     [Fact]
-    public void AKernelBindingATextureOrAnotherSetIsRejected()
+    public void AWrittenTextureIsInTheLayout()
+    {
+        var json = WithTexture(Fixture("double_kernel.reflection.json"), "texture2D", "\"format\": \"rgba16f\",");
+        var layout = ComputeShaderLayout.FromReflection(json, "k");
+        Assert.Equal(["input"], layout.Buffers.Select(b => b.Name));
+        Assert.Equal([new ComputeTextureSlot("output", 1, ComputeTextureFormat.Rgba16Float)], layout.Textures);
+
+        var written = layout.Write();
+        Assert.Contains("\"format\": 2", written, StringComparison.Ordinal);
+        Assert.True(layout.SameAs(ComputeShaderLayout.Read(written, "k")));
+        Assert.False(layout.SameAs(layout with { Textures = [] }));
+        Assert.Contains("\"format\": 1", (layout with { Textures = [] }).Write(), StringComparison.Ordinal); // files of kernels without textures stay as they are
+    }
+
+    [Theory]
+    [InlineData("texture2D", "", "declares no format")]
+    [InlineData("texture2D", "\"format\": \"rgba8\",", "the format rgba8")]
+    [InlineData("texture3D", "\"format\": \"rgba16f\",", "'output' is not a storage buffer or a RWTexture2D")]
+    public void ATextureTheEngineCannotBindIsRejected(string shape, string format, string expected)
+    {
+        var json = WithTexture(Fixture("double_kernel.reflection.json"), shape, format);
+        Assert.Contains(expected, Assert.Throws<FormatException>(() => ComputeShaderLayout.FromReflection(json, "k")).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AKernelBindingAnotherSetIsRejected()
     {
         var json = Fixture("double_kernel.reflection.json");
-        var texture = json.Replace("\"baseShape\": \"structuredBuffer\",\n        \"access\"", "\"baseShape\": \"texture2D\",\n        \"access\"", StringComparison.Ordinal);
-        Assert.NotEqual(json, texture);
-        Assert.Contains("'output' is not a storage buffer", Assert.Throws<FormatException>(() => ComputeShaderLayout.FromReflection(texture, "k")).Message);
 
         var set1 = json.Replace("\"kind\": \"descriptorTableSlot\",\n        \"index\": 1", "\"kind\": \"descriptorTableSlot\",\n        \"index\": 1,\n        \"space\": 1", StringComparison.Ordinal);
         Assert.NotEqual(json, set1);
@@ -73,7 +103,7 @@ public sealed class ComputeShaderBuildTests
     }
 
     [Fact]
-    public void AKernelWithATextureFailsToBuildAndWritesNothing()
+    public void AKernelTheEngineCannotBindFailsToBuildAndWritesNothing()
     {
         var slangc = SlangcOrSkip();
         var dir = Directory.CreateTempSubdirectory("mf-computebuild-");

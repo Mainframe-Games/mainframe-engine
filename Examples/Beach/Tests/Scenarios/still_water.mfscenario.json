@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "description": "Still water over an uneven bed with islands does not begin to flow.",
+  "scene": "Assets/Scenes/trial_still.mfscene",
+  "frames": 90,
+  "checks": [
+    "no value is infinite",
+    "no depth is below zero",
+    "the water stays the same to 0.1 %",
+    "still water stays still"
+  ]
+}
