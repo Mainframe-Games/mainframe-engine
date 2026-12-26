@@ -23,6 +23,15 @@ public sealed class Surfs
     private const float DeepestSurf = -6f;
     private const float HighestSurf = 1.5f;
 
+    // The coarse ground around a square, for the colour of the ocean's shallows: metres between its heights, rows read in a frame, and the metres
+    // the camera may be from its middle before it is read anew around the camera.
+    private const float SurroundingSpacing = 4f;
+    private const int SurroundingRows = 8;
+    private const float SurroundingReach = 80f;
+
+    // Where there is no terrain around it.
+    private const float NoSeabed = -60f;
+
     private readonly World _world;
     private readonly Query _query;
     private readonly EntitySlots<Shown> _slots = new();
@@ -137,6 +146,7 @@ public sealed class Surfs
                 var (movedX, movedZ) = it.Given.FollowCamera && eye is { } to ? Follow(it, axis, to, water.Settings) : default;
                 var middle = Middle(it, axis, water.CellSize);
                 water.FollowOcean(new OceanFrame(OceanWaves.Under(ocean.Material, world3D.ActiveEnvironment), middle, axis, Tree!.ShaderTime));
+                ReadSurroundings(it, eye ?? new Vector3(middle.X, 0f, middle.Y));
                 var rests = it.Given.FollowCamera && !it.HasShore;
                 if (!rests && (movedX != 0 || movedZ != 0))
                     water.Move(movedX, movedZ, it.Ground);
@@ -144,7 +154,8 @@ public sealed class Surfs
                 {
                     var from = middle - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z);
                     shown = new SurfPatch(water.Shared, new Vector4(from, axis.X, axis.Y), new Vector4(rests ? 0f : water.Settings.Size, water.Settings.Cells, Blend, 1f),
-                        it.Place.Origin.Y - world3D.RenderOrigin.Y);
+                        it.Place.Origin.Y - world3D.RenderOrigin.Y,
+                        new Vector4(it.Surroundings - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z), 1f / SurroundingSpacing, SurfWater.SurroundingHeights));
                 }
 
                 if (rests)
@@ -218,11 +229,55 @@ public sealed class Surfs
         }
     }
 
+    // A few rows a frame, and all of them at first. What is there stays in use until the new ground is complete.
+    private void ReadSurroundings(Shown it, Vector3 eye)
+    {
+        const int Side = SurfWater.SurroundingHeights;
+        const float Half = Side * SurroundingSpacing / 2f;
+        var first = it.Heights.Length == 0;
+        if (first)
+            it.Heights = new float[Side * Side];
+        if (it.RowsRead == Side)
+        {
+            var away = Vector2.Abs(new Vector2(eye.X, eye.Z) - it.Surroundings - new Vector2(Half));
+            if (MathF.Max(away.X, away.Y) < SurroundingReach)
+                return;
+            it.RowsRead = 0;
+        }
+
+        if (it.RowsRead == 0)
+            it.NextSurroundings = new Vector2(MathF.Round((eye.X - Half) / SurroundingSpacing), MathF.Round((eye.Z - Half) / SurroundingSpacing)) * SurroundingSpacing;
+        var until = first ? Side : it.RowsRead + SurroundingRows;
+        for (; it.RowsRead < until; it.RowsRead++)
+        {
+            for (var x = 0; x < Side; x++)
+            {
+                var at = it.NextSurroundings + new Vector2(x, it.RowsRead) * SurroundingSpacing;
+                it.Heights[it.RowsRead * Side + x] = _world.Terrains.TryGetHeight(at.X, at.Y, out var height) ? height - it.Place.Origin.Y : NoSeabed;
+            }
+        }
+
+        if (it.RowsRead < Side)
+            return;
+        it.Surroundings = it.NextSurroundings;
+        it.Water!.SetSurroundings(it.Heights);
+    }
+
     private static bool IsShore(ReadOnlySpan<float> ground)
     {
+        var (low, high) = (new Vector<float>(float.MaxValue), new Vector<float>(float.MinValue));
+        var i = 0;
+        for (; i <= ground.Length - Vector<float>.Count; i += Vector<float>.Count)
+        {
+            var heights = new Vector<float>(ground[i..]);
+            (low, high) = (Vector.Min(low, heights), Vector.Max(high, heights));
+        }
+
         var (lowest, highest) = (float.MaxValue, float.MinValue);
-        foreach (var height in ground)
-            (lowest, highest) = (MathF.Min(lowest, height), MathF.Max(highest, height));
+        for (var lane = 0; lane < Vector<float>.Count; lane++)
+            (lowest, highest) = (MathF.Min(lowest, low[lane]), MathF.Max(highest, high[lane]));
+        for (; i < ground.Length; i++)
+            (lowest, highest) = (MathF.Min(lowest, ground[i]), MathF.Max(highest, ground[i]));
         return lowest < HighestSurf && highest > DeepestSurf;
     }
 
@@ -275,6 +330,7 @@ public sealed class Surfs
         }
 
         it.Water = null;
+        (it.Heights, it.RowsRead) = ([], 0);
     }
 
     private sealed class Shown
@@ -289,5 +345,9 @@ public sealed class Surfs
         public int X; // cells from the entity to the middle, along its axes
         public int Z;
         public bool HasShore;
+        public float[] Heights = []; // of the surroundings
+        public Vector2 Surroundings; // the place of the first of them
+        public Vector2 NextSurroundings;
+        public int RowsRead;
     }
 }

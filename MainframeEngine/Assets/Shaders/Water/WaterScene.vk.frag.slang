@@ -55,37 +55,6 @@ float3 waterCaustics(float3 bed, float depthBelow, float3 normalOffset)
     return 1.0 + waterCausticsStrength() * pattern * shadow * fade * sunThrough;
 }
 
-// Metres of water over the bed where a ray from P along `direction` meets it, if the scene copy shows that place; else `other`.
-float bedUnder(float3 P, float3 direction, float other)
-{
-    const int kSteps = 9;
-    float before = 0.0;     // the last step's length
-    float beforeGap = -1.0; // and how far in front of the scene it ended
-    float along = 0.35;
-    for (int i = 0; i < kSteps; i++)
-    {
-        float3 view = mul(float4(P + direction * along, 1.0), frame.view).xyz;
-        float2 uv = sceneUv(view);
-        if (any(uv < 0.0) || any(uv >= 1.0))
-            return other;
-        float seen = sceneDepthAt(int2(uv * frame.viewport.xy), 0);
-        float gap = -view.z - seen;
-        if (gap > 0.0)
-        {
-            if (gap > 6.0 + 2.0 * along && sceneWorldPosition(sceneViewPosition(uv, seen)).y > P.y)
-                return other; // something stands far in front of the water, not its own shore
-            float met = i == 0 ? along * 0.5 : lerp(before, along, saturate(beforeGap / min(beforeGap - gap, -1e-3)));
-            return -direction.y * met;
-        }
-
-        before = along;
-        beforeGap = gap;
-        along *= 1.65;
-    }
-
-    return other;
-}
-
 [shader("fragment")]
 float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
 {
@@ -128,9 +97,12 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float3 straightBed = sceneWorldPosition(sceneViewPosition(uv, behindZ));
     float column = max(P.y - straightBed.y, 0.0);
     // Seen low over a bed that falls away, the straight ray misses the ground under the water, which drew the edge of the shallows as a
-    // line. Bent into the water it goes down steeply enough to meet it; the simulation knows the depth.
-    if (beach && column > 0.5)
-        column = min(column, bedUnder(P, refract(-V, Ng, kWaterEta), column));
+    // line. Near a beach the depth is known: coarsely from the terrain, and from the simulation.
+    if (beach)
+    {
+        float2 under = surfBed(xz);
+        column = lerp(column, min(column, under.x), under.y);
+    }
     column = lerp(column, min(column, max(surf.depth, 0.0)), surf.share);
     float straightPath = max(distance(P, straightBed), 0.0);
 
@@ -148,10 +120,24 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float2 aspect = float2(frame.viewport.x * frame.viewport.w, 1.0);
     float reach = length(offset * aspect);
     offset *= min(1.0, 0.025 / max(reach, 1e-5));
+    // Seen low, the bed that still water shows at a pixel lies well below it on the screen, where the straight ray passes over the bed's
+    // farther edge: that edge showed as a line in the water. So a beach's lookup starts from there, and only the ripples' part is capped.
+    if (beach)
+    {
+        float3 calm = normalize(lerp(-V, refract(-V, float3(0.0, 1.0, 0.0), kWaterEta), waterScene.refraction.x));
+        float calmPath = min(straightPath, column / max(-calm.y, 0.05));
+        float2 calmUv = sceneUv(mul(float4(P + calm * calmPath, 1.0), frame.view).xyz);
+        float2 ripple = sceneUv(mul(float4(P + direction * min(bentPath, 8.0), 1.0), frame.view).xyz) -
+                        sceneUv(mul(float4(P + calm * min(calmPath, 8.0), 1.0), frame.view).xyz);
+        offset = calmUv - uv + ripple * min(1.0, 0.025 / max(length(ripple * aspect), 1e-5));
+    }
     float2 room = select(offset > 0.0, 1.0 - uv, uv);
     float2 fit = saturate(room / max(abs(offset), 1e-5));
     float2 edgeDistance = min(uv, 1.0 - uv);
-    offset *= min(fit.x, fit.y) * saturate(min(edgeDistance.x, edgeDistance.y) / 0.08);
+    if (beach) // each way by its own edge: the sides of the screen would else lose the way down to the bed
+        offset *= fit * saturate(edgeDistance / 0.08);
+    else
+        offset *= min(fit.x, fit.y) * saturate(min(edgeDistance.x, edgeDistance.y) / 0.08);
     float2 bentUv = saturate(uv + offset);
     int2 size = int2(frame.viewport.xy);
     int2 bentPixel = clamp(int2(bentUv * float2(size)), int2(0), size - 1);

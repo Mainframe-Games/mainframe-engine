@@ -95,11 +95,11 @@ internal sealed unsafe partial class MeshRenderer
         vk.CmdBindDescriptorSets(cb, PipelineBindPoint.Graphics, _waterScenePipelineLayout, 2, 2, sets, 0, null);
 
         var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr, WaterSsrMaxDistance);
-        (push.SurfPlace, push.SurfGrid) = (Surf.Place, view.Scene is null ? default : Surf.Grid);
+        (push.SurfPlace, push.SurfGrid, push.SurfBed) = view.Scene is null ? default : (Surf.Place, Surf.Grid, Surf.Bed);
         vk.CmdPushConstants(cb, _waterScenePipelineLayout, FrameContext.PushConstantStages, 0, WaterScenePush.Size, &push);
     }
 
-    /// <summary>The push block of <c>include/water_scene.slang</c> (96 bytes).</summary>
+    /// <summary>The push block of <c>include/water_scene.slang</c> (112 bytes).</summary>
     [StructLayout(LayoutKind.Sequential)]
     internal struct WaterScenePush
     {
@@ -109,8 +109,9 @@ internal sealed unsafe partial class MeshRenderer
         public Vector4 Extra;      // TAA reactivity, the copy's last level, 1 - ReflectionRipple
         public Vector4 SurfPlace;  // SurfPatch.Place
         public Vector4 SurfGrid;   // SurfPatch.Grid
+        public Vector4 SurfBed;    // SurfPatch.Bed
 
-        public const uint Size = 96;
+        public const uint Size = 112;
 
         /// <summary>
         /// The Hi-Z iteration budget, 0, the distance cap (m; 0 = to the screen edge) and the thickness (m) of a quality (ADR

@@ -40,7 +40,8 @@ internal readonly record struct OceanFrame(OceanWaves Waves, Vector2 Middle, Vec
 /// <param name="Place">The middle's XZ relative to the render origin, and the x axis of the patch in the world.</param>
 /// <param name="Grid">Metres and cells along a side, the metres over which it blends in, and 1; the first is 0 while the water rests, all are when there is none.</param>
 /// <param name="Level">The height of the still sea relative to the render origin.</param>
-internal readonly record struct SurfPatch(GpuStorageBuffer? Cells, Vector4 Place, Vector4 Grid, float Level);
+/// <param name="Bed">Of <see cref="SurfWater.SetSurroundings"/>: the XZ of the first height relative to the render origin, heights per metre, and heights along a side.</param>
+internal readonly record struct SurfPatch(GpuStorageBuffer? Cells, Vector4 Place, Vector4 Grid, float Level, Vector4 Bed);
 
 /// <summary>
 /// A square of water that is simulated on the GPU: waves come in at the side of -X, break, run up the ground and drain back (docs/worlds/surf.md). It knows only
@@ -159,7 +160,7 @@ public sealed class SurfWater : IDisposable
         Add("Surf drift", _carry, State, ("wetness", Wetness.Read()), ("drift", _drift.ReadWrite())).Enabled = true;
         if (inOcean)
         {
-            Shared = new GpuStorageBuffer<Vector4>(count);
+            Shared = new GpuStorageBuffer<Vector4>(count + SurroundingHeights * SurroundingHeights / 4);
             _share = new ComputeShader("Assets/Surf/share.comp.slang");
             Add("Surf share", _share, null, ("surface", _surface.ReadWrite()), ("drift", _drift.ReadWrite()), ("shared", Shared.ReadWrite())).Enabled = true;
         }
@@ -210,6 +211,9 @@ public sealed class SurfWater : IDisposable
     /// <summary>What an ocean draws, packed by share.comp; null without one.</summary>
     internal GpuStorageBuffer<Vector4>? Shared { get; }
 
+    /// <summary>Heights along a side of <see cref="SetSurroundings"/>.</summary>
+    internal const int SurroundingHeights = 128;
+
     /// <summary>Metres from the middle to the middle of the cells with index <paramref name="cell"/>, along either side.</summary>
     public float PlaceOf(int cell) => (cell + 0.5f) * CellSize - Settings.Size / 2f;
 
@@ -224,6 +228,11 @@ public sealed class SurfWater : IDisposable
         foreach (var own in _passes)
             _render.AddComputePass(own, ComputeStage.BeforeShadows);
     }
+
+    /// <summary>Tells the ocean how deep it is around the patch, coarsely: heights above the still sea on a grid along the world's axes, x first. They lie behind the cells in <see cref="Shared"/>.</summary>
+    /// <param name="heights"><see cref="SurroundingHeights"/> squared.</param>
+    internal void SetSurroundings(ReadOnlySpan<float> heights) =>
+        Shared!.SetData(MemoryMarshal.Cast<float, Vector4>(heights), Settings.Cells * Settings.Cells);
 
     /// <summary>The waves of the frame that the next <see cref="Advance"/> prepares.</summary>
     internal void FollowOcean(in OceanFrame ocean) => _ocean = ocean;

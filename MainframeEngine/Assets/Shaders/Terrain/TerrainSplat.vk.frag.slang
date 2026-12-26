@@ -316,7 +316,8 @@ static const float kRunUp = 0.45; // metres above the still sea that waves reach
 float2 groundWetness(float3 P)
 {
     float above = P.y - surf.sea.x;
-    float2 xz = originToWorldXZ(P.xz);
+    // Turned away from the axes, for the coarsest noise would show its grid in the edge.
+    float2 xz = mul(float2x2(0.829, 0.559, -0.559, 0.829), originToWorldXZ(P.xz));
     // The edge runs unevenly through the sand, and around it the damp creeps on a little.
     float2 astray = (float2(roughNoise(xz * 1.7), roughNoise(xz * 1.7 + 23.0)) - 0.5) * 0.7
                   + (float2(valueNoise(xz * 9.0), valueNoise(xz * 9.0 + 41.0)) - 0.5) * 0.05;
