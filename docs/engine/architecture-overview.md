@@ -237,6 +237,7 @@ updates its entry here.
   Spine renderer, `DebugLines`, `Gizmos/` (`GizmoDrawList`: the editor's pixel-wide anti-aliased lines, shaded solids and
   SVG icons, `docs/rendering/gizmos.md`; `ScreenGizmos`: light + axis gizmos), `Post/` (ADR 0163: `PostEffect` stages and
   stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/rendering/post-processing.md`),
+  `UpscalerEffect` with `TemporalUpscaler`, DLSS's place in the frame, and `Rendering/Dlss/` (ADR 0445, its shim in `Tools/MainframeEngine.Cli/Dlss/`, `docs/rendering/post-processing.md#dlss`),
   screen-space reflections (ADR 0299: `include/hiz.slang`'s Hi-Z trace for water and opaque PBR, `Post/ScreenSpaceReflections.cs`
   and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`)
 - World-space UI (G11, `docs/ui/world-space-ui.md`): `Rendering/Text/` (labels: multi-line, fallbacks, `FixedSize` via
