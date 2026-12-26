@@ -155,7 +155,10 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     int2 bentPixel = clamp(int2(bentUv * float2(size)), int2(0), size - 1);
     float bentZ = sceneDepthAt(bentPixel, 0);
     bool sand = false;
-    if (bentZ < surfaceZ + 0.02)
+    bool lost = false; // nothing on the screen shows this bed
+    // Far away the lookup passes over the bed too, where a wave stands before it: what it finds is then deeper than the bed can be.
+    bool past = beach && P.y - sceneWorldPosition(sceneViewPosition(bentUv, bentZ)).y > column + 0.6;
+    if (bentZ < surfaceZ + 0.02 || past)
     {
         // Something stands in front of the bed: at a beach its own dry sand, or what floats. The ground nearest below that on the screen is
         // the same sand, so it shows the bed, where the straight ray would pass over it into the dark. Elsewhere the bed straight behind.
@@ -169,7 +172,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
             float lowerZ = sceneDepthAt(int2(lower * float2(size)), 0);
             float3 front = sceneWorldPosition(sceneViewPosition(lower, lowerZ));
             float2 ground = surfGround(front.xz);
-            sand = ground.y >= 1.0 && abs(front.y - (P.y - surf.height * surf.share) - ground.x) < 0.3;
+            sand = ground.y >= 1.0 && abs(front.y - waterScene.ssr.y - ground.x) < 0.3;
             if (sand)
                 bentUv = lower;
         }
@@ -178,12 +181,13 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
         {
             bentUv = uv;
             bentZ = behindZ;
+            lost = beach && P.y - straightBed.y > column + 0.6;
         }
     }
 
     float3 bed = sand ? P + direction * bentPath : sceneWorldPosition(sceneViewPosition(bentUv, bentZ));
     float path = max(distance(P, bed), 0.0);
-    if (beach)
+    if (beach && !lost) // the water hides a bed that was not found, or the dark behind it would show
         path = min(path, bentPath);
     float depthBelow = sand ? column : waterAbove(P, bed, Ng);
     float blur = waterScene.refraction.y * waterScene.refraction.z * saturate(path / 2.0);
