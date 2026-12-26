@@ -26,4 +26,8 @@ public sealed class TerrainRecipe : Resource
     /// <summary>What lies on the land: each rule is laid over the ones before it. Without any, the generator leaves the paint of the terrain alone.</summary>
     [Export]
     public List<SurfaceRule> Surfaces { get; set; } = [];
+
+    /// <summary>How the colours of the surfaces vary over the land, and where it is wet. Null: each layer looks the same everywhere.</summary>
+    [Export]
+    public GroundLook? Ground { get; set; }
 }

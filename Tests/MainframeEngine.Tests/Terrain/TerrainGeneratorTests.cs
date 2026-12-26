@@ -47,11 +47,11 @@ public sealed class TerrainGeneratorTests : IDisposable
     // Recorded on Linux x64. CI runs this on macOS and Windows too, so a machine that rounds in another way shows here. When a change to the generator is meant to make other
     // land, raise TerrainGenerator.Version and record these again.
     [Theory]
-    [InlineData("alps", "e59304b9dae1f2c2", "aee60e406f29a850")]
-    [InlineData("hills", "ee2df15e590bba5c", "1e0c3831ffb3b91a")]
-    [InlineData("canyon", "c625e0f221439c0b", "fc5d73111e832925")]
-    [InlineData("dunes", "06bdd9ed2f882626", "5776030b374a2325")]
-    [InlineData("island", "5a04b1cac1b66aee", "71176822d0a89584")]
+    [InlineData("alps", "e59304b9dae1f2c2", "5a20956da9144fab")]
+    [InlineData("hills", "ee2df15e590bba5c", "59a86a77dc02b2e8")]
+    [InlineData("canyon", "c625e0f221439c0b", "463c7f8b18c9d16e")]
+    [InlineData("dunes", "06bdd9ed2f882626", "b758cce73b571abd")]
+    [InlineData("island", "5a04b1cac1b66aee", "3dfd4c1d3abe3cb0")]
     public void ARecipeGivesTheSameLandOnEveryMachine(string preset, string heights, string surfaces)
     {
         var data = TerrainGenerator.Create(Small(preset), out var report, Stop);
@@ -200,6 +200,28 @@ public sealed class TerrainGeneratorTests : IDisposable
         Assert.Equal(0f, heights[0], 2);
         Assert.Equal(16f, heights[20 * 65 + 32], 2);
         Assert.Equal(32f, heights[64], 2);
+    }
+
+    [Fact]
+    public void APlaceIsLevelAndMeetsTheLandAroundIt()
+    {
+        var recipe = new TerrainRecipe { Steps = [new Plane(), new LevelGround { Center = new Vector2(90f, 64f), RadiusMeters = 10f, FadeMeters = 20f, HeightMeters = 7f }] };
+        var heights = TerrainGenerator.Heights(recipe, 129, 1f, Vector2.Zero, null, Stop);
+        Assert.Equal([7f, 7f, Plane.At(121), Plane.At(59)], [heights[64 * 129 + 90], heights[70 * 129 + 84], heights[64 * 129 + 121], heights[64 * 129 + 59]]);
+        Assert.InRange(heights[64 * 129 + 110], MathF.Min(7f, Plane.At(110)), MathF.Max(7f, Plane.At(110)));
+    }
+
+    [Fact]
+    public void AShoreIsGentlerThanTheLandBehindIt()
+    {
+        var sea = Plane.At(100);
+        var recipe = new TerrainRecipe { Steps = [new Plane(), new ShoreShape { SeaMeters = sea, ReachMeters = 4f, Flatness = 0.5f }] };
+        var heights = TerrainGenerator.Heights(recipe, 129, 1f, Vector2.Zero, null, Stop);
+        Assert.Equal(sea, heights[100], 3);
+        Assert.InRange((heights[101] - heights[100]) / (Plane.At(101) - sea), 0.45f, 0.7f);
+        Assert.Equal(Plane.At(128), heights[128], 3);
+        for (var x = 1; x < 129; x++)
+            Assert.True(heights[x] >= heights[x - 1], $"the ground falls at {x}");
     }
 
     [Fact]
@@ -407,6 +429,48 @@ public sealed class TerrainGeneratorTests : IDisposable
         data.PaintSurface(new Vector2(500f, 500f), 50f, 7);
         TerrainGenerator.Generate(recipe, data, default, Stop);
         Assert.Equal(1f, data.GetLayerWeight(7, 125, 125));
+        Assert.False(TerrainGenerator.IsSurfaceUntouched(data));
+    }
+
+    [Fact]
+    public void TheBanksOfARiverAreGreenAndWetAndCrestsArePale()
+    {
+        var recipe = Small("hills");
+        recipe.Ground = new GroundLook { Patches = 0f };
+        var data = TerrainGenerator.Create(recipe, Stop);
+        var all = new Rect2I(0, 0, data.CellsPerSide, data.CellsPerSide);
+        var texels = new uint[all.Area];
+        data.GetCells(TerrainLayers.Ground, 0, all, texels);
+        var (soaked, points) = (0, 0);
+        foreach (var river in data.Rivers)
+        {
+            for (var i = 0; i < river.PointCount; i++, points++)
+            {
+                var at = river.GetPointPosition(i) / data.CellSize;
+                var look = texels[Math.Min((int)at.Z, data.CellsPerSide - 1) * data.CellsPerSide + Math.Min((int)at.X, data.CellsPerSide - 1)];
+                soaked += look >> 24 > 128 && (look & 255) < 100 ? 1 : 0;
+            }
+        }
+
+        Assert.True(points > 10 && soaked > points * 0.8f, $"{soaked} of {points} points of the rivers are wet and dark");
+        Assert.InRange(texels.Count(static look => look >> 24 > 128) / (float)all.Area, 0.003f, 0.25f); // the banks: under water nothing shines
+        Assert.InRange(texels.Count(static look => (look & 255) > 150) / (float)all.Area, 0.02f, 0.5f); // worn: more red
+    }
+
+    [Fact]
+    public void ALandWithoutALookKeepsPlainGround()
+    {
+        var recipe = Small("hills");
+        recipe.Steps.RemoveRange(1, recipe.Steps.Count - 1);
+        var data = TerrainGenerator.Create(recipe, Stop);
+        Assert.True(data.HasGroundMap);
+        recipe.Ground = null;
+        var plain = TerrainGenerator.Create(recipe, Stop);
+        Assert.False(plain.HasGroundMap);
+        TerrainGenerator.Generate(recipe, data, default, Stop); // takes the look off again
+        Assert.Equal(plain.GeneratedSurfaceHash, data.GeneratedSurfaceHash);
+        Assert.True(TerrainGenerator.IsSurfaceUntouched(data));
+        data.SetCells(TerrainLayers.Ground, 0, new Rect2I(3, 3, 1, 1), [0xFF808080u]);
         Assert.False(TerrainGenerator.IsSurfaceUntouched(data));
     }
 

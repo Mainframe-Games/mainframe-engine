@@ -85,7 +85,7 @@ public sealed partial class TerrainGround
                     var uvs = new Vector2[vertices];
                     FillLevel(cx, cz, level, positions, normals, uvs);
                     var mesh = new ArrayMesh { Ground = data, GroundChunk = new Vector2I(cx, cz) };
-                    mesh.AddSurface(positions, normals, uvs, _levelIndices[level]);
+                    mesh.AddSurface(positions, normals, uvs, level == 0 ? FinestIndices(cx, cz) : _levelIndices[level]);
                     _meshes[c * _levels + level] = mesh;
                 }
 
@@ -248,18 +248,77 @@ public sealed partial class TerrainGround
         }
 
         _skirtDepth[c] = _levels > 1 ? deepest + data.VertexSpacing : 0f;
+        if (HasHole(cx, cz)) // only the finest level has the hole
+            _lodErrors.AsSpan(c * _levels + 1, _levels - 1).Fill(float.PositiveInfinity);
+    }
+
+    private bool HasHole(int cx, int cz)
+    {
+        var holes = _data.HoleQuads;
+        if (holes.IsEmpty)
+            return false;
+        for (var j = 0; j < _chunkQuads; j++)
+            if (holes.Slice((cz * _chunkQuads + j) * _data.Quads + cx * _chunkQuads, _chunkQuads).Contains(true))
+                return true;
+        return false;
+    }
+
+    /// <summary>The triangles of a chunk's finest level: those that all chunks share, or fewer where it has a hole.</summary>
+    private int[] FinestIndices(int cx, int cz)
+    {
+        var all = _levelIndices[0];
+        if (!HasHole(cx, cz))
+            return all;
+        var kept = new List<int>(all.Length);
+        var ground = _chunkQuads * _chunkQuads;
+        for (var q = 0; q < ground; q++)
+            if (!_data.IsHoleQuad(cx * _chunkQuads + q % _chunkQuads, cz * _chunkQuads + q / _chunkQuads))
+                kept.AddRange(all.AsSpan(q * 6, 6));
+        if (kept.Count == 0)
+            kept.AddRange([0, 0, 0]); // a mesh needs a triangle, if one without any area
+        else
+            kept.AddRange(all.AsSpan(ground * 6)); // the skirt
+        return [.. kept];
+    }
+
+    private void OnHoles(Rect2I chunks)
+    {
+        for (var cz = chunks.Position.Y; cz < chunks.End.Y; cz++)
+        {
+            for (var cx = chunks.Position.X; cx < chunks.End.X; cx++)
+            {
+                var c = cz * _chunks + cx;
+                var surface = _meshes[c * _levels].GetSurface(0);
+                if (!HasHole(cx, cz) && ReferenceEquals(surface.Indices, _levelIndices[0]))
+                    continue;
+                surface.Indices = FinestIndices(cx, cz);
+                ComputeErrors(cx, cz);
+                if (_shapes.Length > 0)
+                    RebuildCollision(c);
+            }
+        }
     }
 
     /// <summary>The chunk's LOD 0 grid triangles as a face list (copied from the level-0 mesh, so they match bit for bit).</summary>
     private Vector3[] BuildFaces(int chunk, Vector3[]? reuse)
     {
         var positions = _meshes[chunk * _levels].GetSurface(0).Positions;
-        var indices = _levelIndices[0];
-        var count = _chunkQuads * _chunkQuads * 6;
+        var indices = _meshes[chunk * _levels].GetSurface(0).Indices;
+        var count = ReferenceEquals(indices, _levelIndices[0]) ? _chunkQuads * _chunkQuads * 6 : GroundIndices(indices);
         var faces = reuse is { Length: var length } && length == count ? reuse : new Vector3[count];
         for (var k = 0; k < count; k++)
             faces[k] = positions[indices[k]];
         return faces;
+    }
+
+    // Without the skirt, whose vertices come after those of the grid.
+    private int GroundIndices(int[] indices)
+    {
+        var skirt = (_chunkQuads + 1) * (_chunkQuads + 1);
+        var count = indices.Length;
+        while (count > 3 && (indices[count - 1] >= skirt || indices[count - 2] >= skirt || indices[count - 3] >= skirt))
+            count -= 3;
+        return count;
     }
 
     private void RebuildChunk(int cx, int cz, bool collision)
@@ -366,7 +425,11 @@ public sealed partial class TerrainGround
             var cz1 = Math.Min(Math.Max(rect.End.Y - 1, 0) / c, n - 1);
             chunks = new Rect2I(cx0, cz0, cx1 - cx0 + 1, cz1 - cz0 + 1);
             if (_built)
+            {
+                if (layers == TerrainLayers.Holes)
+                    OnHoles(chunks);
                 _builtVersion = data.Version;
+            }
         }
 
         if (MacroTextureEnabled && _built)

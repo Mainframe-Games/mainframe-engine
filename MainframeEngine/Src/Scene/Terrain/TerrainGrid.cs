@@ -188,7 +188,12 @@ public readonly struct TerrainGrid
     /// height range (row by row, <paramref name="chunkQuads"/> quads per chunk side).
     /// </summary>
     public bool Raycast(ReadOnlySpan<float> heights, ReadOnlySpan<float> chunkMin, ReadOnlySpan<float> chunkMax, int chunkQuads,
-        float minHeight, float maxHeight, Vector3 origin, Vector3 direction, float maxDistance, out float distance, out Vector3 normal)
+        float minHeight, float maxHeight, Vector3 origin, Vector3 direction, float maxDistance, out float distance, out Vector3 normal) =>
+        Raycast(heights, chunkMin, chunkMax, chunkQuads, minHeight, maxHeight, [], origin, direction, maxDistance, out distance, out normal);
+
+    /// <summary>As the other, with <paramref name="holes"/>: the quads without ground, row by row, or empty.</summary>
+    internal bool Raycast(ReadOnlySpan<float> heights, ReadOnlySpan<float> chunkMin, ReadOnlySpan<float> chunkMax, int chunkQuads,
+        float minHeight, float maxHeight, ReadOnlySpan<bool> holes, Vector3 origin, Vector3 direction, float maxDistance, out float distance, out Vector3 normal)
     {
         distance = 0f;
         normal = Vector3.UnitY;
@@ -204,6 +209,13 @@ public readonly struct TerrainGrid
             var size = Size;
             if (origin.X < 0f || origin.Z < 0f || origin.X > size || origin.Z > size)
                 return false;
+            if (!holes.IsEmpty)
+            {
+                Locate(origin.X, origin.Z, out var i, out var j, out _, out _);
+                if (holes[j * Quads + i])
+                    return false;
+            }
+
             var h = HeightAt(heights, origin.X, origin.Z);
             var t = (h - origin.Y) / dir.Y;
             if (!(t >= 0f) || t > maxDistance)
@@ -236,6 +248,8 @@ public readonly struct TerrainGrid
             var quadWalk = new GridWalk(origin, dir, Spacing, Quads, ca, cb);
             while (quadWalk.Next(out var i, out var j, out _, out _))
             {
+                if (!holes.IsEmpty && holes[j * Quads + i])
+                    continue;
                 if (RaycastQuad(heights, i, j, origin, dir, out var t, out var n) && t <= t1)
                 {
                     distance = t;

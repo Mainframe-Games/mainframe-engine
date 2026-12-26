@@ -110,6 +110,7 @@ The layout knobs throw once the layers are loaded (`EnsureLoaded`); change them 
 | `heightmap.png` | both | 16-bit grey, (N+1)² | `h = HeightMin + v / 65535 · (HeightMax − HeightMin)` (flat at 0) |
 | `splat-0.png`, `splat-1.png` | Realistic | RGBA8, cells | weights of layers 0–3 and 4–7, sum 255 with `splat-2.png` (layer 0) |
 | `splat-2.png` | Realistic | RGBA8, cells | weights of layers 8–11 (0; only once one of them holds weight) |
+| `ground.png` | Realistic | RGBA8, cells | the ground map: RGB multiplies the colour of the layers (128 = 1), A = how wet the ground is (128, 128, 128, 0; only once it changes something) |
 | `surface.png` | Faceted | RGBA8, cells | R = surface id (0) |
 | `user.png` | both | RGBA8, cells | four game channels (0) |
 | `water.png` | both | RGBA8, (N+1)² | R = depth fraction of `MaxWaterDepth`; G, B, A reserved (0) |
@@ -129,6 +130,9 @@ The layout knobs throw once the layers are loaded (`EnsureLoaded`); change them 
   `carve_<id>.json` ([water.md → carving](water.md#carving)).
 - **Scene save.** Saving a scene of entities (`EntityScene.Save`) also writes the terrains in it: inline data goes to `<scene>_terrain/terrain.mfres` with
   its layers beside it (it becomes external, so the scene references it by UID); external data rewrites its `.mfres` and dirty layers in its own folder.
+- **Ground map** (Realistic; `TerrainLayers.Ground`, `HasGroundMap`): how the colour of the ground varies, and where it is wet. The generator writes it from a
+  [`GroundLook`](terrain-generation.md#colour-and-wet-ground); a game may write it with `SetCells`. It is layer 3 of the splat maps' array, so it takes no image binding of its own.
+  The macro texture has its colours too; the probe bake and the foliage do not.
 - **Splat layers** (Realistic): up to `MaxLayers` (12) in three maps of four. The third map (layers 8–11) exists only
   once one of those layers holds weight (`SplatImageCount` 2 or 3): a terrain that never uses them keeps the two-map
   format — the same `splat-0/1.png` bytes, no `splat-2.png` (a stale one is deleted on save), no third map in memory or
@@ -207,6 +211,7 @@ with their own terrain's splat maps; no other wiring. Several terrains can share
 | `TilingMeters` | 4 | world metres per repeat (layer UV = world XZ ÷ tiling) |
 | `HeightBlendContrast` | 0.2 | 0 = the higher layer wins outright; 1 = a soft weight blend |
 | `Tint`, `NormalScale` | white, 1 | multiplies the albedo; scales the normal map's slopes |
+| `ColorMap` | 1 | how much of the ground map's colour the layer takes: less for rock, 0 for snow |
 | `Porosity` | 0 | How much water the ground soaks up: where the waves of a [`Surf`](surf.md#wet-sand) have been it is dark and smooth. Sand is 1 |
 
 | `TerrainSplatMaterial3D` | Default | What |
@@ -413,6 +418,20 @@ LOD 0 render triangles (same heights, diagonal and winding — bit for bit). `He
 and diagonal differ. An edit rewrites the faces array in place and reassigns it (the body rebuilds at the next step);
 inside a `TerrainEdit` the touched chunks' collision waits for `End()`. See [Physics](../physics/physics.md#terrain-collision).
 
+## Holes
+
+A cave, a mine or a cellar needs a place without ground. `TerrainData.Holes` is a list of `TerrainHole`s, each a rectangle or an ellipse (`Round`) with a `Position` from the corner of the map, a
+`Size` and a `YawDegrees`. Every quad whose middle it covers is neither drawn nor solid, rays pass through it, and no plant grows there.
+
+```csharp
+data.Holes = [new TerrainHole { Position = new(120f, 84f), Size = new(5f, 7f), YawDegrees = 30f }];
+```
+
+- The edge follows the quads, so it is jagged. Let rocks, a frame or a lip of the cave's own mesh stand over it.
+- Assign a new list to change the holes: a change inside the list is not seen. The holes are saved in the resource, not in an image, and an undo does not record them.
+- A chunk with a hole always shows its finest level, because a coarser one would close the hole.
+- In a [`TerrainWorld`](terrain-worlds.md) the holes are the land's (`TerrainWorld.Holes`), with places in the world, and each tile takes those that reach into it. The stand-ins far away have none.
+
 ## Queries
 
 World space, metres; outside the map they clamp to the edge. Main thread, 0 B.
@@ -421,6 +440,7 @@ World space, metres; outside the map they clamp to the edge. Main thread, 0 B.
 |---|---|
 | `Contains(x, z)` | whether the point is over the map |
 | `HeightAt(x, z)` | ground (bed) height on the drawn LOD 0 triangle — exact, not bilinear |
+| `IsHole(x, z)` | whether a [hole](#holes) is there; `HeightAt` answers as if there were ground |
 | `NormalAt(x, z)` | that triangle's face normal (what physics sees) |
 | `SmoothNormalAt(x, z)` | vertex normals interpolated across the triangle (placement, shading) |
 | `SurfaceAt(x, z, ignoreWater)` | strongest splat layer (Realistic; ties → lower index) or surface id (Faceted); `WaterSurface` (255) where there is water |
@@ -608,7 +628,7 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
 - Painting re-uploads whole maps (in place since G8a.4, 0 B); `Texture2D.SetPixelsRect` + region uploads (G8a.1/G8a.15)
   would upload only the touched rectangle. The Faceted material's `Triangle` cell mode and editor overlays (Id-channel
   legend tint, brush disc) are not built.
-- The splat material has no `MacroColor` map, no per-layer triplanar/anti-tiling flags (every layer goes triplanar on
+- The splat material has no per-layer triplanar/anti-tiling flags (every layer goes triplanar on
   slopes, every layer hex-tiles near) and no Blinn-Phong fallback; packing (decoding and resampling every layer image)
   runs synchronously on the render thread when a layer texture changes.
 - Foliage: the build radius for a terrain of its own (the tiles of a `TerrainWorld` have it), `ChannelCutoff`, and `FoliageMaterial3D.FadeMode.Shrink` (G8b) so thinning

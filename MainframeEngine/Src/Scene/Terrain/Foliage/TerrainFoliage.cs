@@ -296,7 +296,7 @@ public sealed class TerrainFoliage
 
     internal void OnChanged(in TerrainChange change)
     {
-        if ((change.Layers & (TerrainLayers.Height | TerrainLayers.Surface | TerrainLayers.Water | TerrainLayers.Foliage)) == 0 ||
+        if ((change.Layers & (TerrainLayers.Height | TerrainLayers.Surface | TerrainLayers.Water | TerrainLayers.Foliage | TerrainLayers.Holes)) == 0 ||
             change.Cells.Size.X <= 0 || change.Cells.Size.Y <= 0)
             return;
         var data = _ground.Data;

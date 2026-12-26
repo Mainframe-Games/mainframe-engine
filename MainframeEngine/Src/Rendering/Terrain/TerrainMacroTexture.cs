@@ -196,6 +196,8 @@ public sealed class TerrainMacroTexture
         private readonly float[] _contrast = [];
         private readonly Vector3[] _tint = [];
         private readonly float[] _roughness = [];
+        private readonly float[] _colorMap = [];
+        private readonly uint[] _ground = []; // empty: the terrain has no ground map
         private readonly uint[] _splat0 = [], _splat1 = [], _splat2 = []; // _splat2 empty: layers 8–11 unused or zero
         private readonly int _cells;
         private readonly float _cellSize;
@@ -223,6 +225,7 @@ public sealed class TerrainMacroTexture
             _contrast = new float[_count];
             _tint = new Vector3[_count];
             _roughness = new float[_count];
+            _colorMap = new float[_count];
             for (var l = 0; l < _count; l++)
             {
                 _albedo[l] = packed.Albedo.GetLayerPixels(l).ToArray();
@@ -231,6 +234,7 @@ public sealed class TerrainMacroTexture
                 _contrast[l] = MathF.Max(Math.Clamp(layer?.HeightBlendContrast ?? 0.2f, 0f, 1f), 1e-3f);
                 var tint = layer?.Tint ?? System.Drawing.Color.White;
                 _tint[l] = ColorSpace.SrgbToLinear(new Vector3(tint.R, tint.G, tint.B) / 255f);
+                _colorMap[l] = Math.Clamp(layer?.ColorMap ?? 1f, 0f, 1f);
                 var orm = packed.Orm.GetLayerPixels(l);
                 var sum = 0f;
                 for (var p = 1; p < orm.Length; p += 4)
@@ -251,6 +255,12 @@ public sealed class TerrainMacroTexture
                 _splat2 = new uint[_cells * _cells];
                 data.GetCells(TerrainLayers.Surface, 2, all, _splat2);
             }
+            if (data.HasGroundMap)
+            {
+                _ground = new uint[_cells * _cells];
+                data.GetCells(TerrainLayers.Ground, 0, all, _ground);
+            }
+
             _macroStrength = Math.Clamp(material.MacroStrength, 0f, 1f);
             _invMacroScale = 1f / MathF.Max(material.MacroScaleMeters, 1e-3f);
         }
@@ -332,12 +342,14 @@ public sealed class TerrainMacroTexture
 
             var albedo = Vector3.Zero;
             var roughness = 0f;
+            var ground = Ground(x, z);
+            var change = ground.AsVector3() - Vector3.One;
             for (var k = 0; k < 4; k++)
             {
                 if (weight[k] <= 0f)
                     continue;
                 var b = weight[k] / MathF.Max(total, 1e-6f);
-                albedo += new Vector3(samples[k].X, samples[k].Y, samples[k].Z) * _tint[index[k]] * b;
+                albedo += new Vector3(samples[k].X, samples[k].Y, samples[k].Z) * _tint[index[k]] * (Vector3.One + change * _colorMap[index[k]]) * b;
                 roughness += _roughness[index[k]] * b;
             }
 
@@ -349,7 +361,23 @@ public sealed class TerrainMacroTexture
                 albedo *= Vector3.Max(Vector3.One + m * new Vector3(1f, 0.9f, 0.7f), Vector3.Zero);
             }
 
+            albedo *= TerrainGroundMap.Darken(ground.W * 255f);
+            roughness = float.Lerp(roughness, MathF.Min(roughness, TerrainGroundMap.WetRoughness), ground.W);
             return (albedo, roughness);
+        }
+
+        // The ground map as the shader samples it: the colour to multiply by, and how wet it is.
+        private Vector4 Ground(float x, float z)
+        {
+            if (_ground.Length == 0)
+                return new Vector4(1f, 1f, 1f, 0f);
+            var fx = Math.Clamp(x / _cellSize - 0.5f, 0f, _cells - 1f);
+            var fz = Math.Clamp(z / _cellSize - 0.5f, 0f, _cells - 1f);
+            var i = Math.Min((int)fz, _cells - 2) * _cells + Math.Min((int)fx, _cells - 2);
+            float tx = fx - i % _cells, tz = fz - i / _cells;
+            return Vector4.Lerp(Vector4.Lerp(Texel(_ground[i]), Texel(_ground[i + 1]), tx), Vector4.Lerp(Texel(_ground[i + _cells]), Texel(_ground[i + _cells + 1]), tx), tz);
+
+            static Vector4 Texel(uint t) => new((t & 255u) / 128f, ((t >> 8) & 255u) / 128f, ((t >> 16) & 255u) / 128f, (t >> 24) / 255f);
         }
 
         // Splat weights bilinear between cell centres (the shader's unmipmapped linear sample, clamped at the edges).

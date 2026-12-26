@@ -26,7 +26,7 @@ file in `Assets/`.
 128 m, terrains of 128 m with their corners at −64, 64, 192 m and so on. `Split` puts each into its cell, with its layers beside the cell's file, and neighbours join without a seam as they come. Meshes and plants
 are built on the worker that reads the cell. A terrain wider than a cell goes with the cell its middle is in, so keep such a one in the level with `stays`.
 
-**Generated ground.** Set `StreamedCells.Land` to a [`TerrainWorld`](../worlds/terrain-worlds.md): the cells are then its tiles, which are made instead of read. `Cells` names those that have a file besides, with what stands on the ground.
+**Generated ground.** Set `StreamedCells.Land` to a [`TerrainWorld`](../worlds/terrain-worlds.md): the cells are then its tiles, which are made instead of read. `Cells` names those that have a file besides, with what stands on the ground, and `TerrainWorld.Populate` lets the game put things on every tile as it is made.
 
 ## Stream them
 

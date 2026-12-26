@@ -45,6 +45,15 @@ public enum TerrainLayers : ushort
 
     /// <summary>Scattered objects (reserved: scatter is not built yet).</summary>
     Objects = 32,
+
+    /// <summary>
+    /// How the colour of the ground varies, per cell (<c>ground.png</c>, Realistic): red, green and blue multiply it, with 128 for no change, and alpha is how wet it is. Written by
+    /// <see cref="GroundLook"/>.
+    /// </summary>
+    Ground = 64,
+
+    /// <summary>The holes (<see cref="TerrainData.Holes"/>).</summary>
+    Holes = 128,
 }
 
 /// <summary>Which chunks of a <see cref="Ecs.Terrain"/> get collision shapes.</summary>

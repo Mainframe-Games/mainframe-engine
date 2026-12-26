@@ -115,7 +115,7 @@ internal sealed class PreviewWorld : PreviewLand
     public override bool InLake(int column, int row) => _map.Water?[row * MapSide + column] > 0f;
 
     public override Vector3 ColorAt(int column, int row) => _map.Surfaces is { } surfaces
-        ? Ground.ColorOf(surfaces, Math.Min(row, MapSide - 2) * (MapSide - 1) + Math.Min(column, MapSide - 2))
+        ? Ground.ColorOf(surfaces, _map.Ground, Math.Min(row, MapSide - 2) * (MapSide - 1) + Math.Min(column, MapSide - 2))
         : new Vector3(0.6f);
 
     public override float ExactHeight(float x, float z)

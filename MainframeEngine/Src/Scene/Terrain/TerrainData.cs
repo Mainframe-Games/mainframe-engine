@@ -9,6 +9,7 @@ namespace MainframeEngine;
 /// <list type="table">
 /// <item><term><c>heightmap.png</c></term><description>16-bit grey, (N+1)²: <c>h = HeightMin + v / 65535 · (HeightMax − HeightMin)</c></description></item>
 /// <item><term><c>splat-0.png</c>, <c>splat-1.png</c>, <c>splat-2.png</c></term><description>Realistic: RGBA8 per cell, weights of layers 0–3, 4–7 and 8–11 (sum 255 over the three; <c>splat-2.png</c> only once layers 8–11 hold weight)</description></item>
+/// <item><term><c>ground.png</c></term><description>Realistic: RGBA8 per cell, how the colour of the ground varies and how wet it is (<see cref="TerrainLayers.Ground"/>; only once it changes something)</description></item>
 /// <item><term><c>surface.png</c></term><description>Faceted: RGBA8 per cell, R = surface id</description></item>
 /// <item><term><c>user.png</c></term><description>RGBA8 per cell: four game-defined channels</description></item>
 /// <item><term><c>water.png</c></term><description>RGBA8 per vertex, R = water depth as a fraction of <see cref="MaxWaterDepth"/></description></item>
@@ -33,6 +34,9 @@ public sealed partial class TerrainData : Resource
     public const string UserFile = "user.png";
     public const string WaterFile = "water.png";
 
+    /// <summary>The file of the ground map (<see cref="TerrainLayers.Ground"/>).</summary>
+    public const string GroundFile = "ground.png";
+
     /// <summary>Painted foliage density images: <c>foliage-0.png</c> holds types 0–3 in RGBA, <c>foliage-1.png</c> types 4–7.</summary>
     public const int PaintedFoliageTypes = 8;
 
@@ -51,6 +55,7 @@ public sealed partial class TerrainData : Resource
     private byte[]? _splat0;     // Realistic, RGBA8 per cell
     private byte[]? _splat1;
     private byte[]? _splat2;     // layers 8–11: null (all zero) until one of them holds weight
+    private byte[]? _ground;     // Realistic, RGBA8 per cell: colour × and wetness; null while it changes nothing
     private byte[]? _surface;    // Faceted, RGBA8 per cell
     private byte[]? _user;       // RGBA8 per cell
     private byte[]? _foliage0;   // painted foliage density, types 0–3 (RGBA8 per cell; null until painted or loaded)
@@ -79,7 +84,8 @@ public sealed partial class TerrainData : Resource
         Splat2 = 64,
         Foliage0 = 128,
         Foliage1 = 256,
-        All = 511,
+        Ground = 512,
+        All = 1023,
     }
 
     /// <summary>
@@ -173,6 +179,40 @@ public sealed partial class TerrainData : Resource
     /// </summary>
     [Export]
     public FoliageType[] FoliageTypes { get; set => field = value ?? []; } = [];
+
+    /// <summary>Where there is no ground: the mouths of caves and the like. Assign a new list to change them; a change inside the list is not seen.</summary>
+    [Export]
+    public List<TerrainHole> Holes
+    {
+        get;
+        set
+        {
+            field = value ?? [];
+            if (!IsLoaded)
+                return;
+            CutHoles();
+            Commit(TerrainLayers.Holes, new Rect2I(0, 0, CellsPerSide, CellsPerSide), LayerFiles.None);
+        }
+    } = [];
+
+    private bool[]? _holeQuads; // per quad, null without holes
+
+    /// <summary>The quads without ground, row by row; empty when there are none.</summary>
+    internal ReadOnlySpan<bool> HoleQuads => _holeQuads;
+
+    /// <summary>Whether quad (<paramref name="i"/>, <paramref name="j"/>) has no ground.</summary>
+    internal bool IsHoleQuad(int i, int j) => _holeQuads is { } quads && quads[j * Quads + i];
+
+    private void CutHoles()
+    {
+        _holeQuads = null;
+        if (Holes.Count == 0)
+            return;
+        var (quads, any) = (new bool[Quads * Quads], false);
+        foreach (var hole in Holes)
+            hole.Cut(quads, Quads, VertexSpacing, ref any);
+        _holeQuads = any ? quads : null;
+    }
 
     // ── Derived sizes ──────────────────────────────────────────────────────────
 
@@ -299,13 +339,15 @@ public sealed partial class TerrainData : Resource
         }
 
         var water = LoadRgba(folder, WaterFile, vertices, default);
-        byte[]? splat0 = null, splat1 = null, splat2 = null, surface = null;
+        byte[]? splat0 = null, splat1 = null, splat2 = null, ground = null, surface = null;
         if (Profile == TerrainProfile.Realistic)
         {
             splat0 = LoadRgba(folder, SplatFile(0), cells, 0x000000FFu);
             splat1 = LoadRgba(folder, SplatFile(1), cells, 0u);
             if (folder is not null && ContentFiles.Exists(Path.Combine(folder, SplatFile(2))))
                 splat2 = LoadRgba(folder, SplatFile(2), cells, 0u); // else layers 8–11 are zero, with no map
+            if (folder is not null && ContentFiles.Exists(Path.Combine(folder, GroundFile)))
+                ground = LoadRgba(folder, GroundFile, cells, TerrainGroundMap.Neutral);
         }
         else
         {
@@ -323,6 +365,7 @@ public sealed partial class TerrainData : Resource
         _splat0 = splat0;
         _splat1 = splat1;
         _splat2 = splat2;
+        _ground = ground;
         _surface = surface;
         _user = user;
         _foliage0 = foliage0;
@@ -332,6 +375,7 @@ public sealed partial class TerrainData : Resource
         _chunkMin = new float[chunks * chunks];
         _chunkMax = new float[chunks * chunks];
         UpdateBed(new Rect2I(0, 0, vertices, vertices));
+        CutHoles();
         _dirty = LayerFiles.None;
         _savedFolder = folder;
     }
@@ -386,6 +430,17 @@ public sealed partial class TerrainData : Resource
     /// one of those layers was written). The third map stays once made; it saves no file while it is all zero.
     /// </summary>
     public int SplatImageCount => _splat2 is null ? 2 : 3;
+
+    /// <summary>The terrain has a ground map (<see cref="TerrainLayers.Ground"/>): <c>ground.png</c> was loaded, or one was written. It saves no file while it changes nothing.</summary>
+    public bool HasGroundMap => _ground is not null;
+
+    private byte[] MakeGround()
+    {
+        var pixels = new byte[CellsPerSide * CellsPerSide * 4];
+        for (var i = 0; i < pixels.Length; i += 4)
+            WritePacked(pixels, i, TerrainGroundMap.Neutral);
+        return pixels;
+    }
 
     private static byte[] LoadRgba(string? folder, string file, int size, uint fill)
     {
@@ -463,6 +518,14 @@ public sealed partial class TerrainData : Resource
             else
                 DeleteIfExists(Path.Combine(folder, SplatFile(2))); // no weight in layers 8–11: no file
         }
+        if ((write & LayerFiles.Ground) != 0)
+        {
+            if (_ground is not null)
+                SaveRgba(folder, GroundFile, _ground, cells, TerrainGroundMap.Neutral);
+            else
+                DeleteIfExists(Path.Combine(folder, GroundFile));
+        }
+
         if ((write & LayerFiles.Surface) != 0 && _surface is not null)
             SaveRgba(folder, SurfaceFile, _surface, cells, 0u);
         if ((write & LayerFiles.User) != 0)
@@ -636,7 +699,7 @@ public sealed partial class TerrainData : Resource
         CheckRect(rect, size, destination.Length);
         if (pixels is null)
         {
-            destination[..rect.Area].Clear(); // splat map 2 before layers 8–11 hold weight
+            destination[..rect.Area].Fill(layer == TerrainLayers.Ground ? TerrainGroundMap.Neutral : 0u); // splat map 2 before layers 8–11 hold weight
             return;
         }
 
@@ -758,23 +821,28 @@ public sealed partial class TerrainData : Resource
 
     /// <summary>
     /// The weight maps in use (<see cref="SplatImageCount"/>) as one texture array (layer i = map i, sampled like
-    /// <see cref="GetSplatTexture"/>): what the splat material binds, one image whatever the map count. A new array when
+    /// <see cref="GetSplatTexture"/>), with the ground map as layer 3 when there is one: what the splat material binds, one image whatever the map count. A new array when
     /// the map count changes; kept in sync with edits otherwise. Realistic only.
     /// </summary>
     internal Texture2DArray GetSplatArray()
     {
         EnsureLoaded();
         RequireRealistic();
-        var count = SplatImageCount;
+        var count = SplatArrayLayers;
         if (_splatArray is { } array && array.Layers == count)
             return array;
         var cells = CellsPerSide;
         var bytes = cells * cells * 4;
         var pixels = new byte[bytes * count];
         for (var i = 0; i < count; i++)
-            SplatPixels(i, allocate: false)!.CopyTo(pixels, i * bytes);
+            ArrayPixels(i)?.CopyTo(pixels, i * bytes);
         return _splatArray = new Texture2DArray(cells, cells, count, pixels, SplatTextureSettings) { ResourceName = "Terrain splat maps" };
     }
+
+    // The ground map is always layer 3, so that the shader knows it by the number of layers.
+    private int SplatArrayLayers => _ground is null ? SplatImageCount : 4;
+
+    private byte[]? ArrayPixels(int layer) => layer == 3 ? _ground : SplatPixels(layer, allocate: false);
 
     private static readonly TextureImportSettings SplatTextureSettings = new()
     {
@@ -1030,6 +1098,9 @@ public sealed partial class TerrainData : Resource
                 _surfaceTexture.SetPixels(_surface);
         }
 
+        if (layer == TerrainLayers.Ground)
+            SyncSplatTextures(files);
+
         if (layer == TerrainLayers.User && _userTexture is not null)
             _userTexture.SetPixels(_user!);
         _dirty |= files;
@@ -1114,10 +1185,10 @@ public sealed partial class TerrainData : Resource
         for (var image = 0; image < _splatTextures.Length; image++)
             if ((files & SplatFlag(image)) != 0 && _splatTextures[image] is { } texture && SplatPixels(image, allocate: false) is { } pixels)
                 texture.SetPixels(pixels);
-        if (_splatArray is { } array && array.Layers == SplatImageCount) // else GetSplatArray makes a new one
+        if (_splatArray is { } array && array.Layers == SplatArrayLayers) // else GetSplatArray makes a new one
             for (var image = 0; image < array.Layers; image++)
-                if ((files & SplatFlag(image)) != 0)
-                    array.SetLayerPixels(image, SplatPixels(image, allocate: false));
+                if ((files & (image == 3 ? LayerFiles.Ground : SplatFlag(image))) != 0 && ArrayPixels(image) is { } layer)
+                    array.SetLayerPixels(image, layer);
     }
 
     private static LayerFiles SplatFlag(int image) => image switch
@@ -1154,6 +1225,7 @@ public sealed partial class TerrainData : Resource
     {
         TerrainLayers.Surface when _surface is not null && image == 0 => (_surface, CellsPerSide, LayerFiles.Surface),
         TerrainLayers.Surface when _surface is null && image is >= 0 and <= 2 => (SplatPixels(image, write), CellsPerSide, SplatFlag(image)),
+        TerrainLayers.Ground when _surface is null && image == 0 => (write ? _ground ??= MakeGround() : _ground, CellsPerSide, LayerFiles.Ground),
         TerrainLayers.User when image == 0 => (_user!, CellsPerSide, LayerFiles.User),
         TerrainLayers.Water when image == 0 => (_water!, VerticesPerSide, LayerFiles.Water),
         TerrainLayers.Foliage when image is 0 or 1 => (FoliagePixels(image, write), CellsPerSide, image == 0 ? LayerFiles.Foliage0 : LayerFiles.Foliage1),
