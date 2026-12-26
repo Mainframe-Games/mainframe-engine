@@ -85,7 +85,17 @@ public sealed class ExportFixture : IDisposable
         HostRid = host switch { ExportHost.Windows => "win-x64", ExportHost.MacOS => "osx-arm64", _ => "linux-x64" },
         GetVariable = name => variables is not null && variables.TryGetValue(name, out var value) ? value : null,
         RunTool = Run,
+        DlssLibrarySha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData("release"u8)),
     };
+
+    /// <summary>A folder as <c>mfe add dlss</c> leaves it, whose library is <paramref name="library"/>: the environment takes "release" for NVIDIA's.</summary>
+    public Dictionary<string, string> DlssVariables(string library = "release")
+    {
+        Write("dlss-files/" + DlssFiles.Library, library);
+        Write("dlss-files/" + DlssFiles.Shim, "shim");
+        Write("dlss-files/" + DlssFiles.License, "licence");
+        return new(StringComparer.Ordinal) { [DlssFiles.Variable] = PathOf("dlss-files") };
+    }
 
     /// <summary>The fake tools: <c>dotnet publish</c> writes a publish folder; <c>codesign</c> succeeds; <c>ditto</c> zips.</summary>
     public Task<ProcessResult> Run(string file, IReadOnlyList<string> args, string? directory, Action<string>? onLine,

@@ -78,6 +78,26 @@ public sealed class ExportRunnerTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_game.Root, ".mainframe", "export", "stage", "linux")));
     }
 
+    [Fact]
+    public async Task ALinuxExportShipsDlssWithItsLicenceOnlyWhenThePresetSaysSo()
+    {
+        var environment = _game.Environment(variables: _game.DlssVariables());
+        var preset = ExportPreset.Create("Linux", ExportPlatform.Linux);
+        var without = await new ExportRunner(environment).RunAsync(new ExportRequest(_game.Root, preset), null, null, TestContext.Current.CancellationToken);
+        Assert.True(without.Succeeded, without.Summary);
+        Assert.DoesNotContain(TarEntries(without.ArtifactPath!).Keys, e => e.Contains("dlss", StringComparison.OrdinalIgnoreCase));
+
+        preset.Desktop.Dlss = true;
+        var lines = new List<string>();
+        var with = await new ExportRunner(environment).RunAsync(new ExportRequest(_game.Root, preset), null, lines.Add, TestContext.Current.CancellationToken);
+        Assert.True(with.Succeeded, with.Summary);
+        Assert.Contains(lines, l => l.Contains("NVIDIA's mark", StringComparison.Ordinal));
+        // Where the game looks for them.
+        var app = Path.Combine(Extract(with.ArtifactPath!), "TinyGame-1.2.0-linux-x64");
+        Assert.Equal(Path.Combine(app, "dlss"), DlssFiles.Find(null, app, "/nowhere"));
+        Assert.Equal("licence", File.ReadAllText(Path.Combine(app, "dlss", DlssFiles.License)));
+    }
+
     // Extracts a tar.gz export into a folder of its own and returns the folder.
     private string Extract(string archive)
     {

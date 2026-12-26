@@ -322,6 +322,26 @@ public sealed class ExportPlanAndValidationTests : IDisposable
     }
 
     [Fact]
+    public void DlssNeedsNvidiasReleaseLibraryAndLinux()
+    {
+        var preset = ExportPreset.Create("Linux", ExportPlatform.Linux);
+        IReadOnlyList<ExportIssue> Check(Dictionary<string, string> variables) =>
+            ExportValidator.Validate(_game.Root, _game.Settings, preset, _game.Environment(variables: variables));
+
+        _game.Settings.Rendering.Scaling3DMode = Scaling3DMode.Dlss;
+        Assert.Contains("dlss-not-shipped", Codes(Check([]), ExportIssueSeverity.Warning));
+
+        preset.Desktop.Dlss = true;
+        Assert.Contains("dlss-missing", Codes(Check(new() { [DlssFiles.Variable] = _game.PathOf("nothing") }), ExportIssueSeverity.Error));
+        Assert.Contains("dlss-library", Codes(Check(_game.DlssVariables("development")), ExportIssueSeverity.Error));
+        Assert.DoesNotContain(Check(_game.DlssVariables()), i => i.Code.StartsWith("dlss", StringComparison.Ordinal));
+
+        preset = ExportPreset.Create("Windows", ExportPlatform.Windows);
+        preset.Desktop.Dlss = true;
+        Assert.Contains("dlss-platform", Codes(Check([]), ExportIssueSeverity.Warning));
+    }
+
+    [Fact]
     public void SteamChecksTheAppIdAndWarnsForDebug()
     {
         var preset = ExportPreset.Create("Steam", ExportPlatform.Windows);
