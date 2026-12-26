@@ -277,8 +277,8 @@ struct WaterSurface
 
 // The surface at rest position x0 (world XZ): the rippled normal with the material's roughness, or with any ocean
 // export the 12 waves' normal (include/ocean_waves.slang) under the ocean ripples, the slope variance both filtered
-// away added to α² (Toksvig), so a distant sea widens and dims its highlight instead of turning to a mirror.
-WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow f)
+// away added to α² (Toksvig); a share of `surfShare` of the waves is the simulated ones', which slope by `surfSlope`; `ripples` scales the ocean's ripples. So a distant sea widens and dims its highlight instead of turning to a mirror.
+WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow f, float2 surfSlope = float2(0.0), float surfShare = 0.0, float ripples = 1.0)
 {
     WaterSurface s;
     float r = clamp(waterRoughness(), 0.02, 1.0);
@@ -301,12 +301,17 @@ WaterSurface waterSurface(float3 Ng, float2 x0, float2 dx, float2 dy, WaterFlow 
             base = normalize(float3(base.x / base.y + Ng.x / Ng.y, 1.0, base.z / base.y + Ng.z / Ng.y));
         variance = w.variance;
     }
+    if (surfShare > 0.0)
+    {
+        base = normalize(lerp(base, normalize(float3(-surfSlope.x, 1.0, -surfSlope.y)), surfShare));
+        variance *= 1.0 - surfShare;
+    }
 
     float rippleVariance;
     float3 T = normalize(float3(1.0, 0.0, 0.0) - base * base.x);
     float3 B = cross(base, T);
     float3 n = waterRipplesOcean(x0, dx, dy, f, footprint, macro, rippleVariance);
-    s.N = normalize(T * n.x + B * n.y + base * n.z);
+    s.N = normalize((T * n.x + B * n.y) * ripples + base * n.z);
     float a = r * r;
     s.roughness = min(sqrt(sqrt(a * a + variance + rippleVariance)), 1.0);
     return s;
@@ -338,9 +343,32 @@ float waterFoamFromMask(float mask, float foamTexture, float foam0, float foam1,
     return threshold * saturate(mask * 2.0);
 }
 
+// Layers of waterNoise from 0 to 1, each finer and turned against the one before: noise on one grid shows its straight lines.
+float waterRough(float2 p)
+{
+    const float2x2 turn = float2x2(1.6, 1.2, -1.2, 1.6); // twice as fine, by 37 degrees
+    float2 q = mul(turn, p) + 17.3;
+    float2 r = mul(turn, q) + 17.3;
+    return 0.57 * waterNoise(p) + 0.29 * waterNoise(q) + 0.14 * waterNoise(r);
+}
+
+// The foam that a Surf simulates, in bubbles and streaks: `amount` says how much of the noise shows, up to all of it, which the
+// foam texture does not (kFoamCoverage).
+float surfFroth(float2 xz, float amount)
+{
+    const float2x2 turn = float2x2(0.829, 0.559, -0.559, 0.829); // away from the axes of the world and of the simulation's cells
+    float2 p = mul(turn, originToWorldXZ(xz));
+    float wide = waterRough(p * 0.45 + 5.1);
+    p += 0.9 * (float2(wide, waterNoise(p.yx * 0.8 + 9.7)) - 0.5); // bends what is left of the grid
+    float bubbles = 0.65 * waterRough(p * 1.9) + 0.35 * waterNoise(mul(p, turn) * 11.0);
+    amount *= 0.6 + 0.6 * wide; // no wave breaks evenly
+    return smoothstep(1.0 - amount, 1.25 - 0.75 * amount, bubbles + 0.15);
+}
+
 // Foam coverage 0..1: shore (shallow column, the ribbon's edges), vertex foam (rapids, plunges), fast flow and the
 // ocean's surf bands mask the flow-advected foam texture.
-float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, float2 dy, WaterFlow f)
+// `surfFoam`: the foam that a Surf simulates; its `surfShare` replaces the surf bands.
+float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, float2 dy, WaterFlow f, float surfFoam = 0.0, float surfShare = 0.0)
 {
     float invFoam = waterInvFoamScale();
     float2 foamOrigin = renderOriginUv(invFoam);
@@ -355,6 +383,7 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
         shore = max(shore, shoreDistance > 0.0 ? 1.0 - saturate(bank / kFoamBand) : 0.0);
     }
     float rapids = saturate((length(water.yz) - 1.5) / 2.5) * 0.5;
+    shore *= 1.0 - 0.7 * surfShare; // the simulation knows where the water is white
     float base = max(max(shore, water.w), rapids);
 
     // Distance-stable (ocean only): once the foam texture is mip-averaged (more than one texel per pixel), the threshold
@@ -369,6 +398,10 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
         far = smoothstep(0.0, 1.0, log2(max(texels, 1.0)));
     }
 
+    float white = 0.0;
+    if (surfFoam * surfShare > 0.02)
+        white = lerp(surfFroth(xz - f.off1, surfFoam), surfFroth(xz - f.off0, surfFoam), f.w0) * smoothstep(0.02, 0.12, surfFoam) * 0.92 * surfShare;
+
     // Surf: bands of constant b move towards shallower water as time passes, faded out towards the surf depth. The
     // band phase's change across the pixel (derivatives taken here, outside the branch) is its footprint: once a pixel
     // spans more than a tenth of a band period, 16 stratified phases across it (a whole period at most) are averaged,
@@ -379,7 +412,7 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
     float footprint = max(abs(ddx(phase)), abs(ddy(phase)));
     if (surfDepth > 0.0 && column < surfDepth)
     {
-        float fade = 1.0 - column / surfDepth;
+        float fade = (1.0 - column / surfDepth) * (1.0 - surfShare);
         float b0 = phase + frame.clip.z / oceanSurfPeriod();
         int samples = footprint < 0.1 ? 1 : 16;
         float span = min(footprint, 1.0);
@@ -390,7 +423,7 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
             float band = saturate(1.0 - abs(b - 0.85) / 0.12) * fade;
             sum += waterFoamFromMask(saturate(max(base, band) * waterFoamStrength()), foamTexture, foam0, foam1, f, far);
         }
-        return sum / float(samples);
+        return max(white, sum / float(samples));
     }
-    return waterFoamFromMask(saturate(base * waterFoamStrength()), foamTexture, foam0, foam1, f, far);
+    return max(white, waterFoamFromMask(saturate(base * waterFoamStrength()), foamTexture, foam0, foam1, f, far));
 }

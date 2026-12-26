@@ -284,11 +284,11 @@ frame set's lean variant (`FrameContext.LeanSetLayout`: without its two sampled 
 which water never reads; ADR 0299), sets 1–2 are the mesh layout's (shadows, the material's usual set 2; the caustic
 pattern in the emission slot) and **set 3**
 is the copy (binding 0, a combined image sampler, trilinear clamp) and level 0's fp32 depth (binding 1, a sampled image
-without a sampler, read with `Load`). The fragment stage: frame 7 (the variant; the cloud field since ADR 0297) +
+without a sampler, read with `Load`), and binding 2 a storage buffer with the simulated water of a [`Surf`](surf.md#in-an-ocean), read by both stages. The fragment stage: frame 7 (the variant; the cloud field since ADR 0297) +
 shadows 3 (one point cube array since ADR 0285) + material 4 + copy 2 (the fp32 depth since ADR 0298) = 16 sampled
 images, 13 samplers: the Android baseline's limit, checked by
 `ImageBasedLightingTests.FragmentStageStaysWithinTheBindingBudget`. The material's extra parameters and the
-view's quality ride in a 64-byte push block (`MeshRenderer.WaterScenePush`, `include/water_scene.slang`), pushed per
+view's quality ride in a 96-byte push block (`MeshRenderer.WaterScenePush`, `include/water_scene.slang`), pushed per
 material run. Set 3 is bound again with every such material (binding set 2 with the mesh layout disturbs it). Without a
 copy (the object-ID pass, a view that did not split) the same material draws its ADR 0159 look.
 
@@ -469,7 +469,7 @@ private static void Wade(ref Walk walk, in LocalTransform place, Res<WaterQuerie
 
 ## Open ocean
 
-For waves that break and run up a beach there is [`Surf`](surf.md), which simulates a square of water.
+For waves that break and run up a beach there is [`Surf`](surf.md), which simulates a square of water that the ocean [draws](surf.md#in-an-ocean).
 
 G8c.10–G8c.11, [ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md), asked for by
 [#258](https://github.com/Mainframe-Games/mainframe-engine/issues/258) (Walkaway's strategy camera, 70 m to 2300 m). A sea

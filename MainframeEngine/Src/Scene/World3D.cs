@@ -150,6 +150,9 @@ public sealed class World3D
     /// <summary>The grids of the entities that are drawn in this world.</summary>
     internal ReferenceGrids? ReferenceGrids { get; set; }
 
+    /// <summary>The simulated water that the ocean draws (ADR 0449).</summary>
+    internal SurfPatch Surf { get; set; }
+
     /// <summary>The forests with trees drawn as cubes.</summary>
     internal List<VoxelForest> VoxelForests { get; } = [];
 
