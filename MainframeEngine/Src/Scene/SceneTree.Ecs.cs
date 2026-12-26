@@ -252,6 +252,7 @@ public sealed partial class SceneTree
         _world.Oceans.Show(Root.CameraOverride?.Position ?? view?.Eye, (Root.CameraOverride as PerspectiveCamera)?.FieldOfView ?? view?.Fov ?? 0f, Root.Size.Y);
         _world.SpineFigures.Gather(Root.World3D, Servers.Render);
         _world.ReferenceGrids.Gather(Root.World3D, Servers.Render);
+        _world.Forests.Gather(Root.World3D);
     }
 
     // The 2D camera of the entities, once the frame's transforms are done.

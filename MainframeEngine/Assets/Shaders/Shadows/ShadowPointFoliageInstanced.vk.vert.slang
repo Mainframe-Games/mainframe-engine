@@ -39,7 +39,7 @@ struct VsOut
 VsOut main(VsIn input)
 {
     VsOut o = (VsOut)0;
-    if (!casterInstanceVisible(input.inModel3.xyz))
+    if (!casterInstanceVisible(input.inModel3.xyz, input.inModel1.xyz))
     {
         o.position = kCollapsedPosition; // before the wind (ADR 0172)
         return o;

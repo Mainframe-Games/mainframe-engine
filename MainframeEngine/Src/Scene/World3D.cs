@@ -147,6 +147,9 @@ public sealed class World3D
     /// <summary>The grids of the entities that are drawn in this world.</summary>
     internal ReferenceGrids? ReferenceGrids { get; set; }
 
+    /// <summary>The forests with trees drawn as cubes.</summary>
+    internal List<VoxelForest> VoxelForests { get; } = [];
+
     /// <summary>Whether there is something for the mesh renderer.</summary>
     internal bool HasGeometry => EntityMeshes is { Any: true };
 

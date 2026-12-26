@@ -52,6 +52,6 @@ VsOut main(VsIn input)
 
     VsOut o;
     o.outUV = (cell + clamp(input.inUV, 0.002, 0.998)) / frames;
-    o.position = casterInstanceVisible(input.inModel3.xyz) ? mul(worldPos, lvp.lightViewProj) : kCollapsedPosition;
+    o.position = casterInstanceVisible(input.inModel3.xyz, input.inModel1.xyz) ? mul(worldPos, lvp.lightViewProj) : kCollapsedPosition;
     return o;
 }

@@ -473,6 +473,21 @@ public sealed class FoliageMaterial3D : Material
     }
 
     /// <summary>
+    /// How tall an instance is above its origin (m, before its scale): the ranges measure to the nearest point of that line, not to the origin. A <see cref="Ecs.Forest"/>
+    /// with cubes sets it.
+    /// </summary>
+    internal float InstanceHeight
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Touch();
+        }
+    }
+
+    /// <summary>
     /// Where an instance casts into the fine shadow passes when that differs from where it is drawn (ADR 0179): camera
     /// distances in [<see cref="InstanceShadowBegin"/>, <see cref="InstanceShadowEnd"/>) (m; an end of 0 is unbounded).
     /// −1 (default) follows <see cref="InstanceVisibilityBegin"/> and <see cref="InstanceVisibilityEnd"/>. A
