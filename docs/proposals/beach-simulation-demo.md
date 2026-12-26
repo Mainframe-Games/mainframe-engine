@@ -1,7 +1,9 @@
 # Proposal: A beach that simulates its water and sand (demo)
 
-**Status:** proposed (2026-12-26). Nothing is built. The choices the owner has to make are in
-[Decisions for the owner](#decisions-for-the-owner).
+**Status:** B0 to B2 accepted (owner, 2026-12-26), to start after the 2.0 release. Nothing is built. B3 and B4 are decided
+with the demo in hand.
+**Milestone:** [Beach demo](https://github.com/Mainframe-Games/mainframe-engine/milestone/18), issues [#668](https://github.com/Mainframe-Games/mainframe-engine/issues/668) (B0),
+[#669](https://github.com/Mainframe-Games/mainframe-engine/issues/669) (B1) and [#670](https://github.com/Mainframe-Games/mainframe-engine/issues/670) (B2).
 **Pulled by:** the owner, after TimurMurMurik's [My GPU-driven Physics Game Engine That
 Simulates an Entire Island](https://youtu.be/S9sXiY7JiLA). No game is blocked on it (see [ADR
 0290](../../memory/decisions/0290-game-pulled-engine-scope.md) under Decisions).
@@ -20,7 +22,7 @@ result: kernels write buffers, and a game's surface shaders read only textures a
 
 Build one small beach, 64 × 64 m, as an example game (`Examples/Beach`). Waves come in from the sea, run up the sand,
 drain back and bend around rocks. The sand they reach turns dark and dries again. A few logs and coconuts float, drift
-and strand. That is **phases B0 to B2**, and it is what this proposal asks approval for. Moving sand (B3) and spray (B4)
+and strand. That is **phases B0 to B2**, which are approved. Moving sand (B3) and spray (B4)
 are decided afterwards, on the demo's own timings.
 
 - **Grids, not particles.** Water and sand are height fields: per cell, how deep the water is, how fast it flows, how
@@ -246,9 +248,11 @@ look.
 
 ## Decisions for the owner
 
-1. **Build it without a game asking?** ADR 0290 says games pull engine features and demos do not. Recommended: yes, as
-   an exception for this demo. The engine gets only the texture hook, and the simulation stays in the example.
-2. **Where?** Recommended: `Examples/Beach` in this repository, because B0 changes the engine and the example together.
-   It can move to the showcase repository once it looks good.
-3. **When?** Recommended: B0 after 2.0 is released, since the hook adds public API and nothing in 2.0 waits for it.
-4. **How far?** Recommended: approve B0 to B2 now, and decide on B3 and B4 with the demo in hand.
+Decided on 2026-12-26: build B0 to B2 in `Examples/Beach`, after 2.0 ships.
+
+1. **Without a game asking.** ADR 0290 says games pull engine features and demos do not. This demo is an exception. The
+   engine gets only the texture hook, and the simulation stays in the example.
+2. **Where.** `Examples/Beach` in this repository, because B0 changes the engine and the example together. It can move to
+   the showcase repository once it looks good.
+3. **When.** After the 2.0 release, since the hook adds public API and nothing in 2.0 waits for it.
+4. **How far.** B0 to B2. B3 and B4 are open.
