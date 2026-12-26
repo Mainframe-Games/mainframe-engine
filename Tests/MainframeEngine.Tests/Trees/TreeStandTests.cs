@@ -228,6 +228,60 @@ public sealed class TreeStandTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void ATreeIsTakenOutWithoutBuildingTheForestAgain()
+    {
+        var placements = Grid(6, 5f, new Vector3(-14, 0, -14));
+        var forest = World.Spawn(LocalTransform.Identity, new Forest(ResourceHandle.Of(new TreePlacements(Species(), placements)))
+        {
+            ChunkSize = 16f,
+            VoxelDistance = 25f,
+            LodSelection = TreeLodSelection.PerInstance,
+        });
+        _h.Run(1);
+        var (stand, batches, trunks) = World.Forests.Of(forest);
+        var trees = World.Read<Forest>(forest).Trees.Value!;
+        int Drawn(int lod) => stand.Batches.Where(b => b.Lod == lod).Sum(b => b.Trees.InstanceCount);
+        var gone = placements[0];
+        bool Hits() => _h.Query.RayCast(gone.Position + new Vector3(-6, 1, 0), gone.Position + new Vector3(2, 1, 0), out _);
+        Assert.True(Hits());
+
+        Assert.Equal(gone, trees.Take(0));
+        _h.Run(2); // queries see the bodies as of the last step
+        Assert.Same(stand, World.Forests.Of(forest).Stand);
+        Assert.Equal((batches, trunks), (World.Forests.Of(forest).Batches, World.Forests.Of(forest).Trunks));
+        Assert.All(Enumerable.Range(0, 3), lod => Assert.Equal(placements.Length - 1, Drawn(lod)));
+        Assert.Equal(placements.Length - 1, stand.Voxels.Sum(v => v.Places.Length));
+        Assert.Equal(placements.Length - 1, stand.Trunks.Sum(t => t.Places.Length));
+        Assert.All(stand.Batches, b => Assert.Equal(b.Trees.Transforms.Select(t => t.Origin), b.Origins ?? [.. b.Trees.Transforms.Select(t => t.Origin)]));
+        Assert.False(Hits());
+        Assert.Equal((placements.Length, true, false, placements[1]), (trees.Count, trees.IsTaken(0), trees.IsTaken(1), trees[1]));
+        Assert.Throws<InvalidOperationException>(() => trees.Take(0));
+
+        // Built again for another reason, the tree stays away; new trees are all there.
+        World.Get<Forest>(forest).ChunkSize = 20f;
+        _h.Run(1);
+        stand = World.Forests.Of(forest).Stand;
+        Assert.Equal(placements.Length - 1, Drawn(0));
+        trees.Take(1);
+        _h.Run(1);
+        Assert.Equal(placements.Length - 2, Drawn(0));
+        trees.Set(placements);
+        _h.Run(1);
+        stand = World.Forests.Of(forest).Stand;
+        Assert.Equal((placements.Length, false), (Drawn(0), trees.IsTaken(0)));
+    }
+
+    [Fact]
+    public void TheLastTreeOfAChunkCanBeTaken()
+    {
+        var forest = AddForest([new TreePlacement(Vector3.Zero, 0f, 1f, 0)]);
+        World.Read<Forest>(forest).Trees.Value!.Take(0);
+        _h.Run(2);
+        Assert.All(World.Forests.Of(forest).Stand.Batches, b => Assert.Equal(0, b.Trees.InstanceCount));
+        Assert.False(_h.Query.RayCast(new Vector3(-6, 1, 0), new Vector3(2, 1, 0), out _));
+    }
+
+    [Fact]
     public void PlacementsAreSavedAndBuiltFromTheScene()
     {
         var before = EntityScene.FromWorld(World).Prefab.Count;
