@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>Navigation Mesh 3D: the saved mesh is what a bake of the scene gives, and mannequins walk up the ramp onto the terrace and up the stairs onto the deck.</summary>
+/// <summary>Navigation Mesh 3D: the saved mesh is what a bake of the scene gives, and dummies walk up the ramp onto the terrace and up the stairs onto the deck.</summary>
 [Collection(nameof(SerialRmlUi))]
 public sealed class NavigationMesh3DSceneTests() : ChaserSceneTest("navmesh_3d", NavigationMesh3DScene.ChaserCount)
 {

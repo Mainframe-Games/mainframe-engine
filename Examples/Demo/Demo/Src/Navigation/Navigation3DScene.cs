@@ -8,7 +8,7 @@ namespace Demo;
 
 /// <summary>
 /// Navigation 3D: a courtyard of walls on a 24 × 16 m floor, a <see cref="WalkableGrid3D"/> of half-metre cells on it (saved inline, written by code as a bake of the walls
-/// gives them; the Demo's tests check it against one), and eight <see cref="Chaser3D"/> mannequins whose <see cref="PathAgent3D"/>s lead them to the clicked point.
+/// gives them; the Demo's tests check it against one), and eight <see cref="Chaser3D"/> dummies whose <see cref="PathAgent3D"/>s lead them to the clicked point.
 /// <see cref="Chase3D"/> has what moves.
 /// </summary>
 public static class Navigation3DScene

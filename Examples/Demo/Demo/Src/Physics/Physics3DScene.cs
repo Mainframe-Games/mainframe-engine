@@ -8,7 +8,7 @@ namespace Demo;
 
 /// <summary>
 /// Physics 3D: a stack of crates, a ramp, a character that shoves, a click that drops a crate, and joints: a rope bridge of hinged planks, a shop sign on a weld that breaks, a
-/// <see cref="Mannequin3D"/> that crates knock down, and two joints of six axes: a dish that tilts and springs back, and a drawer. <see cref="Physics3D"/> has what moves.
+/// <see cref="Dummy3D"/> that crates knock down, and two joints of six axes: a dish that tilts and springs back, and a drawer. <see cref="Physics3D"/> has what moves.
 /// </summary>
 public static class Physics3DScene
 {
@@ -51,7 +51,7 @@ public static class Physics3DScene
 
         AddBridge();
         AddSign();
-        AddMannequin();
+        AddDummy();
         AddDish();
         AddDrawer();
         ids["crates"] = world.Spawn(new CratePile());
@@ -101,13 +101,13 @@ public static class Physics3DScene
         }
 
         // It stands on its own bones until a crate hits one.
-        void AddMannequin()
+        void AddDummy()
         {
-            ids["mannequin"] = world.Spawn(new LocalTransform(new(2.2f, 0, 1.9f)));
-            var model = Figures.Add(world, models, ids, "mannequin", feet: 0f, female: true);
+            ids["dummy"] = world.Spawn(new LocalTransform(new(2.2f, 0, 1.9f)));
+            var model = Figures.Add(world, models, ids, "dummy", feet: 0f, female: true);
             var bones = model["Armature"];
-            world.Add(bones, new Mannequin3D());
-            world.Add(bones, new Topples { Strength = 0f, Layer = Physics3D.MannequinLayer, Mask = CollisionLayers.Default | Physics3D.CrateLayer, ReportsContacts = true });
+            world.Add(bones, new Dummy3D());
+            world.Add(bones, new Topples { Strength = 0f, Layer = Physics3D.DummyLayer, Mask = CollisionLayers.Default | Physics3D.CrateLayer, ReportsContacts = true });
         }
 
         // It tilts up to 40 degrees about X and Z, and springs back level.

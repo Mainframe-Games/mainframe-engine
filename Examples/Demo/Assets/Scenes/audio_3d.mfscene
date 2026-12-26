@@ -23,17 +23,6 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "SphereMesh_m8wlv": {
-      "type": "SphereMesh"
-    },
-    "StandardMaterial3D_m8wlv": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.8862745, 0.9098039, 0.9411765, 1],
-        "ShadingMode": "BlinnPhong"
-      }
-    },
     "AudioStream_pu3fb": {
       "type": "AudioStream",
       "props": {
@@ -78,6 +67,10 @@
         "ShadingMode": "BlinnPhong"
       }
     },
+    "EntityScene_lj1o5": {
+      "ref": "mdl_3a9e17c05b42",
+      "path": "Assets/Models/Dummy/dummy.glb"
+    },
     "Sky_je212": {
       "type": "Sky"
     }
@@ -120,11 +113,7 @@
       "components": {
         "AudioListener": {},
         "LocalTransform": {
-          "Translation": [0, 1, 0]
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "SphereMesh_m8wlv" },
-          "Material": { "res": "StandardMaterial3D_m8wlv" }
+          "Translation": [0, 1.6, 0]
         },
         "Rings": {
           "Range": 12,
@@ -181,6 +170,21 @@
           "Source": "Assets/Audio/panel3d.rml",
           "Layer": 10,
           "AutoFocus": false
+        }
+      }
+    },
+    {
+      "id": "listenerFigure",
+      "parent": "listener",
+      "scene": { "res": "EntityScene_lj1o5" },
+      "components": {
+        "Animator": {
+          "Clip": "idle",
+          "Blend": 0.2
+        },
+        "Figure": {},
+        "LocalTransform": {
+          "Translation": [0, -1.6, 0]
         }
       }
     }

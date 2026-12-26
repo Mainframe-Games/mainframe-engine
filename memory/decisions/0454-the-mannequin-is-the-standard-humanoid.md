@@ -1,7 +1,7 @@
 # ADR 0454 — The mannequin is the standard humanoid
 
 - **Date:** 2026-12-26
-- **Status:** accepted
+- **Status:** superseded by [ADR 0455](0455-the-scaffold-dummy-is-the-standard-humanoid.md)
 - **Docs:** docs/tools/demo.md
 
 ## Context

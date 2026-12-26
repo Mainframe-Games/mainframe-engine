@@ -7,7 +7,7 @@ namespace MainframeEngine.Tests.TestAssets;
 /// <summary>
 /// Generates the skinned test character (CC0, ADR 0207/0208): <c>character.glb</c> with its <c>.mfmeta</c>, laid out the way
 /// Blender's glTF exporter writes a rigged character. The committed copy lives in <c>Tests/Assets/Models/Character</c> (the
-/// unit, render and benchmark tests import it, and <c>build/models/mannequin.py</c> takes its bones and clips); <c>TheCommittedCharacterMatchesTheGenerator</c> keeps the two in
+/// unit, render and benchmark tests import it, and <c>build/models/dummy.py</c> takes its bones and clips); <c>TheCommittedCharacterMatchesTheGenerator</c> keeps the two in
 /// sync (<c>UPDATE_TEST_ASSETS=1</c> rewrites it).
 /// </summary>
 /// <remarks>

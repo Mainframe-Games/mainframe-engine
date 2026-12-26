@@ -350,7 +350,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:9
-msgid "A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point."
+msgid "A grid on the floor baked from the walls, and dummies whose agents walk to the clicked point."
 msgstr ""
 
 #. RML <span>
@@ -377,7 +377,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:9
-msgid "A navigation mesh baked with Recast over uneven ground: mannequins walk to the clicked surface, up the ramp and the stairs."
+msgid "A navigation mesh baked with Recast over uneven ground: dummies walk to the clicked surface, up the ramp and the stairs."
 msgstr ""
 
 #. RML <h1>
@@ -550,7 +550,7 @@ msgstr ""
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths3D/panel.rml:9
-msgid "Platforms on PathFollower3Ds carry the mannequin: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgid "Platforms on PathFollower3Ds carry the dummy: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
 msgstr ""
 
 #. RML <span>
@@ -635,17 +635,17 @@ msgid "Save"
 msgstr ""
 
 #. entity walkerTag (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1529
+#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1726
 msgid "Procedural gait"
 msgstr ""
 
 #. entity matcherTag (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1542
+#: Examples/Demo/Assets/Scenes/procedural_locomotion.mfscene:1739
 msgid "Motion matching"
 msgstr ""
 
 #. entity menuSign (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:361
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:314
 msgid ""
 "NOODLES\n"
 "Ramen  9\n"
@@ -653,92 +653,92 @@ msgid ""
 msgstr ""
 
 #. entity marketSign (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:374
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:327
 msgid "Market"
 msgstr ""
 
 #. entity notice (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:387
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:340
 msgid "Please keep the gate closed after dark"
 msgstr ""
 
 #. entity nell (UiMarker.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:408
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:357
 msgid "Nell"
 msgstr ""
 
 #. entity nell (UiMarker.Subtext)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:409
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:358
 msgid "Trader"
 msgstr ""
 
 #. entity nellTag (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:424
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:388
 msgid "#1 walk"
 msgstr ""
 
 #. entity whitlock (UiMarker.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:445
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:405
 msgid "Whitlock"
 msgstr ""
 
 #. entity whitlockTag (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:460
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:435
 msgid "#2 walk"
 msgstr ""
 
 #. entity ada (UiMarker.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:481
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:452
 msgid "Ada"
 msgstr ""
 
 #. entity adaTag (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:496
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:482
 msgid "#3 walk"
 msgstr ""
 
 #. entity brann (UiMarker.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:517
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:499
 msgid "Brann"
 msgstr ""
 
 #. entity brannTag (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:532
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:529
 msgid "#4 walk"
 msgstr ""
 
 #. entity corin (UiMarker.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:553
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:546
 msgid "Corin"
 msgstr ""
 
 #. entity corinTag (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:568
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:576
 msgid "#5 walk"
 msgstr ""
 
 #. entity maeve (UiMarker.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:589
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:593
 msgid "Maeve"
 msgstr ""
 
 #. entity maeveTag (TextLabel.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:604
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:623
 msgid "#6 walk"
 msgstr ""
 
 #. entity crate (UiMarker.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:627
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:646
 msgid "Open"
 msgstr ""
 
 #. entity crate (UiMarker.Subtext)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:628
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:647
 msgid "E"
 msgstr ""
 
 #. entity waypoint (UiMarker.Text)
-#: Examples/Demo/Assets/Scenes/world_ui.mfscene:641
+#: Examples/Demo/Assets/Scenes/world_ui.mfscene:660
 msgid "Gate"
 msgstr ""
 

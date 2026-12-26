@@ -129,7 +129,7 @@ A frame strip is not a timeline track.
 - Not built: drag-reordering frames and frame zoom in the strip, auto-slice by opaque bounds, a project-wide default
   canvas texture filter.
 - The Demo's animated sprite has its own scene, `sprites_2d` (Sprites 2D), with the generated `Assets/Sprites2D/hero.png`
-  and `hero.mfres`, which the planned `tiles_2d` scene can reuse; it is in the nav bar's 2D category.
+  and `hero.mfres` (which the `tiles_2d` scene uses too) and those of `hero_female`; it is in the nav bar's 2D category.
 
 ## Related
 
