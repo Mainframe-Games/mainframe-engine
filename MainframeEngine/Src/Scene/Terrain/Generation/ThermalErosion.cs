@@ -22,6 +22,9 @@ public sealed class ThermalErosion : TerrainStep
     public override int Apron => Math.Max(Rounds, 0);
 
     /// <inheritdoc/>
+    public override bool NeedsWholeMap => true;
+
+    /// <inheritdoc/>
     protected internal override void Apply(TerrainField field)
     {
         ArgumentNullException.ThrowIfNull(field);

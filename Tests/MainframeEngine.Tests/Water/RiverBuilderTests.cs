@@ -65,13 +65,20 @@ public sealed class RiverBuilderTests
     }
 
     [Fact]
-    public void NormalsPointUpAndTrianglesFaceUp()
+    public void NormalsStandOnTheSlopeAndTrianglesFaceUp()
     {
         var curve = new Curve3D();
         curve.AddPoint(Vector3.Zero, @out: new Vector3(0, 0, -6));
         curve.AddPoint(new Vector3(10, -1, -10), new Vector3(-6, 0, 0)); // a bend
         var mesh = Build(curve).Mesh;
-        Assert.All(mesh.Normals, n => Assert.Equal(Vector3.UnitY, n));
+        Assert.All(mesh.Normals, n => Assert.Equal(1f, n.Length(), 4));
+        for (var v = 0; v + 5 < mesh.VertexCount; v += 5) // from a section to the next, down the middle
+        {
+            var down = Vector3.Normalize(mesh.Positions[v + 7] - mesh.Positions[v + 2]);
+            Assert.InRange(Vector3.Dot(mesh.Normals[v + 2], down), -0.02f, 0.02f);
+        }
+
+        Assert.All(Build(StraightCurve()).Mesh.Normals, n => Assert.Equal(Vector3.UnitY, n)); // level water
         for (var i = 0; i < mesh.IndexCount; i += 3)
         {
             var a = mesh.Positions[mesh.Indices[i]];

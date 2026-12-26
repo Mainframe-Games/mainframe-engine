@@ -11,29 +11,27 @@ internal static class TerrainPreviewSheet
     private const int Margin = 16;
     private const int Header = 76;
 
-    /// <param name="data">The terrain. Its paint is changed for the picture, in memory.</param>
-    /// <param name="recipe">What it was made from, which says what kind of ground it has.</param>
+    /// <param name="land">What to show.</param>
     /// <param name="ridges">The ridge map, for the view of it.</param>
     /// <param name="views">Which of <see cref="Views"/>, in order.</param>
     /// <param name="width">Pixels across one view; views are 16:9 and maps square.</param>
     /// <param name="title">The first line.</param>
     /// <param name="subtitle">The second one.</param>
     /// <param name="error">Takes the engine's warnings.</param>
-    public static SheetCanvas Render(TerrainData data, TerrainRecipe? recipe, float[]? ridges, IReadOnlyList<string> views, int width, string title, string subtitle,
+    public static SheetCanvas Render(PreviewLand land, float[]? ridges, IReadOnlyList<string> views, int width, string title, string subtitle,
         TextWriter error)
     {
-        var ground = new PreviewGround(data, recipe);
         var height = width * 9 / 16;
         var pictures = views.Where(static v => v is "air" or "foot" or "water").ToList();
         var maps = views.Where(static v => v is "above" or "ridges").ToList();
-        IReadOnlyDictionary<string, FrameCapture> shots = pictures.Count == 0 ? new Dictionary<string, FrameCapture>() : TerrainPreviewRenderer.Render(data, ground, pictures, 2 * width, 2 * height, error); // twice as large, so that Blit smooths the edges
+        IReadOnlyDictionary<string, FrameCapture> shots = pictures.Count == 0 ? new Dictionary<string, FrameCapture>() : TerrainPreviewRenderer.Render(land, pictures, 2 * width, 2 * height, error); // twice as large, so that Blit smooths the edges
         if (views.Count == 1)
         {
             var single = new SheetCanvas(width, pictures.Count == 1 ? height : width, Rgba.Hex(0x101214));
             if (pictures.Count == 1)
                 single.Blit(shots[views[0]].Pixels, shots[views[0]].Width, shots[views[0]].Height, 0, 0, width, height);
             else
-                Map(single, data, ground, views[0] == "ridges" ? ridges : null, 0, 0, width);
+                Map(single, land, views[0] == "ridges" ? ridges : null, 0, 0, width);
             return single;
         }
 
@@ -49,22 +47,22 @@ internal static class TerrainPreviewSheet
         for (var i = 0; i < pictures.Count; i++)
             canvas.Blit(shots[pictures[i]].Pixels, shots[pictures[i]].Width, shots[pictures[i]].Height, Margin + i * (width + Margin), Header, width, height);
         for (var i = 0; i < maps.Count; i++)
-            Map(canvas, data, ground, maps[i] == "ridges" ? ridges : null, Margin + i * (mapSize + Margin), top, mapSize);
+            Map(canvas, land, maps[i] == "ridges" ? ridges : null, Margin + i * (mapSize + Margin), top, mapSize);
         return canvas;
     }
 
-    private static HashSet<int> RiverPoints(TerrainData data)
+    private static HashSet<int> RiverPoints(PreviewLand land)
     {
         var points = new HashSet<int>();
-        foreach (var river in data.Rivers)
+        foreach (var river in land.Rivers)
         {
-            for (var at = 0f; at < river.GetBakedLength(); at += data.VertexSpacing)
+            for (var at = 0f; at < river.GetBakedLength(); at += land.MapSpacing)
             {
-                var centre = river.SampleBaked(at) / data.VertexSpacing;
-                var half = Math.Max((int)(river.SampleBakedWidth(at) * 0.5f / data.VertexSpacing), data.VerticesPerSide / 800); // still seen on a small map
+                var centre = river.SampleBaked(at) / land.MapSpacing;
+                var half = Math.Max((int)(river.SampleBakedWidth(at) * 0.5f / land.MapSpacing), land.MapSide / 800); // still seen on a small map
                 for (var dz = -half; dz <= half; dz++)
                     for (var dx = -half; dx <= half; dx++)
-                        points.Add((int)(centre.Z + dz) * data.VerticesPerSide + (int)(centre.X + dx));
+                        points.Add((int)(centre.Z + dz) * land.MapSide + (int)(centre.X + dx));
             }
         }
 
@@ -72,11 +70,10 @@ internal static class TerrainPreviewSheet
     }
 
     // From above: the ground's colours under a sun in the north-west. The ridge map: ridges light, gullies dark.
-    private static void Map(SheetCanvas canvas, TerrainData data, PreviewGround ground, float[]? ridges, int left, int top, int size)
+    private static void Map(SheetCanvas canvas, PreviewLand land, float[]? ridges, int left, int top, int size)
     {
-        var heights = data.Heights;
-        var side = data.VerticesPerSide;
-        var rivers = RiverPoints(data);
+        var side = land.MapSide;
+        var rivers = RiverPoints(land);
         var sun = Vector3.Normalize(new Vector3(-0.55f, 0.6f, -0.55f));
         for (var py = 0; py < size; py++)
         {
@@ -91,14 +88,14 @@ internal static class TerrainPreviewSheet
                 }
                 else
                 {
-                    var normal = Vector3.Normalize(new Vector3(heights[i - 1] - heights[i + 1], 2f * data.VertexSpacing, heights[i - side] - heights[i + side]));
+                    var normal = Vector3.Normalize(new Vector3(land.MapHeight(x - 1, z) - land.MapHeight(x + 1, z), 2f * land.MapSpacing, land.MapHeight(x, z - 1) - land.MapHeight(x, z + 1)));
                     var light = 0.28f + 1.05f * MathF.Max(0f, Vector3.Dot(normal, sun));
-                    colour = ground.ColorAt(x, z);
+                    colour = land.ColorAt(x, z);
                     colour *= light;
-                    if (rivers.Contains(i) || data.GetWaterFraction(x, z) > 0f)
+                    if (rivers.Contains(i) || land.InLake(x, z))
                         colour = new Vector3(0.16f, 0.36f, 0.5f);
-                    if (ground.Sea && heights[i] < 0f)
-                        colour = Vector3.Lerp(colour * new Vector3(0.45f, 0.85f, 0.95f), new Vector3(0.05f, 0.17f, 0.26f), Math.Clamp(0.35f - heights[i] / 14f, 0f, 1f));
+                    if (land.Ground.Sea && land.MapHeight(x, z) < 0f)
+                        colour = Vector3.Lerp(colour * new Vector3(0.45f, 0.85f, 0.95f), new Vector3(0.05f, 0.17f, 0.26f), Math.Clamp(0.35f - land.MapHeight(x, z) / 14f, 0f, 1f));
                 }
 
                 colour = Vector3.Clamp(colour, Vector3.Zero, Vector3.One) * 255f;

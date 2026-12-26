@@ -18,7 +18,7 @@ layers saved beside the scene, the Realistic look (`TerrainSplatMaterial3D` with
 (`TerrainMaterial3D`), [foliage scatter](#foliage) (grass, ferns, pebbles), [object scatter](#objects) (scenes with
 stable ids), and the editor's [Terrain dock](#editing) (create, sculpt, paint, water, foliage, objects; ADR 0270) with
 painted foliage density, and [worlds of several terrains](#tiles-several-terrains-one-material) sharing one splat
-material. [Terrain generation](terrain-generation.md) makes the heights from a recipe. Not yet: the objects' `MultiMesh` render mode, the foliage build radius,
+material. [Terrain generation](terrain-generation.md) makes the heights from a recipe. Not yet: the objects' `MultiMesh` render mode, a foliage build radius outside a [world of tiles](terrain-worlds.md),
 `CollisionMode.NearBodies` (a stub that builds every chunk) and sub-rectangle texture uploads.
 
 ## Terrains of entities
@@ -275,6 +275,7 @@ world.Spawn(new LocalTransform(new Vector3(2048, 0, 0)), new Terrain(ResourceHan
   heights: generated from one world function (`SetHeightsFrom((x, z) => H(x + ox, z + oz))`) they meet bit for bit.
   Layer UVs, triplanar projection and the macro noise are world-space, so the textures continue across the edge.
 - **Streaming.** One terrain for each cell of a [streamed world](../engine/world-streaming.md) loads and goes with it.
+- **Generated tiles.** A [`TerrainWorld`](terrain-worlds.md) makes them from a recipe while the game runs, so they need no files.
 - **Neighbours** are found by the engine: terrains of one size that stand edge to edge (`TerrainGround.NeighborNegativeX` and so on). They
   close the two gaps a lone terrain leaves at its border. Border chunks facing a neighbour hang their LOD
   skirts, so a coarse level beside the neighbour's fine one shows no crack (a lone terrain's border skirts collapse). Edge
@@ -354,7 +355,10 @@ Each type is drawn as one multimesh per **tile** (a chunk, or a chunk ÷ `Subdiv
   more would need more instances, a rebuild.
 - **Rebuilds.** A `Changed` with heights, splat weights or water rebuilds the tiles within half a tile (+ a vertex) of
   the touched cells; user channels rebuild nothing. A changed type (or its mesh) rebuilds that type; a new list
-  rebuilds all. Every tile of the map is placed at load (no build radius yet).
+  rebuilds all. Every tile of the map is placed at load; only the tiles of a [`TerrainWorld`](terrain-worlds.md) place their plants when the camera comes near.
+- **A meadow in one line:** `data.FoliageTypes = GrassMesh.Meadow(layerMask: 1, Color.FromArgb(98, 118, 54))`. It is four types: fine and fresh grass that closes the ground up to some 40 m, coarser grass out to `reach` (120 m), and tall dry
+  stalks. Give the ground under it about the same colour, since that is what it fades into. It places 18 tufts per square metre, and an ordinary terrain places all of its plants when it loads, 0.8 GB for 1 km²: paint it where it is
+  needed, or use a [world of tiles](terrain-worlds.md), which grows its plants only near the camera.
 - **Meshes** (`GrassMesh`, vertex colours, no textures): `Clump(blades, height, width, bend, seed)` — tapered blades
   of four segments crossing at random yaws on a small disc, curving outward; `Fern(fronds, length, width, leaflets,
   seed)` — fronds arching up and drooping with a leaflet triangle each side per step; `Rock(radius, roughness, seed)`
@@ -606,7 +610,7 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
 - The splat material has no `MacroColor` map, no per-layer triplanar/anti-tiling flags (every layer goes triplanar on
   slopes, every layer hex-tiles near) and no Blinn-Phong fallback; packing (decoding and resampling every layer image)
   runs synchronously on the render thread when a layer texture changes.
-- Foliage: the build radius (place only chunks near the camera, from a buffer pool), `ChannelCutoff`, and `FoliageMaterial3D.FadeMode.Shrink` (G8b) so thinning
+- Foliage: the build radius for a terrain of its own (the tiles of a `TerrainWorld` have it), `ChannelCutoff`, and `FoliageMaterial3D.FadeMode.Shrink` (G8b) so thinning
   instances shrink instead of popping.
 - Objects: `AlignToNormal`, per-chunk containers, painting a forest from a terrain density layer (ADR 0274).
 - `CollisionMode.NearBodies`, the analytic physics-ray registration (decision 2 of the proposal), brush mask PNGs and

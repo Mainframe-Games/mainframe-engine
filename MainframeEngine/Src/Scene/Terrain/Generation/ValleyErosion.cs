@@ -7,7 +7,7 @@ namespace MainframeEngine;
 /// <remarks>
 /// <para>The more land drains through a place, and the steeper it is there, the faster it is cut down: the stream power law, solved from the mouth of each river upwards as Braun and Willett
 /// describe (Geomorphology 180, 2013). It runs on coarse grids first and on finer ones after, which makes long valleys in few rounds.</para>
-/// <para>It needs the whole map, so tiles made one by one do not fit each other.</para>
+/// <para>It needs the whole map, so tiles made one by one do not fit each other: a <see cref="TerrainWorld"/> runs it once for all of them.</para>
 /// </remarks>
 public sealed class ValleyErosion : TerrainStep
 {
@@ -27,6 +27,9 @@ public sealed class ValleyErosion : TerrainStep
     /// <summary>The height of the sea. Ground at it or below is not cut, and rivers end there.</summary>
     [Export]
     public float SeaMeters { get; set; } = -10_000f;
+
+    /// <inheritdoc/>
+    public override bool NeedsWholeMap => true;
 
     /// <inheritdoc/>
     protected internal override void Apply(TerrainField field)

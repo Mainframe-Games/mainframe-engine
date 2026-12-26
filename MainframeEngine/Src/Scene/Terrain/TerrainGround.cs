@@ -262,7 +262,7 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
     public Material? WaterMaterial { get; internal set; }
 
     /// <summary>The pond material when <see cref="WaterMaterial"/> is null: a default <see cref="WaterMaterial3D"/>.</summary>
-    public static WaterMaterial3D DefaultWaterMaterial { get; } = new() { ResourceName = "Terrain water (default)" };
+    public static WaterMaterial3D DefaultWaterMaterial => RiverWater.DefaultMaterial;
 
     /// <inheritdoc cref="Ecs.Terrain.MacroTexture"/>
     public bool MacroTextureEnabled
@@ -423,6 +423,17 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
     internal int ChunkCount => _chunks * _chunks;
 
     internal ArrayMesh MeshOf(int chunk, int level) => _meshes[chunk * _levels + level];
+
+    /// <summary>Makes what physics needs of the chunks on the calling thread, before a body asks: the frame that a tile comes in would wait for it.</summary>
+    internal void BuildColliders(CancellationToken token)
+    {
+        foreach (var shape in _shapes)
+        {
+            token.ThrowIfCancellationRequested();
+            if (shape is { Faces.Length: > 0 })
+                JoltShapes.Get(shape, Basis.Identity, out _);
+        }
+    }
 
     internal ConcavePolygonShape3D? ShapeOf(int chunk) => _shapes.Length == 0 ? null : _shapes[chunk];
 

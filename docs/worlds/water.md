@@ -76,7 +76,7 @@ A `River` component holds a `Curve3D` whose anchor Y is the water surface. `Rive
 
 | Group | Fields (defaults) |
 |---|---|
-| — | `Curve`, `Material` (none: a default [`WaterMaterial3D`](#watermaterial3d)) |
+| — | `Curve`, `Material` (none: the [default water](#default-water)) |
 | Shape | `SectionLength` 1 m, `CrossSegments` 4, `UvLength` 4 m, `EnforceDownhill` on |
 | Flow | `MinSpeed` 0.3 m/s, `MaxSpeed` 4 m/s, `SpeedPerSqrtSlope` 6, `SlopeWindow` 6 m |
 | Falls | `FallSlope` 0.7 (0 = no falls), `FallMinHeight` 1 m, `FallMaterial` (none: a default [`WaterfallMaterial3D`](#falls)), `Spray` on, `SprayMaterial` (none: default) |
@@ -96,7 +96,7 @@ lip, foot, width, drop, downstream).
    `speed = clamp(MinSpeed + SpeedPerSqrtSlope × √slope, MinSpeed, MaxSpeed)`: 1 % ≈ 0.9 m/s, 10 % ≈ 2.2 m/s. The slope
    is per metre of arc, not of horizontal run.
 4. **Ribbon:** `CrossSegments + 1` vertices per section at `x = −1 … 1` across (left bank to right bank, facing
-   downstream), normals up, triangles counter-clockwise seen from above. **UV.u = 0 … 1 across, UV.v = arc length /
+   downstream), normals square to the slope, triangles counter-clockwise seen from above. **UV.u = 0 … 1 across, UV.v = arc length /
    `UvLength`.**
 5. **`RiverMeshData`** (`Positions`, `Normals`, `UVs`, `Custom0`, `Indices`): `Custom0` is x = column depth
    `depth × (1 − x²)`, yz = flow along local X/Z (`tangent × speed × (1 − 0.6x²)`, slower at the banks), w = foam
@@ -251,7 +251,7 @@ proposal's `SceneTextures` on ADR 0163's post system:
 | Group | Exports (defaults) |
 |---|---|
 | Refraction | `RefractionEnabled` off, `RefractionStrength` 1 (water's IOR; 0 = no bend), `RefractionRoughness` 0.15 |
-| Reflection | `ScreenSpaceReflections` on (with refraction; quality `rendering.waterSsr`), `ReflectionRipple` 1 (0 = the scene reflects off the smooth surface) |
+| Reflection | `ScreenSpaceReflections` on (with refraction; quality `rendering.waterSsr`), `ReflectionRipple` 1 (0 = the scene reflects off the smooth surface), `GlintStrength` 1 (how bright sun and lamps glitter, with refraction) |
 | Caustics | `CausticsTexture` (null: built-in), `CausticsScale` 3 m, `CausticsStrength` 0.5, `CausticsMaxDepth` 3 m |
 
 **The split.** A view whose sorted draws contain refracting water (`MeshViewDraws.SceneReaders`, counted in `Prepare`)
@@ -413,9 +413,22 @@ A [terrain](terrain.md) draws its water layer (`water.png`): one entity per chun
 - vertices at the stored height (the water surface) − `ShoreDrop` (0.02 m; 0.04 m Faceted), so a dry shore vertex's bank
   stands above the water and the shoreline is a clean cut. A dry vertex whose ground is higher than the water beside it takes the water's height, or the water would climb a steep shore; normals up; UV (0.5, 0) (no ribbon-edge foam);
 - `Custom0` = (column depth in metres, 0, 0, 0): 0 at dry vertices, so the soft edge fades the shore;
-- material `Terrain.WaterMaterial` (none: `TerrainGround.DefaultWaterMaterial`, a `WaterMaterial3D`); no shadows cast.
+- material `Terrain.WaterMaterial` (none: `TerrainGround.DefaultWaterMaterial`, the [default water](#default-water)); no shadows cast.
 
 They rebuild with their chunk on every height or water edit and are freed when the chunk dries.
+
+## Default water
+
+Rivers and ponds without a material share one `WaterMaterial3D`, so a river runs into a lake without a change. It differs from `new WaterMaterial3D()`, whose ripples repeat every few metres, which shows on a lake that is
+seen from a hill:
+
+- `AntiTiling` and `MacroVariation` 0.5, so that nothing repeats and calm and rough patches take turns;
+- small wind waves in the normals only (`WaveHeight` 0.06 m, `WaveLength` 5 m, `WaveSpread` 110°), with weaker ripples on them (`NormalStrength` 0.35);
+- `RefractionEnabled`, so that the bed shows near the shore and the hills are mirrored, with `ReflectionRipple` 0.35;
+- `GlintStrength` 0.1: ripples smaller than a pixel spread the sun's glitter evenly, and a calm river towards the sun was plain white;
+- the blue-green of a mountain lake.
+
+It costs more than the plain material: 12 normal lookups instead of 4, 12 waves, and the scene copy. Where that matters give a cheaper material of your own.
 
 ## Water queries
 

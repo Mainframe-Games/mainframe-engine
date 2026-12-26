@@ -33,6 +33,7 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
     private Task? _worker;
     private ImagePrefetch? _images;
     private EntityScene? _scene;
+    private readonly List<Resource> _made = []; // for this cell alone, and not from a file
     private List<Prefab> _slices = [];
     private List<Entity> _entities = [];
     private int _next; // the slice to enter, or the entity to leave
@@ -89,15 +90,26 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
         _images!.CollectOnCurrentFlow();
         var token = _cancel.Token;
         token.ThrowIfCancellationRequested();
-        var scene = _scene = ResourceLoader.Load<EntityScene>(Path);
-        token.ThrowIfCancellationRequested();
-        Terrains.Prepare(scene.Prefab, token);
-        token.ThrowIfCancellationRequested();
-        WalkableEntities3D.Prepare(scene.Prefab, token);
-        TreeInstances.Prepare(scene.Prefab, token);
-        Forests.Prepare(scene.Prefab, token);
-        _slices = Slice(scene.Prefab);
-        _entities = new List<Entity>(scene.Prefab.Count);
+        if (cells.Land is { } land && land.Has(place))
+        {
+            var tile = isFar ? land.MakeFarTile(place, _made, token) : land.MakeTile(place, _made, token);
+            Terrains.Prepare(tile, token);
+            _slices = [tile]; // the ground first: the rest may stand on it
+        }
+
+        if (isFar ? cells.HasFarFile(place) : cells.HasFile(place))
+        {
+            var scene = _scene = ResourceLoader.Load<EntityScene>(Path);
+            token.ThrowIfCancellationRequested();
+            Terrains.Prepare(scene.Prefab, token);
+            token.ThrowIfCancellationRequested();
+            WalkableEntities3D.Prepare(scene.Prefab, token);
+            TreeInstances.Prepare(scene.Prefab, token);
+            Forests.Prepare(scene.Prefab, token);
+            _slices = [.. _slices, .. Slice(scene.Prefab)];
+        }
+
+        _entities = new List<Entity>(_slices.Sum(static slice => slice.Count));
         _images.WhenAll().Wait(token);
     }
 
@@ -151,7 +163,7 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
 
         var error = _worker.Exception?.GetBaseException();
         if (error is not (null or OperationCanceledException))
-            Log.Error($"[Streaming] The cell '{Path}' cannot be loaded: {error.Message}");
+            Log.Error($"[Streaming] The cell {place.X}, {place.Y} of '{cells.ResourcePath}' cannot be loaded: {error.Message}");
         Release();
         State = StreamedCellState.Failed;
     }
@@ -216,6 +228,9 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
         if (_scene is not null)
             ResourceLoader.Release(_scene, withHandles: true);
         _scene = null;
+        foreach (var resource in _made)
+            ResourceLoader.Unload(resource, withHandles: true);
+        _made.Clear();
         _slices = [];
     }
 

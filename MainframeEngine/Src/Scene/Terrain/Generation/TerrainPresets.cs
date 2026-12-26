@@ -74,6 +74,29 @@ public static class TerrainPresets
         },
     };
 
+    /// <summary>
+    /// The land of a preset, many tiles large: with as many lakes and rivers as it has room for, and with small shapes after the rivers, which each tile adds by itself.
+    /// </summary>
+    /// <param name="name">One of <see cref="Names"/>.</param>
+    /// <param name="sizeMeters">Metres along each side.</param>
+    /// <exception cref="ArgumentException">There is none of that name.</exception>
+    public static TerrainWorld CreateWorld(string name, int sizeMeters = 8192)
+    {
+        var recipe = Create(name);
+        recipe.SizeMeters = 2048;
+        var times = Math.Max(sizeMeters / 2048f * (sizeMeters / 2048f), 1f);
+        foreach (var step in recipe.Steps)
+            if (step is RiversAndLakes water)
+                (water.Lakes, water.Rivers) = ((int)MathF.Ceiling(water.Lakes * times * 0.4f), (int)MathF.Ceiling(water.Rivers * times * 0.6f));
+        if (name != "dunes")
+        {
+            recipe.Steps.Add(new GullyErosion { ResourceName = "gullies of the tiles", WidthMeters = 34f, Strength = name == "hills" ? 0.25f : 0.4f, Octaves = 4, Slope = 0.45f });
+            recipe.Steps.Add(new HillShape { ResourceName = "bumps", WidthMeters = 26f, HeightMeters = 0.7f, BaseMeters = -0.3f, Octaves = 3 });
+        }
+
+        return new TerrainWorld { ResourceName = name, Recipe = recipe, SizeMeters = sizeMeters };
+    }
+
     /// <summary>Grass, earth, rock and scree; snow from <paramref name="snowLine"/> up when it is more than 0, and sand at a shore.</summary>
     internal static List<SurfaceRule> Temperate(float snowLine, bool shore)
     {
