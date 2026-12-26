@@ -48,6 +48,14 @@ public sealed class SurfaceRule : Resource
     [Export]
     public Vector2 Ridge { get; set; }
 
+    /// <summary>How much soil the water and the slides laid down here, in metres. (0.5, 2) is met in fans and on valley floors.</summary>
+    [Export]
+    public Vector2 Deposit { get; set; }
+
+    /// <summary>How much land drains through here, in square metres, looking up to 2 m around: a brook has some 50 000, a river a million.</summary>
+    [Export]
+    public Vector2 Flow { get; set; }
+
     /// <summary>How much the ground has to lie below a cliff, where stones come down: 0 no matter, 1 only there.</summary>
     [Export(Range = "0,1,0.01")]
     public float BelowCliffs { get; set; }
