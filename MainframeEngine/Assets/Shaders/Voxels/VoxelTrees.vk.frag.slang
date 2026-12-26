@@ -53,8 +53,8 @@ FsOut main(float4 fragCoord : SV_Position)
     s.roughness = leaf ? tree.row3.w : tree.row2.w;
     s.ao = voxelOcclusion(cube.y);
     s.N = normalize(mul(voxelNormal(cube.y), float3x3(tree.row0.xyz, tree.row1.xyz, tree.row2.xyz)));
-    // Lit a cube outside: its middle lies in the surface of the mesh, which casts the shadows, or just behind it.
-    float3 lit = world + s.N * tree.row0.w;
+    // Bark is lit a cube outside: its middle lies behind the surface of the mesh, which casts the shadows. Leaves are lit where they are: outside, those in shade would glow.
+    float3 lit = leaf ? world : world + s.N * tree.row0.w;
     float ssao = ambientOcclusionAt(fragCoord);
     float3 V = normalize(lights.cameraPosition.xyz - lit);
     float alpha = clamp(s.roughness, 0.045, 1.0);
