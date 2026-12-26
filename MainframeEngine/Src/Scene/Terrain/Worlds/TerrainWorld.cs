@@ -38,6 +38,10 @@ public sealed partial class TerrainWorld : Resource
     [Export(Range = "2,64,2")]
     public int FarSpacing { get; set; } = 8;
 
+    /// <summary>Where there is no ground, for caves: their <see cref="TerrainHole.Position"/> is in the world. The stand-ins far away have none.</summary>
+    [Export]
+    public List<TerrainHole> Holes { get; set => field = value ?? []; } = [];
+
     /// <summary>What the ground is drawn with: one material for all tiles, with its layers in the order of the recipe's surfaces.</summary>
     [ExportGroup("Look")]
     [Export]
@@ -50,6 +54,12 @@ public sealed partial class TerrainWorld : Resource
     /// <summary>What grows on the tiles (<see cref="TerrainData.FoliageTypes"/>).</summary>
     [Export]
     public FoliageType[] FoliageTypes { get; set => field = value ?? []; } = [];
+
+    /// <summary>
+    /// Puts something on every tile and stand-in as it is made: trees, rocks, houses. Set by the game before the tiles come, and not saved. It runs on a worker, for several tiles at once,
+    /// and has to give a tile the same things each time.
+    /// </summary>
+    public Action<TerrainTile>? Populate { get; set; }
 
     /// <summary>Above 1 keeps finer levels of detail of the tiles further away, below 1 drops them sooner.</summary>
     [Export(Range = "0.1,8,0.1")]

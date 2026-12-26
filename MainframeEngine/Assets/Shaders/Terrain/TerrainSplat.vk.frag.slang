@@ -25,7 +25,7 @@ static const int kMaxLayers = 12;
 struct TerrainSplatParams
 {
     float4 layers[12]; // x = 1 / tiling (repeats per metre), y = height blend contrast, z = normal scale, w = porosity
-    float4 tints[12];  // rgb = linear tint
+    float4 tints[12];  // rgb = linear tint, w = how much of the ground map's colour the layer takes
     float4 bands;     // x = detail distance, y = far distance, z = 1 / far tiling scale, w = macro strength
     float4 slope;     // x = cos(triplanar start), y = cos(triplanar end), z = 1 / macro scale (m), w = layer count
     float4 options;   // x = hex-tiling on (1/0), y = height from heightLayers.r (1) or albedo.a (0), z = the highest porosity of a layer
@@ -37,7 +37,7 @@ struct TerrainSplatParams
 [[vk::binding(3, 2)]] Texture2DArray albedoLayers; // sRGB rgb
 [[vk::binding(4, 2)]] Texture2DArray normalLayers; // linear, OpenGL convention
 [[vk::binding(5, 2)]] Texture2DArray ormLayers;    // linear: R = occlusion, G = roughness, B = metallic
-[[vk::binding(6, 2)]] Texture2DArray weightMaps;  // layer 0: layers 0–3, 1: 4–7, 2 (only when the terrain has it): 8–11
+[[vk::binding(6, 2)]] Texture2DArray weightMaps;  // layer 0: layers 0–3, 1: 4–7, 2 (only when the terrain has it): 8–11; 3 (likewise): the ground map
 [[vk::binding(7, 2)]] Texture2DArray heightLayers; // R = height (BC4); RGBA8 arrays bind the albedo (options.y = 0: its alpha)
 [[vk::binding(8, 2)]] StructuredBuffer<uint4> surfCells; // the simulated water over the ground (ADR 0449); read only when surf.grid says there is one
 
@@ -240,7 +240,7 @@ float selectStrongest(float w[kMaxLayers], int count, out int index[4], out floa
 
 // The blended surface of one distance band: up to `count` layers, height-blended.
 LayerSample shadeBand(float w[kMaxLayers], int count, float3 P, float3 dPdx, float3 dPdy, float3 Ngeo, float triplanar,
-                      float tilingScale, bool hex)
+                      float tilingScale, bool hex, float3 ground)
 {
     int index[4];
     float weight[4];
@@ -291,7 +291,7 @@ LayerSample shadeBand(float w[kMaxLayers], int count, float3 P, float3 dPdx, flo
         if (weight[k] <= 0.0)
             continue;
         float b = weight[k] / max(total, 1e-6);
-        r.albedo += float4(samples[k].albedo.rgb * splat.tints[index[k]].rgb, samples[k].albedo.a) * b;
+        r.albedo += float4(samples[k].albedo.rgb * splat.tints[index[k]].rgb * lerp(float3(1.0), ground, splat.tints[index[k]].w), samples[k].albedo.a) * b;
         r.N += samples[k].N * b;
         r.orm += samples[k].orm * b;
         r.porosity += splat.layers[index[k]].w * b;
@@ -346,13 +346,21 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float4 w1 = weightMaps.SampleLevel(mapSampler, float3(input.inUV, 1.0), 0.0);
     float4 w2 = float4(0.0);
     int layerCount = int(splat.slope.w);
-    if (layerCount > 8)
+    uint mapWidth, mapHeight, maps;
+    weightMaps.GetDimensions(mapWidth, mapHeight, maps);
+    if (layerCount > 8 && maps > 2u)
+        w2 = weightMaps.SampleLevel(mapSampler, float3(input.inUV, 2.0), 0.0);
+
+    // The ground map: rgb multiplies the colour of the layers (128 of 255 is 1), a = how wet the ground is.
+    float3 ground = float3(1.0);
+    float wet = 0.0;
+    if (maps > 3u)
     {
-        uint mapWidth, mapHeight, maps;
-        weightMaps.GetDimensions(mapWidth, mapHeight, maps);
-        if (maps > 2u)
-            w2 = weightMaps.SampleLevel(mapSampler, float3(input.inUV, 2.0), 0.0);
+        float4 look = weightMaps.SampleLevel(mapSampler, float3(input.inUV, 3.0), 0.0);
+        ground = look.rgb * (255.0 / 128.0);
+        wet = look.a;
     }
+
     float w[kMaxLayers] = { w0.r, w0.g, w0.b, w0.a, w1.r, w1.g, w1.b, w1.a, w2.r, w2.g, w2.b, w2.a };
     for (int l = 0; l < kMaxLayers; l++)
         if (l >= layerCount)
@@ -367,10 +375,10 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
 
     LayerSample surface;
     if (far < 1.0)
-        surface = shadeBand(w, 4, P, dPdx, dPdy, Ngeo, triplanar, 1.0, hex);
+        surface = shadeBand(w, 4, P, dPdx, dPdy, Ngeo, triplanar, 1.0, hex, ground);
     if (far > 0.0)
     {
-        LayerSample distant = shadeBand(w, 2, P, dPdx, dPdy, Ngeo, triplanar, splat.bands.z, false);
+        LayerSample distant = shadeBand(w, 2, P, dPdx, dPdy, Ngeo, triplanar, splat.bands.z, false, ground);
         surface = far >= 1.0 ? distant : mixSamples(surface, distant, far);
     }
 
@@ -389,15 +397,18 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float len = length(N);
     N = len > 1e-5 ? N / len : Ngeo;
 
-    // Wet sand is darker and smoother than dry sand.
+    // Wet ground is darker than dry ground, and smoother. The ground map makes it damp, not a mirror, which turns white towards a low sun
+    // (TerrainGroundMap in C# has the same numbers); sand that a wave has just left shines.
     float3 orm = saturate(surface.orm);
+    orm.y = lerp(orm.y, min(orm.y, 0.85), wet);
     if (surf.grid.w > 0.0 && splat.options.z > 0.0 && P.y - surf.sea.x < 4.0 && surface.porosity > 0.0)
     {
         float2 wetness = groundWetness(P) * surface.porosity;
-        albedo *= lerp(float3(1.0), float3(0.57, 0.52, 0.50), wetness.x);
+        wet = max(wet, wetness.x);
         orm.y = lerp(lerp(orm.y, min(orm.y, 0.55), wetness.x), min(orm.y, 0.3), wetness.y);
         N = normalize(lerp(N, Ngeo, max(0.6 * wetness.x, 0.9 * wetness.y)));
     }
+    albedo *= lerp(float3(1.0), float3(0.57, 0.52, 0.50), wet);
 
     // G6.5: the decals over this chunk (tracks, scorch marks), before lighting.
     DecalSurface decal;

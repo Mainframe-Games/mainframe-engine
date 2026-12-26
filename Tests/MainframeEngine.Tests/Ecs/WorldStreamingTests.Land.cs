@@ -22,6 +22,7 @@ public sealed partial class WorldStreamingTests
                 new GullyErosion { WidthMeters = 20f, Strength = 0.3f, Octaves = 3 },
             ],
             Surfaces = [new SurfaceRule(), new SurfaceRule { Layer = 1, Slope = new Vector2(15f, 25f) }],
+            Ground = new GroundLook(),
         },
     };
 
@@ -85,6 +86,34 @@ public sealed partial class WorldStreamingTests
         }
 
         return worst;
+    }
+
+    [Fact]
+    public void TheGroundMapDoesNotKnowTheTiles()
+    {
+        var land = SmallLand();
+        land.MakeMap(TestContext.Current.CancellationToken);
+        var tile = land.CreateTile(new Vector2I(1, -2), TestContext.Current.CancellationToken);
+        var cells = tile.CellsPerSide;
+        var made = new uint[cells * cells];
+        tile.GetCells(TerrainLayers.Ground, 0, new Rect2I(0, 0, cells, cells), made);
+        const int around = 37;
+        var wide = land.Make((5 * cells) - around, (2 * cells) - around, cells + 1 + (2 * around), tile.VertexSpacing, TestContext.Current.CancellationToken).Ground!; // the first tile is (−4, −4)
+        for (var row = 0; row < cells; row++)
+            Assert.Equal(wide.AsSpan(((row + around) * (cells + (2 * around))) + around, cells).ToArray(), made.AsSpan(row * cells, cells).ToArray());
+        Assert.True(made.Distinct().Count() > 20, "the ground looks the same everywhere");
+    }
+
+    [Fact]
+    public void AHoleIsInEveryTileThatItReaches()
+    {
+        var land = SmallLand();
+        land.MakeMap(TestContext.Current.CancellationToken);
+        var edge = land.TileMeters * 0.5f; // of tile (0, 0), which has the origin in its middle
+        land.Holes = [new TerrainHole { Position = new Vector2(edge, 0f), Size = new Vector2(8f, 6f) }];
+        int Cut(int x, int z) => land.CreateTile(new Vector2I(x, z), TestContext.Current.CancellationToken).HoleQuads.Count(true);
+        var quads = (int)(4f * 6f / (land.Recipe!.VertexSpacing * land.Recipe.VertexSpacing));
+        Assert.Equal((quads, quads, 0), (Cut(0, 0), Cut(1, 0), Cut(0, 1)));
     }
 
     [Fact]
@@ -155,6 +184,40 @@ public sealed partial class WorldStreamingTests
     }
 
     [Fact]
+    public void AGamePutsThingsOnTheTilesAndTheyComeAndGoWithThem()
+    {
+        var land = SmallLand();
+        SaveLand(land, far: 2000f);
+        land = ResourceLoader.Load<TerrainWorld>("Assets/Worlds/land.mfres"); // the one that the cells use
+        var pine = new TreeSpecies { Preset = "Pine Small", Style = MainframeEngine.Trees.TreeStyle.LowPoly };
+        var (near, far) = (0, 0);
+        var handles = new System.Collections.Concurrent.ConcurrentBag<ResourceHandle<TreePlacements>>();
+        land.Populate = tile =>
+        {
+            Interlocked.Increment(ref tile.IsFar ? ref far : ref near);
+            var (x, z) = (20.5f, 33f);
+            var place = new Vector3(x, tile.HeightAt(x, z), z);
+            Assert.InRange(MathF.Abs(place.Y - land.HeightAt(tile.X + x, tile.Z + z)), 0f, 6f);
+            Assert.InRange(tile.NormalAt(x, z).Y, 0.1f, 1f);
+            Assert.Equal(1f, tile.LayerAt(0, x, z) + tile.LayerAt(1, x, z), 0.01f);
+            var trees = tile.Own(new TreePlacements([pine], [new TreePlacement(place, 0f, 1f, 0)]));
+            handles.Add(ResourceHandle.Of(trees));
+            tile.World.Add(tile.Spawn(LocalTransform.Identity), new MainframeEngine.Ecs.Forest(ResourceHandle.Of(trees)) { Collision = !tile.IsFar });
+        };
+        Start();
+        Tick(10);
+        Assert.Equal((9, 64), (near, far));
+        var (shown, hidden) = (0, 0);
+        foreach (var chunk in World.Query<MainframeEngine.Ecs.Forest>())
+            foreach (ref readonly var forest in chunk.ReadColumn<MainframeEngine.Ecs.Forest>())
+                _ = forest.Visible ? shown++ : hidden++;
+        Assert.Equal((64, 9), (shown, hidden)); // a tile or its stand-in, never both
+        MoveTo(5000f);
+        Tick(10);
+        Assert.All(handles, static handle => Assert.Null(handle.Value));
+    }
+
+    [Fact]
     public void AStandInFollowsItsTile()
     {
         var land = SmallLand();
@@ -183,7 +246,7 @@ public sealed partial class WorldStreamingTests
         var land = SmallLand();
         land.MakeMap(TestContext.Current.CancellationToken);
         List<Resource> owned = [];
-        Terrains.Prepare(land.MakeTile(new Vector2I(0, 0), owned, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        Terrains.Prepare(land.MakeTile(new Vector2I(0, 0), owned, TestContext.Current.CancellationToken)[0], TestContext.Current.CancellationToken);
         var data = Assert.Single(owned.OfType<TerrainData>());
         for (var chunk = 0; chunk < data.Prepared!.ChunkCount; chunk++)
             Assert.Equal(Vector3.One, data.Prepared.ShapeOf(chunk)!.JoltCache!.Scale);
@@ -198,7 +261,7 @@ public sealed partial class WorldStreamingTests
         land.MakeMap(TestContext.Current.CancellationToken);
         land.FoliageTypes = GrassMesh.Meadow(0, System.Drawing.Color.OliveDrab, reach: 24f);
         List<Resource> owned = [];
-        Terrains.Prepare(land.MakeTile(new Vector2I(1, 1), owned, TestContext.Current.CancellationToken), TestContext.Current.CancellationToken);
+        Terrains.Prepare(land.MakeTile(new Vector2I(1, 1), owned, TestContext.Current.CancellationToken)[0], TestContext.Current.CancellationToken);
         var data = Assert.Single(owned.OfType<TerrainData>());
         var foliage = data.Prepared!.Foliage;
         Assert.Equal(4, foliage.TypeCount);

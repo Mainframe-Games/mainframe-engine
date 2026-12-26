@@ -122,7 +122,7 @@ public static class TerrainGenerator
         var surfaces = new TerrainSurfaces(recipe, data.VertexSpacing);
         var field = new TerrainField(data.VerticesPerSide, data.VertexSpacing, 0f, 0f, 0, cancel);
         data.Heights.CopyTo(field.Heights);
-        WriteSurfaces(data, surfaces.Weights(field, 0, data.CellsPerSide));
+        WriteSurfaces(data, surfaces.Weights(field, 0, data.CellsPerSide), null);
     }
 
     /// <param name="Heights">The ground, below the water where there is some.</param>
@@ -130,18 +130,23 @@ public static class TerrainGenerator
     /// <param name="Water">Metres of water, when a step of the recipe makes any.</param>
     /// <param name="InRiver">The points in the channel of a river.</param>
     /// <param name="Rivers">From the corner of the terrain.</param>
-    internal readonly record struct Made(float[] Heights, uint[][]? Surfaces, float[]? Water, bool[]? InRiver, List<Curve3D> Rivers);
+    /// <param name="Ground">The ground map, when the recipe has a <see cref="GroundLook"/>.</param>
+    internal readonly record struct Made(float[] Heights, uint[][]? Surfaces, float[]? Water, bool[]? InRiver, List<Curve3D> Rivers, uint[]? Ground);
 
     private static Made Land(TerrainRecipe recipe, TerrainData data, Vector2 origin, CancellationToken cancel)
     {
         var side = data.VerticesPerSide;
         var surfaces = recipe.Surfaces.Count > 0 && data.Profile == TerrainProfile.Realistic ? new TerrainSurfaces(recipe, data.VertexSpacing) : null;
-        var field = Field(recipe, side, data.VertexSpacing, origin, surfaces?.Apron ?? 0, out var apron, cancel);
+        var ground = surfaces is not null && recipe.Ground is { } look ? new TerrainGroundMap(recipe, look, data.VertexSpacing) : null;
+        var more = surfaces?.Apron ?? 0;
+        if (ground is not null && !recipe.Steps.Exists(static step => step is { Enabled: true, NeedsWholeMap: true }))
+            more = Math.Max(more, ground.Apron); // rain and rivers make other land on another field, and such land has no neighbours for the map to agree with
+        var field = Field(recipe, side, data.VertexSpacing, origin, more, out var apron, cancel);
         var corner = new Vector3(-apron * field.Spacing, 0f, -apron * field.Spacing);
         if (apron > 0)
             field.Rivers.RemoveAll(river => !Trim(river, corner, (side - 1) * field.Spacing));
         return new Made(Middle(field.Heights, field, apron, side), surfaces?.Weights(field, apron, side - 1), field.WaterOrNull is { } water ? Middle(water, field, apron, side) : null,
-            field.InRiverOrNull is { } channel ? Middle(channel, field, apron, side) : null, field.Rivers);
+            field.InRiverOrNull is { } channel ? Middle(channel, field, apron, side) : null, field.Rivers, ground?.Make(field, apron, side - 1));
     }
 
     // Moves a river to the corner of the terrain, and ends it at the edge: it was found on a field that is a little larger. False when nothing of it is left.
@@ -248,14 +253,18 @@ public static class TerrainGenerator
 
         data.GeneratedHash = Hash(data);
         if (land.Surfaces is { } surfaces)
-            WriteSurfaces(data, surfaces);
+            WriteSurfaces(data, surfaces, land.Ground);
     }
 
-    private static void WriteSurfaces(TerrainData data, uint[][] surfaces)
+    private static void WriteSurfaces(TerrainData data, uint[][] surfaces, uint[]? ground)
     {
         var all = new Rect2I(0, 0, data.CellsPerSide, data.CellsPerSide);
         for (var image = 0; image < Math.Max(surfaces.Length, data.SplatImageCount); image++)
             data.SetCells(TerrainLayers.Surface, image, all, image < surfaces.Length ? surfaces[image] : new uint[all.Area]);
+        if (ground is null && data.HasGroundMap)
+            Array.Fill(ground = new uint[all.Area], TerrainGroundMap.Neutral);
+        if (ground is not null)
+            data.SetCells(TerrainLayers.Ground, 0, all, ground);
         data.GeneratedSurfaceHash = SurfaceHash(data);
     }
 
@@ -277,6 +286,17 @@ public static class TerrainGenerator
             {
                 painted |= texel != plain;
                 hash = unchecked((hash ^ texel) * 1099511628211UL);
+            }
+        }
+
+        if (data.HasGroundMap)
+        {
+            data.GetCells(TerrainLayers.Ground, 0, all, texels);
+            if (texels.AsSpan().IndexOfAnyExcept(TerrainGroundMap.Neutral) >= 0) // a map that changes nothing is not saved
+            {
+                painted = true;
+                foreach (var texel in texels)
+                    hash = unchecked((hash ^ texel) * 1099511628211UL);
             }
         }
 

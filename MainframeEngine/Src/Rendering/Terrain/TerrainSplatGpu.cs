@@ -16,7 +16,7 @@ internal unsafe struct TerrainSplatParams
     /// <summary>x = 1 / tiling metres, y = height blend contrast, z = normal scale, w = porosity.</summary>
     public fixed float Layers[TerrainSplatMaterial3D.MaxLayers * 4];
 
-    /// <summary>rgb = linear tint, a = 1.</summary>
+    /// <summary>rgb = linear tint, a = how much of the ground map's colour the layer takes.</summary>
     public fixed float Tints[TerrainSplatMaterial3D.MaxLayers * 4];
 
     /// <summary>x = detail distance, y = far distance, z = 1 / far tiling scale, w = macro strength.</summary>
@@ -48,7 +48,7 @@ internal unsafe struct TerrainSplatParams
             p.Tints[i * 4] = linear.X;
             p.Tints[i * 4 + 1] = linear.Y;
             p.Tints[i * 4 + 2] = linear.Z;
-            p.Tints[i * 4 + 3] = 1f;
+            p.Tints[i * 4 + 3] = Math.Clamp(layer?.ColorMap ?? 1f, 0f, 1f);
         }
 
         var detail = MathF.Max(m.DetailDistance, 0f);
