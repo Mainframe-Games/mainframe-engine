@@ -19,6 +19,7 @@ internal static class BeachView
     {
         var ground = new ShaderMaterial { Shader = ResourceLoader.Load<Shader>("Assets/Shaders/ground.slang") };
         ground.SetShaderParameter("surface", surface);
+        ground.SetShaderParameter("drift", drift);
         ground.SetShaderParameter("patchSize", size);
         var half = size / 2f;
         var inside = Even(-half, half, Math.Min(cells, MostGroundCells));
