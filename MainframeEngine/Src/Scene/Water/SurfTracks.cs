@@ -46,9 +46,6 @@ internal sealed class SurfTracks : IDisposable
     public SurfTracks(RenderServer render, SurfWater water)
     {
         _render = render;
-        var flat = new float[Cells * Cells];
-        foreach (var heights in _heights)
-            heights.SetData(flat);
         _bodyBuffer.SetData(_bodies);
         _passes = [Pass(0), Pass(1)];
 
@@ -117,7 +114,7 @@ internal sealed class SurfTracks : IDisposable
     public void Advance(float delta, SurfWater? water, Vector2 middle, Vector2 across)
     {
         var from = _origin - middle;
-        var before = _before ?? _corner;
+        var before = _before ?? (_corner.X + 2 * Cells, _corner.Z); // the first frame has every cell begin flat, whatever is in the memory
         _before = _corner;
         _bodyBuffer.SetData(_bodies);
         _passes[_turn].Enabled = false;

@@ -17,7 +17,7 @@ public readonly record struct TerrainGenerationReport(TimeSpan Elapsed, float Lo
 public static class TerrainGenerator
 {
     /// <summary>Grows whenever a change to the engine makes other land from the same recipe. A game that saves only the seed saves this beside it.</summary>
-    public const int Version = 2;
+    public const int Version = 3;
 
     /// <summary>A new Realistic terrain of the recipe's size, with a range of heights that fits it.</summary>
     public static TerrainData Create(TerrainRecipe recipe, CancellationToken cancel = default) => Create(recipe, out _, cancel);

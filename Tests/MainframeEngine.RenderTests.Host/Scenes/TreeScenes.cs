@@ -566,10 +566,17 @@ public sealed class TreeForestScene(HostOptions host, bool foliageQuality = fals
         var shown = new Dictionary<(Vector2I, int, int), int>();
         foreach (var batch in batches)
         {
-            var key = (batch.Chunk, batch.Species, batch.Variant);
-            shown.TryAdd(key, 0);
-            if (IsDrawn(batch, camera))
-                shown[key]++;
+            // The impostors are in larger chunks: they count for each small one in theirs.
+            var drawn = IsDrawn(batch, camera) ? 1 : 0;
+            foreach (var part in batches)
+            {
+                if (part.Lod != 0 || part.Species != batch.Species || part.Variant != batch.Variant ||
+                    TreePlacements.ChunkOf(part.Trees.Transforms[0].Origin, batch.ChunkSize) != batch.Chunk)
+                    continue;
+                var key = (part.Chunk, part.Species, part.Variant);
+                shown[key] = shown.GetValueOrDefault(key) + drawn;
+            }
+
             if (batch.Lod == 0)
                 trees += batch.Trees.InstanceCount;
         }

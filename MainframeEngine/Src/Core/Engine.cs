@@ -641,6 +641,8 @@ public abstract class Engine : IDisposable
         }
 
         Tree.OpenTool?.Update(delta);
+        if (Tree.Tool is { IsOpen: false, IsBusy: true } busy)
+            busy.Update(delta); // it has something to finish
     }
 
     private static void OpenStudio(IStudio studio, string song, string? view)

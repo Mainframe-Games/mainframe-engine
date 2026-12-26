@@ -29,13 +29,33 @@ internal sealed class VoxelGiScene
     /// <summary>One thing with points in the world.</summary>
     internal readonly record struct Item(GiPoints Points, uint First, Matrix4x4 Model, Vector3 Middle, float Radius);
 
-    private sealed class Stand(TreePlacements trees, List<(Made Points, Matrix4x4 Place)> placed)
+    // The trees of a forest, in cells: a land has tens of thousands, and the voxels are around the camera.
+    private sealed class Stand(TreePlacements trees)
     {
         public readonly TreePlacements Trees = trees;
         public readonly int Version = trees.Version;
-        public readonly List<(Made Points, Matrix4x4 Place)> Placed = placed;
-        public int Taken = trees.TakenOut.Count; // of the trees that were taken out, how many are not in Placed
+        public readonly Aabb Around = AroundAll(trees);
+        public Dictionary<Vector2I, Cell>? Cells; // null until the camera is near
+        public int Taken; // of the trees that were taken out, how many are not in Cells
+        public uint Seen;
+
+        private static Aabb AroundAll(TreePlacements trees)
+        {
+            var around = Aabb.Empty;
+            for (var i = 0; i < trees.Count; i++)
+                around = around.Encapsulate(trees[i].Position);
+            return around;
+        }
     }
+
+    private sealed class Cell
+    {
+        public Aabb Around = Aabb.Empty; // the places of its trees
+        public readonly List<(Made Points, Matrix4x4 Place)> Trees = [];
+    }
+
+    private const float CellSize = 64f;
+    private const float TreeSize = 40f; // no tree is larger
 
     private readonly Dictionary<Look, Made> _made = [];
     private readonly Dictionary<Entity, Stand> _stands = [];
@@ -47,6 +67,7 @@ internal sealed class VoxelGiScene
     private Query? _meshes, _copies, _trees, _forests;
     private Item[] _items = [];
     private int _count;
+    private uint _gathering;
     private Task _work = Task.CompletedTask;
 
     /// <summary>What there was at the last <see cref="Gather"/>.</summary>
@@ -69,8 +90,11 @@ internal sealed class VoxelGiScene
 
     /// <param name="world">The entities.</param>
     /// <param name="origin">What places are relative to.</param>
-    public void Gather(World world, WorldCell origin)
+    /// <param name="camera">Where the camera is.</param>
+    /// <param name="reach">How far from it, along X and Z, the trees of forests matter.</param>
+    public void Gather(World world, WorldCell origin, Vector3 camera = default, float reach = float.PositiveInfinity)
     {
+        _gathering++;
         if (!ReferenceEquals(_world, world))
         {
             _world = world;
@@ -138,38 +162,71 @@ internal sealed class VoxelGiScene
                 if (rows[i] is not { Visible: true, Trees.Value: { } trees })
                     continue;
                 var model = EntityPlace.Model(chunk, i, origin);
-                foreach (ref readonly var tree in CollectionsMarshal.AsSpan(StandOf(chunk.Entities[i], trees).Placed))
-                    Add(tree.Points, tree.Place * model);
+                if (!_stands.TryGetValue(chunk.Entities[i], out var stand) || !ReferenceEquals(stand.Trees, trees) || stand.Version != trees.Version)
+                    _stands[chunk.Entities[i]] = stand = new Stand(trees);
+                stand.Seen = _gathering;
+                if (!IsNear(stand.Around, model, camera, reach))
+                    continue;
+                if (stand.Cells is null)
+                    Plant(stand);
+                else
+                    TakeOut(stand);
+                foreach (var cell in stand.Cells!.Values)
+                {
+                    if (!IsNear(cell.Around, model, camera, reach))
+                        continue;
+                    foreach (ref readonly var tree in CollectionsMarshal.AsSpan(cell.Trees))
+                        Add(tree.Points, tree.Place * model);
+                }
             }
+        }
+
+        foreach (var (entity, stand) in _stands)
+        {
+            if (stand.Seen != _gathering)
+                _stands.Remove(entity); // which a loop over a dictionary allows
         }
     }
 
-    private Stand StandOf(Entity entity, TreePlacements trees)
+    private static bool IsNear(in Aabb places, in Matrix4x4 model, Vector3 camera, float reach)
     {
-        if (_stands.TryGetValue(entity, out var known) && ReferenceEquals(known.Trees, trees) && known.Version == trees.Version)
+        if (places.IsEmpty)
+            return false;
+        var box = places.Transform(model);
+        var away = Vector3.Max(box.Min - camera, camera - box.Max);
+        return MathF.Max(away.X, away.Z) <= reach + TreeSize;
+    }
+
+    private static void TakeOut(Stand stand)
+    {
+        for (; stand.Taken < stand.Trees.TakenOut.Count; stand.Taken++)
         {
-            for (; known.Taken < trees.TakenOut.Count; known.Taken++)
-            {
-                var gone = trees.TakenOut[known.Taken].Position;
-                var index = known.Placed.FindIndex(tree => tree.Place.Translation == gone);
-                if (index >= 0)
-                    known.Placed.RemoveAt(index);
-            }
-
-            return known;
+            var gone = stand.Trees.TakenOut[stand.Taken].Position;
+            if (!stand.Cells!.TryGetValue(TreePlacements.ChunkOf(gone, CellSize), out var cell))
+                continue;
+            var index = cell.Trees.FindIndex(tree => tree.Place.Translation == gone);
+            if (index >= 0)
+                cell.Trees.RemoveAt(index);
         }
+    }
 
-        var placed = new List<(Made, Matrix4x4)>();
+    private void Plant(Stand stand)
+    {
+        var trees = stand.Trees;
+        stand.Taken = trees.TakenOut.Count;
+        stand.Cells = [];
         for (var i = 0; i < trees.Count; i++)
         {
             var p = trees[i];
             if ((uint)p.Species >= (uint)trees.Species.Length || trees.Species[p.Species] is not { VariantCount: > 0 } species ||
                 species.GetVariant(TreePlacements.VariantOf(p.Position, species.VariantCount), _generator) is not { } mesh)
                 continue;
-            placed.Add((Of(species, mesh), Transform3D.FromTrs(p.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw), new Vector3(p.Scale)).ToMatrix4x4()));
+            var place = TreePlacements.ChunkOf(p.Position, CellSize);
+            if (!stand.Cells.TryGetValue(place, out var cell))
+                stand.Cells.Add(place, cell = new Cell());
+            cell.Around = cell.Around.Encapsulate(p.Position);
+            cell.Trees.Add((Of(species, mesh), Transform3D.FromTrs(p.Position, Quaternion.CreateFromAxisAngle(Vector3.UnitY, p.Yaw), new Vector3(p.Scale)).ToMatrix4x4()));
         }
-
-        return _stands[entity] = new Stand(trees, placed);
     }
 
     private Made Of(TreeSpecies species, TreeMesh tree) => Of(new Look(tree.Lods[0], species.ResolveBarkMaterial(tree), species.ResolveLeafMaterial(tree), true));

@@ -48,10 +48,12 @@ internal sealed class EditMode : IEngineTool
         _tree = tree;
         Entities = new EntityList(tree);
         Inspector = new Inspector(tree) { Follow = Select };
-        Review = new ChangeReview(tree, Inspector.History);
+        Review = new ChangeReview(tree, Inspector.History) { Written = Inspector.Recipes.Keep };
     }
 
     public bool IsOpen { get; private set; }
+
+    public bool IsBusy => Inspector.Recipes.IsBusy;
 
     public EditCamera Camera { get; } = new();
 
@@ -167,6 +169,9 @@ internal sealed class EditMode : IEngineTool
 
     public void Update(float delta)
     {
+        Inspector.UpdateRecipes();
+        if (!IsOpen)
+            return;
         if (_closeRequested)
         {
             Close();
@@ -616,6 +621,7 @@ internal sealed class EditMode : IEngineTool
     public void Dispose()
     {
         Close();
+        Inspector.Recipes.Dispose();
         Review.Rescue();
         _panels?.Remove();
         _panels = null;

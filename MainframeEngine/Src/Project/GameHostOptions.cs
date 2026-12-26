@@ -37,6 +37,7 @@ namespace MainframeEngine;
 /// <item><term><c>--watch-code</c></term><description>build and reload the game's code when a source file of it is saved (docs/tools/code-reload.md; Debug builds only)</description></item>
 /// <item><term><c>--dev-overlay</c></term><description>start with the developer overlay (F12) shown (QA screenshots)</description></item>
 /// <item><term><c>--sync-load</c></term><description>load the start scene synchronously, without the loading screen (ADR 0183; as <c>loading.async</c> false)</description></item>
+/// <item><term><c>--async-cells</c></term><description>read the cells of streamed worlds on workers although the frame rate is fixed: a benchmark flight then has the frame times of the game as it is played, but cells come in another frame of each run</description></item>
 /// <item><term><c>--loading-hold &lt;seconds&gt;</c></term><description>keep the loading screen up at least this long before the scene enters (QA of its look)</description></item>
 /// <item><term><c>--loading-screenshot &lt;file.png&gt;</c></term><description>save the loading screen's first frame at or past half progress as a PNG (QA)</description></item>
 /// <item><term><c>--bake-lighting</c></term><description>bake every entity with a <see cref="Ecs.LightProbeBake"/> of the start scene once it is ready, save the data and quit (ADR 0170; works with <c>--headless</c>)</description></item>
@@ -94,6 +95,9 @@ public sealed record GameHostOptions
 
     /// <summary><c>--sync-load</c>: load the start scene synchronously, without a loading screen (ADR 0183).</summary>
     public bool SyncLoad { get; init; }
+
+    /// <summary><c>--async-cells</c>: read the cells of streamed worlds on workers, also with a fixed frame rate.</summary>
+    public bool AsyncCells { get; init; }
 
     /// <summary><c>--loading-hold</c>: the start scene's load waits at least this many seconds before the scene enters.</summary>
     public float LoadingHoldSeconds { get; init; }
@@ -338,6 +342,9 @@ public sealed record GameHostOptions
                 case "--dev-overlay":
                     options = options with { DevOverlay = true };
                     break;
+                case "--async-cells":
+                    options = options with { AsyncCells = true };
+                    break;
                 case "--sync-load":
                     options = options with { SyncLoad = true };
                     break;
@@ -426,7 +433,7 @@ public sealed record GameHostOptions
     {
         if (MaxFrames > 0)
             options.MaxFrames = MaxFrames;
-        options.LoadsCellsHere = SyncLoad || FixedFps > 0;
+        options.LoadsCellsHere = !AsyncCells && (SyncLoad || FixedFps > 0);
         if (FixedFps > 0)
             options.FixedDeltaTime = 1f / FixedFps;
         options.TimeScale = TimeScale;

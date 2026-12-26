@@ -23,6 +23,7 @@ just mfe terrain generate Assets/Worlds/alps.mfres                 # writes Asse
 - `generate` prints the time, the lowest and highest point, the shares of flat (under 10°) and steep ground (over 40°), and the *pits*, points lower than all around them. Rain would stand there. [`HydraulicErosion`](#water) leaves none above the sea. The beds of lakes and rivers do not count.
 - **Work done by hand is safe.** The terrain remembers what the generator wrote (`TerrainData.GeneratedHash`). When the heights or the paint were changed since, or were never generated, `generate` writes nothing and says so. `--force`
   replaces them. Foliage of a terrain of the same size stays either way, and so do paint and water when the recipe makes none. **Water that you painted is replaced** by a recipe with `RiversAndLakes`, without asking.
+- **In the running game**, [edit mode](../tools/edit-mode.md#terrain-recipes) (F9) lists the recipe of a selected terrain, and makes the terrain again while you drag its numbers.
 - `new --size 8192`, or any size above 2048, makes a [world of tiles](terrain-worlds.md#make-one). `generate` and `render` know it by themselves.
 - `--json` gives the numbers to a script or an agent.
 
@@ -111,6 +112,7 @@ What to turn first:
 
 `RiversAndLakes` goes last. It digs up to `Lakes` lakes, `LakeMeters` deep, where valleys are widest, and lays up to `Rivers` rivers along the largest flows. A river starts where `SourceArea` square metres drain through one place.
 
+- **Where you want a lake**: `LakesAt` takes places, X and Z in metres from the corner of the land and Y how deep it is dug. The largest stream within 120 m of the place is dammed there, and the lake lies up the valley from it. These come before the `Lakes` that find their own place.
 - **A lake** becomes the [water layer](water.md#ponds) of the terrain, with nothing more to do. It is level, and spills over where a river leaves it.
 - **A river** is a `Curve3D` in `TerrainData.Rivers`. It never runs uphill, and it is wider the more land drains into it. Its channel is in the ground already, so give it to a [`River`](water.md#rivers) and do not carve it:
 

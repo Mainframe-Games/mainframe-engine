@@ -26,7 +26,8 @@ transform.
 `VoxelGiRenderer` (`Src/Lighting/Voxels/`) keeps two things around the camera.
 
 - **A coarse copy of the world:** five grids of 64 × 32 × 64 voxels, with voxels of 0.5, 1, 2, 4 and 8 m. A voxel has a
-  colour, a normal, how much it hides, and the light it gives off. The terrain is a height and a colour per column.
+  colour, a normal, how much it hides, and the light it gives off. The terrain is a height and a colour per column; in a world of
+  tiles ([terrain worlds](../worlds/terrain-worlds.md)) `GiGrounds` finds the tile of each column.
 - **Light probes:** three grids of 48 × 8 × 48, their columns 2, 5 and 10 m apart. Over a terrain their layers follow the
   ground, from 0.3 to 28 m above it. Without one they are boxes, 1, 3 and 9 m apart.
 
@@ -51,6 +52,8 @@ over the last four probes.
 `VoxelGiScene` finds what has some: static meshes and multimeshes (`GIMode.Static`), trees and forests. A mesh that comes
 into the world later is left out until its points are there; the first frame waits for them. A tree that is
 [taken out](../worlds/procedural-trees.md) is gone from the voxels when their grid is next made.
+Of a forest it takes only the trees around the camera, in cells of 64 m, and it cuts a forest into those cells when the
+camera first comes near: a land has tens of thousands of trees and the voxels reach 256 m.
 
 ## Cost and limits
 
@@ -67,4 +70,5 @@ into the world later is left out until its points are there; the first frame wai
 ## Tests
 
 `LightProbeRenderTests` (`probes`, counts 10 to 12): the floor by the red wall is redder (golden), a shed is as dark as the
-bake says within a quarter, 0 B per frame. `VoxelGiTests`: the points of a mesh, and what the scene finds.
+bake says within a quarter, 0 B per frame. `VoxelGiTests`: the points of a mesh, and what the scene finds. `GiGroundsTests`: the grounds
+around the camera, and which one a point is on.

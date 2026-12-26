@@ -78,6 +78,8 @@ internal sealed class InspectorRow
 /// </summary>
 internal sealed class Inspector(SceneTree tree)
 {
+    private const string RecipePath = "recipe";
+
     private const float SecondsBetweenLooks = 0.1f;
 
     // In points: less is a click, which types.
@@ -124,6 +126,9 @@ internal sealed class Inspector(SceneTree tree)
 
     /// <summary>What a click on a row that names an entity selects.</summary>
     public Action<Entity>? Follow { get; set; }
+
+    /// <summary>The recipes of terrains.</summary>
+    public RecipePreview Recipes { get; } = new(tree);
 
     public void Update(Entity entity, float delta)
     {
@@ -263,6 +268,17 @@ internal sealed class Inspector(SceneTree tree)
         Build();
         if (_adding)
             StartTyping(Rows.Find(static row => row.Kind == RowKind.Search)!, 0);
+    }
+
+    /// <summary>Goes on with the terrains whose recipes were changed.</summary>
+    public void UpdateRecipes()
+    {
+        if (!Recipes.Update(HashCode.Combine(Version, History.Version), _dragging))
+            return;
+        if (HasMouse || IsTyping)
+            ReadValues();
+        else
+            _dirty = true; // the entity may have another terrain now
     }
 
     /// <summary>What it shows may be gone, or have changed.</summary>
@@ -471,6 +487,9 @@ internal sealed class Inspector(SceneTree tree)
                 if (!schemas.Exists(schema => schema.Type.Name == component.Name))
                     BuildReadOnly(component);
             }
+
+            if (Recipes.Find(world, _entity) is { } land)
+                BuildRecipe(land);
         }
 
         ReadValues();
@@ -536,6 +555,18 @@ internal sealed class Inspector(SceneTree tree)
         }
     }
 
+    // What the terrain was generated from. Its steps are open unless closed by hand.
+    private void BuildRecipe(RecipePreview.Land land)
+    {
+        var open = !_toggled.Contains(RecipePath);
+        Rows.Add(new InspectorRow { Kind = RowKind.Head, Label = $"Recipe {Path.GetFileName(land.Path)}", Path = RecipePath, CanOpen = true, IsOpen = open });
+        if (!open)
+            return;
+        Rows.Add(new InspectorRow { Kind = RowKind.Info, Label = "Terrain", Depth = 1, Path = $"{RecipePath}:state" });
+        foreach (var property in PropertySlot.Of(land.Recipe))
+            Build(property, 1, RecipePath);
+    }
+
     private void BuildChoices(World world)
     {
         Rows.Add(new InspectorRow { Kind = RowKind.Search, Label = "Add", Path = "+", CellCount = 1 });
@@ -586,6 +617,16 @@ internal sealed class Inspector(SceneTree tree)
         else if (value is IResourceHandle or Resource || typeof(Resource).IsAssignableFrom(slot.Type))
         {
             BuildResource(slot, value is IResourceHandle handle ? handle.Resource : value as Resource, label, depth, path, open);
+        }
+        else if (value is System.Collections.IList { Count: > 0 } many && many.OfType<Resource>().Any())
+        {
+            open ^= path == $"{RecipePath}.{nameof(TerrainRecipe.Steps)}";
+            Rows.Add(new InspectorRow { Kind = RowKind.Info, Label = label, Depth = depth, Path = path, Slot = slot, CanOpen = true, IsOpen = open });
+            for (var i = 0; open && i < many.Count; i++)
+            {
+                if (many[i] is Resource item)
+                    BuildResource(new ItemSlot(slot, i), item, $"{i + 1}", depth + 1, $"{path}.{i}", _toggled.Contains($"{path}.{i}"));
+            }
         }
         else if (slot.Type is { IsValueType: true, IsPrimitive: false, IsGenericType: false } && FieldSlot.Of(slot).ToArray() is { Length: > 0 } fields)
         {
@@ -691,6 +732,8 @@ internal sealed class Inspector(SceneTree tree)
             }
 
             ReadReadOnly(world);
+            if (Rows.Find(static row => row.Path == $"{RecipePath}:state") is { } state)
+                state.Cells[0] = Recipes.Find(world, _entity) is { Status: { Length: > 0 } status } ? status : "as in its file";
         }
 
         foreach (var row in Rows)

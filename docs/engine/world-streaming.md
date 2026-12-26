@@ -92,8 +92,9 @@ An entity that must not go with its cell, such as an enemy that follows the play
 3. The nearest missing ones are read, two at a time, and up to eight stand-ins besides. A worker parses the file, reads its images, builds its ground with the physics shapes, and its trees, and cuts the entities into slices of 256 that do not refer to one another.
 4. The slices of the cells that are read come into the world as prefabs, nearest cell first and stand-ins last, up to `EntitiesPerFrame`. While one comes, the renderer spreads new buffers and textures over frames as it does
    behind a loading screen (`SceneLoadPacing`).
+   What an entity shows is on the GPU in the frame in which it comes. What is hidden, such as the levels of detail of a tile's ground that are not drawn, follows a few meshes a frame, or when it is shown.
 
-With `--sync-load`, `--fixed-fps` or a recorded input, cells are read on the main thread at once, so that they come in the same frame of every run. Such a run hitches where a real one does not.
+With `--sync-load`, `--fixed-fps` or a recorded input, cells are read on the main thread at once, so that they come in the same frame of every run. Such a run hitches where a real one does not. `--async-cells` puts them back on the workers, for a benchmark flight at a fixed rate.
 
 ## Measured
 

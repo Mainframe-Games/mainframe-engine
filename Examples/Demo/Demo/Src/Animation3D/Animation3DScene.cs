@@ -7,16 +7,16 @@ using Color = System.Drawing.Color;
 namespace Demo;
 
 /// <summary>
-/// The mannequin, a skinned glTF character (<c>Assets/Models/Mannequin/mannequin.glb</c>, 31 bones, ten clips) played by its <see cref="Animator"/>, with a hammer and a torch on its right
+/// The dummy, a skinned glTF character (<c>Assets/Models/Dummy/dummy.glb</c>, 31 bones, ten clips) played by its <see cref="Animator"/>, with a hammer and a torch on its right
 /// hand through a <see cref="BoneAttachment"/>, under a shadowing sun. A <see cref="Ragdoll"/> follows the animation and lets the character fall on demand. The panel picks the
-/// clip, the crossfade and the speed, shows the clip's events as they come, and drops or stands up the ragdoll. Behind it the female mannequin is moved only by the root motion
+/// clip, the crossfade and the speed, shows the clip's events as they come, and drops or stands up the ragdoll. Behind it the female dummy is moved only by the root motion
 /// of its clips: half circles and forward jumps around a closed loop (<see cref="Rounds"/>). To the left one looping clip runs a workshop: a lift that is a body and a door
 /// (<see cref="AnimationTarget"/>), and through events a latch, a flickering lamp and a chime. <see cref="AnimationSystems"/> has what they do.
 /// </summary>
 public static class Animation3DScene
 {
-    public const string CharacterPath = "Assets/Models/Mannequin/mannequin.glb";
-    public const string FemalePath = "Assets/Models/Mannequin/mannequin_female.glb";
+    public const string CharacterPath = "Assets/Models/Dummy/dummy.glb";
+    public const string FemalePath = "Assets/Models/Dummy/dummy_female.glb";
 
     /// <summary>The length of the workshop's clip in seconds. It loops.</summary>
     public const float WorkshopLength = 6f;
@@ -36,8 +36,8 @@ public static class Animation3DScene
                 new Body3D(BodyMode.Static),
                 new Collider3D(new BoxShape3D { Size = ground }, new Vector3(0, -0.5f, 0), Quaternion.Identity),
                 Plain(new PlaneMesh { Size = new Vector2(ground.X, ground.Z) }, Color.FromArgb(92, 104, 96))),
-            ["crew"] = crew["mannequin"],
-            ["walker"] = walker["mannequin_female"],
+            ["crew"] = crew["dummy"],
+            ["walker"] = walker["dummy_female"],
         };
 
         world.Get<LocalTransform>(ids["crew"]).Rotation = Turn(0, 20);

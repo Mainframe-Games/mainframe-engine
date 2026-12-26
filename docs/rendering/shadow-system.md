@@ -172,7 +172,8 @@ cast nothing into the fine passes. Per instance, the range is the material's `In
 (`FoliageMaterial3D`, `ImpostorMaterial3D`; −1 follows the visibility range; packed + 1 into `variation.zw`, read by
 `casterInstanceVisible` in `include/foliage_caster.slang`); per batch, `TreeBatch.Casts`, which the
 `MultiMesh.Range` of the batch answers with instead of the visibility range
-(`MeshRenderer.CasterPasses`). The coarse passes still draw the coarse level for every tree.
+(`MeshRenderer.CasterPasses`). The coarse passes still draw the coarse level for every tree whose shadow can reach the view (`ShadowReach`). In a world of kilometres give the far
+shadow a `FarShadowDistance`: without one it covers every caster there is, with texels of metres, and is drawn again whenever a tile comes.
 
 **Coarse cascades draw different casters from fine ones.** A coarse cascade has no level 0 or 1, so a near tree casts
 only through its coarse level there (the Forest's: a half-density impostor), and the canopy's shadow thins out at the

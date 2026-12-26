@@ -168,31 +168,24 @@ internal static class TerrainCommands
         var recipe = given as TerrainRecipe ?? throw new InputException($"{path} is no terrain recipe.");
         recipe.Seed = seed ?? recipe.Seed;
         CheckSize(recipe);
-        folder = folder is null ? Path.ChangeExtension(path, ".terrain") : FullPath(folder, project);
+        folder = folder is null ? GeneratedTerrain.FolderOf(path) : FullPath(folder, project);
         var target = Path.Combine(folder, TerrainData.ResourceFileName);
 
         TerrainData data;
         TerrainGenerationReport report;
         if (File.Exists(target) && Load(target) is TerrainData old)
         {
-            if (!force && !TerrainGenerator.IsUntouched(old))
-                throw new InputException($"the heights of {target} were changed after they were generated, or never generated. Nothing was written; --force replaces them.");
-            if (!force && recipe.Surfaces.Count > 0 && !TerrainGenerator.IsSurfaceUntouched(old))
-                throw new InputException($"somebody painted on {target}, and the recipe has surfaces of its own. Nothing was written; --force replaces the paint, and a recipe without Surfaces keeps it.");
-            if (old.SizeMeters == recipe.SizeMeters && old.VertexSpacing == recipe.VertexSpacing && old.Profile == TerrainProfile.Realistic)
+            switch (force ? TerrainLoss.None : GeneratedTerrain.LossOf(recipe, old, folder))
             {
-                data = (TerrainData)old.Duplicate();
-                data.LayerFolder = folder; // its paint and foliage
-                report = TerrainGenerator.Fill(recipe, data);
+                case TerrainLoss.Heights:
+                    throw new InputException($"the heights of {target} were changed after they were generated, or never generated. Nothing was written; --force replaces them.");
+                case TerrainLoss.Paint:
+                    throw new InputException($"somebody painted on {target}, and the recipe has surfaces of its own. Nothing was written; --force replaces the paint, and a recipe without Surfaces keeps it.");
+                case TerrainLoss.Size:
+                    throw new InputException($"{target} has another size, so what is painted on it would be lost. Nothing was written; --force replaces it all.");
             }
-            else if (!force && HasPaint(folder))
-            {
-                throw new InputException($"{target} has another size, so what is painted on it would be lost. Nothing was written; --force replaces it all.");
-            }
-            else
-            {
-                data = TerrainGenerator.Create(recipe, out report);
-            }
+
+            data = GeneratedTerrain.Make(recipe, old, folder, out report);
         }
         else
         {
@@ -330,9 +323,6 @@ internal static class TerrainCommands
     private static TerrainRecipe Preset(string name) => TerrainPresets.Names.Contains(name)
         ? TerrainPresets.Create(name)
         : throw new UsageException($"unknown preset '{name}'; there are {string.Join(", ", TerrainPresets.Names)}");
-
-    private static bool HasPaint(string folder) =>
-        Directory.EnumerateFiles(folder, "*.png").Any(static f => Path.GetFileName(f) != TerrainData.HeightmapFile);
 
     // A size that the terrain cannot have is the recipe's mistake, not a crash.
     private static void CheckSize(TerrainRecipe recipe)

@@ -17,8 +17,8 @@ public struct Driftwood()
     /// <summary>The first one falls from this high, in metres.</summary>
     [Export] public float Height = 6f;
 
-    /// <summary>Seconds until they fall, so that the terrain and the water are there.</summary>
-    [Export] public float Wait = 1f;
+    /// <summary>Seconds until they fall, so that the terrain is there.</summary>
+    [Export] public float Wait = 0.1f;
 
     /// <summary>Checks that they float and splash. For the scenarios.</summary>
     [Export] public bool Trial;
@@ -59,6 +59,8 @@ public sealed class DriftwoodStore
                 new Collider3D(new CylinderShape3D { Radius = radius * 0.92f, Height = length }), default(BodyVelocity3D));
             world.Add(trunk, new Floating3D(Vector3.UnitY * (-length / 2f), Vector3.UnitY * (length / 2f), radius));
             world.Add(trunk, new MeshInstance(ResourceHandle.Of<Mesh>(Flotsam.Log(radius, length, i)), ResourceHandle.Of<Material>(_bark)));
+            if (i == 0)
+                Warm(world, at);
         }
     }
 
@@ -71,6 +73,14 @@ public sealed class DriftwoodStore
         var along = Vector3.Transform(Vector3.UnitY, trunk.Rotation);
         var place = new LocalTransform(trunk.Translation with { Y = entered.Position.Y }, Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(along.X, along.Z)));
         var size = Math.Clamp(entered.Impulse / 6000f, 0.1f, 1f);
+        Spray(world, place, size);
+    }
+
+    // Emitters build what they need when they are first drawn. A few drops do it while the scene comes up, and the first splash does not wait for it.
+    private void Warm(World world, Vector3 place) => Spray(world, new LocalTransform(place), 0.005f);
+
+    private void Spray(World world, in LocalTransform place, float size)
+    {
         world.Add(world.Spawn(place), new ParticleEmitter3D(ResourceHandle.Of(_drops)) { AmountRatio = size });
         world.Add(world.Spawn(place), new ParticleEmitter3D(ResourceHandle.Of(_mist)) { AmountRatio = size });
     }

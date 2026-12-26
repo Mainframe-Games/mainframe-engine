@@ -481,6 +481,7 @@ internal sealed class TextureGpu
         StopStreaming();
         Gpu?.Dispose();
         Gpu = null;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             var settings = Texture.ImportSettings;
@@ -505,6 +506,9 @@ internal sealed class TextureGpu
                 : GpuTexture.Create2D(_ctx, (uint)width, (uint)height, rgba, ColorSpace, settings.ToSampling(), settings.Mipmaps);
             (_uploadedWidth, _uploadedHeight, _uploadedSampling) = (width, height, settings.ToSampling());
             Whole();
+            var took = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            if (took.TotalMilliseconds > 10)
+                Log.Debug($"[Texture] The frame waited {took.TotalMilliseconds:F0} ms for {DisplayName} ({width} × {height}).");
         }
         catch (Exception e) when (e is InvalidDataException or IOException or InvalidOperationException)
         {
@@ -1013,13 +1017,15 @@ internal sealed class MaterialGpu
     /// <summary>Shadow casters run the spatial shader's vertex() and alpha scissor (ADR 0205).</summary>
     public bool SpatialCaster => ColorShaders == ShaderSetId.MeshSpatial;
 
-    // [shader set × extra pass × mirrored × vertex streams × prepassed] → pipeline; reset when the state changes.
-    public readonly PipelineEntry[] Pipelines = new PipelineEntry[ShaderSetCount * 16];
+    // [shader set][extra pass × mirrored × vertex streams × prepassed] → pipeline; reset when the state changes. A material meets a few of the shader sets, and there
+    // may be tens of thousands of materials: the rest has no room.
+    private readonly PipelineEntry[]?[] _pipelines = new PipelineEntry[]?[ShaderSetCount];
 
     public const int ShaderSetCount = 20;
 
-    public static int PipelineIndex(ShaderSetId shaders, bool extraPass, bool mirrored, bool streams = false, bool prepassed = false) =>
-        ((((int)shaders * 2 + (extraPass ? 1 : 0)) * 2 + (mirrored ? 1 : 0)) * 2 + (streams ? 1 : 0)) * 2 + (prepassed ? 1 : 0);
+    /// <summary>The pipeline for a kind of draw, empty until it is made.</summary>
+    public ref PipelineEntry Pipeline(ShaderSetId shaders, bool extraPass, bool mirrored, bool streams = false, bool prepassed = false) =>
+        ref (_pipelines[(int)shaders] ??= new PipelineEntry[16])[(extraPass ? 8 : 0) + (mirrored ? 4 : 0) + (streams ? 2 : 0) + (prepassed ? 1 : 0)];
 
     /// <summary>
     /// The depth prepass draws this material's opaque and cutout surfaces (ADR 0163): lit, unshaded, foliage and terrain
@@ -1054,7 +1060,7 @@ internal sealed class MaterialGpu
     /// <summary>The object-ID shader set: a spatial shader's own (displaced, cut out), else the shared one.</summary>
     public ShaderSetId IdShaders => ColorShaders == ShaderSetId.MeshSpatial ? ShaderSetId.MeshObjectIdSpatial : ShaderSetId.MeshObjectId;
 
-    public void ResetPipelines() => Array.Clear(Pipelines);
+    public void ResetPipelines() => Array.Clear(_pipelines);
 }
 
 /// <summary>An extra draw of one surface of an instance: a next pass of its material, or the overlay chain.</summary>

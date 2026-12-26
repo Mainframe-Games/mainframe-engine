@@ -9,6 +9,9 @@ internal sealed class SurfaceMaterials(params Material?[] materials) : Material
     /// <inheritdoc/>
     public override MaterialRenderState RenderState => (materials is [{ } first, ..] ? first : StandardMaterial3D.Default).RenderState;
 
+    /// <summary>All of them.</summary>
+    public ReadOnlySpan<Material?> All => materials;
+
     /// <summary>What a surface of <paramref name="mesh"/> is drawn with. A material that the mesh has goes first.</summary>
     public Material Of(Mesh mesh, int surface) =>
         mesh.GetSurfaceMaterial(surface) ?? materials[Math.Min(surface, materials.Length - 1)] ?? StandardMaterial3D.Default;
