@@ -24,7 +24,7 @@ The editor's tests (unit, UI, video, QA scripts, render smoke runs and their gol
 
 The test projects run through VSTest (`Microsoft.NET.Test.Sdk` + `xunit.runner.visualstudio`, with
 `UseMicrosoftTestingPlatformRunner=false`) so `coverlet.collector` works; `just coverage` writes
-Cobertura XML to `artifacts/coverage`. `MainframeEngine.Studio` is left out: counting the lines of loops that run per sample makes its synth 10 to 20 times slower. The engine exposes internals to the test assemblies with
+Cobertura XML to `artifacts/coverage`. `MainframeEngine.Studio` is left out: counting the lines of loops that run per sample makes its synth 10 to 20 times slower. So is `Scene/Terrain/Generation`, for the same reason. The engine exposes internals to the test assemblies with
 `InternalsVisibleTo`.
 
 Unit tests cover pure logic: `GameTime`/`FPSCounter`, `EngineOptions` defaults (validation on in

@@ -6,7 +6,7 @@ namespace MainframeEngine.Cli.TerrainPreview;
 /// <summary>The picture of <c>mfe terrain render</c>: one view alone, or several under a title. The maps are drawn here on the CPU.</summary>
 internal static class TerrainPreviewSheet
 {
-    public static readonly IReadOnlyList<string> Views = ["air", "foot", "above", "ridges"];
+    public static readonly IReadOnlyList<string> Views = ["air", "foot", "water", "above", "ridges"];
 
     private const int Margin = 16;
     private const int Header = 76;
@@ -24,7 +24,7 @@ internal static class TerrainPreviewSheet
     {
         var ground = new PreviewGround(data, recipe);
         var height = width * 9 / 16;
-        var pictures = views.Where(static v => v is "air" or "foot").ToList();
+        var pictures = views.Where(static v => v is "air" or "foot" or "water").ToList();
         var maps = views.Where(static v => v is "above" or "ridges").ToList();
         IReadOnlyDictionary<string, FrameCapture> shots = pictures.Count == 0 ? new Dictionary<string, FrameCapture>() : TerrainPreviewRenderer.Render(data, ground, pictures, 2 * width, 2 * height, error); // twice as large, so that Blit smooths the edges
         if (views.Count == 1)
@@ -53,11 +53,30 @@ internal static class TerrainPreviewSheet
         return canvas;
     }
 
+    private static HashSet<int> RiverPoints(TerrainData data)
+    {
+        var points = new HashSet<int>();
+        foreach (var river in data.Rivers)
+        {
+            for (var at = 0f; at < river.GetBakedLength(); at += data.VertexSpacing)
+            {
+                var centre = river.SampleBaked(at) / data.VertexSpacing;
+                var half = Math.Max((int)(river.SampleBakedWidth(at) * 0.5f / data.VertexSpacing), data.VerticesPerSide / 800); // still seen on a small map
+                for (var dz = -half; dz <= half; dz++)
+                    for (var dx = -half; dx <= half; dx++)
+                        points.Add((int)(centre.Z + dz) * data.VerticesPerSide + (int)(centre.X + dx));
+            }
+        }
+
+        return points;
+    }
+
     // From above: the ground's colours under a sun in the north-west. The ridge map: ridges light, gullies dark.
     private static void Map(SheetCanvas canvas, TerrainData data, PreviewGround ground, float[]? ridges, int left, int top, int size)
     {
         var heights = data.Heights;
         var side = data.VerticesPerSide;
+        var rivers = RiverPoints(data);
         var sun = Vector3.Normalize(new Vector3(-0.55f, 0.6f, -0.55f));
         for (var py = 0; py < size; py++)
         {
@@ -76,6 +95,8 @@ internal static class TerrainPreviewSheet
                     var light = 0.28f + 1.05f * MathF.Max(0f, Vector3.Dot(normal, sun));
                     colour = ground.ColorAt(x, z);
                     colour *= light;
+                    if (rivers.Contains(i) || data.GetWaterFraction(x, z) > 0f)
+                        colour = new Vector3(0.16f, 0.36f, 0.5f);
                     if (ground.Sea && heights[i] < 0f)
                         colour = Vector3.Lerp(colour * new Vector3(0.45f, 0.85f, 0.95f), new Vector3(0.05f, 0.17f, 0.26f), Math.Clamp(0.35f - heights[i] / 14f, 0f, 1f));
                 }

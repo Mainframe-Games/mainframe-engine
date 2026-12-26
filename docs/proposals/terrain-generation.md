@@ -213,6 +213,8 @@ T0 left out what no preset needed: a warp, a plateau, a curve of heights, a path
 
 T2 as built: the valley pass is `ValleyErosion`. The drops of a round all see the same land and add their changes up as integers, so they run on all workers ([ADR 0447](../../memory/decisions/0447-water-runs-in-rounds-and-counts-in-integers.md)). Pits are the only check with a promise so far; the limits for the others come with the recipes that need them.
 
+T3 as built: no hollow is left after T2, so `RiversAndLakes` digs the lakes itself, where a valley is widest. The rivers are curves in `TerrainData.Rivers`, which a game gives to `River`s.
+
 T1 and T2 need T0. T3 needs T2. T4 needs T2 for its rivers, T5 needs T1. T7 needs T3 and T4, and T8 needs the beach's water in the engine.
 Engine changes that T7 and T8 turn up are pull requests into `2.0`; the showcase itself goes straight to its `main`.
 

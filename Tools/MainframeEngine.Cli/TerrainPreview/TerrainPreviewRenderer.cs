@@ -51,7 +51,7 @@ internal sealed class TerrainPreviewRenderer : Engine
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             throw new RenderUnavailableException(
-                $"the views air and foot need a GPU and a display (macOS: keep it awake, `caffeinate -u -t 600 &`): {e.Message}. `--views above,ridges` works without.", e);
+                $"the views air, foot and water need a GPU and a display (macOS: keep it awake, `caffeinate -u -t 600 &`): {e.Message}. `--views above,ridges` works without.", e);
         }
 
         using (renderer)
@@ -98,6 +98,8 @@ internal sealed class TerrainPreviewRenderer : Engine
         if (_views.Contains("foot"))
             _ground.Plant(OnFoot().Translation);
         world.Spawn(new LocalTransform(Vector3.Zero), new Terrain(ResourceHandle.Of(_data), ResourceHandle.Of<Material>(_ground.Material())) { LodBias = 4f });
+        foreach (var river in _data.Rivers)
+            world.Spawn(new LocalTransform(Vector3.Zero), new River(ResourceHandle.Of(river)));
         if (_ground.Sea)
             world.Spawn(new LocalTransform(Vector3.Zero), new Ocean(ResourceHandle.Of(new WaterMaterial3D())));
     }
@@ -109,7 +111,7 @@ internal sealed class TerrainPreviewRenderer : Engine
         if (_settled == 0)
         {
             Tree.World.Get<CameraView>(_camera).Fov = _views[_index] == "air" ? 48f : 55f;
-            Tree.World.Set(_camera, _views[_index] == "air" ? FromTheAir() : OnFoot());
+            Tree.World.Set(_camera, _views[_index] switch { "air" => FromTheAir(), "water" => AtTheWater(), _ => OnFoot() });
         }
         // A few frames for the terrain and the camera to reach the GPU (more for the first: pipelines, textures and shadows warm up).
         if (++_settled < (_index == 0 ? 12 : 4))
@@ -158,7 +160,7 @@ internal sealed class TerrainPreviewRenderer : Engine
             for (var x = step * 2f; x < size - step; x += step)
             {
                 var ground = Height(x, z);
-                if (_ground.Sea && ground < 1f || Slope(x, z) > 0.3f)
+                if (_ground.Sea && ground < 1f || InLake(x, z) || Slope(x, z) > 0.3f)
                     continue;
                 for (var direction = 0; direction < 16; direction++)
                 {
@@ -195,6 +197,73 @@ internal sealed class TerrainPreviewRenderer : Engine
 
         return Looking(bestEye, bestTarget);
     }
+
+    // A little above a bank, where the most of the lakes and rivers is in sight.
+    private LocalTransform AtTheWater()
+    {
+        var water = new List<Vector3>();
+        var apart = Math.Max(_data.SizeMeters / 100f, 4f);
+        for (var z = apart; z < _data.SizeMeters; z += apart)
+            for (var x = apart; x < _data.SizeMeters; x += apart)
+                if (InLake(x, z))
+                    water.Add(new Vector3(x, Height(x, z), z));
+        foreach (var river in _data.Rivers)
+            for (var at = 0f; at < river.GetBakedLength(); at += apart * 0.5f)
+                water.Add(river.SampleBaked(at));
+        if (water.Count == 0)
+            return OnFoot();
+        var (best, bestEye, bestTarget) = (0f, water[0] + new Vector3(0f, 10f, 0f), water[^1]);
+        Span<float> seen = stackalloc float[16];
+        var candidates = Math.Max(water.Count / 250, 1);
+        for (var w = 0; w < water.Count; w += candidates)
+        {
+            for (var around = 0; around < 6; around++)
+            {
+                var (sin, cos) = MathF.SinCos(around * MathF.Tau / 6f);
+                var eye = water[w] + new Vector3(cos * 22f, 0f, sin * 22f);
+                if (eye.X < 10f || eye.Z < 10f || eye.X > _data.SizeMeters - 10f || eye.Z > _data.SizeMeters - 10f)
+                    continue;
+                eye.Y = Math.Max(Height(eye.X, eye.Z) + EyeHeight, water[w].Y + 6f);
+                if (eye.Y > water[w].Y + 16f)
+                    continue;
+                seen.Clear();
+                foreach (var point in water)
+                {
+                    var to = point - eye;
+                    var distance = to.Length();
+                    if (distance is < 15f or > 450f || Hidden(eye, point))
+                        continue;
+                    var angle = MathF.Atan2(to.Z, to.X) / MathF.Tau * 16f + 16f;
+                    seen[(int)angle % 16] += 1f / (1f + distance / 120f);
+                }
+
+                for (var direction = 0; direction < 16; direction++)
+                {
+                    var score = seen[direction] + 0.8f * (seen[(direction + 1) % 16] + seen[(direction + 15) % 16]);
+                    if (score <= best)
+                        continue;
+                    var (dz, dx) = MathF.SinCos((direction + 0.5f) * MathF.Tau / 16f);
+                    (best, bestEye, bestTarget) = (score, eye, eye + new Vector3(dx, -0.1f, dz) * 100f);
+                }
+            }
+        }
+
+        return Looking(bestEye, bestTarget);
+
+        bool Hidden(Vector3 eye, Vector3 point)
+        {
+            for (var step = 1; step < 16; step++)
+            {
+                var on = Vector3.Lerp(eye, point, step / 16f);
+                if (Height(on.X, on.Z) > on.Y + 0.3f)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    private bool InLake(float x, float z) => _data.GetWaterFraction((int)(x / _data.VertexSpacing), (int)(z / _data.VertexSpacing)) > 0f;
 
     private float Height(float x, float z)
     {

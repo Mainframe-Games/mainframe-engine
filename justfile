@@ -24,7 +24,7 @@ test:
 
 # Unit tests with coverage (Cobertura XML under artifacts/coverage)
 coverage:
-    dotnet test Tests/MainframeEngine.Tests --collect:"XPlat Code Coverage" --results-directory {{artifacts / "coverage"}} -- "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[MainframeEngine.Studio]*"
+    dotnet test Tests/MainframeEngine.Tests --collect:"XPlat Code Coverage" --results-directory {{artifacts / "coverage"}} -- "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.Exclude=[MainframeEngine.Studio]*" "DataCollectionRunSettings.DataCollectors.DataCollector.Configuration.ExcludeByFile=**/Terrain/Generation/*.cs"
 
 # Render tests: golden images, validation gate, allocation gate (needs a Vulkan device + display). The full suite: run it
 # once before pushing; test-render-filter while developing

@@ -39,7 +39,7 @@ public sealed class TerrainGeneratorTests : IDisposable
     private static TerrainRecipe WithoutWater(string preset)
     {
         var recipe = Small(preset);
-        recipe.Steps.RemoveAll(static step => step is ValleyErosion or HydraulicErosion);
+        recipe.Steps.RemoveAll(static step => step is ValleyErosion or HydraulicErosion or RiversAndLakes);
         recipe.Steps.Add(new ThermalErosion());
         return recipe;
     }
@@ -47,11 +47,11 @@ public sealed class TerrainGeneratorTests : IDisposable
     // Recorded on Linux x64. CI runs this on macOS and Windows too, so a machine that rounds in another way shows here. When a change to the generator is meant to make other
     // land, raise TerrainGenerator.Version and record these again.
     [Theory]
-    [InlineData("alps", "abe667faf67f5811", "374864e3ff318f94")]
-    [InlineData("hills", "105f4bd9d6262fcf", "67be2378069021d9")]
+    [InlineData("alps", "e59304b9dae1f2c2", "aee60e406f29a850")]
+    [InlineData("hills", "ee2df15e590bba5c", "1e0c3831ffb3b91a")]
     [InlineData("canyon", "c625e0f221439c0b", "fc5d73111e832925")]
     [InlineData("dunes", "06bdd9ed2f882626", "5776030b374a2325")]
-    [InlineData("island", "01685d679c3bc717", "6f6755a10c13c8b2")]
+    [InlineData("island", "5a04b1cac1b66aee", "71176822d0a89584")]
     public void ARecipeGivesTheSameLandOnEveryMachine(string preset, string heights, string surfaces)
     {
         var data = TerrainGenerator.Create(Small(preset), out var report, Stop);
@@ -137,10 +137,10 @@ public sealed class TerrainGeneratorTests : IDisposable
     [Fact]
     public void ARecipeAndItsTerrainAreTheSameAfterSavingAndLoading()
     {
-        var recipe = Small("canyon");
-        var path = Path.Combine(_project, AssetDatabase.ContentFolder, "canyon.mfres");
+        var recipe = Small("hills");
+        var path = Path.Combine(_project, AssetDatabase.ContentFolder, "hills.mfres");
         ResourceSaver.Save(recipe, path);
-        var folder = Path.Combine(_project, AssetDatabase.ContentFolder, "canyon.terrain");
+        var folder = Path.Combine(_project, AssetDatabase.ContentFolder, "hills.terrain");
         var data = TerrainGenerator.Create(recipe, Stop);
         data.SaveLayers(folder);
         ResourceSaver.Save(data, Path.Combine(folder, TerrainData.ResourceFileName));
@@ -149,7 +149,10 @@ public sealed class TerrainGeneratorTests : IDisposable
         var loaded = ResourceLoader.Load<TerrainRecipe>(path);
         Assert.Equal(recipe.Steps.Select(static s => s.GetType()), loaded.Steps.Select(static s => s.GetType()));
         Assert.Equal(data.GeneratedHash, TerrainGenerator.Create(loaded, Stop).GeneratedHash);
-        Assert.True(TerrainGenerator.IsUntouched(ResourceLoader.Load<TerrainData>(Path.Combine(folder, TerrainData.ResourceFileName))));
+        var terrain = ResourceLoader.Load<TerrainData>(Path.Combine(folder, TerrainData.ResourceFileName));
+        Assert.True(TerrainGenerator.IsUntouched(terrain));
+        Assert.Equal(data.Rivers.Select(static river => river.GetBakedLength()), terrain.Rivers.Select(static river => river.GetBakedLength()));
+        Assert.Equal(data.MaxWaterDepth, terrain.MaxWaterDepth);
     }
 
     [Fact]
@@ -283,6 +286,67 @@ public sealed class TerrainGeneratorTests : IDisposable
         }));
         TerrainGenerator.Heights(recipe, 257, 4f, Vector2.Zero, null, Stop);
         Assert.InRange(most, 0.1f * 1024 * 1024, 1.1f * 1024 * 1024); // the largest river has a tenth of the map or more
+    }
+
+    [Theory]
+    [InlineData("alps")]
+    [InlineData("hills")]
+    [InlineData("island")]
+    public void RiversNeverRunUphillAndEndInWaterOrAtTheEdge(string preset)
+    {
+        var data = TerrainGenerator.Create(Small(preset), Stop);
+        Assert.NotEmpty(data.Rivers);
+        var ends = new List<Vector3>();
+        foreach (var river in data.Rivers)
+        {
+            var last = float.PositiveInfinity;
+            foreach (var point in river.GetBakedPoints())
+            {
+                Assert.True(point.Y <= last + 0.002f, $"{point} is above {last}");
+                last = point.Y;
+            }
+
+            ends.Add(river.GetPointPosition(river.PointCount - 1));
+        }
+
+        for (var i = 0; i < ends.Count; i++)
+        {
+            var end = ends[i];
+            var (x, z) = ((int)MathF.Round(end.X / 4f), (int)MathF.Round(end.Z / 4f));
+            var atEdge = x <= 1 || z <= 1 || x >= data.VerticesPerSide - 2 || z >= data.VerticesPerSide - 2;
+            var inLake = data.GetWaterFraction(x, z) > 0f;
+            var inSea = preset == "island" && end.Y <= 0f;
+            var inRiver = data.Rivers.Where((_, other) => other != i).Any(river => Vector3.Distance(river.GetClosestPoint(end), end) < 12f);
+            Assert.True(atEdge || inLake || inSea || inRiver, $"river {i} of {preset} ends at {end}");
+        }
+    }
+
+    [Theory]
+    [InlineData("alps")]
+    [InlineData("hills")]
+    public void ALakeIsLevelAndHasAShore(string preset)
+    {
+        var data = TerrainGenerator.Create(Small(preset), Stop);
+        var side = data.VerticesPerSide;
+        var (level, wet, leaks) = (float.NaN, 0, 0);
+        for (var z = 1; z < side - 1; z++)
+        {
+            for (var x = 1; x < side - 1; x++)
+            {
+                if (data.GetWaterFraction(x, z) == 0f)
+                    continue;
+                wet++;
+                var here = data.Heights[z * side + x];
+                level = float.IsNaN(level) ? here : level;
+                Assert.Equal(level, here, 0.1f);
+                foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    if (data.GetWaterFraction(x + dx, z + dz) == 0f && data.Heights[(z + dz) * side + x + dx] < here - 0.1f)
+                        leaks++;
+            }
+        }
+
+        Assert.True(wet > 50, $"{wet} points of water");
+        Assert.True(leaks <= 12, $"{leaks} points beside the lake are below it"); // the channel of the river that leaves it
     }
 
     [Fact]
