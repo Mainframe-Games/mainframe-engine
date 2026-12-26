@@ -21,6 +21,15 @@ public enum TestUpscalerKind
 
     /// <summary>Starts, then writes no frame.</summary>
     Declines,
+
+    /// <summary>DLSS itself, where it is installed (docs/rendering/post-processing.md#dlss).</summary>
+    Dlss,
+}
+
+/// <summary>Whether this machine has DLSS's files (<c>mfe add dlss</c>).</summary>
+public static class DlssMachine
+{
+    public static bool IsInstalled => DlssFiles.Find() is not null;
 }
 
 /// <summary>
@@ -50,7 +59,7 @@ internal sealed unsafe class TestUpscaler(TestUpscalerKind kind) : TemporalUpsca
             extensions.Add("VK_TEST_not_there");
     }
 
-    public override void AddDeviceExtensions(Vk vk, Instance instance, PhysicalDevice device, ICollection<string> extensions)
+    public override void AddDeviceExtensions(ICollection<string> extensions)
     {
         extensions.Add("VK_KHR_swapchain");
         if (kind == TestUpscalerKind.NoDeviceExtension)

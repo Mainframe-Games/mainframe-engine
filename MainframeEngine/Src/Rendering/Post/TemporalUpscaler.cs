@@ -6,8 +6,8 @@ namespace MainframeEngine;
 /// <summary>
 /// Something other than the engine's own TAAU that brings the main view from its render size to the window's, from this
 /// frame and the ones before it (<see cref="Scaling3DMode.Dlss"/>; docs/rendering/post-processing.md#dlss). The renderer owns
-/// it: it asks for extensions before the instance and the device are made, starts it once, and disposes it with the device
-/// idle. When any of that fails the renderer says why once and uses TAAU.
+/// it: it asks for extensions before the instance and the device are made, starts it when the mode is first chosen, and
+/// disposes it with the device idle. When any of that fails the renderer says why once and uses TAAU.
 /// </summary>
 internal abstract class TemporalUpscaler : IDisposable
 {
@@ -21,9 +21,16 @@ internal abstract class TemporalUpscaler : IDisposable
     /// The device extensions it needs. One that the device lacks turns the upscaler off, and so does a device without
     /// <c>bufferDeviceAddress</c> or <c>shaderStorageImageWriteWithoutFormat</c>, which are enabled for it.
     /// </summary>
-    public virtual void AddDeviceExtensions(Vk vk, Instance instance, PhysicalDevice device, ICollection<string> extensions) { }
+    public virtual void AddDeviceExtensions(ICollection<string> extensions) { }
 
-    /// <summary>After the device is made. False, with a reason for the log, when it cannot run here.</summary>
+    /// <summary>Before the device is made, and before <see cref="AddDeviceExtensions"/>: whether this graphics card can run it.</summary>
+    public virtual bool IsSupported(Instance instance, PhysicalDevice device, out string? reason)
+    {
+        reason = null;
+        return true;
+    }
+
+    /// <summary>When the mode is first chosen, the device made. False, with a reason for the log, when it cannot run here.</summary>
     public abstract bool TryInitialize(IVulkanContext context, out string? reason);
 
     /// <summary>The render or the output size changed (the device is idle): release what depends on them.</summary>

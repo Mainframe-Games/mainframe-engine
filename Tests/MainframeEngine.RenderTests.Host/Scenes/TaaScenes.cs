@@ -49,7 +49,7 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
     // DLSS's place in the frame: the upscaler that started writes every frame but the first (no motion vectors yet), any other is TAAU.
     private void CheckUpscaler(UpscalerEffect effect, TaaEffect taa, SpatialUpscaleEffect upscale)
     {
-        var starts = Host.Upscaler is TestUpscalerKind.Works or TestUpscalerKind.WrongJitter or TestUpscalerKind.WrongMotion or TestUpscalerKind.Declines;
+        var starts = Host.Upscaler is TestUpscalerKind.Works or TestUpscalerKind.WrongJitter or TestUpscalerKind.WrongMotion or TestUpscalerKind.Declines or TestUpscalerKind.Dlss;
         var mode = Vulkan.ActiveScaling3DMode;
         if (mode != (starts ? Scaling3DMode.Dlss : Scaling3DMode.Taau))
             Fail($"{Host.Upscaler?.ToString() ?? "No upscaler"}: the active mode is {mode}.");
@@ -248,7 +248,7 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
         CheckTrail(capture);
         if (Host is { Count: 1, Upscaler: null } && Servers.Render?.PostEffects?.Find<TaaEffect>() is { } taa && taa.ResetFrames != ExpectedResets)
             Fail($"TAA started {taa.ResetFrames} histories by frame {_frame}, expected {ExpectedResets} (first frame, reset, camera switch, resize).");
-        if (Host is { Count: 1, Upscaler: TestUpscalerKind.Works } && Servers.Render!.PostEffects!.Find<UpscalerEffect>()!.ResetFrames is var resets && resets != ExpectedResets)
+        if (Host is { Count: 1, Upscaler: TestUpscalerKind.Works or TestUpscalerKind.Dlss } && Servers.Render!.PostEffects!.Find<UpscalerEffect>()!.ResetFrames is var resets && resets != ExpectedResets)
             Fail($"The upscaler was told to start over {resets} times by frame {_frame}, expected {ExpectedResets}.");
     }
 

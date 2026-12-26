@@ -10,8 +10,10 @@ internal static partial class AddCommand
         mfe add — put an optional part of the engine into the game
 
           mfe add studio          Studio, the music editor, in Debug builds: then `mfe music open`
+          mfe add dlss            NVIDIA DLSS on this machine, for every game: downloads it from NVIDIA and compiles the
+                                  engine's shim (Linux; --accept-license, --force)
 
-        A game made against a package gets a PackageReference in its *.Desktop.csproj, one made against a checkout of the engine gets
+        Studio: a game made against a package gets a PackageReference in its *.Desktop.csproj, one made against a checkout of the engine gets
         MainframeStudio in its Directory.Build.props. Nothing is written when it is there already.
         Options: --project <dir>, --desktop <csproj> (default: the only *.Desktop.csproj in the project).
         """;
@@ -27,8 +29,10 @@ internal static partial class AddCommand
             return args.Length == 0 ? 2 : 0;
         }
 
+        if (args[0] == "dlss")
+            return AddDlss.Run(new CommandLine(args[1..], MfeCli.Flags), output);
         if (args[0] != "studio")
-            throw new UsageException($"there is no '{args[0]}' to add, only studio");
+            throw new UsageException($"there is no '{args[0]}' to add, only studio and dlss");
         var command = new CommandLine(args[1..], MfeCli.Flags);
         var root = MfeProject.FindRoot(command.Option("--project"));
         var desktop = command.Option("--desktop") is { } given ? Path.GetFullPath(given) : Upgrade.BaselineCommand.FindDesktop(root);

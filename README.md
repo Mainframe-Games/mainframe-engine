@@ -182,6 +182,7 @@ The short version. Each row links to the doc that describes that part as it is i
 | [Lighting & sky](docs/rendering/lighting.md) | Thousands of lights, a physical [sky](docs/rendering/sky.md) with a day/night cycle and [clouds](docs/rendering/clouds.md), light and [reflection probes](docs/rendering/reflection-probes.md) |
 | [Shadows](docs/rendering/shadow-system.md) | Sun cascades, spot and point light shadows, soft edges |
 | [Post-processing](docs/rendering/post-processing.md) | Ambient occlusion, [reflections](docs/rendering/screen-space-reflections.md), TAA, fog, depth of field, bloom, colour grading |
+| [Upscaling](docs/rendering/post-processing.md#render-and-output-resolution) | TAAU and FSR 1 on every card; [NVIDIA DLSS and DLAA](docs/rendering/post-processing.md#dlss) on RTX cards under Linux. Planned: DLSS on Windows, and DLSS 5 (untested, waits for NVIDIA's SDK) |
 | [Particles](docs/rendering/particles-3d.md) | GPU particles in 2D and 3D, up to a million per emitter |
 | [Shaders](docs/shaders/shaders.md) | Everything in Slang; your own surface shaders are lit, shadowed and pickable |
 

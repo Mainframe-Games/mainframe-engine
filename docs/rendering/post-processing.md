@@ -57,7 +57,7 @@ tonemap alone.
 | `VolumetricFogEffect` | volumetric fog (ADR 0171): half-resolution march through the sun's cascades, temporal reprojection, depth-aware composite ([Volumetric fog](#volumetric-fog)); `VolumetricFogSettings` is its packed `SceneEnvironment` settings |
 | `TaaEffect`, `TaaSharpenEffect` | TAA's resolve (TAAU while upscaling) and RCAS sharpen (also FSR 1's second half) ([TAA](#taa), ADR 0166, ADR 0174); `TaaParams` is the resolve's push block |
 | `SpatialUpscaleEffect` | ADR 0174: the bilinear or FSR 1 (EASU) upscale to the output resolution while upscaling without TAA, and the fallback on a frame TAAU skipped |
-| `UpscalerEffect`, `TemporalUpscaler` | DLSS's place in the frame, instead of `TaaEffect` ([DLSS](#dlss), ADR 0444) |
+| `UpscalerEffect`, `TemporalUpscaler`, `DlssUpscaler` | DLSS, and its place in the frame instead of `TaaEffect` ([DLSS](#dlss), ADR 0444); `Rendering/Dlss/` |
 | `RenderScaling`, `Scaling3DMode` | public (ADR 0174): the render size for a scale, the Halton cycle length, the mip bias; `Bilinear`, `Fsr`, `Taau`, `Dlss` |
 | `PostProcessProfile` | public resource (ADR 0169): the world's tonemap, auto exposure, glow, light shafts, SSAO and adjustments; `Settings` is the packed struct |
 | `SubViewportPost` | a post-processed `SubViewport`'s stack, pool, prepass, LDR ping-pong and overlay pass (`IPostOutput` onto the view's image) |
@@ -442,22 +442,32 @@ before.
 
 ## DLSS
 
-`rendering.scaling3DMode: "Dlss"` gives TAA's place in the frame to a `TemporalUpscaler`
-([ADR 0444](../../memory/decisions/0444-dlss-is-in-the-engine-nvidias-files-are-not.md)). **What fills that place is not built yet**
-([plan](../proposals/dlss.md)), so today the mode gives TAAU below a scale of 1 and TAA at 1, on every machine.
+NVIDIA's trained upscaler for RTX cards, in TAA's place in the frame ([ADR 0444](../../memory/decisions/0444-dlss-is-in-the-engine-nvidias-files-are-not.md), [plan and numbers](../proposals/dlss.md)).
 
 | | State |
 |---|---|
-| The place in the frame, the fallback | done |
-| DLSS Super Resolution, DLAA (the same network at a scale of 1) | next; tried outside the engine on an RTX 3070 Ti under Linux |
-| DLSS 5 (neural rendering) | planned: NVIDIA has published no SDK for it yet |
+| DLSS Super Resolution | Linux, tested on an RTX 3070 Ti |
+| DLAA: the same network at full resolution, as anti-aliasing | Linux, tested on an RTX 3070 Ti |
+| DLSS on Windows | planned; until then the mode is TAAU there |
+| DLSS 5 (neural rendering) | planned, untested: NVIDIA has published no SDK for it yet |
 
+To use it:
+
+1. Once on the developer's machine: `mfe add dlss`. NVIDIA's files are not in the engine's package, as their licence does not allow it. The command downloads them from NVIDIA, checks them, and compiles a small
+   shim, for which it needs a C and C++ compiler and the Vulkan headers.
+2. In `project.mfproj`, under `rendering`: `"scaling3DMode": "Dlss"` and `"scaling3DScale"`: 0.667 is NVIDIA's Quality, 0.58 Balanced, 0.5 Performance, 1 DLAA.
+
+Players without an RTX card get TAAU, and TAA at a scale of 1, with nothing to set. `MAINFRAME_DLSS=off` turns DLSS off for one run; a folder there replaces the usual one. `mf-export` does not copy
+the files yet: until then a game carries `libmfdlss.so`, NVIDIA's library and its licence in a `dlss` folder beside its executable.
+
+- **Every scale uses NVIDIA's network K** (`DlssUpscaler`): 1.6 to 1.9 ms at 1440p on the 3070 Ti, where the newer ones take up to 9.5.
+- **NGX**, NVIDIA's library behind DLSS, starts when the mode is first chosen (a quarter of a second). Whether the card can run it is asked before the device is made.
 - **What really runs** is `IVulkanContext.ActiveScaling3DMode`: `Taau` when the mode is `Dlss` and it cannot run. The log gives the reason once.
 - **`UpscalerEffect`** runs at `PostEffectOrder.Taa` with TAA's needs (prepass, velocity, jitter) and turns the project's anti-aliasing and TAA's sharpen off.
   Glass and labels write their depth and motion just before it, as for TAA. A frame it cannot upscale (the first one, no camera) gets the bilinear upscale.
 - **An upscaler gets** (`UpscalerFrame`) colour, depth and motion at the render size, an output image that compute shaders and clears can write (made at a scale of 1
   too), the jitter in render pixels (x right, y down), the scale that turns the motion into render pixels pointing back (minus the render size), and whether to start over: a camera cut, a resize, a skipped frame.
-- **Before the device is made** it is asked for its Vulkan extensions, and the renderer enables `bufferDeviceAddress` and `shaderStorageImageWriteWithoutFormat` for it.
+- **Before the device is made** an upscaler is asked for its Vulkan extensions, and the renderer enables `bufferDeviceAddress` and `shaderStorageImageWriteWithoutFormat` for it.
   When one is missing, or it does not start, the renderer drops it.
 - **Sub-viewports** keep their own anti-aliasing.
 - **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
@@ -742,6 +752,7 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 - **ADR 0444** (`UpscalerTests`, render): a small upscaler of the tests (`test_upscaler.slang`) in DLSS's place, as no CI machine has an NVIDIA card. Its picture of drifting
   edges is measured against the supersampled frame, and gets worse when it reads the jitter or the motion with the other sign; it checks sizes and formats itself, validation the
   layouts. Cuts, resizes and new scales, also to and from 1, start it over; 0 B per frame; and without it, for each reason it can be off, the picture is TAAU's pixel for pixel.
+  Where DLSS is installed the same tests run it. Unit (`DlssTests`): where its files are looked for, and that `mfe add dlss` installs nothing without the licence or with a wrong file.
 - **ADR 0168** (`CinematicPostTests`, render and unit): the colour grade, LUTs, tonemappers, glow High, depth of field and
   film effects, the whole chain at 0 B per frame and across a resize; see [Color pipeline → Testing](color-pipeline.md#testing).
 - **ADR 0169** (`SubViewportPostTests`; goldens `subviewport-post_frame0008` (post on) and `_frame0009` (off) on both

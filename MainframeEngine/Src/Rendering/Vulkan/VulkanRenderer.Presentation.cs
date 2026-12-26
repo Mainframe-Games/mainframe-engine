@@ -134,7 +134,8 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     /// <summary>What runs <see cref="Scaling3DMode.Dlss"/>; null when nothing can (<see cref="_upscalerOff"/> says why).</summary>
     internal TemporalUpscaler? Upscaler { get; private set; }
 
-    private string _upscalerOff = "its files are not there";
+    private string _upscalerOff = "there is none";
+    private bool _upscalerStarted;
     private bool _outputIsStorage; // _outputColor was made for an upscaler to write
 
     /// <summary>The image the <see cref="Upscaler"/> writes while it is on.</summary>

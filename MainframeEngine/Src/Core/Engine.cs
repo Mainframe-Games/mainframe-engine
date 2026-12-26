@@ -67,8 +67,11 @@ public struct EngineOptions()
     /// <summary>Tests: the renderer throws <see cref="VulkanDeviceLostException"/> after submitting this frame (0: never).</summary>
     internal ulong SimulateDeviceLostAtFrame;
 
-    /// <summary>What runs <see cref="Scaling3DMode.Dlss"/>; null: that mode is TAAU. The renderer disposes it.</summary>
+    /// <summary>Tests: runs <see cref="Scaling3DMode.Dlss"/> instead of DLSS. The renderer disposes it.</summary>
     internal TemporalUpscaler? Upscaler;
+
+    /// <summary>Tests: false leaves DLSS alone where it is installed.</summary>
+    internal bool FindDlss = true;
 
     /// <summary>
     /// Enables the Khronos validation layers when they are installed. Messages are counted by
@@ -519,6 +522,8 @@ public abstract class Engine : IDisposable
         Log.Info($"[Window] SDL window {Window.Size.X}x{Window.Size.Y} pt, framebuffer {FramebufferSize.X}x{FramebufferSize.Y} px" +
                  (EngineOptions.ContentScale > 0f ? $" (fixed content scale {EngineOptions.ContentScale})" : ""));
 
+        string? noDlss = null;
+        var upscaler = EngineOptions.Upscaler ?? (EngineOptions.FindDlss ? DlssUpscaler.TryCreate(GameName, out noDlss) : null);
         Renderer = new VulkanRenderer(Window, new VulkanRendererOptions
         {
             EnableValidation = EngineOptions.EnableValidation,
@@ -530,7 +535,8 @@ public abstract class Engine : IDisposable
             GpuBreadcrumbs = EngineOptions.GpuBreadcrumbs,
             SimulateDeviceLostAtFrame = EngineOptions.SimulateDeviceLostAtFrame,
             Profiler = EngineOptions.Profiler,
-            Upscaler = EngineOptions.Upscaler,
+            Upscaler = upscaler,
+            NoUpscalerReason = noDlss,
         });
 
         // Servers are disposed in reverse registration order (after the tree is freed): UI, physics, audio, multiplayer,

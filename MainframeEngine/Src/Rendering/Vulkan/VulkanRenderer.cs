@@ -276,6 +276,8 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             if (value == _scaling3DMode)
                 return;
             RenderLane.Join();
+            if (value == Scaling3DMode.Dlss)
+                StartUpscaler();
             _scaling3DMode = value;
             _renderSizeDirty = true; // DLSS needs another output image
             if (value == Scaling3DMode.Dlss && Upscaler is null)
@@ -335,6 +337,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         _breadcrumbsRequested = options.GpuBreadcrumbs;
         _simulateDeviceLostAt = options.SimulateDeviceLostAtFrame;
         Upscaler = options.Upscaler;
+        _upscalerOff = options.NoUpscalerReason ?? _upscalerOff;
         _glow = new GlowEffect(_autoExposure);
         RegisterPostEffects();
         InitVulkan();
@@ -809,7 +812,6 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         CreateDeviceFault();
         CreateGpuMemory();
         CreateBreadcrumbs();
-        StartUpscaler();
         CreateSwapchain();
         CreateCommandPool();
         CreateCommandBuffers();
@@ -1164,8 +1166,14 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             return;
         }
 
+        if (!Upscaler.IsSupported(_instance, _physicalDevice, out var reason))
+        {
+            TurnUpscalerOff(reason ?? "the graphics card cannot run it");
+            return;
+        }
+
         var wanted = new List<string>();
-        Upscaler.AddDeviceExtensions(_vk!, _instance, _physicalDevice, wanted);
+        Upscaler.AddDeviceExtensions(wanted);
         if (wanted.Find(name => !IsDeviceExtensionAvailable(_physicalDevice, name)) is { } missing)
             TurnUpscalerOff($"the graphics card or its driver has no {missing}");
         else
@@ -1174,10 +1182,11 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
 
     private void StartUpscaler()
     {
-        if (Upscaler is null)
+        if (Upscaler is null || _upscalerStarted)
             return;
-        if (Upscaler.TryInitialize(this, out var reason))
-            Log.Info($"[Vulkan] {Upscaler.Name} is available.");
+        _upscalerStarted = Upscaler.TryInitialize(this, out var reason);
+        if (_upscalerStarted)
+            Log.Info($"[Vulkan] {Upscaler.Name} runs.");
         else
             TurnUpscalerOff(reason ?? "it did not start");
     }

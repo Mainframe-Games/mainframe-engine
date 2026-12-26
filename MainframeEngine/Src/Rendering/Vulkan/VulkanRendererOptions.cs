@@ -27,6 +27,9 @@ internal readonly record struct VulkanRendererOptions
     /// <summary>What runs <see cref="Scaling3DMode.Dlss"/> (<see cref="EngineOptions.Upscaler"/>).</summary>
     public TemporalUpscaler? Upscaler { get; init; }
 
+    /// <summary>Why <see cref="Upscaler"/> is null, for the log.</summary>
+    public string? NoUpscalerReason { get; init; }
+
     /// <summary>GPU zone settings (<see cref="ProfilerOptions.GpuTimings"/>, zones per frame); null uses <see cref="Profiler.Options"/>.</summary>
     public ProfilerOptions? Profiler { get; init; }
 }

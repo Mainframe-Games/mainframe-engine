@@ -85,6 +85,39 @@ public class UpscalerTests
         AssertClean(Run("taa-ghost", "from-native", "--scaling", "dlss", "--upscaler", "works", "--render-scale-at", "0.5@20", "--capture", "60"));
     }
 
+    [Theory]
+    [InlineData("0.75")]
+    [InlineData("0.5")]
+    [InlineData("1")] // DLAA
+    public void DlssIsCloserToTheTruthThanBilinear(string scale)
+    {
+        Assert.SkipUnless(DlssMachine.IsInstalled, "DLSS is not on this machine (mfe add dlss).");
+        string[] drift = ["--size", "640x480", "--render-scale", scale, "--capture", "40"]; // the last --size counts
+        var dlss = Run("taa-edges-drift", $"dlss-{scale}", [.. drift, "--scaling", "dlss", "--upscaler", "dlss"]);
+        var taau = Run("taa-edges-drift", $"dlss-{scale}-taau", [.. drift, "--scaling", "taau", "--aa", "taa"]);
+        var plain = Run("taa-edges-drift", $"dlss-{scale}-plain", [.. drift, "--scaling", "bilinear", "--aa", "none"]);
+        var reference = Run("taa-edges-drift", $"dlss-{scale}-reference", "--size", "640x480", "--aa", "none", "--capture", "40",
+            "--scale", (HostOptions.CanonicalScale * Supersample).ToString(CultureInfo.InvariantCulture));
+        AssertClean(dlss);
+        var truth = SupersampledImage.LinearDownsample(Capture(reference), Supersample);
+        double good = SupersampledImage.Psnr(Capture(dlss), truth), bilinear = SupersampledImage.Psnr(Capture(plain), truth);
+        TestContext.Current.SendDiagnosticMessage($"Scale {scale}: DLSS {good:F2} dB, TAAU {SupersampledImage.Psnr(Capture(taau), truth):F2} dB, bilinear {bilinear:F2} dB");
+        Assert.True(good > bilinear + 1.0, $"DLSS {good:F2} dB, bilinear {bilinear:F2} dB.");
+    }
+
+    [Fact]
+    public void DlssStartsOverAndAllocatesNothing()
+    {
+        Assert.SkipUnless(DlssMachine.IsInstalled, "DLSS is not on this machine (mfe add dlss).");
+        string[] dlss = ["--size", "640x480", "--scaling", "dlss", "--upscaler", "dlss"];
+        AssertClean(Run("taa-ghost", "dlss-cuts", [.. dlss, "--count", "1", "--render-scale", "0.75", "--resize", "600x440@40", "--capture", "60"]));
+        AssertClean(Run("taa-ghost", "dlss-to-native", [.. dlss, "--render-scale", "0.75", "--render-scale-at", "1@20", "--resize", "600x440@40", "--capture", "60"]));
+        const int measured = 240;
+        var result = Run("taa-ghost", "dlss-alloc", [.. dlss, "--render-scale", "0.75", "--alloc", $"60:{measured}"]);
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"{result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+    }
+
     [Fact]
     public void TheUpscalerAllocatesNothingPerFrame()
     {

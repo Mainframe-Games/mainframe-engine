@@ -24,6 +24,7 @@ internal static class MfeCli
           mfe sfx <command> …     Placeholder sound effects rendered with SoundFlow: list, render
           mfe music <command> …   Songs without a window: list, describe, edit, check, render, bake
           mfe add studio          Studio, the music editor, put into the Debug builds of the game
+          mfe add dlss            NVIDIA DLSS on this machine (Linux)
           mfe upgrade [--check]   A project's files brought to the formats this engine writes; --check only lists them
           mfe upgrade --to 2.0    A 1.x game's scenes and node classes turned into entities, components and systems to fill
           mfe scene upgrade       Scenes of nodes turned into scenes of entities; --check only says what would not convert
@@ -39,7 +40,7 @@ internal static class MfeCli
     {
         "--json", "--write-meta", "--replace", "--no-link", "--flat", "--all", "--mirror", "--help", "-h",
         "--check", "--force", "--no-code", "--no-build", "--headless", "--update", "--require-goldens", "--watch-code",
-        "--no-notes", "--rescan",
+        "--no-notes", "--rescan", "--accept-license",
     };
 
     public static int Run(string[] args, TextWriter output, TextWriter error)

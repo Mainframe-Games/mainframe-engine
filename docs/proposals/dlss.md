@@ -63,11 +63,11 @@ Built in D1: [Post-processing, DLSS](../rendering/post-processing.md#dlss). It d
 
 ### DLSS in the engine
 
-`DlssUpscaler`, internal, in `Src/Rendering/Dlss/`. It talks to NVIDIA's NGX SDK through a small C shim, `mfdlss`, because the SDK is a static library with C headers.
+[Post-processing, DLSS](../rendering/post-processing.md#dlss). `DlssUpscaler`, internal, in `Src/Rendering/Dlss/`, talks to NVIDIA's NGX SDK through a small C shim, `mfdlss`, because the SDK is a static library with C headers.
 It does not use Streamline, NVIDIA's newer wrapper, which [has no Linux version](https://github.com/nvpro-samples/vk_streamline/issues/4).
 The renderer looks for the shim and NVIDIA's library when it starts, and without them DLSS is off. A game chooses the scale as it does for TAAU: 0.667 is NVIDIA's Quality, 0.58 Balanced, 0.5 Performance, 1 DLAA.
 
-**The network matters on RTX 20 and 30**, so the engine uses K there in every mode, unless the game chooses. NVIDIA's default for Performance is M.
+**The network matters on RTX 20 and 30**, so the engine uses K in every mode. NVIDIA's default for Performance is M. On newer cards M and L cost less, and the choice can be opened when one is there to test.
 
 ### What the spike showed
 
