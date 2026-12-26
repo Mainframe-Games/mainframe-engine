@@ -348,8 +348,8 @@ msgstr "Navegación 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:9
-msgid "A grid on the floor baked from the walls, and capsules whose agents walk to the clicked point."
-msgstr "Una cuadrícula en el suelo horneada a partir de los muros, y cápsulas cuyos agentes caminan hasta el punto pulsado."
+msgid "A grid on the floor baked from the walls, and mannequins whose agents walk to the clicked point."
+msgstr "Una cuadrícula en el suelo horneada a partir de los muros, y maniquíes cuyos agentes caminan hasta el punto pulsado."
 
 #. RML <span>
 #: Examples/Demo/Assets/Navigation/navigation_3d_panel.rml:10
@@ -375,8 +375,8 @@ msgstr "Malla de navegación 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Navigation/navmesh_3d_panel.rml:9
-msgid "A navigation mesh baked with Recast over uneven ground: capsules walk to the clicked surface, up the ramp and the stairs."
-msgstr "Una malla de navegación horneada con Recast sobre un terreno irregular: las cápsulas caminan hasta la superficie pulsada, por la rampa y las escaleras."
+msgid "A navigation mesh baked with Recast over uneven ground: mannequins walk to the clicked surface, up the ramp and the stairs."
+msgstr "Una malla de navegación horneada con Recast sobre un terreno irregular: los maniquíes caminan hasta la superficie pulsada, por la rampa y las escaleras."
 
 #. RML <h1>
 #: Examples/Demo/Assets/Navigation/navmesh_panel.rml:8
@@ -548,8 +548,8 @@ msgstr "Trayectorias 3D"
 
 #. RML <p>
 #: Examples/Demo/Assets/Paths3D/panel.rml:9
-msgid "Platforms on PathFollower3Ds carry the capsule: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
-msgstr "Las plataformas sobre PathFollower3D llevan la cápsula: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
+msgid "Platforms on PathFollower3Ds carry the mannequin: ride the lift, the ferry or the turntable. WASD walks, Space jumps."
+msgstr "Las plataformas sobre PathFollower3D llevan el maniquí: sube al elevador, al transbordador o a la plataforma giratoria. WASD camina, Espacio salta."
 
 #. RML <span>
 #: Examples/Demo/Assets/Paths3D/panel.rml:12

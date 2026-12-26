@@ -8,7 +8,7 @@ namespace Demo;
 
 /// <summary>
 /// Navigation 3D: a courtyard of walls on a 24 × 16 m floor, a <see cref="WalkableGrid3D"/> of half-metre cells on it (saved inline, written by code as a bake of the walls
-/// gives them; the Demo's tests check it against one), and eight <see cref="Chaser3D"/> capsules whose <see cref="PathAgent3D"/>s lead them to the clicked point.
+/// gives them; the Demo's tests check it against one), and eight <see cref="Chaser3D"/> mannequins whose <see cref="PathAgent3D"/>s lead them to the clicked point.
 /// <see cref="Chase3D"/> has what moves.
 /// </summary>
 public static class Navigation3DScene
@@ -37,6 +37,7 @@ public static class Navigation3DScene
     {
         using var world = new World();
         var ids = new Dictionary<string, Entity>();
+        var models = new List<SceneEntities>();
         Chase3D.SpawnView(world, ids, new Vector3(-4.5f, 16, 15), -49.844f); // looking at (-4.5, 0, 1.5)
         ids["floor"] = Chase3D.Box(world, new LocalTransform(new Vector3(0, -0.5f, 0)), new Vector3(Columns * Cell, 1, Rows * Cell), Color.FromArgb(78, 90, 112), 0.9f);
         for (var i = 0; i < Walls.Length; i++)
@@ -44,10 +45,10 @@ public static class Navigation3DScene
 
         ids["grid"] = world.Spawn(new LocalTransform(Origin), new WalkableGrid3D(ResourceHandle.Of(BakedData()), new Vector2(Cell)), new GridBake { AgentRadius = AgentRadius });
         Chase3D.SpawnChasers(
-            world, ids, new Vector3(8, 0, -5), keepsHeight: false, disc: 0.35f, ChaserCount, static i => new Vector3(-11f + i % 4 * 1.2f, Chase3D.HalfHeight, 6.2f + i / 4 * 1.2f),
+            world, models, ids, new Vector3(8, 0, -5), keepsHeight: false, disc: 0.35f, ChaserCount, static i => new Vector3(-11f + i % 4 * 1.2f, Chase3D.HalfHeight, 6.2f + i / 4 * 1.2f),
             ring: 0.9f, arrives: 0.3f);
         ids["panel"] = world.Spawn(Panel("Assets/Navigation/navigation_3d_panel.rml"));
-        return EntityScene.FromWorld(world, ids, PlainSky());
+        return EntityScene.FromWorld(world, ids, PlainSky(), models);
     }
 
     /// <summary>

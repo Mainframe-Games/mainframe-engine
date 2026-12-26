@@ -49,18 +49,14 @@
       }
     },
     "CapsuleShape3D_41oxr": {
-      "type": "CapsuleShape3D"
-    },
-    "CapsuleMesh_dz40u": {
-      "type": "CapsuleMesh"
-    },
-    "StandardMaterial3D_dz40u": {
-      "type": "StandardMaterial3D",
-      "v": 2,
+      "type": "CapsuleShape3D",
       "props": {
-        "AlbedoColor": [0.8862745, 0.9098039, 0.9411765, 1],
-        "ShadingMode": "BlinnPhong"
+        "Height": 1.8
       }
+    },
+    "EntityScene_lj1o5": {
+      "ref": "mdl_3a9e17c05b42",
+      "path": "Assets/Models/Mannequin/mannequin.glb"
     },
     "BoxShape3D_swwoj": {
       "type": "BoxShape3D",
@@ -342,137 +338,9 @@
         "ShadingMode": "BlinnPhong"
       }
     },
-    "CapsuleShape3D_eovo5": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.2,
-        "Height": 0.75
-      }
-    },
-    "CapsuleMesh_cpz0g": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.2,
-        "Height": 0.75
-      }
-    },
-    "StandardMaterial3D_cpz0g": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.21960784, 0.7411765, 0.972549, 1],
-        "ShadingMode": "BlinnPhong"
-      }
-    },
-    "CapsuleShape3D_bxuqg": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.15,
-        "Height": 0.3
-      }
-    },
-    "CapsuleMesh_y8aix": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.15,
-        "Height": 0.3
-      }
-    },
-    "StandardMaterial3D_y8aix": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.8862745, 0.9098039, 0.9411765, 1],
-        "ShadingMode": "BlinnPhong"
-      }
-    },
-    "CapsuleShape3D_txhc3": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.07,
-        "Height": 0.62
-      }
-    },
-    "CapsuleMesh_g33ma": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.07,
-        "Height": 0.62
-      }
-    },
-    "StandardMaterial3D_g33ma": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.8862745, 0.9098039, 0.9411765, 1],
-        "ShadingMode": "BlinnPhong"
-      }
-    },
-    "CapsuleShape3D_i8gkd": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.09,
-        "Height": 0.88
-      }
-    },
-    "CapsuleMesh_fcwhk": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.09,
-        "Height": 0.88
-      }
-    },
-    "StandardMaterial3D_fcwhk": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.21960784, 0.7411765, 0.972549, 1],
-        "ShadingMode": "BlinnPhong"
-      }
-    },
-    "CapsuleShape3D_clrsc": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.07,
-        "Height": 0.62
-      }
-    },
-    "CapsuleMesh_wbvfh": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.07,
-        "Height": 0.62
-      }
-    },
-    "StandardMaterial3D_wbvfh": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.8862745, 0.9098039, 0.9411765, 1],
-        "ShadingMode": "BlinnPhong"
-      }
-    },
-    "CapsuleShape3D_5ilcu": {
-      "type": "CapsuleShape3D",
-      "props": {
-        "Radius": 0.09,
-        "Height": 0.88
-      }
-    },
-    "CapsuleMesh_26o4r": {
-      "type": "CapsuleMesh",
-      "props": {
-        "Radius": 0.09,
-        "Height": 0.88
-      }
-    },
-    "StandardMaterial3D_26o4r": {
-      "type": "StandardMaterial3D",
-      "v": 2,
-      "props": {
-        "AlbedoColor": [0.21960784, 0.7411765, 0.972549, 1],
-        "ShadingMode": "BlinnPhong"
-      }
+    "EntityScene_qzwjg": {
+      "ref": "mdl_7c41d2f8a06e",
+      "path": "Assets/Models/Mannequin/mannequin_female.glb"
     },
     "BoxShape3D_rhd68": {
       "type": "BoxShape3D",
@@ -630,13 +498,24 @@
           "Shape": { "res": "CapsuleShape3D_41oxr" }
         },
         "LocalTransform": {
-          "Translation": [-6, 1.05, 0]
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_dz40u" },
-          "Material": { "res": "StandardMaterial3D_dz40u" }
+          "Translation": [-6, 0.95, 0]
         },
         "Pusher3D": {}
+      }
+    },
+    {
+      "id": "pusherFigure",
+      "parent": "pusher",
+      "scene": { "res": "EntityScene_lj1o5" },
+      "components": {
+        "Animator": {
+          "Clip": "idle",
+          "Blend": 0.2
+        },
+        "Figure": {},
+        "LocalTransform": {
+          "Translation": [0, -0.9, 0]
+        }
       }
     },
     {
@@ -1121,277 +1000,31 @@
     {
       "id": "mannequin",
       "components": {
-        "Mannequin3D": {}
-      }
-    },
-    {
-      "id": "torso",
-      "components": {
-        "Body3D": {
-          "Mass": 8,
-          "Layer": 4,
-          "Mask": 3,
-          "Mode": "Kinematic",
-          "ReportsContacts": true
-        },
-        "BodyVelocity3D": {},
-        "Collider3D": {
-          "Shape": { "res": "CapsuleShape3D_eovo5" }
-        },
-        "Home3D": {
-          "Place": [3, 1.3, 1.6],
-          "Turn": [0, 0, 0, 1]
-        },
         "LocalTransform": {
-          "Translation": [3, 1.3, 1.6]
-        },
-        "MannequinPart": {
-          "Figure": "mannequin"
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_cpz0g" },
-          "Material": { "res": "StandardMaterial3D_cpz0g" }
+          "Translation": [2.2, 0, 1.9]
         }
       }
     },
     {
-      "id": "head",
+      "id": "mannequinFigure",
+      "parent": "mannequin",
+      "scene": { "res": "EntityScene_qzwjg" },
       "components": {
-        "Body3D": {
-          "Mass": 2,
-          "Layer": 4,
-          "Mask": 3,
-          "Mode": "Kinematic",
-          "ReportsContacts": true
+        "Animator": {
+          "Clip": "idle",
+          "Blend": 0.2
         },
-        "BodyVelocity3D": {},
-        "Collider3D": {
-          "Shape": { "res": "CapsuleShape3D_bxuqg" }
-        },
-        "Home3D": {
-          "Place": [3, 1.88, 1.6],
-          "Turn": [0, 0, 0, 1]
-        },
-        "LocalTransform": {
-          "Translation": [3, 1.88, 1.6]
-        },
-        "MannequinPart": {
-          "Figure": "mannequin"
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_y8aix" },
-          "Material": { "res": "StandardMaterial3D_y8aix" }
-        }
-      }
-    },
-    {
-      "id": "neck",
-      "components": {
-        "BodyJoint3D": {
-          "A": "torso",
-          "B": "head",
-          "Swing": 0.61086524,
-          "Twist": 0.6981317,
-          "Kind": "Cone"
-        },
-        "JointState": {},
-        "LocalTransform": {
-          "Translation": [3, 1.7, 1.6],
-          "Rotation": [0, 0, -0.707107, 0.707107]
-        }
-      }
-    },
-    {
-      "id": "left arm",
-      "components": {
-        "Body3D": {
-          "Mass": 1.5,
-          "Layer": 4,
-          "Mask": 3,
-          "Mode": "Kinematic",
-          "ReportsContacts": true
-        },
-        "BodyVelocity3D": {},
-        "Collider3D": {
-          "Shape": { "res": "CapsuleShape3D_txhc3" }
-        },
-        "Home3D": {
-          "Place": [2.67, 1.32, 1.6],
-          "Turn": [0, 0, 0, 1]
-        },
-        "LocalTransform": {
-          "Translation": [2.67, 1.32, 1.6]
-        },
-        "MannequinPart": {
-          "Figure": "mannequin"
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_g33ma" },
-          "Material": { "res": "StandardMaterial3D_g33ma" }
-        }
-      }
-    },
-    {
-      "id": "left shoulder",
-      "components": {
-        "BodyJoint3D": {
-          "A": "torso",
-          "B": "left arm",
-          "Swing": 1.3962634,
-          "Twist": 0.7853982,
-          "Kind": "Cone"
-        },
-        "JointState": {},
-        "LocalTransform": {
-          "Translation": [2.67, 1.6, 1.6],
-          "Rotation": [0, 0, -0.707107, 0.707107]
-        }
-      }
-    },
-    {
-      "id": "left leg",
-      "components": {
-        "Body3D": {
-          "Mass": 3,
-          "Layer": 4,
-          "Mask": 3,
-          "Mode": "Kinematic",
-          "ReportsContacts": true
-        },
-        "BodyVelocity3D": {},
-        "Collider3D": {
-          "Shape": { "res": "CapsuleShape3D_i8gkd" }
-        },
-        "Home3D": {
-          "Place": [2.89, 0.45, 1.6],
-          "Turn": [0, 0, 0, 1]
-        },
-        "LocalTransform": {
-          "Translation": [2.89, 0.45, 1.6]
-        },
-        "MannequinPart": {
-          "Figure": "mannequin"
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_fcwhk" },
-          "Material": { "res": "StandardMaterial3D_fcwhk" }
-        }
-      }
-    },
-    {
-      "id": "left hip",
-      "components": {
-        "BodyJoint3D": {
-          "A": "torso",
-          "B": "left leg",
-          "Axis": {
-            "Mode": "Limited",
-            "Lower": -0.5235988,
-            "Upper": 1.5707964
-          },
-          "Kind": "Hinge"
-        },
-        "JointState": {},
-        "LocalTransform": {
-          "Translation": [2.89, 0.9, 1.6],
-          "Rotation": [0, 0.707107, 0, 0.707107]
-        }
-      }
-    },
-    {
-      "id": "right arm",
-      "components": {
-        "Body3D": {
-          "Mass": 1.5,
-          "Layer": 4,
-          "Mask": 3,
-          "Mode": "Kinematic",
-          "ReportsContacts": true
-        },
-        "BodyVelocity3D": {},
-        "Collider3D": {
-          "Shape": { "res": "CapsuleShape3D_clrsc" }
-        },
-        "Home3D": {
-          "Place": [3.33, 1.32, 1.6],
-          "Turn": [0, 0, 0, 1]
-        },
-        "LocalTransform": {
-          "Translation": [3.33, 1.32, 1.6]
-        },
-        "MannequinPart": {
-          "Figure": "mannequin"
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_wbvfh" },
-          "Material": { "res": "StandardMaterial3D_wbvfh" }
-        }
-      }
-    },
-    {
-      "id": "right shoulder",
-      "components": {
-        "BodyJoint3D": {
-          "A": "torso",
-          "B": "right arm",
-          "Swing": 1.3962634,
-          "Twist": 0.7853982,
-          "Kind": "Cone"
-        },
-        "JointState": {},
-        "LocalTransform": {
-          "Translation": [3.33, 1.6, 1.6],
-          "Rotation": [0, 0, -0.707107, 0.707107]
-        }
-      }
-    },
-    {
-      "id": "right leg",
-      "components": {
-        "Body3D": {
-          "Mass": 3,
-          "Layer": 4,
-          "Mask": 3,
-          "Mode": "Kinematic",
-          "ReportsContacts": true
-        },
-        "BodyVelocity3D": {},
-        "Collider3D": {
-          "Shape": { "res": "CapsuleShape3D_5ilcu" }
-        },
-        "Home3D": {
-          "Place": [3.11, 0.45, 1.6],
-          "Turn": [0, 0, 0, 1]
-        },
-        "LocalTransform": {
-          "Translation": [3.11, 0.45, 1.6]
-        },
-        "MannequinPart": {
-          "Figure": "mannequin"
-        },
-        "MeshInstance": {
-          "Mesh": { "res": "CapsuleMesh_26o4r" },
-          "Material": { "res": "StandardMaterial3D_26o4r" }
-        }
-      }
-    },
-    {
-      "id": "right hip",
-      "components": {
-        "BodyJoint3D": {
-          "A": "torso",
-          "B": "right leg",
-          "Axis": {
-            "Mode": "Limited",
-            "Lower": -0.5235988,
-            "Upper": 1.5707964
-          },
-          "Kind": "Hinge"
-        },
-        "JointState": {},
-        "LocalTransform": {
-          "Translation": [3.11, 0.9, 1.6],
-          "Rotation": [0, 0.707107, 0, 0.707107]
+        "Figure": {}
+      },
+      "overrides": {
+        "Armature": {
+          "Mannequin3D": {},
+          "Topples": {
+            "Strength": 0,
+            "Layer": 4,
+            "Mask": 3,
+            "ReportsContacts": true
+          }
         }
       }
     },
