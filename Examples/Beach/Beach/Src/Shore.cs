@@ -29,12 +29,12 @@ public static class Shores
     /// <summary>The rocks of <see cref="Shore.Beach"/>: the middle of the top, in metres above the still sea, and the radius. The first stands alone in the shallows.</summary>
     public static readonly (Vector3 Middle, float Radius)[] Rocks =
     [
-        (new Vector3(3f, 0.45f, 0f), 1.5f),
-        (new Vector3(-3f, 0.35f, 15f), 2.4f),
-        (new Vector3(0.5f, 0.6f, 18.5f), 1.8f),
+        (new Vector3(3f, 0.7f, 0f), 1.5f),
+        (new Vector3(-3f, 1.1f, 15f), 2.4f),
+        (new Vector3(0.5f, 0.8f, 18.5f), 1.8f),
         (new Vector3(4.5f, 0.3f, 16f), 1.2f),
-        (new Vector3(6f, 0.7f, -19f), 2.2f),
-        (new Vector3(9.5f, 0.6f, -16f), 1.3f),
+        (new Vector3(6f, 1.4f, -19f), 2.2f),
+        (new Vector3(9.5f, 0.9f, -16f), 1.3f),
     ];
 
     // Not 0, so that adding depth to bed rounds as it does anywhere else.
@@ -48,14 +48,61 @@ public static class Shores
         _ => 0f,
     };
 
+    /// <summary>Metres of rock above the sand at a place of <see cref="Shore.Beach"/>, also outside the patch: a headland closes the cove on either side.</summary>
+    public static float Headland(float x, float z)
+    {
+        var side = MathF.Abs(z) - (24.5f + 6f * Noise(x * 0.16f + 40f, z * 0.05f));
+        if (side <= 0f)
+            return 0f;
+        // Boulders and ledges on a slope, not a wall.
+        var rough = 0.45f + 0.7f * Noise(x * 0.13f, z * 0.13f) + 0.4f * Noise(x * 0.37f + 9f, z * 0.37f) + 0.18f * Noise(x * 1.1f, z * 1.1f + 5f);
+        var seaward = Rise((x + 44f + 3f * MathF.Sin(z * 0.2f)) / 14f);
+        return 7f * (1f - MathF.Exp(-side / 5f)) * rough * seaward;
+    }
+
+    /// <summary>The ground of <see cref="Shore.Beach"/> without its loose rocks, also outside the patch.</summary>
+    public static float BeachGround(float x, float z)
+    {
+        var dunes = 1.6f * Rise((x - 30f) / 25f) * (1.3f + MathF.Sin(z * 0.11f + 1f) * 0.6f + 0.3f * MathF.Sin(x * 0.17f + z * 0.07f));
+        return Sand(x, z) + dunes + Headland(x, z);
+    }
+
     // 3 m deep at the sea's edge, flatter towards the waterline at x = 8, then the dry beach. Bars and hollows along the shore make
     // the waves arrive at different times.
-    private static float BeachBed(float x, float z)
+    private static float Sand(float x, float z)
     {
         var shoreline = 8f + 1.6f * MathF.Sin(z * 0.13f + 0.6f) + 0.7f * MathF.Sin(z * 0.31f);
         var inland = x - shoreline;
         var sand = inland < 0f ? -3f * (1f - MathF.Exp(inland / 14f)) * 1.06f : 1.9f * (1f - MathF.Exp(-inland / 14f));
         sand += 0.06f * MathF.Sin(x * 0.55f + 0.8f * MathF.Sin(z * 0.21f)) * MathF.Exp(-MathF.Abs(inland) / 12f);
+        return sand;
+    }
+
+    // 0 to 1, smooth, with a bump about every metre.
+    private static float Noise(float x, float z)
+    {
+        var (left, near) = (MathF.Floor(x), MathF.Floor(z));
+        var (u, v) = (Rise(x - left), Rise(z - near));
+        return float.Lerp(float.Lerp(Hash(left, near), Hash(left + 1f, near), u), float.Lerp(Hash(left, near + 1f), Hash(left + 1f, near + 1f), u), v);
+
+        static float Hash(float x, float z)
+        {
+            var mixed = unchecked((uint)((int)x * 374761393 + (int)z * 668265263));
+            mixed = unchecked((mixed ^ (mixed >> 13)) * 1274126177u);
+            return ((mixed ^ (mixed >> 16)) & 0xFFFF) / 65535f;
+        }
+    }
+
+    // From 0 at 0 to 1 at 1, level at both ends.
+    private static float Rise(float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
+
+    private static float BeachBed(float x, float z)
+    {
+        var sand = BeachGround(x, z);
         foreach (var (middle, radius) in Rocks)
         {
             var from = new Vector2(x - middle.X, z - middle.Z).LengthSquared() / (radius * radius);
