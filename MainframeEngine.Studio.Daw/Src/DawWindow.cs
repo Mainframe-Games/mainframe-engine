@@ -149,7 +149,17 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
                 break;
         }
 
-        if (base.HandleInput(inputEvent) || (Sound is null && SongView.HandleDrag(inputEvent)) || _tree.Servers.Get<UiServer>()?.HandleInput(inputEvent) == true)
+        if (base.HandleInput(inputEvent))
+            return true;
+        var ui = _tree.Servers.Get<UiServer>();
+        if (Sound is null && SongView.HandleDrag(inputEvent))
+        {
+            if (inputEvent is InputEventMouseButton)
+                ui?.HandleInput(inputEvent); // it had the press: without the release it would miss the next click on a button
+            return true;
+        }
+
+        if (ui?.HandleInput(inputEvent) == true)
             return true;
         if (IsDialogOpen)
             return true;

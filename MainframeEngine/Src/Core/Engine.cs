@@ -572,9 +572,9 @@ public abstract class Engine : IDisposable
             Servers.Register(DevOverlay);
             DevOverlayPanels.AddBuiltIns(DevOverlay, this);
             if (EditModeLink.IsAvailable)
-                DevOverlayPanels.AddEditMode(DevOverlay, ToggleEditMode);
+                DevOverlay.SetEditMode(ToggleEditMode);
             if (StudioLink.IsAvailable)
-                DevOverlayPanels.AddStudio(DevOverlay, () => OpenStudio());
+                DevOverlay.SetStudio(song => OpenStudio(song));
         }
 
         Action<bool>? confineMouse = Tree.Window is SilkWindowControl windowControl ? windowControl.SetMouseConfined : null;

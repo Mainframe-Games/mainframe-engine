@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using MainframeEngine;
 using MainframeEngine.Ecs;
 using MainframeEngine.Localization;
@@ -173,6 +174,36 @@ public sealed class DemoNavTests : IDisposable
         Press(Key.Escape); // now it is the bar's
         Assert.Equal([0], _quits);
     }
+
+    [Fact]
+    public void ABuildWithoutTheToolsHasNoButtonsForThem()
+    {
+        _servers.Register(new DevOverlay(_tree));
+        Start();
+        Assert.Empty(Tools());
+    }
+
+    [Fact]
+    public void TheButtonsOpenEditModeAndStudio()
+    {
+        var opened = new List<string?>();
+        var overlay = new DevOverlay(_tree);
+        overlay.SetEditMode(() => opened.Add("edit mode"));
+        overlay.SetStudio(opened.Add);
+        _servers.Register(overlay);
+        Start();
+        Assert.Equal(["Edit", "Studio"], Tools());
+        Click(".nav-tool", 0);
+        Click(".nav-tool", 1);
+        Click(".nav-tool", 1); // the song that is open by now stays
+        Assert.Equal(["edit mode", DemoNav.Song, null], opened);
+        Assert.True(File.Exists(Path.Combine(ProjectFolder(), DemoNav.Song))); // builds have no songs, so in the sources
+    }
+
+    private static string ProjectFolder([CallerFilePath] string file = "") => Path.Combine(Path.GetDirectoryName(file)!, "..");
+
+    // What data-if hides is still in the document.
+    private List<string> Tools() => [.. Bar.QuerySelectorAll(".nav-tool").Where(static it => it.Bounds.Width > 0f).Select(static it => it.InnerRml)];
 
     [Fact]
     public void TheArgumentsHideTheBarAndOpenTheSettings()

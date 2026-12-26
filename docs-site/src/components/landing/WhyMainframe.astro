@@ -1,6 +1,6 @@
 ---
-// Why Mainframe (README "Why Mainframe?"): the game is the engine, then the answer to "why not Godot?". Cards reuse
-// the Features styles (mf-feature), each linking to the doc that backs it up.
+// Why Mainframe (README "Why Mainframe?"): the game is the engine. Cards reuse the Features styles
+// (mf-feature), each linking to the doc that backs it up.
 import TablerIcon from './TablerIcon.astro';
 
 const base = import.meta.env.BASE_URL;
@@ -44,27 +44,6 @@ const engine: Point[] = [
     doc: '',
   },
 ];
-
-const godot: Point[] = [
-  {
-    icon: 'code',
-    title: 'C# all the way down',
-    text: 'Godot is a C++ engine with C# as one of its scripting languages. Here the engine itself is C#, and per-frame code makes no allocations, which a CI gate enforces.',
-    doc: 'design/testing/',
-  },
-  {
-    icon: 'stack-2',
-    title: 'Entities, not nodes',
-    text: 'What a game has is data in contiguous memory, and what it does is systems that run on every core, so a world of a hundred thousand things is no special case.',
-    doc: 'engine/ecs/',
-  },
-  {
-    icon: 'brand-steam',
-    title: 'The shipping kit is built in',
-    text: 'Saves, a settings menu with rebinding, Steam and demo builds, export presets, crash reports, localization, recording, music and sound tools: most of it what Godot leaves to add-ons.',
-    doc: 'design/game-export/',
-  },
-];
 ---
 
 <section class="mf-section mf-features mf-why not-content" aria-labelledby="why-title">
@@ -92,33 +71,4 @@ const godot: Point[] = [
       ))
     }
   </div>
-
-  <header class="mf-section__head mf-why__godot" data-reveal>
-    <p class="mf-kicker">Why not Godot?</p>
-    <h2>If Godot works for you, use it</h2>
-    <p>
-      It is mature, with a large community, web and mobile exports, and GDScript. Mainframe differs in
-      three ways.
-    </p>
-  </header>
-  <div class="mf-features__grid">
-    {
-      godot.map((p, i) => (
-        <a class="mf-feature" href={`${base}docs/${p.doc}`} data-reveal style={`--i: ${i % 4}`}>
-          <span class="mf-feature__icon">
-            <TablerIcon name={p.icon} />
-          </span>
-          <h4>{p.title}</h4>
-          <p>{p.text}</p>
-          <span class="mf-feature__more" aria-hidden="true">
-            Read the doc →
-          </span>
-        </a>
-      ))
-    }
-  </div>
-  <p class="mf-why__tradeoff" data-reveal>
-    The trade-offs: Mainframe targets desktop (macOS, Windows and Linux) for now, and it is young. Pick it if you would
-    rather read and change your engine than work around it.
-  </p>
 </section>

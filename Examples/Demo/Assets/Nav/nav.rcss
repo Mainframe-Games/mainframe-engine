@@ -17,6 +17,7 @@ body.hud { pointer-events: none; }
 .nav-category.active { background-color: #2563eb; color: #ffffff; }
 .nav-category:focus-visible { border-color: #5aa0ff; }
 #nav-right { display: flex; align-items: center; }
+.nav-tool { height: 28dp; line-height: 26dp; margin-right: 8dp; padding: 0 12dp; font-size: 13dp; white-space: nowrap; border-radius: 6dp; }
 #nav-fps { width: 64dp; margin-right: 12dp; color: #94a3b8; font-size: 13dp; text-align: right; }
 #nav-locale { width: 72dp; margin-right: 12dp; }
 #nav-hint { color: #64748b; font-size: 12dp; }

@@ -16,6 +16,28 @@ public sealed class DevOverlayPanelsTests
     }
 
     [Fact]
+    public void AGameOpensTheToolsThatTheBuildHas()
+    {
+        using var ui = new UiTestTree();
+        var overlay = new DevOverlay(ui.Tree);
+        Assert.False(overlay.HasEditMode);
+        Assert.False(overlay.HasStudio);
+        overlay.ToggleEditMode(); // nothing to open: nothing happens
+        overlay.OpenStudio("Assets/Music/Theme.mfsong");
+
+        var opened = new List<string?>();
+        overlay.SetEditMode(() => opened.Add("edit mode"));
+        overlay.SetStudio(opened.Add);
+        Assert.True(overlay.HasEditMode);
+        Assert.True(overlay.HasStudio);
+        Assert.Equal(["edit-mode", "studio"], overlay.Panels.Select(p => p.Id));
+        overlay.ToggleEditMode();
+        overlay.OpenStudio("Assets/Music/Theme.mfsong");
+        overlay.OpenStudio();
+        Assert.Equal(["edit mode", "Assets/Music/Theme.mfsong", null], opened);
+    }
+
+    [Fact]
     public void PanelsWithoutTheirServerShowPlaceholdersAndDoNotThrow()
     {
         using var ui = new UiTestTree();

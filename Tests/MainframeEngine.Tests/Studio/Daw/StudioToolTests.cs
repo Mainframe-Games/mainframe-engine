@@ -294,6 +294,28 @@ public sealed class DawWindowTests : IDisposable
     }
 
     [Fact]
+    public void AButtonTakesTheFirstClickAfterOneOnTheCanvas()
+    {
+        var tab = _studio.OpenNew();
+        W.SetPane(SongBottomPanel.PianoRoll);
+        _studio.Tick(2);
+        var tracks = W.SongPanel.ArrangeRect;
+        var mixer = W.SongPanel.Document.QuerySelector("#song-show-mixer").Bounds;
+        Click(new System.Numerics.Vector2(tracks.X + 200f, tracks.Y + 40f));
+        Click(new System.Numerics.Vector2(mixer.X + (mixer.Width / 2f), mixer.Y + (mixer.Height / 2f)));
+        Assert.Equal(SongBottomPanel.Mixer, tab.Panel);
+
+        void Click(System.Numerics.Vector2 at)
+        {
+            _studio.Send(new InputEventMouseMotion { Position = at });
+            _studio.Tick();
+            _studio.Send(new InputEventMouseButton { Button = MouseButton.Left, Pressed = true, Position = at });
+            _studio.Send(new InputEventMouseButton { Button = MouseButton.Left, Pressed = false, Position = at });
+            _studio.Tick();
+        }
+    }
+
+    [Fact]
     public void WhereThePanelsAreIsRemembered()
     {
         W.ShowRightTab(adaptive: true);
