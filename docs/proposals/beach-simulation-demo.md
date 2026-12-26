@@ -1,7 +1,7 @@
 # Proposal: A beach that simulates its water and sand (demo)
 
 **Status:** B0 to B2 accepted (owner, 2026-12-26). B0 is built, before the 2.0 release after all (owner, the same day), and
-within its [budget on both machines](#measured-in-b0); the simulation of B1 is built, its look is next. B3 and B4 are decided with the demo in hand.
+within its [budget on both machines](#measured-in-b0); B1 is built and waits for the owner to look at it. B3 and B4 are decided with the demo in hand.
 **Milestone:** [Beach demo](https://github.com/Mainframe-Games/mainframe-engine/milestone/18), issues [#668](https://github.com/Mainframe-Games/mainframe-engine/issues/668) (B0),
 [#669](https://github.com/Mainframe-Games/mainframe-engine/issues/669) (B1) and [#670](https://github.com/Mainframe-Games/mainframe-engine/issues/670) (B2).
 **Pulled by:** the owner, after TimurMurMurik's [My GPU-driven Physics Game Engine That
@@ -169,6 +169,8 @@ rate, so scenario tests run with `--fixed-fps`.
 - **Sand:** a grid of mesh tiles displaced by the sand texture, coarser with distance, an opaque PBR surface shader.
 - **Sea:** one surface shader for the patch and the open water around it. Inside it reads the simulation, outside it
   computes the same waves the sea edge is steered to, and a band blends the two.
+- **As built in B1:** the ground is one mesh for the patch and three coarser ones around it, not displaced by a texture yet, since the sand does not move before B3. Rocky headlands close
+  the cove at both sides, where the simulation has walls and the open sea would not fit. The open sea lies in front of the patch only.
 - **Water look:** colour by the simulated depth, sky reflection, foam, ripples. A game's shader has no access to the
   scene copy, so B1 has no refraction or screen-space reflections. If the water looks poor without them, giving
   `WaterMaterial3D` a simulated height is the alternative, and it has to find a texture slot: the refracting shader
@@ -218,9 +220,15 @@ too high than too low. The desktop drew 1280 × 720, which does not change the c
 | **B0** Hook and spike | `ComputeTexture`; the water kernels on a plain slope with a grey shader | Engine, `Examples/Beach` | Medium | Its scenarios pass and both machines are timed at 256² and 512² |
 | **B1** Water on the beach | Sand and rocks, waves from the sea, run-up and backwash, foam, both shaders | `Examples/Beach` | Large | The owner has looked at it on both machines |
 | **B2** Wet sand and bodies | Wetness and drying, floating logs and coconuts, water pushed by bodies | `Examples/Beach` | Medium | A log floats in, strands and is lifted again; budgets hold |
+| **B5** Water in the engine | The simulation as a component whose bed comes from any terrain, its waves, foam and look, and a hole for it in the engine's `Ocean`; the example uses it | Engine | Large | A second scene has simulated water on a terrain without code of its own |
+| **B6** The cove | A scene in the showcase with the beach in front and the Forest's trees behind, under one sun, shadows, fog and sky | `mainframe-engine-showcase` | Large | It holds 60 fps at 1440p on the RTX 3070 Ti and the owner likes it |
 | **Stop and decide** | | | | |
 | **B3** Moving sand | Tracks, slumping, transport | `Examples/Beach` | Large | Tracks last until a wave takes them |
 | **B4** Spray and finish | Spray at rocks and breakers, sound of the surf, plants in the wind | `Examples/Beach`, perhaps particle collision in the engine | Medium | The owner signs off a short video |
+
+B5 and B6 were added on 2026-12-26: the owner wants the beach in the showcase, in one scene with the Forest's trees, and later in the colony sim. So the water moves into the engine
+([ADR 0290](../../memory/decisions/0290-game-pulled-engine-scope.md) asks for a second game first; the showcase and the colony sim are those). Where beaches are, and what the water does to buildings and people, stays in the game.
+They come straight after B2, before B3 and B4 are decided.
 
 **B0 stops the project** if 256² costs more than 2.5 ms on the M5 or the water cannot be kept stable. One pull request a
 phase for B0 and B2, and two for B1 (simulation, then look).
@@ -241,7 +249,7 @@ B1 (water on the beach):
 - Given waves from the sea, when one reaches the slope, then it runs up the sand and drains back.
 - Given a rock in the shallows, when a wave passes, then the water goes around it.
 
-Both are checked by the scenario `surf`: in 113 s of waves of up to 0.7 m the water ran 7.5 m up the sand and back again, and parted at the lone rock at 0.9 m/s.
+Both are checked by the scenario `surf`: in 113 s of waves of up to 0.7 m the water ran 7 m up the sand and back again, and parted at the lone rock at 1.3 m/s.
 
 B2 (wet sand and bodies):
 
