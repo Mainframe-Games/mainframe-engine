@@ -93,7 +93,8 @@ rather read and change your engine than work around it.
 
 ## Showcase
 
-Every image is the engine rendering in real time.
+Every image is the engine rendering in real time. The website's [showcase page](https://engine.mainframe.games/showcase/)
+shows the Forest; games made with the engine are coming soon.
 
 ### The Beach
 
