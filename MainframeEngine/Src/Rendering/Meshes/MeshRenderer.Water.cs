@@ -99,6 +99,7 @@ internal sealed unsafe partial class MeshRenderer
 
         var push = WaterScenePush.For(material.Material, view.Scene, WaterSsr, WaterSsrMaxDistance);
         (push.SurfPlace, push.SurfGrid, push.SurfBed) = view.Scene is null ? default : (Surf.Place, Surf.Grid, Surf.Bed);
+        push.Ssr.Y = Surf.Level;
         vk.CmdPushConstants(cb, _waterScenePipelineLayout, FrameContext.PushConstantStages, 0, WaterScenePush.Size, &push);
     }
 
@@ -108,7 +109,7 @@ internal sealed unsafe partial class MeshRenderer
     {
         public Vector4 Refraction; // strength, blur, the last level the blur scales to (5 at most), 1 with the view's copy
         public Vector4 Caustics;   // 1 / scale, strength, max depth, 1 for SSR
-        public Vector4 Ssr;        // Hi-Z iteration budget, 0, max distance (0 = the screen edge), thickness
+        public Vector4 Ssr;        // Hi-Z iteration budget, SurfPatch.Level, max distance (0 = the screen edge), thickness
         public Vector4 Extra;      // TAA reactivity, the copy's last level, 1 - ReflectionRipple, 1 - GlintStrength
         public Vector4 SurfPlace;  // SurfPatch.Place
         public Vector4 SurfGrid;   // SurfPatch.Grid
