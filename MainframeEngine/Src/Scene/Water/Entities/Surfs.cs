@@ -116,8 +116,7 @@ public sealed class Surfs
                 }
             }
 
-            if (delta > 0f)
-                water.Advance(delta);
+            water.Advance(delta); // in a pause too: it has to be told that no step is due
         }
 
         world3D.Surf = shown;
