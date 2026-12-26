@@ -102,11 +102,14 @@ internal sealed class Forests
         {
             if (settings != it.Settings || given.Visible != it.Visible)
                 Dress(it);
+            for (; it.Taken < (trees?.TakenOut.Count ?? 0); it.Taken++)
+                Take(it, trees!.TakenOut[it.Taken]);
             return false;
         }
 
         Drop(it);
         it.Grown = grown;
+        it.Taken = trees?.TakenOut.Count ?? 0;
         if (trees is null)
             return false;
         if (trees.Prepared is { } prepared && prepared.Settings == settings)
@@ -135,6 +138,17 @@ internal sealed class Forests
         }
 
         return true;
+    }
+
+    private void Take(Shown it, in TreePlacement tree)
+    {
+        if (it.Stand.Take(tree) is not (>= 0 and var trunk))
+            return;
+        var trunks = it.Stand.Trunks[trunk];
+        ref var collider = ref _world.Get<Collider3D>(it.Trunks[trunk]);
+        if (collider.Shape.Value is { } old)
+            ResourceHandle.Release(old);
+        collider.Shape = ResourceHandle.Of<Shape3D>(new CompoundShape3D(trunks.Shapes, trunks.Places));
     }
 
     private void Dress(Shown it)
@@ -177,6 +191,7 @@ internal sealed class Forests
         public Entity[] Batches = [];
         public Entity[] Trunks = [];
         public (TreePlacements?, int, uint, uint) Grown;
+        public int Taken; // of the trees that were taken out, how many it knows of
         public TreeStandSettings Settings;
         public bool Visible;
     }
