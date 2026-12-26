@@ -70,6 +70,17 @@ public sealed class TerrainLayer : Resource
     [Export(Range = "0,4,0.01")]
     public float NormalScale { get; set => Set(ref field, value); } = 1f;
 
+    /// <summary>How much the ground map of the terrain (<see cref="TerrainLayers.Ground"/>) changes the colour of this layer: 1 for grass and earth, less for rock, 0 for snow.</summary>
+    [Export(Range = "0,1,0.01")]
+    public float ColorMap { get; set => Set(ref field, value); } = 1f;
+
+    /// <summary>
+    /// The colour of the layer on the stand-ins of a <see cref="TerrainWorld"/>, for ground that is under trees or grass and so looks another colour from afar. Without one (the
+    /// default, no alpha) it is the mean of the texture.
+    /// </summary>
+    [Export]
+    public DrawingColor FarColor { get; set => Set(ref field, value); }
+
     /// <summary>
     /// How much water the ground soaks up, 0 to 1: where the waves of a <see cref="Ecs.Surf"/> in an <see cref="Ecs.Ocean"/> have been it is dark
     /// and smooth, and dries. Sand is 1; 0 looks the same wet and dry.

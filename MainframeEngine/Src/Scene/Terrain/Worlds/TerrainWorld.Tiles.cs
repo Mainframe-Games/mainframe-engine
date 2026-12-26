@@ -18,6 +18,8 @@ public sealed partial class TerrainWorld
         _ = Map; // sets the range of the heights
         var data = NewTile();
         var points = data.Quads;
+        var corner = new Vector2((float)((tile.X - 0.5) * TileMeters), (float)((tile.Y - 0.5) * TileMeters));
+        data.Holes = [.. Holes.Where(hole => hole.Touches(corner, TileMeters)).Select(hole => hole.From(corner))];
         data.EnsureLoaded();
         TerrainGenerator.Write(data, Make((tile.X - FirstTile) * points, (tile.Y - FirstTile) * points, points + 1, data.VertexSpacing, cancel));
         data.Rivers = RiversIn(tile);
@@ -45,7 +47,8 @@ public sealed partial class TerrainWorld
         var (recipe, map) = (Recipe!, Map);
         var surfaces = recipe.Surfaces.Count > 0 ? new TerrainSurfaces(recipe, spacing) : null;
         var details = FirstDetail(recipe);
-        var apron = (surfaces?.Apron ?? 0) + TerrainGenerator.ApronOf(recipe, details, recipe.Steps.Count);
+        var ground = surfaces is not null && recipe.Ground is { } look ? new TerrainGroundMap(recipe, look, spacing) : null;
+        var apron = Math.Max(surfaces?.Apron ?? 0, ground?.Apron ?? 0) + TerrainGenerator.ApronOf(recipe, details, recipe.Steps.Count);
         (column, row) = (column - apron, row - apron);
         var field = new TerrainField(side + 2 * apron, spacing, column * spacing, row * spacing, 0, cancel) { OneThread = side <= TileMeters / Recipe!.VertexSpacing + 1 }; // tiles are made during play, and frames wait for the job workers
         var scale = spacing / MapSpacing;
@@ -59,7 +62,7 @@ public sealed partial class TerrainWorld
 
         var wet = map.Flood(field, column, row, scale);
         return new TerrainGenerator.Made(TerrainGenerator.Middle(field.Heights, field, apron, side), surfaces?.Weights(field, apron, side - 1),
-            wet ? TerrainGenerator.Middle(field.Water, field, apron, side) : null, null, []);
+            wet ? TerrainGenerator.Middle(field.Water, field, apron, side) : null, null, [], ground?.Make(field, apron, side - 1));
     }
 
     // A river is cut where one of its points is the last in a tile: both parts have that point, with the same direction, so they join.
@@ -103,7 +106,7 @@ public sealed partial class TerrainWorld
     /// <param name="tile">Where it is along X and Z.</param>
     /// <param name="owned">Gets what has to go with them.</param>
     /// <param name="cancel">Stops it.</param>
-    internal Prefab MakeTile(Vector2I tile, List<Resource> owned, CancellationToken cancel)
+    internal List<Prefab> MakeTile(Vector2I tile, List<Resource> owned, CancellationToken cancel)
     {
         var data = CreateTile(tile, cancel);
         data.GrowsNearby = true;
@@ -119,13 +122,29 @@ public sealed partial class TerrainWorld
             Place(world.Spawn(new LocalTransform(corner.Offset), new River(ResourceHandle.Of(river), water)));
         }
 
-        return Prefab.Capture(world);
+        List<Prefab> parts = [Prefab.Capture(world)]; // the ground first: the rest stands on it
+        PutOn(parts, tile, data, default, 0, owned, cancel);
+        return parts;
 
         void Place(Entity entity)
         {
             if (corner.Cell != default)
                 world.Add(entity, corner.Cell);
         }
+    }
+
+    private void PutOn(List<Prefab> parts, Vector2I tile, TerrainData? data, in TerrainGenerator.Made coarse, int side, List<Resource> owned, CancellationToken cancel)
+    {
+        if (Populate is not { } populate)
+            return;
+        using var world = new World();
+        populate(new TerrainTile(this, tile, data, coarse, side, world, CornerOf(tile), owned, cancel));
+        if (world.EntityCount == 0)
+            return;
+        var things = Prefab.Capture(world);
+        TreeInstances.Prepare(things, cancel);
+        Forests.Prepare(things, cancel);
+        parts.AddRange(StreamedCell.Slice(things));
     }
 
     private WorldPosition CornerOf(Vector2I tile)

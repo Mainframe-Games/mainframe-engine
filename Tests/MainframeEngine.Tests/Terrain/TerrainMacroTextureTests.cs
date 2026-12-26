@@ -100,6 +100,31 @@ public sealed class TerrainMacroTextureTests : IDisposable
     }
 
     [Fact]
+    public void TheGroundMapChangesTheColourAndWetGroundIsDarkAndSmooth()
+    {
+        var data = Sloped();
+        data.SetWeightsFrom((_, z, w) => w[z < 16f ? 0 : 1] = 1f); // layer 1, in the south, takes no colour
+        var half = data.CellsPerSide / 2;
+        var looks = new uint[half * data.CellsPerSide];
+        Array.Fill(looks, 0xFF808040u); // the west: half the red, and soaked
+        data.SetCells(TerrainLayers.Ground, 0, new Rect2I(0, 0, half, data.CellsPerSide), looks);
+        var material = new TerrainSplatMaterial3D
+        {
+            MacroStrength = 0f,
+            Layers = [new TerrainLayer { Albedo = Solid(8, 200, 200, 200) }, new TerrainLayer { Albedo = Solid(8, 200, 200, 200), ColorMap = 0f }],
+        };
+
+        var macro = TerrainMacroTexture.Bake(data, material, 128);
+        var grey = ColorSpace.SrgbToLinear(200 / 255f);
+        Assert.Equal(grey, macro.AlbedoAt(28f, 4f).X, 0.01f);
+        Assert.Equal(grey * 0.5f * 0.57f, macro.AlbedoAt(4f, 4f).X, 0.01f);
+        Assert.Equal(grey * 0.52f, macro.AlbedoAt(4f, 4f).Y, 0.01f);
+        Assert.Equal(grey * 0.57f, macro.AlbedoAt(4f, 28f).X, 0.01f);
+        Assert.Equal(0.9f, macro.RoughnessAt(28f, 4f), 0.01f);
+        Assert.Equal(TerrainGroundMap.WetRoughness, macro.RoughnessAt(4f, 4f), 0.01f);
+    }
+
+    [Fact]
     public void TheBakeIsDeterministic()
     {
         var data = Sloped();

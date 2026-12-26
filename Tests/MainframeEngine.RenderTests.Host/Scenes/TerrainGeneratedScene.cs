@@ -5,7 +5,7 @@ namespace MainframeEngine.RenderTests.Host.Scenes;
 using MainframeEngine.Upgrade;
 
 /// <summary>
-/// A generated terrain (docs/worlds/terrain-generation.md): 512 m of mountains with gullies, and the surfaces of the <c>alps</c> preset in plain colours. Seen from the air, and from
+/// A generated terrain (docs/worlds/terrain-generation.md): 512 m of mountains with gullies, and the surfaces of the <c>alps</c> preset in plain colours and with its ground map. Seen from the air, and from
 /// <see cref="OnFoot"/> on at eye height.
 /// </summary>
 public sealed class TerrainGeneratedScene(HostOptions host) : RenderTestGame(host)
@@ -26,6 +26,13 @@ public sealed class TerrainGeneratedScene(HostOptions host) : RenderTestGame(hos
         foreach (var rule in recipe.Surfaces)
             rule.Height *= 0.28f; // the preset's mountains are that much higher
         _data = TerrainGenerator.Create(recipe);
+        // Nothing drains here, so a square of the ground map is soaked by hand.
+        var soaked = new Rect2I(66, 150, 30, 30);
+        var looks = new uint[soaked.Area];
+        _data.GetCells(TerrainLayers.Ground, 0, soaked, looks);
+        for (var i = 0; i < looks.Length; i++)
+            looks[i] |= 0xFF000000u;
+        _data.SetCells(TerrainLayers.Ground, 0, soaked, looks);
 
         var scene = new Node3D { Name = nameof(TerrainGeneratedScene) };
         _camera = new Camera3D { Name = "Camera", Position = new Vector3(60, 190, 540), Far = 3000f };
@@ -46,7 +53,7 @@ public sealed class TerrainGeneratedScene(HostOptions host) : RenderTestGame(hos
             Material = new TerrainSplatMaterial3D
             {
                 LayerTextureSize = 4,
-                Layers = [.. colours.Select((colour, i) => new TerrainLayer { Name = TerrainPresets.Layers[i], Tag = TerrainPresets.Layers[i], Tint = colour })],
+                Layers = [.. colours.Select((colour, i) => new TerrainLayer { Name = TerrainPresets.Layers[i], Tag = TerrainPresets.Layers[i], Tint = colour, ColorMap = i switch { 2 => 0.3f, 3 => 0.6f, 4 => 0f, _ => 1f } })],
             },
         });
         Show(scene);

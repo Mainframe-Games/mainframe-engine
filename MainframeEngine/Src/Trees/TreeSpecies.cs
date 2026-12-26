@@ -10,6 +10,7 @@ namespace MainframeEngine;
 [EditorIcon("tree")]
 public sealed class TreeSpecies : Resource
 {
+    private readonly Lock _gate = new();
     private readonly Dictionary<(Material?, Material?), SurfaceMaterials> _looks = [];
     private int _version;
     private int _presetVersion;
@@ -134,6 +135,12 @@ public sealed class TreeSpecies : Resource
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, VariantCount);
         if (Baked.Length > 0)
             return Baked[index];
+        lock (_gate) // tiles of a land are made on several workers, with the same trees
+            return Generated(index, generator);
+    }
+
+    private TreeMesh? Generated(int index, TreeGenerator? generator)
+    {
         if (ResolveOptions() is not { } options)
             return null;
 

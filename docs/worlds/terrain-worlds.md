@@ -2,7 +2,7 @@
 
 A `TerrainWorld` is generated land that is far larger than one [terrain](terrain.md), 8 km by default. Its rivers and valleys run through all of it. Only the tiles near the camera are there in full detail, made
 while the game runs, and the rest is drawn simply, as far as you can see.
-([ADR 0452](../../memory/decisions/0452-tiles-are-made-in-play-from-a-coarse-map.md), [plan](../proposals/terrain-generation.md).)
+([ADR 0452](../../memory/decisions/0452-tiles-are-made-in-play-from-a-coarse-map.md), [ADR 0453](../../memory/decisions/0453-the-game-puts-things-on-a-tile-as-it-is-made.md), [plan](../proposals/terrain-generation.md).)
 
 ![8 km of the alps preset: from the air, on foot and from above](../images/terrain-worlds/alps.jpg)
 
@@ -36,9 +36,35 @@ world.Add(camera, new StreamingSource { Radius = 700f, Ahead = 300f, Far = 9000f
 - `WorldStreaming.IsSettled` says when the ground around the source is there. Wait for it before you set a player down.
 - `Material`, `WaterMaterial` and `FoliageTypes` are used by every tile. Plants keep to their surfaces by themselves ([surfaces](terrain-generation.md#surfaces)):
   `land.FoliageTypes = GrassMesh.Meadow(1, green)` is a [meadow](terrain.md#foliage) on the first layer. They are placed on workers as the camera comes near, up to a little beyond their `CullDistance`, and are gone again behind it.
-- **What stands on the land** goes into cell files as in any streamed world. `StreamedCells.Cells` then names the cells that have a file, and the ground comes before what the file has.
+- `Holes` are the mouths of caves: [holes](terrain.md#holes) with places in the world.
+- **What stands on the land** is [put there by the game](#put-something-on-it) as the tiles are made, or goes into cell files as in any streamed world. `StreamedCells.Cells` then names the cells that have a file, and the ground comes before what the file has.
 - `HeightAt(x, z)` and `WaterLevelAt(x, z)` answer everywhere, also where no tile is loaded, from the coarse map: without the small shapes that the tiles add, so up to a few metres off. `Terrains.TryGetHeight` is exact, on tiles that are there.
 - Tile (0, 0) has the origin of the world in its middle. Places far away count from their own [`WorldCell`](../engine/ecs.md), so nothing shakes there.
+
+## Put something on it
+
+A forest over 60 km² is too much for files, and need not be in any: like the ground it can be worked out where the camera is. `Populate` is called for every tile and for every stand-in, on a worker, before
+it comes into the world:
+
+```csharp
+var land = ResourceLoader.Load<TerrainWorld>("Assets/Worlds/alps.mfres"); // before the scene: the cells use the same one
+land.Populate = tile =>
+{
+    var trees = new List<TreePlacement>();
+    // … for each place of a grid that is fixed to the world (tile.X + x, tile.Z + z), with random numbers made from it:
+    if (tile.LayerAt(Forest, x, z) > chance && tile.NormalAt(x, z).Y > 0.8f && tile.WaterDepthAt(x, z) == 0f && !tile.IsHole(x, z))
+        trees.Add(new TreePlacement(new Vector3(x, tile.HeightAt(x, z) - 0.1f, z), yaw, scale, species));
+    var stand = tile.Own(new TreePlacements(species, CollectionsMarshal.AsSpan(trees)));
+    tile.World.Add(tile.Spawn(LocalTransform.Identity), new Forest(ResourceHandle.Of(stand)) { ImpostorDistance = tile.IsFar ? 1f : 85f, Collision = !tile.IsFar });
+};
+```
+
+- `TerrainTile` answers for the ground (height, normal, layers, water, holes) in metres from the corner of the tile. What is spawned with `Spawn`, or into its `World`, comes and goes with the tile.
+- **The same tile has to get the same things each time.** Take random numbers from the place in the world, not from a running generator, and what crosses an edge fits too.
+- **A stand-in** (`IsFar`) is on screen while its tile is not, up to `StreamingSource.Far`. Give it what is seen from there, for example every second tree of the tile as an impostor, with a `MaxDistance`, and
+  nothing solid. It is hidden in the frame in which the tile has come.
+- `Own` lets a resource go with the tile. Share the species of trees, meshes and materials between the tiles and do not own them.
+- `TerrainLayer.FarColor` is the colour of a layer on the stand-ins, for the floor of a forest that is green from afar.
 
 ## Sizes
 
