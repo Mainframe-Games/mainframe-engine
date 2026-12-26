@@ -11,12 +11,33 @@
 
 #include "frame.slang"
 
-[[vk::binding(5, 0)]] Sampler2D ssaoTexture;
+[[vk::binding(5, 0)]] Sampler2DArray ssaoTexture;
+
+// Layer 1, only with screen-space global illumination on (ADR 0444, frame.ambientOcclusion.w > 0): rgb the light one
+// bounce brings from the surfaces on screen (irradiance / pi), a the view depth it belongs to.
+bool screenLightActive()
+{
+    return frame.ambientOcclusion.w > 0.0;
+}
+
+// That light at a point of the surface being shaded, x the world's intensity; 0 where the prepass drew another surface.
+float3 screenLight(float3 worldPos)
+{
+    if (!screenLightActive())
+        return float3(0.0);
+    float4 clip = mul(float4(worldPos, 1.0), frame.viewProjection);
+    if (!(clip.w > 0.0))
+        return float3(0.0);
+    float2 uv = ndcToScreenUv(clip.xy / clip.w);
+    int2 last = int2(frame.viewport.xy) - 1;
+    float4 s = ssaoTexture.Load(int4(clamp(int2(uv * frame.viewport.xy), int2(0), last), 1, 0));
+    return abs(s.a - clip.w) > 0.02 * clip.w + 0.02 ? float3(0.0) : s.rgb * frame.ambientOcclusion.w;
+}
 
 // The ambient occlusion (1 = unoccluded) at a screen UV (0,0 top-left): SV_Position.xy * frame.viewport.zw.
 float ambientOcclusion(float2 screenUv)
 {
-    return ssaoTexture.SampleLevel(screenUv, 0.0).r;
+    return ssaoTexture.SampleLevel(float3(screenUv, 0.0), 0.0).r;
 }
 
 // The ambient occlusion at a fragment of the main pass (its SV_Position).
@@ -58,11 +79,11 @@ float3 screenBentNormal(float3 worldPos)
     float4 clip = mul(float4(worldPos, 1.0), frame.viewProjection);
     if (!(clip.w > 0.0))
         return float3(0.0);
-    uint w, h, levels;
-    ssaoTexture.GetDimensions(0u, w, h, levels);
+    uint w, h, layers, levels;
+    ssaoTexture.GetDimensions(0u, w, h, layers, levels);
     float2 uv = ndcToScreenUv(clip.xy / clip.w);
     int2 pixel = clamp(int2(uv * float2(float(w), float(h))), int2(0), int2(int(w) - 1, int(h) - 1));
-    float4 s = ssaoTexture.Load(int3(pixel, 0));
+    float4 s = ssaoTexture.Load(int4(pixel, 0, 0));
     if (s.a < 2.0 || abs(s.b - clip.w) > 0.02 * clip.w + 0.02)
         return float3(0.0);
     float packed = s.a - 2.0;

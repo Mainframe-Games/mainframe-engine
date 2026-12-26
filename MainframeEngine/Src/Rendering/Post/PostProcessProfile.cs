@@ -534,6 +534,44 @@ public class PostProcessProfile : Resource
         set => Set(_settings with { SsrMaxDistance = value });
     }
 
+    // ── Screen-space global illumination ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Screen-space global illumination (ADR 0444; Godot's <c>ssil_enabled</c>): lit surfaces on screen light the ones
+    /// around them, on top of the sky's and the probes' light. It turns the depth prepass on.
+    /// </summary>
+    [ExportGroup("SSGI")]
+    [Export]
+    public bool SsgiEnabled
+    {
+        get => _settings.SsgiEnabled;
+        set => Set(_settings with { SsgiEnabled = value });
+    }
+
+    /// <summary>Multiplies that light (Godot's <c>ssil_intensity</c>); 1 is the physical value.</summary>
+    [Export(Range = "0,4,0.01")]
+    public float SsgiIntensity
+    {
+        get => _settings.SsgiIntensity;
+        set => Set(_settings with { SsgiIntensity = value });
+    }
+
+    /// <summary>How far the light is gathered from, in metres (Godot's <c>ssil_radius</c>).</summary>
+    [Export(Range = "0.1,32,0.1")]
+    public float SsgiRadius
+    {
+        get => _settings.SsgiRadius;
+        set => Set(_settings with { SsgiRadius = value });
+    }
+
+    /// <summary>How thick a surface on screen is taken to be, in metres (engine).</summary>
+    [Export(Range = "0.01,4,0.01")]
+    public float SsgiThickness
+    {
+        get => _settings.SsgiThickness;
+        set => Set(_settings with { SsgiThickness = value });
+    }
+
     // ── Adjustments ──────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Colour adjustments after the tonemap (Godot's <c>adjustment_enabled</c>, ADR 0168).</summary>
@@ -616,6 +654,7 @@ public class PostProcessProfile : Resource
         nameof(SsaoEnabled), nameof(SsaoRadius), nameof(SsaoIntensity), nameof(SsaoPower), nameof(SsaoDetail), nameof(SsaoHorizon),
         nameof(SsaoSharpness), nameof(SsaoLightAffect), nameof(SsaoAoChannelAffect),
         nameof(SsrEnabled), nameof(SsrRoughnessCutoff), nameof(SsrMaxDistance), // ADR 0299: none in version 1 either
+        nameof(SsgiEnabled), nameof(SsgiIntensity), nameof(SsgiRadius), nameof(SsgiThickness), // ADR 0444: none in version 1 either
         nameof(AdjustmentEnabled), nameof(AdjustmentBrightness), nameof(AdjustmentContrast), nameof(AdjustmentSaturation),
         nameof(AdjustmentColorCorrection), nameof(AdjustmentColorCorrectionStrength), nameof(AdjustmentColorCorrectionSpace),
     ];

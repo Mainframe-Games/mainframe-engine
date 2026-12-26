@@ -96,6 +96,7 @@ internal sealed unsafe class SubViewportPost : IPostOutput, IDisposable
         _stack.Add(new SsrPyramidEffect(ssr));
         _stack.Add(new SsrTraceEffect(ssr));
         _stack.Add(new SsrHistoryEffect(ssr));
+        _stack.Add(new SsgiEffect(ssr));
         _stack.Add(_autoExposure);
         _stack.Add(_glow);
         _stack.Add(_lightShafts);

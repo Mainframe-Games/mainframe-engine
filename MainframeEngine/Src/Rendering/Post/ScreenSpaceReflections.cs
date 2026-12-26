@@ -95,6 +95,18 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
     /// <summary>Whether a frame enables the effects: <see cref="PostProcessSettings.SsrEnabled"/> on a device tier that is not Off.</summary>
     public static bool Enabled(in PostEffectSettings settings) => settings.World.SsrEnabled && settings.SsrQuality != WaterSsrQuality.Off;
 
+    /// <summary>
+    /// Whether a frame needs layer 0 (the pyramid and the colour history): the reflections, or screen-space GI (ADR 0444),
+    /// which gathers its light from the same history.
+    /// </summary>
+    public static bool ChainEnabled(in PostEffectSettings settings) => Enabled(settings) || settings.World.SsgiEnabled;
+
+    /// <summary>Layer 0 with every level, and a point sampler (screen-space GI reads the history).</summary>
+    public DescriptorImageInfo HistoryImage => Image(_layer0View, ImageLayout.ShaderReadOnlyOptimal);
+
+    /// <summary>Whether the chain holds last frame's colour in <paramref name="frame"/>.</summary>
+    public bool HasHistory(ulong frame) => _historyId == _id && _historyFrame != 0 && _historyFrame + 1 == frame;
+
     /// <summary>Creates the pipelines the first time one of the two effects is created.</summary>
     public void Acquire(IVulkanContext ctx)
     {
@@ -203,7 +215,7 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
     public bool Bind(PostEffectContext context)
     {
         Ensure(context.Scene);
-        if (_historyId != _id || _historyFrame == 0 || _historyFrame + 1 != context.FrameNumber)
+        if (!Enabled(context.Settings) || !HasHistory(context.FrameNumber))
             return false;
         var world = context.Settings.World;
         var image = new DescriptorImageInfo { ImageView = _chain!.View, ImageLayout = ImageLayout.ShaderReadOnlyOptimal };
@@ -432,7 +444,7 @@ internal sealed unsafe class ScreenSpaceReflections : IDisposable
 /// <summary>
 /// ADR 0299: this frame's Hi-Z pyramid of the prepass depth into the view's <see cref="ScreenSpaceReflections"/> chain
 /// (<see cref="PostStage.AfterPrepass"/>), and the chain bound for the lit shaders when it holds last frame's colour.
-/// Enabled by <see cref="PostProcessSettings.SsrEnabled"/> on a device tier that is not Off.
+/// Enabled by <see cref="PostProcessSettings.SsrEnabled"/> on a device tier that is not Off, or by screen-space GI.
 /// </summary>
 internal sealed class SsrPyramidEffect(ScreenSpaceReflections chain) : PostEffect("ssr pyramid", PostStage.AfterPrepass, PostEffectOrder.SsrPyramid)
 {
@@ -442,7 +454,7 @@ internal sealed class SsrPyramidEffect(ScreenSpaceReflections chain) : PostEffec
 
     public override PostEffectNeeds Needs => PostEffectNeeds.DepthPrepass;
 
-    public override bool IsEnabled(in PostEffectSettings settings) => ScreenSpaceReflections.Enabled(settings);
+    public override bool IsEnabled(in PostEffectSettings settings) => ScreenSpaceReflections.ChainEnabled(settings);
 
     /// <summary>GPU time of the pyramid passes in the last timed frame (every view's summed; 0 without timestamps).</summary>
     public double LastGpuMilliseconds => _ctx is null ? 0 : _ctx.GpuProfiler.LastMilliseconds(GpuMarker);
@@ -510,7 +522,7 @@ internal sealed class SsrHistoryEffect(ScreenSpaceReflections chain) : PostEffec
 
     public override PostEffectNeeds Needs => PostEffectNeeds.DepthPrepass;
 
-    public override bool IsEnabled(in PostEffectSettings settings) => ScreenSpaceReflections.Enabled(settings);
+    public override bool IsEnabled(in PostEffectSettings settings) => ScreenSpaceReflections.ChainEnabled(settings);
 
     /// <summary>GPU time of the history passes in the last timed frame (every view's summed; 0 without timestamps).</summary>
     public double LastGpuMilliseconds => _ctx is null ? 0 : _ctx.GpuProfiler.LastMilliseconds(GpuMarker);

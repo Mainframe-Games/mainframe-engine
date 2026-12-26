@@ -115,12 +115,13 @@ float3 shadeLightsBlinnPhong(float3 base, float3 N, float3 Ngeo, float3 worldPos
     if (probesActive())
     {
         ProbeLighting probes = probeLighting(worldPos, N, Ngeo, V, reflect(-V, N), 1.0);
-        result = (probes.skyDiffuse + probes.bounceDiffuse) * base * multiBounceAo(ambientAo, base);
+        result = (probes.skyDiffuse + probes.bounceDiffuse) * base * ambientAoColor(ambientAo, base);
     }
     else
     {
         result = iblDiffuse(N) * base * ambientAo;
     }
+    result += screenLight(worldPos) * base;
     bool shadowsOn = lights.counts.w == 0;
 
     for (int i = 0; i < lights.counts.x; i++)
@@ -276,7 +277,7 @@ float3 shadeLightsPbr(PbrSurface s, float3 Ngeo, float3 worldPos, float diffuseA
             reflection = lerp(reflection, ssr.rgb, ssr.a);
         }
 #endif
-        result = (probes.skyDiffuse + probes.bounceDiffuse) * diffuseAlbedo * multiBounceAo(diffuseAo, diffuseAlbedo) +
+        result = (probes.skyDiffuse + probes.bounceDiffuse) * diffuseAlbedo * ambientAoColor(diffuseAo, diffuseAlbedo) +
                  reflection * (F0 * envBrdf.x + envBrdf.y) * specularRatio * diffuseAo;
     }
     else
@@ -294,6 +295,7 @@ float3 shadeLightsPbr(PbrSurface s, float3 Ngeo, float3 worldPos, float diffuseA
         result = (iblDiffuse(s.N) * s.albedo * (1.0 - s.metallic) +
                   reflection * (F0 * envBrdf.x + envBrdf.y) * specularRatio) * diffuseAo;
     }
+    result += screenLight(worldPos) * s.albedo * (1.0 - s.metallic); // ADR 0444
 
     for (int i = 0; i < lights.counts.x; i++)
     {

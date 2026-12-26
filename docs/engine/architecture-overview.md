@@ -237,7 +237,9 @@ updates its entry here.
   SVG icons, `docs/rendering/gizmos.md`; `ScreenGizmos`: light + axis gizmos), `Post/` (ADR 0163: `PostEffect` stages and
   stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/rendering/post-processing.md`),
   screen-space reflections (ADR 0299: `include/hiz.slang`'s Hi-Z trace for water and opaque PBR, `Post/ScreenSpaceReflections.cs`
-  and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`)
+  and `include/ssr.slang`, set 0 binding 10; `docs/rendering/screen-space-reflections.md`,
+  screen-space global illumination (ADR 0444: `Post/SsgiEffect.cs`, `include/ssgi.slang`, `screenLight` in set 0 binding 5;
+  `docs/rendering/screen-space-gi.md`)
 - World-space UI (G11, `docs/ui/world-space-ui.md`): `Rendering/Text/` (labels: multi-line, fallbacks, `FixedSize` via
   `Rendering/Meshes/Billboard.cs`), `Text/TextLayout.cs` (line breaking), `Text/LocaleFallbackFonts.cs`,
   `UI/World/` (`MarkerRows` + `Assets/UI/markers/`, ADR 0254; `PanelHost` + `UiPanelTarget`, ADRs
