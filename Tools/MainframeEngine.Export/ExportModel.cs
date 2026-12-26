@@ -107,6 +107,9 @@ public sealed class ExportEnvironment
     /// <summary>Reads an environment variable.</summary>
     public Func<string, string?> GetVariable { get; init; } = Environment.GetEnvironmentVariable;
 
+    /// <summary>The hash the DLSS library must have to ship (tests ship a file of their own).</summary>
+    internal string DlssLibrarySha256 { get; init; } = DlssFiles.LibrarySha256;
+
     /// <summary>Runs an external tool (<c>dotnet</c>, <c>codesign</c>, <c>xcrun</c>, <c>ditto</c>): <see cref="ProcessRunner.RunAsync"/> by default.</summary>
     public ToolRunner RunTool { get; init; } = static (file, args, dir, onLine, env, ct) =>
         ProcessRunner.RunAsync(file, args, dir, onLine, env, timeout: null, cancellationToken: ct);

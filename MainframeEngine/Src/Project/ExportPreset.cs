@@ -194,6 +194,12 @@ public sealed class DesktopExportOptions : IExportPlatformOptions
     /// <summary>Steam on: the app id is checked and the Steam files must ship. Off: the exported project file has app ids 0.</summary>
     public bool Steam { get; set; }
 
+    /// <summary>
+    /// Ship NVIDIA's DLSS library with the game (docs/export/game-export.md#dlss), from what <c>mfe add dlss</c> put on this
+    /// machine. Linux only so far. The game then owes NVIDIA its mark, and a notice before a commercial release.
+    /// </summary>
+    public bool Dlss { get; set; }
+
     /// <summary>The player-facing executable name; empty: the project name without spaces.</summary>
     public string Exe
     {
@@ -239,6 +245,7 @@ public sealed class DesktopExportOptions : IExportPlatformOptions
     {
         Rid = Rid,
         Steam = Steam,
+        Dlss = Dlss,
         Exe = Exe,
         SelfContained = SelfContained,
         ReadyToRun = ReadyToRun,

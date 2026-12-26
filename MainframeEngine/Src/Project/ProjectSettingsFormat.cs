@@ -622,6 +622,8 @@ public static class ProjectSettingsFormat
             {
                 if (desktop.Steam)
                     w.WriteBoolean("steam", true);
+                if (desktop.Dlss)
+                    w.WriteBoolean("dlss", true);
                 if (desktop.Exe.Length > 0)
                     w.WriteString("exe", desktop.Exe);
                 if (!desktop.SelfContained)
@@ -1040,7 +1042,7 @@ public static class ProjectSettingsFormat
         private static readonly string[] CommonExportKeys =
             ["name", "platform", "output", "configuration", "demo", "version", "icon", "archive", "include", "exclude", "pack", "encrypt", "loose"];
 
-        private static readonly string[] DesktopExportKeys = ["rid", "steam", "exe", "selfContained", "readyToRun", "singleFile", "trim", "nativeAot", "symbols", "profiler"];
+        private static readonly string[] DesktopExportKeys = ["rid", "steam", "dlss", "exe", "selfContained", "readyToRun", "singleFile", "trim", "nativeAot", "symbols", "profiler"];
 
         private static readonly string[] MacOsExportKeys = ["bundleId", "copyright", "sign", "notaryProfile"];
 
@@ -1094,6 +1096,7 @@ public static class ProjectSettingsFormat
                 var desktop = preset.Desktop;
                 desktop.Rid = String(o, "rid", where + ".rid") ?? "";
                 desktop.Steam = Bool(o, "steam", where + ".steam", false);
+                desktop.Dlss = Bool(o, "dlss", where + ".dlss", false);
                 desktop.Exe = String(o, "exe", where + ".exe") ?? "";
                 desktop.SelfContained = Bool(o, "selfContained", where + ".selfContained", true);
                 desktop.ReadyToRun = Bool(o, "readyToRun", where + ".readyToRun", true);
