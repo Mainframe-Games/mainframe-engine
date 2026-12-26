@@ -131,6 +131,13 @@ public sealed class WaterMaterial3D : Material
     [Export(Range = "0,1,0.01")]
     public float ReflectionRipple { get; set { if (field == value) return; field = value; Touch(); } } = 1f;
 
+    /// <summary>
+    /// How bright the sun and the lamps glitter on the surface (with <see cref="RefractionEnabled"/>). Ripples that are smaller than a pixel spread the glitter evenly, and calm water towards the sun
+    /// is then plain white at 1; less keeps its colour and its ripples in view.
+    /// </summary>
+    [Export(Range = "0,1,0.01")]
+    public float GlintStrength { get; set { if (field == value) return; field = value; Touch(); } } = 1f;
+
     /// <summary>The caustic pattern (R, tileable), projected along the sun onto the bed; null: the built-in one.</summary>
     [ExportGroup("Caustics")]
     [Export]

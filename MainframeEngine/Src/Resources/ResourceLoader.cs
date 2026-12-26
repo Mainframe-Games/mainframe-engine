@@ -260,7 +260,9 @@ public static partial class ResourceLoader
         Unload(resource, withHandles);
     }
 
-    private static void Unload(Resource resource, bool withHandles = false)
+    /// <summary>Lets go of a resource whatever still refers to it: for one that did not come from <see cref="Load(string)"/>.</summary>
+    /// <inheritdoc cref="Release(Resource, bool)" path="/param"/>
+    internal static void Unload(Resource resource, bool withHandles = false)
     {
         if (resource.Unloaded)
             return;

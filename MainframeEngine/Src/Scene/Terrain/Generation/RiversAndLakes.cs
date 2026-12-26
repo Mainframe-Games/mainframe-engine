@@ -8,7 +8,7 @@ namespace MainframeEngine;
 /// become curves (<see cref="TerrainData.Rivers"/>) for a game to make <see cref="Ecs.River"/>s of, and their channels are cut into the ground. Put it last, after
 /// <see cref="HydraulicErosion"/>.
 /// </summary>
-/// <remarks>It needs the whole map, so tiles made one by one do not fit each other.</remarks>
+/// <remarks>It needs the whole map, so tiles made one by one do not fit each other: a <see cref="TerrainWorld"/> runs it once for all of them.</remarks>
 public sealed class RiversAndLakes : TerrainStep
 {
     /// <summary>How many lakes there may be. The widest places of the valleys get them.</summary>
@@ -37,6 +37,9 @@ public sealed class RiversAndLakes : TerrainStep
     [ExportGroup("Sea")]
     [Export]
     public float SeaMeters { get; set; } = -10_000f;
+
+    /// <inheritdoc/>
+    public override bool NeedsWholeMap => true;
 
     /// <inheritdoc/>
     protected internal override void Apply(TerrainField field)
@@ -340,57 +343,12 @@ public sealed class RiversAndLakes : TerrainStep
                 curve.SetPointDepth(p, Depth(widths[places[p]]));
             }
 
-            var sections = Math.Max((int)MathF.Ceiling(curve.GetBakedLength()), 1);
-            var (centres, halves, depths) = (new Vector3[sections + 1], new float[sections + 1], new float[sections + 1]);
-            for (var s = 0; s <= sections; s++)
-            {
-                var offset = curve.GetBakedLength() * s / sections;
-                (centres[s], halves[s], depths[s]) = (curve.SampleBaked(offset), 0.5f * curve.SampleBakedWidth(offset), curve.SampleBakedDepth(offset));
-            }
-
-            Carve(centres, halves, depths, drainage.Area[line[^1]] * spacing * spacing);
+            if (!field.IsMap)
+                new RiverTrench(curve).Cut(field, 0, 0, drainage.Area[line[^1]] * spacing * spacing);
             return curve;
         }
 
         private static float Depth(float width) => Math.Clamp(0.14f * width, 0.35f, 3f);
-
-        private void Carve(Vector3[] centres, float[] halves, float[] depths, float drains)
-        {
-            const float bank = 2.5f;
-            var widest = 0f;
-            foreach (var half in halves)
-                widest = Math.Max(widest, half);
-            var (from, reach) = (0, (int)MathF.Ceiling((widest + bank) / field.Spacing) + 1);
-            // Piece by piece: the box around a whole river can be the whole map.
-            const int piece = 48;
-            for (; from < centres.Length - 1; from += piece)
-            {
-                var count = Math.Min(piece + 1, centres.Length - from);
-                var (minX, minZ, maxX, maxZ) = (float.PositiveInfinity, float.PositiveInfinity, float.NegativeInfinity, float.NegativeInfinity);
-                foreach (var centre in centres.AsSpan(from, count))
-                    (minX, minZ, maxX, maxZ) = (Math.Min(minX, centre.X), Math.Min(minZ, centre.Z), Math.Max(maxX, centre.X), Math.Max(maxZ, centre.Z));
-                var x0 = Math.Max((int)(minX / field.Spacing) - reach, 0);
-                var z0 = Math.Max((int)(minZ / field.Spacing) - reach, 0);
-                var x1 = Math.Min((int)(maxX / field.Spacing) + reach, _side - 1);
-                var z1 = Math.Min((int)(maxZ / field.Spacing) + reach, _side - 1);
-                var rect = new Rect2I(x0, z0, x1 - x0 + 1, z1 - z0 + 1);
-                var (ground, cut) = (new float[rect.Area], new float[rect.Area]);
-                for (var row = 0; row < rect.Size.Y; row++)
-                    field.Heights.AsSpan((z0 + row) * _side + x0, rect.Size.X).CopyTo(ground.AsSpan(row * rect.Size.X));
-                RiverCarver.Carve(field.Spacing, rect, ground, cut, centres.AsSpan(from, count), halves.AsSpan(from, count), depths.AsSpan(from, count), bank, 0.05f);
-                for (var i = 0; i < cut.Length; i++)
-                {
-                    if (cut[i] >= ground[i])
-                        continue; // it only digs: the closed ends of a channel would dam the lakes
-                    var at = (z0 + i / rect.Size.X) * _side + x0 + i % rect.Size.X;
-                    field.Heights[at] = cut[i];
-                    field.Flow[at] = Math.Max(field.Flow[at], drains);
-                    field.InRiver[at] = true;
-                    if (field.Water[at] > 0f)
-                        field.Water[at] += ground[i] - cut[i];
-                }
-            }
-        }
 
         private static float[] Even(float[] values, int reach)
         {

@@ -72,7 +72,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float roughness = surface.roughness;
     float F = kWaterF0 + (1.0 - kWaterF0) * pow(1.0 - NdotV, 5.0);
     float sunShadow;
-    float3 glints = waterLights(N, Ng, V, P, roughness, sunShadow);
+    float3 glints = waterLights(N, Ng, V, P, roughness, sunShadow) * (1.0 - waterScene.extra.w);
 
     // 1. The bed straight behind the surface.
     int2 pixel = int2(fragCoord.xy);

@@ -13,7 +13,10 @@ internal struct Generated : ITag
     {
         if (!world.Has<GlobalTransform>(owner)) // what is attached follows it
             world.Add(owner, GlobalTransform.Identity);
-        return world.Spawn(place, GlobalTransform.Identity, new Parent(owner), look, default(Generated));
+        var entity = world.Spawn(place, GlobalTransform.Identity, new Parent(owner), look, default(Generated));
+        if (world.TryGet<WorldCell>(owner, out var cell)) // without it, what is attached would count from the cell of the origin
+            world.Add(entity, cell);
+        return entity;
     }
 
     /// <summary>Takes one away, if it is still there.</summary>
