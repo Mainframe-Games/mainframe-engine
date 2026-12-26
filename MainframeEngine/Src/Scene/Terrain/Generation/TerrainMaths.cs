@@ -21,6 +21,13 @@ internal static class TerrainMaths
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float CosTurns(float turns) => SinTurns(turns + 0.25f);
 
+    /// <summary>Height over distance of a slope in degrees.</summary>
+    public static float Tangent(float degrees)
+    {
+        var turns = Math.Clamp(degrees, 0f, 89f) / 360f;
+        return SinTurns(turns) / CosTurns(turns);
+    }
+
     /// <summary>0 at or below <paramref name="from"/>, 1 at or above <paramref name="to"/>, smooth between them.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static float Smooth(float from, float to, float value)

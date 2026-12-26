@@ -25,14 +25,18 @@ public static class TerrainPresets
         {
             "alps" =>
             [
-                new MountainShape { WidthMeters = 1300f, HeightMeters = 640f, Octaves = 5, Roughness = 0.42f, Valleys = 0.25f },
+                new MountainShape { WidthMeters = 1400f, HeightMeters = 640f, Octaves = 5, Roughness = 0.42f, Valleys = 0.25f },
                 new HillShape { WidthMeters = 340f, HeightMeters = 70f },
-                new GullyErosion { WidthMeters = 190f, Strength = 0.7f, Octaves = 6 },
+                new ValleyErosion { Strength = 0.7f, SteepestSlope = 58f },
+                new GullyErosion { WidthMeters = 190f, Strength = 0.6f, Octaves = 6 },
+                new HydraulicErosion { Strength = 0.2f, SteepestSlope = 52f, Softness = 0.05f },
             ],
             "hills" =>
             [
                 new HillShape { WidthMeters = 640f, HeightMeters = 210f, Octaves = 5 },
-                new GullyErosion { WidthMeters = 170f, Strength = 0.6f, Octaves = 5, Slope = 0.28f, Detail = 0.7f },
+                new ValleyErosion { Strength = 0.5f, SteepestSlope = 30f },
+                new GullyErosion { WidthMeters = 170f, Strength = 0.4f, Octaves = 5, Slope = 0.28f, Detail = 0.7f },
+                new HydraulicErosion { Strength = 0.12f, SteepestSlope = 30f, Softness = 1f },
             ],
             "canyon" =>
             [
@@ -41,6 +45,7 @@ public static class TerrainPresets
                 new CanyonShape { SpacingMeters = 700f, WidthMeters = 170f, DepthMeters = 70f, Floor = 0.05f },
                 new GullyErosion { WidthMeters = 70f, Strength = 0.45f, Octaves = 4, Slope = 0.5f },
                 new Terraces { StepMeters = 28f, Sharpness = 0.75f },
+                new HydraulicErosion { Rain = 0.5f, Strength = 0.07f, SteepestSlope = 64f, Softness = 0.1f, Sizes = 2 },
             ],
             "dunes" =>
             [
@@ -54,6 +59,7 @@ public static class TerrainPresets
                 new HillShape { WidthMeters = 260f, HeightMeters = 40f },
                 new GullyErosion { WidthMeters = 120f, Strength = 0.65f },
                 new IslandShape(),
+                new HydraulicErosion { Strength = 0.16f, SteepestSlope = 54f, Softness = 0.15f, SeaMeters = 0f },
             ],
             _ => throw new ArgumentException($"There is no terrain preset '{name}'. There are: {string.Join(", ", Names)}.", nameof(name)),
         },
@@ -97,6 +103,7 @@ public static class TerrainPresets
                 SlopeLimit = new Vector2(62f, 50f),
                 PreviewColor = Rgb(236, 240, 246),
             });
+        rules.Add(new SurfaceRule { ResourceName = "river beds", Layer = Scree, Amount = 0.9f, Flow = new Vector2(30_000f, 120_000f), Ragged = 0.3f, PreviewColor = Rgb(150, 142, 130) });
         return rules;
     }
 
