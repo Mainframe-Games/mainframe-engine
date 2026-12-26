@@ -113,6 +113,12 @@ public struct Forest(ResourceHandle<TreePlacements> trees)
     public int ShadowMaxLod = 1;
 
     /// <summary>
+    /// From how far, in m, level 1 casts instead of level 0; 0 (default) for <see cref="Lod1Distance"/>. A finer mesh is seen in the crown much farther away than in its
+    /// shadow, so a forest that draws level 0 for long can still cast the cheaper level from nearer.
+    /// </summary>
+    public float ShadowLod1Distance;
+
+    /// <summary>
     /// The level that casts into the sun's coarse shadow passes (ADR 0167; default −1: none, every level up to
     /// <see cref="ShadowMaxLod"/> casts everywhere). From 0 up, that level casts into the coarse passes (the light's last
     /// <see cref="DirectionalLight.CoarseCascades"/> cascades and its far shadow) from any distance whatever its visibility
@@ -160,6 +166,7 @@ public struct Forest(ResourceHandle<TreePlacements> trees)
         MaxDistance = MaxDistance,
         ImpostorDistance = ImpostorDistance,
         VoxelDistance = VoxelDistance,
+        ShadowLod1Distance = ShadowLod1Distance,
         ImpostorShadowDensity = ImpostorShadowDensity,
         ImpostorFrames = ImpostorFrames,
         ImpostorResolution = ImpostorResolution,
