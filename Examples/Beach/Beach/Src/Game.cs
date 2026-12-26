@@ -15,6 +15,12 @@ public static class Game
                 game.World.SetResource(new CoastTrial(game.World));
                 CoastTrialSystems.AddSystems(game.Schedules);
             }
+
+            if (game.World.Resource<SceneEntities>().Find("driftwood") is { IsNull: false })
+            {
+                game.World.SetResource(new DriftwoodStore());
+                DriftwoodSystems.AddSystems(game.Schedules);
+            }
         }
 
         if (game.World.Resource<SceneEntities>().Find("water") is not { IsNull: false } entity)

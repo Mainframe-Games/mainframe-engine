@@ -27,14 +27,11 @@ public static void Setup(GameSetup game)
 }
 
 [System(Schedule.FixedUpdate)]
-private static void Float(ref BodyVelocity3D velocity, in LocalTransform place, in Buoyant buoyant, Res<WaterQueries> water, Res<FixedTime> time)
-{
-    if (water.Value.IsUnderwater(place.Translation))
-        velocity.Linear.Y += buoyant.Lift * time.Value.Delta;
-}
+private static void Drown(ref Lantern lantern, in LocalTransform place, Res<WaterQueries> water) =>
+    lantern.Lit &= !water.Value.IsUnderwater(place.Translation);
 ```
 
-- **`Res<WaterQueries>`** has the [queries](#water-queries) over all water of the world: rivers, seas and ponds, and whatever a game registers. Systems on any thread may ask.
+- **`Res<WaterQueries>`** has the [queries](#water-queries) over all water of the world: rivers, seas, ponds and simulated [surf](surf.md), and whatever a game registers. Systems on any thread may ask.
 - **`Res<Rivers>`** knows single rivers. `Of(entity)` is a `RiverWater`, with the length, the falls, the speed and the height along it. It is null until the start of the frame after the river was spawned, as for
   [terrains](terrain.md#terrains-of-entities).
 - **`Carve`, `Uncarve` and `FitToTerrain`** are for the setup of a game or for a system that takes the `World`, and work on what was spawned just before. The terrain is the one under the river's start, or the one that is passed. `River.CarveId` is saved with the scene, so a carved river can be
@@ -454,6 +451,7 @@ WaterQueries.WadeSpeedScale(immersion, start: 0.3f, full: 1.2f, minScale: 0.4f);
   and flow follow the ribbon's lateral profile.
 - A **terrain** sample is over a wet point of the map: surface = `HeightAt + WaterDepthAt`, column = `WaterDepthAt`, no
   flow. Its `WaterBounds` cover the wet vertices (± one quad) and are empty for a dry map, recomputed on water edits.
+- Inside a [`Surf`](surf.md#what-systems-know-of-it) it is the simulated water, about a frame old.
 - Bodies are skipped by their `WaterBounds` in XZ first. Main thread only; no query allocates (tested).
 
 A character slows while wading and drifts with the flow:
@@ -466,6 +464,31 @@ private static void Wade(ref Walk walk, in LocalTransform place, Res<WaterQuerie
     walk.Velocity = walk.Wish * (WalkSpeed * scale) + water.Value.FlowAt(place.Translation) * FlowPush; // FlowPush ≈ 0.3
 }
 ```
+
+## Floating
+
+A dynamic body with a `Floating3D` floats in all of that water: water lifts it, slows it down and takes it along ([`Floaters`](../../MainframeEngine/Src/Scene/Water/Entities/Floaters.cs), `Buoyancy`).
+
+```csharp
+var trunk = world.Spawn(place, new Body3D(mass: 1400f), new Collider3D(cylinder), new BodyVelocity3D());
+world.Add(trunk, new Floating3D(from: new Vector3(0f, -4f, 0f), to: new Vector3(0f, 4f, 0f), radius: 0.3f));
+
+[System]
+private static void Splash(EventReader<WaterEntered> entered, Commands commands)
+{
+    foreach (ref readonly var one in entered.Span)
+        commands.Spawn(new LocalTransform(one.Position), new ParticleEmitter3D(spray) { AmountRatio = MathF.Min(one.Impulse / 6000f, 1f) });
+}
+```
+
+- **Shape.** To the water a body is a log from `From` to `To`, both in the entity, or a ball when they are the same place. Its collider may be anything. Its centre of mass counts as the middle of the log.
+- **Heavy or light.** `Body3D.Mass` decides: water carries 1,000 kg for each m³ of the log. A trunk of 560 kg/m³ lies with 56 % of itself under water.
+- **`Drag`** is 1 for something smooth. A tree with its crown takes more, from about 4.
+- **`Submerged`** is the share that was under water in the last step.
+- **`WaterEntered`** is sent when a body that was dry falls in faster than 1 m/s, with the place, the speed and the `Impulse` for the size of the splash. The engine draws no spray by itself: `Examples/Beach/Beach/Src/Driftwood.cs` has one.
+- **It pushes the water** of a [`Surf`](surf.md#what-floats-in-it): waves run away from it and foam stays behind. A river, a pond and the open ocean do not notice.
+- **Sleep.** A body that has come to rest sleeps, and wakes when the water rises, falls or pulls at it.
+- An entity with a `Parent` does not float; its parent may.
 
 ## Open ocean
 
@@ -666,7 +689,7 @@ palette sheet; Faceted ponds draw with `WaterMaterial3D` for now) (G8c.3); audio
 `rendering.sceneTextures` (`Off`/`Half`/`Full`; the copy is always full resolution); G8e.6's wet banks (the terrain
 splat's fragment stage has no image to spare and its vertices no stream for a wetness value; ADR 0279); particles for
 spray (G6.3). Refracted transparent surfaces behind water are not
-in the copy (as in Godot). Pond surfaces have no LOD levels. Buoyancy stays a sample.
+in the copy (as in Godot). Pond surfaces have no LOD levels. Things that [float](#floating) push only the water of a `Surf`.
 
 The ocean's G8c.12 ([future/water.md](../proposals/water.md#g8c12-later-each-only-when-a-game-asks)): whitecaps,
 shallow-water damping, FFT waves, per-view grids. Also not yet: distance-stable foam for rivers and ponds (it would
