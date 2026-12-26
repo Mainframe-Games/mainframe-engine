@@ -939,3 +939,11 @@ appreciated but is not required.
 misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 ```
+
+## Methods credited without code
+
+These notices ask for nothing. The engine's code for them is its own.
+
+- `GullyErosion` follows the method that Rune Skovbo Johansen describes in
+  [Fast and Gorgeous Erosion Filter](https://blog.runevision.com/2026/03/fast-and-gorgeous-erosion-filter.html). It was written from the
+  article. The code published with it (MPL-2.0) was not used.
