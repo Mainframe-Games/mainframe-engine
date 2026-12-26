@@ -11,7 +11,11 @@ namespace Beach;
 /// </summary>
 internal sealed class FloatingWater : IDisposable
 {
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct Push(int Cells, float CellSize, float Elapsed, int Bodies);
+
     private readonly Floating.Body[] _bodies;
+    private readonly Push _push;
     private readonly Vector4[] _probes;
     private readonly GpuStorageBuffer<Vector4> _probeBuffer;
     private readonly GpuStorageBuffer<float> _pressed;
@@ -19,8 +23,9 @@ internal sealed class FloatingWater : IDisposable
     private readonly ComputeShader _probeKernel = new("Assets/Shaders/water_probe.comp.slang");
     private readonly ReadbackCallback<Vector4> _read;
 
-    public FloatingWater(int cells, uint groups, int count, GpuStorageBuffer<Vector4> water, GpuStorageBuffer<float> bed)
+    public FloatingWater(int cells, float cellSize, uint groups, int count, GpuStorageBuffer<Vector4> water, GpuStorageBuffer<float> bed)
     {
+        _push = new Push(cells, cellSize, 0f, count);
         // Those of the feet lie behind those that float, which are all the water knows.
         _bodies = new Floating.Body[count + Stroll.Bodies];
         _probes = new Vector4[count * Floating.Points];
@@ -41,6 +46,7 @@ internal sealed class FloatingWater : IDisposable
             Bindings = { ["bodies"] = BodyBuffer.Read(), ["water"] = water.Read(), ["bed"] = bed.Read(), ["probes"] = _probeBuffer.ReadWrite() },
         };
         Probe.Dispatch((uint)count);
+        SetPushData(_push);
     }
 
     /// <summary>What floats, then the feet of the <see cref="Stroll"/>.</summary>
@@ -52,7 +58,7 @@ internal sealed class FloatingWater : IDisposable
     /// <summary>Runs before the steps of the water.</summary>
     public ComputePass Bodies { get; }
 
-    /// <summary>Runs after them.</summary>
+    /// <summary>Runs after the steps of the water.</summary>
     public ComputePass Probe { get; }
 
     public ReadOnlySpan<Vector4> Probes(int body) => _probes.AsSpan(body * Floating.Points, Floating.Points);
@@ -64,18 +70,17 @@ internal sealed class FloatingWater : IDisposable
             new Vector4(velocity.Linear, 0f),
             new Vector4(velocity.Angular, 0f));
 
-    /// <summary>Once a frame, with the push data of the water.</summary>
-    public void Exchange<T>(in T push)
-        where T : unmanaged
+    /// <summary>Once a frame.</summary>
+    /// <param name="elapsed">Seconds of the water's steps in it.</param>
+    public void Exchange(float elapsed)
     {
-        SetPushData(push);
+        SetPushData(_push with { Elapsed = elapsed });
         BodyBuffer.SetData(_bodies);
         _probeBuffer.ReadbackAsync(0, _probeBuffer.Count, _read);
     }
 
-    /// <summary>The passes need it before they are added.</summary>
-    public void SetPushData<T>(in T push)
-        where T : unmanaged
+    // The passes need it before they are added.
+    private void SetPushData(in Push push)
     {
         Bodies.SetPushData(push);
         Probe.SetPushData(push);

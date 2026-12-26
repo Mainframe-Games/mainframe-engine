@@ -4,6 +4,14 @@ module floating;
 /// The places along a body at which the water is read.
 public static const int FLOATING_POINTS = 4;
 
+public struct FloatingPush
+{
+    public int cells;      // of the water, along each side
+    public float cellSize; // metres
+    public float elapsed;  // seconds since the last frame
+    public int bodies;     // that float
+};
+
 public struct FloatingBody
 {
     public float3 from;

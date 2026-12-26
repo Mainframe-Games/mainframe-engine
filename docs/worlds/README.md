@@ -12,6 +12,7 @@ detail and wind.
 | [Terrain](terrain.md) | `Terrain`: heightmaps, levels of detail, collision, painted layers, foliage and objects |
 | [Terrain generation](terrain-generation.md) | `TerrainRecipe`: landscapes from a seed, with eroded slopes and surfaces that fit them, and `mfe terrain` |
 | [Water](water.md) | Ponds and lakes, `River`, `Ocean`, the water material and water queries |
+| [Surf](surf.md) | `Surf`: waves that are simulated on a terrain, break and run up the beach |
 | [Procedural trees](procedural-trees.md) | The tree generator, `TreeInstance`, tree materials and `Forest` |
 | [Voxel trees](voxel-trees.md) | `Forest.VoxelDistance`: trees at middle distance as cubes, drawn by compute |
 
