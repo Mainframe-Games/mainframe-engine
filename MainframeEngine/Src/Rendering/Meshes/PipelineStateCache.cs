@@ -86,6 +86,12 @@ public enum ShaderSetId : byte
     /// G8a.4) on the shared mesh layout: the albedo slot is the surface map, the normal slot the palette.
     /// </summary>
     MeshTerrainFaceted,
+
+    /// <summary>
+    /// Water's depth and motion for an upscaler (docs/rendering/post-processing.md#dlss): <c>Water/WaterDepth.vk.vert</c> +
+    /// <c>Mesh/MeshDepth.vk.frag</c>; always <see cref="VertexLayoutId.MeshInstancedExt"/>.
+    /// </summary>
+    MeshDepthWater,
 }
 
 /// <summary>
@@ -174,7 +180,7 @@ public readonly record struct PipelineKey(
         {
             ShaderSetId.MeshFoliage or ShaderSetId.MeshWater or ShaderSetId.MeshDepthFoliage or ShaderSetId.MeshWaterScene
                 or ShaderSetId.MeshWaterfall or ShaderSetId.MeshSpray or ShaderSetId.MeshSpatial or ShaderSetId.MeshDepthSpatial
-                or ShaderSetId.MeshObjectIdSpatial => VertexLayoutId.MeshInstancedExt,
+                or ShaderSetId.MeshObjectIdSpatial or ShaderSetId.MeshDepthWater => VertexLayoutId.MeshInstancedExt,
             ShaderSetId.MeshLit or ShaderSetId.MeshDepth when streams => VertexLayoutId.MeshInstancedExt,
             _ => VertexLayoutId.MeshInstanced,
         };
@@ -184,7 +190,7 @@ public readonly record struct PipelineKey(
 
     /// <summary>True for the depth prepass's shader sets (ADR 0163).</summary>
     public bool IsDepthPrepass => Shaders is ShaderSetId.MeshDepth or ShaderSetId.MeshDepthFoliage or ShaderSetId.MeshDepthImpostor
-        or ShaderSetId.MeshDepthSkinned or ShaderSetId.MeshDepthSpatial;
+        or ShaderSetId.MeshDepthSkinned or ShaderSetId.MeshDepthSpatial or ShaderSetId.MeshDepthWater;
 }
 
 /// <summary>A cached pipeline and its small dense id (used in draw sort keys).</summary>

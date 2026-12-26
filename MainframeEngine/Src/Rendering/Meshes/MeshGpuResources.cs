@@ -1016,7 +1016,7 @@ internal sealed class MaterialGpu
     // [shader set × extra pass × mirrored × vertex streams × prepassed] → pipeline; reset when the state changes.
     public readonly PipelineEntry[] Pipelines = new PipelineEntry[ShaderSetCount * 16];
 
-    public const int ShaderSetCount = 18;
+    public const int ShaderSetCount = 19;
 
     public static int PipelineIndex(ShaderSetId shaders, bool extraPass, bool mirrored, bool streams = false, bool prepassed = false) =>
         ((((int)shaders * 2 + (extraPass ? 1 : 0)) * 2 + (mirrored ? 1 : 0)) * 2 + (streams ? 1 : 0)) * 2 + (prepassed ? 1 : 0);
@@ -1035,12 +1035,19 @@ internal sealed class MaterialGpu
     /// </summary>
     public bool TranslucentPrepassable => State.OutputsDepthAndVelocity && ColorShaders == ShaderSetId.MeshLit;
 
+    /// <summary>
+    /// Water, whose depth and motion vectors are drawn like glass's when an upscaler takes the frame: it has no mask to be
+    /// told of water with. TAA reads the mask in the scene's alpha instead (ADR 0166).
+    /// </summary>
+    public bool WaterPrepassable => ColorShaders == ShaderSetId.MeshWater;
+
     /// <summary>The prepass shader set of a <see cref="Prepassable"/> material.</summary>
     public ShaderSetId DepthShaders => ColorShaders switch
     {
         ShaderSetId.MeshFoliage => ShaderSetId.MeshDepthFoliage,
         ShaderSetId.MeshImpostor => ShaderSetId.MeshDepthImpostor,
         ShaderSetId.MeshSpatial => ShaderSetId.MeshDepthSpatial,
+        ShaderSetId.MeshWater => ShaderSetId.MeshDepthWater,
         _ => ShaderSetId.MeshDepth,
     };
 
