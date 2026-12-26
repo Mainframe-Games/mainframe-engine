@@ -1,5 +1,5 @@
 // Voxel global illumination, 2 of 4 (docs/rendering/voxel-gi.md). Mode 0: the sums of a level become its voxels, and are 0 again.
-// Mode 1: the new ground of a level. Mode 2 and 3: the light on its voxels and on its ground.
+// Mode 1: the new ground of a level. Mode 2 and 3: the light on its voxels and on its ground. Mode 4: which of its bricks are empty.
 #include "../include/voxel_gi.slang"
 
 uint packLook(float3 color, float3 n, float agree, bool leaf)
@@ -54,6 +54,14 @@ void main(uint3 id : SV_DispatchThreadID)
         uint at = giPush.level * uint(kGiGround * kGiGround) + index;
         giGround[at].height = asfloat(words.x);
         giGround[at].look = words.y;
+    }
+    else if (giPush.mode == 4u)
+    {
+        int3 brick = int3(int(index) % kGiBricks.x, (int(index) / kGiBricks.x) % kGiBricks.y, int(index) / (kGiBricks.x * kGiBricks.y));
+        float most = 0.0;
+        for (int i = 0; i < kGiBrick * kGiBrick * kGiBrick && most <= 0.0; i++)
+            most = giVoxels[giVoxelAt(giPush.level, brick * kGiBrick + int3(i % kGiBrick, (i / kGiBrick) % kGiBrick, i / (kGiBrick * kGiBrick)))].depth;
+        giVoxels[giBrickAt(giPush.level, brick)].depth = most > 0.0 ? 1.0 : 0.0;
     }
     else if (giPush.mode == 2u)
     {

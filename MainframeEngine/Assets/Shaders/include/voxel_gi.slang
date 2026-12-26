@@ -8,6 +8,9 @@
 static const uint kGiLevels = 5u;
 static const int3 kGiCells = int3(64, 32, 64);
 static const uint kGiVoxels = 131072u; // of a level
+static const int kGiBrick = 4;           // voxels along a side of a brick: a ray crosses an empty one in a step
+static const int3 kGiBricks = int3(16, 8, 16);
+static const uint kGiLevelBricks = 2048u; // of a level; behind the voxels in giVoxels, depth = 1 where there is something
 static const int kGiGround = 64;       // columns of a level, along x and z
 static const uint kGiCascades = 3u;
 static const int kGiProbes = 48;       // of a cascade, along x and z
@@ -107,6 +110,11 @@ uint giVoxelAt(uint level, int3 cell)
     return level * kGiVoxels + uint((cell.z * kGiCells.y + cell.y) * kGiCells.x + cell.x);
 }
 
+uint giBrickAt(uint level, int3 brick)
+{
+    return kGiLevels * kGiVoxels + level * kGiLevelBricks + uint((brick.z * kGiBricks.y + brick.y) * kGiBricks.x + brick.x);
+}
+
 uint giColumnAt(uint level, int2 cell)
 {
     cell = clamp(cell, int2(0), int2(kGiGround - 1));
@@ -160,7 +168,7 @@ GiRay giTrace(float3 o, float3 d, float start, float spread, uint finest)
     bool ground = giScene[0].sun.w > 0.5;
     float t = start;
     uint level = finest;
-    for (int i = 0; i < 72 && ray.through > 0.02; i++)
+    for (int i = 0; i < 72 && ray.through > 0.05; i++)
     {
         float3 p = o + d * t;
         while (level + 1u < kGiLevels && giScene[0].level[level].w < t * spread)
@@ -175,17 +183,38 @@ GiRay giTrace(float3 o, float3 d, float start, float spread, uint finest)
         }
 
         float4 grid = giScene[0].level[level];
-        if (ground && p.y < giGroundHeight(level, p.xz))
+        float above = 1e9;
+        if (ground)
+        {
+            // The column it is over, and between columns only near the ground.
+            above = p.y - giGround[giColumnAt(level, int2(floor((p.xz - grid.xz) / grid.w)))].height;
+            if (above < 4.0 * grid.w)
+                above = p.y - giGroundHeight(level, p.xz);
+        }
+
+        if (above < 0.0)
         {
             ray.light += ray.through * giLight(giGround[giColumnAt(level, int2(floor((p.xz - grid.xz) / grid.w)))].light);
             ray.through = 0.0;
             break;
         }
 
-        float advance = grid.w * 0.75;
+        float advance = grid.w;
         int3 cell = int3(floor((p - grid.xyz) / grid.w));
         if (all(cell >= int3(0)) && all(cell < kGiCells))
         {
+            int3 brick = cell / kGiBrick;
+            if (giVoxels[giBrickAt(level, brick)].depth <= 0.0)
+            {
+                // To the far side of the brick, but only half as far as the ground is below.
+                float3 low = grid.xyz + float3(brick * kGiBrick) * grid.w;
+                float3 far = select(d >= float3(0.0), low + float(kGiBrick) * grid.w, low);
+                float3 leave = (far - p) / select(abs(d) < float3(1e-5), float3(1e-5), d);
+                leave = select(abs(d) < float3(1e-5), float3(1e9), leave);
+                t += max(advance, min(min(min(leave.x, leave.y), leave.z) + 0.05 * grid.w, above * 0.5));
+                continue;
+            }
+
             GiVoxel voxel = giVoxels[giVoxelAt(level, cell)];
             if (voxel.depth > 0.0)
             {
@@ -210,7 +239,7 @@ GiRay giTrace(float3 o, float3 d, float start, float spread, uint finest)
         t += advance;
     }
 
-    if (ray.through <= 0.02)
+    if (ray.through <= 0.05)
         ray.through = 0.0;
     return ray;
 }
