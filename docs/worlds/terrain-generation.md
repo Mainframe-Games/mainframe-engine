@@ -111,6 +111,7 @@ What to turn first:
 
 `RiversAndLakes` goes last. It digs up to `Lakes` lakes, `LakeMeters` deep, where valleys are widest, and lays up to `Rivers` rivers along the largest flows. A river starts where `SourceArea` square metres drain through one place.
 
+- **Where you want a lake**: `LakesAt` takes places, X and Z in metres from the corner of the land and Y how deep it is dug. The largest stream within 120 m of the place is dammed there, and the lake lies up the valley from it. These come before the `Lakes` that find their own place.
 - **A lake** becomes the [water layer](water.md#ponds) of the terrain, with nothing more to do. It is level, and spills over where a river leaves it.
 - **A river** is a `Curve3D` in `TerrainData.Rivers`. It never runs uphill, and it is wider the more land drains into it. Its channel is in the ground already, so give it to a [`River`](water.md#rivers) and do not carve it:
 

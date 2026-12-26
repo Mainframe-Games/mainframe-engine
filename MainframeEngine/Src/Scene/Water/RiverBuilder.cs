@@ -126,8 +126,8 @@ internal sealed class RiverBuilder
     /// <summary>
     /// The falls' jets (ADR 0173): a sheet per fall from the lip to the foot along a ballistic arc (horizontal launch,
     /// landing at the foot), sections every <see cref="JetSectionLength"/>. Normals face downstream; UV.u across, UV.v the
-    /// ribbon's arc length / UvLength continued; Custom0 x = how far down (0 … 1), y = the speed in UV units per second,
-    /// z = 0, w = aeration. Empty without falls.
+    /// ribbon's arc length / UvLength continued; Custom0 x = how far down (0 … 1) + twice the width at the lip in quarters
+    /// of a metre, a whole number; y = the seconds a drop falls, z = 0, w = aeration. Empty without falls.
     /// </summary>
     public RiverMeshData FallMesh { get; private set; } = new([], [], [], [], []);
 
@@ -442,7 +442,8 @@ internal sealed class RiverBuilder
             var bottom = _centres[foot];
             var run = new Vector2(bottom.X - top.X, bottom.Z - top.Z);
             var drop = top.Y - bottom.Y;
-            var lipSpeed = _speeds[lip];
+            var seconds = MathF.Sqrt(2f * MathF.Max(drop, 0f) / Gravity);
+            var width = 2f * MathF.Round(_halfWidths[lip] * 8f);
             var first = v;
             var arc = 0f;
             var previous = top;
@@ -458,7 +459,6 @@ internal sealed class RiverBuilder
                 var right = r.LengthSquared() > 1e-8f ? Vector3.Normalize(r) : Right(_tangents[lip]);
                 var normal = Vector3.Normalize(Vector3.Cross(right, tangent));
                 var hw = (_halfWidths[lip] * (1f - s) + _halfWidths[foot] * s) * (1f - 0.12f * MathF.Sin(MathF.PI * s));
-                var speed = MathF.Sqrt(lipSpeed * lipSpeed + 2f * Gravity * drop * s * s) / uvLength;
                 var aeration = 0.15f + 0.85f * Smoothstep(0f, 0.55f, s);
                 for (var j = 0; j < columns; j++)
                 {
@@ -467,7 +467,7 @@ internal sealed class RiverBuilder
                     _fallPositions[v] = position;
                     _fallNormals[v] = normal;
                     _fallUvs[v] = new Vector2(u, (_offsets[lip] + arc) / uvLength);
-                    _fallCustom0[v] = new Vector4(s, speed, 0f, aeration);
+                    _fallCustom0[v] = new Vector4(s + width, seconds, 0f, aeration);
                     bounds = bounds.Encapsulate(position);
                     v++;
                 }

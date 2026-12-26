@@ -177,7 +177,7 @@ public sealed class Surfs
                     var from = middle - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z);
                     shown = new SurfPatch(water.Shared, new Vector4(from, axis.X, axis.Y), new Vector4(rests ? 0f : water.Settings.Size, water.Settings.Cells, Blend, 1f),
                         it.Place.Origin.Y - world3D.RenderOrigin.Y,
-                        new Vector4(it.Surroundings - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z), 1f / SurroundingSpacing, SurfWater.SurroundingHeights),
+                        new Vector4(it.Surroundings - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z), 1f / SurroundingSpacing, SurfWater.SurroundingHeights), ocean.Material,
                         it.Tracks?.Buffers, it.Tracks?.Place(world3D.RenderOrigin) ?? default);
                 }
 
@@ -254,11 +254,17 @@ public sealed class Surfs
         var move = Math.Max(cells / MovesPerSide, 1);
         var away = (new Vector2(eye.X, eye.Z) - Middle(it, axis, settings.Size / cells)) * (cells / settings.Size / move);
         var (x, z) = ((int)Vector2.Dot(away, axis) * move, (int)Vector2.Dot(away, new Vector2(-axis.Y, axis.X)) * move);
-        if (x == 0 && z == 0)
+        // Tiles of the ground may have come or gone.
+        var sameGround = GroundsAround(Middle(it, axis, settings.Size / cells), settings.Size / 2f) == it.GroundsRead;
+        if (sameGround && x == 0 && z == 0)
             return default;
         (it.X, it.Z) = (it.X + x, it.Z + z);
-        MoveGround(it, axis, x, z, settings);
-        var had = it.HasShore;
+        if (sameGround)
+            MoveGround(it, axis, x, z, settings);
+        else
+            ReadGround(it, axis, settings);
+        it.GroundsRead = GroundsAround(Middle(it, axis, settings.Size / cells), settings.Size / 2f);
+        var had = it.HasShore && sameGround;
         it.HasShore = IsShore(it.Ground);
         // Water that rested is not of this time: all of it begins anew.
         return had ? (x, z) : (cells, cells);
@@ -305,13 +311,17 @@ public sealed class Surfs
         if (it.RowsRead == Side)
         {
             var away = Vector2.Abs(new Vector2(eye.X, eye.Z) - it.Surroundings - new Vector2(Half));
-            if (MathF.Max(away.X, away.Y) < SurroundingReach)
+            if (MathF.Max(away.X, away.Y) < SurroundingReach && GroundsAround(it.Surroundings + new Vector2(Half), Half) == it.GroundsAround)
                 return;
             it.RowsRead = 0;
         }
 
         if (it.RowsRead == 0)
+        {
             it.NextSurroundings = new Vector2(MathF.Round((eye.X - Half) / SurroundingSpacing), MathF.Round((eye.Z - Half) / SurroundingSpacing)) * SurroundingSpacing;
+            it.GroundsAround = GroundsAround(it.NextSurroundings + new Vector2(Half), Half);
+        }
+
         var until = first ? Side : it.RowsRead + SurroundingRows;
         for (; it.RowsRead < until; it.RowsRead++)
         {
@@ -367,10 +377,31 @@ public sealed class Surfs
         }
 
         it.Ground = new float[settings.Cells * settings.Cells];
-        for (var z = 0; z < settings.Cells; z++)
-            Read(it, axis, z, 0, settings.Cells, settings);
+        ReadGround(it, axis, settings);
+        it.GroundsRead = GroundsAround(Middle(it, axis, settings.Size / settings.Cells), settings.Size / 2f);
         it.HasShore = IsShore(it.Ground);
         return it.Ground;
+    }
+
+    private void ReadGround(Shown it, Vector2 axis, in SurfSettings settings)
+    {
+        for (var z = 0; z < settings.Cells; z++)
+            Read(it, axis, z, 0, settings.Cells, settings);
+    }
+
+    /// <summary>At which of 5 × 5 places in a square there is a terrain, a bit each: the tiles of a streamed ground come after the camera is there, and what was read before is not of them.</summary>
+    /// <param name="middle">The middle of the square.</param>
+    /// <param name="reach">From there to its sides.</param>
+    private uint GroundsAround(Vector2 middle, float reach)
+    {
+        var there = 0u;
+        for (var i = 0; i < 25; i++)
+        {
+            var at = middle + new Vector2(i % 5 - 2, i / 5 - 2) * (reach / 2f);
+            there |= _world.Terrains.At(at.X, at.Y) is null ? 0u : 1u << i;
+        }
+
+        return there;
     }
 
     // Heights of the terrain into a row of cells, from `first` on. The sea is no deeper for the simulation than where there is no terrain: its steps are too long for that.
@@ -417,6 +448,8 @@ public sealed class Surfs
         public int X; // cells from the entity to the middle, along its axes
         public int Z;
         public bool HasShore;
+        public uint GroundsRead; // GroundsAround when Ground was read
+        public uint GroundsAround; // and when Heights were
         public float[] Heights = []; // of the surroundings
         public Vector2 Surroundings; // the place of the first of them
         public Vector2 NextSurroundings;
