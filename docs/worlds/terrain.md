@@ -207,6 +207,7 @@ with their own terrain's splat maps; no other wiring. Several terrains can share
 | `TilingMeters` | 4 | world metres per repeat (layer UV = world XZ ÷ tiling) |
 | `HeightBlendContrast` | 0.2 | 0 = the higher layer wins outright; 1 = a soft weight blend |
 | `Tint`, `NormalScale` | white, 1 | multiplies the albedo; scales the normal map's slopes |
+| `Porosity` | 0 | How much water the ground soaks up: where the waves of a [`Surf`](surf.md#wet-sand) have been it is dark and smooth. Sand is 1 |
 
 | `TerrainSplatMaterial3D` | Default | What |
 |---|---|---|

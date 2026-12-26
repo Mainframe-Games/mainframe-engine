@@ -165,6 +165,12 @@ public struct Surf()
     /// <summary>Seconds until ground that a wave has reached is dry again.</summary>
     public float DryTime = 45f;
 
+    /// <summary>
+    /// In an <see cref="Ocean"/>, has the square go with the camera, so that one of them does for a whole coast. The entity gives the sea level and the directions of the sides then,
+    /// not the place. Without an ocean it does nothing.
+    /// </summary>
+    public bool FollowCamera;
+
     /// <summary>False hides it. It runs on.</summary>
     public bool Visible = true;
 

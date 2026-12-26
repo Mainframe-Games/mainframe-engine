@@ -241,6 +241,7 @@ struct WaterFlow
     float2 off1;
     float  w0;
     float  w1;
+    float2 flow; // m/s
 };
 
 WaterFlow waterFlow(float2 vertexFlow, float2 xz)
@@ -253,6 +254,7 @@ WaterFlow waterFlow(float2 vertexFlow, float2 xz)
     WaterFlow f;
     f.w0 = 1.0 - abs(2.0 * p0 - 1.0);
     f.w1 = 1.0 - f.w0;
+    f.flow = flow;
     f.off0 = flow * (p0 * cycle);
     f.off1 = flow * (p1 * cycle);
     return f;
@@ -353,17 +355,22 @@ float waterRough(float2 p)
 }
 
 // The foam that a Surf simulates, in bubbles and streaks: `amount` says how much of the noise shows, up to all of it, which the
-// foam texture does not (kFoamCoverage).
-float surfFroth(float2 xz, float amount)
+// foam texture does not (kFoamCoverage). `footprint`: metres per pixel; up close the bubbles get smaller ones between them.
+float surfFroth(float2 xz, float amount, float footprint)
 {
     const float2x2 turn = float2x2(0.829, 0.559, -0.559, 0.829); // away from the axes of the world and of the simulation's cells
     float2 p = mul(turn, originToWorldXZ(xz));
     float wide = waterRough(p * 0.45 + 5.1);
     p += 0.9 * (float2(wide, waterNoise(p.yx * 0.8 + 9.7)) - 0.5); // bends what is left of the grid
     float bubbles = 0.65 * waterRough(p * 1.9) + 0.35 * waterNoise(mul(p, turn) * 11.0);
+    float close = 1.0 - smoothstep(0.004, 0.016, footprint);
+    if (close > 0.0)
+        bubbles += close * (0.30 * (waterNoise(p * 27.0) - 0.5) + 0.22 * (waterNoise(mul(p, turn) * 61.0) - 0.5));
     amount *= 0.6 + 0.6 * wide; // no wave breaks evenly
     return smoothstep(1.0 - amount, 1.25 - 0.75 * amount, bubbles + 0.15);
 }
+
+static const float kFrothCycle = 0.9; // seconds
 
 // Foam coverage 0..1: shore (shallow column, the ribbon's edges), vertex foam (rapids, plunges), fast flow and the
 // ocean's surf bands mask the flow-advected foam texture.
@@ -400,7 +407,15 @@ float waterFoam(float column, float2 uv, float4 water, float2 xz, float2 dx, flo
 
     float white = 0.0;
     if (surfFoam * surfShare > 0.02)
-        white = lerp(surfFroth(xz - f.off1, surfFoam), surfFroth(xz - f.off0, surfFoam), f.w0) * smoothstep(0.02, 0.12, surfFoam) * 0.92 * surfShare;
+    {
+        // Phases of its own, shorter than the ripples': water that runs up the sand is fast, and pulled the foam into shards.
+        float t = frame.clip.z / kFrothCycle + waterNoise(originToWorldXZ(xz) * 0.35);
+        float p0 = frac(t);
+        float p1 = frac(t + 0.5);
+        float size = max(length(dx), length(dy));
+        white = lerp(surfFroth(xz - f.flow * (p1 * kFrothCycle), surfFoam, size), surfFroth(xz - f.flow * (p0 * kFrothCycle), surfFoam, size), 1.0 - abs(2.0 * p0 - 1.0))
+              * smoothstep(0.02, 0.12, surfFoam) * 0.92 * surfShare;
+    }
 
     // Surf: bands of constant b move towards shallower water as time passes, faded out towards the surf depth. The
     // band phase's change across the pixel (derivatives taken here, outside the branch) is its footprint: once a pixel
