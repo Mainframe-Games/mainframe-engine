@@ -23,6 +23,7 @@ just mfe terrain generate Assets/Worlds/alps.mfres                 # writes Asse
 - `generate` prints the time, the lowest and highest point, the shares of flat (under 10°) and steep ground (over 40°), and the *pits*, points lower than all around them. Rain would stand there. [`HydraulicErosion`](#water) leaves none above the sea. The beds of lakes and rivers do not count.
 - **Work done by hand is safe.** The terrain remembers what the generator wrote (`TerrainData.GeneratedHash`). When the heights or the paint were changed since, or were never generated, `generate` writes nothing and says so. `--force`
   replaces them. Foliage of a terrain of the same size stays either way, and so do paint and water when the recipe makes none. **Water that you painted is replaced** by a recipe with `RiversAndLakes`, without asking.
+- **In the running game**, [edit mode](../tools/edit-mode.md#terrain-recipes) (F9) lists the recipe of a selected terrain, and makes the terrain again while you drag its numbers.
 - `new --size 8192`, or any size above 2048, makes a [world of tiles](terrain-worlds.md#make-one). `generate` and `render` know it by themselves.
 - `--json` gives the numbers to a script or an agent.
 
