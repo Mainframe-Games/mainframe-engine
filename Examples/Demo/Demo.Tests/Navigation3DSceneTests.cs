@@ -4,7 +4,7 @@ using MainframeEngine.Ecs;
 
 namespace Demo.Tests;
 
-/// <summary>Navigation 3D: the saved grid is what a bake of the walls gives, the mannequins walk to the target and to the next one, and the controls.</summary>
+/// <summary>Navigation A* 3D: the saved grid is what a bake of the walls gives, the mannequins walk to the target and to the next one, and the controls.</summary>
 [Collection(nameof(SerialRmlUi))]
 public sealed class Navigation3DSceneTests() : ChaserSceneTest("navigation_3d", Navigation3DScene.ChaserCount)
 {
