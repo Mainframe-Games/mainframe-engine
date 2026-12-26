@@ -11,16 +11,14 @@ internal static class BeachView
     private const float SeaReach = 1500f;
 
     /// <param name="world">Gets the entities.</param>
-    /// <param name="size">Metres along each side of the patch.</param>
-    /// <param name="cells">Cells of the water along each side.</param>
-    /// <param name="surface">Height, depth and slope of the water.</param>
-    /// <param name="drift">Its foam and flow, and how wet the sand is.</param>
+    /// <param name="water">The water.</param>
     /// <param name="sand">The sand, if it moves.</param>
-    public static void Spawn(World world, float size, int cells, Texture2D surface, Texture2D drift, Sand? sand)
+    public static void Spawn(World world, SurfWater water, Sand? sand)
     {
+        var (size, cells) = (water.Settings.Size, water.Settings.Cells);
         var ground = new ShaderMaterial { Shader = ResourceLoader.Load<Shader>("Assets/Shaders/ground.slang") };
-        ground.SetShaderParameter("surface", surface);
-        ground.SetShaderParameter("drift", drift);
+        ground.SetShaderParameter("surface", water.Surface);
+        ground.SetShaderParameter("drift", water.Drift);
         ground.SetShaderParameter("patchSize", size);
         sand?.Show(ground);
         var half = size / 2f;
@@ -34,14 +32,10 @@ internal static class BeachView
         foreach (var (middle, radius) in Shores.Rocks)
             Add(world, Rock(middle, radius), ground);
 
-        var sea = new ShaderMaterial { Shader = ResourceLoader.Load<Shader>("Assets/Shaders/surf.slang") };
-        sea.SetShaderParameter("surface", surface);
-        sea.SetShaderParameter("drift", drift);
-        sea.SetShaderParameter("patchSize", size);
-        Add(world, Sheet(inside, inside, size), sea, castsShadows: false);
+        Add(world, Sheet(inside, inside, size), water.Material, castsShadows: false);
         var away = Growing(half, SeaReach, 0.5f).Select(static x => -x).Reverse().ToArray();
         float[] along = [.. Growing(half, SeaReach, 0.5f).Skip(1).Select(static z => -z).Reverse(), .. inside, .. Growing(half, SeaReach, 0.5f).Skip(1)];
-        Add(world, Sheet(away, along, size), sea, castsShadows: false);
+        Add(world, Sheet(away, along, size), water.Material, castsShadows: false);
     }
 
     private static void Add(World world, ArrayMesh mesh, Material material, bool castsShadows = true) =>

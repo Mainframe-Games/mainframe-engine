@@ -1,0 +1,14 @@
+{
+  "format": 2,
+  "uid": "res_49fd6cd6b9be",
+  "type": "TerrainData",
+  "props": {
+    "ResourceName": "island",
+    "SizeMeters": 256,
+    "VertexSpacing": 0.5,
+    "ChunkMeters": 32,
+    "HeightMin": -32,
+    "HeightMax": 32,
+    "GeneratedHash": "3b7cd20d7837882f"
+  }
+}

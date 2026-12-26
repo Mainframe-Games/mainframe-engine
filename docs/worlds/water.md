@@ -456,6 +456,8 @@ private static void Wade(ref Walk walk, in LocalTransform place, Res<WaterQuerie
 
 ## Open ocean
 
+For waves that break and run up a beach there is [`Surf`](surf.md), which simulates a square of water.
+
 G8c.10–G8c.11, [ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md), asked for by
 [#258](https://github.com/Mainframe-Games/mainframe-engine/issues/258) (Walkaway's strategy camera, 70 m to 2300 m). A sea
 is `WaterMaterial3D` with the exports below, on a plain plane (G8c.10) or on an `Ocean` (G8c.11). Every new export

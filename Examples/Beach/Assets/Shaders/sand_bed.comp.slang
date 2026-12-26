@@ -1,4 +1,4 @@
-import shallow_water;
+import mainframe.shallow_water;
 import sand;
 // The bed: water carries sand along by the formula of Meyer-Peter and Müller, and what is too steep slides. What leaves one cell over an
 // edge enters the other, so no sand is made or lost. Runs twice a frame, from `bed` to `next` and back.

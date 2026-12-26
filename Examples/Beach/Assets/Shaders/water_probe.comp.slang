@@ -1,8 +1,8 @@
-import shallow_water;
+import mainframe.shallow_water;
 import floating;
 // The water at the points of each floating body, for the forces on it (Floating.cs): the height of the surface, the depth and the flow along x and z.
 
-[[vk::push_constant]] ConstantBuffer<WaterPush> push;
+[[vk::push_constant]] ConstantBuffer<FloatingPush> push;
 StructuredBuffer<FloatingBody> bodies;
 StructuredBuffer<float4> water;
 StructuredBuffer<float> bed;
