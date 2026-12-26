@@ -1286,7 +1286,7 @@ internal sealed partial class ProbeBakeSceneBuilder(bool fingerprintOnly = false
         }
     }
 
-    private Vector3[] LayerAlbedos(Material? material)
+    internal Vector3[] LayerAlbedos(Material? material)
     {
         if (material is not TerrainSplatMaterial3D splat)
             return [];

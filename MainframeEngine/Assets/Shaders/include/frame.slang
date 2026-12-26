@@ -1,4 +1,4 @@
-// Per-frame shared set 0, binding 0: the camera (FrameContext / FrameData in C#, std140, 1264 bytes).
+// Per-frame shared set 0, binding 0: the camera (FrameContext / FrameData in C#, std140, 1296 bytes).
 // Binding 1 of the same set is the lights UBO (lights.slang, default LIGHTS_SET 0 / LIGHTS_BINDING 1), bindings 2-4 the
 // sky lighting (environment.slang), binding 5 the screen-space occlusion (ambient_occlusion.slang: AO, contact shadow,
 // bent normal), binding 6 the light probe volume (probes.slang, ADR 0170), binding 7 the terrain macro texture
@@ -38,7 +38,8 @@ struct FrameData
     float4 probeCounts;       // x, y (layers), z = probes per axis, w = bounce energy
     float4 probeLayers0;      // terrain-following: layer heights above the ground (m), layers 0-3
     float4 probeLayers1;      // layers 4-7
-    float4 probeTint;         // rgb = the occlusion tint (linear; LightProbeVolume.OcclusionTint, probeSkyLight), w unused
+    float4 probeTint;         // rgb = the occlusion tint (linear; LightProbeVolume.OcclusionTint, probeSkyLight), w = further cascades (0 to 2)
+    float4 probeCascades[2];  // the cascades after the first (ADR 0448): xyz = probe (0, 0, 0), w = 1 / spacing (1/m)
     // ADR 0174: an upscaled main view samples material textures at the output resolution's level of detail.
     float mipBias;            // log2(render scale): -0.42 at 0.75; 0 at native and in every other view
     float mipScale;           // exp2(mipBias): the factor on UV gradients (materialGrad)
