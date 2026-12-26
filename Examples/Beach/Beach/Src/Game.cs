@@ -6,7 +6,17 @@ public static class Game
 {
     public static void Setup(GameSetup game)
     {
-        // The island has the water of the engine alone.
+        // The coast and the island have the water of the engine alone.
+        if (game.World.Resource<SceneEntities>().Find("camera") is { IsNull: false } camera && game.World.TryGet<CoastWalk>(camera, out var walk))
+        {
+            CoastSystems.AddSystems(game.Schedules);
+            if (walk.Trial)
+            {
+                game.World.SetResource(new CoastTrial(game.World));
+                CoastTrialSystems.AddSystems(game.Schedules);
+            }
+        }
+
         if (game.World.Resource<SceneEntities>().Find("water") is not { IsNull: false } entity)
             return;
         WaterSystems.AddSystems(game.Schedules);

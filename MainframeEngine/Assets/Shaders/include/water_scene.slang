@@ -22,7 +22,7 @@ struct WaterScenePush
     float4 ssr;        // x = Hi-Z iteration budget, y = 0, z = max distance (m; 0 = the screen edge), w = thickness (m)
     float4 extra;      // x = the surface's TAA reactivity (scene alpha 1 - x), y = the copy's last level, z = how far SSR's normal is smoothed (1 - ReflectionRipple), w = 0
     float4 surfPlace;  // the Surf in this ocean (surf_patch.slang): xy = its middle's XZ relative to the render origin, zw = its x axis in the world
-    float4 surfGrid;   // x = metres along a side (0: there is none), y = cells along a side, z = metres over which it blends in at its sides, w = 0
+    float4 surfGrid;   // x = metres along a side (0: there is none), y = cells along a side, z = metres over which it blends in at its sides, w = 1 where there is a beach, also while its water rests
 };
 
 [[vk::push_constant]] ConstantBuffer<WaterScenePush> waterScene;

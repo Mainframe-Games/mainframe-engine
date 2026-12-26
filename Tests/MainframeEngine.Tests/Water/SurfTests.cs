@@ -78,4 +78,30 @@ public class SurfTests
 
         Assert.Equal(0, allocated);
     }
+
+    [Theory]
+    [InlineData(3, 0)]
+    [InlineData(-3, 0)]
+    [InlineData(0, 5)]
+    [InlineData(2, -4)]
+    [InlineData(-7, 6)]
+    [InlineData(40, 40)]
+    public void AMoveKeepsTheGroundOfTheCellsThatStay(int x, int z)
+    {
+        const int Cells = 16;
+        var before = new float[Cells * Cells];
+        for (var i = 0; i < before.Length; i++)
+            before[i] = i;
+        var after = (float[])before.Clone();
+
+        Surfs.Shift(after, Cells, x, z);
+
+        for (var toZ = 0; toZ < Cells; toZ++)
+            for (var toX = 0; toX < Cells; toX++)
+            {
+                var (fromX, fromZ) = (toX + x, toZ + z);
+                if (fromX is >= 0 and < Cells && fromZ is >= 0 and < Cells)
+                    Assert.Equal(before[fromZ * Cells + fromX], after[toZ * Cells + toX]);
+            }
+    }
 }

@@ -35,11 +35,12 @@ public readonly record struct SurfSettings()
 /// <param name="Time">Seconds.</param>
 internal readonly record struct OceanFrame(OceanWaves Waves, Vector2 Middle, Vector2 Across, double Time);
 
-/// <summary>Where the ocean of a world draws the simulated water of a <see cref="Ecs.Surf"/> (include/surf_patch.slang).</summary>
+/// <summary>Where the ocean of a world draws the simulated water of a <see cref="Ecs.Surf"/> (include/surf_patch.slang) and wets the ground (Terrain/TerrainSplat.vk.frag.slang).</summary>
 /// <param name="Cells"><see cref="SurfWater.Shared"/>; null when there is none.</param>
 /// <param name="Place">The middle's XZ relative to the render origin, and the x axis of the patch in the world.</param>
-/// <param name="Grid">Metres and cells along a side, and the metres over which it blends in; zero when there is none.</param>
-internal readonly record struct SurfPatch(GpuStorageBuffer? Cells, Vector4 Place, Vector4 Grid);
+/// <param name="Grid">Metres and cells along a side, the metres over which it blends in, and 1; the first is 0 while the water rests, all are when there is none.</param>
+/// <param name="Level">The height of the still sea relative to the render origin.</param>
+internal readonly record struct SurfPatch(GpuStorageBuffer? Cells, Vector4 Place, Vector4 Grid, float Level);
 
 /// <summary>
 /// A square of water that is simulated on the GPU: waves come in at the side of -X, break, run up the ground and drain back (docs/worlds/surf.md). It knows only
@@ -63,6 +64,10 @@ public sealed class SurfWater : IDisposable
     private record struct Push(int Cells, float CellSize, float Step, float Manning, float SeaBand, float SeaDepth, float FoamLife, float Soaking, float Elapsed, float DryTime, int FirstWave, int WaveCount,
         int AllSides, float Pad = 0f);
 
+    // ShiftPush in shift.comp.slang.
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct ShiftPush(int Cells, float CellSize, int MovedX, int MovedZ, int WaveCount, int Pad = 0);
+
     private readonly RenderServer _render;
     private readonly float _seaDepth;
     private readonly bool _inOcean;
@@ -76,11 +81,18 @@ public sealed class SurfWater : IDisposable
     private readonly ComputeShader _publish = new("Assets/Surf/publish.comp.slang");
     private readonly ComputeShader _carry = new("Assets/Surf/drift.comp.slang");
     private readonly ComputeShader? _share;
+    private readonly GpuStorageBuffer<float>? _nextWetness;
+    private readonly ComputeShader? _shift;
+    private readonly ComputeShader? _settle;
+    private readonly ComputePass? _shiftPass;
+    private readonly ComputePass? _settlePass;
     private readonly List<ComputePass> _passes = [];
     private readonly ComputePass _publishPass;
     private StepClock _clock;
     private int _enabled;
     private OceanFrame _ocean;
+    private bool _rests;
+    private bool _moved; // since the last Advance
 
     /// <param name="render">Runs the passes. It needs the Vulkan renderer.</param>
     /// <param name="settings">Size and waves.</param>
@@ -126,6 +138,15 @@ public sealed class SurfWater : IDisposable
         Wetness = new GpuStorageBuffer<float>(count);
         Wetness.SetData(new float[count]);
         (_surface, _drift) = (new ComputeTexture(cells, cells), new ComputeTexture(cells, cells));
+
+        if (inOcean)
+        {
+            _nextWetness = new GpuStorageBuffer<float>(count);
+            (_shift, _settle) = (new ComputeShader("Assets/Surf/shift.comp.slang"), new ComputeShader("Assets/Surf/settle.comp.slang"));
+            _shiftPass = Launch(new ComputePass("Surf shift") { Kernel = _shift }, new ShiftPush(cells, CellSize, 0, 0, WaveCount), ("water", State.Read()), ("bed", Bed.Read()), ("wetness", Wetness.Read()), ("waves", _waveBuffer.Read()),
+                ("next", _next.ReadWrite()), ("nextWetness", _nextWetness.ReadWrite()));
+            _settlePass = Launch(new ComputePass("Surf settle") { Kernel = _settle }, cells, ("moved", _next.Read()), ("movedWetness", _nextWetness.Read()), ("water", State.ReadWrite()), ("wetness", Wetness.ReadWrite()));
+        }
 
         for (var i = 0; i < most; i++)
         {
@@ -207,9 +228,47 @@ public sealed class SurfWater : IDisposable
     /// <summary>The waves of the frame that the next <see cref="Advance"/> prepares.</summary>
     internal void FollowOcean(in OceanFrame ocean) => _ocean = ocean;
 
+    /// <summary>
+    /// Has the patch cover other ground from the next frame on: the water that is still inside stays where it is in the world, and the rest begins with the ocean's waves. Between
+    /// <see cref="FollowOcean"/>, with the new middle, and <see cref="Advance"/>.
+    /// </summary>
+    /// <param name="x">Cells along x that the middle moved.</param>
+    /// <param name="z">Cells along z.</param>
+    /// <param name="ground">The heights at the new place, as in the constructor.</param>
+    internal void Move(int x, int z, ReadOnlySpan<float> ground)
+    {
+        Bed.SetData(ground);
+        _shiftPass!.SetPushData(new ShiftPush(Settings.Cells, CellSize, x, z, WaveCount));
+        (_shiftPass.Enabled, _settlePass!.Enabled) = (true, true);
+        _moved = true;
+    }
+
+    /// <summary>Has nothing run until the next <see cref="Advance"/>, for a patch without a shore.</summary>
+    internal void Rest()
+    {
+        if (_rests)
+            return;
+        _rests = true;
+        foreach (var pass in _passes)
+            pass.Enabled = false;
+        if (_shiftPass is not null)
+            (_shiftPass.Enabled, _settlePass!.Enabled) = (false, false);
+        _enabled = 0;
+    }
+
     /// <summary>Has the next frame take the steps that are due after <paramref name="delta"/> seconds. Once a frame.</summary>
     public void Advance(float delta)
     {
+        if (_rests)
+        {
+            for (var i = _waves.Length / WaveCount * 2; i < _passes.Count; i++)
+                _passes[i].Enabled = true;
+            _rests = false;
+        }
+
+        if (_shiftPass is { } shift && shift.Enabled != _moved)
+            (shift.Enabled, _settlePass!.Enabled) = (_moved, _moved);
+        _moved = false;
         var due = _clock.Take(delta);
         for (var i = Math.Min(due, _enabled) * 2; i < Math.Max(due, _enabled) * 2; i++)
             _passes[i].Enabled = i < due * 2;
@@ -240,9 +299,10 @@ public sealed class SurfWater : IDisposable
         _render.SetGlobalShaderParameter("surf_depth", _seaDepth);
     }
 
-    // The last step of the frame ends at the time that the ocean is drawn at.
+    // The last step of the frame ends at the time that the ocean is drawn at. A move needs the waves in a frame without a step too.
     private void SendOcean(int steps)
     {
+        steps = Math.Max(steps, 1);
         for (var i = 0; i < steps; i++)
             _ocean.Waves.CopyTo(_waves.AsSpan(i * WaveCount, WaveCount), _ocean.Middle, _ocean.Across, _ocean.Time - (steps - 1 - i) * (double)StepSeconds);
         _waveBuffer.SetData(_waves);
@@ -269,16 +329,25 @@ public sealed class SurfWater : IDisposable
 
     private ComputePass Add(string name, ComputeShader kernel, GpuStorageBuffer<Vector4>? water, params ReadOnlySpan<(string Name, ComputeBinding Binding)> others)
     {
-        var pass = new ComputePass(name) { Kernel = kernel, Enabled = false };
+        var pass = new ComputePass(name) { Kernel = kernel };
         if (water is not null)
             pass.Bindings["water"] = water.Read();
-        foreach (var (other, binding) in others)
-            pass.Bindings[other] = binding;
-        pass.SetPushData(PushFor(_passes.Count / 2 < _waves.Length / WaveCount ? _passes.Count / 2 : 0));
+        Launch(pass, PushFor(_passes.Count / 2 < _waves.Length / WaveCount ? _passes.Count / 2 : 0), others);
+        _passes.Add(pass);
+        return pass;
+    }
+
+    // Off, until a frame needs it.
+    private ComputePass Launch<T>(ComputePass pass, in T push, params ReadOnlySpan<(string Name, ComputeBinding Binding)> bindings)
+        where T : unmanaged
+    {
+        pass.Enabled = false;
+        foreach (var (binding, buffer) in bindings)
+            pass.Bindings[binding] = buffer;
+        pass.SetPushData(push);
         var groups = ((uint)Settings.Cells + GroupSize - 1) / GroupSize;
         pass.Dispatch(groups, groups);
         _render.AddComputePass(pass, ComputeStage.BeforeShadows);
-        _passes.Add(pass);
         return pass;
     }
 
@@ -288,6 +357,12 @@ public sealed class SurfWater : IDisposable
         foreach (var pass in _passes)
             _render.RemoveComputePass(pass);
         _passes.Clear();
+        if (_shiftPass is not null)
+        {
+            _render.RemoveComputePass(_shiftPass);
+            _render.RemoveComputePass(_settlePass!);
+        }
+
         State.Dispose();
         Wetness.Dispose();
         Bed.Dispose();
@@ -295,6 +370,9 @@ public sealed class SurfWater : IDisposable
         _waveBuffer.Dispose();
         Shared?.Dispose();
         _share?.Dispose();
+        _nextWetness?.Dispose();
+        _shift?.Dispose();
+        _settle?.Dispose();
         _surface.Dispose();
         _drift.Dispose();
         _flow.Dispose();

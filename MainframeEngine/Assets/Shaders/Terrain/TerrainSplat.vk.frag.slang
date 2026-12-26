@@ -17,17 +17,18 @@
 #include "fog.slang"
 #include "decals.slang"
 #include "hex_tiling.slang"
+#include "surf_cells.slang"
 
 static const int kMaxLayers = 12;
 
 // TerrainSplatParams in C# (std140, 432 bytes).
 struct TerrainSplatParams
 {
-    float4 layers[12]; // x = 1 / tiling (repeats per metre), y = height blend contrast, z = normal scale, w = unused
+    float4 layers[12]; // x = 1 / tiling (repeats per metre), y = height blend contrast, z = normal scale, w = porosity
     float4 tints[12];  // rgb = linear tint
     float4 bands;     // x = detail distance, y = far distance, z = 1 / far tiling scale, w = macro strength
     float4 slope;     // x = cos(triplanar start), y = cos(triplanar end), z = 1 / macro scale (m), w = layer count
-    float4 options;   // x = hex-tiling on (1/0), y = height from heightLayers.r (1) or albedo.a (0)
+    float4 options;   // x = hex-tiling on (1/0), y = height from heightLayers.r (1) or albedo.a (0), z = the highest porosity of a layer
 };
 
 [[vk::binding(0, 2)]] ConstantBuffer<TerrainSplatParams> splat;
@@ -38,6 +39,17 @@ struct TerrainSplatParams
 [[vk::binding(5, 2)]] Texture2DArray ormLayers;    // linear: R = occlusion, G = roughness, B = metallic
 [[vk::binding(6, 2)]] Texture2DArray weightMaps;  // layer 0: layers 0–3, 1: 4–7, 2 (only when the terrain has it): 8–11
 [[vk::binding(7, 2)]] Texture2DArray heightLayers; // R = height (BC4); RGBA8 arrays bind the albedo (options.y = 0: its alpha)
+[[vk::binding(8, 2)]] StructuredBuffer<uint4> surfCells; // the simulated water over the ground (ADR 0449); read only when surf.grid says there is one
+
+// MeshRenderer.SurfPush in C# (48 bytes at offset 0): the Surf in the ocean of this world.
+struct SurfPush
+{
+    float4 patch; // SurfPatch.Place
+    float4 grid;  // SurfPatch.Grid; w = 1 where there is a beach
+    float4 sea;   // x = the still sea's height relative to the render origin
+};
+
+[[vk::push_constant]] ConstantBuffer<SurfPush> surf;
 
 struct FsIn
 {
@@ -62,6 +74,7 @@ struct LayerSample
     float4 albedo;
     float3 N;
     float3 orm;
+    float porosity;
 };
 
 // ── Hashes and noise ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -134,6 +147,7 @@ LayerSample toWorld(LayerTexel t, float3 Ngeo, float3 ua, float3 va, float3 na)
     s.albedo = t.albedo;
     s.N = whiteout(t.n, Ngeo, ua, va, na);
     s.orm = t.orm;
+    s.porosity = 0.0;
     return s;
 }
 
@@ -160,6 +174,7 @@ LayerSample mixSamples(LayerSample a, LayerSample b, float t)
     r.albedo = lerp(a.albedo, b.albedo, t);
     r.N = lerp(a.N, b.N, t);
     r.orm = lerp(a.orm, b.orm, t);
+    r.porosity = lerp(a.porosity, b.porosity, t);
     return r;
 }
 
@@ -185,6 +200,7 @@ LayerSample sampleLayer(int layer, float3 P, float3 dPdx, float3 dPdy, float til
     LayerSample tri;
     tri.albedo = x.albedo * blend.x + y.albedo * blend.y + z.albedo * blend.z;
     tri.N = x.N * blend.x + y.N * blend.y + z.N * blend.z;
+    tri.porosity = 0.0;
     tri.orm = x.orm * blend.x + y.orm * blend.y + z.orm * blend.z;
     return triplanar >= 1.0 ? tri : mixSamples(planar, tri, triplanar);
 }
@@ -269,6 +285,7 @@ LayerSample shadeBand(float w[kMaxLayers], int count, float3 P, float3 dPdx, flo
     r.albedo = float4(0.0);
     r.N = float3(0.0);
     r.orm = float3(0.0);
+    r.porosity = 0.0;
     for (int k = 0; k < 4; k++)
     {
         if (weight[k] <= 0.0)
@@ -277,8 +294,41 @@ LayerSample shadeBand(float w[kMaxLayers], int count, float3 P, float3 dPdx, flo
         r.albedo += float4(samples[k].albedo.rgb * splat.tints[index[k]].rgb, samples[k].albedo.a) * b;
         r.N += samples[k].N * b;
         r.orm += samples[k].orm * b;
+        r.porosity += splat.layers[index[k]].w * b;
     }
     return r;
+}
+
+// ── Wet ground ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+// Layers of noise from 0 to 1, each finer and turned against the one before, so no grid shows.
+float roughNoise(float2 p)
+{
+    const float2x2 turn = float2x2(1.6, 1.2, -1.2, 1.6);
+    float2 q = mul(turn, p) + 17.3;
+    return 0.57 * valueNoise(p) + 0.29 * valueNoise(q) + 0.14 * valueNoise(mul(turn, q) + 17.3);
+}
+
+static const float kRunUp = 0.45; // metres above the still sea that waves reach where they are not simulated
+
+// How wet the ground at P is (x), and how much of a film of water lies on it (y), which mirrors the sky for a few seconds. What a wave of the
+// simulation has reached dries from there; close above the sea the ground draws water up and stays damp.
+float2 groundWetness(float3 P)
+{
+    float above = P.y - surf.sea.x;
+    float2 xz = originToWorldXZ(P.xz);
+    // The edge runs unevenly through the sand, and around it the damp creeps on a little.
+    float2 astray = (float2(roughNoise(xz * 1.7), roughNoise(xz * 1.7 + 23.0)) - 0.5) * 0.7
+                  + (float2(valueNoise(xz * 9.0), valueNoise(xz * 9.0 + 41.0)) - 0.5) * 0.05;
+    float wide = roughNoise(xz * 0.35);
+    SurfSample s = surfSample(surfCells, surf.patch, surf.grid, P.xz + astray);
+    float reach = kRunUp * (0.6 + 0.8 * wide);
+    float lately = lerp(0.8 * (1.0 - smoothstep(0.3 * reach, reach, above)), s.wet, s.share);
+    float dampTo = 0.1 + 0.08 * (wide - 0.5);
+    float damp = 0.6 * (1.0 - smoothstep(dampTo - 0.08, dampTo + 0.08, above));
+    float drying = 0.3 * roughNoise(xz * 0.9 + 11.0); // in patches
+    float wet = smoothstep(0.02 + drying, 0.75 + drying, lately + 0.12 * (valueNoise(xz * 23.0) - 0.5) * lately);
+    return float2(max(wet, damp), smoothstep(0.6, 1.0, lately));
 }
 
 [shader("fragment")]
@@ -338,11 +388,21 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float len = length(N);
     N = len > 1e-5 ? N / len : Ngeo;
 
+    // Wet sand is darker and smoother than dry sand.
+    float3 orm = saturate(surface.orm);
+    if (surf.grid.w > 0.0 && splat.options.z > 0.0 && P.y - surf.sea.x < 4.0 && surface.porosity > 0.0)
+    {
+        float2 wetness = groundWetness(P) * surface.porosity;
+        albedo *= lerp(float3(1.0), float3(0.57, 0.52, 0.50), wetness.x);
+        orm.y = lerp(lerp(orm.y, min(orm.y, 0.55), wetness.x), min(orm.y, 0.3), wetness.y);
+        N = normalize(lerp(N, Ngeo, max(0.6 * wetness.x, 0.9 * wetness.y)));
+    }
+
     // G6.5: the decals over this chunk (tracks, scorch marks), before lighting.
     DecalSurface decal;
     decal.albedo = albedo;
     decal.N = N;
-    decal.orm = saturate(surface.orm);
+    decal.orm = orm;
     decal.emission = float3(0.0);
     if (input.inDecalMask != 0u)
         applyDecals(input.inDecalMask, P, dPdx, dPdy, Ngeo, decal);

@@ -23,6 +23,7 @@ world.Spawn(new LocalTransform(new Vector3(93f, seaLevel, 77f)) { Rotation = tow
 | `WaveHeight` | Metres the highest waves stand above the still sea. An ocean's waves have their own height | 0.6 |
 | `Roughness` | Manning's roughness of the ground, s/m^(1/3) | 0.02 |
 | `DryTime` | Seconds until ground that a wave has reached is dry | 45 |
+| `FollowCamera` | In an ocean, has the square go with the camera | false |
 
 `Examples/Beach/Assets/Scenes/island.mfscene` has one on a [generated](terrain-generation.md) island in an ocean.
 
@@ -32,18 +33,49 @@ An `Ocean` within half a metre of the level of a `Surf` drives it and draws it, 
 
 - **Waves.** The ocean's own 12 waves, at the time it is drawn at, are what the water is steered to in a band of 9 m along all four sides. A wave keeps to 0.4 of the depth there, so it does not break before it is in. The wind turns them as it
   turns the ocean's.
-- **Look.** There is no second mesh and no hole. `share.comp` packs the simulated cells into a buffer, and the ocean's shaders read height, slope, foam and flow from it over the square, blended in over the outer 6 m (`include/surf_patch.slang`).
+- **Look.** There is no second mesh and no hole. `share.comp` packs the simulated cells into a buffer, and the ocean's shaders read height, slope, foam and flow from it over the square, blended in over the outer 6 m (`include/surf_cells.slang`).
   Colour, ripples, reflections and refraction are the ocean's, so there is nothing to match along a seam; only the simulated foam has a pattern of its own, bubbles and streaks that can cover the water whole. Dry cells are not drawn.
+- **Shallows.** Seen from low down, a straight line through the water passes over a bed that falls away, and the green of the shallows ended in a line. At a beach the ocean follows the bent ray to the bed in the picture behind it, in 9 steps, and inside the
+  square it knows the depth from the simulation.
 - **Steep water.** At a beach the ocean bends the view of the bed only as far as the water is deep, does not mirror ripples that face away, and lets light through the front of a wave.
-- **One a world.** An ocean draws the first visible `Surf` in it.
+- **One a world.** An ocean draws the first visible `Surf` in it. For a coast, have it follow the camera.
 - **The bed** under the sea must reach far enough down that it fades out before the terrain ends, or its edge shows as a line.
+
+## Wet sand
+
+Ground of a [`TerrainSplatMaterial3D`](terrain.md) gets wet where its layer has a `Porosity`: 1 is sand, 0 (the default) looks the same wet and dry.
+
+```csharp
+new TerrainLayer { Name = "Sand", Porosity = 1f, ... }
+```
+
+- **Inside the square** a wave leaves the sand dark and with a film of water that mirrors the sky for a few seconds. It dries over `DryTime`, unevenly and in patches. The simulation's wetness is in the buffer that the ocean reads, so it costs no texture.
+- **Outside it**, up to about half a metre above the sea looks wet, for the coast goes on.
+- It needs an `Ocean` around the `Surf`. Close above the sea the sand is always damp.
+
+## Along a coast
+
+With `FollowCamera` one `Surf` does for a coast of any length. It needs an ocean; its entity then gives the sea level and the directions of the sides, and may stand anywhere.
+
+```csharp
+world.Spawn(new LocalTransform(new Vector3(0f, seaLevel, 0f)), new Surf { Size = 96f, StepsPerTick = 3, FollowCamera = true });
+```
+
+- **Moves.** The square moves in steps of a 32nd of its side. `shift.comp` hands each cell the water and wetness of the cell that was at its place in the world and `settle.comp` puts them back, so the water stays where it is.
+  New cells begin with the ocean's waves, in the band where those are mixed in anyway.
+- **Ground.** The terrain is read again for the new cells only. Ground a kernel changed goes back to the terrain's when the square moves.
+- **Rest.** Without ground between 6 m below and 1.5 m above the sea in the square, no kernel runs and the ocean draws the sea alone.
+- **Place.** `Res<Surfs>.Value.TryGetPlace(entity, out var place)` says where the cells are now, for passes of a game.
+- A jump of the camera by more than the square reads all of the ground in that frame.
+
+`Examples/Beach/Assets/Scenes/coast.mfscene` walks along the shore of the island.
 
 ## Not yet
 
 These are the next steps of the [plan](../proposals/beach-simulation-demo.md#water-in-the-engine-b5):
 
-- It does not follow the camera, so it covers one beach and not a coast.
-- The ground of a terrain does not get wet, and `WaterQueries` does not know this water.
+- Past the sides of the square the ocean's waves do not know the depth, so a trough can bare the sand in the shallows. A larger `Size` moves that further away.
+- `WaterQueries` does not know this water, and what walks on a terrain leaves no tracks in it.
 - Without an ocean, waves are the same for all surfs of a world: two with different `WaveHeight` draw their open sea with the waves of one of them.
 
 ## `SurfWater` in code
@@ -80,7 +112,7 @@ A kernel of a game reads the cells with `import mainframe.shallow_water;`.
 ## Tests
 
 The scenarios of `Examples/Beach` check the water against numbers: still water stays still, a closed basin keeps its water, a breaking dam is no faster than theory, ten minutes stay finite, and waves run up the sand and drain back.
-`island` runs the component on a terrain in an ocean. `StepClockTests` and `SurfTests` need no GPU.
+`island` runs the component on a terrain in an ocean, and `coast` walks 80 m along its shore and compares the water of each place before and after a move. `StepClockTests` and `SurfTests` need no GPU.
 
 ## Related
 

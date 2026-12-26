@@ -16,11 +16,19 @@ public sealed class Surfs
     // Metres below the still sea where there is no terrain.
     private const float NoGround = -10f;
 
+    // Of a square that follows the camera: it moves in this share of its side.
+    private const int MovesPerSide = 32;
+
+    // Metres to the still sea. With no ground between them there is no surf, and the ocean draws the sea alone.
+    private const float DeepestSurf = -6f;
+    private const float HighestSurf = 1.5f;
+
     private readonly World _world;
     private readonly Query _query;
     private readonly EntitySlots<Shown> _slots = new();
     private readonly Action<Shown> _release;
     private World3D? _world3D;
+    private Vector3? _eye;
 
     internal Surfs(World world)
     {
@@ -37,6 +45,22 @@ public sealed class Surfs
     /// <returns>Null when it has none or it is not there yet.</returns>
     public SurfWater? Of(Entity entity) =>
         _world.TryGet<Surf>(entity, out var surf) && _slots.IsOf(surf.Slot, entity) ? _slots[surf.Slot].Water : null;
+
+    /// <summary>Where the cells of an entity's water are: the middle of the square at the level of the still sea, turned to its sides. It moves with <see cref="Surf.FollowCamera"/>.</summary>
+    /// <param name="entity">The entity with the <see cref="Surf"/>.</param>
+    /// <param name="place">In the world; it holds for the frame that was prepared last.</param>
+    /// <returns>False when it has no water yet.</returns>
+    public bool TryGetPlace(Entity entity, out Transform3D place)
+    {
+        place = Transform3D.Identity;
+        if (Of(entity) is not { } water)
+            return false;
+        var it = _slots[_world.Get<Surf>(entity).Slot];
+        place = it.Place;
+        var moved = new Vector3(it.X, 0f, it.Z) * water.CellSize;
+        place.Origin = Vector3.Transform(moved, it.Place.ToMatrix4x4());
+        return true;
+    }
 
     /// <inheritdoc cref="Rivers.Sync"/>
     internal bool Sync(World3D world3D)
@@ -71,10 +95,10 @@ public sealed class Surfs
                 continue;
             var settings = it.Given.Settings;
             var ocean = _world.Oceans.Around(it.Place.Origin);
-            if (it.Water is { } old && (old.Settings != settings || ocean is null != it.Ocean is null))
+            if (it.Water is { } old && (old.Settings != settings || ocean is null != it.Ocean is null || (!it.Given.FollowCamera && (it.X != 0 || it.Z != 0))))
                 Drop(it);
             it.Ocean = ocean;
-            if (it.Water is null && GroundUnder(it.Place, settings) is { } ground)
+            if (it.Water is null && FirstGround(it, settings) is { } ground)
             {
                 it.Water = new SurfWater(render, settings, ground, default, inOcean: ocean is not null);
                 if (ocean is not null)
@@ -94,9 +118,11 @@ public sealed class Surfs
     }
 
     /// <summary>Lets the water run and gives it to the ocean to draw. Once a frame, when transforms are final.</summary>
+    /// <param name="eye">Where the camera is.</param>
     /// <param name="delta">Seconds; 0 while the game is paused.</param>
-    internal void Advance(float delta)
+    internal void Advance(Vector3? eye, float delta)
     {
+        _eye = eye;
         if (_world3D is not { } world3D)
             return;
         var shown = default(SurfPatch);
@@ -107,12 +133,24 @@ public sealed class Surfs
             if (it.Ocean is { } ocean)
             {
                 var across = Vector3.TransformNormal(Vector3.UnitX, it.Place.ToMatrix4x4());
-                var (middle, axis) = (new Vector2(it.Place.Origin.X, it.Place.Origin.Z), Vector2.Normalize(new Vector2(across.X, across.Z)));
+                var axis = Vector2.Normalize(new Vector2(across.X, across.Z));
+                var (movedX, movedZ) = it.Given.FollowCamera && eye is { } to ? Follow(it, axis, to, water.Settings) : default;
+                var middle = Middle(it, axis, water.CellSize);
                 water.FollowOcean(new OceanFrame(OceanWaves.Under(ocean.Material, world3D.ActiveEnvironment), middle, axis, Tree!.ShaderTime));
+                var rests = it.Given.FollowCamera && !it.HasShore;
+                if (!rests && (movedX != 0 || movedZ != 0))
+                    water.Move(movedX, movedZ, it.Ground);
                 if (it.Given.Visible && shown.Cells is null)
                 {
                     var from = middle - new Vector2(world3D.RenderOrigin.X, world3D.RenderOrigin.Z);
-                    shown = new SurfPatch(water.Shared, new Vector4(from, axis.X, axis.Y), new Vector4(water.Settings.Size, water.Settings.Cells, Blend, 0f));
+                    shown = new SurfPatch(water.Shared, new Vector4(from, axis.X, axis.Y), new Vector4(rests ? 0f : water.Settings.Size, water.Settings.Cells, Blend, 1f),
+                        it.Place.Origin.Y - world3D.RenderOrigin.Y);
+                }
+
+                if (rests)
+                {
+                    water.Rest();
+                    continue;
                 }
             }
 
@@ -130,23 +168,101 @@ public sealed class Surfs
         _world3D = null;
     }
 
-    // Above the still sea, by cell; null while there is no terrain under the middle.
-    private float[]? GroundUnder(in Transform3D place, in SurfSettings settings)
-    {
-        var terrains = _world.Terrains;
-        if (!terrains.TryGetHeight(place.Origin.X, place.Origin.Z, out _))
-            return null;
-        var cells = settings.Cells;
-        var ground = new float[cells * cells];
-        var model = place.ToMatrix4x4();
-        for (var z = 0; z < cells; z++)
-            for (var x = 0; x < cells; x++)
-            {
-                var at = Vector3.Transform(new Vector3(x + 0.5f, 0f, z + 0.5f) * (settings.Size / cells) - new Vector3(settings.Size / 2f, 0f, settings.Size / 2f), model);
-                ground[z * cells + x] = terrains.TryGetHeight(at.X, at.Z, out var height) ? height - place.Origin.Y : NoGround;
-            }
+    private static Vector2 Middle(Shown it, Vector2 axis, float cellSize) =>
+        new Vector2(it.Place.Origin.X, it.Place.Origin.Z) + it.X * cellSize * axis + it.Z * cellSize * new Vector2(-axis.Y, axis.X);
 
-        return ground;
+    // The cells by which the square moves to stay around the camera, with the ground at the new place. It lags behind by one move, so it does not go to and fro.
+    private (int X, int Z) Follow(Shown it, Vector2 axis, Vector3 eye, in SurfSettings settings)
+    {
+        var cells = settings.Cells;
+        var move = Math.Max(cells / MovesPerSide, 1);
+        var away = (new Vector2(eye.X, eye.Z) - Middle(it, axis, settings.Size / cells)) * (cells / settings.Size / move);
+        var (x, z) = ((int)Vector2.Dot(away, axis) * move, (int)Vector2.Dot(away, new Vector2(-axis.Y, axis.X)) * move);
+        if (x == 0 && z == 0)
+            return default;
+        (it.X, it.Z) = (it.X + x, it.Z + z);
+        MoveGround(it, axis, x, z, settings);
+        var had = it.HasShore;
+        it.HasShore = IsShore(it.Ground);
+        // Water that rested is not of this time: all of it begins anew.
+        return had ? (x, z) : (cells, cells);
+    }
+
+    // The heights of the cells that stay are kept, for reading them from the terrain is what takes the time.
+    private void MoveGround(Shown it, Vector2 axis, int movedX, int movedZ, in SurfSettings settings)
+    {
+        var cells = settings.Cells;
+        Shift(it.Ground, cells, movedX, movedZ);
+        var fresh = Math.Min(Math.Abs(movedX), cells);
+        for (var z = 0; z < cells; z++)
+        {
+            if (z + movedZ < 0 || z + movedZ >= cells)
+                Read(it, axis, z, 0, cells, settings);
+            else
+                Read(it, axis, z, movedX > 0 ? cells - fresh : 0, fresh, settings);
+        }
+    }
+
+    /// <summary>Gives each cell the value of the one <paramref name="x"/> and <paramref name="z"/> further on. Those that would get theirs from outside keep any value.</summary>
+    internal static void Shift(Span<float> values, int cells, int x, int z)
+    {
+        var stay = cells - Math.Abs(x);
+        if (stay <= 0)
+            return;
+        for (var i = 0; i < cells; i++)
+        {
+            var to = z >= 0 ? i : cells - 1 - i; // no row is written before it was read
+            var from = to + z;
+            if (from >= 0 && from < cells)
+                values.Slice(from * cells + Math.Max(x, 0), stay).CopyTo(values[(to * cells + Math.Max(-x, 0))..]);
+        }
+    }
+
+    private static bool IsShore(ReadOnlySpan<float> ground)
+    {
+        var (lowest, highest) = (float.MaxValue, float.MinValue);
+        foreach (var height in ground)
+            (lowest, highest) = (MathF.Min(lowest, height), MathF.Max(highest, height));
+        return lowest < HighestSurf && highest > DeepestSurf;
+    }
+
+    // Above the still sea, by cell; null while there is no terrain under the middle, or none at all for a square that goes with the camera.
+    private float[]? FirstGround(Shown it, in SurfSettings settings)
+    {
+        var across = Vector3.TransformNormal(Vector3.UnitX, it.Place.ToMatrix4x4());
+        var axis = Vector2.Normalize(new Vector2(across.X, across.Z));
+        (it.X, it.Z) = (0, 0);
+        var follows = it.Given.FollowCamera && it.Ocean is not null;
+        if (follows)
+        {
+            if (_eye is not { } eye || _world.Terrains.IsEmpty)
+                return null;
+            var move = Math.Max(settings.Cells / MovesPerSide, 1);
+            var away = (new Vector2(eye.X, eye.Z) - Middle(it, axis, 0f)) * (settings.Cells / settings.Size / move);
+            (it.X, it.Z) = ((int)Vector2.Dot(away, axis) * move, (int)Vector2.Dot(away, new Vector2(-axis.Y, axis.X)) * move);
+        }
+        else if (!_world.Terrains.TryGetHeight(it.Place.Origin.X, it.Place.Origin.Z, out _))
+        {
+            return null;
+        }
+
+        it.Ground = new float[settings.Cells * settings.Cells];
+        for (var z = 0; z < settings.Cells; z++)
+            Read(it, axis, z, 0, settings.Cells, settings);
+        it.HasShore = IsShore(it.Ground);
+        return it.Ground;
+    }
+
+    // Heights of the terrain into a row of cells, from `first` on. The sea is no deeper for the simulation than where there is no terrain: its steps are too long for that.
+    private void Read(Shown it, Vector2 axis, int z, int first, int count, in SurfSettings settings)
+    {
+        var (cells, cellSize) = (settings.Cells, settings.Size / settings.Cells);
+        var start = Middle(it, axis, cellSize) + ((z + 0.5f) * cellSize - settings.Size / 2f) * new Vector2(-axis.Y, axis.X);
+        for (var x = first; x < first + count; x++)
+        {
+            var at = start + ((x + 0.5f) * cellSize - settings.Size / 2f) * axis;
+            it.Ground[z * cells + x] = _world.Terrains.TryGetHeight(at.X, at.Y, out var height) ? MathF.Max(height - it.Place.Origin.Y, NoGround) : NoGround;
+        }
     }
 
     private void Drop(Shown it)
@@ -169,5 +285,9 @@ public sealed class Surfs
         public SurfWater? Water;
         public Entity Sheet; // without an ocean
         public OceanSurface? Ocean;
+        public float[] Ground = [];
+        public int X; // cells from the entity to the middle, along its axes
+        public int Z;
+        public bool HasShore;
     }
 }

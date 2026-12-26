@@ -55,6 +55,37 @@ float3 waterCaustics(float3 bed, float depthBelow, float3 normalOffset)
     return 1.0 + waterCausticsStrength() * pattern * shadow * fade * sunThrough;
 }
 
+// Metres of water over the bed where a ray from P along `direction` meets it, if the scene copy shows that place; else `other`.
+float bedUnder(float3 P, float3 direction, float other)
+{
+    const int kSteps = 9;
+    float before = 0.0;     // the last step's length
+    float beforeGap = -1.0; // and how far in front of the scene it ended
+    float along = 0.35;
+    for (int i = 0; i < kSteps; i++)
+    {
+        float3 view = mul(float4(P + direction * along, 1.0), frame.view).xyz;
+        float2 uv = sceneUv(view);
+        if (any(uv < 0.0) || any(uv >= 1.0))
+            return other;
+        float seen = sceneDepthAt(int2(uv * frame.viewport.xy), 0);
+        float gap = -view.z - seen;
+        if (gap > 0.0)
+        {
+            if (gap > 6.0 + 2.0 * along && sceneWorldPosition(sceneViewPosition(uv, seen)).y > P.y)
+                return other; // something stands far in front of the water, not its own shore
+            float met = i == 0 ? along * 0.5 : lerp(before, along, saturate(beforeGap / min(beforeGap - gap, -1e-3)));
+            return -direction.y * met;
+        }
+
+        before = along;
+        beforeGap = gap;
+        along *= 1.65;
+    }
+
+    return other;
+}
+
 [shader("fragment")]
 float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
 {
@@ -67,7 +98,7 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     SurfSample surf = surfAt(xz);
     if (!waterOcean())
         surf.share = 0.0;
-    bool beach = waterOcean() && waterScene.surfGrid.x > 0.0; // also beside the simulation, so its sides do not show
+    bool beach = waterOcean() && waterScene.surfGrid.w > 0.0; // also beside the simulation, so its sides do not show
     if (surf.share >= 1.0 && surf.depth < 0.002 + 0.012 * waterRough(originToWorldXZ(xz) * 3.1))
         discard;
 
@@ -96,6 +127,11 @@ float4 main(FsIn input, float4 fragCoord : SV_Position) : SV_Target0
     float behindZ = sceneDepthAt(pixel, 0);
     float3 straightBed = sceneWorldPosition(sceneViewPosition(uv, behindZ));
     float column = max(P.y - straightBed.y, 0.0);
+    // Seen low over a bed that falls away, the straight ray misses the ground under the water, which drew the edge of the shallows as a
+    // line. Bent into the water it goes down steeply enough to meet it; the simulation knows the depth.
+    if (beach && column > 0.5)
+        column = min(column, bedUnder(P, refract(-V, Ng, kWaterEta), column));
+    column = lerp(column, min(column, max(surf.depth, 0.0)), surf.share);
     float straightPath = max(distance(P, straightBed), 0.0);
 
     // 2. Refraction.

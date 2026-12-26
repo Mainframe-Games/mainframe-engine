@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "kind": "compute",
+  "pushSize": 24,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [
+    {
+      "name": "water",
+      "binding": 0,
+      "readOnly": true
+    },
+    {
+      "name": "bed",
+      "binding": 1,
+      "readOnly": true
+    },
+    {
+      "name": "wetness",
+      "binding": 2,
+      "readOnly": true
+    },
+    {
+      "name": "waves",
+      "binding": 3,
+      "readOnly": true
+    },
+    {
+      "name": "next",
+      "binding": 4,
+      "readOnly": false
+    },
+    {
+      "name": "nextWetness",
+      "binding": 5,
+      "readOnly": false
+    }
+  ]
+}
