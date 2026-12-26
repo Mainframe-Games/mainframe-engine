@@ -15,6 +15,8 @@ public sealed class DevOverlay : IServer, IFrameServer
     private DevOverlayDocument? _document;
     private float _sinceRefresh;
     private bool _visible;
+    private Action? _toggleEditMode;
+    private Action<string?>? _openStudio;
 
     public DevOverlay(SceneTree tree, float refreshInterval = 0.25f)
     {
@@ -28,6 +30,12 @@ public sealed class DevOverlay : IServer, IFrameServer
     internal ServerRegistry Servers => _tree.Servers;
 
     internal SceneTree Tree => _tree;
+
+    /// <summary>Whether this build of the game has edit mode (docs/tools/edit-mode.md): only Debug builds do.</summary>
+    public bool HasEditMode => _toggleEditMode is not null;
+
+    /// <summary>Whether this build of the game has Studio (docs/audio/daw.md): only Debug builds of games with its package do.</summary>
+    public bool HasStudio => _openStudio is not null;
 
     /// <summary>Raised at the refresh interval (default 4 Hz) while visible; built-in panels update their values here.</summary>
     public event Action? Refreshed;
@@ -53,6 +61,13 @@ public sealed class DevOverlay : IServer, IFrameServer
 
     /// <summary>Raised when <see cref="Visible"/> changes (and once on dispose, hidden).</summary>
     public event Action? VisibleChanged;
+
+    /// <summary>Opens or closes edit mode at the next update, as F9 does. Nothing happens in a build without it (<see cref="HasEditMode"/>).</summary>
+    public void ToggleEditMode() => _toggleEditMode?.Invoke();
+
+    /// <summary>Opens Studio at the next update; nothing happens in a build without it (<see cref="HasStudio"/>).</summary>
+    /// <param name="song">A song of the project, such as <c>Assets/Music/Theme.mfsong</c>; null for the one that was open, and to close Studio when it is open.</param>
+    public void OpenStudio(string? song = null) => _openStudio?.Invoke(song);
 
     /// <summary>
     /// Adds a collapsible section whose body is <paramref name="rml"/>. <paramref name="bind"/> runs once the overlay
@@ -86,6 +101,20 @@ public sealed class DevOverlay : IServer, IFrameServer
         panel.Model?.Dispose();
         panel.Model = null;
         return true;
+    }
+
+    /// <summary>Tells how edit mode opens, and adds its panel.</summary>
+    internal void SetEditMode(Action toggle)
+    {
+        _toggleEditMode = toggle;
+        DevOverlayPanels.AddEditMode(this, toggle);
+    }
+
+    /// <summary>Tells how Studio opens, and adds its panel.</summary>
+    internal void SetStudio(Action<string?> open)
+    {
+        _openStudio = open;
+        DevOverlayPanels.AddStudio(this, () => open(null));
     }
 
     public void Process(in GameTime gameTime)

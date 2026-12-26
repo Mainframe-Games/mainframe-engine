@@ -189,6 +189,18 @@ msgstr "[Éxpösûré ~~]"
 msgid "Demo navigation"
 msgstr "[Ðémö ñåvîgåtîöñ ~~~~]"
 
+msgid "Edit"
+msgstr "[Éðît ~]"
+
+msgid "Fly around and change the scene (F9)"
+msgstr "[Flý åröûñð åñð çhåñgé thé sçéñé (F9) ~~~~~~~~]"
+
+msgid "Open the Demo's song in the music editor"
+msgstr "[Öpéñ thé Ðémö's söñg îñ thé mûsîç éðîtör ~~~~~~~~~]"
+
+msgid "Studio"
+msgstr "[Stûðîö ~]"
+
 msgid "{{fps}} FPS"
 msgstr "[{{fps}} FPS ~]"
 
@@ -557,9 +569,6 @@ msgstr "[.rml ~]"
 
 msgid "Assets/UI/showcase.rcss"
 msgstr "[Åsséts/ÛÎ/shöwçåsé.rçss ~~~~~]"
-
-msgid "Edit"
-msgstr "[Éðît ~]"
 
 msgid "Hot reload is off in this build. Run a Debug build to enable it."
 msgstr "[Höt rélöåð îs öff îñ thîs bûîlð. Rûñ å Ðébûg bûîlð tö éñåblé ît. ~~~~~~~~~~~~~~]"

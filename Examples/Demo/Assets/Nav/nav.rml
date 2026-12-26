@@ -12,6 +12,8 @@
                     action="category" data-attr-value="c.index">{{c.title}}</button>
         </div>
         <div id="nav-right">
+            <button class="nav-tool" data-if="has_edit" title="Fly around and change the scene (F9)" action="edit">Edit</button>
+            <button class="nav-tool" data-if="has_studio" title="Open the Demo's song in the music editor" action="studio">Studio</button>
             <span id="nav-fps">{{fps}} FPS</span>
             <select id="nav-locale" action="locale" data-value="locale">
                 <option data-for="l : locales" data-attr-value="l">{{l}}</option>
