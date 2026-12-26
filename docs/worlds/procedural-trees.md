@@ -405,6 +405,8 @@ express). A `LESS_OR_EQUAL` test with a depth bias and the colour pass's own dis
   instances outside the band collapse before any wind math. A level batch draws only while one of its trees is in range
   (exact per instance). Shadows switch hard at the range ends. The per-level
   materials prepare on their first draw, like any material: the Forest prewarms them.
+  The trees of a mesh level that are out of its range or out of the view are not drawn at all (`IMultiMeshRange.Split`): the renderer draws the instances that are left in runs,
+  the nearest first, since leaves that are hidden cost no cutout then. The shader still has the last word on each tree. Impostors, two triangles each, are drawn by the chunk.
 - **LowPoly trees** get impostors too. The bake reads the blobs' vertex colours, takes the coarsest level (the one the
   impostor replaces, so the facets match) and adds no occlusion of its own. Their flat `StandardMaterial3D`s have no
   per-instance range or variation, so every level, the impostor included, switches per chunk whatever `LodSelection`

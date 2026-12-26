@@ -312,9 +312,9 @@ public sealed class WorldStreaming : IDisposable
 
         // The renderer spreads the buffers and textures of new meshes over frames meanwhile.
         if (showing && !_paces)
-            SceneLoadPacing.Begin();
+            SceneLoadPacing.BeginStreaming();
         else if (!showing && _paces)
-            SceneLoadPacing.End();
+            SceneLoadPacing.EndStreaming();
         _paces = showing;
         foreach (var cell in _cells)
             cell.AgeImages(SceneLoadPacing.DeferredLastFrame > 0);
@@ -363,7 +363,7 @@ public sealed class WorldStreaming : IDisposable
         _cells.Clear();
         _byPlace.Clear();
         if (_paces)
-            SceneLoadPacing.End();
+            SceneLoadPacing.EndStreaming();
         _paces = false;
     }
 }

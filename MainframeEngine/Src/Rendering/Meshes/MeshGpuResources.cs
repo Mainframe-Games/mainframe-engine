@@ -481,6 +481,7 @@ internal sealed class TextureGpu
         StopStreaming();
         Gpu?.Dispose();
         Gpu = null;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         try
         {
             var settings = Texture.ImportSettings;
@@ -505,6 +506,9 @@ internal sealed class TextureGpu
                 : GpuTexture.Create2D(_ctx, (uint)width, (uint)height, rgba, ColorSpace, settings.ToSampling(), settings.Mipmaps);
             (_uploadedWidth, _uploadedHeight, _uploadedSampling) = (width, height, settings.ToSampling());
             Whole();
+            var took = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+            if (took.TotalMilliseconds > 10)
+                Log.Debug($"[Texture] The frame waited {took.TotalMilliseconds:F0} ms for {DisplayName} ({width} × {height}).");
         }
         catch (Exception e) when (e is InvalidDataException or IOException or InvalidOperationException)
         {
