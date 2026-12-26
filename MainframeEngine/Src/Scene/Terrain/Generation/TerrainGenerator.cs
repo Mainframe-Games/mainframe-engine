@@ -41,18 +41,18 @@ public static class TerrainGenerator
     {
         var clock = Stopwatch.StartNew();
         data.Validate();
-        var heights = Heights(recipe, data.VerticesPerSide, data.VertexSpacing, Vector2.Zero, null, cancel);
-        var (lowest, highest) = Range(heights);
+        var land = Land(recipe, data, Vector2.Zero, cancel);
+        var (lowest, highest) = Range(land.Heights);
         const float step = 32f; // round numbers, and room to sculpt
         data.HeightMin = MathF.Floor((Math.Min(lowest, 0f) - 16f) / step) * step;
         data.HeightMax = MathF.Ceiling((Math.Max(highest, 0f) + 16f) / step) * step;
         data.EnsureLoaded();
-        Write(data, heights);
-        return Report(data, heights, clock);
+        Write(data, land);
+        return Report(data, land.Heights, clock);
     }
 
     /// <summary>
-    /// Writes the recipe's heights over those of a terrain, at the terrain's own size, spacing and range. Cancelled, the terrain stays as it was.
+    /// Writes the recipe's heights, and its surfaces when it has any, over those of a terrain, at the terrain's own size, spacing and range. Cancelled, the terrain stays as it was.
     /// </summary>
     /// <param name="recipe">What to make.</param>
     /// <param name="data">The terrain.</param>
@@ -64,9 +64,9 @@ public static class TerrainGenerator
         ArgumentNullException.ThrowIfNull(data);
         var clock = Stopwatch.StartNew();
         data.EnsureLoaded();
-        var heights = Heights(recipe, data.VerticesPerSide, data.VertexSpacing, origin, null, cancel);
-        Write(data, heights);
-        return Report(data, heights, clock);
+        var land = Land(recipe, data, origin, cancel);
+        Write(data, land);
+        return Report(data, land.Heights, clock);
     }
 
     /// <summary>
@@ -79,11 +79,56 @@ public static class TerrainGenerator
         return data.GeneratedHash.Length > 0 && data.GeneratedHash == Hash(data);
     }
 
+    /// <summary>
+    /// False once somebody painted the splat layers of a generated terrain, or painted one that the generator never did: laying surfaces would lose that work. A terrain without any
+    /// paint is untouched.
+    /// </summary>
+    public static bool IsSurfaceUntouched(TerrainData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        data.EnsureLoaded();
+        return SurfaceHash(data) is var hash && (data.GeneratedSurfaceHash.Length > 0 ? hash == data.GeneratedSurfaceHash : hash.Length == 0);
+    }
+
     /// <summary>The heights alone, and the ridge map when <paramref name="ridges"/> is there to take it.</summary>
     internal static float[] Heights(TerrainRecipe recipe, int side, float spacing, Vector2 origin, float[]? ridges, CancellationToken cancel,
         bool oneThread = false)
     {
-        var apron = 0;
+        var field = Field(recipe, side, spacing, origin, 0, out var apron, cancel, oneThread);
+        if (ridges is not null)
+            Crop(field.Ridges, field.Side, apron, ridges, side);
+        return Middle(field, apron, side);
+    }
+
+    /// <summary>The surfaces alone, for the cells of a terrain: one array for each splat image.</summary>
+    internal static uint[][] Surfaces(TerrainRecipe recipe, int side, float spacing, Vector2 origin, CancellationToken cancel, bool oneThread = false)
+    {
+        var surfaces = new TerrainSurfaces(recipe, spacing);
+        var field = Field(recipe, side, spacing, origin, surfaces.Apron, out var apron, cancel, oneThread);
+        return surfaces.Weights(field, apron, side - 1);
+    }
+
+    /// <summary>Lays surfaces on a terrain that is there, however it was made.</summary>
+    internal static void Cover(TerrainRecipe recipe, TerrainData data, CancellationToken cancel = default)
+    {
+        var surfaces = new TerrainSurfaces(recipe, data.VertexSpacing);
+        var field = new TerrainField(data.VerticesPerSide, data.VertexSpacing, 0f, 0f, 0, cancel);
+        data.Heights.CopyTo(field.Heights);
+        WriteSurfaces(data, surfaces.Weights(field, 0, data.CellsPerSide));
+    }
+
+    private static (float[] Heights, uint[][]? Surfaces) Land(TerrainRecipe recipe, TerrainData data, Vector2 origin, CancellationToken cancel)
+    {
+        var side = data.VerticesPerSide;
+        var surfaces = recipe.Surfaces.Count > 0 && data.Profile == TerrainProfile.Realistic ? new TerrainSurfaces(recipe, data.VertexSpacing) : null;
+        var field = Field(recipe, side, data.VertexSpacing, origin, surfaces?.Apron ?? 0, out var apron, cancel);
+        return (Middle(field, apron, side), surfaces?.Weights(field, apron, side - 1));
+    }
+
+    // The steps, run on a field with room around it: what they read of their neighbours, and "more" for whoever reads the result.
+    private static TerrainField Field(TerrainRecipe recipe, int side, float spacing, Vector2 origin, int more, out int apron, CancellationToken cancel, bool oneThread = false)
+    {
+        apron = more;
         foreach (var step in recipe.Steps)
             if (step is { Enabled: true })
                 apron += step.Apron;
@@ -96,8 +141,11 @@ public static class TerrainGenerator
             step.Run(field);
         }
 
-        if (ridges is not null)
-            Crop(field.Ridges, field.Side, apron, ridges, side);
+        return field;
+    }
+
+    private static float[] Middle(TerrainField field, int apron, int side)
+    {
         if (apron == 0)
             return field.Heights;
         var heights = new float[side * side];
@@ -111,13 +159,48 @@ public static class TerrainGenerator
             from.AsSpan((row + apron) * fromSide + apron, side).CopyTo(to.AsSpan(row * side));
     }
 
-    private static void Write(TerrainData data, float[] heights)
+    private static void Write(TerrainData data, (float[] Heights, uint[][]? Surfaces) land)
     {
+        var heights = land.Heights;
         foreach (var height in heights)
             if (!float.IsFinite(height))
                 throw new InvalidDataException("The recipe gives a height that is no number. Look for a width or a spacing of 0 in its steps.");
         data.SetHeights(new Rect2I(0, 0, data.VerticesPerSide, data.VerticesPerSide), heights);
         data.GeneratedHash = Hash(data);
+        if (land.Surfaces is { } surfaces)
+            WriteSurfaces(data, surfaces);
+    }
+
+    private static void WriteSurfaces(TerrainData data, uint[][] surfaces)
+    {
+        var all = new Rect2I(0, 0, data.CellsPerSide, data.CellsPerSide);
+        for (var image = 0; image < Math.Max(surfaces.Length, data.SplatImageCount); image++)
+            data.SetCells(TerrainLayers.Surface, image, all, image < surfaces.Length ? surfaces[image] : new uint[all.Area]);
+        data.GeneratedSurfaceHash = SurfaceHash(data);
+    }
+
+    // Empty for a terrain that is layer 0 everywhere, as a new one is.
+    private static string SurfaceHash(TerrainData data)
+    {
+        if (data.Profile != TerrainProfile.Realistic)
+            return "";
+        var all = new Rect2I(0, 0, data.CellsPerSide, data.CellsPerSide);
+        var texels = new uint[all.Area];
+        var (hash, painted) = (14695981039346656037UL, false);
+        for (var image = 0; image < data.SplatImageCount; image++)
+        {
+            data.GetCells(TerrainLayers.Surface, image, all, texels);
+            var plain = image == 0 ? 0xFFu : 0u;
+            if (image > 0 && texels.AsSpan().IndexOfAnyExcept(0u) < 0)
+                continue; // a third image that is all zero is not saved, and must not count
+            foreach (var texel in texels)
+            {
+                painted |= texel != plain;
+                hash = unchecked((hash ^ texel) * 1099511628211UL);
+            }
+        }
+
+        return painted ? hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture) : "";
     }
 
     // FNV-1a over the 16-bit heights: what the PNG holds, so a saved and loaded terrain has the same.

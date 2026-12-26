@@ -1,8 +1,17 @@
+using System.Numerics;
+
 namespace MainframeEngine;
+
+using DrawingColor = System.Drawing.Color;
 
 /// <summary>Recipes to start from. Each call makes a new one, to change as you like.</summary>
 public static class TerrainPresets
 {
+    /// <summary>The splat layers of the presets' <see cref="TerrainRecipe.Surfaces"/>: a <see cref="TerrainSplatMaterial3D"/> for them has its layers in this order.</summary>
+    public static IReadOnlyList<string> Layers { get; } = ["grass", "earth", "rock", "scree", "snow", "sand"];
+
+    private const int Grass = 0, Earth = 1, Rock = 2, Scree = 3, Snow = 4, Sand = 5;
+
     /// <summary>What <see cref="Create"/> knows.</summary>
     public static IReadOnlyList<string> Names { get; } = ["alps", "hills", "canyon", "dunes", "island"];
 
@@ -48,5 +57,47 @@ public static class TerrainPresets
             ],
             _ => throw new ArgumentException($"There is no terrain preset '{name}'. There are: {string.Join(", ", Names)}.", nameof(name)),
         },
+        Surfaces = name switch
+        {
+            "canyon" => Desert(),
+            "dunes" => [new SurfaceRule { Layer = Sand, PreviewColor = Rgb(214, 178, 128) }],
+            _ => Temperate(name == "alps" ? 400f : 0f, name == "island"),
+        },
     };
+
+    /// <summary>Grass, earth, rock and scree; snow from <paramref name="snowLine"/> up when it is more than 0, and sand at a shore.</summary>
+    internal static List<SurfaceRule> Temperate(float snowLine, bool shore)
+    {
+        List<SurfaceRule> rules =
+        [
+            new() { ResourceName = "grass", Layer = Grass, PreviewColor = Rgb(98, 118, 54) },
+            new() { ResourceName = "dry patches", Layer = Earth, Amount = 0.45f, PatchMeters = 90f, PatchShare = 0.3f, PreviewColor = Rgb(134, 118, 78) },
+            new() { ResourceName = "earth on slopes", Layer = Earth, Amount = 0.9f, Slope = new Vector2(25f, 36f), PreviewColor = Rgb(134, 118, 78) },
+        ];
+        if (snowLine > 0f)
+            rules.Add(new SurfaceRule { ResourceName = "stones above the grass", Layer = Scree, Amount = 0.85f, Height = new Vector2(snowLine - 170f, snowLine), PreviewColor = Rgb(150, 142, 130) });
+        rules.Add(new SurfaceRule
+        {
+            ResourceName = "scree below cliffs", Layer = Scree, Slope = new Vector2(12f, 22f), SlopeLimit = new Vector2(44f, 37f), BelowCliffs = 1f, PreviewColor = Rgb(150, 142, 130),
+        });
+        rules.Add(new SurfaceRule { ResourceName = "rock", Layer = Rock, Slope = new Vector2(35f, 44f), PreviewColor = Rgb(128, 121, 113) });
+        if (shore)
+            rules.Add(new SurfaceRule { ResourceName = "beach", Layer = Sand, Height = new Vector2(5f, 2.5f), SlopeLimit = new Vector2(32f, 24f), PreviewColor = Rgb(206, 188, 150) });
+        if (snowLine > 0f)
+            rules.Add(new SurfaceRule
+            {
+                ResourceName = "snow", Layer = Snow, Height = new Vector2(snowLine - 40f, snowLine + 60f), SlopeLimit = new Vector2(62f, 50f), PreviewColor = Rgb(236, 240, 246),
+            });
+        return rules;
+    }
+
+    private static List<SurfaceRule> Desert() =>
+    [
+        new() { ResourceName = "sand", Layer = Sand, PreviewColor = Rgb(186, 146, 102) },
+        new() { ResourceName = "earth", Layer = Earth, Amount = 0.7f, PatchMeters = 120f, PatchShare = 0.35f, PreviewColor = Rgb(160, 108, 74) },
+        new() { ResourceName = "scree below cliffs", Layer = Scree, SlopeLimit = new Vector2(40f, 34f), BelowCliffs = 1f, CliffMeters = 24f, PreviewColor = Rgb(172, 112, 78) },
+        new() { ResourceName = "rock", Layer = Rock, Slope = new Vector2(30f, 40f), PreviewColor = Rgb(164, 92, 60) },
+    ];
+
+    private static DrawingColor Rgb(int r, int g, int b) => DrawingColor.FromArgb(r, g, b);
 }
