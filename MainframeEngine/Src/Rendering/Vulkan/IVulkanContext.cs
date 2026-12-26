@@ -206,9 +206,16 @@ public interface IVulkanContext
 
     /// <summary>
     /// How the main view upscales from <see cref="RenderExtent"/> to the swapchain (<c>rendering.scaling3DMode</c>,
-    /// ADR 0174): bilinear, FSR 1 or TAAU. Only below a <see cref="Scaling3DScale"/> of 1; may change between frames.
+    /// ADR 0174): bilinear, FSR 1, TAAU or DLSS. Only below a <see cref="Scaling3DScale"/> of 1, except DLSS; may change
+    /// between frames.
     /// </summary>
     Scaling3DMode Scaling3DMode { get; set; }
+
+    /// <summary>
+    /// What <see cref="Scaling3DMode"/> comes down to on this machine: <see cref="MainframeEngine.Scaling3DMode.Taau"/> for
+    /// DLSS where it cannot run, otherwise the mode itself. For a settings menu.
+    /// </summary>
+    Scaling3DMode ActiveScaling3DMode { get; }
 
     /// <summary>
     /// The main view's render scale, <see cref="RenderScaling.MinScale"/> to 1 (<c>rendering.scaling3DScale</c>, ADR 0174;

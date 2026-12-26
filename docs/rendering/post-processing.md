@@ -57,7 +57,8 @@ tonemap alone.
 | `VolumetricFogEffect` | volumetric fog (ADR 0171): half-resolution march through the sun's cascades, temporal reprojection, depth-aware composite ([Volumetric fog](#volumetric-fog)); `VolumetricFogSettings` is its packed `SceneEnvironment` settings |
 | `TaaEffect`, `TaaSharpenEffect` | TAA's resolve (TAAU while upscaling) and RCAS sharpen (also FSR 1's second half) ([TAA](#taa), ADR 0166, ADR 0174); `TaaParams` is the resolve's push block |
 | `SpatialUpscaleEffect` | ADR 0174: the bilinear or FSR 1 (EASU) upscale to the output resolution while upscaling without TAA, and the fallback on a frame TAAU skipped |
-| `RenderScaling`, `Scaling3DMode` | public (ADR 0174): the render size for a scale, the Halton cycle length, the mip bias; `Bilinear`, `Fsr`, `Taau` |
+| `UpscalerEffect`, `TemporalUpscaler` | DLSS's place in the frame, instead of `TaaEffect` ([DLSS](#dlss), ADR 0444) |
+| `RenderScaling`, `Scaling3DMode` | public (ADR 0174): the render size for a scale, the Halton cycle length, the mip bias; `Bilinear`, `Fsr`, `Taau`, `Dlss` |
 | `PostProcessProfile` | public resource (ADR 0169): the world's tonemap, auto exposure, glow, light shafts, SSAO and adjustments; `Settings` is the packed struct |
 | `SubViewportPost` | a post-processed `SubViewport`'s stack, pool, prepass, LDR ping-pong and overlay pass (`IPostOutput` onto the view's image) |
 | `PostTonemapPass` | the post tonemap (`TonemapPost`) into an LDR target, for `SubViewportPost` (the main view's is in `VulkanRenderer.Presentation`) |
@@ -425,7 +426,7 @@ before.
   deringed to the nearest 2 × 2's min/max; on the reversible tonemap `c / (1 + max c)` and back), then `TaaSharpenEffect`
   runs RCAS with `rendering.fsrSharpness`'s stops (`exp2(−s)`; Godot's 0.2 is 0.87); `Bilinear` is one bilinear tap. It is
   also the fallback on a TAAU frame the resolve skipped (no prepass or camera: `OutputColorWritten` is false).
-- **The output colour** (`VulkanRenderer`'s `scene output`, `R16G16B16A16_SFLOAT`) exists only while upscaling; the
+- **The output colour** (`VulkanRenderer`'s `scene output`, `R16G16B16A16_SFLOAT`) exists only while upscaling or with [DLSS](#dlss); the
   tonemap and post tonemap sets bind it instead of the scene colour. A scale change is applied at the start of the next
   frame (`ApplyRenderScale`: device idle, the scene target, prepass, pools, output colour and LDR images resized, old
   images through the deletion queue, every effect's `OnResize`, motion histories reset), exactly like a window resize.
@@ -438,6 +439,27 @@ before.
   albedo, which feeds the same test) stay unbiased: reading the frame block there
   moved 0.6 % of `tree-forest`'s leaf-edge pixels at native resolution on MoltenVK (the prepass parity test), so under
   upscaling cutout coverage comes from the render resolution's mip.
+
+## DLSS
+
+`rendering.scaling3DMode: "Dlss"` gives TAA's place in the frame to a `TemporalUpscaler`
+([ADR 0444](../../memory/decisions/0444-dlss-is-in-the-engine-nvidias-files-are-not.md)). **What fills that place is not built yet**
+([plan](../proposals/dlss.md)), so today the mode gives TAAU below a scale of 1 and TAA at 1, on every machine.
+
+| | State |
+|---|---|
+| The place in the frame, the fallback | done |
+| DLSS Super Resolution, DLAA (the same network at a scale of 1) | next; tried outside the engine on an RTX 3070 Ti under Linux |
+| DLSS 5 (neural rendering) | planned: NVIDIA has published no SDK for it yet |
+
+- **What really runs** is `IVulkanContext.ActiveScaling3DMode`: `Taau` when the mode is `Dlss` and it cannot run. The log gives the reason once.
+- **`UpscalerEffect`** runs at `PostEffectOrder.Taa` with TAA's needs (prepass, velocity, jitter) and turns the project's anti-aliasing and TAA's sharpen off.
+  Glass and labels write their depth and motion just before it, as for TAA. A frame it cannot upscale (the first one, no camera) gets the bilinear upscale.
+- **An upscaler gets** (`UpscalerFrame`) colour, depth and motion at the render size, an output image that compute shaders and clears can write (made at a scale of 1
+  too), the jitter in render pixels (x right, y down), the scale that turns the motion into render pixels pointing back (minus the render size), and whether to start over: a camera cut, a resize, a skipped frame.
+- **Before the device is made** it is asked for its Vulkan extensions, and the renderer enables `bufferDeviceAddress` and `shaderStorageImageWriteWithoutFormat` for it.
+  When one is missing, or it does not start, the renderer drops it.
+- **Sub-viewports** keep their own anti-aliasing.
 - **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
 - **Cost** (the Forest, `just forest-bench`, Apple M5, MoltenVK): 0.75 renders a 2560-wide window about 26 % faster
   than native (p50 19.3–19.9 vs 26.3–26.5 ms) and a 1920 × 1080 one 16 % faster (15.3 vs 18.2 ms);
@@ -717,6 +739,9 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
   (`Rendering/TaauTests`): the render size, the Halton length and its coverage, the mip bias and the frame block, the
   settings and their round trip (no migration: the keys are optional), which effects run at which resolution and the
   new order, the spatial upscale's and RCAS's enable rules and strengths, TAAU's push block.
+- **ADR 0444** (`UpscalerTests`, render): a small upscaler of the tests (`test_upscaler.slang`) in DLSS's place, as no CI machine has an NVIDIA card. Its picture of drifting
+  edges is measured against the supersampled frame, and gets worse when it reads the jitter or the motion with the other sign; it checks sizes and formats itself, validation the
+  layouts. Cuts, resizes and new scales, also to and from 1, start it over; 0 B per frame; and without it, for each reason it can be off, the picture is TAAU's pixel for pixel.
 - **ADR 0168** (`CinematicPostTests`, render and unit): the colour grade, LUTs, tonemappers, glow High, depth of field and
   film effects, the whole chain at 0 B per frame and across a resize; see [Color pipeline → Testing](color-pipeline.md#testing).
 - **ADR 0169** (`SubViewportPostTests`; goldens `subviewport-post_frame0008` (post on) and `_frame0009` (off) on both

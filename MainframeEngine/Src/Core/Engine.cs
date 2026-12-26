@@ -67,6 +67,9 @@ public struct EngineOptions()
     /// <summary>Tests: the renderer throws <see cref="VulkanDeviceLostException"/> after submitting this frame (0: never).</summary>
     internal ulong SimulateDeviceLostAtFrame;
 
+    /// <summary>What runs <see cref="Scaling3DMode.Dlss"/>; null: that mode is TAAU. The renderer disposes it.</summary>
+    internal TemporalUpscaler? Upscaler;
+
     /// <summary>
     /// Enables the Khronos validation layers when they are installed. Messages are counted by
     /// <see cref="IVulkanContext.Validation"/>. Defaults to on in Debug builds of the engine and off in
@@ -527,6 +530,7 @@ public abstract class Engine : IDisposable
             GpuBreadcrumbs = EngineOptions.GpuBreadcrumbs,
             SimulateDeviceLostAtFrame = EngineOptions.SimulateDeviceLostAtFrame,
             Profiler = EngineOptions.Profiler,
+            Upscaler = EngineOptions.Upscaler,
         });
 
         // Servers are disposed in reverse registration order (after the tree is freed): UI, physics, audio, multiplayer,

@@ -42,6 +42,21 @@ public sealed class TaaEdgesScene(HostOptions host) : RenderTestGame(host)
             Fail($"TAAU: {taa.AccumulatedFrames} resolved frames, {upscale.UpscaledFrames} spatial upscales (at most the first frame).");
         if (Host.Scaling == Scaling3DMode.Fsr && (upscale.EasuFrames == 0 || taa.IsCreated))
             Fail($"FSR 1: {upscale.EasuFrames} EASU frames, TAA {(taa.IsCreated ? "created" : "off")}.");
+        if (Host.Scaling == Scaling3DMode.Dlss)
+            CheckUpscaler(effects.Find<UpscalerEffect>()!, taa, upscale);
+    }
+
+    // DLSS's place in the frame: the upscaler that started writes every frame but the first (no motion vectors yet), any other is TAAU.
+    private void CheckUpscaler(UpscalerEffect effect, TaaEffect taa, SpatialUpscaleEffect upscale)
+    {
+        var starts = Host.Upscaler is TestUpscalerKind.Works or TestUpscalerKind.WrongJitter or TestUpscalerKind.WrongMotion or TestUpscalerKind.Declines;
+        var mode = Vulkan.ActiveScaling3DMode;
+        if (mode != (starts ? Scaling3DMode.Dlss : Scaling3DMode.Taau))
+            Fail($"{Host.Upscaler?.ToString() ?? "No upscaler"}: the active mode is {mode}.");
+        if (starts == taa.IsCreated)
+            Fail($"{mode}: TAA was {(taa.IsCreated ? "created" : "not created")}.");
+        if (Host.Upscaler == TestUpscalerKind.Declines ? effect.Frames != 0 || upscale.UpscaledFrames == 0 : starts && (effect.Frames == 0 || upscale.UpscaledFrames > 1))
+            Fail($"{Host.Upscaler}: {effect.Frames} frames upscaled, {upscale.UpscaledFrames} spatially.");
     }
 
     protected override void LoadScene()
@@ -231,8 +246,10 @@ public sealed class TaaGhostScene(HostOptions host) : RenderTestGame(host)
     {
         base.OnFrameCaptured(capture);
         CheckTrail(capture);
-        if (Host.Count == 1 && Servers.Render?.PostEffects?.Find<TaaEffect>() is { } taa && taa.ResetFrames != ExpectedResets)
+        if (Host is { Count: 1, Upscaler: null } && Servers.Render?.PostEffects?.Find<TaaEffect>() is { } taa && taa.ResetFrames != ExpectedResets)
             Fail($"TAA started {taa.ResetFrames} histories by frame {_frame}, expected {ExpectedResets} (first frame, reset, camera switch, resize).");
+        if (Host is { Count: 1, Upscaler: TestUpscalerKind.Works } && Servers.Render!.PostEffects!.Find<UpscalerEffect>()!.ResetFrames is var resets && resets != ExpectedResets)
+            Fail($"The upscaler was told to start over {resets} times by frame {_frame}, expected {ExpectedResets}.");
     }
 
     // The trail band behind the box's trailing edge must be the wall's colour (read far from the box's path).

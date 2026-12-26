@@ -269,8 +269,22 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
     public Scaling3DMode Scaling3DMode
     {
         get => _scaling3DMode;
-        set => _scaling3DMode = Enum.IsDefined(value) ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown scaling mode.");
+        set
+        {
+            if (!Enum.IsDefined(value))
+                throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown scaling mode.");
+            if (value == _scaling3DMode)
+                return;
+            RenderLane.Join();
+            _scaling3DMode = value;
+            _renderSizeDirty = true; // DLSS needs another output image
+            if (value == Scaling3DMode.Dlss && Upscaler is null)
+                Log.Info($"[Vulkan] DLSS cannot run, using TAA and TAAU: {_upscalerOff}.");
+        }
     }
+
+    public Scaling3DMode ActiveScaling3DMode =>
+        _scaling3DMode == Scaling3DMode.Dlss && Upscaler is null ? Scaling3DMode.Taau : _scaling3DMode;
 
     public float Scaling3DScale
     {
@@ -320,6 +334,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         TaaSupersampledHistory = options.TaaSupersampledHistory;
         _breadcrumbsRequested = options.GpuBreadcrumbs;
         _simulateDeviceLostAt = options.SimulateDeviceLostAtFrame;
+        Upscaler = options.Upscaler;
         _glow = new GlowEffect(_autoExposure);
         RegisterPostEffects();
         InitVulkan();
@@ -794,6 +809,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         CreateDeviceFault();
         CreateGpuMemory();
         CreateBreadcrumbs();
+        StartUpscaler();
         CreateSwapchain();
         CreateCommandPool();
         CreateCommandBuffers();
@@ -898,9 +914,16 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         // VK_EXT_debug_utils: the validation messenger, and (G10) command-buffer labels for RenderDoc/Xcode captures
         // whenever the loader offers it.
         _debugUtilsEnabled = _enableValidationLayers || IsInstanceExtensionAvailable(ExtDebugUtils.ExtensionName);
-        return _debugUtilsEnabled && !extensions.Contains(ExtDebugUtils.ExtensionName)
-            ? extensions.Append(ExtDebugUtils.ExtensionName).ToArray()
-            : extensions;
+        if (_debugUtilsEnabled && !extensions.Contains(ExtDebugUtils.ExtensionName))
+            extensions = [.. extensions, ExtDebugUtils.ExtensionName];
+        if (Upscaler is null)
+            return extensions;
+        var wanted = new List<string>();
+        Upscaler.AddInstanceExtensions(wanted);
+        if (wanted.Find(name => !IsInstanceExtensionAvailable(name)) is not { } missing)
+            return [.. extensions.Union(wanted)];
+        TurnUpscalerOff($"the Vulkan loader has no {missing}");
+        return extensions;
     }
 
     private bool IsInstanceExtensionAvailable(string name)
@@ -1068,6 +1091,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         // Point shadows are one cube array (ADR 0285; in core-feature terms every desktop GPU, MoltenVK and ABP 2022).
         if (!supported.ImageCubeArray)
             throw new VulkanException("[Vulkan] imageCubeArray is not supported; point-light shadows need it.");
+        AddUpscalerExtensions(extensionList, supported);
         HasBufferAtomic64 = supported.ShaderInt64 && QueryAtomic64(extensionList);
         var features = new PhysicalDeviceFeatures
         {
@@ -1077,6 +1101,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             SamplerAnisotropy = supported.SamplerAnisotropy, // material textures (M3); optional
             TextureCompressionBC = supported.TextureCompressionBC, // block-compressed textures; optional (ADR 0301)
             DrawIndirectFirstInstance = supported.DrawIndirectFirstInstance, // culling on the GPU; optional (#442)
+            ShaderStorageImageWriteWithoutFormat = Upscaler is not null,
         };
         _textureCompressionBC = supported.TextureCompressionBC;
         _vk.GetPhysicalDeviceProperties(_physicalDevice, out var limits);
@@ -1107,6 +1132,14 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         };
         if (HasBufferAtomic64)
             createInfo.PNext = &atomicFeatures;
+        var addressFeatures = new PhysicalDeviceBufferDeviceAddressFeatures
+        {
+            SType = StructureType.PhysicalDeviceBufferDeviceAddressFeatures,
+            PNext = createInfo.PNext,
+            BufferDeviceAddress = true,
+        };
+        if (Upscaler is not null)
+            createInfo.PNext = &addressFeatures;
 
         if (_vk!.CreateDevice(_physicalDevice, in createInfo, null, out _device) != Result.Success)
             throw new VulkanException("[Vulkan] Failed to create logical device!");
@@ -1116,6 +1149,44 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         _vk!.GetDeviceQueue(_device, indices.PresentFamily!.Value, 0, out _presentQueue);
 
         SilkMarshal.Free((nint)createInfo.PpEnabledExtensionNames);
+    }
+
+    private void AddUpscalerExtensions(List<string> extensions, in PhysicalDeviceFeatures supported)
+    {
+        if (Upscaler is null)
+            return;
+        var address = new PhysicalDeviceBufferDeviceAddressFeatures { SType = StructureType.PhysicalDeviceBufferDeviceAddressFeatures };
+        var query = new PhysicalDeviceFeatures2 { SType = StructureType.PhysicalDeviceFeatures2, PNext = &address };
+        _vk!.GetPhysicalDeviceFeatures2(_physicalDevice, &query);
+        if (!address.BufferDeviceAddress || !supported.ShaderStorageImageWriteWithoutFormat)
+        {
+            TurnUpscalerOff("the graphics card has no bufferDeviceAddress or shaderStorageImageWriteWithoutFormat");
+            return;
+        }
+
+        var wanted = new List<string>();
+        Upscaler.AddDeviceExtensions(_vk!, _instance, _physicalDevice, wanted);
+        if (wanted.Find(name => !IsDeviceExtensionAvailable(_physicalDevice, name)) is { } missing)
+            TurnUpscalerOff($"the graphics card or its driver has no {missing}");
+        else
+            extensions.AddRange(wanted.Except(extensions).ToArray());
+    }
+
+    private void StartUpscaler()
+    {
+        if (Upscaler is null)
+            return;
+        if (Upscaler.TryInitialize(this, out var reason))
+            Log.Info($"[Vulkan] {Upscaler.Name} is available.");
+        else
+            TurnUpscalerOff(reason ?? "it did not start");
+    }
+
+    private void TurnUpscalerOff(string reason)
+    {
+        _upscalerOff = reason;
+        Upscaler?.Dispose();
+        Upscaler = null;
     }
 
     // Called while building the device: enables VK_KHR_shader_atomic_int64 when the device has it for buffers.
@@ -1477,6 +1548,8 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             _frameContext?.Dispose();
             _frameContext = null;
             DestroyPresentation();
+            Upscaler?.Dispose();
+            Upscaler = null;
             CleanupSwapchain();
 
             _gpuProfiler?.Dispose();

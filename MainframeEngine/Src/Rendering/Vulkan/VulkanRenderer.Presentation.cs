@@ -128,8 +128,27 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
 
     public RenderTarget SceneTarget => _sceneTarget ?? throw new InvalidOperationException("The renderer is not initialised.");
 
-    /// <summary>ADR 0174: true while the main view renders below the swapchain's size.</summary>
+    /// <summary>ADR 0174: true while the main view renders into another image than the tonemap reads: below the swapchain's size, or with DLSS.</summary>
     internal bool Upscaling => _outputColor is not null;
+
+    /// <summary>What runs <see cref="Scaling3DMode.Dlss"/>; null when nothing can (<see cref="_upscalerOff"/> says why).</summary>
+    internal TemporalUpscaler? Upscaler { get; private set; }
+
+    private string _upscalerOff = "its files are not there";
+    private bool _outputIsStorage; // _outputColor was made for an upscaler to write
+
+    /// <summary>The image the <see cref="Upscaler"/> writes while it is on.</summary>
+    internal GpuImage? UpscalerOutput => _outputIsStorage ? _outputColor?.GetColor(0) : null;
+
+    /// <summary>The prepass's motion vectors (only on a frame with a prepass).</summary>
+    internal GpuImage VelocityImage => _prepass!.Velocity;
+
+    internal void MarkOutputColorWritten() => _outputWrittenFrame = _frameNumber;
+
+    private bool UpscalerActive => ActiveScaling3DMode == Scaling3DMode.Dlss;
+
+    private bool WantsOutputColor(Extent2D render) =>
+        UpscalerActive || render.Width != _swapChainExtent.Width || render.Height != _swapChainExtent.Height;
 
     // The HDR image the tonemap reads: the upscaled output, or the scene colour itself at native resolution.
     private ImageView FinalColorView => (_outputColor ?? _sceneTarget!).GetColor(0).View;
@@ -220,13 +239,14 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     {
         _renderSizeDirty = false;
         if (RenderScaling.RenderExtent(_swapChainExtent, _scaling3DScale) is var render &&
-            render.Width == _renderExtent.Width && render.Height == _renderExtent.Height)
+            render.Width == _renderExtent.Width && render.Height == _renderExtent.Height &&
+            Upscaling == WantsOutputColor(render) && _outputIsStorage == UpscalerActive)
             return;
         _vk!.DeviceWaitIdle(_device).Check("vkDeviceWaitIdle (render scale)");
         ResizeTargets();
         _deletions!.Collect(_frameNumber);
         _uploads!.Release(_frameNumber);
-        Log.Info($"[Vulkan] 3D render scale {_scaling3DScale:0.###}: {_renderExtent.Width}x{_renderExtent.Height} -> {_swapChainExtent.Width}x{_swapChainExtent.Height} ({_scaling3DMode}).");
+        Log.Info($"[Vulkan] 3D render scale {_scaling3DScale:0.###}: {_renderExtent.Width}x{_renderExtent.Height} -> {_swapChainExtent.Width}x{_swapChainExtent.Height} ({ActiveScaling3DMode}).");
     }
 
     /// <summary>
@@ -271,22 +291,26 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
     /// </summary>
     private bool UpdateOutputColor()
     {
-        var upscaling = _renderExtent.Width != _swapChainExtent.Width || _renderExtent.Height != _swapChainExtent.Height;
-        if (!upscaling)
+        var wanted = WantsOutputColor(_renderExtent);
+        var retired = _outputColor is not null && (!wanted || _outputIsStorage != UpscalerActive);
+        if (retired)
         {
-            if (_outputColor is null)
-                return false;
             _outputCopy?.Dispose();
             _outputCopy = null;
-            _outputColor.Dispose();
+            _outputColor!.Dispose();
             _outputColor = null;
-            return true;
         }
+
+        _outputIsStorage = UpscalerActive;
+        if (!wanted)
+            return retired;
 
         if (_outputColor is null)
         {
-            _outputColor = new RenderTarget(this,
-                new RenderTargetDesc("scene output", [RenderTargetAttachment.Sampled(SceneColorFormat)], null), _swapChainExtent);
+            var color = RenderTargetAttachment.Sampled(SceneColorFormat);
+            if (_outputIsStorage)
+                color = color with { Usage = color.Usage | ImageUsageFlags.StorageBit | ImageUsageFlags.TransferDstBit };
+            _outputColor = new RenderTarget(this, new RenderTargetDesc("scene output", [color], null), _swapChainExtent);
         }
         else if (!_outputColor.Resize(_swapChainExtent))
         {
@@ -313,6 +337,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         _post.Add(_glow);
         _post.Add(_lightShafts);
         _post.Add(new TaaEffect());
+        _post.Add(new UpscalerEffect(this));
         _post.Add(new SpatialUpscaleEffect()); // ADR 0174
         _post.Add(new TaaSharpenEffect());
         _post.Add(new ContactShadows());
@@ -421,13 +446,18 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         SsrQuality = SsrQuality,
         VolumetricClouds = VolumetricClouds,
         Upscaling = Upscaling,
-        Scaling3DMode = _scaling3DMode,
+        Scaling3DMode = ActiveScaling3DMode,
         FsrSharpness = _fsrSharpness,
     };
 
     // ADR 0174: TAAU is TAA's resolve upscaling, so it turns TAA on while the main view renders below its output size.
-    private AntiAliasing EffectiveAntiAliasing =>
-        Upscaling && _scaling3DMode == Scaling3DMode.Taau ? AntiAliasing.Taa : _antiAliasing;
+    // DLSS anti-aliases by itself; TAA stands in for it at every scale.
+    private AntiAliasing EffectiveAntiAliasing => _scaling3DMode switch
+    {
+        Scaling3DMode.Dlss => UpscalerActive ? AntiAliasing.None : AntiAliasing.Taa,
+        Scaling3DMode.Taau when Upscaling => AntiAliasing.Taa,
+        _ => _antiAliasing,
+    };
 
     public ContactShadowSettings ContactShadows { get; set; }
 

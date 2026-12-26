@@ -87,7 +87,7 @@ public sealed class TaauTests
         Assert.Equal(Scaling3DMode.Bilinear, defaults.Scaling3DMode);
         Assert.Equal(1f, defaults.Scaling3DScale);
         Assert.Equal(0.2f, defaults.FsrSharpness);
-        Assert.Equal(["Bilinear", "Fsr", "Taau"], Enum.GetNames<Scaling3DMode>());
+        Assert.Equal(["Bilinear", "Fsr", "Taau", "Dlss"], Enum.GetNames<Scaling3DMode>());
         var empty = Encoding.UTF8.GetString(new ProjectSettings().ToJson());
         Assert.DoesNotContain("scaling3D", empty, StringComparison.Ordinal);
         Assert.DoesNotContain("fsrSharpness", empty, StringComparison.Ordinal);
@@ -108,6 +108,7 @@ public sealed class TaauTests
         var old = Parse("""{ "format": 2, "rendering": { "antiAliasing": "Taa" } }""");
         Assert.Equal((Scaling3DMode.Bilinear, 1f), (old.Rendering.Scaling3DMode, old.Rendering.Scaling3DScale));
         Assert.Equal(Scaling3DMode.Fsr, Parse("""{ "format": 2, "rendering": { "scaling3DMode": "fsr" } }""").Rendering.Scaling3DMode);
+        Assert.Equal(Scaling3DMode.Dlss, Parse("""{ "format": 2, "rendering": { "scaling3DMode": "Dlss" } }""").Rendering.Scaling3DMode);
 
         // Out of range is an error naming the key.
         Assert.Contains("rendering.scaling3DScale",
@@ -115,7 +116,7 @@ public sealed class TaauTests
         Assert.Contains("rendering.fsrSharpness",
             Assert.ThrowsAny<Exception>(() => Parse("""{ "format": 2, "rendering": { "fsrSharpness": 3 } }""")).Message, StringComparison.Ordinal);
         Assert.Contains("rendering.scaling3DMode",
-            Assert.ThrowsAny<Exception>(() => Parse("""{ "format": 2, "rendering": { "scaling3DMode": "Dlss" } }""")).Message, StringComparison.Ordinal);
+            Assert.ThrowsAny<Exception>(() => Parse("""{ "format": 2, "rendering": { "scaling3DMode": "Xess" } }""")).Message, StringComparison.Ordinal);
         Assert.Throws<ArgumentOutOfRangeException>(() => new ProjectSettings().Rendering.Scaling3DScale = 1.01f);
     }
 
