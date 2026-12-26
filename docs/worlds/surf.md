@@ -81,6 +81,8 @@ world.Spawn(new LocalTransform(new Vector3(0f, seaLevel, 0f)), new Surf { Size =
 - **Moves.** The square moves in steps of a 32nd of its side. `shift.comp` hands each cell the water and wetness of the cell that was at its place in the world and `settle.comp` puts them back, so the water stays where it is.
   New cells begin with the ocean's waves, in the band where those are mixed in anyway.
 - **Ground.** The terrain is read again for the new cells only. Ground a kernel changed goes back to the terrain's when the square moves.
+  When a tile of a [streamed land](terrain-worlds.md) comes or goes under the square, all of it is read again and the water begins anew.
+- **Other water.** Only the ocean takes the shape of the surf. A lake or a river above the sea keeps its own.
 - **Rest.** Without ground between 6 m below and 1.5 m above the sea in the square, no kernel runs and the ocean draws the sea alone.
 - **Place.** `Res<Surfs>.Value.TryGetPlace(entity, out var place)` says where the cells are now, for passes of a game.
 - A jump of the camera by more than the square reads all of the ground in that frame.

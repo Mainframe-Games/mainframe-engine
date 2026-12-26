@@ -56,7 +56,6 @@ public sealed partial class TerrainGround : IWaterBody3D, IRenderResourceOwner
     private int _chunkQuads;
     private ArrayMesh[] _meshes = [];             // chunk · levels + level
     private float[] _lodErrors = [];              // chunk · levels + level (metres)
-    private float[] _skirtDepth = [];             // per chunk
     private byte[] _currentLod = [];              // per chunk
     private int[][] _levelIndices = [];           // shared by every chunk
     private ConcavePolygonShape3D?[] _shapes = [];

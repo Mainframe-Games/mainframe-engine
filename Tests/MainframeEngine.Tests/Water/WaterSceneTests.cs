@@ -179,9 +179,9 @@ public sealed class WaterSceneTests
         var bottom = (jet.Positions[^1] + jet.Positions[^columns]) * 0.5f;
         Assert.True(Vector3.Distance(top, fall.Lip) < 1e-3f);
         Assert.True(Vector3.Distance(bottom, fall.Foot) < 1e-3f);
-        Assert.Equal(0f, jet.Custom0[0].X);
-        Assert.Equal(1f, jet.Custom0[^1].X, 4);
-        Assert.True(jet.Custom0[^1].Y > jet.Custom0[0].Y); // faster at the base
+        Assert.Equal(24f, jet.Custom0[0].X); // 3 m wide, and 0 down
+        Assert.Equal(25f, jet.Custom0[^1].X, 4);
+        Assert.All(jet.Custom0, it => Assert.Equal(MathF.Sqrt(2f * fall.Drop / 9.81f), it.Y, 0.01f)); // the seconds it falls
         Assert.True(jet.Custom0[^1].W > jet.Custom0[0].W); // whiter at the base
         var middle = jet.VertexCount / columns / 2 * columns;
         Assert.True(jet.Normals[middle].Z < -0.5f, $"the sheet faces {jet.Normals[middle]}"); // downstream (−Z)

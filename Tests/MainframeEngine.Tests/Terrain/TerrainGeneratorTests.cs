@@ -51,7 +51,7 @@ public sealed class TerrainGeneratorTests : IDisposable
     [InlineData("hills", "ee2df15e590bba5c", "59a86a77dc02b2e8")]
     [InlineData("canyon", "c625e0f221439c0b", "463c7f8b18c9d16e")]
     [InlineData("dunes", "06bdd9ed2f882626", "b758cce73b571abd")]
-    [InlineData("island", "5a04b1cac1b66aee", "3dfd4c1d3abe3cb0")]
+    [InlineData("island", "f256707fa40f956d", "520f6cefce7b331d")]
     public void ARecipeGivesTheSameLandOnEveryMachine(string preset, string heights, string surfaces)
     {
         var data = TerrainGenerator.Create(Small(preset), out var report, Stop);
@@ -341,6 +341,33 @@ public sealed class TerrainGeneratorTests : IDisposable
             var inRiver = data.Rivers.Where((_, other) => other != i).Any(river => Vector3.Distance(river.GetClosestPoint(end), end) < 12f);
             Assert.True(atEdge || inLake || inSea || inRiver, $"river {i} of {preset} ends at {end}");
         }
+    }
+
+    [Fact]
+    public void ALakeIsWhereTheGameWantsIt()
+    {
+        var recipe = Small("alps");
+        var waters = recipe.Steps.OfType<RiversAndLakes>().Single();
+        waters.Lakes = 0;
+        var river = TerrainGenerator.Create(recipe, Stop).Rivers.MaxBy(static it => it.GetBakedLength())!;
+        var place = river.SampleBaked(river.GetBakedLength() * 0.6f);
+        waters.LakesAt = [new Vector3(place.X, 14f, place.Z)];
+        var data = TerrainGenerator.Create(recipe, Stop);
+
+        var (wet, nearest) = (0, float.MaxValue);
+        for (var z = 0; z < data.VerticesPerSide; z++)
+        {
+            for (var x = 0; x < data.VerticesPerSide; x++)
+            {
+                if (data.GetWaterFraction(x, z) == 0f)
+                    continue;
+                wet++;
+                nearest = MathF.Min(nearest, Vector2.Distance(new Vector2(x, z) * data.VertexSpacing, new Vector2(place.X, place.Z)));
+            }
+        }
+
+        Assert.True(wet > 50, $"{wet} wet vertices");
+        Assert.InRange(nearest, 0f, RiversAndLakes.PlaceMeters);
     }
 
     [Theory]
