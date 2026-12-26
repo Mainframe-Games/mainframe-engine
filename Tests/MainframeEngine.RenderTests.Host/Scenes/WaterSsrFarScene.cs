@@ -24,6 +24,8 @@ using Color = System.Drawing.Color;
 /// sky with a sun and opaque SSR on, the camera 30 m up and 200 m out, pitched 4° down, and the tower lit, not glowing.
 /// The distant sea's filtered slope variance turned the water's roughness past SSR's fade, so its mirror image was
 /// mostly the sky's; at frame 20 it is red to 25 m. <c>ReflectionStrength</c> is 5, as in the issue, to make hits obvious.
+/// <c>--count 6</c> is the same lagoon with <see cref="WaterMaterial3D.ReflectionRipple"/> 0.08 at frame 20 and 1 (the
+/// default) at frame 30, both to the screen edge: the calm mirror image scatters fewer red pixels past its edges.
 /// With <c>--alloc</c> the camera sways with High held.
 /// </summary>
 public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
@@ -39,6 +41,7 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
     private Camera3D _camera = null!;
     private WaterMaterial3D _material = null!;
     private uint _frame;
+    private float _calmSpeckle;
 
     private (float Distance, float Pitch) View => Host.Count switch
     {
@@ -59,7 +62,10 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
     private bool HasCanopy => Host.Count == 4;
 
     // Issue #298: a low camera over a lagoon of the ocean's default material.
-    private bool Lagoon => Host.Count == 5;
+    private bool Lagoon => Host.Count is 5 or 6;
+
+    // ReflectionRipple: the lagoon's mirror image calm, then as rippled as the surface.
+    private bool Ripple => Host.Count == 6;
 
     // The near tower's front face (z), on the water seen NearDepression below the horizon.
     private float NearZ
@@ -161,6 +167,8 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
             CausticsStrength = 0f,
         };
         scene.AddChild(new MeshInstance3D { Name = "Sea", Mesh = WaterSceneKit.Quad(-2000f, 2000f, -10f, 3990f, 0f, 10f), MaterialOverride = _material });
+        if (Ripple)
+            _material.NormalStrength = 2f; // choppy, so the ripples scatter the rays as they do off a near lagoon
         Show(scene);
     }
 
@@ -215,7 +223,9 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
         }
 
         render.WaterSsr = _frame > CapFrame ? WaterSsrQuality.Off : WaterSsrQuality.High;
-        render.WaterSsrMaxDistance = _frame > EdgeFrame && _frame <= CapFrame ? Cap : 0f;
+        render.WaterSsrMaxDistance = _frame > EdgeFrame && _frame <= CapFrame && !Ripple ? Cap : 0f;
+        if (Ripple)
+            _material.ReflectionRipple = _frame > EdgeFrame ? 1f : 0.08f;
     }
 
     protected override void OnFrameCaptured(FrameCapture capture)
@@ -248,6 +258,49 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
         var (distance, pitch) = View;
         Log.Info(Lagoon ? $"Water SSR lagoon (30 m up, 4° down, {what}):{line}" : $"Water SSR far ({distance:0} m, {pitch:0}°, {what}):{line}");
         Check(tower, near, canopy);
+        if (Ripple)
+            CheckRipple(capture);
+    }
+
+    // The mirror image's speckle, calm at frame 20 and rippled at frame 30.
+    private void CheckRipple(FrameCapture capture)
+    {
+        if (_frame == OffFrame)
+            return;
+        var speckle = Speckle(capture);
+        Log.Info($"Water SSR lagoon, ReflectionRipple {_material.ReflectionRipple:0.00}: speckle {speckle:0.0}");
+        if (_frame == EdgeFrame)
+            _calmSpeckle = speckle;
+        else if (!(_calmSpeckle < 0.75f * speckle)) // 4.2 and 7.2 on lavapipe
+            Fail($"ReflectionRipple 0.08 does not calm the mirror image (speckle {_calmSpeckle:0.0}, {speckle:0.0} at 1).");
+    }
+
+    // The mean difference in redness between neighbouring pixels of a row, around the tower's mirror image (15 to 50 m up,
+    // 15 m to each side): red pixels scattered past its edges raise it.
+    private float Speckle(FrameCapture capture)
+    {
+        if (WaterSceneKit.Pixel(_camera, capture, new Vector3(-35f, -15f, 0f)) is not { } from ||
+            WaterSceneKit.Pixel(_camera, capture, new Vector3(35f, -50f, 0f)) is not { } to)
+        {
+            Fail("The tower's mirror image is off screen.");
+            return 0f;
+        }
+
+        var sum = 0f;
+        var count = 0;
+        for (var y = from.Y; y <= to.Y; y++)
+        {
+            for (var x = from.X; x < to.X; x++, count++)
+                sum += MathF.Abs(RednessAt(capture, x + 1, y) - RednessAt(capture, x, y));
+        }
+
+        return sum / Math.Max(count, 1);
+    }
+
+    private static float RednessAt(FrameCapture capture, int x, int y)
+    {
+        var i = (y * capture.Width + x) * 4;
+        return capture.Pixels[i] - MathF.Max(capture.Pixels[i + 1], capture.Pixels[i + 2]);
     }
 
     private void Check(float[] tower, float[] near, float[] canopy)
@@ -276,7 +329,7 @@ public sealed class WaterSsrFarScene(HostOptions host) : RenderTestGame(host)
             Fail($"{label}, the near tower's mirror image in the lower third of the screen is not red (redness {near[1]:0}, {near[2]:0}).");
         // The lagoon before the fix: 35, 23 and 11 (the sky's reflection with a little red), after it about 108, 90, 73.
         const float LagoonRed = 50f;
-        if (Lagoon && _frame == EdgeFrame && !(tower[0] > LagoonRed && tower[1] > LagoonRed && tower[2] > LagoonRed))
+        if (Lagoon && !Ripple && _frame == EdgeFrame && !(tower[0] > LagoonRed && tower[1] > LagoonRed && tower[2] > LagoonRed))
             Fail($"{label}, the lagoon's mirror image of the lit tower is not red to 25 m (redness {tower[0]:0}, {tower[1]:0}, {tower[2]:0}): issue #298.");
         if (HasCanopy && canopy.Max() > NotRed)
             Fail($"{label}, the water under the canopy reflects its top (redness {canopy.Max():0}): rays meeting a back face must fall back to the sky.");

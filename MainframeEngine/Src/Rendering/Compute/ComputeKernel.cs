@@ -4,7 +4,7 @@ using VkBufferHandle = Silk.NET.Vulkan.Buffer;
 namespace MainframeEngine;
 
 /// <summary>
-/// A <see cref="ComputeShader"/>'s Vulkan objects: set 0's layout (its storage buffers at their bindings), the pipeline
+/// A <see cref="ComputeShader"/>'s Vulkan objects: set 0's layout (its storage buffers and textures at their bindings), the pipeline
 /// layout (the push block), the pipeline (through <see cref="IVulkanContext.Pipelines"/>), and the set pool and
 /// writes its passes use. Generalised from <see cref="MeshSkinner"/>'s own code (ADR 0207) in the crowd spike. Render
 /// thread only; recording allocates nothing.
@@ -23,7 +23,8 @@ internal sealed unsafe class ComputeKernel : IDisposable
         _ctx = ctx;
         _shader = shader;
         var slots = shader.Layout.Buffers;
-        Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[slots.Count + (shader.ReadsImage ? 1 : 0)];
+        var textures = shader.Layout.Textures;
+        Span<DescriptorSetLayoutBinding> bindings = stackalloc DescriptorSetLayoutBinding[slots.Count + textures.Count + (shader.ReadsImage ? 1 : 0)];
         for (var i = 0; i < slots.Count; i++)
             bindings[i] = new DescriptorSetLayoutBinding
             {
@@ -32,8 +33,16 @@ internal sealed unsafe class ComputeKernel : IDisposable
                 DescriptorCount = 1,
                 StageFlags = ShaderStageFlags.ComputeBit,
             };
+        for (var i = 0; i < textures.Count; i++)
+            bindings[slots.Count + i] = new DescriptorSetLayoutBinding
+            {
+                Binding = (uint)textures[i].Binding,
+                DescriptorType = DescriptorType.StorageImage,
+                DescriptorCount = 1,
+                StageFlags = ShaderStageFlags.ComputeBit,
+            };
         if (shader.ReadsImage)
-            bindings[slots.Count] = new DescriptorSetLayoutBinding
+            bindings[slots.Count + textures.Count] = new DescriptorSetLayoutBinding
             {
                 Binding = (uint)slots.Count,
                 DescriptorType = DescriptorType.SampledImage,
@@ -54,10 +63,12 @@ internal sealed unsafe class ComputeKernel : IDisposable
     public DescriptorPool CreatePool(int sets)
     {
         var buffers = Math.Max(1, _shader.Layout.Buffers.Count);
+        var textures = Math.Max(1, _shader.Layout.Textures.Count);
         ReadOnlySpan<DescriptorPoolSize> sizes =
         [
             new() { Type = DescriptorType.StorageBuffer, DescriptorCount = (uint)(buffers * sets) },
             new() { Type = DescriptorType.SampledImage, DescriptorCount = (uint)sets },
+            new() { Type = DescriptorType.StorageImage, DescriptorCount = (uint)(textures * sets) },
         ];
         return PipelineBuilder.CreatePool(_ctx, (uint)sets, sizes, _shader.Name);
     }
@@ -85,6 +96,29 @@ internal sealed unsafe class ComputeKernel : IDisposable
         }
 
         _ctx.Vk.UpdateDescriptorSets(_ctx.Device, (uint)buffers.Length, writes, 0, null);
+    }
+
+    /// <summary>Points the layout's texture slot <c>i</c> of <paramref name="set"/> at <paramref name="views"/>[i], in the layout kernels write.</summary>
+    public void WriteTextures(DescriptorSet set, ReadOnlySpan<ImageView> views)
+    {
+        var slots = _shader.Layout.Textures;
+        var infos = stackalloc DescriptorImageInfo[views.Length];
+        var writes = stackalloc WriteDescriptorSet[views.Length];
+        for (var i = 0; i < views.Length; i++)
+        {
+            infos[i] = new DescriptorImageInfo { ImageView = views[i], ImageLayout = ImageLayout.General };
+            writes[i] = new WriteDescriptorSet
+            {
+                SType = StructureType.WriteDescriptorSet,
+                DstSet = set,
+                DstBinding = (uint)slots[i].Binding,
+                DescriptorCount = 1,
+                DescriptorType = DescriptorType.StorageImage,
+                PImageInfo = &infos[i],
+            };
+        }
+
+        _ctx.Vk.UpdateDescriptorSets(_ctx.Device, (uint)views.Length, writes, 0, null);
     }
 
     /// <summary>Points the image of <paramref name="set"/> (<see cref="ComputeShader.ReadsImage"/>) at <paramref name="view"/>.</summary>
@@ -173,6 +207,25 @@ internal static unsafe class ComputeBarriers
     {
         var barrier = new MemoryBarrier { SType = StructureType.MemoryBarrier, SrcAccessMask = srcAccess, DstAccessMask = dstAccess };
         ctx.Vk.CmdPipelineBarrier(cb, src, dst, 0, 1, &barrier, 0, null, 0, null);
+    }
+
+    /// <summary>One image from <paramref name="from"/> to <paramref name="to"/>, its contents kept (unless <paramref name="from"/> is undefined).</summary>
+    public static void Layout(IVulkanContext ctx, CommandBuffer cb, GpuImage image, ImageLayout from, ImageLayout to,
+        PipelineStageFlags src, AccessFlags srcAccess, PipelineStageFlags dst, AccessFlags dstAccess)
+    {
+        var barrier = new ImageMemoryBarrier
+        {
+            SType = StructureType.ImageMemoryBarrier,
+            SrcAccessMask = srcAccess,
+            DstAccessMask = dstAccess,
+            OldLayout = from,
+            NewLayout = to,
+            SrcQueueFamilyIndex = Vk.QueueFamilyIgnored,
+            DstQueueFamilyIndex = Vk.QueueFamilyIgnored,
+            Image = image.Handle,
+            SubresourceRange = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, image.MipLevels, 0, image.ArrayLayers),
+        };
+        ctx.Vk.CmdPipelineBarrier(cb, src, dst, 0, 0, null, 0, null, 1, &barrier);
     }
 
     /// <summary>An execution-only barrier (write-after-read).</summary>

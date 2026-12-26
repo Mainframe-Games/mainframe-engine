@@ -17,7 +17,7 @@ public enum ComputeStage
 }
 
 /// <summary>
-/// The named buffers a <see cref="ComputePass"/> binds, by the kernel's names: <c>Bindings = { ["agents"] = agents.ReadWrite() }</c>.
+/// The named buffers and textures a <see cref="ComputePass"/> binds, by the kernel's names: <c>Bindings = { ["agents"] = agents.ReadWrite() }</c>.
 /// </summary>
 public sealed class ComputeBindings : IEnumerable<KeyValuePair<string, ComputeBinding>>
 {
@@ -32,7 +32,8 @@ public sealed class ComputeBindings : IEnumerable<KeyValuePair<string, ComputeBi
         set
         {
             ArgumentNullException.ThrowIfNull(name);
-            ArgumentNullException.ThrowIfNull(value.Buffer);
+            if (value.Buffer is null == value.Texture is null)
+                throw new ArgumentException("A binding holds either a buffer or a texture.", nameof(value));
             RenderLane.Join();
             _bindings[name] = value;
             Version++;
@@ -153,7 +154,7 @@ public sealed unsafe class ComputePass
 
     /// <summary>
     /// What would stop the pass from running as set up (empty when it can run): no kernel, a binding the kernel does not
-    /// declare, a kernel slot with no binding, push data of the wrong size, or a buffer bound <see cref="ComputeAccess.Read"/>
+    /// declare or of another kind, a kernel slot with no binding, push data of the wrong size, or a buffer bound <see cref="ComputeAccess.Read"/>
     /// to a slot the kernel can write (a hazard the engine would not guard).
     /// </summary>
     public IReadOnlyList<string> Problems()
@@ -168,12 +169,20 @@ public sealed unsafe class ComputePass
         var layout = kernel.Layout;
         foreach (var (name, binding) in Bindings)
         {
-            if (layout.Find(name) is not { } slot)
-                problems.Add($"{Name}: '{name}' is not a buffer of {kernel.Name} (it has {string.Join(", ", layout.Buffers.Select(b => b.Name))}).");
-            else if (binding.Access == ComputeAccess.Read && !slot.ReadOnly)
+            var buffer = layout.Find(name);
+            var texture = layout.FindTexture(name);
+            if (binding.Buffer is not null && texture is not null)
+                problems.Add($"{Name}: '{name}' is a texture of {kernel.Name}, but a buffer is bound to it.");
+            else if (binding.Texture is not null && buffer is not null)
+                problems.Add($"{Name}: '{name}' is a buffer of {kernel.Name}, but a texture is bound to it.");
+            else if (buffer is null && texture is null)
+                problems.Add($"{Name}: '{name}' is not a {(binding.Buffer is null ? "texture" : "buffer")} of {kernel.Name} (it has {string.Join(", ", layout.Buffers.Select(b => b.Name).Concat(layout.Textures.Select(t => t.Name)))}).");
+            else if (binding.Texture is { } bound && bound.Format != texture!.Format)
+                problems.Add($"{Name}: '{name}' is a {bound.Format} texture, but {kernel.Name} declares {texture.Format}.");
+            else if (binding.Access == ComputeAccess.Read && buffer is not { ReadOnly: true })
                 problems.Add($"{Name}: '{name}' is bound Read, but {kernel.Name} declares it writable (RW); bind it ReadWrite or make it read-only in the kernel.");
-            if (binding.Buffer.IsDisposed)
-                problems.Add($"{Name}: '{name}' is bound to a disposed buffer.");
+            if (binding.IsDisposed)
+                problems.Add($"{Name}: '{name}' is bound to a disposed {(binding.Buffer is null ? "texture" : "buffer")}.");
         }
 
         if (IndirectArgs is { IsDisposed: true })
@@ -181,6 +190,9 @@ public sealed unsafe class ComputePass
         else if (IndirectArgs is { } args && IndirectOffset + 12 > args.Size)
             problems.Add($"{Name}: three uints at {IndirectOffset} do not fit its {args.Size}-byte indirect arguments buffer (resized?).");
         foreach (var slot in layout.Buffers)
+            if (!Bindings.TryGetValue(slot.Name, out _))
+                problems.Add($"{Name}: {kernel.Name}'s '{slot.Name}' has no binding.");
+        foreach (var slot in layout.Textures)
             if (!Bindings.TryGetValue(slot.Name, out _))
                 problems.Add($"{Name}: {kernel.Name}'s '{slot.Name}' has no binding.");
         if (_pushSize != layout.PushSize)

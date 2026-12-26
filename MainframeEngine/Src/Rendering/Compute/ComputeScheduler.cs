@@ -15,6 +15,10 @@ internal sealed unsafe class ComputeScheduler : IDisposable
     private readonly List<Entry>[] _stages = [[], []];
     private ulong _stamp;
 
+    // Textures whose new image nothing has cleared yet, and those the stage being recorded has made writable.
+    private readonly List<ComputeTexture> _uncleared = [];
+    private readonly List<ComputeTexture> _writable = [];
+
     // Readback: requests queued this frame, then per frame slot those whose copy went into that slot's staging buffer.
     private Readback[] _queued = new Readback[8];
     private int _queuedCount;
@@ -97,8 +101,11 @@ internal sealed unsafe class ComputeScheduler : IDisposable
 
     private static bool HasUnusableBuffer(Entry entry)
     {
-        foreach (var (buffer, _) in entry.Bound)
-            if (buffer.IsDisposed)
+        foreach (var binding in entry.Bound)
+            if (binding.IsDisposed)
+                return true;
+        foreach (var texture in entry.Textures)
+            if (texture.IsDisposed)
                 return true;
         // Disposed, or shrunk (Resize) below the dispatch's arguments.
         return entry.Pass.IndirectArgs is { } args && (args.IsDisposed || entry.Pass.IndirectOffset + 12 > args.Size);
@@ -120,18 +127,28 @@ internal sealed unsafe class ComputeScheduler : IDisposable
             {
                 entry.Sets[s] = kernel.AllocateSet(entry.Pool);
                 entry.SetBuffers[s] = new VkBufferHandle[shader.Layout.Buffers.Count];
+                entry.SetViews[s] = new ImageView[shader.Layout.Textures.Count];
             }
 
             entry.Bound = new ComputeBinding[shader.Layout.Buffers.Count];
             entry.Handles = new VkBufferHandle[shader.Layout.Buffers.Count];
+            entry.Textures = new ComputeTexture[shader.Layout.Textures.Count];
         }
 
         var slots = shader.Layout.Buffers;
         for (var i = 0; i < slots.Count; i++)
         {
             var binding = entry.Pass.Bindings[slots[i].Name];
-            binding.Buffer.Realize(this);
+            binding.Buffer!.Realize(this);
             entry.Bound[i] = binding;
+        }
+
+        for (var i = 0; i < entry.Textures.Length; i++)
+        {
+            var texture = entry.Pass.Bindings[shader.Layout.Textures[i].Name].Texture!;
+            if (texture.Realize(Context))
+                _uncleared.Add(texture);
+            entry.Textures[i] = texture;
         }
 
         entry.Pass.IndirectArgs?.Realize(this);
@@ -144,6 +161,8 @@ internal sealed unsafe class ComputeScheduler : IDisposable
     {
         if (stage == ComputeStage.BeforeShadows)
             LastDispatchCount = 0;
+        if (_uncleared.Count > 0)
+            ClearTextures(cb);
         var list = _stages[(int)stage];
         if (list.Count == 0)
             return;
@@ -176,9 +195,12 @@ internal sealed unsafe class ComputeScheduler : IDisposable
             for (var i = 0; i < entry.Bound.Length; i++)
             {
                 var (buffer, access) = entry.Bound[i];
-                readAfterWrite |= buffer.WrittenStamp == stamp;
+                readAfterWrite |= buffer!.WrittenStamp == stamp;
                 writeAfterRead |= access == ComputeAccess.ReadWrite && buffer.ReadStamp == stamp;
             }
+
+            foreach (var texture in entry.Textures)
+                readAfterWrite |= texture.WrittenStamp == stamp;
 
             var indirect = pass.IndirectArgs;
             if (indirect is not null && indirect.WrittenStamp == stamp)
@@ -193,7 +215,7 @@ internal sealed unsafe class ComputeScheduler : IDisposable
             for (var i = 0; i < entry.Bound.Length; i++)
             {
                 var (buffer, access) = entry.Bound[i];
-                entry.Handles[i] = buffer.Buffer!.Handle;
+                entry.Handles[i] = buffer!.Buffer!.Handle;
                 if (access == ComputeAccess.ReadWrite)
                 {
                     buffer.WrittenStamp = stamp;
@@ -203,6 +225,20 @@ internal sealed unsafe class ComputeScheduler : IDisposable
                 {
                     buffer.ReadStamp = stamp;
                 }
+            }
+
+            foreach (var texture in entry.Textures)
+            {
+                texture.WrittenStamp = stamp;
+                wrote = true;
+                if (texture.Writable)
+                    continue;
+                // Waits for whatever sampled it before: last frame's draws, this frame's earlier passes.
+                ComputeBarriers.Layout(Context, cb, texture.Image!, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.General,
+                    PipelineStageFlags.AllCommandsBit, AccessFlags.ShaderWriteBit,
+                    PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderReadBit | AccessFlags.ShaderWriteBit);
+                texture.Writable = true;
+                _writable.Add(texture);
             }
 
             if (indirect is not null)
@@ -216,8 +252,20 @@ internal sealed unsafe class ComputeScheduler : IDisposable
                 entry.Handles.CopyTo(entry.SetBuffers[slot], 0);
             }
 
+            var views = entry.SetViews[slot];
+            var viewsChanged = false;
+            for (var i = 0; i < views.Length; i++)
+            {
+                var view = entry.Textures[i].Image!.View;
+                viewsChanged |= views[i].Handle != view.Handle;
+                views[i] = view;
+            }
+
+            if (viewsChanged)
+                kernel.WriteTextures(set, views);
+
             kernel.Bind(cb);
-            if (entry.Bound.Length > 0)
+            if (entry.Bound.Length > 0 || entry.Textures.Length > 0)
                 kernel.BindSet(cb, set);
             if (kernel.PushSize > 0)
                 fixed (byte* p = pass.PushData)
@@ -231,6 +279,33 @@ internal sealed unsafe class ComputeScheduler : IDisposable
 
         if (wrote)
             ComputeBarriers.AfterCompute(Context, cb);
+        foreach (var texture in _writable)
+        {
+            texture.Writable = false;
+            ComputeBarriers.Layout(Context, cb, texture.Image!, ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal,
+                PipelineStageFlags.ComputeShaderBit, AccessFlags.ShaderWriteBit, PipelineStageFlags.AllCommandsBit, AccessFlags.ShaderReadBit);
+        }
+
+        _writable.Clear();
+    }
+
+    // New images hold nothing: zero them, so a material that samples one before any pass ran reads defined values.
+    private void ClearTextures(CommandBuffer cb)
+    {
+        foreach (var texture in _uncleared)
+        {
+            if (texture.Image is not { } image)
+                continue; // disposed since
+            ComputeBarriers.Layout(Context, cb, image, ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
+                PipelineStageFlags.TopOfPipeBit, 0, PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit);
+            var zero = default(ClearColorValue);
+            var range = new ImageSubresourceRange(ImageAspectFlags.ColorBit, 0, image.MipLevels, 0, image.ArrayLayers);
+            Context.Vk.CmdClearColorImage(cb, image.Handle, ImageLayout.TransferDstOptimal, &zero, 1, &range);
+            ComputeBarriers.Layout(Context, cb, image, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
+                PipelineStageFlags.TransferBit, AccessFlags.TransferWriteBit, PipelineStageFlags.AllCommandsBit, AccessFlags.ShaderReadBit);
+        }
+
+        _uncleared.Clear();
     }
 
     public void QueueReadback(GpuStorageBuffer buffer, ulong offset, ulong length, Delegate callback)
@@ -356,6 +431,8 @@ internal sealed unsafe class ComputeScheduler : IDisposable
         public readonly VkBufferHandle[][] SetBuffers = new VkBufferHandle[Slots][];
         public ComputeBinding[] Bound = [];
         public VkBufferHandle[] Handles = [];
+        public ComputeTexture[] Textures = [];
+        public readonly ImageView[][] SetViews = new ImageView[Slots][];
         public int Version = -1;
         public bool Valid;
     }

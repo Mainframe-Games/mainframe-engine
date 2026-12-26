@@ -20,6 +20,8 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 
 - [Terrain](../proposals/terrain.md): the proposal the terrain was built from
 - [Water](../proposals/water.md): the proposal the water was built from
+- [A beach that simulates its water and sand](../proposals/beach-simulation-demo.md): a demo with flowing water, wet sand
+  and floating bodies on the GPU
 
 ## Related
 

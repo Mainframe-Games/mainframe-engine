@@ -1,0 +1,16 @@
+{
+  "format": 9,
+  "name": "Beach",
+  "userDataName": "MainframeBeach",
+  "mainScene": "Assets/Scenes/slope.mfscene",
+  "assemblies": [
+    "Beach"
+  ],
+  "window": {
+    "width": 1280,
+    "height": 720
+  },
+  "audio": {
+    "enabled": false
+  }
+}

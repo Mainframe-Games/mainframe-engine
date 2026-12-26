@@ -38,6 +38,10 @@ public class WaterSsrFarTests
     [Fact]
     public void TheLagoonMirrorsTheShore() => Run(5, "water-ssr-far-lagoon");
 
+    // ReflectionRipple: the same mirror image with fewer pixels scattered past its edges.
+    [Fact]
+    public void CalmReflectionsHaveLessSpeckle() => Run(6, "water-ssr-far-ripple");
+
     [Fact]
     public void TheTraceAllocatesNothingPerFrame()
     {

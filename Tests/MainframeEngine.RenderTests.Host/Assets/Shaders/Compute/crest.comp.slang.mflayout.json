@@ -1,0 +1,18 @@
+{
+  "format": 2,
+  "kind": "compute",
+  "pushSize": 8,
+  "groupSize": [
+    8,
+    8,
+    1
+  ],
+  "buffers": [],
+  "textures": [
+    {
+      "name": "surface",
+      "binding": 0,
+      "format": "rgba16f"
+    }
+  ]
+}
