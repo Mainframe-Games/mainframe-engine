@@ -49,6 +49,9 @@ is `Voxel trees`; the two fullscreen draws are in `Prepass` and `Main pass`.
 
 Between meshes and cubes, and cubes and impostors, a tree fades over ±`LodFadeMargin`: a share of its cubes is drawn.
 
+All these distances are to the nearest point of the tree's height, not to its root (`TreeStand.Distance`, `instanceDistance` in `include/foliage.slang`): a camera among the tree tops is far from
+the roots and still right beside the leaves. A forest without cubes keeps measuring to the root.
+
 ## Shadows
 
 Cubes cast none. The meshes keep the shadow ranges they have without cubes (`TreeStandSettings.ShadowRange`), so a forest has the same shadows either way.
@@ -62,4 +65,4 @@ Cubes cast none. The meshes keep the shadow ranges they have without cubes (`Tre
 
 ## Tests
 
-`TreeVoxelTests` (bake, ranges, plan, no allocation) and the render test `tree-voxels` (`TreeTests.VoxelsMatchTheMeshAndAllocateNothing`: against the meshes, a golden, validation, no allocation).
+`TreeVoxelTests` (bake, ranges, distances, plan, no allocation) and the render test `tree-voxels` (`TreeTests.VoxelsMatchTheMeshAndAllocateNothing`: against the meshes, a golden, validation, no allocation).

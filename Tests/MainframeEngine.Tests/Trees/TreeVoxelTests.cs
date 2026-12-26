@@ -108,6 +108,35 @@ public sealed class TreeVoxelTests
         Assert.Equal(0, AllocationGate.SmallestWindow(() => plan.Build(forests, first, eye, frustum, 1000f, Vector3.Zero)));
     }
 
+    // Measured to its root, a tall tree beside a camera in the tree tops would be far away, and cubes.
+    [Fact]
+    public void HighUpATreeIsAsNearAsItsCrown()
+    {
+        var species = Aspen();
+        var height = species.GetVariant(0)!.Lods[0].Bounds.Max.Y;
+        var scale = 60f / height; // 60 m tall
+        var stand = new TreeStand();
+        stand.Build([species], new TreePlacements([], [new TreePlacement(new Vector3(0f, 0f, -10f), 0f, scale, 0)]).Data, Settings);
+        var voxels = stand.Voxels[0].Voxels;
+        var plan = new VoxelTreePlan();
+
+        (int Cubes, int[] Meshes) At(Vector3 eye)
+        {
+            var view = Matrix4x4.CreateLookAt(eye, new Vector3(0f, 30f, -10f), Vector3.UnitY);
+            var frustum = new Frustum(view * DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(1f, 1.6f, 0.1f, 1000f)));
+            plan.Build([new VoxelForest(stand, Matrix4x4.Identity)], new Dictionary<TreeVoxels, uint> { [voxels] = 0 }, eye, frustum, 1000f, Vector3.Zero);
+            return (plan.Rows.Length, [.. stand.Batches.Where(batch => batch.IsDrawn(eye, Matrix4x4.Identity, batch.Bounds)).Select(batch => batch.Lod)]);
+        }
+
+        var beside = At(new Vector3(0f, 50f, 0f)); // 51 m from the root
+        Assert.Equal(0, beside.Cubes);
+        Assert.Equal([0], beside.Meshes);
+        var above = At(new Vector3(0f, 110f, 0f)); // 51 m from the top
+        Assert.Equal(1, above.Cubes);
+        Assert.Empty(above.Meshes);
+        Assert.Equal(5f, TreeStand.Distance(new Vector3(3f, 14f, 0f), Vector3.Zero, new Vector3(0f, 10f, 0f)), 1e-5f);
+    }
+
     [Fact]
     public void ARowIsAsTheShadersReadIt() => Assert.Equal(112, Unsafe.SizeOf<VoxelTreeRow>());
 }

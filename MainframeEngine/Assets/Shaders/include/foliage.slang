@@ -5,7 +5,8 @@
 //   flags.x    = texture bits; 4 (the emission slot) = the detail texture: thickness + AO (leaves) or moss (bark)
 //   flags.z    = back faces: 1 flip the normal, 2 keep it, 3 culled
 //   foliage0   = translucency scatter exponent, translucency colour (linear rgb)
-//   foliage1   = distance fade (per instance, ADR 0172): begin, end (m; 0 = unbounded), margin (m), 1 when on
+//   foliage1   = distance fade (per instance, ADR 0172): begin, end (m; 0 = unbounded), margin (m), 0 when off,
+//                else 1 + the instance's height (m; 0 = measured to its origin)
 //   foliage2   = moss coverage (0..1), detail normal tiling (0 = off), detail normal strength, moss noise scale (1/m)
 //   foliage3   = moss colour (linear rgb), shadow density (0..1, the foliage caster: ShadowFoliageCutout.vk.frag)
 // Include material.slang first.
@@ -28,9 +29,19 @@ static const uint kFoliageBackKeep = 2u;
 static const uint kFoliageBackCull = 3u;
 
 // ── Per-instance distance fade (LOD cross-fade, ADR 0172) ─────────────────────────────────────────────────────────
-// A level of detail drawn per instance between foliage1.x and foliage1.y (camera to the instance origin, m), with a
+// A level of detail drawn per instance between foliage1.x and foliage1.y (see instanceDistance), with a
 // dithered band of ±margin around each end, so two levels cross-fade (TAA turns the dither into a fade). Instances
 // wholly outside [begin − margin, end + margin) collapse in the vertex stage.
+
+// How far an instance is from the camera (m): to the nearest point of the line from its origin up to the height in
+// `fade`. A camera among the tops of tall trees is then as near to them as one on the ground is to their trunks.
+float instanceDistance(float3 cameraPosition, float3 origin, float3 up, float4 fade)
+{
+    float3 toCamera = cameraPosition - origin;
+    float height = max(fade.w - 1.0, 0.0);
+    float along = clamp(dot(toCamera, up) / max(dot(up, up), 1e-12), 0.0, height); // `up` has the instance's scale
+    return length(toCamera - up * along);
+}
 
 // True when the level is drawn for an instance at `distance` (the vertex stage; collapse the instance otherwise).
 bool distanceFadeVisible(float4 fade, float distance)

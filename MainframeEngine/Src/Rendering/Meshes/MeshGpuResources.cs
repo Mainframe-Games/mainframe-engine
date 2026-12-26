@@ -805,7 +805,7 @@ internal struct MaterialParams
             Pbr = new Vector4(0f, Math.Clamp(m.Roughness, 0f, 1f), 1f, dither),
             Foliage0 = Prefix(MathF.Max(m.TranslucencyScatter, 0.01f), ColorSpace.SrgbToLinear(Rgb(m.TranslucencyColor))),
             Foliage1 = m.InstanceVisibility
-                ? new Vector4(MathF.Max(m.InstanceVisibilityBegin, 0f), MathF.Max(m.InstanceVisibilityEnd, 0f), MathF.Max(m.InstanceVisibilityMargin, 0f), 1f)
+                ? new Vector4(MathF.Max(m.InstanceVisibilityBegin, 0f), MathF.Max(m.InstanceVisibilityEnd, 0f), MathF.Max(m.InstanceVisibilityMargin, 0f), 1f + MathF.Max(m.InstanceHeight, 0f))
                 : Vector4.Zero,
             Foliage2 = new Vector4(Math.Clamp(m.MossCoverage, 0f, 1f), MathF.Max(m.DetailScale, 0f), MathF.Max(m.DetailStrength, 0f),
                 1f / MathF.Max(m.MossPatchSize, 0.01f)),
@@ -833,7 +833,7 @@ internal struct MaterialParams
             m.AlphaAntialiasingMode == AlphaAntialiasing.AlphaToCoverage ? 2f * Math.Clamp(m.AlphaAntialiasingEdge, 0.05f, 1f) : 0f),
         Foliage0 = Prefix(MathF.Max(m.TranslucencyScatter, 0.01f), ColorSpace.SrgbToLinear(Rgb(m.TranslucencyColor))),
         Foliage1 = m.InstanceVisibility
-            ? new Vector4(MathF.Max(m.InstanceVisibilityBegin, 0f), MathF.Max(m.InstanceVisibilityEnd, 0f), MathF.Max(m.InstanceVisibilityMargin, 0f), 1f)
+            ? new Vector4(MathF.Max(m.InstanceVisibilityBegin, 0f), MathF.Max(m.InstanceVisibilityEnd, 0f), MathF.Max(m.InstanceVisibilityMargin, 0f), 1f + MathF.Max(m.InstanceHeight, 0f))
             : Vector4.Zero,
         Foliage2 = new Vector4(m.Center, MathF.Max(m.Radius, 1e-3f)),
         Foliage3 = new Vector4(Math.Clamp(m.Frames, 2, 32), m.Hemi ? 1f : 0f, Math.Clamp(m.BarkRoughness, 0f, 1f), m.DitherViews ? 1f : 0f),

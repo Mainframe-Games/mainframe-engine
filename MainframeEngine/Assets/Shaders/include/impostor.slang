@@ -114,7 +114,7 @@ struct ImpostorVertex
     float4 worldPos;
     float3 offset;       // object space, from the centre
     float3 viewWorld;    // unit, from the centre towards the camera
-    float distance;      // the instance origin's distance to the camera (visibility ranges)
+    float distance;      // instanceDistance (visibility ranges)
     float radiusWorld;
     float2 local0;
     float2 local1;
@@ -142,7 +142,7 @@ ImpostorVertex impostorVertex(float2 cornerUv, float4x4 model, float3 cameraPosi
     o.offset = (right * c.x + up * c.y) * radius;
     o.worldPos = mul(float4(impostorCenter() + o.offset, 1.0), model);
     o.viewWorld = viewWorld;
-    o.distance = length(cameraPosition - model[3].xyz);
+    o.distance = instanceDistance(cameraPosition, model[3].xyz, model[1].xyz, material.foliage1);
     o.radiusWorld = radius * length(m[0]);
 
     ImpostorFrames f = impostorFrames(view, frames, hemi);

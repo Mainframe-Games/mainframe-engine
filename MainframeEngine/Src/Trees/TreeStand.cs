@@ -118,6 +118,9 @@ internal sealed class TreeBatch : IMultiMeshRange
     /// <summary>Where the trees stand when each picks its own level (ADR 0172); null when the chunk picks one.</summary>
     public Vector3[]? Origins { get; init; }
 
+    /// <summary>How far each reaches up from there, when distances are to the nearest point of that line (<see cref="TreeStand.Distance"/>); null when they are to the origin.</summary>
+    public float[]? Heights { get; init; }
+
     public float Begin { get; set; }
     public float End { get; set; }
     public bool CastsShadows { get; private set; }
@@ -164,11 +167,14 @@ internal sealed class TreeBatch : IMultiMeshRange
         ? AnyIn(origins, camera, model, ShadowBegin * ShadowBegin, ShadowEnd > 0f ? ShadowEnd * ShadowEnd : float.PositiveInfinity)
         : VisibilityRange.Holds(Vector3.Distance(camera, bounds.Center), ShadowBegin, ShadowEnd);
 
-    private static bool AnyIn(Vector3[] origins, Vector3 camera, in Matrix4x4 model, float near2, float far2)
+    private bool AnyIn(Vector3[] origins, Vector3 camera, in Matrix4x4 model, float near2, float far2)
     {
-        foreach (var origin in origins)
+        var up = new Vector3(model.M21, model.M22, model.M23);
+        for (var i = 0; i < origins.Length; i++)
         {
-            var d2 = Vector3.DistanceSquared(camera, Vector3.Transform(origin, model));
+            var origin = Vector3.Transform(origins[i], model);
+            var distance = Heights is { } heights ? TreeStand.Distance(camera, origin, up * heights[i]) : Vector3.Distance(camera, origin);
+            var d2 = distance * distance;
             if (d2 >= near2 && d2 < far2)
                 return true;
         }
@@ -189,7 +195,8 @@ internal sealed class TreeStand
     private readonly Dictionary<(FoliageMaterial3D, int, bool, int), FoliageMaterial3D> _levelMaterials = [];
     private readonly Dictionary<TreeImpostor, ImpostorMaterial3D> _impostorMaterials = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<ImpostorMaterial3D> _flatImpostors = new(ReferenceEqualityComparer.Instance); // of LowPoly trees: no variation per tree
-    private readonly Dictionary<Material, (int Lod, int Levels, bool Impostor)> _levels = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<Material, (int Species, int Lod, int Levels, bool Impostor)> _levels = new(ReferenceEqualityComparer.Instance);
+    private float[] _heights = []; // of each species, its tallest variant
     private bool _built;
 
     /// <summary>In chunk, species, variant, level order.</summary>
@@ -204,6 +211,17 @@ internal sealed class TreeStand
     public int ChunkCount { get; private set; }
 
     public TreeStandSettings Settings { get; private set; }
+
+    /// <summary>
+    /// How far a tree is: to the nearest point of the line from <paramref name="origin"/> along <paramref name="up"/>, its height. High above the ground the crowns beside the
+    /// camera are near and their roots are not. <c>instanceDistance</c> in <c>include/foliage.slang</c> is the same.
+    /// </summary>
+    internal static float Distance(Vector3 camera, Vector3 origin, Vector3 up)
+    {
+        var toCamera = camera - origin;
+        var along = Math.Clamp(Vector3.Dot(toCamera, up) / MathF.Max(up.LengthSquared(), 1e-12f), 0f, 1f);
+        return (toCamera - up * along).Length();
+    }
 
     /// <summary>Takes new settings; false when they need another <see cref="Build"/>, which is then up to the caller.</summary>
     public bool Apply(in TreeStandSettings settings)
@@ -234,6 +252,7 @@ internal sealed class TreeStand
             return;
 
         var variants = Generate(species, progress);
+        _heights = Array.ConvertAll(variants, static kind => kind.Max(static mesh => mesh?.Lods[0].Bounds.Max.Y) ?? 0f);
         var buckets = new SortedDictionary<(int Cz, int Cx, int Species, int Variant), List<int>>();
         var chunks = new HashSet<Vector2I>();
         for (var i = 0; i < count; i++)
@@ -320,6 +339,7 @@ internal sealed class TreeStand
         var meshLevels = mesh.Lods.Length;
         var levels = meshLevels + (impostor is null ? 0 : 1);
         var origins = Array.ConvertAll(places, static p => p.Origin);
+        var heights = Array.ConvertAll(places, p => p.Basis.Y.Length() * _heights[s]);
         var trees = new MultiMesh[levels];
         var bounds = Aabb.Empty;
         for (var lod = 0; lod < levels; lod++)
@@ -330,11 +350,11 @@ internal sealed class TreeStand
         }
 
         if (settings.HasVoxels)
-            AddVoxels(species, mesh, places, bounds);
+            AddVoxels(species, s, mesh, places, bounds);
         for (var lod = 0; lod < levels; lod++)
         {
             var isImpostor = lod >= meshLevels;
-            Material? trunk = isImpostor ? ImpostorMaterial(impostor!, species, mesh, lod, levels) : LevelMaterial(bark, s, lod, levels, impostor is not null);
+            Material? trunk = isImpostor ? ImpostorMaterial(impostor!, species, s, mesh, lod, levels) : LevelMaterial(bark, s, lod, levels, impostor is not null);
             var perTree = settings.LodSelection == TreeLodSelection.PerInstance && trunk is FoliageMaterial3D { InstanceVisibility: true } or ImpostorMaterial3D { InstanceVisibility: true };
             var batch = new TreeBatch
             {
@@ -350,6 +370,7 @@ internal sealed class TreeStand
                 Bark = trunk,
                 Leaves = isImpostor ? null : LevelMaterial(species.ResolveLeafMaterial(mesh, lod), s, lod, levels, impostor is not null),
                 Origins = perTree ? origins : null,
+                Heights = perTree && settings.HasVoxels ? heights : null,
             };
             (trees[lod].CustomAabb, trees[lod].Range) = (bounds, batch);
             Batches.Add(batch);
@@ -357,7 +378,7 @@ internal sealed class TreeStand
     }
 
     // The same trees as cubes. They switch with their finest leaves, or trunks where there are none.
-    private void AddVoxels(TreeSpecies species, TreeMesh mesh, Transform3D[] places, in Aabb bounds)
+    private void AddVoxels(TreeSpecies species, int s, TreeMesh mesh, Transform3D[] places, in Aabb bounds)
     {
         var (bark, leaves) = (species.ResolveBarkMaterial(mesh), species.ResolveLeafMaterial(mesh));
         Voxels.Add(new VoxelTreeBatch
@@ -367,6 +388,7 @@ internal sealed class TreeStand
             Bounds = bounds,
             Bark = bark,
             Leaves = leaves,
+            Height = _heights[s],
             PerTree = Settings.LodSelection == TreeLodSelection.PerInstance && (leaves ?? bark) is FoliageMaterial3D,
         });
     }
@@ -386,11 +408,11 @@ internal sealed class TreeStand
             _levelMaterials.Add(key, copy);
         }
 
-        _levels[copy] = (lod, levels, impostor);
+        _levels[copy] = (species, lod, levels, impostor);
         return copy;
     }
 
-    private ImpostorMaterial3D ImpostorMaterial(TreeImpostor impostor, TreeSpecies species, TreeMesh mesh, int lod, int levels)
+    private ImpostorMaterial3D ImpostorMaterial(TreeImpostor impostor, TreeSpecies species, int s, TreeMesh mesh, int lod, int levels)
     {
         if (!_impostorMaterials.TryGetValue(impostor, out var material))
         {
@@ -417,7 +439,7 @@ internal sealed class TreeStand
             _impostorMaterials.Add(impostor, material);
         }
 
-        _levels[material] = (lod, levels, true);
+        _levels[material] = (s, lod, levels, true);
         return material;
     }
 
@@ -429,18 +451,20 @@ internal sealed class TreeStand
             batch.Apply(settings);
 
         var margin = MathF.Max(settings.LodFadeMargin, 0f);
-        foreach (var (material, (lod, levels, impostor)) in _levels)
+        foreach (var (material, (species, lod, levels, impostor)) in _levels)
         {
             var (begin, end) = settings.DrawnRange(lod, levels, impostor);
             begin = begin == float.MaxValue ? 0f : begin;
             end = end == float.MaxValue ? 0f : end;
             var (shadowBegin, shadowEnd) = settings.ShadowRange(lod, levels, impostor);
+            var height = settings.HasVoxels ? _heights[species] : 0f; // without cubes no level is so near that it matters
             switch (material)
             {
                 case FoliageMaterial3D foliage:
                     foliage.InstanceVisibilityBegin = begin;
                     foliage.InstanceVisibilityEnd = end;
                     foliage.InstanceVisibilityMargin = margin;
+                    foliage.InstanceHeight = height;
                     foliage.InstanceShadowBegin = shadowBegin;
                     foliage.InstanceShadowEnd = shadowEnd;
                     foliage.InstanceValueJitter = settings.InstanceValueJitter;
@@ -450,6 +474,7 @@ internal sealed class TreeStand
                     far.InstanceVisibilityBegin = begin;
                     far.InstanceVisibilityEnd = end;
                     far.InstanceVisibilityMargin = margin;
+                    far.InstanceHeight = height;
                     far.InstanceShadowBegin = shadowBegin;
                     far.InstanceShadowEnd = shadowEnd;
                     var flat = _flatImpostors.Contains(far);

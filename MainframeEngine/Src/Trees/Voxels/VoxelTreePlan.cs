@@ -18,6 +18,9 @@ internal sealed class VoxelTreeBatch
     public Material? Bark { get; init; }
     public Material? Leaves { get; init; }
 
+    /// <summary>How tall the species is (m, before the scale of a tree): distances are to the nearest point of that line, as those of the meshes.</summary>
+    public float Height { get; init; }
+
     /// <summary>Whether each tree switches by itself, as its meshes do.</summary>
     public bool PerTree { get; init; }
 }
@@ -81,7 +84,7 @@ internal sealed class VoxelTreePlan
                 foreach (ref readonly var place in batch.Places.AsSpan())
                 {
                     var model = place.ToMatrix4x4() * forest.Model;
-                    var distance = Vector3.Distance(camera, model.Translation);
+                    var distance = TreeStand.Distance(camera, model.Translation, new Vector3(model.M21, model.M22, model.M23) * batch.Height);
                     var share = VisibilityRange.Share(batch.PerTree ? distance : middle, begin, end, margin);
                     if (share <= 0f || !frustum.Intersects(batch.Voxels.Bounds.Transform(model)))
                         continue;

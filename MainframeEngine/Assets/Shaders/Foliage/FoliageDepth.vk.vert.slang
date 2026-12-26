@@ -41,7 +41,7 @@ struct VsOut
 VsOut main(VsIn input)
 {
     // Instances outside the level's range collapse before the wind (ADR 0172).
-    float distance = length(frame.cameraPosition.xyz - input.inModel3.xyz);
+    float distance = instanceDistance(frame.cameraPosition.xyz, input.inModel3.xyz, input.inModel1.xyz, material.foliage1);
     VsOut o = (VsOut)0;
     if (!distanceFadeVisible(material.foliage1, distance))
     {
