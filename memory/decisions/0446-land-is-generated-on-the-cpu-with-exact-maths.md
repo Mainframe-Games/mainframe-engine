@@ -1,4 +1,4 @@
-# ADR 0445 — Land is generated on the CPU, with exact maths, from a list of steps
+# ADR 0446 — Land is generated on the CPU, with exact maths, from a list of steps
 
 - **Date:** 2026-12-26
 - **Status:** accepted

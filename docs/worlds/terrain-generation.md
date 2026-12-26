@@ -2,7 +2,7 @@
 
 A `TerrainRecipe` is a seed and a list of steps. `TerrainGenerator` makes ordinary [`TerrainData`](terrain.md) of it: mountains, hills, canyons, dunes and islands with eroded slopes.
 Nothing of it runs while the game draws, and what comes out can be sculpted, painted and planted like any other terrain.
-([Plan](../proposals/terrain-generation.md), [ADR 0445](../../memory/decisions/0445-land-is-generated-on-the-cpu-with-exact-maths.md).)
+([Plan](../proposals/terrain-generation.md), [ADR 0446](../../memory/decisions/0446-land-is-generated-on-the-cpu-with-exact-maths.md).)
 
 ![The alps preset from the air and on foot](../images/terrain-generation/alps.jpg)
 
