@@ -60,6 +60,7 @@ internal sealed unsafe class SsaoEffect() : PostEffect("ssao", PostStage.AfterPr
     private Pipeline _denoisePipeline;
     private Pipeline _upsamplePipeline;
     private long _outputId;
+    private ImageView _outputArray; // the output as the one-layer array binding 5 takes
 
     public override PostEffectNeeds Needs => PostEffectNeeds.DepthPrepass;
 
@@ -96,6 +97,7 @@ internal sealed unsafe class SsaoEffect() : PostEffect("ssao", PostStage.AfterPr
         _denoise2Set = PipelineBuilder.AllocateSet(ctx, _pool, _setLayout, "ssao denoise 2");
         _upsampleSet = PipelineBuilder.AllocateSet(ctx, _pool, _setLayout, "ssao upsample");
         WriteSets(context.Scene);
+        _outputArray = _output.GetColor(0).CreateView(ImageViewType.Type2DArray, 0, 1);
 
         _layout = PipelineBuilder.CreateLayout(ctx, [_setLayout], (uint)sizeof(GtaoPush), ShaderStageFlags.FragmentBit, "ssao");
         const string vertex = "Shaders/Post/Fullscreen.vk.vert.spv";
@@ -114,7 +116,7 @@ internal sealed unsafe class SsaoEffect() : PostEffect("ssao", PostStage.AfterPr
         var image = new DescriptorImageInfo
         {
             Sampler = context.Scene.LinearSampler,
-            ImageView = OutputView,
+            ImageView = _outputArray,
             ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
         };
         context.Vulkan.Frame.SetAmbientOcclusion(image, _outputId, settings.SsaoLightAffect, settings.SsaoAoChannelAffect);
@@ -124,6 +126,7 @@ internal sealed unsafe class SsaoEffect() : PostEffect("ssao", PostStage.AfterPr
     protected override void OnResize(PostEffectContext context)
     {
         WriteSets(context.Scene);
+        _outputArray = _output.GetColor(0).CreateView(ImageViewType.Type2DArray, 0, 1);
         _outputId++;
     }
 

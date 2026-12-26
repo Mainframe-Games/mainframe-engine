@@ -206,6 +206,8 @@ spot cone × shadow, with the same shadow lookups, shadow opacity and cascade ti
 is a white 1×1 image. The lit shaders read it at their fragment (`ambientOcclusionAt(SV_Position)`,
 `include/ambient_occlusion.slang`) and pass it to the overloads that take `ssao`:
 `shadeLightsBlinnPhong(…, ssao)`, `shadeLightsPbr(s, Ngeo, worldPos, ssao)`.
+With [screen-space global illumination](screen-space-gi.md) (`SsgiEnabled`) the same binding also carries the light that
+surfaces on screen give each other, added to the ambient term.
 
 | Term | Formula | Setting (Godot name) |
 |---|---|---|

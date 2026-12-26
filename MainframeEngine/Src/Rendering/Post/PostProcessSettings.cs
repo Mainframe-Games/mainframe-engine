@@ -486,6 +486,31 @@ public readonly record struct PostProcessSettings
         SsrMaxDistance = Default.SsrMaxDistance,
     };
 
+    /// <summary>
+    /// Screen-space global illumination (ADR 0444): the light one bounce brings from the surfaces on screen, gathered at
+    /// half resolution from last frame's colour with a visibility bitmask, added to the sky's and the probes' light on lit
+    /// surfaces. Turns the depth prepass on. Off by default. Does not change the tonemap.
+    /// </summary>
+    public bool SsgiEnabled { get; init; }
+
+    /// <summary>Multiplies that light (Godot's <c>ssil_intensity</c>); 1 is the physical value.</summary>
+    public float SsgiIntensity { get; init; } = 1f;
+
+    /// <summary>How far (in metres) the light is gathered from (Godot's <c>ssil_radius</c>); on screen at most a third of the image height.</summary>
+    public float SsgiRadius { get; init; } = 4f;
+
+    /// <summary>How thick (in metres) a surface on screen is taken to be: light and shade pass behind thinner things.</summary>
+    public float SsgiThickness { get; init; } = 0.3f;
+
+    /// <summary>These settings with every screen-space GI setting at its default (what the tonemap decision compares).</summary>
+    public PostProcessSettings WithoutSsgi() => this with
+    {
+        SsgiEnabled = false,
+        SsgiIntensity = Default.SsgiIntensity,
+        SsgiRadius = Default.SsgiRadius,
+        SsgiThickness = Default.SsgiThickness,
+    };
+
     /// <summary>Taps per light-shaft blur pass: <see cref="LightShaftsSamples"/> clamped to [4, 64].</summary>
     public int LightShaftsTapsPerPass => Math.Clamp(LightShaftsSamples, 4, 64);
 

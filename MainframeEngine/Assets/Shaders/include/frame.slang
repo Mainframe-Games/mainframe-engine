@@ -31,7 +31,7 @@ struct FrameData
     float4 temporal;          // x = last frame's time (s), y = 1 when the prev* fields are last frame's, z = jitter sample index
     float4 prevWind;          // last frame's wind (foliage motion vectors)
     float4 prevWindParams;    // last frame's windParams
-    float4 ambientOcclusion;  // SSAO (ADR 0165): x = light affect, y = AO channel affect, z = 1 when bound; 0 without
+    float4 ambientOcclusion;  // SSAO (ADR 0165): x = light affect, y = AO channel affect, z = 1 when bound, w = the screen-space GI's intensity (ADR 0444); 0 without
     // The light probe volume at binding 6 (ADR 0170; all 0 without one: probesActive() is false).
     float4 probeOrigin;       // xyz = probe (0, 0, 0) (terrain-following: y unused), w = 1 + sky occlusion strength while bound
     float4 probeSpacing;      // xyz = 1 / spacing (1/m), w = layout (0 box, 1 terrain-following)

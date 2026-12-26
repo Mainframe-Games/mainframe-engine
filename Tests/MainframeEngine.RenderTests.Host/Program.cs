@@ -191,6 +191,7 @@ RenderTestGame game = options.Scene switch
     "water-ssr" => new WaterSsrScene(options),
     "water-ssr-far" => new WaterSsrFarScene(options),
     "ssr-opaque" => new SsrOpaqueScene(options),
+    "ssgi" => new SsgiScene(options),
     "water-fall" => new WaterFallScene(options),
     "water-underwater" => new WaterUnderwaterScene(options),
     "ocean" => new OceanScene(options, OceanTest.Strategy),
