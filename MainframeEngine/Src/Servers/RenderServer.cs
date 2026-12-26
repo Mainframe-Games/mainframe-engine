@@ -1207,14 +1207,16 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         host.RecordAfterPrepass();
     }
 
-    // Glass (#293) and the main view's batched labels: a world may hold either without the other, or no meshes at all.
+    private bool UpscalerRuns => Vulkan?.ActiveScaling3DMode == Scaling3DMode.Dlss;
+
+    // Glass (#293) and the main view's batched labels, and water for an upscaler: a world may hold either without the other, or no meshes at all.
     bool ITranslucentDepthAndVelocity.HasTranslucentDraws =>
         _prepassFrame == Vulkan?.FrameNumber &&
-        (_meshes?.HasTranslucentDepthAndVelocity(_mainDraws) == true || _text3D?.HasDepthAndVelocity == true);
+        (_meshes?.HasTranslucentDepthAndVelocity(_mainDraws, UpscalerRuns) == true || _text3D?.HasDepthAndVelocity == true);
 
     void ITranslucentDepthAndVelocity.DrawTranslucent(CommandBuffer cb)
     {
-        _meshes?.DrawTranslucentDepthAndVelocity(_mainDraws, cb); // nothing from a stale view
+        _meshes?.DrawTranslucentDepthAndVelocity(_mainDraws, cb, UpscalerRuns); // nothing from a stale view
         _text3D?.DrawDepthAndVelocity(cb);
     }
 
