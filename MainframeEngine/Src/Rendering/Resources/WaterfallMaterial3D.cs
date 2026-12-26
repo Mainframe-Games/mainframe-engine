@@ -19,7 +19,7 @@ namespace MainframeEngine;
 [EditorIcon("ripple")]
 public sealed class WaterfallMaterial3D : Material
 {
-    /// <summary>The streak texture (R), stretched along the sheet; null: the built-in foam cells.</summary>
+    /// <summary>The finest streaks (R), stretched along the sheet; null: the built-in foam cells.</summary>
     [ExportGroup("Sheet")]
     [Export]
     public Texture2D? FoamTexture
@@ -33,11 +33,11 @@ public sealed class WaterfallMaterial3D : Material
         }
     }
 
-    /// <summary>Streak repeats across the sheet.</summary>
+    /// <summary>How fine the streaks are: at 4 the widest are about a metre, at 8 half of that, whatever the width of the fall.</summary>
     [Export(Range = "0.5,32,0.1")]
     public float StreakScale { get; set { if (field == value) return; field = value; Touch(); } } = 4f;
 
-    /// <summary>How many times longer than wide the streaks are.</summary>
+    /// <summary>How many times longer than wide the streaks are where the water falls at 7 m/s. They grow longer as it falls faster.</summary>
     [Export(Range = "1,16,0.1")]
     public float StreakLength { get; set { if (field == value) return; field = value; Touch(); } } = 5f;
 
