@@ -437,6 +437,8 @@ public sealed unsafe class FrameContext : IDisposable
     private readonly ImageView _blackCubeArray; // binding 2's view of it (ADR 0307: the radiance is a cube array)
     private readonly GpuImage _brdfLut;
     private readonly GpuImage _white;
+    private readonly ImageView _whiteArray; // _white as a one-layer array: binding 5
+
     private readonly GpuTexture _noProbes;
     private readonly GpuTexture _noMacro;
     private readonly GpuTexture _cloudField;
@@ -531,6 +533,7 @@ public sealed unsafe class FrameContext : IDisposable
         // Binding 5 without screen-space AO: no occlusion (every channel 1, so a shader may read any of them).
         _white = GpuImage.Create(ctx, new GpuImageDesc(1, 1, Format.R8G8B8A8Unorm, ImageUsageFlags.SampledBit | ImageUsageFlags.TransferDstBit));
         ctx.Uploads.UploadImage(_white, [255, 255, 255, 255]);
+        _whiteArray = _white.CreateView(ImageViewType.Type2DArray, 0, 1);
         ctx.Uploads.FlushIfRecording();
         // Binding 6 without a probe volume: a zero volume the shaders never read (probesActive() is false).
         _noProbes = GpuTexture.Create3D(ctx, 1, 1, 1, Format.R16G16B16A16Sfloat, new byte[8], TextureSampling.LinearClamp);
@@ -569,7 +572,7 @@ public sealed unsafe class FrameContext : IDisposable
                     PipelineBuilder.WriteImage(ctx, set, AmbientOcclusionBinding, NoOcclusionDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, ProbeVolumeBinding, NoProbesDescriptor);
                     PipelineBuilder.WriteUniformBuffer(ctx, set, DecalBinding, _noDecals.Descriptor(0, DecalSelection.UboSize));
-                    PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoOcclusionDescriptor);
+                    PipelineBuilder.WriteImage(ctx, set, DecalAtlasBinding, NoDecalAtlasDescriptor);
                     PipelineBuilder.WriteImage(ctx, set, CloudFieldBinding, CloudFieldDescriptor);
                     PipelineBuilder.WriteStorageBuffer(ctx, set, ClusteredLightsBinding, NoClustersDescriptor);
                 }
@@ -686,13 +689,16 @@ public sealed unsafe class FrameContext : IDisposable
     /// </summary>
     internal TerrainMacroBinding? TerrainMacro { get; set; }
 
-    /// <summary>The white 1×1 image bound at <see cref="AmbientOcclusionBinding"/> without screen-space occlusion.</summary>
+    /// <summary>The white 1×1, one-layer array bound at <see cref="AmbientOcclusionBinding"/> without screen-space occlusion.</summary>
     internal DescriptorImageInfo NoOcclusionDescriptor => new()
     {
         Sampler = _iblSampler,
-        ImageView = _white.View,
+        ImageView = _whiteArray,
         ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
     };
+
+    /// <summary>The white 1×1 image bound at <see cref="DecalAtlasBinding"/> without decals.</summary>
+    private DescriptorImageInfo NoDecalAtlasDescriptor => NoOcclusionDescriptor with { ImageView = _white.View };
 
     /// <summary>The 1×1×1 volume bound at <see cref="ProbeVolumeBinding"/> without a probe volume.</summary>
     internal DescriptorImageInfo NoProbesDescriptor => _noProbes.Descriptor;
@@ -742,6 +748,26 @@ public sealed unsafe class FrameContext : IDisposable
         _occlusion[view] = image;
         _occlusionId[view] = id;
         _occlusionParams[view] = new Vector4(Math.Clamp(lightAffect, 0f, 1f), Math.Clamp(aoChannelAffect, 0f, 1f), 1f, 0f);
+    }
+
+    /// <summary>
+    /// What <see cref="PostView"/> binds at <see cref="AmbientOcclusionBinding"/> now (the white array when nothing was set
+    /// this frame): the screen-space GI copies it into layer 0 of its own image (ADR 0444).
+    /// </summary>
+    internal DescriptorImageInfo AmbientOcclusionImage => _occlusionId[PostView] == 0 ? NoOcclusionDescriptor : _occlusion[PostView];
+
+    /// <summary>
+    /// Replaces <see cref="PostView"/>'s occlusion image with <paramref name="image"/>, a two-layer array whose layer 1 is
+    /// the light of the surfaces on screen (ADR 0444), applied × <paramref name="intensity"/>. How the occlusion applies
+    /// stays as the effects before set it.
+    /// </summary>
+    internal void SetScreenLight(in DescriptorImageInfo image, long id, float intensity)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(id);
+        var view = PostView;
+        _occlusion[view] = image;
+        _occlusionId[view] = id;
+        _occlusionParams[view].W = MathF.Max(intensity, 0f);
     }
 
     /// <summary>
@@ -1004,7 +1030,7 @@ public sealed unsafe class FrameContext : IDisposable
         if (_decalAtlasIds[index] != atlasId)
         {
             _decalAtlasIds[index] = atlasId;
-            WriteImageBoth(index, DecalAtlasBinding, atlas?.Descriptor ?? NoOcclusionDescriptor);
+            WriteImageBoth(index, DecalAtlasBinding, atlas?.Descriptor ?? NoDecalAtlasDescriptor);
         }
 
         var maps = EnvironmentMaps;

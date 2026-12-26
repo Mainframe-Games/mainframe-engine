@@ -334,6 +334,7 @@ internal sealed unsafe partial class VulkanRenderer : IPostProcessHost, IPostOut
         _post.Add(new SsrPyramidEffect(ssr));
         _post.Add(new SsrTraceEffect(ssr));
         _post.Add(new SsrHistoryEffect(ssr));
+        _post.Add(new SsgiEffect(ssr)); // ADR 0444
         _post.Add(_autoExposure);
         _post.Add(_glow);
         _post.Add(_lightShafts);

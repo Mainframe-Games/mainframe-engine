@@ -76,7 +76,7 @@ public sealed class PostProcessProfileTests
         Assert.Equal(exported, PostProcessProfile.MovedPropertyNames.Order(StringComparer.Ordinal));
         Assert.Equal(PostProcessProfile.MovedPropertyNames.Length, PostProcessProfile.MovedPropertyNames.Distinct().Count());
         foreach (var group in info.Properties.Where(p => p.Name != nameof(Resource.ResourceName)).Select(p => p.Group).Distinct())
-            Assert.Contains(group, (string?[])["Tonemap", "Auto Exposure", "Glow", "Light Shafts", "SSAO", "SSR", "Adjustments"]);
+            Assert.Contains(group, (string?[])["Tonemap", "Auto Exposure", "Glow", "Light Shafts", "SSAO", "SSGI", "SSR", "Adjustments"]);
     }
 
     [Fact]
@@ -147,6 +147,22 @@ public sealed class PostProcessProfileTests
         Assert.Equal(0.3f, copy.PostProcess.SsrRoughnessCutoff);
         Assert.Equal(120f, copy.PostProcess.SsrMaxDistance);
         Assert.False(new PostEffectSettings(copy.PostProcessSettings, AntiAliasing.None, RenderDebugView.None).PostTonemap);
+    }
+
+    [Fact]
+    public void ScreenSpaceGiSettingsRoundTrip()
+    {
+        // ADR 0444: saved only when they differ from the defaults, and read back exactly.
+        var environment = new SceneEnvironment { PostProcess = new PostProcessProfile() };
+        Assert.DoesNotContain("Ssgi", SavedEnvironment.ToJson(environment), StringComparison.Ordinal);
+
+        environment.PostProcess.SsgiEnabled = true;
+        environment.PostProcess.SsgiIntensity = 1.5f;
+        environment.PostProcess.SsgiRadius = 6f;
+        environment.PostProcess.SsgiThickness = 0.2f;
+        var copy = SavedEnvironment.Parse(SavedEnvironment.ToJson(environment));
+        Assert.Equal(environment.PostProcessSettings, copy.PostProcessSettings);
+        Assert.Equal(6f, copy.PostProcess!.SsgiRadius);
     }
 
     [Fact]

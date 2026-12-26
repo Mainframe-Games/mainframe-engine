@@ -98,6 +98,8 @@ pass of its own; the lit shaders only upsample its result.
   replaces its reflection term with `lerp(reflection, ssr.rgb, ssr.a)` before the split-sum BRDF, in both the probe
   and the no-probe branches. Only shaders that define `MF_SCREEN_REFLECTIONS` include it: `Mesh/Mesh.vk.frag`
   (`StandardMaterial3D`) and spatial surface shaders. Foliage, impostors and terrain do not.
+- **Shared with SSGI.** [Screen-space global illumination](screen-space-gi.md) reads the same history, so the pyramid and
+  the history also run when only that is on, without the trace.
 - **Binding.** `FrameContext.SetScreenReflections` latches the chain per view and frame in the pyramid's
   `OnBeginFrame`, as `SetAmbientOcclusion` does. It binds only when layer 0's rgb holds the previous frame's colour at
   this size; the trace runs only then. Otherwise (the first frame, after a resize, after SSR is switched on) the view

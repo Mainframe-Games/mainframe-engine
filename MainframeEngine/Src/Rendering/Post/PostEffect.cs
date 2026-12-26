@@ -60,6 +60,9 @@ internal static class PostEffectOrder
     /// <summary>ADR 0299: the opaque SSR trace at half resolution, over the pyramid (after it).</summary>
     public const int SsrTrace = 310;
 
+    /// <summary>ADR 0444: screen-space GI, over the pyramid's image; last, it binds the occlusion image again with the light.</summary>
+    public const int Ssgi = 320;
+
     // BeforeTonemap: the volumetric fog first (ADR 0171: TAA then smooths it with the scene), depth of field (ADR 0174:
     // at render resolution, before the upscale), then TAA (everything after it reads the resolved, jitter-free image; with
     // TAAU it also upscales), the spatial upscale, then exposure, which glow reads.
@@ -133,9 +136,9 @@ internal readonly record struct PostEffectSettings(PostProcessSettings World, An
 
     /// <summary>
     /// The world asks for something beyond the engine's own tonemap (ADR 0124): the post tonemap pass runs. SSAO
-    /// (ADR 0165) and screen-space reflections (ADR 0299) act on the lit scene itself, so their settings do not count.
+    /// (ADR 0165) screen-space reflections (ADR 0299) and screen-space GI (ADR 0444) act on the lit scene itself, so their settings do not count.
     /// </summary>
-    public bool PostTonemap => World.WithoutSsao().WithoutSsr() != PostProcessSettings.Default;
+    public bool PostTonemap => World.WithoutSsao().WithoutSsr().WithoutSsgi() != PostProcessSettings.Default;
 }
 
 /// <summary>
