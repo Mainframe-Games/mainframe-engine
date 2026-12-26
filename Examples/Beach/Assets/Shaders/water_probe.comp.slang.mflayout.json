@@ -1,7 +1,7 @@
 {
   "format": 1,
   "kind": "compute",
-  "pushSize": 112,
+  "pushSize": 16,
   "groupSize": [
     4,
     1,

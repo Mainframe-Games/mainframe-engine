@@ -84,8 +84,10 @@ public static class Shores
         var inland = x - shoreline;
         var sand = inland < 0f ? -3f * (1f - MathF.Exp(inland / 14f)) * 1.06f : 1.9f * (1f - MathF.Exp(-inland / 14f));
         sand += 0.06f * MathF.Sin(x * 0.55f + 0.8f * MathF.Sin(z * 0.21f)) * MathF.Exp(-MathF.Abs(inland) / 12f);
-        // Low mounds and hollows: the last thin water of a wave runs in tongues between them.
-        sand += 0.09f * (Noise(x * 0.31f + 70f, z * 0.37f) - 0.5f) + 0.035f * (Noise(x * 0.9f, z * 1.1f + 30f) - 0.5f);
+        // Low mounds and hollows: the last thin water of a wave runs in tongues between them. The grid of the noise lies askew and is bent, or the tongues
+        // would be as square as it is.
+        var (u, v) = (0.8f * x + 0.6f * z + 0.9f * MathF.Sin(z * 0.63f), 0.8f * z - 0.6f * x + 0.9f * MathF.Sin(x * 0.71f + 2f));
+        sand += 0.09f * (Noise(u * 0.29f + 70f, v * 0.29f) - 0.5f) + 0.035f * (Noise(v * 0.83f, u * 0.83f + 30f) - 0.5f);
         return sand;
     }
 
