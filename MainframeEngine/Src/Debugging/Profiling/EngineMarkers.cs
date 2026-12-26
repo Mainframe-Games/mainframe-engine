@@ -56,6 +56,10 @@ internal static class EngineMarkers
     public static readonly ProfilerMarker GpuPicking = Gpu("Picking");
     public static readonly ProfilerMarker GpuVoxelTrees = Gpu("Voxel trees");
     public static readonly ProfilerMarker GpuVoxelGi = Gpu("Voxel GI");
+    public static readonly ProfilerMarker GpuVoxelGiSplat = Gpu("Voxel GI splat");
+    public static readonly ProfilerMarker GpuVoxelGiLight = Gpu("Voxel GI light");
+    public static readonly ProfilerMarker GpuVoxelGiTrace = Gpu("Voxel GI trace");
+    public static readonly ProfilerMarker GpuVoxelGiPublish = Gpu("Voxel GI publish");
     public static readonly ProfilerMarker GpuPrepass = Gpu("Prepass");
     public static readonly ProfilerMarker GpuMainPass = Gpu("Main pass");
     public static readonly ProfilerMarker GpuUiOffscreen = Gpu("UI offscreen", ProfilerCategory.Ui);
