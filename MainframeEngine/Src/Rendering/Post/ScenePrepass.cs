@@ -62,6 +62,8 @@ internal sealed unsafe class ScenePrepass : IDisposable
     /// <summary>The velocity image's view (<c>SHADER_READ_ONLY_OPTIMAL</c> after <see cref="End"/>).</summary>
     public ImageView VelocityView => _velocity.View;
 
+    public GpuImage Velocity => _velocity;
+
     /// <summary>Bumped when the velocity image (and so its view) was recreated.</summary>
     public int Generation { get; private set; }
 

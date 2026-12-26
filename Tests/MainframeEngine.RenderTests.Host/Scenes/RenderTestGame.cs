@@ -57,6 +57,8 @@ public abstract class RenderTestGame : Engine
         DevOverlayVisible = false, // scenes opt in (showcase, shadow-lights --count 2)
         Locale = "en", // never the machine's language: captures must not depend on it
         SimulateDeviceLostAtFrame = host.SimulateDeviceLostAtFrame,
+        Upscaler = host.Upscaler is { } upscaler and not TestUpscalerKind.Dlss ? new TestUpscaler(upscaler) : null,
+        FindDlss = host.Upscaler == TestUpscalerKind.Dlss,
         // G10. An allocation window records too, with each scope's allocations: a frame that allocates names its scopes.
         Profiler = new ProfilerOptions
         {

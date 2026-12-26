@@ -4,7 +4,8 @@ namespace MainframeEngine;
 
 /// <summary>
 /// How the main view's 3D image is brought from its render resolution up to the window (<c>rendering.scaling3DMode</c>,
-/// Godot's <c>scaling_3d_mode</c>; ADR 0174). Only matters below a <c>rendering.scaling3DScale</c> of 1.
+/// Godot's <c>scaling_3d_mode</c>; ADR 0174). Only matters below a <c>rendering.scaling3DScale</c> of 1, except
+/// <see cref="Dlss"/>.
 /// </summary>
 public enum Scaling3DMode
 {
@@ -22,6 +23,13 @@ public enum Scaling3DMode
     /// samples around it and an output-resolution history. Turns TAA on while the scale is below 1.
     /// </summary>
     Taau,
+
+    /// <summary>
+    /// NVIDIA DLSS, and DLAA at a scale of 1 (docs/rendering/post-processing.md#dlss). Replaces the project's anti-aliasing.
+    /// Where it cannot run the main view gets <see cref="Taau"/>, and TAA at a scale of 1:
+    /// <see cref="IVulkanContext.ActiveScaling3DMode"/> says which.
+    /// </summary>
+    Dlss,
 }
 
 /// <summary>

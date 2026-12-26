@@ -140,6 +140,9 @@ public sealed record HostOptions
     /// <summary>ADR 0174: the upscale (<c>IVulkanContext.Scaling3DMode</c>); null = the default (bilinear).</summary>
     public Scaling3DMode? Scaling { get; init; }
 
+    /// <summary>A <see cref="TestUpscaler"/> in DLSS's place (<c>--scaling dlss</c>); null: none.</summary>
+    public TestUpscalerKind? Upscaler { get; init; }
+
     /// <summary>ADR 0174: RCAS's stops after FSR 1 (<c>IVulkanContext.FsrSharpness</c>); null = the default.</summary>
     public float? FsrSharpness { get; init; }
 
@@ -288,6 +291,9 @@ public sealed record HostOptions
                     break;
                 case "--scaling":
                     options = options with { Scaling = Enum.Parse<Scaling3DMode>(Next(), ignoreCase: true) };
+                    break;
+                case "--upscaler":
+                    options = options with { Upscaler = Enum.Parse<TestUpscalerKind>(Next(), ignoreCase: true) };
                     break;
                 case "--fsr-sharpness":
                     options = options with { FsrSharpness = float.Parse(Next(), CultureInfo.InvariantCulture) };

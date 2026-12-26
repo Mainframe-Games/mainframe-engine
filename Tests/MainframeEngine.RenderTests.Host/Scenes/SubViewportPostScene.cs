@@ -202,8 +202,9 @@ public sealed class SubViewportPostScene(HostOptions host) : RenderTestGame(host
 
         if (PostOn)
         {
-            // The view registers the main view's built-in effects (VulkanRenderer.RegisterPostEffects), in the same order.
-            var main = Servers.Render!.PostEffects!.Effects.Select(e => e.GetType().Name);
+            // The view registers the main view's built-in effects (VulkanRenderer.RegisterPostEffects), in the same order,
+            // but not the upscaler: the renderer has one, with the main view's history (ADR 0445).
+            var main = Servers.Render!.PostEffects!.Effects.Where(e => e is not UpscalerEffect).Select(e => e.GetType().Name);
             var view = _view.Viewport.Targets?.Post?.Effects.Effects.Select(e => e.GetType().Name) ?? [];
             if (!main.SequenceEqual(view))
                 Fail($"The view's effects ({string.Join(", ", view)}) are not the main view's ({string.Join(", ", main)}).");

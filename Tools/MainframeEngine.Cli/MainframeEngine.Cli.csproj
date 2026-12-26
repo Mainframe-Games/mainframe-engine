@@ -23,6 +23,9 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <EmbeddedResource Include="Upgrade/GoneTypes.txt" LogicalName="GoneTypes.txt" />
+    <!-- `mfe add dlss` compiles it on the developer's machine. -->
+    <EmbeddedResource Include="Dlss/mfdlss.h" LogicalName="mfdlss.h" />
+    <EmbeddedResource Include="Dlss/mfdlss.c" LogicalName="mfdlss.c" />
   </ItemGroup>
 
   <ItemGroup>
