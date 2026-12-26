@@ -36,8 +36,8 @@ Every frame, before anything is drawn:
    stands in it. The first frame makes all five.
 2. **Resolve** (`Gi/VoxelGiResolve`). The sums become voxels, and each gets its light: the sun, tested through the voxels,
    and the nearest probe's sky and bounce. So light bounces on, once more each time.
-3. **Trace** (`Gi/VoxelGiTrace`). An eighth of the probes send 48 rays each, turned at random. A ray gets coarser with the
-   distance. What it brings goes into the probe's average. A probe that mostly sees backs of surfaces is inside of
+3. **Trace** (`Gi/VoxelGiTrace`). An eighth of the probes send 32 rays each, turned at random. A ray gets coarser with the
+   distance, and crosses an empty brick of 4 × 4 × 4 voxels in one step. What it brings goes into the probe's average. A probe that mostly sees backs of surfaces is inside of
    something.
 4. **Publish** (`Gi/VoxelGiPublish`). All probes go into the 3D texture at set 0 binding 6. A probe that is inside of
    something shows its neighbours; one that was not traced yet, the nearest that was.
@@ -54,8 +54,8 @@ into the world later is left out until its points are there; the first frame wai
 
 ## Cost and limits
 
-- GPU memory: about 25 MB, and the points. `EngineMarkers.GpuVoxelGi` ("Voxel GI") has its time. It allocates nothing per
-  frame.
+- GPU memory: about 25 MB, and the points. `EngineMarkers.GpuVoxelGi` ("Voxel GI") has its time, and "Voxel GI splat",
+  "light", "trace" and "publish" the parts; tracing is most of it. It allocates nothing per frame.
 - Only the sun and the sky light the voxels. Lamps and glowing materials do not bounce yet;
   [screen-space GI](screen-space-gi.md) adds those that are on screen.
 - A change is seen within five frames in the voxels, and fades into the probes over about two seconds.

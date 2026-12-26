@@ -1222,7 +1222,8 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         var presentMode = ChoosePresentMode(support.PresentModes);
         var extent = ChooseExtent(support.Capabilities);
 
-        var imageCount = support.Capabilities.MinImageCount + 1;
+        // Mailbox: the display holds an image, another waits for it, and two are being drawn. With one less, a frame can wait for a whole refresh although the GPU has time.
+        var imageCount = support.Capabilities.MinImageCount + (presentMode == PresentModeKHR.MailboxKhr ? 2u : 1u);
         if (support.Capabilities.MaxImageCount > 0 && imageCount > support.Capabilities.MaxImageCount)
             imageCount = support.Capabilities.MaxImageCount;
 
