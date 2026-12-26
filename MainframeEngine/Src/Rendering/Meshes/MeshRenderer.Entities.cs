@@ -146,6 +146,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
 
     private readonly ShadowReach _shadowReach = new();
     private readonly List<EntityMultiMeshes.Item> _nearMultis = [];
+    private readonly List<MultiMeshRun> _runs = [];
 
     // The multimeshes of entities, for one view.
     private void AddMultiMeshes(EntityMultiMeshes multis, in ViewPass pass)
@@ -210,7 +211,19 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
                 CasterPasses = passes,
                 ShadowRange = hasShadowRange,
             };
-            AddInstance(pass, drawn, look.Gpu!, item.Model, bounds, multi, IsMirrored(item.Model), inRange, new System.Numerics.Vector2(1f, 0f), LodSelection.MaxScale(item.Model), item.Given.LodBias);
+            var (mirrored, scale) = (IsMirrored(item.Model), LodSelection.MaxScale(item.Model));
+            _runs.Clear();
+            // The coarse shadow passes take every instance, whatever its distance.
+            if (range is null || ofGpu || multi.Count != multimesh.InstanceCount || (passes & CoarsePasses) != 0
+                || !range.Split(pass.Lens.CameraPosition, pass.Lens.Frustum, item.Model, passes != 0, _runs))
+            {
+                AddInstance(pass, drawn, look.Gpu!, item.Model, bounds, multi, mirrored, inRange, new System.Numerics.Vector2(1f, 0f), scale, item.Given.LodBias);
+                continue;
+            }
+
+            foreach (var run in _runs)
+                AddInstance(pass, run.Casts ? drawn : drawn with { CasterPasses = 0 }, look.Gpu!, item.Model, run.Bounds, multi, mirrored, run.IsDrawn, new System.Numerics.Vector2(1f, 0f), scale,
+                    item.Given.LodBias, run: run);
         }
     }
 

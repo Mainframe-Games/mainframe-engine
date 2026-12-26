@@ -103,6 +103,9 @@ internal struct MeshDrawItem
 
     /// <summary>A <see cref="MultiMeshInstance"/>'s own instance buffer (drawn alone, never merged), else null.</summary>
     public GpuBuffer? Instances;
+
+    /// <summary>The first of <see cref="Instances"/> that is drawn, and how many are.</summary>
+    public uint FirstInstance;
     public uint InstanceCount;
 
     /// <summary>A GPU instance source's commands (<see cref="MultiMeshGpu.Indirect"/>: the count is the GPU's), else null.</summary>
@@ -154,6 +157,9 @@ internal struct ShadowCasterItem
 
     /// <summary>A <see cref="MultiMeshInstance"/>'s own instance buffer (drawn alone), else null.</summary>
     public GpuBuffer? Instances;
+
+    /// <summary>The first of <see cref="Instances"/> that is drawn, and how many are.</summary>
+    public uint FirstInstance;
     public uint InstanceCount;
 
     /// <summary>A GPU instance source's commands (<see cref="MultiMeshGpu.Indirect"/>), else null.</summary>
@@ -1160,14 +1166,15 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     // The shadow casters and draws of one instance. fade (#309): a single instance in a fade band dithers (its
     // StandardMaterial3D surfaces), shadows too.
     private void AddInstance(in ViewPass pass, in InstanceLook look, MeshGpu mesh, in Matrix4x4 model, in Aabb bounds, MultiMeshGpu? multi,
-        bool mirrored, bool inRange, Vector2 fade, float maxScale, float lodBias, int row = -1)
+        bool mirrored, bool inRange, Vector2 fade, float maxScale, float lodBias, int row = -1, in MultiMeshRun run = default)
     {
         var view = pass.View;
         var decals = view.Decals;
         var materials = look.Materials;
         var surfaces = mesh.Surfaces;
         var multiInstances = multi?.Instances;
-        var multiCount = multi?.Count ?? 0u;
+        var multiFirst = (uint)run.First; // a run of the multimesh's instances, or all
+        var multiCount = run.Count > 0 ? (uint)run.Count : multi?.Count ?? 0u;
         var multiPrevious = multi?.PreviousInstances; // last frame's instances (binding 3), when they moved
         var gpuSource = multi?.Indirect is not null ? multi : null; // a GPU instance source: its own level, bounds and commands
 
@@ -1178,7 +1185,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             : 0f;
         var fades = fade.X < 1f || fade.Y > 0f;
         if (look.CasterPasses != 0)
-            AddCasters(view, look, model, mesh, mirrored, bounds, multiInstances, multiCount, gpuSource, allowedError, fades && !look.ShadowRange, fade);
+            AddCasters(view, look, model, mesh, mirrored, bounds, multiInstances, multiFirst, multiCount, gpuSource, allowedError, fades && !look.ShadowRange, fade);
 
         if (!inRange)
         {
@@ -1225,6 +1232,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Lod = lod,
                 Mirrored = mirrored,
                 Instances = multiInstances,
+                FirstInstance = multiFirst,
                 InstanceCount = multiCount,
                 Indirect = gpuSource?.Indirect,
                 PreviousInstances = multiPrevious,
@@ -1240,7 +1248,8 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             }
             else
             {
-                view.Opaque.Add(DrawSortKey.Opaque(pipeline.Id, material.Id, mesh.Id, s, lod), item);
+                // Near trees hide each other's leaves, whose cutout is dear: the nearest first.
+                view.Opaque.Add(run.Count > 0 ? DrawSortKey.FrontToBack(pipeline.Id, depth, material.Id, mesh.Id, s, lod) : DrawSortKey.Opaque(pipeline.Id, material.Id, mesh.Id, s, lod), item);
             }
 
             Stats.SurfaceInstances++;
@@ -1276,6 +1285,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Mirrored = mirrored,
                 Extra = true,
                 Instances = multiInstances,
+                FirstInstance = multiFirst,
                 InstanceCount = multiCount,
                 Indirect = gpuSource?.Indirect,
                 PreviousInstances = multiPrevious,
@@ -1315,7 +1325,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
 
     // One caster item per shadow-casting surface of an instance.
     private static void AddCasters(MeshViewDraws view, in InstanceLook look, in Matrix4x4 model, MeshGpu mesh, bool mirrored, in Aabb bounds,
-        GpuBuffer? multiInstances, uint multiCount, MultiMeshGpu? gpuSource, float allowedError, bool fades, Vector2 fade)
+        GpuBuffer? multiInstances, uint multiFirst, uint multiCount, MultiMeshGpu? gpuSource, float allowedError, bool fades, Vector2 fade)
     {
         var materials = look.Materials;
         var surfaces = mesh.Surfaces;
@@ -1350,6 +1360,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                     Spatial = spatial,
                     Bounds = bounds,
                     Instances = multiInstances,
+                    FirstInstance = multiFirst,
                     InstanceCount = multiCount,
                     Indirect = gpuSource?.Indirect,
                     Passes = look.CasterPasses,
@@ -1627,7 +1638,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             if (item.Indirect is not null)
                 DrawIndirect(vk, cb, item.Indirect, item.IndirectBase + item.Surface);
             else if (item.Instances is not null)
-                vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, 0);
+                vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, item.FirstInstance);
             else
                 vk.CmdDrawIndexed(cb, range.IndexCount, instanceCount, range.FirstIndex, range.VertexOffset, view.FirstInstance + item.Place);
             Stats.PrepassDrawCalls++;
@@ -1762,7 +1773,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
             if (item.Indirect is not null)
                 DrawIndirect(vk, cb, item.Indirect, item.IndirectBase + item.Surface);
             else if (item.Instances is not null)
-                vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, 0);
+                vk.CmdDrawIndexed(cb, range.IndexCount, item.InstanceCount, range.FirstIndex, range.VertexOffset, item.FirstInstance);
             else
                 vk.CmdDrawIndexed(cb, range.IndexCount, drawInstances, range.FirstIndex, range.VertexOffset, view.FirstInstance + item.Place);
             if (shaders == ShaderSetId.MeshObjectId)
@@ -1909,7 +1920,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 Lod = item.Lod,
                 Cull = item.Cull,
                 Mirrored = item.Mirrored,
-                FirstInstance = own ? 0 : first + (uint)written,
+                FirstInstance = own ? item.FirstInstance : first + (uint)written,
                 InstanceCount = own ? item.InstanceCount : 1,
                 Indirect = own ? item.Indirect : null,
                 Fades = item.Fades,
