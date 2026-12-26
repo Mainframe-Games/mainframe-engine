@@ -28,7 +28,7 @@ internal static class AddDlss
         ("include/nvsdk_ngx_params.h", "943bc8cc5cdae03b6303016fbad3183636f2335ae27a2d18776798c3b4efabbc"),
         ("include/nvsdk_ngx_vk.h", "2d364ce7132881eb669e9498fd570d74cba563b1fbebc82c235f8e1ad2dd8b6d"),
         (StaticLibrary, "d3c50bb0d9624fc35e502a8e929b8fc1e2b505017ebdb84c0d5b627e11a235df"),
-        (Library, "30982c937afed85c96b8d313323de9a650a2eec6de1bb0f714b21750f4ce98f6"),
+        (Library, DlssFiles.LibrarySha256),
     ];
 
     public static int Run(CommandLine command, TextWriter output)
@@ -97,7 +97,7 @@ internal static class AddDlss
             Directory.CreateDirectory(next);
             Compile(work, Path.Combine(next, DlssFiles.Shim));
             File.Copy(Path.Combine(work, Library), Path.Combine(next, DlssFiles.Library));
-            File.Copy(Path.Combine(work, License), Path.Combine(next, "NVIDIA-DLSS-LICENSE.txt"));
+            File.Copy(Path.Combine(work, License), Path.Combine(next, DlssFiles.License));
             File.WriteAllText(Path.Combine(next, Path.GetFileName(stamp)), shimHash);
             if (Directory.Exists(folder))
                 Directory.Delete(folder, recursive: true);

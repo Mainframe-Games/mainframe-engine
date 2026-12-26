@@ -99,6 +99,18 @@ public sealed class ExportPresetFormatTests
     }
 
     [Fact]
+    public void DlssRoundTripsAndIsOffByDefault()
+    {
+        var settings = new ProjectSettings { Name = "G" };
+        var preset = ExportPreset.Create("Linux", ExportPlatform.Linux);
+        Assert.False(preset.Desktop.Dlss);
+        preset.Desktop.Dlss = true;
+        settings.ExportPresets.Add(preset);
+        Assert.True(Parse(Text(settings)).ExportPresets[0].Desktop.Dlss);
+        Assert.True(preset.Clone().Desktop.Dlss);
+    }
+
+    [Fact]
     public void ANewPresetIsOnlyItsNameAndPlatform()
     {
         var s = new ProjectSettings { Name = "G" };

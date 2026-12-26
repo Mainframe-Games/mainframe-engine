@@ -122,6 +122,19 @@ public static class ExportValidator
                     "Use the Release configuration for Steam builds.");
         }
 
+        // DLSS.
+        if (desktop is { Dlss: true })
+        {
+            if (plan.Rid != DlssShipping.Rid)
+                Warn("dlss-platform", $"The engine runs DLSS on {DlssShipping.Rid} only so far: this export ships without it, and the game uses TAAU.", "Remove dlss from the preset.");
+            else if (DlssShipping.Problem(environment) is { } problem)
+                issues.Add(problem);
+        }
+        else if (plan.Rid == DlssShipping.Rid && project.Rendering.Scaling3DMode == Scaling3DMode.Dlss)
+        {
+            Warn("dlss-not-shipped", "The project's scaling3DMode is Dlss, but the preset does not ship NVIDIA's library: players get TAAU.", "Set dlss to true in the preset.");
+        }
+
         // macOS signing.
         if (preset.Platform == ExportPlatform.MacOS && plan.NotaryProfile.Length > 0 && plan.SignIdentity == "-")
             Error("notarize-needs-sign", "Notarization needs a Developer ID signature.", "Set sign (a \"Developer ID Application: …\" identity), or clear notaryProfile.");
