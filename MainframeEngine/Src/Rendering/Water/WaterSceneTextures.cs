@@ -59,6 +59,7 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
     private DescriptorSet _copySet;
     private ulong _colorView;
     private ulong _depthView;
+    private GpuBuffer? _surf;
     private bool _disposed;
 
     public WaterSceneTextures(IVulkanContext ctx, DescriptorSetLayout waterSetLayout, Format depthFormat, string name)
@@ -148,19 +149,22 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
     /// Ends the scene pass of <paramref name="scene"/>, copies its colour and depth into the chain and resumes the pass
     /// (<see cref="ResumePass"/>). Inside the scene pass, with the view's frame set current.
     /// </summary>
-    public void SplitScenePass(CommandBuffer cb, RenderTarget scene)
+    /// <param name="cb">Records it.</param>
+    /// <param name="scene">The view's target.</param>
+    /// <param name="surf">Binding 2 of <see cref="WaterSet"/>: <see cref="MeshRenderer.SurfCells"/>.</param>
+    public void SplitScenePass(CommandBuffer cb, RenderTarget scene, GpuBuffer surf)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         scene.End(cb); // explicit barrier: colour and depth readable by fragment shaders
-        Record(cb, scene);
+        Record(cb, scene, surf);
         scene.Begin(cb, default, ResumePass);
     }
 
     /// <summary>Records the copy and the downsamples (no render pass active; <paramref name="scene"/>'s images readable).</summary>
-    public void Record(CommandBuffer cb, RenderTarget scene)
+    private void Record(CommandBuffer cb, RenderTarget scene, GpuBuffer surf)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        Ensure(scene);
+        Ensure(scene, surf);
         var vk = _ctx.Vk;
 
         Begin(cb, 0);
@@ -247,19 +251,21 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
             0, 0, null, 0, null, mip == 0 ? 2u : 1u, barriers);
     }
 
-    // (Re)creates the chain, its views, framebuffers and sets when the scene's size or images changed.
-    private void Ensure(RenderTarget scene)
+    // (Re)creates the chain, its views, framebuffers and sets when the scene's size or images or the simulated water changed.
+    private void Ensure(RenderTarget scene, GpuBuffer surf)
     {
         var color = scene.GetColor(0).View.Handle;
         var depth = scene.Depth!.View.Handle;
         var extent = scene.Extent;
-        if (_chain is not null && extent.Width == Extent.Width && extent.Height == Extent.Height && color == _colorView && depth == _depthView)
+        if (_chain is not null && extent.Width == Extent.Width && extent.Height == Extent.Height && color == _colorView && depth == _depthView
+            && ReferenceEquals(surf, _surf))
             return;
 
         DestroySized();
         Extent = extent;
         _colorView = color;
         _depthView = depth;
+        _surf = surf;
         MipCount = MipsFor(extent.Width, extent.Height);
         _chain = GpuImage.Create(_ctx, new GpuImageDesc(extent.Width, extent.Height, ChainFormat,
             ImageUsageFlags.ColorAttachmentBit | ImageUsageFlags.SampledBit)
@@ -290,6 +296,7 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
             [
                 new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = 3 + MaxMips },
                 new DescriptorPoolSize { Type = DescriptorType.SampledImage, DescriptorCount = 1 },
+                new DescriptorPoolSize { Type = DescriptorType.StorageBuffer, DescriptorCount = 1 },
             ], $"water scene copy ({Name})");
         _copySet = PipelineBuilder.AllocateSet(_ctx, _pool, _copyLayout, "water scene copy");
         PipelineBuilder.WriteImage(_ctx, _copySet, 0, new DescriptorImageInfo
@@ -327,6 +334,7 @@ internal sealed unsafe class WaterSceneTextures : IDisposable
             ImageView = _linearDepth.View,
             ImageLayout = ImageLayout.ShaderReadOnlyOptimal,
         });
+        PipelineBuilder.WriteStorageBuffer(_ctx, WaterSet, 2, new DescriptorBufferInfo(surf.Handle, 0, Vk.WholeSize));
         Generation++;
     }
 

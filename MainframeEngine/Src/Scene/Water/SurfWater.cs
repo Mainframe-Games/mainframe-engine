@@ -28,6 +28,19 @@ public readonly record struct SurfSettings()
     public float DryTime { get; init; } = 45f;
 }
 
+/// <summary>The waves of an <see cref="Ecs.Ocean"/> around a patch at <paramref name="Time"/>, the clock of the shaders.</summary>
+/// <param name="Waves">The waves.</param>
+/// <param name="Middle">The patch's middle in the world, x and z.</param>
+/// <param name="Across">Its x axis in the world.</param>
+/// <param name="Time">Seconds.</param>
+internal readonly record struct OceanFrame(OceanWaves Waves, Vector2 Middle, Vector2 Across, double Time);
+
+/// <summary>Where the ocean of a world draws the simulated water of a <see cref="Ecs.Surf"/> (include/surf_patch.slang).</summary>
+/// <param name="Cells"><see cref="SurfWater.Shared"/>; null when there is none.</param>
+/// <param name="Place">The middle's XZ relative to the render origin, and the x axis of the patch in the world.</param>
+/// <param name="Grid">Metres and cells along a side, and the metres over which it blends in; zero when there is none.</param>
+internal readonly record struct SurfPatch(GpuStorageBuffer? Cells, Vector4 Place, Vector4 Grid);
+
 /// <summary>
 /// A square of water that is simulated on the GPU: waves come in at the side of -X, break, run up the ground and drain back (docs/worlds/surf.md). It knows only
 /// its own axes, with the middle at 0 and the still sea at height 0; a <see cref="Ecs.Surf"/> puts one on a terrain. Every step is two passes, and there are as many as the
@@ -47,10 +60,14 @@ public sealed class SurfWater : IDisposable
 
     // WaterPush in include/mainframe/shallow_water.slang.
     [StructLayout(LayoutKind.Sequential)]
-    private record struct Push(int Cells, float CellSize, float Step, float Manning, float SeaBand, float SeaDepth, float FoamLife, float Soaking, SurfWaves.Waves Waves, float Elapsed, float DryTime, Vector2 Pad = default);
+    private record struct Push(int Cells, float CellSize, float Step, float Manning, float SeaBand, float SeaDepth, float FoamLife, float Soaking, float Elapsed, float DryTime, int FirstWave, int WaveCount,
+        int AllSides, float Pad = 0f);
 
     private readonly RenderServer _render;
     private readonly float _seaDepth;
+    private readonly bool _inOcean;
+    private readonly GpuStorageBuffer<Vector4> _waveBuffer;
+    private readonly Vector4[] _waves; // of each step of the longest frame
     private readonly GpuStorageBuffer<Vector4> _next;
     private readonly ComputeTexture _surface;
     private readonly ComputeTexture _drift;
@@ -58,16 +75,25 @@ public sealed class SurfWater : IDisposable
     private readonly ComputeShader _depth = new("Assets/Surf/depth.comp.slang");
     private readonly ComputeShader _publish = new("Assets/Surf/publish.comp.slang");
     private readonly ComputeShader _carry = new("Assets/Surf/drift.comp.slang");
+    private readonly ComputeShader? _share;
     private readonly List<ComputePass> _passes = [];
     private readonly ComputePass _publishPass;
     private StepClock _clock;
     private int _enabled;
+    private OceanFrame _ocean;
 
     /// <param name="render">Runs the passes. It needs the Vulkan renderer.</param>
     /// <param name="settings">Size and waves.</param>
     /// <param name="ground">The height of the ground in the middle of each cell, row by row from -Z, in metres above the still sea.</param>
     /// <param name="depths">The water at the start in the same order, in metres; empty for a still sea.</param>
     public SurfWater(RenderServer render, in SurfSettings settings, ReadOnlySpan<float> ground, ReadOnlySpan<float> depths = default)
+        : this(render, settings, ground, depths, inOcean: false)
+    {
+    }
+
+    /// <param name="inOcean">An <see cref="Ecs.Ocean"/> sends the waves (<see cref="FollowOcean"/>) from all sides and draws the water, out of <see cref="Shared"/>.</param>
+    /// <inheritdoc cref="SurfWater(RenderServer, in SurfSettings, ReadOnlySpan{float}, ReadOnlySpan{float})"/>
+    internal SurfWater(RenderServer render, in SurfSettings settings, ReadOnlySpan<float> ground, ReadOnlySpan<float> depths, bool inOcean)
     {
         ArgumentNullException.ThrowIfNull(render);
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Cells, 8);
@@ -79,11 +105,15 @@ public sealed class SurfWater : IDisposable
         if (!depths.IsEmpty)
             ArgumentOutOfRangeException.ThrowIfNotEqual(depths.Length, count);
         _render = render;
+        _inOcean = inOcean;
         Settings = settings;
         StepSeconds = 1f / (60 * settings.StepsPerTick);
         var most = settings.StepsPerTick * settings.LongestFrame;
         _clock = new StepClock(StepSeconds, most);
-        _seaDepth = MathF.Max(-ground[cells / 2 * cells], LeastSeaDepth);
+        _seaDepth = MathF.Max(-(inOcean ? Lowest(ground) : ground[cells / 2 * cells]), LeastSeaDepth);
+        _waves = new Vector4[most * WaveCount];
+        _waveBuffer = new GpuStorageBuffer<Vector4>(_waves.Length);
+        _waveBuffer.SetData(_waves);
 
         var start = new Vector4[count];
         for (var i = 0; i < count; i++)
@@ -100,18 +130,25 @@ public sealed class SurfWater : IDisposable
         for (var i = 0; i < most; i++)
         {
             Add("Surf flow", _flow, State, ("bed", Bed.Read()), ("next", _next.ReadWrite()));
-            Add("Surf depth", _depth, _next, ("bed", Bed.Read()), ("next", State.ReadWrite()));
+            Add("Surf depth", _depth, _next, ("bed", Bed.Read()), ("waves", _waveBuffer.Read()), ("next", State.ReadWrite()));
         }
 
         _publishPass = Add("Surf publish", _publish, State, ("bed", Bed.Read()), ("surface", _surface.ReadWrite()), ("wetness", Wetness.ReadWrite()));
         _publishPass.Enabled = true;
         Add("Surf drift", _carry, State, ("wetness", Wetness.Read()), ("drift", _drift.ReadWrite())).Enabled = true;
+        if (inOcean)
+        {
+            Shared = new GpuStorageBuffer<Vector4>(count);
+            _share = new ComputeShader("Assets/Surf/share.comp.slang");
+            Add("Surf share", _share, null, ("surface", _surface.ReadWrite()), ("drift", _drift.ReadWrite()), ("shared", Shared.ReadWrite())).Enabled = true;
+        }
 
         Material = new ShaderMaterial { Shader = ResourceLoader.Load<Shader>("Assets/Surf/surf.slang") };
         Material.SetShaderParameter("surface", Surface);
         Material.SetShaderParameter("drift", Drift);
         Material.SetShaderParameter("patchSize", settings.Size);
-        SendWaves(0);
+        if (!inOcean)
+            SendWaves(0);
     }
 
     /// <summary>What it was made with.</summary>
@@ -149,6 +186,9 @@ public sealed class SurfWater : IDisposable
     /// </summary>
     public ShaderMaterial Material { get; }
 
+    /// <summary>What an ocean draws, packed by share.comp; null without one.</summary>
+    internal GpuStorageBuffer<Vector4>? Shared { get; }
+
     /// <summary>Metres from the middle to the middle of the cells with index <paramref name="cell"/>, along either side.</summary>
     public float PlaceOf(int cell) => (cell + 0.5f) * CellSize - Settings.Size / 2f;
 
@@ -164,6 +204,9 @@ public sealed class SurfWater : IDisposable
             _render.AddComputePass(own, ComputeStage.BeforeShadows);
     }
 
+    /// <summary>The waves of the frame that the next <see cref="Advance"/> prepares.</summary>
+    internal void FollowOcean(in OceanFrame ocean) => _ocean = ocean;
+
     /// <summary>Has the next frame take the steps that are due after <paramref name="delta"/> seconds. Once a frame.</summary>
     public void Advance(float delta)
     {
@@ -171,37 +214,67 @@ public sealed class SurfWater : IDisposable
         for (var i = Math.Min(due, _enabled) * 2; i < Math.Max(due, _enabled) * 2; i++)
             _passes[i].Enabled = i < due * 2;
         _enabled = due;
-        if (Settings.WaveHeight > 0f)
+        if (_inOcean)
+            SendOcean(due);
+        else if (Settings.WaveHeight > 0f)
             SendWaves(due);
         Steps += due;
         Elapsed = due * StepSeconds;
-        _publishPass.SetPushData(PushAt(Steps, Elapsed));
+        _publishPass.SetPushData(PushFor(0, Elapsed));
     }
 
     // To the kernels for each step of the frame, and to the shader of the open sea for the last one.
     private void SendWaves(int steps)
     {
         for (var i = 0; i < steps; i++)
-            _passes[i * 2 + 1].SetPushData(PushAt(Steps + i + 1));
-        var push = PushAt(Steps + steps);
-        for (var i = 0; i < SurfWaves.Count; i++)
-            _render.SetGlobalShaderParameter(s_waveNames[i], push.Waves[i]);
-        _render.SetGlobalShaderParameter("surf_depth", push.SeaDepth);
+        {
+            var at = WavesAt(Steps + i + 1);
+            for (var wave = 0; wave < WaveCount; wave++)
+                _waves[i * WaveCount + wave] = at[wave];
+        }
+
+        _waveBuffer.SetData(_waves);
+        var last = WavesAt(Steps + steps);
+        for (var i = 0; i < WaveCount; i++)
+            _render.SetGlobalShaderParameter(s_waveNames[i], last[i]);
+        _render.SetGlobalShaderParameter("surf_depth", _seaDepth);
     }
 
-    private Push PushAt(long step, float elapsed = 0f)
+    // The last step of the frame ends at the time that the ocean is drawn at.
+    private void SendOcean(int steps)
     {
-        var (band, depth) = Settings.WaveHeight > 0f ? (SeaBand, _seaDepth) : (0f, 1f);
-        return new Push(Settings.Cells, CellSize, StepSeconds, Settings.Roughness, band, depth, FoamLife, band > 0f ? Soaking : 0f,
-            SurfWaves.At(Settings.WaveHeight, depth, step * (double)StepSeconds), elapsed, Settings.DryTime);
+        for (var i = 0; i < steps; i++)
+            _ocean.Waves.CopyTo(_waves.AsSpan(i * WaveCount, WaveCount), _ocean.Middle, _ocean.Across, _ocean.Time - (steps - 1 - i) * (double)StepSeconds);
+        _waveBuffer.SetData(_waves);
     }
 
-    private ComputePass Add(string name, ComputeShader kernel, GpuStorageBuffer<Vector4> water, params ReadOnlySpan<(string Name, ComputeBinding Binding)> others)
+    private int WaveCount => _inOcean ? OceanWaves.Count : SurfWaves.Count;
+
+    private SurfWaves.Waves WavesAt(long step) => SurfWaves.At(Settings.WaveHeight, _seaDepth, step * (double)StepSeconds);
+
+    private static float Lowest(ReadOnlySpan<float> ground)
     {
-        var pass = new ComputePass(name) { Kernel = kernel, Bindings = { ["water"] = water.Read() }, Enabled = false };
+        var lowest = float.MaxValue;
+        foreach (var height in ground)
+            lowest = MathF.Min(lowest, height);
+        return lowest;
+    }
+
+    private Push PushFor(int step, float elapsed = 0f)
+    {
+        var (band, depth) = _inOcean || Settings.WaveHeight > 0f ? (SeaBand, _seaDepth) : (0f, 1f);
+        return new Push(Settings.Cells, CellSize, StepSeconds, Settings.Roughness, band, depth, FoamLife, band > 0f ? Soaking : 0f, elapsed, Settings.DryTime,
+            step * WaveCount, WaveCount, _inOcean ? 1 : 0);
+    }
+
+    private ComputePass Add(string name, ComputeShader kernel, GpuStorageBuffer<Vector4>? water, params ReadOnlySpan<(string Name, ComputeBinding Binding)> others)
+    {
+        var pass = new ComputePass(name) { Kernel = kernel, Enabled = false };
+        if (water is not null)
+            pass.Bindings["water"] = water.Read();
         foreach (var (other, binding) in others)
             pass.Bindings[other] = binding;
-        pass.SetPushData(PushAt(0));
+        pass.SetPushData(PushFor(_passes.Count / 2 < _waves.Length / WaveCount ? _passes.Count / 2 : 0));
         var groups = ((uint)Settings.Cells + GroupSize - 1) / GroupSize;
         pass.Dispatch(groups, groups);
         _render.AddComputePass(pass, ComputeStage.BeforeShadows);
@@ -219,6 +292,9 @@ public sealed class SurfWater : IDisposable
         Wetness.Dispose();
         Bed.Dispose();
         _next.Dispose();
+        _waveBuffer.Dispose();
+        Shared?.Dispose();
+        _share?.Dispose();
         _surface.Dispose();
         _drift.Dispose();
         _flow.Dispose();
