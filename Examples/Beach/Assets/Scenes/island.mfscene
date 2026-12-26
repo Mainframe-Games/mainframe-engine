@@ -9,6 +9,7 @@
           "res": "sky"
         },
         "AmbientSource": "Sky",
+        "AmbientEnergy": 2,
         "FogEnabled": true,
         "FogDensity": 0.0012,
         "WindDirection": [
