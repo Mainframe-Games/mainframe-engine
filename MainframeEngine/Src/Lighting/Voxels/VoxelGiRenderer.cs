@@ -20,6 +20,7 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
     public const float FinestVoxel = 0.5f;
 
     private const int Voxels = VoxelsX * VoxelsY * VoxelsZ;
+    private const int LevelBricks = 2048; // 4 voxels a side
     private const int Ground = 64, Columns = Ground * Ground;
     private const int CascadeProbes = Probes * Probes * Layers;
     private const int Bindings = 10;
@@ -148,7 +149,7 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
         }
 
         _sums = Local(Voxels * 32);
-        _voxels = Local(Voxels * Levels * 12);
+        _voxels = Local((Voxels + LevelBricks) * Levels * 12);
         _ground = Local(Columns * Levels * 12);
         _probes = Local(CascadeProbes * Cascades * 40);
         const int height = ProbeGrid.Slabs * Layers;
@@ -275,6 +276,7 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
         ComputeBarriers.BeforeCompute(_ctx, cb);
 
         // The levels in work: their points, then their voxels and ground, then the light on both.
+        var part = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuVoxelGiSplat);
         foreach (var (level, first, count) in _building.AsSpan(0, _buildingCount))
         {
             Use(_splat, slot.Set, cb);
@@ -283,6 +285,8 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
             ComputeBarriers.ComputeToCompute(_ctx, cb);
             Use(_resolve, slot.Set, cb);
             Dispatch(_resolve, cb, new Push { Level = (uint)level, Mode = 0 }, Voxels / 64);
+            ComputeBarriers.ComputeToCompute(_ctx, cb);
+            Dispatch(_resolve, cb, new Push { Level = (uint)level, Mode = 4 }, LevelBricks / 64);
             ComputeBarriers.ComputeToCompute(_ctx, cb);
         }
 
@@ -293,6 +297,8 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
             ComputeBarriers.ComputeToCompute(_ctx, cb);
         }
 
+        part.Dispose();
+        part = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuVoxelGiLight);
         foreach (var (level, _, _) in _building.AsSpan(0, _buildingCount))
         {
             Dispatch(_resolve, cb, new Push { Level = (uint)level, Mode = 2 }, Voxels / 64);
@@ -301,16 +307,21 @@ internal sealed unsafe class VoxelGiRenderer : IDisposable
         }
 
         ComputeBarriers.ComputeToCompute(_ctx, cb);
+        part.Dispose();
+        part = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuVoxelGiTrace);
         Use(_trace, slot.Set, cb);
         var stride = _frame.Fresh != 0 ? 1 : Stride;
         Dispatch(_trace, cb, new Push { First = _frame.Frame * 5 % (uint)stride, Stride = (uint)stride }, (CascadeProbes * Cascades / stride + 7) / 8);
         ComputeBarriers.ComputeToCompute(_ctx, cb);
 
+        part.Dispose();
+        part = _ctx.GpuProfiler.Zone(cb, EngineMarkers.GpuVoxelGiPublish);
         const PipelineStageFlags compute = PipelineStageFlags.ComputeShaderBit, all = PipelineStageFlags.AllCommandsBit;
         ComputeBarriers.Layout(_ctx, cb, _volume.Image, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.General, all, AccessFlags.ShaderReadBit, compute, AccessFlags.ShaderWriteBit);
         Use(_publish, slot.Set, cb);
         Dispatch(_publish, cb, default, CascadeProbes * Cascades / 64);
         ComputeBarriers.Layout(_ctx, cb, _volume.Image, ImageLayout.General, ImageLayout.ShaderReadOnlyOptimal, compute, AccessFlags.ShaderWriteBit, all, AccessFlags.ShaderReadBit);
+        part.Dispose();
     }
 
     private static int Wrap(int value, int size) => ((value % size) + size) % size;
