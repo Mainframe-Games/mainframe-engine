@@ -177,6 +177,9 @@ world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees
 
 - `ValueJitter` and `HueJitter` are the variation of a forest.
 - A change shows in the same frame: of the component, of the placements (`Set`) and of a species. A distance or a shadow setting of a forest is only a number; another chunk size, impostors, collision or placements build it again.
+  So does a distance when another forest has the same settings, or when it makes a level show that never did.
+- Forests with the same settings share the materials of their levels (`TreeLevelMaterials`), so a land with a forest on each tile has no more materials than one forest. A level that never shows, such as the
+  meshes where the impostors begin at 1 m, has no batches. With `TreeLodSelection.PerInstance` the impostors are in chunks of 256 m, whatever `ChunkSize` is: each is a draw, and there are many of them far away.
 - Trees with the same preset, seed and style share their meshes, whichever species resource they come from.
 - What draws a tree is attached to its entity: one entity for each level of detail, and in a forest one for each batch and one for the trunks of each chunk. A ray that hits a trunk names that entity, and its
   `Parent` is the tree or forest. None of them is saved with a scene.

@@ -54,6 +54,7 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
     private GpuBuffer? _pixels;
     private readonly int _passes;
     private int _generation;
+    private object _known = new(); // another one for every content of _first
     private ulong _recorded = ulong.MaxValue; // the frame that has something to draw
     private bool _disposed;
 
@@ -104,6 +105,7 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
         if (HasAll(forests))
             return;
         _first.Clear();
+        _known = new object();
         var words = 0L;
         var limit = (long)((_ctx as IGpuSceneHost)?.MaxGpuSceneBuffer is > 0 and var most ? most : 1UL << 27) / sizeof(uint);
         var data = new List<uint[]>();
@@ -147,11 +149,15 @@ internal sealed unsafe class VoxelTreeRenderer : IDisposable
     {
         foreach (ref readonly var forest in CollectionsMarshal.AsSpan(forests))
         {
+            if (ReferenceEquals(forest.Stand.VoxelsKnownTo, _known))
+                continue;
             foreach (var batch in CollectionsMarshal.AsSpan(forest.Stand.Voxels))
             {
                 if (batch.Voxels.Data.Length > 0 && !_first.ContainsKey(batch.Voxels))
                     return false;
             }
+
+            forest.Stand.VoxelsKnownTo = _known;
         }
 
         return true;
