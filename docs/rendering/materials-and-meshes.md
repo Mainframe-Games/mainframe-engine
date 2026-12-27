@@ -425,7 +425,7 @@ none) would draw; trees and forests give every level the union of their bounds (
   count the buffer is rewritten in place through the upload queue (0 B; the copy is recorded after earlier frames'
   reads); otherwise a new buffer replaces the old one, which the deletion queue frees after frames in flight. A static multimesh costs one comparison per frame. A
   moving entity uploads it again every frame it moves. In a world with up to 4,096 multimeshes it is made at once; in a larger one when a view first draws the entity or a
-  shadow of it reaches the view. What is hidden, out of its range or outside the frustum is not written again when the [render origin](render-origin.md) moves. The buffer belongs to the entity: two that share a `MultiMesh` have
+  shadow of it reaches the view. The managed objects for it are made when the entity comes, so that first draw allocates nothing. What is hidden, out of its range or outside the frustum is not written again when the [render origin](render-origin.md) moves. The buffer belongs to the entity: two that share a `MultiMesh` have
   one each.
 - Shadow casters draw the same buffer instanced (one run per surface per pass); the object-ID pass writes the entity's
   id for every instance, so picking selects the entity.
@@ -741,7 +741,7 @@ Measured on an Apple M5 with MoltenVK:
     out); `multimesh` (1 000 boxes in one draw, a partial multimesh, a hidden and a shown visibility range, a pick of
     an instance, a mipmapped `Texture2DArray` upload; self-checked); `foliage-wind` (cut-out leaf cards in one
     multimesh and a stream-less bark column at t = 1.5 s, a sun and a point light with swaying shadows; the still
-    run must differ); allocation gates for 50 000 multimesh instances and the foliage scene; 50 000 instances cost
+    run must differ); allocation gates for 50 000 multimesh instances, for multimeshes that come into view (`many-multimeshes`), for hidden meshes that are shown (`hidden-meshes`) and the foliage scene; 50 000 instances cost
     the CPU no more than one (within 1 ms, Release).
   - The pre-M3 `lit-shapes`, `multi-light` and `spine` goldens still match.
   - ADR 0205 ([SpatialShaderTests.cs](../../Tests/MainframeEngine.RenderTests/SpatialShaderTests.cs)): `spatial-shaders` and

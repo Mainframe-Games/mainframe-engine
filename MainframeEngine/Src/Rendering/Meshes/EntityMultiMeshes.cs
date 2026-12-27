@@ -214,7 +214,7 @@ internal sealed class EntityMultiMeshes(World world)
             {
                 if (item.Look is not null)
                     _renderer!.Release(item.Look);
-                item.Look = new EntityLook(default, item.Given.Material, item.Given.Overlay);
+                item.Look = new EntityLook(default, item.Given.Material, item.Given.Overlay) { FirstMaterials = new MaterialGpu?[item.Given.Instances.Value?.Mesh?.SurfaceCount ?? 0] };
                 item.Updated = 0;
                 Expect(item, item.Given.Material.Value);
             }

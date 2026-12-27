@@ -28,6 +28,9 @@ public sealed class GpuAllocator : IDisposable
     /// <summary>Requests larger than this get a dedicated <c>VkDeviceMemory</c>.</summary>
     public const ulong DefaultDedicatedThreshold = 32ul << 20;
 
+    // Of a block: many small buffers, such as the instances of a forest's trees, come in while the game runs, and the list must not grow then. 24 bytes each.
+    private const int BlockRegions = 8192;
+
     internal sealed class Block(DeviceMemory memory, uint memoryTypeIndex, FreeListBlock freeList, nint mapped)
     {
         public readonly DeviceMemory Memory = memory;
@@ -148,7 +151,7 @@ public sealed class GpuAllocator : IDisposable
             if (size >= req.Size && _device.TryAllocate(type, size, out var memory))
             {
                 var mappedBase = mapped ? _device.Map(memory, size) : 0;
-                var block = new Block(memory, type, new FreeListBlock(size, _granularity), mappedBase);
+                var block = new Block(memory, type, new FreeListBlock(size, _granularity, BlockRegions), mappedBase);
                 state.Blocks.Add(block);
                 state.ReservedBytes += size;
                 if (!block.FreeList.TryAllocate(req.Size, req.Alignment, kind, out var offset))

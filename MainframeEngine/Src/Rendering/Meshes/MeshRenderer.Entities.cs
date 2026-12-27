@@ -102,7 +102,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         _surfaceMaterials.Clear();
         for (var s = 0; s < gpu.Surfaces.Length; s++)
             _surfaceMaterials.Add(MaterialOf(material, mesh, s));
-        var (materials, extras) = AcquireMaterials(overlay, mesh.Ground); // before the old ones go, so that shared ones stay
+        var (materials, extras) = AcquireMaterials(overlay, mesh.Ground, ref look.FirstMaterials); // before the old ones go, so that shared ones stay
         ReleaseSets(look);
         ReleaseMaterials(look.Materials, look.Extras);
         (look.Materials, look.Extras) = (materials, extras);
@@ -156,6 +156,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         if (casts)
             _shadowReach.Read(pass.Lights, pass.Lens.CameraPosition);
         PrepareAhead();
+        ReserveMultiMeshes(multis.Count);
         var left = int.MaxValue;
         while (multis.Fresh(ref left) is { } fresh)
             SyncMultiMesh(ref fresh.Look!.GpuMulti, fresh.Given.Instances.Value!, fresh.Look.Gpu!, fresh.Model, fresh.ObjectId, origin);
