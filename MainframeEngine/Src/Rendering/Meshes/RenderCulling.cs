@@ -104,7 +104,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
         public int SeenCount;
         public Group[] Groups = new Group[16];
         public int GroupCount;
-        public int[] Touched = new int[8];
+        public int[] Touched = new int[256]; // sets: enough for a walk through a large world, so that it does not grow on the way
         public int TouchedCount;
         public OneByOneRow[] OneByOne = new OneByOneRow[8];
         public int OneByOneCount;

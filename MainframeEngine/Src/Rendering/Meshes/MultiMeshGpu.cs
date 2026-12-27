@@ -26,6 +26,7 @@ internal sealed unsafe class MultiMeshGpu
     public const int ArgsStride = 20;
 
     private readonly IVulkanContext _ctx;
+    private GpuBuffer? _first; // the object of the first instance buffer, made with this one: the first draw allocates nothing
     private MultiMesh? _source;
     private int _version = -1;
     private int _contentVersion = -1;
@@ -57,6 +58,7 @@ internal sealed unsafe class MultiMeshGpu
     public MultiMeshGpu(IVulkanContext ctx)
     {
         _ctx = ctx;
+        _first = GpuBuffer.Reserve(ctx);
     }
 
     /// <summary>The instances (binding 1), or null when nothing is drawn.</summary>
@@ -311,7 +313,11 @@ internal sealed unsafe class MultiMeshGpu
             else if (reuse)
                 Instances!.Upload(MemoryMarshal.AsBytes(data.AsSpan(0, count)));
             else
-                Instances = GpuBuffer.CreateStatic<MeshInstanceData>(_ctx, data.AsSpan(0, count), BufferUsageFlags.VertexBufferBit);
+            {
+                var buffer = _first ?? GpuBuffer.Reserve(_ctx);
+                _first = null;
+                Instances = buffer.MakeStatic<MeshInstanceData>(data.AsSpan(0, count), BufferUsageFlags.VertexBufferBit);
+            }
         }
         finally
         {

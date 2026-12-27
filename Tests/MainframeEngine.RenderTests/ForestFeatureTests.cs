@@ -38,6 +38,29 @@ public class ForestFeatureTests
     }
 
     [Fact]
+    public void MultiMeshesDrawnForTheFirstTimeAllocateNothing()
+    {
+        const int warmup = 60, measured = 120;
+        var result = HostRunner.Run("many-multimeshes", Output("many-multimeshes-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Multimeshes that came into view allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+        Gates.AssertValidationClean(result);
+    }
+
+    [Fact]
+    public void HiddenMeshesShownForTheFirstTimeAllocateNothing()
+    {
+        const int warmup = 60, measured = 120;
+        var result = HostRunner.Run("hidden-meshes", Output("hidden-meshes-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Meshes that were shown allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+        Gates.AssertValidationClean(result);
+    }
+
+    [Fact]
     public void FiftyThousandMultiMeshInstancesCostAlmostNoCpu()
     {
         // The CPU cost of a frame does not grow with the instances of a static multimesh (one item, one draw per pass):

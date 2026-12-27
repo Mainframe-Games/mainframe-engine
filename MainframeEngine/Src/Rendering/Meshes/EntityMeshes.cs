@@ -50,6 +50,7 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
     public int ResolvedChainGeneration;
     public MeshGpu? Gpu;
     public MaterialGpu?[] Materials = [];
+    public MaterialGpu?[]? FirstMaterials; // the array for them, made with the look: the first draw of a multimesh allocates nothing
     public MeshExtraPass[] Extras = [];
     public RenderSet? Set;
     public RenderSet? MirroredSet;
@@ -237,6 +238,8 @@ internal sealed class EntityMeshes : IJobChunk
             {
                 look.Waits = false;
                 renderer.Update(look);
+                if (look.Shown == 0)
+                    PrepareSet(look);
                 looksChanged |= look.Changed && look.Shown > 0; // hidden ones are read when they are shown
             }
 
@@ -450,12 +453,21 @@ internal sealed class EntityMeshes : IJobChunk
             look.Waits = !instance.Visible && !TakesHidden();
             if (!look.Waits)
                 _renderer!.Update(look);
+            if (!instance.Visible)
+                PrepareSet(look);
             look.Changed = false; // for those that have had it before, and there are none
             Follow(look);
         }
 
         look.Users++;
         return look;
+    }
+
+    // What a hidden look is drawn with is made while nothing shows it, so that the frame in which an entity does allocates nothing.
+    private void PrepareSet(EntityLook look)
+    {
+        if (look.Ready)
+            _renderer!.SetOf(look, mirrored: false);
     }
 
     // One more entity draws the look, which may have been left as it was for as long as none did.
