@@ -130,6 +130,9 @@ internal sealed class TreeBatch : IMultiMeshRange
     public Material? Bark { get; init; }
     public Material? Leaves { get; init; }
 
+    /// <summary>Both. Batches of a <see cref="TreeStand"/> that are drawn alike share it.</summary>
+    public SurfaceMaterials Look { get => field ??= new SurfaceMaterials(Bark, Leaves); set; }
+
     /// <summary>Where the trees stand when each picks its own level (ADR 0172); null when the chunk picks one.</summary>
     public Vector3[]? Origins { get; private set; }
 
@@ -275,7 +278,11 @@ internal sealed class TreeBatch : IMultiMeshRange
 }
 
 /// <summary>The trunks of a chunk: a capsule and where it stands for every tree.</summary>
-internal sealed record TreeTrunks(Vector2I Chunk, CapsuleShape3D[] Shapes, Transform3D[] Places);
+internal sealed record TreeTrunks(Vector2I Chunk, CapsuleShape3D[] Shapes, Transform3D[] Places)
+{
+    /// <summary>All of them.</summary>
+    public CompoundShape3D Solid { get; } = new(Shapes, Places);
+}
 
 /// <summary>
 /// What a <see cref="Ecs.Forest"/> shows with attached entities: the placements in chunks, a <see cref="TreeBatch"/> for each species variant and level of a chunk, and its
@@ -288,6 +295,7 @@ internal sealed class TreeStand
     private const float WindRoom = 0.5f; // metres that the wind may move a leaf out of the bounds of its tree
 
     private readonly HashSet<(int Lod, int Levels, bool Impostor)> _leftOut = []; // the levels without batches, since nothing of them shows
+    private readonly Dictionary<(Material?, Material?), SurfaceMaterials> _looks = [];
     private TreeLevelMaterials? _materials; // null until a level needs a copy
     private float[] _heights = []; // of each species, its tallest variant
     private bool _built;
@@ -442,7 +450,7 @@ internal sealed class TreeStand
             var index = Array.FindIndex(trunks.Places, Above(tree.Position));
             if (index < 0)
                 return -1;
-            Trunks[i] = trunks with { Shapes = Without(trunks.Shapes, index), Places = Without(trunks.Places, index) };
+            Trunks[i] = new TreeTrunks(chunk, Without(trunks.Shapes, index), Without(trunks.Places, index));
             return i;
         }
 
@@ -518,7 +526,7 @@ internal sealed class TreeStand
         };
         batch.PickPerTree(Array.ConvertAll(trees.Transforms, static p => p.Origin), Settings.HasVoxels ? [.. group.Heights] : null, []); // two triangles each
         (trees.CustomAabb, trees.Range) = (group.Bounds, batch);
-        Batches.Add(batch);
+        Add(batch);
     }
 
     private void AddBatches(Vector2I chunk, TreeSpecies species, int s, int v, TreeMesh mesh, Transform3D[] places, SortedDictionary<(int, int, int, int), Impostors> impostors)
@@ -594,7 +602,7 @@ internal sealed class TreeStand
             if (perTree)
                 batch.PickPerTree(origins, settings.HasVoxels ? heights : null, isImpostor ? [] : each ??= Around(mesh, places));
             (trees[lod].CustomAabb, trees[lod].Range) = (bounds, batch);
-            Batches.Add(batch);
+            Add(batch);
         }
     }
 
@@ -648,6 +656,40 @@ internal sealed class TreeStand
             batch.Apply(Settings);
     }
 
+    /// <summary>
+    /// Makes what the entities that show it need, on the thread that loads it: handles, the objects of the renderer and the physics shapes. Of a tile with hundreds of batches they
+    /// were the longest part of the frame in which it came. <see cref="Release"/> takes the handles back.
+    /// </summary>
+    public void MakeReady()
+    {
+        foreach (var batch in Batches)
+        {
+            ResourceHandle.Of(batch.Trees);
+            EntityMultiMeshes.Prepare(batch.Trees, ResourceHandle.Of<Material>(batch.Look));
+        }
+
+        foreach (var trunks in Trunks)
+        {
+            ResourceHandle.Of<Shape3D>(trunks.Solid);
+            try
+            {
+                JoltShapes.Get(trunks.Solid, Basis.Identity, out _);
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+            {
+                // The body that gets it says why.
+            }
+        }
+    }
+
+    private void Add(TreeBatch batch)
+    {
+        if (!_looks.TryGetValue((batch.Bark, batch.Leaves), out var look))
+            _looks.Add((batch.Bark, batch.Leaves), look = batch.Look);
+        batch.Look = look;
+        Batches.Add(batch);
+    }
+
     /// <summary>Forgets the trees, so that others may change the materials that they were drawn with.</summary>
     public void Release()
     {
@@ -657,6 +699,15 @@ internal sealed class TreeStand
 
     private void Clear()
     {
+        foreach (var batch in Batches)
+        {
+            ResourceHandle.Release(batch.Trees);
+            ResourceHandle.Release<Material>(batch.Look);
+        }
+
+        foreach (var trunks in Trunks)
+            ResourceHandle.Release<Shape3D>(trunks.Solid);
+        _looks.Clear();
         Batches.Clear();
         Voxels.Clear();
         VoxelChunks.Clear();

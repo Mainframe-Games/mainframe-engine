@@ -57,6 +57,7 @@ internal sealed class EntityLook(ResourceHandle<Mesh> mesh, ResourceHandle<Mater
     public SkinnedMeshGpu? Skin;
     public SkinState? Pose;
     public MultiMeshGpu? GpuMulti;
+    public MultiMeshGpu? FirstMulti; // likewise, for GpuMulti
 }
 
 /// <summary>What <see cref="EntityMeshes"/> needs of the renderer.</summary>

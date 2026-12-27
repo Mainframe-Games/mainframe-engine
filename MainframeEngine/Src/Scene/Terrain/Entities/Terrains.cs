@@ -125,6 +125,8 @@ public sealed class Terrains
         ground.Build();
         ground.Foliage.Sync();
         ground.BuildColliders(token);
+        if (data.Profile == TerrainProfile.Realistic && like.Material.Value is TerrainSplatMaterial3D)
+            data.GetSplatArray(); // a copy of all weight maps
         data.Prepared = ground;
     }
 

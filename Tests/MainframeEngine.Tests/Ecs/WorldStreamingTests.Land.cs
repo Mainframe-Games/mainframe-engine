@@ -289,6 +289,30 @@ public sealed partial class WorldStreamingTests
         }
     }
 
+    // The ground may go while workers still place its plants, or before anybody has asked for them.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(200)]
+    public void PlantsThatNobodyWaitsForKeepNoHandles(int milliseconds)
+    {
+        var land = SmallLand();
+        land.MakeMap(TestContext.Current.CancellationToken);
+        land.FoliageTypes = GrassMesh.Meadow(0, System.Drawing.Color.OliveDrab, reach: 24f);
+        List<Resource> owned = [];
+        Terrains.Prepare(land.MakeTile(new Vector2I(1, 1), owned, TestContext.Current.CancellationToken)[0], TestContext.Current.CancellationToken);
+        var data = Assert.Single(owned.OfType<TerrainData>());
+        var foliage = data.Prepared!.Foliage;
+        var before = ResourceTable<MultiMesh>.Count;
+        foliage.Grow(new Vector3(2f, data.BedHeights[0], 2f), here: false);
+        var placing = Assert.Single(Enumerable.Range(0, foliage.TypeCount).SelectMany(type => Enumerable.Range(0, foliage.GetTilesPerSide(type) * foliage.GetTilesPerSide(type))
+            .Select(tile => foliage.GetTile(type, tile % foliage.GetTilesPerSide(type), tile / foliage.GetTilesPerSide(type)))), static tile => tile.IsPlacing);
+        Thread.Sleep(milliseconds);
+        foliage.Clear();
+        Assert.False(placing.IsPlacing);
+        Thread.Sleep(200); // the worker ends
+        Assert.Equal(before, ResourceTable<MultiMesh>.Count);
+    }
+
     [Fact]
     public void ALandThatDoesNotFitSaysSo()
     {

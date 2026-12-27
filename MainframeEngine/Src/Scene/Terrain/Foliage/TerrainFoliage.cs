@@ -128,16 +128,15 @@ public sealed class TerrainFoliage
             var seen = type.CullDistance * _ground.FoliageDistanceScale + state.TileSize; // a tile more than is drawn: the way it comes in
             foreach (var tile in state.Tiles)
             {
-                if (tile.Placing is { } placing)
+                if (tile.IsPlacing)
                 {
-                    if (!placing.IsCompleted)
+                    if (tile.TakePlaced() is not { } placed)
                     {
                         busy++;
                         continue;
                     }
 
-                    tile.Placing = null;
-                    Take(_ground.Data, type, state, tile, placing.GetAwaiter().GetResult());
+                    Take(_ground.Data, type, state, tile, placed);
                 }
 
                 var distance = Vector3.Distance(localCamera, tile.Center);
@@ -164,12 +163,8 @@ public sealed class TerrainFoliage
         }
 
         if (next is not null && busy < PlacedAtOnce)
-            next.Placing = Place(_ground.Data, nextState!.Type!, next);
+            next.Place(_ground.Data, nextState!.Type!);
     }
-
-    // A method of its own: what the worker captures is made only when there is something to place.
-    private static Task<FoliageTileData> Place(TerrainData data, FoliageType type, Tile tile) =>
-        Task.Run(() => FoliagePlacement.BuildTile(data, type, tile.TypeIndex, tile.X, tile.Z));
 
     // ── Building ───────────────────────────────────────────────────────────────
 
@@ -284,7 +279,7 @@ public sealed class TerrainFoliage
         else
         {
             tile.Origin = new Vector3(tile.X * size, 0f, tile.Z * size);
-            var multimesh = tile.Multimesh ??= new MultiMesh();
+            var multimesh = tile.Multimesh ??= built.Plants ?? new MultiMesh();
             multimesh.Mesh = type.Mesh;
             multimesh.Transforms = built.Transforms;
             multimesh.CustomAabb = built.Bounds;
@@ -339,6 +334,7 @@ public sealed class TerrainFoliage
     {
         foreach (var tile in state.Tiles)
         {
+            tile.Abandon();
             if (tile.Multimesh is null)
                 continue;
             tile.Multimesh = null;
@@ -358,8 +354,15 @@ public sealed class TerrainFoliage
     }
 
     /// <summary>The plants of one type on one piece of the ground.</summary>
-    internal sealed class Tile
+    internal sealed class Tile : IThreadPoolWorkItem // and not a task, which would be made anew for each tile that the camera comes near
     {
+        private const int Idle = 0, Placing = 1, Placed = 2;
+
+        private (TerrainData Data, FoliageType Type) _from;
+        private FoliageTileData? _placed; // null when placing failed
+        private Exception? _error;
+        private int _state;
+
         public FoliageTileData Data = FoliageTileData.Empty;
 
         /// <summary>The plants from <see cref="Origin"/>; null without any.</summary>
@@ -376,10 +379,55 @@ public sealed class TerrainFoliage
         public int Drawn;
         public int Builds;
 
-        /// <summary>The placing of its plants on a worker.</summary>
-        public Task<FoliageTileData>? Placing;
-
         /// <summary>The entity that draws it.</summary>
         public Ecs.Entity Entity;
+
+        /// <summary>A worker places its plants, or has done so and <see cref="TakePlaced"/> has not been asked for them.</summary>
+        public bool IsPlacing => Volatile.Read(ref _state) != Idle;
+
+        /// <summary>Has a worker place its plants.</summary>
+        public void Place(TerrainData data, FoliageType type)
+        {
+            (_from, _placed, _error) = ((data, type), null, null);
+            Volatile.Write(ref _state, Placing);
+            ThreadPool.UnsafeQueueUserWorkItem(this, preferLocal: false);
+        }
+
+        /// <summary>What the worker has placed, once; null while it still works.</summary>
+        public FoliageTileData? TakePlaced()
+        {
+            if (Volatile.Read(ref _state) != Placed)
+                return null;
+            _state = Idle;
+            if (_error is { } error)
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
+            var placed = _placed;
+            (_from, _placed) = (default, null);
+            return placed;
+        }
+
+        /// <summary>Nobody will ask for what is being placed.</summary>
+        public void Abandon()
+        {
+            if (Interlocked.Exchange(ref _state, Idle) == Placed)
+                _placed?.Drop();
+        }
+
+        void IThreadPoolWorkItem.Execute()
+        {
+            try
+            {
+                var (data, type) = _from;
+                _placed = FoliagePlacement.BuildTile(data, type, TypeIndex, X, Z);
+                _placed.MakePlants(type);
+            }
+            catch (Exception e)
+            {
+                _error = e; // thrown where it is asked for
+            }
+
+            if (Interlocked.CompareExchange(ref _state, Placed, Placing) != Placing)
+                _placed?.Drop();
+        }
     }
 }

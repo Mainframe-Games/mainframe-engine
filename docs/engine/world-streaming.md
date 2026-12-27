@@ -89,12 +89,12 @@ An entity that must not go with its cell, such as an enemy that follows the play
 
 1. Cells that were told to go lose up to `EntitiesPerFrame` entities. When all are gone, the file is released a frame later, with the meshes, materials and textures that nothing else uses.
 2. Every cell's distance is taken from all sources, and those too far away are told to go.
-3. The nearest missing ones are read, two at a time, and up to eight stand-ins besides. A worker parses the file, reads its images, builds its ground with the physics shapes, and its trees, and cuts the entities into slices of 256 that do not refer to one another.
+3. The nearest missing ones are read, two at a time, and up to eight stand-ins besides. A worker parses the file, reads its images, builds its ground with the physics shapes and weight maps, its trees and its rivers, with the objects that the renderer and the physics need for them, and cuts the entities into slices of 256 that do not refer to one another.
 4. The slices of the cells that are read come into the world as prefabs, nearest cell first and stand-ins last, up to `EntitiesPerFrame`. While one comes, the renderer spreads new buffers and textures over frames as it does
    behind a loading screen (`SceneLoadPacing`).
    What an entity shows is on the GPU in the frame in which it comes. What is hidden, such as the levels of detail of a tile's ground that are not drawn, follows a few meshes a frame, or when it is shown.
 
-With `--sync-load`, `--fixed-fps` or a recorded input, cells are read on the main thread at once, so that they come in the same frame of every run. Such a run hitches where a real one does not. `--async-cells` puts them back on the workers, for a benchmark flight at a fixed rate.
+With `--sync-load`, `--fixed-fps` or a recorded input, cells are read on the main thread at once, so that they come in the same frame of every run. Such a run hitches and allocates where a real one does not. `--async-cells` puts them back on the workers, for a benchmark flight at a fixed rate or to count allocations.
 
 ## Measured
 
@@ -106,6 +106,8 @@ With `--sync-load`, `--fixed-fps` or a recorded input, cells are read on the mai
 - The same flight on the M5 with everything drawn, three times 68 s at 120 Hz: no cell was missing, and the longest frame took 13.9, 15.5 and 18.4 ms (target of #445: 20 ms). CPU 0.9 ms at p50 and 1.4 ms at p95, GPU 5.8 and
   6.4 ms. Three frames of each flight, at the same places, spent 4 to 15 ms in `Entity meshes extract`, most likely because a table there was copied whole when it was full, and the entities that had gone were looked for on one thread. It grows in
   pages and looks on the workers since; the M5 has not been measured again. The others over 3 ms are the wait for the display.
+- A walk over the showcase's land of 8 km in tiles of 512 m, 600 frames in which one tile comes, with `--async-cells` on an M-series Mac: 0.31 MB of managed memory on the main thread, and 4.4 MB before the workers made what the
+  trees, rivers, grass and weight maps need. The rest is about 1 kB for every mesh of the ground that goes to the GPU, four hidden ones a frame, the cell itself, and tables that grow when there are more entities than ever before.
 - With the camera stopped at a change-over 448 m away, 711 of 3.7 million pixels changed.
 
 ```bash
@@ -125,4 +127,4 @@ The first run writes the cells. `mfe run` and `mfe perf` have a fixed frame time
 ## Testing
 
 `WorldStreamingTests`: what `Split` writes; what is there in the first frame, near, far and in between; workers; parts per frame; references; meshes that go along; events; a change of level; stand-ins, and that a place never has neither; ground in tiles, under a source that walks over it; a damaged
-file; a place far from the origin; an exported pack; 0 B.
+file; a place far from the origin; an exported pack; 0 B. The render test `streamed-land` walks to and fro over a generated land and limits what the tiles that come allocate.

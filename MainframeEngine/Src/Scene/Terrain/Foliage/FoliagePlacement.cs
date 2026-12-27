@@ -1,4 +1,5 @@
 using System.Numerics;
+using MainframeEngine.Ecs;
 
 namespace MainframeEngine;
 
@@ -24,6 +25,26 @@ internal sealed class FoliageTileData
     public Aabb Bounds { get; }
 
     public int Count => Transforms.Length;
+
+    /// <summary>What draws them; null unless <see cref="MakePlants"/> has made it.</summary>
+    public MultiMesh? Plants { get; private set; }
+
+    /// <summary>Makes <see cref="Plants"/> and what the entity that shows them needs, on the worker that placed them.</summary>
+    public void MakePlants(FoliageType type)
+    {
+        if (Count == 0)
+            return;
+        Plants = new MultiMesh { Mesh = type.Mesh };
+        ResourceHandle.Of(Plants);
+        EntityMultiMeshes.Prepare(Plants, type.Material is { } material ? ResourceHandle.Of(material) : default);
+    }
+
+    /// <summary>No entity will show <see cref="Plants"/>.</summary>
+    public void Drop()
+    {
+        if (Plants is not null)
+            ResourceHandle.Release(Plants);
+    }
 }
 
 /// <summary>

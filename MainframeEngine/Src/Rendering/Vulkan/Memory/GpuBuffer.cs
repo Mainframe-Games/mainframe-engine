@@ -14,11 +14,13 @@ namespace MainframeEngine;
 /// </summary>
 public sealed unsafe class GpuBuffer : IDisposable
 {
-    private readonly IVulkanContext _ctx;
+    private IVulkanContext _ctx = null!; // from Make on
     private Task? _binding;
     private bool _disposed;
 
-    private GpuBuffer(IVulkanContext ctx) => _ctx = ctx;
+    private GpuBuffer()
+    {
+    }
 
     public VkBufferHandle Handle { get; private set; }
     public ulong Size { get; private set; }
@@ -38,13 +40,13 @@ public sealed unsafe class GpuBuffer : IDisposable
     /// Creates a buffer. <see cref="GpuMemoryUsage.DeviceLocal"/> buffers get <c>TRANSFER_DST</c> added so the
     /// upload queue can fill them.
     /// </summary>
-    public static GpuBuffer Create(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage) => Reserve(ctx).Make(size, usage, memoryUsage, onWorker: false);
+    public static GpuBuffer Create(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage) => Reserve().Make(ctx, size, usage, memoryUsage, onWorker: false);
 
     /// <summary>
     /// As <see cref="Create"/>, with the slow part on a worker: drivers make large buffers when they get their memory (MoltenVK takes 10 ms for 70 MB). Nothing may use the
     /// buffer before <see cref="WaitUntilBound"/>.
     /// </summary>
-    internal static GpuBuffer CreateAhead(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage) => Reserve(ctx).Make(size, usage, memoryUsage, onWorker: true);
+    internal static GpuBuffer CreateAhead(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage) => Reserve().Make(ctx, size, usage, memoryUsage, onWorker: true);
 
     /// <summary>For a buffer of <see cref="CreateAhead"/>.</summary>
     internal void WaitUntilBound()
@@ -53,16 +55,13 @@ public sealed unsafe class GpuBuffer : IDisposable
         _binding = null;
     }
 
-    /// <summary>A buffer with nothing on the GPU yet, for <see cref="MakeStatic"/> in a frame that must not allocate.</summary>
-    internal static GpuBuffer Reserve(IVulkanContext ctx)
+    /// <summary>A buffer with nothing on the GPU yet, for <see cref="MakeStatic"/> in a frame that must not allocate. Any thread may make it.</summary>
+    internal static GpuBuffer Reserve() => new();
+
+    private GpuBuffer Make(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage, bool onWorker)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        return new GpuBuffer(ctx);
-    }
-
-    private GpuBuffer Make(ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage, bool onWorker)
-    {
-        var ctx = _ctx;
+        _ctx = ctx;
         ArgumentOutOfRangeException.ThrowIfZero(size);
         if (memoryUsage == GpuMemoryUsage.DeviceLocal)
             usage |= BufferUsageFlags.TransferDstBit;
@@ -100,13 +99,13 @@ public sealed unsafe class GpuBuffer : IDisposable
 
     /// <summary>A device-local buffer filled with <paramref name="data"/> through the upload queue (static meshes).</summary>
     public static GpuBuffer CreateStatic<T>(IVulkanContext ctx, ReadOnlySpan<T> data, BufferUsageFlags usage) where T : unmanaged =>
-        Reserve(ctx).MakeStatic(data, usage);
+        Reserve().MakeStatic(ctx, data, usage);
 
     /// <summary>As <see cref="CreateStatic"/>, for a buffer of <see cref="Reserve"/>, once.</summary>
-    internal GpuBuffer MakeStatic<T>(ReadOnlySpan<T> data, BufferUsageFlags usage) where T : unmanaged
+    internal GpuBuffer MakeStatic<T>(IVulkanContext ctx, ReadOnlySpan<T> data, BufferUsageFlags usage) where T : unmanaged
     {
         var bytes = MemoryMarshal.AsBytes(data);
-        Make((ulong)bytes.Length, usage, GpuMemoryUsage.DeviceLocal, onWorker: false);
+        Make(ctx, (ulong)bytes.Length, usage, GpuMemoryUsage.DeviceLocal, onWorker: false);
         _ctx.Uploads.UploadBuffer(Handle, 0, bytes);
         _ctx.Uploads.FlushIfRecording();
         return this;

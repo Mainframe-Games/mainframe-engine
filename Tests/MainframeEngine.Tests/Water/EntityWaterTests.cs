@@ -53,6 +53,28 @@ public sealed class EntityWaterTests : IDisposable
     }
 
     [Fact]
+    public void ARiverKeepsTheWaterThatALoadingThreadHasBuilt()
+    {
+        using var level = new World();
+        var curve = Straight();
+        level.Spawn(new LocalTransform(new Vector3(16, 1.8f, 28)), new River(ResourceHandle.Of(curve)));
+        var prefab = Prefab.Capture(level);
+        MainframeEngine.Ecs.Rivers.Prepare(prefab, TestContext.Current.CancellationToken);
+        var water = curve.Water!;
+        var there = new Entity[1];
+        World.Spawn(prefab, there);
+        _h.Run(1);
+        Assert.Same(water, Rivers.Of(there[0]));
+        Assert.Equal(1, water.Version); // not built again
+        Assert.Null(curve.Water);
+        Assert.True(Water.TrySample(new Vector3(16.5f, 0, 15), out _));
+
+        World.Hierarchy.Despawn(there);
+        _h.Run(1);
+        Assert.False(Water.TrySample(new Vector3(16.5f, 0, 15), out _));
+    }
+
+    [Fact]
     public void FallsHaveAJetAndSpray()
     {
         var river = Spawn(WaterSceneTests.StepCurve(), default);

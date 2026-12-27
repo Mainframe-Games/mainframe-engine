@@ -56,6 +56,12 @@ internal sealed class EntityMultiMeshes(World world)
         public bool CastsFar; // into the coarse shadow passes, at any distance
     }
 
+    /// <summary>Makes the objects for the first entity that shows <paramref name="multi"/> with <paramref name="material"/>, on the thread that loads it: a tile of a land comes with hundreds.</summary>
+    public static void Prepare(MultiMesh multi, ResourceHandle<Material> material) => multi.Prepared = new Item { Look = LookOf(multi, material, default) };
+
+    private static EntityLook LookOf(MultiMesh? multi, ResourceHandle<Material> material, ResourceHandle<Material> overlay) =>
+        new(default, material, overlay) { FirstMaterials = new MaterialGpu?[multi?.Mesh?.SurfaceCount ?? 0], FirstMulti = new MultiMeshGpu() };
+
     /// <summary>Whether there is one, or was one.</summary>
     public bool Any => _slots.InUse > 0 || !_query.IsEmpty;
 
@@ -199,7 +205,9 @@ internal sealed class EntityMultiMeshes(World world)
             var slot = instances[i].Slot;
             if (!_slots.IsOf(slot, chunk.Entities[i]))
             {
-                slot = _slots.Give(chunk.Entities[i], static () => new Item());
+                var given = instances[i].Instances.Value;
+                slot = _slots.Give(chunk.Entities[i], static () => new Item(), given?.Prepared);
+                given?.Prepared = null;
                 chunk.Column<MultiMeshInstance>()[i].Slot = slot;
                 if (slot >= _reaches.Length)
                     Array.Resize(ref _reaches, Math.Max(slot + 1, _reaches.Length * 2));
@@ -214,10 +222,13 @@ internal sealed class EntityMultiMeshes(World world)
             {
                 if (item.Look is not null)
                     _renderer!.Release(item.Look);
-                item.Look = new EntityLook(default, item.Given.Material, item.Given.Overlay) { FirstMaterials = new MaterialGpu?[item.Given.Instances.Value?.Mesh?.SurfaceCount ?? 0] };
+                item.Look = LookOf(item.Given.Instances.Value, item.Given.Material, item.Given.Overlay);
                 item.Updated = 0;
-                Expect(item, item.Given.Material.Value);
+                Expect(item, null);
             }
+
+            if (item.Expected is null)
+                Expect(item, item.Given.Material.Value);
 
             _reaches[slot] = ReachOf(item);
             if (!item.IsFresh && item.Look.GpuMulti is null && item.Given.Visible && item.Given.Instances.Value is { GpuInstances: null })

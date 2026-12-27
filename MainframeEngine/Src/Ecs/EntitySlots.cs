@@ -49,7 +49,10 @@ internal sealed class EntitySlots<T>
     }
 
     /// <summary>Gives <paramref name="owner"/> a slot, seen in this step, with an object that may be a former entity's.</summary>
-    public int Give(Entity owner, Func<T> create)
+    /// <param name="owner">The entity.</param>
+    /// <param name="create">Makes an object when there is none.</param>
+    /// <param name="made">The object, when it is there already.</param>
+    public int Give(Entity owner, Func<T> create, T? made = null)
     {
         if (!_free.TryPop(out var index))
         {
@@ -59,7 +62,7 @@ internal sealed class EntitySlots<T>
         }
 
         ref var slot = ref _slots[index];
-        slot.Value ??= create();
+        slot.Value = made ?? slot.Value ?? create();
         slot.Owner = owner;
         slot.Seen = _step;
         return index;

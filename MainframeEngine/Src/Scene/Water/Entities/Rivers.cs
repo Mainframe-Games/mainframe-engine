@@ -21,6 +21,25 @@ public sealed class Rivers
         _release = Drop;
     }
 
+    /// <summary>Builds the water of the scene of <paramref name="prefab"/>, on the thread that loads it.</summary>
+    internal static void Prepare(Prefab prefab, CancellationToken token)
+    {
+        foreach (var part in prefab.Parts)
+        {
+            if (Array.IndexOf(part.Ids, ComponentType<River>.Id) is not (>= 0 and var column))
+                continue;
+            foreach (ref readonly var row in System.Runtime.InteropServices.MemoryMarshal.Cast<byte, River>(part.Columns[column]))
+            {
+                token.ThrowIfCancellationRequested();
+                if (row.Curve.Value is not { Water: null } curve)
+                    continue;
+                var water = new RiverWater { Curve = curve, Settings = row.Settings };
+                water.EnsureBuilt();
+                curve.Water = water;
+            }
+        }
+    }
+
     /// <summary>The tree whose world it is.</summary>
     internal SceneTree? Tree { get; set; }
 
@@ -123,6 +142,8 @@ public sealed class Rivers
                 {
                     slot = _slots.Give(entity, () => new Shown(_world));
                     chunk.Column<River>()[i].Slot = slot;
+                    if (rows[i].Curve.Value is { Water: { } water } curve)
+                        (_slots[slot].Water, curve.Water) = (water, null);
                     world3D.Water.Register(_slots[slot].Water);
                 }
 
@@ -167,7 +188,7 @@ public sealed class Rivers
         public Entity Ribbon;
         public Entity FallSheet;
 
-        public RiverWater Water { get; } = new();
+        public RiverWater Water = new();
 
         public IReadOnlyList<Entity> Sprays => _sprays;
 

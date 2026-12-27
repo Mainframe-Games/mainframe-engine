@@ -36,6 +36,9 @@ public sealed class Curve3D : Resource
     private const int WidthOffset = 10;
     private const int DepthOffset = 11;
 
+    /// <summary>What a loading thread has built, for the first river that has this curve.</summary>
+    internal RiverWater? Water { get; set; }
+
     private float[] _points = [];
     private float _bakeInterval = 0.2f;
     private bool _closed;

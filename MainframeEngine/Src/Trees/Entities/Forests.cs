@@ -38,7 +38,7 @@ internal sealed class Forests
                     continue;
                 var stand = new TreeStand();
                 stand.Build(trees.Species, trees.Data, row.Settings, _ => token.ThrowIfCancellationRequested());
-                trees.Prepared = stand;
+                trees.Prepare(stand);
             }
         }
     }
@@ -112,11 +112,10 @@ internal sealed class Forests
         it.Taken = trees?.TakenOut.Count ?? 0;
         if (trees is null)
             return false;
-        if (trees.Prepared is { } prepared && prepared.Settings == settings)
+        if (trees.TakePrepared(settings) is { } prepared)
             it.Stand = prepared;
         else
             it.Stand.Build(trees.Species, trees.Data, settings);
-        trees.Prepared = null;
         it.Grown = grown with { Item2 = trees.Version }; // which loading a preset has changed
 
         var stand = it.Stand;
@@ -124,7 +123,7 @@ internal sealed class Forests
         for (var i = 0; i < it.Batches.Length; i++)
         {
             var batch = stand.Batches[i];
-            var look = new MultiMeshInstance(ResourceHandle.Of(batch.Trees), ResourceHandle.Of<Material>(new SurfaceMaterials(batch.Bark, batch.Leaves)));
+            var look = new MultiMeshInstance(ResourceHandle.Of(batch.Trees), ResourceHandle.Of<Material>(batch.Look));
             it.Batches[i] = Generated.Spawn(_world, it.Owner, LocalTransform.Identity, look);
         }
 
@@ -132,9 +131,8 @@ internal sealed class Forests
         it.Trunks = new Entity[stand.Trunks.Count];
         for (var i = 0; i < it.Trunks.Length; i++)
         {
-            var trunks = new CompoundShape3D(stand.Trunks[i].Shapes, stand.Trunks[i].Places);
             it.Trunks[i] = Generated.Spawn(_world, it.Owner, LocalTransform.Identity, new Body3D(BodyMode.Static) { Layer = given.CollisionLayer, Mask = given.CollisionMask });
-            _world.Add(it.Trunks[i], new Collider3D(trunks));
+            _world.Add(it.Trunks[i], new Collider3D(stand.Trunks[i].Solid));
         }
 
         return true;
@@ -148,7 +146,7 @@ internal sealed class Forests
         ref var collider = ref _world.Get<Collider3D>(it.Trunks[trunk]);
         if (collider.Shape.Value is { } old)
             ResourceHandle.Release(old);
-        collider.Shape = ResourceHandle.Of<Shape3D>(new CompoundShape3D(trunks.Shapes, trunks.Places));
+        collider.Shape = ResourceHandle.Of<Shape3D>(trunks.Solid);
     }
 
     private void Dress(Shown it)
@@ -164,20 +162,10 @@ internal sealed class Forests
 
     private void Drop(Shown it)
     {
-        for (var i = 0; i < it.Batches.Length; i++)
-        {
-            if (_world.TryGet<MultiMeshInstance>(it.Batches[i], out var look) && look.Material.Value is { } material)
-                ResourceHandle.Release(material);
-            ResourceHandle.Release(it.Stand.Batches[i].Trees);
-            Generated.Despawn(_world, ref it.Batches[i]);
-        }
-
-        for (var i = 0; i < it.Trunks.Length; i++)
-        {
-            if (_world.TryGet<Collider3D>(it.Trunks[i], out var collider) && collider.Shape.Value is { } shape)
-                ResourceHandle.Release(shape);
-            Generated.Despawn(_world, ref it.Trunks[i]);
-        }
+        foreach (ref var batch in it.Batches.AsSpan())
+            Generated.Despawn(_world, ref batch);
+        foreach (ref var trunks in it.Trunks.AsSpan())
+            Generated.Despawn(_world, ref trunks);
 
         it.Stand.Release();
         (it.Batches, it.Trunks) = ([], []);
