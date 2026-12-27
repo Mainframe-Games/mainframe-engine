@@ -19,14 +19,19 @@ args=(-f "tag_name=${tag}")
 body="$(gh api "repos/${repo}/releases/generate-notes" "${args[@]}" -q .body)"
 
 # GitHub lists the pull requests that were merged into the target. Those of a branch that was rebased onto it are only in
-# their commits' titles, which end with "(#<n>)": add the ones it left out.
+# their commits' titles, which end with "(#<n>)": add the ones it left out. A commit that joins several pull requests has
+# their titles as paragraphs of its message, and those count instead of its own. A pull request that only brings such a
+# branch over says "do not squash" in its title, and is no change of its own.
+body="$(sed '/^\* .*do not squash).* in https:/d' <<<"$body")"
 since="$previous"
 [[ -z "$since" && "$body" =~ /compare/([^ ]+)\.\.\. ]] && since="${BASH_REMATCH[1]}"
 if [[ -n "$since" ]]; then
   head="${target:-$tag}" page=1 missing=""
   while :; do
     commits="$(gh api "repos/${repo}/compare/${since}...${head}?per_page=100&page=${page}" \
-      -q '.commits[] | (.author.login // .commit.author.name | gsub(" "; "-")) + " " + (.commit.message | split("\n")[0])')"
+      -q '.commits[] | (.author.login // .commit.author.name | gsub(" "; "-")) + " " +
+        (.commit.message | [split("\n\n")[1:][] | split("\n")[0] | select(test("^[^*-].* \\(#[0-9]+\\)$"))] as $joined
+          | if ($joined | length) > 1 then $joined[] else split("\n")[0] end)')"
     [[ -n "$commits" ]] || break
     while IFS= read -r commit; do
       if [[ "$commit" =~ ^([^ ]+)\ (.*)\ \(#([0-9]+)\)$ ]]; then
@@ -48,7 +53,7 @@ fi
 headers=("ECS" "Rendering" "Physics" "Audio" "Navigation" "UI" "Core" "Upgrading" "Editor" "Examples" "Build & Tooling" "Docs" "Other")
 declare -A category=(
   [rendering]=Rendering [shaders]=Rendering [vulkan]=Rendering [post]=Rendering [particles]=Rendering
-  [text]=Rendering [gizmos]=Rendering [sky]=Rendering [shadows]=Rendering
+  [text]=Rendering [gizmos]=Rendering [sky]=Rendering [shadows]=Rendering [water]=Rendering [trees]=Rendering
   [physics]=Physics [ragdoll]=Physics [joints]=Physics
   [audio]=Audio [music]=Audio [zzfx]=Audio
   [navigation]=Navigation
@@ -58,7 +63,7 @@ declare -A category=(
   [localization]=Core [l10n]=Core [recording]=Core [profiler]=Core [input]=Core [project]=Core [gamehost]=Core
   ["gameplay toolkit"]=Core
   [editor]=Editor ["project manager"]=Editor [video]=Editor ["video mode"]=Editor [inspector]=Editor
-  [demo]=Examples [forest]=Examples [neon]=Examples [examples]=Examples
+  [demo]=Examples [forest]=Examples [neon]=Examples [examples]=Examples [beach]=Examples
   [build]=Build\ \&\ Tooling [release]=Build\ \&\ Tooling [ci]=Build\ \&\ Tooling [tests]=Build\ \&\ Tooling
   [tools]=Build\ \&\ Tooling [workflow]=Build\ \&\ Tooling [template]=Build\ \&\ Tooling [templates]=Build\ \&\ Tooling
   [natives]=Build\ \&\ Tooling [nuget]=Build\ \&\ Tooling [export]=Build\ \&\ Tooling ["linux install.sh"]=Build\ \&\ Tooling
