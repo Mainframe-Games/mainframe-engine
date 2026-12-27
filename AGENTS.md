@@ -122,8 +122,8 @@ Breaking one of these fails a build, a test or a game.
 
 ## Branches and releases
 
-- `main` is PR-only: `ci-success` must pass, squash merges only, no force pushes. Work on a branch and open a PR. Work for
-  2.0 targets the `2.0` branch.
+- `main` is PR-only: `ci-success` must pass, squash merges only, no force pushes. Work on a branch and open a PR into
+  `main`, also for 2.0.
 - `publish.yml` makes releases ([release](docs/export/release.md)). Never bump versions in files.
 
 ## Workflow
