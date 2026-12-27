@@ -25,8 +25,8 @@ internal sealed unsafe class MultiMeshGpu
     /// <summary>Bytes of one <c>VkDrawIndexedIndirectCommand</c>.</summary>
     public const int ArgsStride = 20;
 
-    private readonly IVulkanContext _ctx;
-    private GpuBuffer? _first; // the object of the first instance buffer, made with this one: the first draw allocates nothing
+    private IVulkanContext _ctx = null!; // from Attach on
+    private GpuBuffer? _first = GpuBuffer.Reserve(); // the object of the first instance buffer, made with this one: the first draw allocates nothing
     private MultiMesh? _source;
     private int _version = -1;
     private int _contentVersion = -1;
@@ -55,11 +55,8 @@ internal sealed unsafe class MultiMeshGpu
     private readonly DescriptorSet[] _relativeSets = new DescriptorSet[2 * IVulkanContext.MaxFramesInFlight];
     private ComputeKernel? _relativeKernel;
 
-    public MultiMeshGpu(IVulkanContext ctx)
-    {
-        _ctx = ctx;
-        _first = GpuBuffer.Reserve(ctx);
-    }
+    /// <summary>Says which device it is for, before anything else: it may have been made on a thread that loads.</summary>
+    public void Attach(IVulkanContext ctx) => _ctx = ctx;
 
     /// <summary>The instances (binding 1), or null when nothing is drawn.</summary>
     public GpuBuffer? Instances { get; private set; }
@@ -314,9 +311,9 @@ internal sealed unsafe class MultiMeshGpu
                 Instances!.Upload(MemoryMarshal.AsBytes(data.AsSpan(0, count)));
             else
             {
-                var buffer = _first ?? GpuBuffer.Reserve(_ctx);
+                var buffer = _first ?? GpuBuffer.Reserve();
                 _first = null;
-                Instances = buffer.MakeStatic<MeshInstanceData>(data.AsSpan(0, count), BufferUsageFlags.VertexBufferBit);
+                Instances = buffer.MakeStatic<MeshInstanceData>(_ctx, data.AsSpan(0, count), BufferUsageFlags.VertexBufferBit);
             }
         }
         finally

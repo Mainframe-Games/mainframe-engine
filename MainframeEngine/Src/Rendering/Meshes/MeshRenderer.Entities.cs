@@ -156,10 +156,11 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
         if (casts)
             _shadowReach.Read(pass.Lights, pass.Lens.CameraPosition);
         PrepareAhead();
-        ReserveMultiMeshes(multis.Count);
+        if (_multiMeshes.Capacity < multis.Count) // so that the frame in which one is first drawn allocates nothing
+            _multiMeshes.EnsureCapacity((int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)multis.Count));
         var left = int.MaxValue;
         while (multis.Fresh(ref left) is { } fresh)
-            SyncMultiMesh(ref fresh.Look!.GpuMulti, fresh.Given.Instances.Value!, fresh.Look.Gpu!, fresh.Model, fresh.ObjectId, origin);
+            SyncMultiMesh(fresh.Look!, fresh.Given.Instances.Value!, fresh.Look!.Gpu!, fresh.Model, fresh.ObjectId, origin);
         _nearMultis.Clear();
         var far = multis.Near(pass.Lens.CameraPosition, casts ? _shadowReach : null, _nearMultis);
         Stats.Instances += far + _nearMultis.Count;
@@ -173,7 +174,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
             MultiMeshGpu? multi = null;
             if (ofGpu)
             {
-                if (!multis.Update(item) || (multi = SyncMultiMesh(ref look.GpuMulti, multimesh, look.Gpu!, item.Model, item.ObjectId, origin)) is null)
+                if (!multis.Update(item) || (multi = SyncMultiMesh(look, multimesh, look.Gpu!, item.Model, item.ObjectId, origin)) is null)
                     continue;
             }
 
@@ -199,7 +200,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
                     continue;
                 }
 
-                if (!multis.Update(item) || (multi = SyncMultiMesh(ref look.GpuMulti, multimesh, look.Gpu!, item.Model, item.ObjectId, origin)) is null)
+                if (!multis.Update(item) || (multi = SyncMultiMesh(look, multimesh, look.Gpu!, item.Model, item.ObjectId, origin)) is null)
                     continue;
             }
 

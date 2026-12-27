@@ -186,6 +186,7 @@ RenderTestGame game = options.Scene switch
     "multimesh" => new MultiMeshScene(options),
     "many-multimeshes" => new ManyMultiMeshesScene(options),
     "hidden-meshes" => new HiddenMeshesScene(options),
+    "streamed-land" => new StreamedLandScene(options),
     "foliage-wind" => new FoliageWindScene(options),
     "terrain" => new TerrainScene(options),
     "water" => new WaterScene(options),

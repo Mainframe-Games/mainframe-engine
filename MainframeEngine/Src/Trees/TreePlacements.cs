@@ -104,7 +104,7 @@ public sealed class TreePlacements : Resource
         var tree = PlacementAt(Data, index);
         Data[index * Stride + Stride - 1] = Taken;
         _taken.Add(tree);
-        Prepared = null; // it has the tree
+        DropPrepared(); // it has the tree
         EmitChanged();
         return tree;
     }
@@ -167,7 +167,34 @@ public sealed class TreePlacements : Resource
     }
 
     /// <summary>What a loading thread has built, for the first forest that has these settings.</summary>
-    internal TreeStand? Prepared { get; set; }
+    internal TreeStand? Prepared { get; private set; }
+
+    /// <summary>Keeps <paramref name="stand"/> as <see cref="Prepared"/>, until a forest takes it or the trees go without one having come.</summary>
+    internal void Prepare(TreeStand stand)
+    {
+        stand.MakeReady();
+        Prepared = stand;
+        AddHandle(static trees => ((TreePlacements)trees).DropPrepared());
+    }
+
+    /// <summary>The prepared stand if it was built with <paramref name="settings"/>; there is none afterwards.</summary>
+    internal TreeStand? TakePrepared(in TreeStandSettings settings)
+    {
+        if (Prepared is { } stand && stand.Settings == settings)
+        {
+            Prepared = null;
+            return stand;
+        }
+
+        DropPrepared();
+        return null;
+    }
+
+    private void DropPrepared()
+    {
+        Prepared?.Release();
+        Prepared = null;
+    }
 
     private void NotifyChanged()
     {

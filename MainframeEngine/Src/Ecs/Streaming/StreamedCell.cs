@@ -98,6 +98,7 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
         {
             _slices = isFar ? land.MakeFarTile(place, _made, token) : land.MakeTile(place, _made, token);
             Terrains.Prepare(_slices[0], token);
+            Rivers.Prepare(_slices[0], token);
         }
 
         if (isFar ? cells.HasFarFile(place) : cells.HasFile(place))
@@ -107,6 +108,7 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
             Terrains.Prepare(scene.Prefab, token);
             token.ThrowIfCancellationRequested();
             WalkableEntities3D.Prepare(scene.Prefab, token);
+            Rivers.Prepare(scene.Prefab, token);
             TreeInstances.Prepare(scene.Prefab, token);
             Forests.Prepare(scene.Prefab, token);
             _slices = [.. _slices, .. Slice(scene.Prefab)];

@@ -138,6 +138,26 @@ public sealed class EntityTreeTests : IDisposable
         Assert.Equal(TreeStyle.LowPoly, lone.Species.Value.Style);
     }
 
+    // What a loading thread makes for a tile that is not wanted any more when it is ready.
+    [Fact]
+    public void AForestThatNeverCameKeepsNoHandles()
+    {
+        using var level = new World();
+        var trees = new TreePlacements([Bush()], [new TreePlacement(new Vector3(1, 0, 1), 0.5f, 1.5f, 0)]);
+        level.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees)));
+        Forests.Prepare(Prefab.Capture(level), TestContext.Current.CancellationToken);
+        var stand = trees.Prepared!;
+        var plants = stand.Batches.Select(static batch => ResourceHandle.Of(batch.Trees)).ToArray();
+        var looks = stand.Batches.Select(static batch => ResourceHandle.Of<Material>(batch.Look)).ToArray();
+        Assert.NotEmpty(plants);
+        Assert.All(stand.Batches, static batch => Assert.NotNull(batch.Trees.Prepared));
+
+        ResourceLoader.Unload(trees, withHandles: true);
+        Assert.Null(trees.Prepared);
+        Assert.All(plants, static handle => Assert.Null(handle.Value));
+        Assert.All(looks, static handle => Assert.Null(handle.Value));
+    }
+
     [Fact]
     public void SteadyFramesAllocateNothing()
     {

@@ -379,7 +379,6 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
     private readonly Dictionary<(Material, TerrainData?), MaterialGpu> _materials = new(MaterialKeyComparer.Instance);
     private readonly Dictionary<(Texture2D, TextureColorSpace, TextureSlot), TextureGpu> _textures = [];
     private readonly HashSet<MultiMeshGpu> _multiMeshes = [];
-    private readonly Stack<MultiMeshGpu> _unusedMultis = []; // nothing of them is on the GPU
     private readonly List<MultiMeshGpu> _indirect = []; // GPU instance sources drawn this frame (RecordIndirectArgs)
     private int _nextMeshId = 1, _nextMaterialId = 1;
     private ulong _statsFrame;
@@ -581,21 +580,14 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
         _multiMeshes.Remove(multi);
     }
 
-    // The objects for that many multimeshes, so that the frame in which one is first drawn allocates nothing.
-    private void ReserveMultiMeshes(int count)
-    {
-        _multiMeshes.EnsureCapacity(count);
-        _unusedMultis.EnsureCapacity(Math.Max(0, count - _multiMeshes.Count));
-        while (_multiMeshes.Count + _unusedMultis.Count < count)
-            _unusedMultis.Push(new MultiMeshGpu(_ctx));
-    }
-
     // The instance buffer of an entity's multimesh, rebuilt when its multimesh, transform or mesh bounds changed; null when nothing is drawn.
-    private MultiMeshGpu? SyncMultiMesh(ref MultiMeshGpu? own, MultiMesh multimesh, MeshGpu mesh, in Matrix4x4 model, uint objectId, Vector3 origin)
+    private MultiMeshGpu? SyncMultiMesh(EntityLook look, MultiMesh multimesh, MeshGpu mesh, in Matrix4x4 model, uint objectId, Vector3 origin)
     {
-        if (own is not { } gpu)
+        if (look.GpuMulti is not { } gpu)
         {
-            gpu = own = _unusedMultis.TryPop(out var unused) ? unused : new MultiMeshGpu(_ctx);
+            gpu = look.GpuMulti = look.FirstMulti ?? new MultiMeshGpu();
+            look.FirstMulti = null;
+            gpu.Attach(_ctx);
             _multiMeshes.Add(gpu);
         }
 

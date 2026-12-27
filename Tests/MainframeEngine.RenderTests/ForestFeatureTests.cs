@@ -50,6 +50,21 @@ public class ForestFeatureTests
     }
 
     [Fact]
+    public void TilesOfALandThatComeInAllocateLittle()
+    {
+        const int warmup = 480, measured = 240;
+        var result = HostRunner.Run("streamed-land", Output("streamed-land-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Gates.AssertAllocationWindow(result, measured);
+        // Three tiles in 30 frames. What is left, about 17 kB for each, are the renderer's objects for the meshes of its ground and the cell itself; trees, grass, rivers and the
+        // weight maps, which took 210 kB, come ready from the workers.
+        var most = result.MeasuredFrames * 3_000L;
+        Assert.True(result.AllocatedBytes <= most, $"Tiles that came in allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames, more than {most}.");
+        Gates.AssertValidationClean(result);
+    }
+
+    [Fact]
     public void HiddenMeshesShownForTheFirstTimeAllocateNothing()
     {
         const int warmup = 60, measured = 120;
