@@ -2,11 +2,10 @@
 
 ## Purpose
 
-How the editor draws its viewport gizmos: the transform gizmo, the scene icons of lights, cameras and sounds, and
-their shapes. All of these are drawn by the engine's **gizmo draw list**: lines with a real width in pixels and
+The engine's **gizmo draw list** draws what lies over a scene to work on it: lines with a real width in pixels and
 anti-aliased edges, solid shaded shapes, and icons rasterised from SVG. Collision shapes, selection boxes, paths and
 navigation stay [debug lines](#debug-lines-on-surfaces) (1 pixel). Games draw their own guides, grids and footprints
-through the same list as [world lines](#world-lines-for-games). The editor grid is the analytic style of
+through the same list as [world lines](#world-lines-for-games). A grid is the analytic style of
 [`ReferenceGrid`](scene-grid.md#analytic-style). The dev overlay's screen gizmos (light and axis markers in a game window) are
 something else: [Developer overlay → Screen gizmos](../tools/dev-overlay.md#screen-gizmos).
 
@@ -18,8 +17,6 @@ something else: [Developer overlay → Screen gizmos](../tools/dev-overlay.md#sc
 | `GizmoIconAtlas` | [Rendering/Gizmos/GizmoIconAtlas.cs](../../MainframeEngine/Src/Rendering/Gizmos/GizmoIconAtlas.cs) | RGBA8 straight-alpha sRGB atlas: a white block, then icons in rows (`Add` → index, `UvRect`, `Version`) |
 | `GizmoRenderer` (internal) | [Rendering/Gizmos/GizmoRenderer.cs](../../MainframeEngine/Src/Rendering/Gizmos/GizmoRenderer.cs) | One triangle-list pipeline per target (scene pass / after post × depth-tested / on top); atlas at set 1 |
 | `SceneViewport.Gizmos` / `OverlayGizmos` | [Scene/SceneViewport.cs](../../MainframeEngine/Src/Scene/SceneViewport.cs) | Depth-tested / always on top; drawn after `DebugLines` / `OverlayLines` and cleared with them |
-| `TransformGizmo`, `TransformGizmo2D` | [Editor/Viewport/](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport) | The editor's handles: math, picking and drawing |
-| `ViewportController` (icons) | [Editor/Viewport/ViewportController.Icons.cs](https://github.com/Mainframe-Games/mainframe-editor/blob/main/MainframeEngine.Editor/Src/Viewport/ViewportController.Icons.cs) | Scene icons from `Assets/gizmos/*.svg`, light/camera/audio shapes |
 
 ## The draw list
 
@@ -85,42 +82,6 @@ lines write the pulled `lineDepth` ([world lines](#world-lines-for-games)) in bo
 scene pass and `afterPostLineDepth` after post. `DrawLines` passes the view's effective exposure, which
 exposure-ignoring lines divide by.
 
-## Editor transform gizmo
-
-Sizes are in points × `PixelScale` (= the view's `ViewScale`), so they keep their size on HiDPI views.
-
-| | |
-|---|---|
-| Shafts and rings | `LineWidth` 3 pt; hovered or dragged `HoverLineWidth` 4.5 pt |
-| Translate | shaft from `CenterGap` (0.14 of the length) to a solid cone (`ConeHeight` 0.24, `ConeRadius` 0.075) |
-| Scale | shaft to a solid cube (`CubeHalf` 0.065) in the entity's local axes; the centre is a cube too (uniform scale) |
-| Centre (translate) | a screen-facing white disc with a dark rim |
-| Rotate | three rings (96 segments): the far half of each at 28 % alpha, drawn before the near halves; a faint silhouette circle; while dragging, a translucent yellow sector from the grab direction through the applied angle |
-| Hover | the axis colour lightened 45 % toward white, wider shaft, heads 15 % larger |
-| Drag | the dragged handle yellow, the others at 30 % alpha |
-| Axes pointing at the camera | fade out from 0.985 to ~0.945 alignment (a shaft seen end-on cannot be dragged well) and cannot be picked |
-| Order | the three handles far to near by their direction's depth, the centre between those pointing away and those pointing at the camera |
-
-**Picking** (`HitTest`) uses the drawn shapes: a shaft is grabbed within half the hovered width plus `GrabMargin` (5 pt)
-of its centre line, a head within its on-screen radius plus `GrabMargin`, the centre within its radius; a ring within
-half its hovered width plus `GrabMargin`, its far half counting `GrabMargin` farther so the near half wins where two
-rings cross. `TransformGizmo2D` draws through the same list: 3 pt shafts with solid arrow heads or squares, a solid
-centre square with a dark rim, a 3 pt rotation ring with a spoke and a dot at the current angle.
-
-## Scene icons
-
-Lights, cameras and sounds show an icon: a dark disc badge with a white glyph (the editor repo's `MainframeEngine.Editor/Assets/
-gizmos/*.svg`: `light-directional`, `light-omni`, `light-spot`, `camera`, `audio`, `audio-listener`; glyphs redrawn from
-Tabler Icons, MIT). `ViewportController.EnsureIconAtlas` rasterises them with ThorVG (`Svg.Rasterize`) at `IconPoints`
-(28) × `ViewScale` pixels into a `GizmoIconAtlas`, again only when the view scale changes, so they are crisp at any
-display scale. Each icon is a camera-facing quad in `OverlayGizmos` (on top, like Godot's), ringed in an accent colour:
-the light's own colour at full brightness, violet for cameras, cyan for audio, the selection colour (and a wider ring)
-when selected. Clicking within the icon's radius selects the entity.
-
-Their shapes are depth-tested gizmo lines 1.5 pt wide in the accent colour: a directional light's arrow, a spot light's
-cone (to its range when selected), an omni light's or audio player's range when selected (three faint great circles
-and the sphere's outline as the camera sees it), a camera's frustum with a solid "up" triangle.
-
 ## Debug lines on surfaces
 
 Debug lines often lie exactly on a surface: a box collider on its mesh, a floor's outline on the floor. Depth-tested as
@@ -134,17 +95,14 @@ keep `afterPostLineDepth` (4 pixels) after post; the analytic grid pulls itself 
 
 - `GizmoDrawListTests` (unit): a line's vertices, a world line's width, unit and exposure flag, culling and shading of solids, icon UVs, the vertex cap, 0 B refills,
   the atlas packing.
-- `TransformGizmoTests` (editor): hit areas match the drawn heads and widths and scale with `PixelScale`; rings grabbed
-  on both halves; drawing adds shapes.
 - `GizmoRenderTests` (render, `gizmos` / `gizmos-taa` scenes): lines are their width in pixels with blended edges, the
   cone and box draw shaded, debug lines on a crate and a floor seen at a grazing angle stay visible under TAA, and a frame
   that re-adds everything allocates nothing.
 - `WorldLinesTests` (render, `world-lines` scene): a post 0.15 m wide is its width in pixels at 6 m, a line across a
   floor is not half sunk into it, a line along the floor reaches the horizon faint and unbroken, a post that ignores
   exposure keeps its exposure-1 colour at exposure 4 while its neighbour brightens, 0 B per frame.
-- The editor repo's `Tests/QA/editor-gizmos.qa`: captures of each mode idle and mid-drag, the icons, a selected spot light.
 
 ## Related docs
 
-[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Scene grid](scene-grid.md) · [Post-processing → Sub-viewports](post-processing.md#sub-viewports) ·
+[Scene grid](scene-grid.md) · [Post-processing → Sub-viewports](post-processing.md#sub-viewports) ·
 [Canvas](../2d/canvas.md) · [Shaders](../shaders/shaders.md)

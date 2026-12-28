@@ -2,11 +2,9 @@
 
 ## Purpose
 
-How a game is laid out and run without an `Engine` subclass, and the engine-side pieces the editor builds its
-project workflow on (M10 E4): the project file, `GameHost`, input actions, log routing, the editor link used by
-out-of-process play, collectible loading of game assemblies for code reload, and the `mfgame` template. The editor UI
-that drives them lives in its own repository, [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor)
-([Editor → Projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects)).
+How a game is laid out and run without an `Engine` subclass, and the engine-side pieces of a
+project (M10 E4): the project file, `GameHost`, input actions, log routing, the editor link (a tool's connection to a
+running game), collectible loading of game assemblies for code reload, and the `mfgame` template.
 
 Decisions: [project file + GameHost](../../memory/decisions/0090-project-file-and-gamehost.md),
 [log sinks](../../memory/decisions/0091-structured-log-sinks.md),
@@ -657,7 +655,7 @@ sequenceDiagram
   disk (`ResourceLoader.RefreshCachedScenes`) and `ChangeSceneToFile` the given scene or the current one (what the
   game's setup spawned stays); Ping → status now. Ask for what is in
   the world with the commands under Entities below; `RequestTree` and `Tree` are gone (protocol version 9).
-- **Recording** (protocol version 4, [Gameplay recording](../tools/recording.md#recording-from-the-editor)). Editor → game:
+- **Recording** (protocol version 4, [Gameplay recording](../tools/recording.md#recording-over-the-editor-link)). Editor → game:
   `StartRecording` (command argument: the `.mp4` path) and `StopRecording`. Game → editor: a `Recording` message,
   `u8 state (0 Started, 1 Stopped, 2 Failed), str path, f32 elapsed seconds, i64 dropped frames, i64 duplicated frames,
   str error`. `GameSession.AttachRecorder` wires the host's `GameRecorder` to it; a start that throws is answered
@@ -670,7 +668,7 @@ sequenceDiagram
   status, recording events are **queued** in `EditorLinkClient` (`MaxQueuedRecordings` 64, never coalesced) and written
   before the goodbye. The editor treats a recording as failed by itself only when the game's link is gone. A game must
   have been started with `--frame-capture` (the editor always does) for a mid-session start to succeed.
-- **Crash reports** (protocol version 5, [Crash reporting](../tools/crash-reporting.md#editor-game-crashes-and-its-own)). Game →
+- **Crash reports** (protocol version 5, [Crash reporting](../tools/crash-reporting.md#crash-reports-over-the-editor-link)). Game →
   editor: `CrashReport = 9`, `str reportJson, str bundleFolder` (`report.json` at most 256 KB; a larger one is not sent).
   `GameSession` registers an `EditorLinkCrashSink` while the link is up; on the way down it waits up to 1 s for the link
   (a crash in the first frames can beat the connection) and for the frame to be written after the queued logs, before
@@ -812,6 +810,6 @@ Unit suites in [Tests/MainframeEngine.Tests/Project](../../Tests/MainframeEngine
 
 ## Related docs
 
-[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Engine lifecycle](engine-lifecycle.md) · [Cameras & input](../input/cameras-and-input.md) ·
+[Engine lifecycle](engine-lifecycle.md) · [Cameras & input](../input/cameras-and-input.md) ·
 [Scene serialization](../assets/scene-serialization.md) · [Distribution via NuGet](../export/distribution-nuget.md) ·
 [Release](../export/release.md) · [Profiler](../tools/profiler.md) · [Testing](../tools/testing.md)

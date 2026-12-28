@@ -3,8 +3,7 @@
 Games reference the engine as the **`MainframeEngine` NuGet package** (nuget.org), with no checkout of this repo
 and no editor needed; **`MainframeEngine.Templates`** (same version) provides `dotnet new mfgame`, and **`MainframeEngine.SteamAudio`** (same version) adds
 [Steam Audio](../audio/steam-audio.md) to a game that wants it, **`MainframeEngine.Studio`** (same version) the music editor to its Debug builds ([Studio](#studio)). All four are owned by the
-[Mainframe-Games](https://www.nuget.org/profiles/Mainframe-Games) organization on nuget.org. The editor is a separate, optional download whose New Project creates package-based games
-at its own version. Project references into a checkout remain for working on the engine itself
+[Mainframe-Games](https://www.nuget.org/profiles/Mainframe-Games) organization on nuget.org. Project references into a checkout remain for working on the engine itself
 (`dotnet new mfgame --engine-source project`). Decision: [ADR 0188](../../memory/decisions/0188-engine-nuget-package.md).
 
 ```bash
@@ -26,7 +25,7 @@ source generator that game code must run, and build steps. The package carries a
 | `mainframe/Assets/**` | exactly what the engine project copies to `<output>/Content` in a checkout build: `.spv` shaders (not the `.slang` sources), UI widgets, fonts, trees, brand | `buildTransitive/MainframeEngine.targets` copies it to the app's `Assets/` (build and publish) |
 | `mainframe/steamworks/{win64,posix}/` | `MainframeEngine.Steamworks.dll` (the shim) + `Facepunch.Steamworks.Win64.dll` / `.Posix.dll`: two builds of one assembly, so neither is in `lib/` ([Steamworks → Layers](../networking/steamworks.md#layers)) | `buildTransitive/MainframeEngine.targets` copies them to the app's `steamworks/` like Content (a build with a RID gets only that platform's folder); the engine's `SteamworksLoader` loads this OS's |
 | `tools/mf-l10n/` | `mf-l10n` (managed files + runtimeconfig; no `deps.json`, so the host loads the folder's assemblies and none of the natives it never calls) | `Localization.targets` compiles `Assets/locale/**/*.po` to `.mo` with it |
-| `tools/mf-export/` | `mf-export`, the player-build exporter the editor's File › Export runs too ([Game export](game-export.md)): managed files + runtimeconfig, like `mf-l10n` | `MainframeExportTool` (set by `MainframeGame.props`) names its `.dll` ([Player builds](#player-builds)) |
+| `tools/mf-export/` | `mf-export`, the player-build exporter ([Game export](game-export.md)): managed files + runtimeconfig, like `mf-l10n` | `MainframeExportTool` (set by `MainframeGame.props`) names its `.dll` ([Player builds](#player-builds)) |
 | `tools/mf-shaders/` | `mf-shaders`, the surface-shader builder ([Shaders → Surface shaders](../shaders/shaders.md#surface-shaders)): managed files + runtimeconfig, like `mf-l10n` | `MainframeShadersTool` (set by `MainframeGame.props`) names its `.dll`; the `MainframeShaders` target runs it ([Surface shaders](#surface-shaders)) |
 | `tools/mfe/` | [`mfe`](../tools/README.md), the command-line tool, like `mf-l10n` | every build of the game's executable writes `.mainframe/mfe` and `mfe.cmd` next to `project.mfproj`, which start it ([The command-line tool](#the-command-line-tool)) |
 | `mainframe/devtools/` | `MainframeEngine.DevTools.dll`, the [debug server](../tools/debug-link.md) | `MainframeGame.props` references it from the game's executable in Debug builds, never in an export |
@@ -184,7 +183,7 @@ interface members `IVulkanContext.TaaSupersampledHistory`, `IWindowControl.GrabF
 
 ## Versioning and release
 
-One version for the editor, the engine and the templates: the release tag `vX.Y.Z` ([Release & versioning](release.md)).
+One version for the engine and the templates: the release tag `vX.Y.Z` ([Release & versioning](release.md)).
 [`publish.yml`](../../.github/workflows/publish.yml) works as follows:
 
 - Its `package` job packs `MainframeEngine.X.Y.Z.nupkg` + `.snupkg` and `MainframeEngine.Templates.X.Y.Z.nupkg`.
@@ -211,23 +210,15 @@ policy. A policy stays active while that member belongs to the organization; if 
 members manage them. Reserving the `MainframeEngine` id prefix (a request to nuget.org) is optional: it adds the
 verified check mark and stops others from using `MainframeEngine.*`.
 
-## Template and editor
+## Template
 
-- **Template.** `dotnet new install MainframeEngine.Templates` (nuget.org), from a checkout, or the copy the editor
-  ships. `dotnet new mfgame` defaults to `--engine-source package`, which writes
+- **Template.** `dotnet new install MainframeEngine.Templates` (nuget.org), or from a checkout. `dotnet new mfgame` defaults to `--engine-source package`, which writes
   `<PackageReference Include="MainframeEngine" Version="$(MainframeEngineVersion)" />`. The version comes from
   `--engine-version`, which defaults to the template package's own version. From a checkout's source template the
   default is `0.0.0-dev`, so pass a release, or use `--engine-source project --engine-path …`.
   - The game's `Directory.Build.props` sets `ImportDirectoryPackagesProps=false`, so a game inside a repository that
     uses central package management still builds.
   - Details: [Projects & GameHost → Template](../engine/project-and-gamehost.md#template).
-- **Editor.**
-  - The published editor ships the template (`Templates/mfgame`).
-  - New Project's Engine row chooses between two sources:
-    - **package**: MainframeEngine at the editor's own version. It is the default in a release editor and needs no
-      checkout.
-    - **engine checkout**: forced in development builds (`0.0.0-dev` has no package).
-  - Details: [Editor → Projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects).
 
 ## Tests
 
@@ -246,7 +237,6 @@ verified check mark and stops others from using `MainframeEngine.*`.
      Steam files, no `steam_appid.txt`. Then, like the checkout run, it exports a preset for the host RID with
      `mf-export --preset`, unpacks it and runs it with `--headless`.
   6. It removes the version from the package cache.
-- Editor tests cover `NewProjectValidation.IsPackageVersion` and the per-source validation and `dotnet new` arguments.
 
 ## Not yet
 
@@ -260,5 +250,5 @@ verified check mark and stops others from using `MainframeEngine.*`.
 
 ## Related docs
 
-[Release & versioning](release.md) · [Projects & GameHost](../engine/project-and-gamehost.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) ·
+[Release & versioning](release.md) · [Projects & GameHost](../engine/project-and-gamehost.md) ·
 [Native libraries](natives.md) · [Localization](../localization/localization.md)

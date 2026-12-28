@@ -3,9 +3,9 @@
 ## Purpose
 
 [`Examples/Demo`](../../Examples/Demo/) ("Mainframe Demo") is a real game project: a `project.mfproj`, a library of components and systems
-and a `GameHost` desktop project (`Demo.Desktop`), built from the `mfgame` template and opened by the editor like any user game. It has one
+and a `GameHost` desktop project (`Demo.Desktop`), built from the `mfgame` template like any user game. It has one
 isolated scene per engine feature, switched from a nav bar, and every scene is a README screenshot. It replaced the
-old test game (an `Engine` subclass the editor could not open) and the editor-screenshot project. The proposal it was
+old test game (an `Engine` subclass) and the screenshot project. The proposal it was
 built from is [future/demo-project.md](../proposals/demo-project.md); this page is the current state.
 
 The Demo is **not** in `MainframeEngine.slnx`. It is built through its own `Examples/Demo/Demo.slnx`, exactly like a
@@ -63,7 +63,7 @@ is `Assets/Nav/nav.rml` on layer 100, above any scene UI; the resource `DemoNav`
 The systems are in `Schedule.PostUpdate`, which also runs while the menu pauses the game.
 
 `DemoNav` follows the current scene (`SceneEntities.Path`) and highlights its tab and its
-category, so `--scene` and the editor's "play this scene" light the right tabs. Switching frees the previous scene.
+category, so `--scene` lights the right tabs. Switching frees the previous scene.
 
 ## Scenes
 
@@ -135,7 +135,6 @@ and SpriteFrames (`Assets/Sprites2D/hero.png` + `hero.mfres` and those of `hero_
 `SceneFilesTests.CommittedScenesMatchTheBuilders` is the contract: for every scene, building it and serializing it with
 the committed scene's UID must reproduce the committed file byte for byte. Change a builder, regenerate, commit the
 scenes; a regeneration that leaves a diff means the file was stale (or an asset's `.mfmeta` is missing, see Layout).
-The editor loads the Demo's component types from its assembly, so the scenes stay editable there once it edits scenes of entities.
 
 ## Hot reload
 

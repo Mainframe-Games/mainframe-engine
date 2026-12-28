@@ -490,11 +490,9 @@ Games play music authored as a [Studio](studio.md) song with sections, layers, p
   disposed under it.
 - SoundFlow 1.4.1 reports the miniaudio backend through an enum that is off by one; the engine names backends by
   native value.
-- Editor integration: previews are in [Editor → Audio previews](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#audio-previews); range
-  handles are still open.
 
 ## Related docs
 
 [Scene tree](../engine/scene-graph-and-nodes.md) · [Scene serialization](../assets/scene-serialization.md) ·
 [Engine lifecycle](../engine/engine-lifecycle.md) · [Testing](../tools/testing.md) · [Demo](../tools/demo.md) ·
-[Game UI](../ui/game-ui.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md)
+[Game UI](../ui/game-ui.md)

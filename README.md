@@ -23,7 +23,7 @@
 
 Mainframe Engine is an open source game engine for making 2D and 3D games in C#. It brings what a game needs in one
 package: rendering, physics, animation, audio, UI, multiplayer and saves. The tools are inside the game you are making,
-so there is no separate editor to install.
+so there is no editor to install.
 
 It runs on macOS (Apple Silicon), Windows x64 and Linux x64, and is in active development. Pull requests and feature
 requests are welcome.
@@ -86,8 +86,6 @@ with the changes, and keep the ones you like in the scene file.
 
 [Studio](docs/audio/daw.md) is a music editor inside your game: tracks, a piano roll, a mixer, a synth and adaptive music. **Studio** in the Demo opens the song that its Music scene plays. Add it to your own game with
 `mfe add studio`.
-
-There is no editor to install. The separate [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) works with games on 1.3 and does not open 2.0 projects.
 
 ### The Demo
 

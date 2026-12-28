@@ -209,7 +209,6 @@ The proposal was `docs/design/future/screen-space-reflections.md` (PR #269); all
   the lit shaders upsample with depth-aware weights. The normal comes from depth, so normal maps do not bend the
   reflection. The trace is now 1.55–1.85 ms, still over the target ([Cost](#cost)).
 - **Two layers at binding 10:** the traced reflection is layer 1 of the chain, so the binding count is unchanged.
-- **The editor viewport** lives in mainframe-editor now (ADR 0289): it is not changed here.
 - Open questions, all taken as the proposal recommended or, without a recommendation, keeping today's look:
   1. Planar reflections: no; SSR as designed. #258's ocean mode can still bring them.
   2. Against last frame's colour, as designed; traced at half resolution in its own pass rather than inline (above).

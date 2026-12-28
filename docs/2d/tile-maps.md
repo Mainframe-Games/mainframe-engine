@@ -1,15 +1,12 @@
 # Tile maps (`TileSet`, `TileMap`, `TileLayer`)
 
-**Status:** shipped (Gameplay toolkit G2b; [ADR 0225](../../memory/decisions/0225-tile-map-layers-sub-items-and-tile-bodies.md),
-editor [ADR 0226](../../memory/decisions/0226-tile-map-editor.md)). Animated sprites (G2a) are in
+**Status:** shipped (Gameplay toolkit G2b; [ADR 0225](../../memory/decisions/0225-tile-map-layers-sub-items-and-tile-bodies.md)). Animated sprites (G2a) are in
 [Animated sprites](animated-sprites.md).
 
 Godot 4.3's tile maps for the [2D canvas](canvas.md): a `TileSet` resource cuts atlas textures into tiles with collision
 polygons and custom data, a `TileMap` resource has the cells painted with them, and an [entity with a `TileLayer`](#entities) shows it. Maps store, draw and collide in chunks,
 draw through the canvas batcher (about one batch per atlas), y-sort row by row with characters, get one static Box2D
 body per chunk, and save one base64 line per chunk.
-
-![The paint bar over the Demo's Tiles 2D scene and the TileMap palette in the bottom dock](../images/editor-tilemap.png)
 
 ## Types
 
@@ -136,49 +133,6 @@ world.Spawn(new LocalTransform2D(), new TileLayer(ResourceHandle.Of(ground)), ne
 
 A scene file holds a `TileMap` like any resource, with the lines [described above](#serialization-one-base64-line-per-chunk). `mfe scene upgrade` converts the `TileMapLayer`s of a 1.x scene.
 
-## Editor
-
-ADR 0226. While a 2D tab's selection is a `TileMapLayer` with a `TileSet`:
-
-- **Paint bar** over the top of the view (icon buttons with tooltips, every one a `tilemap.*` command):
-
-| Icon | Tool | Key | Behaviour |
-|---|---|---|---|
-| `pointer` | Select | S | Drag a rectangle of cells; Cmd/Ctrl+C, X copy and cut, Cmd/Ctrl+V pastes (the Paint tool with the copied pattern), Delete erases, Esc deselects |
-| `pencil` | Paint | D | Paint the palette's tiles (a single tile or a pattern); Shift+drag draws a line, Cmd/Ctrl+Shift+drag a rectangle |
-| `line` | Line | L | Drag a line of cells (Bresenham), applied on release |
-| `square` | Rect | R | Drag a filled rectangle (the pattern repeats from the first corner) |
-| `bucket-droplet` | Bucket | B | Flood fill the 4-connected equal cells; **Contiguous** off: every equal cell in the used rect; empty space is bounded by the used rect grown by one chunk |
-| `color-picker` | Picker | P | Click a cell to pick its tile (flips included); Cmd/Ctrl+click picks from any tool |
-| `eraser` | Eraser | E | Erase with the tool's shape; a right drag erases from any tool |
-| `dice-5` | Random tile | — | Paint one of the picked tiles per cell, weighted by `Probability`; **Scattering** (−/+, 0–1) leaves that fraction untouched |
-| `flip-vertical`, `flip-horizontal`, `rotate`, `rotate-clockwise` | Transform | C, V, Z, X | Flip or turn the brush (cells' flags and the pattern's layout; Godot's rotation cycle) |
-| `chevron-left`/`-right`, `stack-2` chip, `highlight` | Layer | — | The previous / next sibling layer; Highlight dims the others (`CanvasItem.EditorModulate`, never saved) |
-| `grid-3x3` | Grid | — | Cell grid and chunk borders |
-| `layout-grid`, `adjustments` | Palette, Edit TileSet | — | The bottom dock's TileMap / TileSet tab |
-
-- **Strokes** apply live (line and rect on release), and each is one undo entry: "Paint Tiles", "Erase Tiles",
-  "Fill Tiles", "Paste Tiles", "Cut Tiles" (`PaintTilesAction`: each cell before and after). Esc or a right click during
-  a stroke puts every cell back. A ghost of the brush follows the mouse at 50 % alpha (`TilePaintPreview`: an unowned
-  `TileMapLayer` beside the scene root in the tab's view; never saved, simulated or listed); erase strokes outline their
-  cells in red.
-- **Shortcuts.** Godot's tile keys; E and R (also the gizmo's Rotate/Scale) are the tile keys only while a paint tool
-  other than Select is active, as in Godot's editor; Q leaves painting.
-- **Picking.** With no layer edited, a click on a painted cell selects its layer; box selection uses the layer's used
-  rectangle.
-- **TileMap tab** (bottom dock, opens when a layer is selected): the source list, the atlas (created tiles bright,
-  others dimmed; click picks, drag picks a rectangle pattern, Cmd/Ctrl+click toggles a tile of the random set; zoom
-  buttons), the picked tile's alternatives, New Alternative and Edit TileSet.
-- **TileSet tab** (the layer's tile set, or a `TileSet` `.mfres` open in the inspector): add a source from an image (it
-  asks whether to create tiles in the non-transparent regions), remove it, change its id; physics and custom data layers;
-  **Setup** (margins, separation, region size, tile size; a click creates or removes a tile), **Select** (the tile's
-  texture origin, modulate, z index, y-sort origin, probability and every custom data layer) and **Collision** (per
-  physics layer: Full Tile, Add Polygon, Clear, Snap ½ / ¼ tile / 1 px; points placed and moved by clicking snap points,
-  Delete removes the selected one). Every edit is one undo entry (`TileSetSnapshot`) in the resource's or the scene's
-  history.
-
-![The TileSet tab's collision editor on the bush tile](../images/editor-tileset.png)
-
 ## Navigation hook
 
 [Navigation](../navigation/navigation.md#tile-map-source) (`WalkableTiles2D`) reads the `TileMap` of a layer
@@ -208,33 +162,25 @@ chunk and body rebuild, and the shadow repaths). It is in the nav bar's 2D categ
   alternatives, custom data, chunk lines, a Godot record array, bad data, the `Storage` hint); `Canvas/TileSetSerializationTests`
   (the layout rule, a `TileSet` `.mfres`); `Physics/TileShapesTests` (merged rectangles, decomposition, flips);
   `Ecs/TileLayerTests` (vertices, sorting with sprites, z, flips, missing tiles, painting, shared maps, bodies that rest, stand, move and end, hits and cells, a scene file, 0 B while scrolling).
-- **Editor:** `TilePaintTests` (stamp, Bresenham, rect patterns, bucket contiguous/global/bounds, seeded random scatter,
-  Godot's transforms, the shortcut table) and `TileMapEditorTests` (the bar and tabs follow the selection, strokes as one
-  undo entry with exact undo/redo, line/rect/bucket, picker, select/copy/paste/delete, shortcuts and Esc, layer switcher
-  and highlight, the ghost, TileSet edits undone).
 - **Render:** `tiles` golden (flips and transposes, y-sorted rows with sprites behind and in front), `tiles-seam`
   (no neighbour at zoom 1.37 with linear filtering and padding), `tiles --count 256` allocation gate.
 - **Benchmark:** `TileMapBenchmarks.TileLayersOfEntities`.
-- **Demo:** `Tiles2DSceneTests`; `SceneFilesTests` covers `tiles_2d`. QA: the editor repo's `readme-screenshots.qa`
-  (editor-tilemap, editor-tileset) and `editor-walkthrough.qa` steps.
+- **Demo:** `Tiles2DSceneTests`; `SceneFilesTests` covers `tiles_2d`.
 
 ## Changes from the proposal
 
 - Rebuilt bodies keep their Box2D body and replace its shapes.
 - `UvClipping` is stored but not applied (padding prevents bleeding).
 - `TileData` has no flip/transpose members of its own (alternative flags only).
-- Editor: the paint bar overlays the view instead of shrinking it; tile data is edited in the TileSet tab, not the
-  inspector; collision points are placed and moved by clicking snap points (no drag, no edge double-click); the palette
-  zooms with buttons; the SpriteFrames editor stays in the inspector (ADR 0224).
 
 ## Later (G2b.6)
 
-Terrains (Godot's terrain sets and solver, a Terrain paint tab), atlas tile animation, big tiles (`size_in_atlas`),
+Terrains (Godot's terrain sets and solver), atlas tile animation, big tiles (`size_in_atlas`),
 isometric and hexagonal shapes, scene tiles, tile patterns as resources, occlusion and navigation layers, one-way
 collision, runtime tile data overrides, a Godot `.tres`/`.tscn` importer.
 
 ## Related
 
-[2D canvas](canvas.md) · [Animated sprites](animated-sprites.md) · [Physics](../physics/physics.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) ·
+[2D canvas](canvas.md) · [Animated sprites](animated-sprites.md) · [Physics](../physics/physics.md) ·
 [Scene serialization](../assets/scene-serialization.md) · [Demo](../tools/demo.md) · [Navigation](../navigation/navigation.md) (G3) ·
 [Milestones](../milestones.md#2d-sprites-and-tile-maps-)

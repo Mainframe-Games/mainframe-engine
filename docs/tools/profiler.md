@@ -291,15 +291,6 @@ With either flag the history and the event ring grow to hold the trace's frames 
 n-th loaded frame, leaving those two out, so the last frames' GPU zones are in. `HeadlessHost` honours the same flags
 (CPU lanes and counters), which covers dedicated servers.
 
-## Editor Profiler tab
-
-The editor's Profiler tab lives in its own repository, [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor)
-([Editor → UI](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#ui)). It records a running game over the
-[editor link](#editor-link-messages), or the editor process itself through `Profiler.Acquire()`. It holds the received
-frames as wire data (`EditorLinkProfileFrame`), never game objects, so code reload is unaffected. Record sends
-`ProfilerStart` with `gpu=…;spike=…;freeze=…`, and changing those settings while recording sends it again. A game whose
-hello reports a protocol below 5 cannot stream.
-
 ## Editor link messages
 
 Protocol `Version` is **5** (4 added recording). New message types and commands:
@@ -356,7 +347,6 @@ never waits for the editor. A frame carries at most `MaxProfileEvents` (16 384) 
   order, durations ≥ 0, the read-back exactly `MaxFramesInFlight` frames late, no unbalanced scopes, and a clean
   validation log (query resets outside render passes, debug labels). **No goldens**: the profiler draws nothing unless
   the overlay shows it; the existing goldens did not change.
-- **Editor**: `ProfilerPanelTests` run in the editor repo.
 
 Not done: a check that `LastFrameWaitMilliseconds` matches a run with the profiler off (timing-dependent), and a
 measurement of the recording overhead on the Forest at 1920 × 1080.
@@ -390,7 +380,7 @@ measurement of the recording overhead on the Forest at 1920 × 1080.
 
 ## Related docs
 
-[Developer overlay](dev-overlay.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Project & GameHost](../engine/project-and-gamehost.md) ·
+[Developer overlay](dev-overlay.md) · [Project & GameHost](../engine/project-and-gamehost.md) ·
 [Testing](testing.md) · [Engine lifecycle](../engine/engine-lifecycle.md) · [Vulkan renderer](../rendering/vulkan-renderer.md) ·
 [GPU resources](../rendering/gpu-resources.md) · [Post-processing](../rendering/post-processing.md) · [Shadow system](../rendering/shadow-system.md) ·
 [Color pipeline](../rendering/color-pipeline.md) (MoltenVK timestamps) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md) ·

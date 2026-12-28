@@ -373,7 +373,7 @@ Every instance of the model gets them; no scene is edited. A baked clip in the d
   This is general: any `.mfres` edited outside the editor (by a person, a script or `mfe`) shows up.
 - **Player preview** before the G1a panel exists: the `AnimationPlayer` inspector gets a clip dropdown and icon buttons
   (play, stop, loop) with tooltips. Preview uses the panel's capture and restore
-  ([keyframe animation → Preview](../animation/animation.md#animation-panel)): the `AnimationEditor` `[Tool]`
+  ([keyframe animation → Preview](../animation/animation.md)): the `AnimationEditor` `[Tool]`
   node advances the player with `Advance(delta)` in edit mode, and the scene is restored when preview stops or the scene
   saves. A reloaded clip that is previewing restarts from its current time. When the panel lands (G1.6) the inspector
   keeps the dropdown and the panel takes over.
@@ -405,7 +405,7 @@ else the hips) and the rest of the hips motion below it.
 
 ### G1d: character animation editing
 
-These build on the G1a Animation panel ([G1.5/G1.6](../animation/animation.md#animation-panel)) and edit ordinary keys, so the
+These build on the G1a Animation panel ([G1.5/G1.6](../animation/animation.md)) and edit ordinary keys, so the
 hand fixes are what `mfe anim describe` reads later.
 
 ![The editor with bones, a rotate gizmo, IK handles and onion skin in the 3D view, and the Animation panel's curve view of one bone's flex, abduct and twist](../images/animation-bone-posing.svg)
@@ -553,7 +553,7 @@ Order: G1a core (G1.1–G1.4) → G1b (G1.8–G1.10) → **G1c + G1e** (G1.12–
     its report; the engine's log goes to stderr while it renders.) `mfe anim render`: hidden-window renderer, per-cell sub-viewports and cameras, trails,
     labels, report, `--flat`, `--frame`; render smoke test.
 18. ✅ **G1.18 Editor reload and preview.** (Built, [Editor → Files changed on disk](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#files-changed-on-disk),
-    [Animation and skinning → Animation panel](../animation/animation.md#animation-panel). Changes: the editor's own saves are told
+    [Animation and skinning → Animation panel](../animation/animation.md). Changes: the editor's own saves are told
     apart by the file's size and time recorded at load and save, not by path; `ResourceLoader` gains `ReloadInPlace` and
     `Evict` (public: the editor uses them) instead of `GetCached`; the watcher queues `.mfres` and `.mfmeta` paths whether
     or not the tree shows them; the conflict question is the editor's message dialog (it has no toasts); the G1a panel

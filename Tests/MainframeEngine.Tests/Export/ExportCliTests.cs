@@ -54,20 +54,6 @@ public sealed class ExportCliTests : IDisposable
         Assert.False(linux.Archive);
     }
 
-    [Fact]
-    public void TheEditorFlagsParse()
-    {
-        Assert.True(ExportCli.IsEditorExport(["--project", "/p", "--export-all"]));
-        Assert.False(ExportCli.IsEditorExport(["--project", "/p"]));
-        Assert.Equal(new ExportCommand(ExportCommandKind.Preset, "/p", "Linux", "/o", "Release"),
-            ExportCli.ParseEditor(["--project", "/p", "--export-release", "Linux", "/o"]));
-        Assert.Equal(new ExportCommand(ExportCommandKind.Preset, "/p", "Linux", null, "Debug"),
-            ExportCli.ParseEditor(["--export-debug", "Linux", "--project", "/p"]));
-        Assert.Equal(new ExportCommand(ExportCommandKind.All, "/p"), ExportCli.ParseEditor(["--project", "/p", "--export-all"]));
-        Assert.Throws<ArgumentException>(() => ExportCli.ParseEditor(["--export-all"]));
-        Assert.Throws<ArgumentException>(() => ExportCli.ParseEditor(["--project", "/p", "--export-all", "--export-release", "L"]));
-    }
-
     private async Task<(int Exit, string Out, string Err)> Run(ExportCommand command)
     {
         using var stdout = new StringWriter();

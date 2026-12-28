@@ -8,10 +8,6 @@ gates (validation, allocation), and benchmarks with a stored baseline. Every rec
 
 ## Projects
 
-The editor's tests (unit, UI, video, QA scripts, render smoke runs and their goldens) live in
-[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) since the repo split
-([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)).
-
 | Project | Kind | Runs on |
 |---|---|---|
 | [`Tests/MainframeEngine.Tests`](../../Tests/MainframeEngine.Tests/) | xUnit v3 unit tests, no window/GPU | every OS in CI (`just test`) |
@@ -132,8 +128,7 @@ symbols, and runs it `--headless` (`build/template-smoke.sh` with `NATIVE_AOT=1 
 Game export (G5) has `Project/ExportPresetFormatTests` (the `export` section and format 5) and
 [`Export/`](../../Tests/MainframeEngine.Tests/Export/), which covers the export library with no SDK (globs, content
 filter, natives pruning, icons, archives and their Unix modes, the plan's publish arguments, every validation code, the
-runner end to end over a fake `dotnet publish`/`codesign`/`ditto`/`xcrun`, `mf-export` parsing and exit codes). The
-editor repo tests its `ExportService`, dialog and menus, and an SDK-gated export of a template game; details in
+runner end to end over a fake `dotnet publish`/`codesign`/`ditto`/`xcrun`, `mf-export` parsing and exit codes). Details in
 [Game export → Testing](../export/game-export.md#testing).
 
 The frame profiler (G10) has its suites under [`Profiling/`](../../Tests/MainframeEngine.Tests/Profiling/), in the
@@ -147,7 +142,7 @@ threads with counters and spikes, and scopes while not recording), `ChromeTraceT
 history parses), `ProfilerLinkTests` and `ProfilerCommandLineTests` (see
 [Projects & GameHost → Testing](../engine/project-and-gamehost.md#testing)). `Debugging/DevOverlayProfilerTests` (`SerialRmlUi`)
 check that the overlay section holds the profiler only while expanded and shown, refreshes at 0 B and saves a trace under
-the game's user data; the editor's `ProfilerPanelTests` are in the editor repo. See
+the game's user data. See
 [Profiler → Testing](profiler.md#testing).
 
 The game UI (M8) has its own suites under [`UI/`](../../Tests/MainframeEngine.Tests/UI/), in the serial

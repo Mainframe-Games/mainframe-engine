@@ -5,8 +5,7 @@ synth, effects, rendering and baking. It has no window; the view that opens song
 [plan](../proposals/studio-package.md). A game never loads it: games play what it renders or bakes
 ([adaptive music](adaptive-music.md)). Decision: ADR 0425.
 
-It was Music mode of the frozen `mainframe-editor` and moved here as it was (from commit `ff679a88`). Not in it: ZzFX
-instruments, which are gone (ADR 0304).
+ZzFX instruments are gone (ADR 0304).
 
 | Page | What it covers |
 |---|---|

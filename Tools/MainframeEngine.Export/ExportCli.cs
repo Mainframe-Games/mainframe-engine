@@ -50,10 +50,9 @@ public sealed record ExportCommand(
     string? PackFile = null);
 
 /// <summary>
-/// The command line of <c>mf-export</c> (Tools/MainframeEngine.Export.Cli; <c>just package-game</c>; CI) and of the
-/// editor's headless export flags (<c>MainframeEngine.Editor --project &lt;dir&gt; --export-release "&lt;preset&gt;"</c>, Godot's
-/// names). Exit codes: 0 success, 1 a preset failed, 2 usage or validation error. Errors go to stderr in MSBuild's
-/// canonical format (<c>file : error code: text</c>), so CI annotates them.
+/// The command line of <c>mf-export</c> (Tools/MainframeEngine.Export.Cli; <c>just package-game</c>; CI).
+/// Exit codes: 0 success, 1 a preset failed, 2 usage or validation error. Errors go to stderr in MSBuild's canonical
+/// format (<c>file : error code: text</c>), so CI annotates them.
 /// </summary>
 public static class ExportCli
 {
@@ -73,52 +72,8 @@ public static class ExportCli
                   [--copyright text] [--icon icon.png] [--sign "Developer ID Application: …"] [--notarize profile]
                   [--demo] [--steam] [--dlss] [--symbols ship|separate] [--configuration Release|Debug] [--folder] [--native-aot]
                                                                          the old package-game.sh arguments
-        Editor: MainframeEngine.Editor --project <dir> (--export-release "<preset>" [<out>] | --export-debug "<preset>" [<out>] | --export-all)
         Exit codes: 0 exported, 1 a preset failed, 2 usage or validation error.
         """;
-
-    /// <summary>Whether <paramref name="args"/> are the editor's headless export flags.</summary>
-    public static bool IsEditorExport(IReadOnlyList<string> args)
-    {
-        ArgumentNullException.ThrowIfNull(args);
-        return args.Any(a => a is "--export-release" or "--export-debug" or "--export-all");
-    }
-
-    /// <summary>Parses the editor's flags (<c>--project</c> plus one of <c>--export-release/debug/all</c>).</summary>
-    public static ExportCommand ParseEditor(IReadOnlyList<string> args)
-    {
-        ArgumentNullException.ThrowIfNull(args);
-        string? project = null, preset = null, output = null, configuration = null;
-        var all = false;
-        for (var i = 0; i < args.Count; i++)
-        {
-            switch (args[i])
-            {
-                case "--project":
-                    project = Value(args, ref i);
-                    break;
-                case "--export-release" or "--export-debug":
-                    configuration = args[i] == "--export-debug" ? "Debug" : "Release";
-                    preset = Value(args, ref i);
-                    if (i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal))
-                        output = args[++i];
-                    break;
-                case "--export-all":
-                    all = true;
-                    break;
-                default:
-                    throw new ArgumentException($"Unknown export option '{args[i]}'.");
-            }
-        }
-
-        if (project is null)
-            throw new ArgumentException("--export-* needs --project <dir>.");
-        if (all == (preset is not null))
-            throw new ArgumentException("Pass exactly one of --export-release \"<preset>\", --export-debug \"<preset>\" or --export-all.");
-        return all
-            ? new ExportCommand(ExportCommandKind.All, project)
-            : new ExportCommand(ExportCommandKind.Preset, project, preset, output, configuration);
-    }
 
     /// <summary>Parses an <c>mf-export</c> command line; throws <see cref="ArgumentException"/> for usage errors.</summary>
     public static ExportCommand Parse(IReadOnlyList<string> args)
@@ -356,24 +311,6 @@ public static class ExportCli
         catch (ArgumentException e)
         {
             stderr.WriteLine($"mf-export : error usage: {e.Message}");
-            stderr.WriteLine(Usage);
-            return Task.FromResult(UsageError);
-        }
-
-        return RunAsync(command, stdout, stderr, environment: null, cancellationToken);
-    }
-
-    /// <summary>Runs the editor's <c>--export-*</c> flags (no window, SDL or engine).</summary>
-    public static Task<int> RunEditorAsync(IReadOnlyList<string> args, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken = default)
-    {
-        ExportCommand command;
-        try
-        {
-            command = ParseEditor(args);
-        }
-        catch (ArgumentException e)
-        {
-            stderr.WriteLine($"MainframeEngine.Editor : error usage: {e.Message}");
             stderr.WriteLine(Usage);
             return Task.FromResult(UsageError);
         }

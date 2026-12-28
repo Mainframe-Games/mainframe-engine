@@ -5,8 +5,6 @@ Characters find their way over ground that is made of entities: navigation meshe
 The pathfinders below it, `AStarGrid2D` and the point graphs `AStar2D`/`AStar3D`, are plain classes that work without a tree. The names and
 defaults are mostly Godot 4's. Queries, agents and avoidance allocate nothing and give the same result on every run.
 
-![Visible Navigation in the editor: a grid with its walls, and the paths of its agents](../images/editor-navigation.png)
-
 ## Types
 
 | Type | File (`MainframeEngine/Src/Navigation/`) | Role |
@@ -438,4 +436,4 @@ ADRs: [0227](../../memory/decisions/0227-grid-navigation-core.md) grids, [0228](
 [0262](../../memory/decisions/0262-navigation-async-queries.md) async queries, 0263 and 0264 (above) 3D, and 0335, 0337, 0366 and 0367 (above) entities.
 
 [Physics](../physics/physics.md), [Canvas](../2d/canvas.md), [Dev overlay](../tools/dev-overlay.md),
-[Demo](../tools/demo.md), [Tile maps](../2d/tile-maps.md), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md)
+[Demo](../tools/demo.md), [Tile maps](../2d/tile-maps.md)

@@ -147,8 +147,7 @@ first in river order) gives the distance `r`, and interpolated half width `hw`, 
 
 So the ribbon (at `y`) always sits `ShoreLift` below its banks: the shoreline is a clean cut. Streams made in code put
 their points in the ground first: `Rivers.FitToTerrain(river, 0.3f)` sets every point to `HeightAt − 0.3 m` in one curve change (call
-it before carving; it samples the current ground). It is `CurveTerrainFit.Fit`, which the editor's curve tool also uses
-for Fit to Ground ([Paths → Editor](../navigation/paths.md#editor)).
+it before carving; it samples the current ground). It is `CurveTerrainFit.Fit`.
 
 **Carve records.** The terrain data keeps, per `CarveId`, the original heights of the rectangle the carve wrote
 (`TerrainCarveRecord`). `Carve` with a record first writes them back, then carves the current curve, so
@@ -156,29 +155,6 @@ carves never stack; `Uncarve` only restores and clears `CarveId`. The records ar
 (`TerrainData.SaveLayers`, so on scene save) as `carve_<id>.json` beside them: the rectangle and the heights as the
 terrain's 16-bit values (base64). Undo of the edit restores the heights bit for bit; so does `Uncarve`. Sculpting inside
 a carved channel is lost on re-carve.
-
-## Editor
-
-> The editor and its panels know the scenes of 1.x: a `River3D` below is that node. See [Editor phase-out](../proposals/editor-phase-out.md).
-
-G8c.4 ([ADR 0272](../../memory/decisions/0272-river-editing-on-the-curve-tool.md)): a `River3D` selected alone in a 3D tab is
-edited by the [curve tool](../navigation/paths.md#editor) like a path — the curve bar, points, mirrored tangent handles, Add,
-Insert, Delete, Fit to Ground, snap — with what rivers add:
-
-![A carved stream in the editor: its points, the selected point's bank and depth handles, every cross-section, the curve bar with ground snap at −0.3 m and the River3D inspector's Carve, Re-carve, Uncarve and Fit to ground buttons](../images/editor-river.png)
-
-- **Ground snap is the river's own:** on, 0.3 m under the terrain (the carve then makes the channel), remembered apart
-  from the paths' setting. New points continue the last point's width and depth (the first: 3 m wide, 0.6 m deep).
-- **Sections:** every point draws its cross-section (bank to bank and a tick down to the bed). The selected point gets
-  **width handles** at both banks (dragged along the horizontal perpendicular to the curve; the width stays symmetric)
-  and a **depth handle** below it (at least 0.25 m down, so a flat stream's is not hidden), with "Width 3.20 m" /
-  "Depth 0.60 m" beside the pointer; values snap to the move step with Snap on. A drag is one `SetCurvePointsAction`
-  like any curve gesture; Esc puts it back. Rivers have no tilt ring (their sections stay level).
-- **Inspector** (`River3DInspector`): **Carve** (`arrow-bar-to-down`), **Re-carve** (`refresh`), **Uncarve**
-  (`arrow-back-up`) and **Fit to ground** (`magnet`, every point 0.3 m under the terrain as one curve change) with a
-  status line ("4 points, 48.9 m · carved"). A carve is one history entry (`RiverCarveAction` over
-  `River3D.LastCarveChange`: the height tiles, the terrain's carve record and `CarveId`, before and after), so undo puts
-  the ground, the record and the id back together. Without a terrain under the river a warning names the fix.
 
 ## `WaterMaterial3D`
 
@@ -662,17 +638,6 @@ queue instead of creating a new one (the grid moves every frame the camera cross
   either way (not GPU bound).
 - **No `OceanWaves.Sample10k` benchmark** in `baseline.json`: the allocation gate covers queries (0 B), and the
   baseline is recorded on a quiet machine.
-
-## Changes from the proposal (editing)
-
-- No separate `River3DTool` on the viewport-tool API (ADR 0270): rivers join the curve tool, which already edits
-  `Curve3D` points with undo, snap and Fit to Ground; width and depth are curve-tool handles rather than G7 handle
-  providers (whose undo captures property values, not the curve's points). ADR 0272.
-- Width and depth handles show on the selected point only (every point shows its cross-section); Carve, Re-carve,
-  Uncarve and Fit to ground are inspector icon buttons together (no overflow menu); the `ripple` icon was already the
-  river's.
-- `Rivers.LastCarve` (`RiverCarve`) is new: a carve's undo must restore the terrain's carve record and the
-  river's `CarveId` as well as the heights.
 
 ## Reflections under probes
 

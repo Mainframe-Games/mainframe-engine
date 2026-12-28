@@ -13,10 +13,7 @@ materials (PBR bark and leaves on `FoliageMaterial3D`, wind from
 [`SceneEnvironment`](../rendering/materials-and-meshes.md#foliagematerial3d-adr-0151);
 [ADR 0158](../../memory/decisions/0158-tree3d-tree-materials-treescatter.md)). G8e.5 ([ADR 0172](../../memory/decisions/0172-ez-tree-foliage-quality.md)) adds the production
 foliage on top: leaf-cluster cards, hierarchical wind, bark detail, coverage-preserving mips, octahedral impostors with
-per-instance cross-fades, and four new species ([Foliage quality](#foliage-quality-adr-0172)). G8b.3
-([ADR 0271](../../memory/decisions/0271-tree-inspector-bake-staleness.md)) adds the editor's [tree inspector](#inspector)
-and the bake status it shows, and G8b.7 ([ADR 0274](../../memory/decisions/0274-tree-variants-and-scatter-scenes.md))
-its [variants and scatter scenes](#variants-and-scatter-scenes). Where the build differs from the G8b proposal (ADR
+per-instance cross-fades, and four new species ([Foliage quality](#foliage-quality-adr-0172)). Where the build differs from the G8b proposal (ADR
 0149), [Changes from the proposal](#changes-from-the-proposal) says so.
 
 ## Layout
@@ -145,7 +142,7 @@ resource, scenes can reference them by UID, and a `.mfres` keeps doubles exactly
 made by `EzTreeJson.Read` from Ez Tree's JSON and `ResourceSaver.Save`; Ez Tree's JSON stays importable through
 `EzTreeJson` for anything new. Engine-only fields (`Scale`, LowPoly) keep their defaults and are not written.
 `TreePresets.Names` lists Ez Tree's display names in its order; `TreePresets.Load(name)` returns a fresh copy of the
-engine's file (next to the application, also while the editor has a project open).
+engine's file (next to the application).
 
 The textures are plain image files in the engine's `Assets/Trees/` (Git LFS, like every PNG and JPG). Engine content
 has no `.mfmeta` sidecars: those only give project assets a UID for scene references. Code loads them with explicit import
@@ -221,56 +218,6 @@ world.Spawn(new LocalTransform(Vector3.Zero), new Forest(ResourceHandle.Of(trees
   [Impostors and per-instance levels](#impostors-and-per-instance-levels). Without them (the defaults) the far level is Ez Tree's LOD2 and `MaxDistance` ends the
   forest.
 - Nothing runs per frame once a forest stands: its batches are static multimeshes.
-
-## Inspector
-
-> The editor and its panels know the scenes of 1.x: a `Tree3D` below is that node. See [Editor phase-out](../proposals/editor-phase-out.md).
-
-![The tree inspector on a new Oak Medium: preset, seed and style, the LOD table, Bake and its status, and the options' level 1](../images/editor-tree.png)
-
-`Tree3DInspector` ([`MainframeEngine.Editor/Src/Trees/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Trees) in the editor repo, G8b.3, ADR 0271) is the `Tree3D`'s custom inspector. A
-`Tree3D` made in the editor (Add Node) starts as an inline copy of Oak Medium. Above the generated rows:
-
-| Control | What it does |
-|---|---|
-| **Preset** dropdown, **import** (`file-import`) | Copies a preset (every `TreePresets` name) into the tree's inline `Options` and names it, one undo step; "Custom (from Oak Medium)" once the options differ from their preset. Import reads Ez Tree JSON (`EzTreeJson.Read`: a preset or a file from Ez Tree's web app) into the options, one undo step |
-| **Seed** field, **dice** (`dice-5`) | The seed the tree grows from (−1 typed: the options' own); the dice sets a random one, one undo step |
-| **Style** (`photo` Realistic, `vector-triangle` Low Poly) | `Tree3D.Style`, undoable |
-| **Wind** (`wind`) | `World3D.PreviewWind` for this scene's view: a steady breeze while the world has no wind of its own. Off by default; view state, not saved |
-| **LOD table** | Per level: triangles, vertices and its distance range; the impostor row (2 triangles, drawn by forests only). A row's eye forces that level in the view (`ForceLod`; view state, not saved) |
-| **Bake** (`package`) and status | `GenerateBake()` saved to `Assets/Trees/<preset>_<seed>_<style>.mfres` (a re-bake overwrites the tree's bake file), then `BakedMesh` set as one undo step (the file stays). The status: "Baked, up to date", "Stale … Bake again" or "Not baked: generated in 4.2 ms" |
-| **Variants** count, **Create Collider** (`box`), **Bake Variants** (`packages`) | G8b.7: N seeds (1–16, default 4) baked into tree scenes and a scatter type; the toggle (on by default) wraps each in a static body with its trunk capsule. Files only, no undo step; the result shows under the row. See [Variants and scatter scenes](#variants-and-scatter-scenes) |
-
-The header replaces the `Preset`, `Seed` and `Style` rows. The options keep the generated rows: `Options` folds open
-into its groups (Branches, Bark, Leaves, Low poly, …), and the `Level` array's elements are named by
-`TreeOptionsInspector` (`ICustomInspector.ElementLabel`: "Level 0 · trunk · 6 children · length 37.24", "Level 3 ·
-unused" past `Levels`). `TreeLevelInspector` hides what does not apply to a level (`TreeLevel.LevelIndex`): Angle and
-Start on the trunk, Children on level 3. Sliders regenerate the tree at most once per frame (`Options.Changed`); after
-each committed change, undo or redo the inspector regenerates a changed tree at once and rebuilds, so the table and status
-are current.
-
-## Variants and scatter scenes
-
-**Bake Variants** (G8b.7, [ADR 0274](../../memory/decisions/0274-tree-variants-and-scatter-scenes.md); `TreeVariants`
-in the editor) bakes the inspected tree's options for seeds `seed … seed + N − 1` (variant 0 is the tree itself) and
-writes them to `Assets/Trees/<stem>_<style>/`, the stem being the bake file's (`oak_medium`):
-
-| File | What |
-|---|---|
-| `oak_medium_realistic_v0.mfres` … | the variant's `TreeMesh` (levels, trunk capsule, options, bake hash) |
-| `oak_medium_realistic_v0.mfscene` … | the tree scene: with **Create Collider** a static body named after the variant holding the baked tree (its own trunk body off) and the trunk capsule; without, the baked tree alone with `Collision` off |
-| `oak_medium_realistic.mfres` | a `ScatterObjectType` (`Name` = the folder's name) whose `Scenes` are the variants |
-
-- The scenes keep the inspected tree's level distances, `CastShadows` and material overrides, and load without the
-  generator.
-- A new type gets spacing 1.5 × the widest canopy radius (at least 2 m, in 0.5 m steps), `SinkMeters` = the trunk radius,
-  35° slope limit, scale 0.85–1.15, random yaw and `AvoidWater`. A re-run overwrites the meshes and scenes (their UIDs
-  stay, so placed objects follow) and keeps the type's placement fields, replacing only its `Scenes`.
-- Add the type to a terrain's `TerrainData.ObjectTypes` and the Terrain dock's Objects mode scatters, places and removes
-  the trees with stable ids ([Terrain → Objects](terrain.md#objects)); each instance's variant is a hash of its id.
-- Hand-placed and near trees are objects (about 2,000 per terrain at most); forests of thousands are a
-  [`Forest`](#forests) (per-chunk multimeshes, impostors, a body per chunk). There is no `MultiMesh` objects mode
-  and no backdrop `FoliageType` from a tree (one mesh and one material cannot hold bark and leaves).
 
 ## Materials
 
@@ -485,10 +432,6 @@ The components (ADRs 0158, 0396):
 - **ADR 0172 render:** `tree-clusters`, `tree-impostor` (the impostors within 8 % of the mesh at 62 m), `tree-wind` (a
   later frame and the still run both differ), `tree-bark`, `tree-species`, and `tree-forest-g8e` (the tree-forest with
   every extension under the prepass and TAA) as a golden and a 0 B fly-through over 120 frames (the scene prewarms every batch for its first frames, as the Forest does).
-- **Editor:** `Tree3DInspectorTests` (preset, import, dice, style, LOD table, Bake and its status, level names, icons with
-  tooltips); `TreeVariantsTests` (G8b.7: meshes, collider scenes and the type, distinct seeds, a re-run keeping the
-  type's settings and the scenes' UIDs, bare trees without the collider, the type scattering colliding trees on a
-  terrain).
 - **Render** (MoltenVK and lavapipe goldens): `tree-realistic` (an Oak Medium and a Pine Medium at level 0 at t = 1.5 s in a fixed
   wind; the still run must differ), `tree-lowpoly`, `tree-forest` (160 trees seen from the forest's edge; every chunk
   draws one level); `tree-forest --count 2000` as an allocation gate (0 B over 120 frames of the fly-through) and a CPU
@@ -527,9 +470,6 @@ differed here:
   `SubViewportCapture` linear target), with a detail atlas (thickness, AO, leaf mask) beside albedo and normal + depth;
   drawn only by forests, as a level after the meshes, with per-instance IGN/Bayer cross-fades instead of a
   `MeshRenderer` dither band. `Full` octahedral and 2048² atlases are not built (decision 6: 1024²).
-- **Editor** (ADR 0271): the preset list holds every `TreePresets` name, the level foldouts are the generated option
-  rows, the LOD table shows distances (switch sizes in pixels wait for G6.4's screen-space selection), and the impostor
-  row is informational. Generation stays synchronous (decision 8).
 - **Scatter** ([ADR 0274](../../memory/decisions/0274-tree-variants-and-scatter-scenes.md)): Create Collider is a toggle
   on Bake Variants, which also writes a `ScatterObjectType`. There is no `MultiMesh` objects mode (forests
   are a component of their own, which came from ADR 0158 and is not in the proposal) and no backdrop `FoliageType` from a tree. The

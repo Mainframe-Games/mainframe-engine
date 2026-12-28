@@ -69,9 +69,7 @@ This creates `MyGame/` (your components and systems: start from `Src/Game.cs`), 
 
 Press F9 in the running game for [edit mode](tools/edit-mode.md): fly around, select things, move and change them, and keep
 what you like in the scene file. Scenes, models, shaders and textures reload when their files change, and C# does with
-`--watch-code` ([Code reload](tools/code-reload.md)). The separate
-[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor) works with games on 1.3 and does not open 2.0
-projects.
+`--watch-code` ([Code reload](tools/code-reload.md)).
 
 ### Animate a character
 
@@ -132,7 +130,7 @@ Two larger games live in [mainframe-engine-showcase](https://github.com/Mainfram
 [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Forest), a first-person walk
 through a generated valley (Esc opens a pause menu with live graphics, audio and control settings and its cameras: a
 fly-over, the reference shots R1–R8 and a free camera), and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Neon), a cyberpunk loft 20 floors up in a rainy
-city (E uses things, Esc pauses). The editor's Download menu fetches either; `just forest` and `just neon` run them in
+city (E uses things, Esc pauses). `just forest` and `just neon` run them in
 that repository. See [Demo](tools/demo.md), [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md) and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/neon.md).
 
 ## A tour of the code
@@ -346,8 +344,8 @@ requests skip all of that (`build/ci-changes.sh`). `ci-success` is the single re
 The version lives only in git tags (`vX.Y.Z`, SemVer, first release **v1.0.0**).
 [`publish.yml`](../.github/workflows/publish.yml) (manual, `main` only) re-runs CI, bumps the patch of the latest
 tag, attaches the Demo zip and the packages to a GitHub Release, and pushes the `MainframeEngine` and
-`MainframeEngine.Templates` packages to nuget.org. `just publish-local` builds the same files locally. The editor
-releases from its own repository. See [Release & versioning](export/release.md).
+`MainframeEngine.Templates` packages to nuget.org. `just publish-local` builds the same files locally.
+See [Release & versioning](export/release.md).
 
 ## The docs site
 

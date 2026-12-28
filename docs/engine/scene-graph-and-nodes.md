@@ -157,5 +157,4 @@ The math cameras are `PerspectiveCamera` / `OrthographicCamera` (`ICamera`), usa
 
 [ECS](ecs.md) · [Transforms](transforms.md) · [Entity scenes](../assets/entity-scenes.md) · [Scene serialization](../assets/scene-serialization.md) · [Engine lifecycle](engine-lifecycle.md) ·
 [Spine](../2d/spine.md) · [Lighting](../rendering/lighting.md) · [Cameras & input](../input/cameras-and-input.md) ·
-[Shadow system](../rendering/shadow-system.md) · [Materials & meshes](../rendering/materials-and-meshes.md) ·
-[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md)
+[Shadow system](../rendering/shadow-system.md) · [Materials & meshes](../rendering/materials-and-meshes.md)
