@@ -42,8 +42,8 @@ MyGame/                      ← dotnet new mfgame -n MyGame --engine-version X.
 `MyGame.Desktop` is the game's desktop *head*: the executable for Windows, macOS and Linux. The planned mobile heads
 (`MyGame.Android`, `MyGame.iOS` — [mobile](../proposals/mobile.md)) sit next to it over the same library. The desktop project
 copies `project.mfproj` and `Assets/**` to its output; engine content and natives come through the engine project
-reference, as for the Demo. The editor loads `MyGame.dll` (the library), never a head; Play builds and runs the desktop
-project (`GameProjectLayout.DesktopProjectOf`). Projects made before the rename have `MyGame.Launcher`, which the editor
+reference, as for the Demo. Tools find the desktop project with
+`GameProjectLayout.DesktopProjectOf`. Projects made before the rename have `MyGame.Launcher`, which it
 still finds when there is no `*.Desktop` project.
 
 ## `project.mfproj`
@@ -88,8 +88,8 @@ commas tolerated). Only values that differ from the defaults are written, except
   1 → 2 migration moves to `steam.appId`; the 2 → 3 migration writes `ui.scaleMode: "ConstantPixelSize"` into projects
   that have none, so their UI keeps its size; the 3 → 4 migration moves every `Content/…` path value to `Assets/…`,
   the content folder's new name, ADR 0197; the 4 → 5 step changes nothing: it guards the `export` presets from older
-  editors, ADR 0229; 5 → 6 generates the `packKey`, ADR 0240; 6 → 7 changes nothing: it guards the `navigation` section,
-  G3.10). Older files run through `ProjectMigration` steps
+  engines, ADR 0229; 5 → 6 generates the `packKey`, ADR 0240; 6 → 7 changes nothing: it guards the `navigation` section,
+  G3.10; 7 → 8 does the same for `jobs`; 8 → 9 turns the solver's iterations into Jolt's steps, ADR 0347). Older files run through `ProjectMigration` steps
   (`From` → `From + 1`, each editing the `JsonObject`) before they are read; newer files are rejected ("update the
   engine"). `engineVersion` is advisory: `GameHost` warns when its major/minor differs from `EngineInfo.Version`
   (development builds `0.0.0-*` never warn).
@@ -98,8 +98,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   `width` × `height` centred. A player's saved `display.mode` wins (`UserSettings.WindowMode` falls back to the project's).
   Automated runs (`--hidden`, `--max-frames`, `--screenshot`, `--loading-screenshot`, `--record`) and `--windowed` open
   windowed at the project's size, so captures keep their size (a game that sizes its own window from a flag passes
-  `--windowed`: the Forest's launcher does for `--resolution` and `--benchmark`, since un-maximizing is asynchronous). Engine subclasses (the editor, tests) default to windowed. The editor's
-  Project Settings show it under Window.
+  `--windowed`: the Forest's launcher does for `--resolution` and `--benchmark`, since un-maximizing is asynchronous). Engine subclasses (tests) default to windowed.
 - **Rendering**: `exposure` → `IVulkanContext.Exposure`, `shadows` → `RenderServer.ShadowQuality`, `antiAliasing`
   (`None` default, `Fxaa` or `Taa`; ADR 0154, ADR 0166) → `IVulkanContext.AntiAliasing`, `taaSharpness` (0–1, default
   0.25, written only when it differs; the sharpen after TAA) → `IVulkanContext.TaaSharpness`, `taaSupersampledHistory`
@@ -118,7 +117,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   1, 0 = full detail; G6.4) → `RenderServer.MeshLodThreshold`, `textureStreaming` (default false) and `textureBudgetMB`
   (default 1024, at least 16) → `RenderServer.TextureStreaming`/`TextureBudgetMB` ([Texture streaming](../rendering/texture-streaming.md),
   ADR 0302) (optional keys: no migration; [Post-processing → Render and output resolution](../rendering/post-processing.md#render-and-output-resolution)), all applied
-  by `GameHost.OnLoad`. The editor's Project Settings show them under Rendering.
+  by `GameHost.OnLoad`.
 - **UI** (`UiProjectSettings`, ADR 0181; [Game UI → Scaling](../ui/game-ui.md#scaling)): how every game UI follows the window
   — each page in its default `UiScaleMode.Project`, the developer overlay (F12) and the RmlUi debugger. `scaleMode`
   is `ScaleWithScreenSize` (the default for new projects: the UI is authored for `referenceResolution`, default
@@ -126,7 +125,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   `ConstantPixelSize` (1 dp = the content scale, the engine's behaviour before format 3). `matchWidthOrHeight` (0 =
   width, 1 = height, default 1; between: a log-space blend, Unity's formula), `minScale`/`maxScale` (0 = no limit) clamp
   the result. `ToScaling()` → `UiServerOptions.Scaling` (`GameHost.CreateUiOptions`); change it at run time with
-  `UiServer.Scaling`. The editor's Project Settings show it under UI.
+  `UiServer.Scaling`.
 - **Loading** (`LoadingProjectSettings`, ADR 0183; [Async loading](#async-loading-and-the-loading-screen-adr-0183)): `async`
   (default true) makes `GameHost` load the start scene on a worker thread behind a loading screen; `screen` is the
   screen's document (`.rml` binding the `loading` data model), null (default) the engine's
@@ -141,14 +140,14 @@ commas tolerated). Only values that differ from the defaults are written, except
   drivers, so it is opt-in) and `thumbnail.width`/`height` (default 320×180). `SaveOptions.FromProject` reads them.
   Optional keys, no migration.
 - **Export presets** (`export`, G5; [Game export](../export/game-export.md#preset-schema-projectmfproj--export)): an array of
-  `ExportPreset`s for File › Export and `mf-export` (`name`, `platform`, `rid`, `output`, `configuration`, `demo`,
+  `ExportPreset`s for `mf-export` (`name`, `platform`, `rid`, `output`, `configuration`, `demo`,
   `steam`, `version`, `icon`, publish options, `include`/`exclude` globs, macOS signing). Format 5 added the section;
-  the step 4 → 5 changes nothing, it only makes an older editor refuse the file instead of dropping the presets on save.
+  the step 4 → 5 changes nothing, it only makes an older engine refuse the file instead of dropping the presets on save.
   Exported builds carry no presets.
 - **Pack key** (`packKey`, G19 phase 3, [ADR 0240](../../memory/decisions/0240-committed-pack-key.md)): 32 random bytes in
   base64 that exports encrypt `Assets.mfpak` with, committed with the project. Format 6's step 5 → 6 generates it;
   until the file is saved `ProjectSettings.PackKeyUnsaved` is true and exports refuse to encrypt (`pack-key-missing`).
-  The editor saves it when it opens such a project, and `mf-export --init-pack-key` saves one from scripts. Exported
+  `mf-export --init-pack-key` saves one. Exported
   builds carry no key.
 - **Errors** are `InvalidDataException`s naming the file and the setting (`'project.mfproj': window.width must be an
   integer.`); unknown keys log a warning and are ignored.
@@ -166,7 +165,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   shadow maps (`ShadowsEnabled = false`); `Low`/`Medium`/`High` apply `ShadowQualitySettings.For(level)` to the shadow
   system — atlas size, PCF filter, cascade limit and per-map resolution limit
   ([shadow quality levels](../rendering/shadow-system.md#quality-levels)). `High` is the shadow system's defaults.
-- **Steam** (`SteamProjectSettings`, the editor's Steamworks section; [Steamworks](../networking/steamworks.md#project-settings)):
+- **Steam** (`SteamProjectSettings`; [Steamworks](../networking/steamworks.md#project-settings)):
   `appId` (full game) and `demoAppId` (the demo's own Steam app). `ProjectSettings.SteamAppId` is the one this build
   uses — `demoAppId` when `isDemo`, else `appId`; 0 leaves Steam off — and becomes `EngineOptions.SteamAppId`.
   `devAppIdFile` (default true) lets development runs start Steam without being launched by it; `restartThroughSteam`
@@ -189,7 +188,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   and `version` stop at the `export` section, whose presets have icons and versions of their own.
 
 Renaming a game moves its user data folder (settings, saves, logs) with it unless `userDataName` pins the folder's
-name (new projects set it). The editor's Project Settings already edit `name` and `window.icon`.
+name (new projects set it).
 
 ### Demo builds
 
@@ -209,15 +208,13 @@ name (new projects set it). The editor's Project Settings already edit `name` an
 - **Exports.** An export preset's `demo` passes `-p:MainframeDemo=true|false` and writes `isDemo` into the exported
   `project.mfproj`, so one project ships the full game and its demo with no manual edit (two presets, e.g. "Windows
   (Steam)" and "Windows (Steam demo)"; [Game export](../export/game-export.md)).
-- The editor builds and loads the game with the project's `isDemo`; save the setting and Play (or Build & Reload) to
-  switch. Projects created before `MainframeGame.props` add the import to their `Directory.Build.props` by hand.
+- Change `isDemo` and build again to switch. Projects created before `MainframeGame.props` add the import to their `Directory.Build.props` by hand.
 
 ## GameHost
 
 ```csharp
 // MyGame.Desktop/Program.cs
 return GameHost.Run(args, MyGame.Game.Setup, typeof(MyGame.Game).Assembly);   // systems and entities
-return GameHost.Run(args, typeof(MyNode).Assembly);                           // or nodes: mainScene in project.mfproj
 ```
 
 `GameHost.Run` parses the command line, loads the project (`--project`, else `project.mfproj` next to the app),
@@ -228,8 +225,8 @@ does not load), 64 (bad command line), 70 (unhandled exception) or the game's ow
 | Flag | Effect |
 |---|---|
 | `--project <path>` | project file or folder |
-| `--scene <uid\|path>` | start this scene instead of `mainScene` (editor "play current scene") |
-| `--editor-port <n>` | connect the editor link to `localhost:n` |
+| `--scene <uid\|path>` | start this scene instead of `mainScene` |
+| `--editor-port <n>` | connect to a tool on `localhost:n` ([editor link](#editor-link)) |
 | `--headless` | no window, renderer or audio device: a dedicated server (`HeadlessHost`, below) |
 | `--max-frames <n>` · `--fixed-fps <n>` · `--hidden` · `--no-vsync` · `--validation` | headless/CI runs |
 | `--time-scale <x>` | start with `SceneTree.TimeScale` x (0–100; Godot's `Engine.time_scale`): smokes speed through slow parts. With `--fixed-fps n` each update is still 1/n s of real time (the same step count) and x/n s of game time |
@@ -260,7 +257,7 @@ does not load), 64 (bad command line), 70 (unhandled exception) or the game's ow
 | `++ …` | everything after `++` is the game's (`GameHost.UserArgs`, Godot's `OS.get_cmdline_user_args`), never parsed by the host |
 
 Anything else before `++` is left in `GameHostOptions.Remaining` for the game. `GameHost.IsDebugBuild` is true when the
-game's first assembly was compiled in Debug (developer keys), `GameHost.IsHeadless` under `--headless`. Nodes ask the host to quit with
+game's first assembly was compiled in Debug (developer keys), `GameHost.IsHeadless` under `--headless`. A game asks the host to quit with
 `SceneTree.Quit(code)`; `GameHost.Project` is the running project's settings (its `version` for build stamps).
 
 Startup: `ProjectSettings.ToEngineOptions()` (window, VSync, physics settings and tick, audio, localization, Steam) +
@@ -270,7 +267,7 @@ so it is disposed — and flushed — first on close), frame cap, exposure, shad
 after `OnLoad`, ~0.3 s on macOS, and Godot readies its scene with the window already there) and with that update's
 delta discarded (`Engine.DiscardFrameDelta`, so start-up time never reaches the game; with `--fixed-fps` the frame keeps the fixed delta like every other, as Godot's first frame does: ADR 0135), `GameSession.Start`: input map → `Tree.Input.Map`, `MaxStepsPerFrame`, then
 `Tree.ChangeSceneToFile(--scene ?? mainScene)` and the game's [setup](#a-game-of-systems) — or, by default, `GameSession.StartAsync` (below). Each frame
-`GameSession.Update` applies editor commands and reports status. `GameHost` can be subclassed (call the bases); subclassing `Engine` directly still works (the editor and render-test host do).
+`GameSession.Update` applies editor commands and reports status. `GameHost` can be subclassed (call the bases); subclassing `Engine` directly still works (the render-test host does).
 
 The profiler's settings are `EngineOptions.Profiler` (`ProfilerOptions`: `RecordFromStart`, `GpuTimings`,
 `DetailedGpuZones`, `HistoryFrames`, `EventCapacity`, `MaxGpuZones`, `SpikeSlots`, `TrackAllocations`, `AudioThread`;
@@ -330,7 +327,7 @@ for the API and [Game UI → Loading screen](../ui/game-ui.md#loading-screen-adr
   screen N ms … (loaded asynchronously in S s)`. The Forest on an M5 (cached bakes, 1920×1080): the first frame at
   ~1.3 s (was ~10.3 s: the window stayed black through the valley build and the first frame's uploads) and the game
   playable at ~9.4 s (was ~12.8 s); the image prefetch removed ~4.5 s of main-thread decoding and mip building.
-- `--headless` (no UI) and the editor's Reload Scene keep loading synchronously; `--sync-load` or `loading.async: false`
+- `--headless` (no UI) and a tool's reload command keep loading synchronously; `--sync-load` or `loading.async: false`
   restore the old start.
 
 ### Headless (`--headless`, ADR 0120)
@@ -428,7 +425,7 @@ Games hear focus changes through `SceneTree.WindowFocusChanged` and read `Input.
 every path and the pointer's position in window points (`FilesDroppedEvent`). It comes from SDL's `DROPFILE` events,
 which Silk.NET collects until `DROPCOMPLETE` and raises as `IWindow.FileDrop`; SDL gives no position, so the engine reads
 the global pointer minus the window position. There is no drag-over event, so nothing can highlight a target before
-the drop. The editor's video mode takes them into its media pool and timeline.
+the drop.
 
 ## Input actions
 
@@ -614,6 +611,9 @@ for their listings.
 
 ## Editor link
 
+A running game can connect to a tool that listens on the same computer. No separate editor ships with the engine: the names in the code
+say "editor", and it is whatever tool is at the other end.
+
 ```mermaid
 sequenceDiagram
     participant E as Editor (EditorLinkServer)
@@ -663,16 +663,16 @@ sequenceDiagram
   with the running recording's path, and a recorder that stops with an error is sent as `Failed`. A `--record` start
   that fails on the first update is reported `Failed` (`GameSession.ReportRecordingFailed`) before the game quits with
   its error code; the session then waits up to about 3 s for the link to connect so the report and the goodbye reach
-  the editor. The editor gives a stopped game that is recording or saving 2 min 15 s to exit (the game's own two-minute
-  finalise cap plus a margin) instead of the usual 3 s, and refuses to record games whose hello reports a protocol below 4. Unlike the latest-wins
+  the tool. Give a stopped game that is recording or saving a good two minutes to exit (its own finalise cap is two
+  minutes). Unlike the latest-wins
   status, recording events are **queued** in `EditorLinkClient` (`MaxQueuedRecordings` 64, never coalesced) and written
-  before the goodbye. The editor treats a recording as failed by itself only when the game's link is gone. A game must
-  have been started with `--frame-capture` (the editor always does) for a mid-session start to succeed.
+  before the goodbye. A game must
+  have been started with `--frame-capture` for a mid-session start to succeed.
 - **Crash reports** (protocol version 5, [Crash reporting](../tools/crash-reporting.md#crash-reports-over-the-editor-link)). Game →
   editor: `CrashReport = 9`, `str reportJson, str bundleFolder` (`report.json` at most 256 KB; a larger one is not sent).
   `GameSession` registers an `EditorLinkCrashSink` while the link is up; on the way down it waits up to 1 s for the link
   (a crash in the first frames can beat the connection) and for the frame to be written after the queued logs, before
-  the goodbye. The editor raises `PlayService.Crashed` once the process has exited.
+  the goodbye.
 - **Profiler** (protocol version 5, [Profiler → Editor link messages](../tools/profiler.md#editor-link-messages)). Editor → game:
   `ProfilerStart = 9` (argument `gpu=1;spike=33.3;freeze=0`) and `ProfilerStop = 10`. Game → editor: `ProfileMarkers = 10`,
   `ProfileFrame = 11` and `ProfileDropped = 12`. `GameSession` starts a `ProfilerStreamer` that holds the profiler and,
@@ -686,8 +686,8 @@ sequenceDiagram
   `sng_` UIDs, section, bar, beat, seconds, pending section and seconds, parameter values, layer gains), latest-wins,
   at most every 0.1 s while watched and only on change. `GameSession` hands the commands to `MusicLink`; `ReloadMusic`
   reads the new bake from the editor's project folder on a worker and switches each player at its next pass. A
-  version 5 game drops its link on an unknown command and versions 6 and 7 name nodes of 1.x, so the editor sends these only to
-  games whose hello reports 8 or later (`PlayInstance.CanMusic`).
+  version 5 game drops its link on an unknown command and versions 6 and 7 name nodes of 1.x, so a tool sends these only to
+  games whose hello reports 8 or later.
 - **Entities** (protocol version 7). What the dev overlay's [Entities panel](../tools/dev-overlay.md#entities) shows, on request. Editor → game: `RequestArchetypes = 17`; `RequestEntities = 18`
   (`archetype\nskip`: an archetype's id, or -1 for all entities, and how many to pass over); `RequestEntity = 19` (`Entity.Bits` as a decimal number). Game → editor: `Archetypes = 14` (at most 200: id, entities, chunks,
   bytes, component names), `Entities = 15` (at most 1000: handle and name in the scene file) and `Entity = 17` (the components and their fields as text; none when it has gone). The latest answer of each kind waits next to the
@@ -732,12 +732,12 @@ loader.Load();                    // the rebuilt dll; re-instantiate the scenes
 - While a type is missing, a resource of it loads as a `MissingResource` with its data and is saved back
   byte-identically; the reloaded assembly restores the real type. A scene with a component that is missing does not load.
 - `DebouncedFileWatcher` (a `FileSystemWatcher` + `Debouncer`) raises one `Changed` batch per burst of file changes —
-  for the editor's "rebuild needed" badge (sources) and reload trigger (build output).
+  for tools that rebuild on changed sources or reload on new build output.
 
 ## Template
 
 `Templates/MainframeEngine.Templates` is the `dotnet new` template package `MainframeEngine.Templates` (nuget.org,
-released with the engine at the same version; the published editor ships a copy for New Project) with `mfgame`:
+released with the engine at the same version) with `mfgame`:
 
 ```bash
 dotnet new install MainframeEngine.Templates                # or, from a checkout: Templates/MainframeEngine.Templates/content/mfgame
@@ -751,7 +751,7 @@ dotnet run --project MyGame/MyGame.Desktop
 |---|---|
 | `--engine-source` | `package` (default): a `PackageReference` to `MainframeEngine` and `MainframeEngine.Studio` ([Distribution via NuGet](../export/distribution-nuget.md)), whose `buildTransitive` targets bring the generator, natives, engine content and the build integration. `project`: project references into a checkout, and the game imports `build/MainframeGame.props` and `build/Localization.targets` from it |
 | `--engine-path` | with `project`: the engine checkout (absolute, or relative to the new project) |
-| `--engine-version` | recorded in `project.mfproj`; with `package`, the package version (`MainframeEngineVersion` in `Directory.Build.props`), so it must be a release. Default: the `MainframeEngine.Templates` package's own version (stamped at pack time), `0.0.0-dev` in the source template; the editor passes its own |
+| `--engine-version` | recorded in `project.mfproj`; with `package`, the package version (`MainframeEngineVersion` in `Directory.Build.props`), so it must be a release. Default: the `MainframeEngine.Templates` package's own version (stamped at pack time), `0.0.0-dev` in the source template |
 | `--studio` | Debug builds of the game have [Studio](../audio/daw.md#adding-studio-to-a-game), the music editor. Default: without. An existing game gets it from `mfe add studio` |
 
 The game's `Directory.Build.props` sets `ImportDirectoryPackagesProps=false`: a game inside a repository that uses central

@@ -22,7 +22,7 @@ loaded from a file) and lets the tree run the frame.
 
 Game projects normally do not subclass `Engine`: `GameHost : Engine` runs a `project.mfproj` (window, physics,
 input map, main scene) — see [Projects & GameHost](project-and-gamehost.md). Subclassing `Engine` (as the
-editor and render tests do) remains supported:
+render tests do) remains supported:
 
 ```csharp
 public sealed class Game() : Engine(new EngineOptions { GameName = "My Game" })

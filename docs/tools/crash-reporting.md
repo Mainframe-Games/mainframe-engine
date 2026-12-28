@@ -26,7 +26,7 @@ it, or send it to the game's own endpoint, never without their agreement).
 | `VulkanDeviceLostException`, `GpuBreadcrumbs` (internal) | `Src/Rendering/Vulkan/` | Device loss as its own type; per-pass markers; `VK_EXT_device_fault` |
 | `CrashPrompt` + `Assets/UI/crash/` | `Src/UI/Crash/` | The player's next-launch prompt |
 | `ICrashUploader`, `HttpCrashUploader`, `SentryEnvelope`, `SentryDsn` | `Src/Debugging/Crash/Upload/` | Opt-in sending (the only crash code that opens a connection) |
-| `ExitCodes` | `Src/Core/ExitCodes.cs` | Exit code → signal or NTSTATUS name (the editor, reports) |
+| `ExitCodes` | `Src/Core/ExitCodes.cs` | Exit code → signal or NTSTATUS name (reports, tools) |
 | Link `CrashReport` (protocol 5) | `Src/EditorLink/` | A game's crash report, sent to the tool it is connected to |
 | `mf-symbolicate` (`Symbolicator`) | `Tools/MainframeEngine.Symbolicate/` | Frames' MVID + method token + IL offset → file and line from PDBs |
 
@@ -53,10 +53,10 @@ namespace MainframeEngine;
 
 public static class CrashReporter
 {
-    public static void Install(CrashReporterOptions options); // idempotent; GameHost.Run (and headless), the editor
+    public static void Install(CrashReporterOptions options); // idempotent; GameHost.Run (and headless), tools
     public static void Shutdown();                            // a clean end: the sentinel goes
     public static bool IsInstalled { get; }
-    public static string Directory { get; }                   // {user data}/crashes; the editor: ~/.mainframe/crashes
+    public static string Directory { get; }                   // {user data}/crashes
 
     // Earlier runs (M13 relies on these names)
     public static IReadOnlyList<CrashReportInfo> PendingReports { get; }
@@ -94,9 +94,9 @@ public interface ICrashSink
 `GameHost.Run` installs the reporter right after the file log (unless `crash.enabled` is false). Its fatal catch is
 `CrashReporter.WriteReport(e, CrashKind.ManagedException)` → `Log.Fatal(e)` → shutdown, each shutdown step guarded
 (`ShutdownStep`): a second exception is logged, never thrown over the first. The headless path does the same and sends
-the editor `Goodbye(1)`. `Engine.Run` notes a run that ended with an exception, so `Engine.Dispose` does not throw
-Silk.NET's "cannot call Reset inside of the render loop" over it. The editor installs its own (below); the render-test
-host does not, because a crash there fails a test.
+a connected tool `Goodbye(1)`. `Engine.Run` notes a run that ended with an exception, so `Engine.Dispose` does not throw
+Silk.NET's "cannot call Reset inside of the render loop" over it. The render-test
+host does not install it, because a crash there fails a test.
 
 ## Capture points
 
@@ -138,7 +138,7 @@ host does not, because a crash there fails a test.
 {
   "format": 1, "id": "a1b2c3d4…", "kind": "ManagedException", "timestamp": "2026-10-11T10:42:07.123Z",
   "app": { "name": "Forest Demo", "version": "1.2.0", "engine": "0.42.0", "engineCommit": "92dbb40a",
-           "demo": false, "debugBuild": false, "runtime": ".NET 10.0.1", "rid": "osx-arm64", "headless": false, "editor": false },
+           "demo": false, "debugBuild": false, "runtime": ".NET 11.0.0", "rid": "osx-arm64", "headless": false, "editor": false },
   "os": { "description": "Darwin 27.0.0 …", "arch": "Arm64", "cpus": 12, "memoryMB": 36864, "locale": "en-AU" },
   "gpu": { "name": "Apple M3 Pro", "vendorId": "0x106b", "deviceId": "0x…", "type": "IntegratedGpu",
            "driver": "MoltenVK", "driverInfo": "1.3.0", "driverVersion": "0.2.2208", "api": "1.2.296" },
@@ -179,7 +179,7 @@ host does not, because a crash there fails a test.
 
 At start, `CrashSession` writes `crashes/session-<pid>.json` (start time, versions, OS, GPU once known, arguments, log
 path) and holds `session-<pid>.lock` open with no sharing. `CrashReporter.Shutdown` (the end of `GameHost.Run`, of a
-headless run, of the editor) deletes both. On the next start, a sentinel whose lock can be taken belongs to a process
+headless run) deletes both. On the next start, a sentinel whose lock can be taken belongs to a process
 that is gone: unless it names a report it wrote, it becomes an **`UncleanExit`** report with its facts and the tail of
 its log (the `.1` file when this run's `FileLogSink` rotated it away). It notices segfaults, stack overflows,
 `FailFast`, force-quits, OOM kills and power loss on every platform at no cost, but has no stack; the log stops at its
@@ -188,14 +188,14 @@ process API is used: the managed layer stays console-safe.
 
 ## Native crashes on desktop
 
-ADR 0221 picked the in-house path: **A** (the sentinel) always; **B** (the .NET runtime's `createdump`) for games the
-editor launches, which get `DOTNET_DbgEnableMiniDump=1`, `DOTNET_DbgMiniDumpType=1` (mini),
+ADR 0221 picked the in-house path: **A** (the sentinel) always; **B** (the .NET runtime's `createdump`) for games that a
+tool launches with `DOTNET_DbgEnableMiniDump=1`, `DOTNET_DbgMiniDumpType=1` (mini),
 `DOTNET_DbgMiniDumpName={user data}/crashes/dump-%p.dmp` and, on Linux and macOS, `DOTNET_EnableCrashReport=1`
 (`NativeDumps.Environment`); **B + C** for shipped desktop games with `crash.nativeDumps` set (`triage`, `mini`, `heap`;
 default `off`): `GameHost.Run` relaunches the game as its own child with the variables (`CrashSupervisor`), waits, and
 when the child ends abnormally turns its sentinel into the report at once (`UncleanExit`, or `NativeDump` with the dump
 and the runtime's `crashreport.json` moved into the bundle) with the exit code. The supervisor is skipped under a
-debugger, when the editor launched the game, headless, when the variables are already set, and on mobile and consoles.
+debugger, when a tool launched the game (`--editor-port`), headless, when the variables are already set, and on mobile and consoles.
 A dump found for a dead session on a normal start goes into its bundle too.
 
 The variables are environment-only: the G15.6 spike set them as `runtimeconfig.json` properties and the runtime ignored
@@ -262,11 +262,11 @@ runs log the pending reports instead.
 - **Link protocol 5** adds `CrashReport = 9` (game → editor): `report.json` (at most 256 KB; larger is not sent) and the
   bundle folder. `EditorLinkCrashSink` (registered by `GameSession` while the link is up) sends it on the way down after
   the queued logs, waiting at most 1 s — also for a link still connecting — before the goodbye. An older game still
-  works; it sends no report (the editor warns about the protocol, as before).
+  works; it sends no report .
 
 ## Symbols
 
-- **Managed:** portable PDBs stay next to the assemblies in editor releases and game packages (ADR 0222).
+- **Managed:** portable PDBs stay next to the assemblies in game packages (ADR 0222).
   An export preset's `"symbols": "separate"` ([Game export](../export/game-export.md); `mf-export --symbols separate`) moves them,
   with their assemblies, into `<exe>-<version>-<rid>-symbols.zip` (`SymbolCollector`, the C# twin of
   `build/collect-symbols.sh`).
@@ -285,8 +285,8 @@ runs log the pending reports instead.
 - **Natives:** `natives.yml` builds Release with debug info (`-g`; `/Zi` + `/DEBUG`), then `build/split-native-symbols.sh`
   strips the staged binaries (`dsymutil` + `strip -x`, `objcopy --only-keep-debug` + `--strip-debug`, the linker's
   `.pdb`) and uploads the symbols as `native-symbols-<leg>`. The binaries committed today predate this (no debug info)
-  until the workflow next runs; `natives.lock` records binaries, not symbols. `publish.yml` attaches
-  `MainframeEngine-<version>-symbols.zip` (engine and editor PDBs with their assemblies, per RID) to each release.
+  until the workflow next runs; `natives.lock` records binaries, not symbols. The engine
+  package's own symbols are its `.snupkg`.
 
 ## `project.mfproj`
 
@@ -317,7 +317,7 @@ All keys are optional with defaults (only changed values are written), so `forma
 Nothing runs per frame except the breadcrumb commands (no allocation); filters run
 only on a throw. `MemoryLogSink` stops allocating once its ring is full. Providers run only at crash time. Pending
 reports are listed on a worker at `Install`; the first `PendingReports` access waits for it. The scene tree's allocation
-gate (`SceneTreeAllocationTests`) and the render tests' allocation gates stay at 0 B.
+gate (`SceneTreeEcsTests`) and the render tests' allocation gates stay at 0 B.
 
 ## Tests
 

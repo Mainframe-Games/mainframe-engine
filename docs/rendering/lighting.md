@@ -291,14 +291,14 @@ replace the sky ambient term:
 Without a volume the binding is a 1×1×1 zero texture, `probeOrigin.w` is 0, and every path is the one before ADR 0170
 (bit-identical goldens). Only the world's first visible volume with data is bound (a second logs a warning); the render
 server uploads it when it first draws the world and again when its data changes (`Texture3DGpu`), and binds it per view
-like the sky maps, so sub-viewports and editor tabs show their own world's probes. Per-frame cost: no allocation; four
+like the sky maps, so sub-viewports show their own world's probes. Per-frame cost: no allocation; four
 (box) or five (terrain-following) fetches per lit pixel.
 
 **The Forest** commits its bake (`Assets/Scenes/forest-lighting.mfres` + `.mfprobes`, 4.3 MB in LFS): terrain-following
 over the 256 m valley at 2 m, eight layers to 27 m (129 × 8 × 129 = 133 128 probes, a 5.3 MB texture), 192 rays, two
 bounces, `Energy` 2.4, `SkyOcclusion` 0.5, a pale green `OcclusionTint`, and `WhenStale` (the valley is generated at
 load, so a generator change re-bakes in the background, about a minute, until the bake is committed again with
-`--bake-lighting --project Examples/Forest`). See [Forest → Light probes](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#light-probes).
+`--bake-lighting --project Examples/Forest`). See [Forest → Light probes](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#light-probes).
 
 #### Terrain-following over any heightfield
 
@@ -476,7 +476,7 @@ bakes.Value.Invalidate(building); // placed, removed or moved: call for the old 
 - **Relightable volumes** (ADR 0300) re-record the work set's relight hits and sun keys instead of bouncing and swap in
   a new `ProbeRelightData` (new arrays: the relighter in flight keeps reading the old); the volume starts a new relighter
   from it, which re-integrates every bounce at the current hour. Only the visibility is published by the re-bake.
-- **The hash stays.** `BakeHash` is not updated: a re-bake approximates a full bake, so the editor still calls the data
+- **The hash stays.** `BakeHash` is not updated: a re-bake approximates a full bake, so the data still counts as
   stale.
 
 **Accuracy:** the work set's interior (probes whose 27 neighbours were all re-baked) matches a full bake's visibility
@@ -489,21 +489,13 @@ keeps a re-bake of four probes a batch running through 240 measured frames at 0 
 
 #### Debugging the probes
 
-G8e.1's inspection tools ([ADR 0275](../../memory/decisions/0275-indirect-light-view-and-probe-overlay.md)):
+G8e.1's inspection view ([ADR 0275](../../memory/decisions/0275-indirect-light-view-and-probe-overlay.md)):
 
-- **Indirect light only** (`RenderDebugView.IndirectLight`; `MAINFRAME_DEBUG_VIEW=indirect`; the editor's View ›
-  Indirect Light Only, `SubViewport.DebugView`): the view's lights UBO is written without its lights
+- **Indirect light only** (`RenderDebugView.IndirectLight`; `MAINFRAME_DEBUG_VIEW=indirect`): the view's lights UBO is written without its lights
   (`LightEnvironment.WriteUbo(…, directLights: false)`: counts 0, slots zeroed, the ambient header kept), so every lit
   surface shows its albedo under the ambient term alone: the sky's light, the probes' sky visibility and bounce, the AO.
   Emission, fog and post-processing stay. A leak is a bright surface where the sky is hidden; a dark pocket a black one
   in the open. The `probes` render test's `probes-indirect` run checks that the sun adds nothing and the baked bounce stays.
-- **Show Light Probes** (the editor's View menu, `view.probes`; `LightProbeOverlay`): the baked probes of every volume
-  within 24 m of the camera (8 192 at most, nearest columns first) as small crosses in the view's depth-tested lines.
-  Brightness = the sky visibility toward up (cosine-weighted: white = open sky, black = hidden), tint = the bounce light
-  toward up × `Energy`. Read from the CPU coefficients, 0 B per frame. Invalid probes cannot be shown: the bake dilates
-  them away and stores no validity.
-
-![The Forest in the editor's Indirect Light Only view with Show Light Probes: a path under the canopy lit by the sky, the probes and AO alone, the probes as grey crosses (dim under the trees)](../images/editor-probes.png)
 
 ### Image-based lighting fallbacks
 

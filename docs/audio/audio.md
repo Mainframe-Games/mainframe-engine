@@ -33,10 +33,10 @@ the listener's frame and smoothed, so moving emitters never click or zipper. Dec
 | `AudioMath`, `AttenuationModel` | [Audio/AudioMath.cs](../../MainframeEngine/Src/Audio/AudioMath.cs) | dB, attenuation curves, listener projection, pan law, doppler |
 | `AudioMixRoot`, `AudioGraph`, `AudioVoice`, `VoiceSource`, `SpatialSmoother`, `BusProcessor` | [Audio/Graph/](../../MainframeEngine/Src/Audio/Graph/) | audio-thread side (internal) |
 | `SpscRing<T>`, `AudioStreamChannel`, `AudioStreamer` | [Audio/Threading/](../../MainframeEngine/Src/Audio/Threading/) | lock-free rings, streaming thread (internal) |
-| `MusicGrid`, `MusicParameterSet`, `MusicCurve`, `MusicPlan`, `MusicDirector`, `MusicManifest` | [Audio/Music/](../../MainframeEngine/Src/Audio/Music/) | adaptive music logic shared by the editor and games (the beat grid, parameters, curves, rules, `.mfmusic`) |
+| `MusicGrid`, `MusicParameterSet`, `MusicCurve`, `MusicPlan`, `MusicDirector`, `MusicManifest` | [Audio/Music/](../../MainframeEngine/Src/Audio/Music/) | adaptive music logic shared by Studio and games (the beat grid, parameters, curves, rules, `.mfmusic`) |
 | `AdaptiveMusic` (+ `AdaptiveMusicImporter`), `AdaptiveMusicInstance`, `MusicPosition` | [Audio/Music/](../../MainframeEngine/Src/Audio/Music/) | the adaptive-music runtime: the `.mfmusic` resource and its stems, one playing piece on the game thread; [Adaptive music](#adaptive-music) |
 | `MusicVoice` | [Audio/Graph/MusicVoice.cs](../../MainframeEngine/Src/Audio/Graph/MusicVoice.cs) | audio-thread music player: lane groups, the music clock, scheduled actions, fades, tails, the layer filter (internal) |
-| `Svf` | [Audio/Dsp/Svf.cs](../../MainframeEngine/Src/Audio/Dsp/Svf.cs) | state-variable filter shared by the editor's effects and the music layer filter |
+| `Svf` | [Audio/Dsp/Svf.cs](../../MainframeEngine/Src/Audio/Dsp/Svf.cs) | state-variable filter shared by Studio's effects and the music layer filter |
 | `AudioDecoder` (`WavDecoder`, `VorbisDecoder`, `MiniAudioFileDecoder`), `AudioClipData`, `AudioStreamSource` | [Audio/Decoding/](../../MainframeEngine/Src/Audio/Decoding/) | decoding (internal) |
 | `AudioOutput` (`SoundFlowOutput`, `NullOutput`), `NullAudioEngine` | [Audio/Devices/AudioOutput.cs](../../MainframeEngine/Src/Audio/Devices/AudioOutput.cs) | devices (internal) |
 
@@ -128,7 +128,7 @@ same resource inline in `project.mfproj` instead of the file.
 - **Player volume:** `AudioBus.UserVolume` (a slider position, 0..1, default 1; clamped, NaN = 1) is a second gain stage
   on top of the designer's fader: `gain = DbToLinear(VolumeDb) · UserVolume²`. The squared curve is perceptual (50 % ≈
   −12 dB) and 0 is silent; stages multiply down the bus tree like the faders. `GetBusLayout()` does not include it, so
-  the editor never saves a player's volume into the project, and `ApplyBusLayout()` resets it to 1. `UserSettings`
+  nothing saves a player's volume into the project, and `ApplyBusLayout()` resets it to 1. `UserSettings`
   sets it from `settings.json` (`audio.volume.{bus}`; muting through settings sets `Mute`), see
   [project and GameHost](../engine/project-and-gamehost.md#user-settings). Godot stores one linear volume per bus
   (`AudioServer.set_bus_volume_linear`); the separate stage is a deviation that keeps the designer's mix.
@@ -277,7 +277,7 @@ the member that referenced it is left empty, so the emitter is silent until it p
 - **`GranularSound : AudioStream`** — wind, fire and other textures, cut from recordings while they play and moved by the game's
   parameters: [Granular sounds](granular.md).
 - **`ImpactSound : AudioStream`** — hits on wood, metal, glass and others, of any size and force: [Impact sounds](impacts.md).
-- **`AudioStreamGenerator : AudioStream`** (Godot's) — samples pushed while it plays (procedural audio, the editor's
+- **`AudioStreamGenerator : AudioStream`** (Godot's) — samples pushed while it plays (procedural audio, Studio's
   song engine). `BufferSeconds` (0.5) and `MixRate` (44 100 Hz) are exports; frames are interleaved stereo. Each play
   creates its own `AudioStreamGeneratorPlayback` ring (the `Play` path swaps the stream's template source for a per-play
   `AudioGeneratorSource`); `AudioServer.GetGeneratorPlayback(handle)` returns it. The ring is lock-free SPSC (one
@@ -287,7 +287,7 @@ the member that referenced it is left empty, so the emitter is silent until it p
   linear interpolation as streams (pitch applies). It never ends on its own; an empty ring after the first push plays
   silence and counts `Underruns` (also in `AudioServerStats`).
 - **`AudioStream.DecodedSamples`** — the interleaved samples of a memory-loaded stream, for tools that mix sounds
-  themselves (the editor's song engine). **`AssetDatabase.WriteMeta`** writes a `.mfmeta` (the song render's loop points).
+  themselves (Studio's song engine). **`AssetDatabase.WriteMeta`** writes a `.mfmeta` (the song render's loop points).
 - **`WavWriter`** — writes interleaved floats as 16-bit PCM (× 32768, saturating, the decoder's inverse) or 32-bit float.
 - **Tests:** `ZzfxRemovalTests` upgrades a scene that names `ZzfxStream` and checks no engine, Demo or test file names ZzFX.
 
@@ -449,7 +449,7 @@ Games play music authored as a [Studio](studio.md) song with sections, layers, p
 - **Voices.** Each `MusicPlayer` needs a music voice on its bus (`AudioBusInfo.MusicVoices`, 2 on Music by default; see
   [Buses](#buses)).
 - **Tweak a running game.** The dev overlay's Music panel drives every playing instance (parameters, stingers, Next);
-  the editor's Adaptive tab can target a game's player over the editor link (protocol 8), and a bake while the game
+  a tool can drive a game's player over the editor link (protocol 8), and a bake while the game
   runs reloads the music at its next pass ([Adaptive music, As built: A6](adaptive-music.md#as-built-a6)).
 - **Demo:** the Music tab ([Demo](../tools/demo.md)) plays `Assets/Music/adaptive_theme.mfmusic` with an intensity slider, an
   area select and a stinger.

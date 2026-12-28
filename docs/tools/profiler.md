@@ -4,13 +4,13 @@
 ([ADR 0219](../../memory/decisions/0219-profiler-recording-model.md): recording model,
 [ADR 0220](../../memory/decisions/0220-profiler-gpu-timeline-and-ui.md): GPU timeline and UI)
 
-![The editor's Profiler tab in the bottom dock and the Profiler section of the in-game F12 overlay](../images/profiler-panel.svg)
+![Left: a tool that shows the frames of a running game. Right: the Profiler section of the in-game F12 overlay](../images/profiler-panel.svg)
 
 ## Purpose
 
 Named CPU scopes on any thread, GPU timestamps around every pass and post effect, per-frame counters, a history ring
-of frames with spike capture and freeze, and Chrome trace export, shown in the F12 overlay and in the editor's Profiler
-tab. Recording costs 0 bytes per frame; with nothing recording a scope is one static load and a branch, and an
+of frames with spike capture and freeze, and Chrome trace export, shown in the F12 overlay, and
+sent to a connected tool. Recording costs 0 bytes per frame; with nothing recording a scope is one static load and a branch, and an
 `AppContext` switch compiles scopes out.
 
 Not covered: sampling of managed code (`dotnet-trace`, Instruments, Superluminal), GPU pipeline statistics or hardware
@@ -33,7 +33,7 @@ per callback) and network profiling.
 | `ProfilerOptions`, `ProfilerEvent`, enums | [ProfilerTypes.cs](../../MainframeEngine/Src/Debugging/Profiling/ProfilerTypes.cs) | Settings; the 24-byte event; categories, marker kinds, counter units |
 | `GpuProfiler`, `GpuZone` | [GpuProfiler.cs](../../MainframeEngine/Src/Rendering/Vulkan/GpuProfiler.cs) | The one timestamp query pool, zones, read-back, debug labels |
 | `DevOverlayProfiler` | [DevOverlayProfiler.cs](../../MainframeEngine/Src/Debugging/DevOverlay/DevOverlayProfiler.cs) | The F12 overlay's Profiler section |
-| `ProfilerStreamer` | [ProfilerStreamer.cs](../../MainframeEngine/Src/EditorLink/ProfilerStreamer.cs) | Copies frames for the editor link |
+| `ProfilerStreamer` | [ProfilerStreamer.cs](../../MainframeEngine/Src/EditorLink/ProfilerStreamer.cs) | Copies frames for a tool on the editor link |
 | `ProfilerTraceRun` | [ProfilerTraceRun.cs](../../MainframeEngine/Src/Project/ProfilerTraceRun.cs) | `--profile-trace` for `GameHost` and `HeadlessHost` |
 
 Profiler text is developer-facing English, like the rest of the dev overlay; it does not go through `Tr`.
@@ -71,7 +71,7 @@ using (Profiler.Scope("Rebuild nav")) { /* a literal name: registered on first u
 | `Configure(ProfilerOptions)` | Called by the engine with `EngineOptions.Profiler`; sizes apply when recording next starts from no consumer |
 
 **Consumers.** The overlay section (while expanded and the overlay visible), the editor link's streamer (between
-`ProfilerStart` and `ProfilerStop`), the editor's own Profiler tab when its source is the editor, and `--profile` (the
+`ProfilerStart` and `ProfilerStop`), and `--profile` (the
 engine holds a token from its constructor). The first `Acquire` allocates the history; nothing allocates per frame
 after that.
 
@@ -81,8 +81,7 @@ deeper than 255 open scopes, or whose ring is full, drops the scope and counts i
 "Profiler dropped").
 
 **Allocation tracking.** With `ProfilerOptions.TrackAllocations`, scopes also read
-`GC.GetAllocatedBytesForCurrentThread()` at begin and end, and `ProfilerEvent.AllocatedBytes` (the editor table's
-Alloc column) says which scope allocated. Off by default: it about doubles a scope's cost.
+`GC.GetAllocatedBytesForCurrentThread()` at begin and end, and `ProfilerEvent.AllocatedBytes` says which scope allocated. Off by default: it about doubles a scope's cost.
 
 ### Options
 
@@ -187,8 +186,8 @@ commands can add zones: `using var _ = vk.GpuProfiler.Zone(cb, MyMarker);`.
 - **MoltenVK.** Apple GPUs sample timestamps at encoder boundaries (`SamplesAtEncoderBoundaries`, set when
   `VK_KHR_portability_subset` is present). Zones bracketing whole render passes or compute/blit work measure correctly;
   zones that begin or end inside one render pass collapse onto its boundaries. Those are markers of kind `GpuInPass`
-  (`Tonemap`, `Overlay`, the detailed per-renderer zones). The editor link flags every frame from such a GPU, and the
-  editor's timeline then shows in-pass zones with "≈" and a tooltip saying why. The overlay prefixes `GpuInPass` zones
+  (`Tonemap`, `Overlay`, the detailed per-renderer zones). The editor link flags every frame from such a GPU, so
+  that a tool can mark its in-pass zones. The overlay prefixes `GpuInPass` zones
   with "≈" on every GPU.
 - **lavapipe.** Timestamps exist but time a CPU rasterizer: tests check structure, never durations.
 
@@ -278,7 +277,7 @@ and names are the markers' cached strings, so a refresh allocates nothing. F12 s
 
 `Profiler.CaptureTrace(lastFrames)` copies the newest frames (0 = the whole history) with their events, zones,
 counters, markers and threads into a `ProfilerTrace` on the main thread (it allocates; a save is not per-frame), and
-`SaveTraceAsync` writes it on a worker. `ChromeTraceReader` reads such a file back (the editor's Open trace).
+`SaveTraceAsync` writes it on a worker. `ChromeTraceReader` reads such a file back (for tools).
 
 | Flag (`GameHostOptions`) | Effect |
 |---|---|
@@ -293,7 +292,7 @@ n-th loaded frame, leaving those two out, so the last frames' GPU zones are in. 
 
 ## Editor link messages
 
-Protocol `Version` is **5** (4 added recording). New message types and commands:
+Since version 5 of the [protocol](../engine/project-and-gamehost.md#editor-link); "editor" is the tool at the other end. Message types and commands:
 
 | Message | Direction | Payload |
 |---|---|---|
@@ -318,7 +317,7 @@ never waits for the editor. A frame carries at most `MaxProfileEvents` (16 384) 
   0 B. First recorded (Apple M5, while other builds ran: refresh them on a quiet machine): `ScopeOff` 0.24 ns,
   `ScopeIdle` 0.33 ns, `ScopeRecording` 20 ns, `ScopeRecordingWithAllocations` 22 ns, `CounterAdd` 1.7 ns,
   `EndFrame500Events` 10.2 µs, `GpuZoneOffCpuSide` 0.25 ns.
-- **`ForestBenchmark`** ([Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#forestdev---autowalk-and-the-benchmark)): reads every GPU zone and the top
+- **`ForestBenchmark`** ([Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#forestdev---autowalk-and-the-benchmark)): reads every GPU zone and the top
   ten CPU scopes from the profiler's frames; its JSON has `GpuZones` and `CpuScopes` (p50/p99 each) next to the old
   columns, which are its zones too. `--trace <file>` writes the flight as a trace; `just forest-bench` forwards it.
 - **Render-test host**: `--profile` (records from the first frame; the showcase expands the overlay's Profiler section)
@@ -367,12 +366,6 @@ measurement of the recording overhead on the Forest at 1920 × 1080.
 - Saving copies the history into a `ProfilerTrace` (lists) rather than a pooled buffer; it allocates at save time only.
 - The overlay's spike threshold is a slider (0–100 ms); the section also lets go of the profiler while the overlay is
   hidden.
-- Editor: the tab strip lives in each bottom-dock panel's header (no new layout rectangle); the graph shows 240 bars;
-  shift-click selects a range (no drag-select); the timeline is a DOM pool capped at 1 500 bars (the widest kept), zoomed
-  with the wheel and panned by dragging; the scope table lists CPU scopes then GPU zones; Pause drops frames that arrive
-  meanwhile; "Editor" profiles the editor in process.
-- QA: `profile tab|output|record|stop|pause|editor|slowest`, `profile save <file>`, `wait-for profiled N`. The
-  walkthrough profiles the editor itself; the README capture profiles MyGame.
 - `--profile-frames` needs `--profile-trace`; the history and event ring grow to hold the trace's frames; with a
   renderer the trace is written two frames later.
 - The `AppContext` switch test checks `Profiler.ReadAvailability` (no child process).
@@ -383,6 +376,6 @@ measurement of the recording overhead on the Forest at 1920 × 1080.
 [Developer overlay](dev-overlay.md) · [Project & GameHost](../engine/project-and-gamehost.md) ·
 [Testing](testing.md) · [Engine lifecycle](../engine/engine-lifecycle.md) · [Vulkan renderer](../rendering/vulkan-renderer.md) ·
 [GPU resources](../rendering/gpu-resources.md) · [Post-processing](../rendering/post-processing.md) · [Shadow system](../rendering/shadow-system.md) ·
-[Color pipeline](../rendering/color-pipeline.md) (MoltenVK timestamps) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md) ·
+[Color pipeline](../rendering/color-pipeline.md) (MoltenVK timestamps) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) ·
 [Rendering backend abstraction](../proposals/rendering-backend-abstraction.md) (M11 moves `GpuProfiler` behind `IGpuDevice`) ·
 [Game export](../export/game-export.md) (G5: the profiler switch per preset)

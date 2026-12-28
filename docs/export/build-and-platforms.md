@@ -16,8 +16,7 @@ just demo               # dotnet run --project Examples/Demo/Demo.Desktop
 `just` (1.58+) wraps every local command; run `just` for the list. Engine code resolves every content
 path with `ContentPaths.Resolve` against `AppContext.BaseDirectory` (rooted paths unchanged,
 `"Assets/…"` relative to the app folder, anything else relative to `Assets/`), so it works from any
-working directory. The render-test host still pins the working directory for
-`SpineFolder`, which enumerates its folder relative to it.
+working directory.
 
 ### Solution
 
@@ -54,17 +53,18 @@ All versions are in `Directory.Packages.props`. Silk.NET is unified on **2.23.0*
 
 | Package | Version | Used by / for |
 |---|---|---|
-| Silk.NET.Windowing.Sdl, .Input.Sdl | 2.22.0 | Window, keyboard/mouse/gamepad on SDL2 (`Silk.NET.SDL`, `Ultz.Native.SDL` 2.30.8 transitive). GLFW is not referenced ([ADR 0003](../../memory/decisions/0003-sdl2-via-silk-net-2x.md)). |
-| Silk.NET.Vulkan (+ Extensions.EXT/KHR) | 2.22.0 | Vulkan bindings |
-| Silk.NET.MoltenVK.Native | 2.22.0 | Bundled MoltenVK for macOS |
-| Silk.NET.Assimp | 2.22.0 | *Referenced but unused* (kept for M3) |
+| Silk.NET.Windowing.Sdl, .Input.Sdl | 2.23.0 | Window, keyboard/mouse/gamepad on SDL2 (`Silk.NET.SDL`, `Ultz.Native.SDL` transitive). GLFW is not referenced ([ADR 0003](../../memory/decisions/0003-sdl2-via-silk-net-2x.md)). |
+| Silk.NET.Vulkan (+ Extensions.EXT/KHR) | 2.23.0 | Vulkan bindings |
+| Silk.NET.MoltenVK.Native | 2.23.0 | Bundled MoltenVK for macOS |
+| Silk.NET.Assimp | 2.23.0 | Model import: glTF, FBX, OBJ ([Asset pipeline](../assets/asset-pipeline.md)) |
 | StbImageSharp | 2.30.16 | Image decoding (sky, Spine atlas, icon) |
 | ENet-CSharp | 2.4.8 | UDP networking |
 | Facepunch.Steamworks | 2.4.1 (vendored, `Plugins/Facepunch.Steamworks`; not a package) | Steam wrappers through the `MainframeEngine.Steamworks` shim (Win64/Posix builds); Valve's `steam_api` natives in `runtimes/<rid>/native/` ([Steamworks](../networking/steamworks.md#layers)) |
-| SoundFlow | 1.4.1 (exact) | Audio device, mixer graph, MP3/FLAC decoding ([Audio](../audio/audio.md), [ADR 0030](../../memory/decisions/0030-soundflow-audio-backend.md)). Ships its miniaudio natives in `runtimes/<rid>/native/` (win-x64/x86/arm64, linux-x64/arm/arm64, osx-x64/arm64, …); NuGet copies them to the app's `runtimes/` and SoundFlow resolves them. |
+| SoundFlow | 1.4.2 (exact) | Audio device, mixer graph, MP3/FLAC decoding ([Audio](../audio/audio.md), [ADR 0030](../../memory/decisions/0030-soundflow-audio-backend.md)). Ships its miniaudio natives in `runtimes/<rid>/native/` (win-x64/x86/arm64, linux-x64/arm/arm64, osx-x64/arm64, …); NuGet copies them to the app's `runtimes/` and SoundFlow resolves them. |
 | NVorbis | 0.10.5 (exact) | OGG Vorbis decoding, managed ([ADR 0032](../../memory/decisions/0032-ogg-via-nvorbis.md)) |
 | Jolt Physics | 5.7.0 (a submodule built into `mfjolt`; not a package) | 3D physics, called only from `Src/Physics` ([Physics](../physics/physics.md)) |
-| Box2D.NET | see props (exact) | 2D physics, called only from `Src/Physics` |
+| GetText.NET | 10.0.1 (exact) | gettext catalogs ([Localization](../localization/localization.md)) |
+| Box2D.NET | 3.1.654 | 2D physics, called only from `Src/Physics` |
 | RmlUi + FreeType | 6.3 (built into `mfrmlui`; not a package) | Game UI ([Game UI](../ui/game-ui.md)) |
 | Clipper2 | 1.5.4 | `Geometry2D` polygon booleans and offsets ([Math](../math/math.md)) |
 | DotRecast.Recast, .Detour | 2026.3.1 | 3D navigation meshes, called only from `Src/Navigation/Meshes3D` ([Navigation](../navigation/navigation.md)) |
@@ -261,7 +261,7 @@ and the bundled `libMoltenVK.dylib` (no validation layers through that one).
 |---|---|---|---|---|
 | Vulkan renderer | ✅ | ✅ | ✅ MoltenVK | ✅ MoltenVK (verified, the Demo at 120 fps) |
 | Validation layers | Vulkan SDK | Vulkan SDK | Vulkan SDK | Vulkan SDK |
-| ENet networking | ✅ | ✅ | ✅ | ❌ native is x86_64-only |
+| ENet networking | ✅ | ✅ | ✅ | ✅ |
 | Audio (SoundFlow/miniaudio) | ✅ WASAPI | ✅ ALSA/PulseAudio | ✅ Core Audio | ✅ Core Audio (verified with the Demo's Audio scenes); null device on machines without one (CI) |
 | Steamworks (Facepunch + Valve's `steam_api`) | ✅ | ✅ | ✅ | ✅ (universal `libsteam_api.dylib`) |
 
@@ -272,9 +272,6 @@ UNORM view intermittently resolves to a stale drawable (why the default swapchai
 
 ## Known issues
 
-- `SpineFolder` still lists its folder relative to the working directory.
-- Node-side shape shaders are still loaded by path through `File.ReadAllBytes` (CWD-relative), not the
-  shader-module cache; the materials rewrite moves them.
 - The window layer may report no monitor while a Mac's display sleeps; the engine then skips window
   centering.
 

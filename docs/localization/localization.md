@@ -212,8 +212,8 @@ The [game UI](../ui/game-ui.md)'s `UiServer` translates every document through `
    queued handle releases, before any context updates — the server loads the faces of the `FontFallbackTable`
    (`UiServerOptions.FontFallbackTablePath`, default `Assets/locale/fonts.mfres`) for the new `LocaleChain` as fallback
    faces, drops the template cache and reloads every loaded document from its source. Data models and `UiElement`
-   subscriptions survive the reload; call `Dirty`/`DirtyAll()` on models whose strings come from `Tr` or from
-   `Node.Atr` (for example in the document's `OnLocaleChanged`).
+   subscriptions survive the reload; call `Dirty`/`DirtyAll()` on models whose strings come from `Tr`
+   (for example in the document's `OnLocaleChanged`).
 4. **Panel titles** — RmlUi translates `<head><title>`; `UiView` writes that already-translated title into the
    `mf-panel` title bar with the opt-out marker, so it is not looked up a second time.
 
@@ -280,8 +280,7 @@ The [Demo](../tools/demo.md) ships `en` (source), `es` (hand-written) and `qps` 
 widgets; `just l10n-check` runs in CI). Its RmlUi panels are translated by the UI server; the category and scene tab titles are
 `Tr._(...)` literals in `DemoNav`, re-translated when `Tr.CurrentLocale` is another. The nav bar's **language picker** (a `data-for`
 `<select>` over `Tr.GetAvailableLocales()`) switches at run time. `--locale es` starts in Spanish.
-`Tests/Assets/locale` is a separate, small Spanish catalog for the render tests' allocation gate and the editor
-tests; the `mf-l10n` recipes do not manage it.
+`Tests/Assets/locale` is a separate, small Spanish catalog for the render tests' allocation gate; the `mf-l10n` recipes do not manage it.
 
 ## Testing
 
@@ -302,8 +301,7 @@ Benchmarks: `LocalizationBenchmarks` in [baseline.json](../../Tests/MainframeEng
 
 ## Not done yet
 
-- Editor (M10): Localization panel (extract, merge, coverage via `mf-l10n stats`), preview-locale dropdown, warnings
-  for RML text or translatable properties missing from `messages.pot`.
+- Warnings for RML text or translatable properties missing from `messages.pot`.
 - RTL layout and shaping, localized textures/audio, per-locale number/date formatting beyond `CultureInfo`.
 - Translation contexts for scene strings and RML.
 

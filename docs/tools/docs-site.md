@@ -52,12 +52,12 @@ That builds `docs-site/dist` exactly as CI does, including the Pagefind search i
 | `docs-site/scripts/obsidian.mjs` | The Obsidian syntax the sync script reads (see [Obsidian syntax](#obsidian-syntax)); `obsidian.test.mjs` tests it (`npm test`) |
 | `docs-site/redirects.json`, `src/pages/docs/design/[name].astro` | The old `/docs/design/<name>/` addresses, forwarded to the pages' areas (see [Pages and routes](#pages-and-routes)) |
 | `docs-site/scripts/dev.mjs` | `just docs`: install if needed, sync, `astro dev`, watch and re-sync |
-| `docs-site/src/styles/theme.css` | The editor theme (see [Theme](#theme)) |
+| `docs-site/src/styles/theme.css` | The theme (see [Theme](#theme)) |
 | `docs-site/src/styles/landing.css` | The landing page's layout and animations |
 | `docs-site/src/pages/index.astro` | The landing page (see [Landing page](#landing-page)) |
 | `docs-site/src/pages/showcase.astro` | The showcase page (see [Showcase page](#showcase-page)); `scripts/showcase.test.mjs` tests it |
-| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Features`, `WhyMainframe`, `Editor`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
-| `docs-site/src/icons/` | The Tabler icons (MIT, `LICENSE` beside them) the landing page uses, vendored from the editor's set; add one by copying its outline SVG here |
+| `docs-site/src/components/landing/` | Its sections in page order (`LandingHero`, `Features`, `WhyMainframe`, `Start`), the grid canvas (`grid.ts`), the logo animation (`logo.ts`) and `TablerIcon` |
+| `docs-site/src/icons/` | The Tabler icons (MIT, `LICENSE` beside them) the landing page uses, vendored; add one by copying its outline SVG here |
 | `docs-site/src/components/Head.astro` | Starlight's `<head>` plus the Mermaid renderer and the lightbox |
 | `docs-site/src/components/Lightbox.astro` | The lightbox: landing screenshots, docs images and Mermaid diagrams over the whole window (see [Lightbox](#lightbox)) |
 | `docs-site/src/components/Hero.astro` | Starlight's hero, replaced on the landing page by `LandingHero` |
@@ -188,15 +188,15 @@ github.io project site instead of the custom domain.
 | Code and fields | field `#121418` | `#f4f5f8` |
 | Lines | `#2f333d` | `#d7dbe4` |
 | Text and headings | `#d7dbe4` / `#e8ebf2` | `#2f333d` / `#15171c` |
-| Accent | `#3b82f6`; the selected page uses the editor's selection `#1d4ed8` | `#1d4ed8` |
+| Accent | `#3b82f6`; the selected page uses the tools' selection `#1d4ed8` | `#1d4ed8` |
 
-The rest of the editor's look carries over too:
+The rest of the tools' look carries over too:
 
-- **Fonts:** the editor's Lato and Roboto Mono (SIL OFL), copied from `MainframeEngine/Assets/UI/fonts`.
+- **Fonts:** the engine's Lato and Roboto Mono (SIL OFL), copied from `MainframeEngine/Assets/UI/fonts`.
 - **Logo and favicons:** the logo is `docs/images/brand/logo.svg`; the favicon is `logo-small.svg`, plus the 512 px PNG.
 - **Code blocks:** Expressive Code with GitHub's dark and light themes on the field colour.
 - **Mockups:** SVGs drawn on white get a framed white panel in the dark theme.
-- **Icons:** the editor's Tabler icons (MIT): the ones the landing page uses are vendored in `src/icons`.
+- **Icons:** Tabler icons (MIT): the ones the landing page uses are vendored in `src/icons`.
 - **Theme picker:** Starlight's picker (auto, dark, light) stays.
 - **Width:** the reading column fills the space between the two sidebars (Starlight's default is a centred 45rem
   column); the landing page keeps its own width.
@@ -206,9 +206,9 @@ The rest of the editor's look carries over too:
 `src/pages/index.astro` is a `StarlightPage` with the splash template, so it keeps Starlight's header, theme picker and
 fonts (not the search: `Search.astro` shows it only on the docs). Starlight's `Hero` component is overridden: on `/` it renders `LandingHero`, on any other page
 Starlight's own hero. The sections are marked `not-content`, so Starlight's Markdown styles leave them alone. In page
-order: the hero, the features, why Mainframe and a closing call to action.
+order: the hero, the features, why Mainframe and how to start.
 
-- **Hero.** A full-width canvas (`grid.ts`) draws the editor's scene grid in perspective: minor and major lines
+- **Hero.** A full-width canvas (`grid.ts`) draws the engine's scene grid in perspective: minor and major lines
   scrolling toward the viewer, data pulses running down them, stars above a glowing horizon. The vanishing point
   follows the pointer. Its colours are the `--mf-grid-*` properties in `landing.css`, read again when the theme
   changes. The inline logo (`src/assets/logo.svg`, from `docs/images/brand/logo.svg`) builds itself (`logo.ts` tags
@@ -248,7 +248,7 @@ The sync script leaves ` ```mermaid ` fences alone. Then:
 
 1. `remark-mermaid` turns each fence into `<pre class="mermaid">` before Expressive Code highlights code blocks.
 2. `Head.astro` loads Mermaid in the browser only on pages that have diagrams.
-3. It renders them with the editor palette (`theme: 'base'` with theme variables), and redraws them when the theme
+3. It renders them with the site's palette (`theme: 'base'` with theme variables), and redraws them when the theme
    picker changes.
 
 In a `sequenceDiagram`, `;` ends a statement, so a message containing one fails to parse, on GitHub too. Write `#59;`

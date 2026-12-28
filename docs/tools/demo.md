@@ -26,12 +26,12 @@ Examples/Demo/
     ├── Shaders/{ground,sway,dissolve}.slang + their SPIR-V and layouts (`just canvas-shaders`), the Shaders panel
     ├── Nav/, UI/, Basic3D/, Basic2D/, Audio/, Physics/, Spine/, Particles/, Animation3D/, Paths2D/, Paths3D/   RmlUi panels (.rml/.rcss), one per scene
     ├── Sprites2D/hero.{png,mfres}: the generated sprite sheet and its SpriteFrames (written by `--write-scenes`)
-    ├── Audio/ (recordings with their licences in `Audio/SOURCES.md`), Music/demo_loop.{mfsong,ogg} (the editor's README song), Music/adaptive_theme.{mfsong,mfmusic} + adaptive_theme.stems/ (the baked stems), Models/TestModel/, Models/Dummy/ (the standard humanoid), Models/Spine/SpineBoy/, Sky/, Basic2D/logo.png, icon.png
+    ├── Audio/ (recordings with their licences in `Audio/SOURCES.md`), Music/demo_loop.{mfsong,ogg} (a song made in Studio), Music/adaptive_theme.{mfsong,mfmusic} + adaptive_theme.stems/ (the baked stems), Models/TestModel/, Models/Dummy/ (the standard humanoid), Models/Spine/SpineBoy/, Sky/, Basic2D/logo.png, icon.png
     ├── Settings/AudioBusLayout.mfres
     └── locale/messages.pot, {es,qps}/LC_MESSAGES/messages.{po,mo}
 ```
 
-Assets have editor-generated `.mfmeta` files (their UIDs) and **they are tracked**: scene files reference assets by UID
+Assets have `.mfmeta` files (their UIDs) and **they are tracked**: scene files reference assets by UID
 (`"ref": "tex_…"`), and the scene writer derives resource keys from them, so a clone without the `.mfmeta` files would
 write different scenes. Binary content (PNG, OGG, `.bin`) is Git LFS (`Examples/Demo/.gitattributes`); `.po`, `.pot`
 and `.mo` are plain files so the localization check works without LFS.

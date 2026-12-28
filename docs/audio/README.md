@@ -3,7 +3,7 @@
 Games play sound with components on entities (`AudioEmitter`, its 2D and 3D versions, and an `AudioListener`), which the
 engine's `AudioServer` reads each frame. The server owns the output device, a bus mixer (Master, Music, SFX, UI and Voice by
 default), pooled voices and the audio thread. Short sounds are decoded to memory and long ones stream from disk.
-Music can adapt to gameplay: layers, sections and stingers driven by game parameters.
+Music can adapt to gameplay: layers, sections and stingers driven by game parameters. Studio, an optional package, writes that music inside the running game.
 
 ## Pages
 
@@ -26,8 +26,8 @@ Music can adapt to gameplay: layers, sections and stingers driven by game parame
 Proposals for work that is not built yet, or that records how a shipped feature was designed.
 
 - [Remove ZzFX](../proposals/remove-zzfx.md): how recorded sounds and `mfe` placeholders replaced the built-in synth
-- [Audio 2.0](../proposals/audio-2.md): virtual voices, occlusion, Steam Audio acoustics and procedural sound
-- [Studio](../proposals/studio-package.md): what is left of Studio, the music editor: reloading songs that change outside, the package, agents
+- [Audio 2.0](../proposals/audio-2.md): the plan behind virtual voices, occlusion, Steam Audio acoustics and procedural sound
+- [Studio](../proposals/studio-package.md): how Studio, the music editor, was designed
 
 ## Related
 

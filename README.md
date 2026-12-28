@@ -148,15 +148,15 @@ game. The moving pictures are recorded without the nav bar and the scene's panel
 
 ### The Forest and Neon
 
-Two first-person games made to show what the engine looks like at full quality: lighting, post-processing, foliage,
-water, interiors and audio together in one place. They live in their own repository,
+Two first-person games made to show what the engine looks like at full quality: large worlds, lighting,
+post-processing, foliage, water, interiors and audio together in one place. They live in their own repository,
 [mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase), with the engine as a
 submodule.
 
 | [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase#forest) | [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase#neon) |
 |---|---|
-| ![The Forest's glade](docs/images/forest/readme-glade.jpg) | ![Neon's loft](docs/images/neon/readme-loft.jpg) |
-| A walk through a generated 320 m valley: a stream over a fall, a pond in the mist, a log cabin, procedural audio. | A loft 20 floors up in a rainy neon city at night: doors, taps, lights, a computer with live monitors, a balcony over the traffic. |
+| ![The Forest's beach, with surf running up the sand and woods behind it](docs/images/forest/world-beach.jpg) | ![Neon's loft](docs/images/neon/readme-loft.jpg) |
+| A world of 8 × 8 km to walk or fly through without a loading screen: a beach with surf, woods, rivers, a waterfall, caves and an old mine. Fish, fell trees, and open the map to jump anywhere. | A loft 20 floors up in a rainy neon city at night: doors, taps, lights, a computer with live monitors, a balcony over the traffic. |
 
 ## Features
 
@@ -168,7 +168,7 @@ The short version. Each row links to the doc that describes that part as it is i
 |---|---|
 | [Vulkan renderer](docs/rendering/vulkan-renderer.md) | Vulkan 1.2 on macOS, Windows and Linux, HDR with linear lighting, no allocations per frame |
 | [Materials & meshes](docs/rendering/materials-and-meshes.md) | PBR materials, [compressed](docs/assets/texture-compression.md) and [streamed](docs/rendering/texture-streaming.md) textures, instancing, [levels of detail and decals](docs/rendering/rendering-features.md) |
-| [Lighting & sky](docs/rendering/lighting.md) | Thousands of lights, a physical [sky](docs/rendering/sky.md) with a day/night cycle and [clouds](docs/rendering/clouds.md), light and [reflection probes](docs/rendering/reflection-probes.md) |
+| [Lighting & sky](docs/rendering/lighting.md) | Thousands of lights, a physical [sky](docs/rendering/sky.md) with a day/night cycle and [clouds](docs/rendering/clouds.md), [voxel global illumination](docs/rendering/voxel-gi.md), light and [reflection probes](docs/rendering/reflection-probes.md) |
 | [Shadows](docs/rendering/shadow-system.md) | Sun cascades, spot and point light shadows, soft edges |
 | [Post-processing](docs/rendering/post-processing.md) | Ambient occlusion, [reflections](docs/rendering/screen-space-reflections.md), TAA, fog, depth of field, bloom, colour grading |
 | [Upscaling](docs/rendering/post-processing.md#render-and-output-resolution) | TAAU and FSR 1 on every card; [NVIDIA DLSS and DLAA](docs/rendering/post-processing.md#dlss) on RTX cards under Linux. Planned: DLSS on Windows, and DLSS 5 (untested, waits for NVIDIA's SDK) |
@@ -188,7 +188,7 @@ The short version. Each row links to the doc that describes that part as it is i
 
 | Feature | What you get |
 |---|---|
-| [Terrain](docs/worlds/terrain.md) | Chunked heightmap terrain with painted layers, foliage and object scatter |
+| [Terrain](docs/worlds/terrain.md) | Heightmap terrain with painted layers, foliage and object scatter; [landscapes made from a recipe](docs/worlds/terrain-generation.md) with water-worn slopes and rivers, and [worlds of many kilometres](docs/worlds/terrain-worlds.md) made around the player |
 | [Procedural trees](docs/worlds/procedural-trees.md) | Trees from a seed with wind, levels of detail and impostors |
 | [Water](docs/worlds/water.md) | Streams, ponds and falls carved into the terrain, an open ocean, [surf](docs/worlds/surf.md) that breaks on the beach, and things that float |
 | [Asset import](docs/assets/asset-pipeline.md) | glTF, FBX and OBJ models as scenes you can instance |
@@ -224,6 +224,8 @@ The short version. Each row links to the doc that describes that part as it is i
 | [Games in C#](docs/engine/project-and-gamehost.md) | `dotnet new mfgame`: a game is an ordinary .NET project, on [NuGet](docs/export/distribution-nuget.md) |
 | [Game export](docs/export/game-export.md) | Export presets per platform, an encrypted content pack, optional NativeAOT |
 | [Edit mode](docs/tools/edit-mode.md) | F9 in any Debug build: select, move and change what is in the running scene, and keep it |
+| [Hot reload](docs/assets/hot-reload.md) | Scenes, models, shaders and textures reload in a running game, and so does its [C# code](docs/tools/code-reload.md) |
+| [Command line](docs/tools/run-reports.md) | `mfe` runs a game and reports on it, [tests its scenes](docs/tools/scenario-tests.md) and [asks it questions](docs/tools/debug-link.md) while it runs |
 | [Developer overlay](docs/tools/dev-overlay.md) | F12 in any game: stats panels and a [frame profiler](docs/tools/profiler.md) |
 | [Jobs](docs/engine/jobs.md) | An allocation-free parallel-for on shared worker threads |
 | [Crash reporting](docs/tools/crash-reporting.md) | Report bundles with the scene, the log and symbolicated frames |
@@ -244,7 +246,8 @@ The short version. Each row links to the doc that describes that part as it is i
 | Shaders | [Slang](https://shader-slang.org/) → SPIR-V | Compiled by `dotnet build` (`slangc`); committed SPIR-V as the fallback |
 | Game UI | [RmlUi](https://github.com/mikke89/RmlUi) 6.3 + [FreeType](https://freetype.org/) | Through `mfrmlui`, an in-house C ABI shim, and a Vulkan renderer |
 | Physics | [Jolt Physics](https://github.com/jrouwe/JoltPhysics) 5.7 (3D) · [Box2D.NET](https://github.com/ikpil/Box2D.NET) 3.1 (2D) | Behind `PhysicsServer3D` / `PhysicsServer2D` |
-| Audio | [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4 (miniaudio) · [NVorbis](https://github.com/NVorbis/NVorbis) 0.10 | Mixer on its own thread; OGG decoding |
+| Navigation meshes | [DotRecast](https://github.com/ikpil/DotRecast) | Recast and Detour in C#; baking, agents and avoidance |
+| Audio | [SoundFlow](https://github.com/LSXPrime/SoundFlow) 1.4 (miniaudio) · [NVorbis](https://github.com/NVorbis/NVorbis) 0.10 | Mixer on its own thread; OGG decoding. [Steam Audio](https://valvesoftware.github.io/steam-audio/) as an optional package |
 | Networking | [ENet-CSharp](https://github.com/nxrighthere/ENet-CSharp) 2.4 | ENet natives built in-house |
 | Code generation | Roslyn source generator | Components, systems, resources and replication: no reflection |
 | Localization | [GetText.NET](https://github.com/perpetualKid/GetText.NET) 10.0 + `mf-l10n` | `.po` → `.mo` compiled at build time |
@@ -286,8 +289,8 @@ dotnet run --project MyGame/MyGame.Desktop
 
 - **Engine code** (everything in this repository unless noted otherwise) is MIT licensed — see [LICENSE](LICENSE).
 - **Third-party components and assets** keep their own licences; they are listed, with their notices, in
-  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Keep those notices with any distribution of the engine, the editor
-  or a game built with it.
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Keep those notices with any distribution of the engine or a game
+  built with it.
 - **Spine:** `Plugins/Spine` (spine-csharp) is under the
   [Spine Runtimes License](https://esotericsoftware.com/spine-runtimes-license), **not MIT**. A game that uses
   `SpineFigure` (or anything else from the Spine Runtimes) needs its own

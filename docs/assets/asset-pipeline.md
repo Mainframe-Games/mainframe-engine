@@ -28,7 +28,7 @@ covers everything `ResourceLoader` *imports*.
 
 ## File extensions
 
-Every extension the engine, editor, video library or tools define starts with `.mf` (ADR 0249). The constants are in
+Every extension the engine or its tools define starts with `.mf` (ADR 0249). The constants are in
 `FileExtensions`, and `FileExtensionRuleTests` fails on a new extension constant without the prefix, unless the test's
 exempt list names it with a reason.
 
@@ -37,7 +37,7 @@ exempt list names it with a reason.
 | `.mfscene` | a scene (JSON, its own UID) | `.mscene` |
 | `.mfres` | a resource (JSON, its own UID) | `.mres` |
 | `.mfmusic` | an adaptive music manifest | `.mmusic` |
-| `.mfsong` | an editor song | `.msong` |
+| `.mfsong` | a [Studio](../audio/studio.md) song | `.msong` |
 | `.mfsave` | a save slot | `.msave` |
 | `.mfmeta` | an imported asset's sidecar: UID and import settings | `.meta` |
 | `.mfprobes` | a light-probe bake's coefficients (the data file of an `.mfres`) | `.probes` |
@@ -92,7 +92,7 @@ catalogs and locale folders, Spine exports, terrain and light-probe data, models
   streamer read while a mount changes. `Exists` on an absolute path allocates nothing (the canvas renderer asks while
   drawing); sources take `ReadOnlySpan<char>` paths for it.
 - **Not content.** Writes (saves, `settings.json`, logs, crash reports, recordings, the pipeline cache, bake caches,
-  editor saves) and native libraries stay on `File`. A read that must see the disk carries a `// disk-io: <reason>`
+  files that edit mode and Studio save) and native libraries stay on `File`. A read that must see the disk carries a `// disk-io: <reason>`
   comment, and `ContentIoAuditTests.RuntimeContentCodeDoesNotCallFileApis` fails on any other `File`/`Directory` read in
   `MainframeEngine/Src` outside its list of user-data and build files.
 - **Games** read their own data files through `ContentFiles` too, so they keep loading once an export packs them.

@@ -1,6 +1,6 @@
 # Studio's window
 
-**Status:** ✅ in `2.0` ([proposal](../proposals/studio-package.md), [ADR 0428](../../memory/decisions/0428-studio-opens-over-the-game.md))
+**Status:** ✅ since 2.0 ([proposal](../proposals/studio-package.md), [ADR 0428](../../memory/decisions/0428-studio-opens-over-the-game.md))
 
 ## Purpose
 

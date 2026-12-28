@@ -249,7 +249,7 @@ else is a build error naming `Material.<field>`. Values come from `ShaderMateria
 | Attribute | Meaning |
 |---|---|
 | `[color]` | A vector authored in sRGB: converted to linear for spatial shaders, kept as written for canvas ones (Godot's non-HDR canvas); on a texture, sampled as sRGB |
-| `[range(a, b)]` | The range an editor offers (stored nowhere yet) |
+| `[range(a, b)]` | The range a tool offers (stored nowhere yet) |
 | `[filter(Filter.Nearest)]`, `Filter.Linear` | A texture's filter over the texture's own sampling |
 | `[repeat(Repeat.Enabled)]`, `Repeat.Disabled` | A texture's repeat |
 | `[defaultTexture(DefaultTexture.Black)]`, `.Transparent`, `.Normal` | What an unset texture samples (white without it; `Normal` is linear data) |

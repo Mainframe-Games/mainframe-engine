@@ -26,7 +26,7 @@ publish would create.
 
 `-p:MainframeEngineVersion=X.Y.Z` sets the engine's projects' version alone (`Directory.Build.props`), so a build that
 stamps another version on its own projects keeps the engine's. `EngineInfo.Version` is the
-engine's version: the editor link handshake carries it, and the package
+engine's version: the handshake with a tool carries it, and the package
 ([distribution via NuGet](distribution-nuget.md)) uses it as its package version.
 
 ## Publishing
@@ -71,7 +71,7 @@ flowchart LR
   `bin/`/`obj/`, failing on LFS pointer files) under a top folder `MainframeEngine.Demo/` as
   `MainframeEngine.Demo-vX.Y.Z.zip` (plus a generated `Directory.Packages.props` with the versions of the packages the
   Demo references, read from the repo's, since the Demo builds outside it), attached to the release under its versioned
-  name only. The Forest and Neon zips release from
+  name only. The Forest and Neon have no release: they are built from source in
   [mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase).
 
 ## Release notes

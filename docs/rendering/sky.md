@@ -130,7 +130,7 @@ are Earth's: each coefficient scales Hillaire's Earth value by its ratio to Godo
 **The sun** is the world's first `DirectionalLightSource` (towards its +Z axis, Godot's rule for sky shaders), with the light's
 colour × `Energy` as the sun's illuminance; without one, `Sky.SunDirection` and `Sky.SunColor` at energy 1. The
 procedural sky still uses only `Sky.Sun*` (unchanged). A light's colour is authored ([Forest decision
-9](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#decisions)) unless something tints it: `PhysicalSkySettings.SunTransmittance(direction)` gives the linear
+9](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#decisions)) unless something tints it: `PhysicalSkySettings.SunTransmittance(direction)` gives the linear
 fraction of sunlight that reaches the camera through the atmosphere (zero below the horizon), and
 `DirectionalLightSource.SkyIlluminance` (xyz sRGB colour, w energy; null by default) replaces the light's colour × energy as
 the sky's sun. A light whose colour already carries the transmittance sets `SkyIlluminance` to the untinted sunlight, so

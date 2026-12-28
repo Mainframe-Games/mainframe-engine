@@ -152,7 +152,7 @@ A [`Character3D`](../physics/physics.md#characters-of-entities) and a `Character
   on a lift that ping-pongs up to a landing, a ferry between two pads, a turntable (`Turntable`, a
   kinematic body that a system turns), a guard (`Guard3D`) on a patrol route with the hinted query, and a closed
   camera rail the panel can ride. `Dotted` shows each curve.
-- The Forest ([Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md)): the fly-over (`ForestCameras`) is a closed `Curve3D` through the benchmark's
+- The Forest ([Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md)): the fly-over (`ForestCameras`) is a closed `Curve3D` through the benchmark's
   points sampled by arc length, still lifted 1.5 m clear of the ground and water per baked point; the benchmark
   (`ForestBenchmark`) flies an open `Curve3D` through the same points at a steady speed. Their own Catmull-Rom loops
   and arc-length tables are gone.
@@ -175,7 +175,7 @@ and the guards' laps. `PathBenchmarks` times the queries, 1 000 and 10 000 follo
   outward and lifts do not fight recovery.
 - **Closed up-vector seams** spread the twist evenly; no seam-tilt option (open question 6). Followers in the physics
   callback are not interpolated themselves; put visuals under the body (open question 3). `Closed` rivers stay
-  rejected (open question 5). `UpVectorEnabled` stays off on the resource and on for curves the editor creates (open
+  rejected (open question 5). `UpVectorEnabled` stays off on the resource  (open
   question 1); the follower extensions stay on the follower (open question 2).
 - **Benchmarks** were not added to `baseline.json` at first: it is recorded only on the quiet reference machine. They
   joined it in the 2026-12-16 re-record.

@@ -190,4 +190,4 @@ The `mfgame` template has a level and a prefab in this format, which `build/temp
 
 - `mfe upgrade` leaves these files alone: old component versions are brought along when a game loads them.
 - A model that changes on disk is new to those who load it after that, not to what is spawned.
-- Reloading a scene from the editor replaces the entities of the scene. What systems made is left.
+- Reloading a scene on a tool's command replaces the entities of the scene. What systems made is left.

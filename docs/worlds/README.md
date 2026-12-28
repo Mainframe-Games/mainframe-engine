@@ -1,7 +1,8 @@
 # Terrain and worlds
 
-Outdoor worlds are built from three systems that know about each other. A terrain draws and collides a heightmap
-with painted layers, foliage and placed objects. Water covers ponds, lakes, rivers that carve the terrain, and an
+Outdoor worlds are built from systems that know about each other. A terrain draws and collides a heightmap
+with painted layers, foliage and placed objects. A recipe makes whole landscapes with water-worn slopes and rivers, and
+a world of tiles makes many kilometres of them around the player while the game runs. Water covers ponds, lakes, rivers that carve the terrain, and an
 open ocean with waves that gameplay can query. Trees are generated from a seed and scattered as forests with levels of
 detail and wind.
 
@@ -22,10 +23,9 @@ detail and wind.
 Proposals for work that is not built yet, or that records how a shipped feature was designed.
 
 - [Terrain](../proposals/terrain.md): the proposal the terrain was built from
-- [Terrain generation](../proposals/terrain-generation.md): the plan for what is still to come there: the look, and a panel in edit mode
+- [Terrain generation](../proposals/terrain-generation.md): the plan the landscapes and worlds of tiles were built from
 - [Water](../proposals/water.md): the proposal the water was built from
-- [A beach that simulates its water and sand](../proposals/beach-simulation-demo.md): a demo with flowing water, wet sand
-  and floating bodies on the GPU
+- [A beach that simulates its water and sand](../proposals/beach-simulation-demo.md): how the [Beach](../../Examples/Beach) example and the surf were built
 
 ## Related
 

@@ -105,8 +105,7 @@ The debug draw of a pull puts anchor A at the target, with a cross and the targe
 the frame's three axes, a track with ticks per limited linear axis, and an arc with its ends and the current angle per limited angular axis (about X from Y towards Z, about Y from Z
 towards X, about Z from X towards Y), red when a locked or limited axis is more than 5 cm or 5° past what it allows.
 
-The dev overlay's Physics panel shows joints (those that hold) and joints broken per second. The editor's warnings, buttons and limit handles
-were for the joint nodes of 1.x and are gone with them.
+The dev overlay's Physics panel shows joints (those that hold) and joints broken per second.
 
 ## Ragdolls
 
@@ -151,9 +150,8 @@ On an M5, one thread (`JointBenchmarks`): a chain of 100 pins 104 µs, 100 six-D
   (Euler round trips, angles between rotations), and `JointAllocationTests` (370 3D joints, 50 of them with six axes).
 - **Render test** `physics-joints`: a hinged bridge, a cone-twist mannequin and a broken weld with the joint debug
   draw, frame 90 .
-- **Demo** (`PhysicsJointsSceneTests`): the bridge holds, the sign's weld breaks and resets, the mannequin falls and
-  stands, the gimbal tilts within its limits and springs back level, the active character (`ActiveRagdollSceneTests`,
-  one substep) stands with its pelvis and head within 5 and 10 cm, staggers more than 10 cm when pushed and is back within
+- **Demo** (`Physics3DSceneTests`, `Physics2DSceneTests`, `ProceduralLocomotionSceneTests`): the bridge holds, the sign's weld breaks and resets, the mannequin falls and
+  stands, the gimbal tilts within its limits and springs back level, the active character stands with its pelvis and head within 5 and 10 cm, staggers more than 10 cm when pushed and is back within
   5 cm in 1.5 s, falls when let go, and moves one arm alone, the drawer stops at 0.4 m and soft-closes, the chain
   hangs, the car drives and turns, the lift follows its target within 10 px carrying its crates, the skinned character
   ragdolls with its joints holding.

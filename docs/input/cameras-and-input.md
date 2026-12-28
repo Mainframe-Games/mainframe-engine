@@ -132,9 +132,9 @@ project's map taken before any change as the defaults). Proposal: [Save games an
 rebinding](../proposals/save-and-settings.md#key-rebinding).
 
 - **Actions** carry what a settings menu needs, stored in `project.mfproj` as optional keys of each action (no format
-  bump) and edited on the editor's Input Map page: `Label` (`"label"`, the text the menu shows and translates; null
+  bump): `Label` (`"label"`, the text the menu shows and translates; null
   shows the name), `Group` (`"group"`, the conflict scope, default empty) and `Rebindable` (`"rebindable": false`
-  locks the action, a lock icon toggle in the editor). `Clone` copies them.
+  locks the action). `Clone` copies them.
 - **Slots.** `InputBinding.DeviceClass` is `KeyboardMouse` (keys, mouse buttons) or `Gamepad` (pad buttons, axis
   directions). Slot *n* of a class is the *n*-th binding of that class in the action's list order, so no extra storage
   is needed: `GetBinding(action, class, slot)` reads it (empty when the slot is empty) and
@@ -181,7 +181,7 @@ neither RmlUi nor the game reacts to the key being bound. It works while the tre
 
 The [Demo](../tools/demo.md) has no free-fly camera: Basic 3D orbits automatically (`OrbitView`), Basic 2D zooms from its
 panel, and the click-driven scenes (Audio 2D, Physics 2D and 3D) map the mouse into the world — canvas units through
-the root viewport's transforms (`CanvasInput`), the ray in `SceneView` for Physics 3D. Number keys 1–6 open the nav
+the root viewport's transforms (`CanvasView.ToCanvas`), the ray in `SceneView` for Physics 3D. Number keys 1–6 open the nav
 bar's categories, Page Down/Up step through the scenes and Escape quits.
 
 Code without a scene can use the math cameras directly; in 2D, mouse movement pans and the wheel zooms.

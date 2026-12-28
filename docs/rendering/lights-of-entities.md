@@ -89,7 +89,7 @@ higher one cast the shadows, and gives the night to the sky and the ambient ligh
 - A world has one. Its sun is the first directional light, whichever was spawned first, so it is the sun of a physical sky.
 - The lights keep what it does not set, such as the size of their shadow maps. They need a `LocalTransform` and no `Parent` that is turned.
 - `DayAmbient` is the ambient energy by day.
-- It stands still while the game is paused, and does nothing in the editor's edit mode.
+- It stands still while the game is paused, and does nothing in [edit mode](../tools/edit-mode.md).
 
 ## Tests
 

@@ -1,6 +1,6 @@
 # Perf runs
 
-**Status:** ✅ shipped on `2.0` (step A2 of [Agent-first tooling](../proposals/agent-tooling.md),
+**Status:** ✅ since 2.0 (step A2 of [Agent-first tooling](../proposals/agent-tooling.md),
 [ADR 0433](../../memory/decisions/0433-frame-times-are-compared-on-one-machine.md))
 
 ## Purpose
