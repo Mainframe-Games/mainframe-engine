@@ -29,7 +29,7 @@ public static partial class OrbitViews
     private static void Circle(ref LocalTransform place, ref OrbitView view, Res<ScheduleTime> time)
     {
         if (!view.Paused)
-            view.Angle += float.DegreesToRadians(view.DegreesPerSecond) * time.Value.Delta;
+            view.Angle += float.DegreesToRadians(view.DegreesPerSecond) * (float)time.Value.Delta;
         place.Translation = new Vector3(MathF.Sin(view.Angle) * view.Radius, view.Height, MathF.Cos(view.Angle) * view.Radius);
         place.Rotation = EntityBuild.Facing(place.Translation, view.Target);
     }

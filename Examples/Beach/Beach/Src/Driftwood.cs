@@ -171,7 +171,7 @@ public static partial class DriftwoodSystems
         var entities = world.Resource<SceneEntities>();
         var (camera, entity) = (entities.Find("camera"), entities.Find("driftwood"));
         ref var wood = ref world.Get<Driftwood>(entity);
-        wood.Seconds += time.Value.Delta;
+        wood.Seconds += (float)time.Value.Delta;
         if (!wood.Fallen && wood.Seconds >= wood.Wait)
         {
             wood.Fallen = true;

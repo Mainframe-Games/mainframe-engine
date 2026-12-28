@@ -8,11 +8,11 @@ public sealed class SceneTreeTests : IDisposable
 {
     private readonly SceneTree _tree = new();
     private readonly List<string> _log = [];
-    private readonly List<float> _steps = [];
+    private readonly List<double> _steps = [];
 
     public void Dispose() => _tree.Shutdown();
 
-    private static GameTime Frame(float dt = 1f / 60f) => new() { DeltaTime = dt, FrameCount = 1 };
+    private static GameTime Frame(double dt = 1.0 / 60) => new() { DeltaTime = dt, FrameCount = 1 };
 
     private void On(Schedule schedule, Action<World> run) => _tree.Schedules.Add(new CallSystem(schedule, run));
 
@@ -22,7 +22,7 @@ public sealed class SceneTreeTests : IDisposable
     {
         public int Steps { get; private set; }
 
-        public void FixedStep(float delta) => Steps++;
+        public void FixedStep(double delta) => Steps++;
 
         public void Dispose()
         {
@@ -50,6 +50,31 @@ public sealed class SceneTreeTests : IDisposable
         Assert.Equal(5, _steps.Count);
         Assert.Equal(5ul, _tree.PhysicsFrames);
         Assert.Equal(4ul, _tree.ProcessFrames);
+    }
+
+    [Fact]
+    public void TheClockOfTheGameIsTheSumOfItsSteps()
+    {
+        var (update, step) = (default(ScheduleTime), default(ScheduleTime));
+        On(Schedule.Update, world => update = world.Resource<ScheduleTime>());
+        On(Schedule.FixedUpdate, world => step = world.Resource<ScheduleTime>());
+
+        for (var i = 0; i < 6; i++)
+            _tree.Tick(Frame(1.0 / 120));
+        Assert.Equal(6 / 120.0, update.Elapsed, 1e-12);
+        Assert.Equal(3 / 60.0, step.Elapsed, 1e-12);
+        Assert.Equal((6ul, 3ul), (update.Tick, step.Tick));
+
+        _tree.Paused = true; // no time passes
+        _tree.Tick(Frame(0.1));
+        Assert.Equal(6 / 120.0, _tree.GameSeconds, 1e-12);
+
+        (_tree.Paused, _tree.TimeScale) = (false, 2f);
+        _tree.Tick(Frame());
+        Assert.Equal((6 / 120.0) + (2 / 60.0), update.Elapsed, 1e-12);
+        Assert.Equal(7ul, update.Tick);
+        Assert.Equal(update.Elapsed, _tree.GameSeconds);
+        Assert.Equal(1.0 / 60 * 2, update.Delta);
     }
 
     [Fact]

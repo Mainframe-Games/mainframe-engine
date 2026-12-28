@@ -9,8 +9,8 @@ internal static class Numbers
     /// <summary>How many numbers a value of a type is; 0 when it is none.</summary>
     public static int CountIn(Type type) =>
         type.IsEnum ? 0
-        : type == typeof(Vector2) || type == typeof(Vector2I) ? 2
-        : type == typeof(Vector3) || type == typeof(Quaternion) ? 3
+        : type == typeof(Vector2) || type == typeof(Vector2I) || type == typeof(Vector2D) ? 2
+        : type == typeof(Vector3) || type == typeof(Vector3D) || type == typeof(Quaternion) ? 3
         : type == typeof(Vector4) || type == typeof(Rect2) ? 4
         : Type.GetTypeCode(type) is >= TypeCode.SByte and <= TypeCode.Double ? 1
         : 0;
@@ -24,6 +24,8 @@ internal static class Numbers
         Vector2I v => index == 0 ? v.X : v.Y,
         Vector3 v => v[index],
         Vector4 v => v[index],
+        Vector2D v => v[index],
+        Vector3D v => v[index],
         Rect2 v => index switch { 0 => v.Position.X, 1 => v.Position.Y, 2 => v.Size.X, _ => v.Size.Y },
         Quaternion q => ToDegrees(q)[index],
         _ => Convert.ToDouble(value, CultureInfo.InvariantCulture),
@@ -41,6 +43,12 @@ internal static class Numbers
                 return index == 0 ? new Vector2I(Whole(number), v.Y) : new Vector2I(v.X, Whole(number));
             case Vector3 v:
                 v[index] = (float)number;
+                return v;
+            case Vector2D v:
+                v[index] = number;
+                return v;
+            case Vector3D v:
+                v[index] = number;
                 return v;
             case Vector4 v:
                 v[index] = (float)number;

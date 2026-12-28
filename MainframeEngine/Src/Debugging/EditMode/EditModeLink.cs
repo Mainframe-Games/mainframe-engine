@@ -20,7 +20,7 @@ internal interface IEngineTool : IDisposable
 
     /// <summary>Once a frame while it is open or <see cref="IsBusy"/>, before the tree's tick, also when the game stands still.</summary>
     /// <param name="delta">Real seconds.</param>
-    void Update(float delta);
+    void Update(double delta);
 
     /// <summary>What a device sent, instead of the game.</summary>
     void HandleInput(InputEvent inputEvent);

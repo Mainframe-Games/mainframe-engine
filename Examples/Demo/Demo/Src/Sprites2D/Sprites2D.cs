@@ -69,7 +69,7 @@ public static partial class Sprites2D
         if (pages.Value[scene.Value["panel"]].Get(s_paused, false))
             return;
         ref var x = ref place.Translation.X;
-        x += (patrol.Back ? -patrol.Speed : patrol.Speed) * time.Value.Delta;
+        x += (patrol.Back ? -patrol.Speed : patrol.Speed) * (float)time.Value.Delta;
         if (x > patrol.MaxX || x < patrol.MinX)
         {
             patrol.Back = !patrol.Back;

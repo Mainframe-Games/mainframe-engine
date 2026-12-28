@@ -19,7 +19,7 @@ internal interface IDebugServer : IDisposable
 internal interface IHotReload : IDisposable
 {
     /// <summary>Applies what changed on disk, on the main thread, before the frame that this update is of.</summary>
-    void Update(float delta);
+    void Update(double delta);
 }
 
 /// <summary>What the host gives the debug server.</summary>

@@ -68,7 +68,7 @@ public sealed partial class NavigationScene(HostOptions host) : RenderTestGame(h
         if (agent.State != PathAgentState.Following)
             return;
         var to = agent.Next - place.Translation;
-        var step = 90f * time.Value.Delta;
+        var step = 90f * (float)time.Value.Delta;
         place.Translation += to.Length() <= step ? to : Vector2.Normalize(to) * step;
     }
 }

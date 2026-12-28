@@ -22,7 +22,7 @@ public sealed class TimeScaleTests : IDisposable
     [Fact]
     public void ProcessAndPhysicsDeltasScaleButThePhysicsStepCountDoesNot()
     {
-        var (frame, step) = (0f, 0f);
+        var (frame, step) = (0.0, 0.0);
         _h.Tree.Schedules.Add(new CallSystem(Schedule.Update, world => frame = world.Resource<ScheduleTime>().Delta));
         _h.Tree.Schedules.Add(new CallSystem(Schedule.FixedUpdate, world => step = world.Resource<ScheduleTime>().Delta));
         _h.Tree.TimeScale = 8;
@@ -95,7 +95,7 @@ public sealed class TimeScaleTests : IDisposable
         Assert.Equal(8f, options.TimeScale);
         var engine = options.Apply(new EngineOptions { GameName = "Test" });
         Assert.Equal(8f, engine.TimeScale);
-        Assert.Equal(1f / 60, engine.FixedDeltaTime);
+        Assert.Equal(1.0 / 60, engine.FixedDeltaTime);
         Assert.Equal(1f, GameHostOptions.Parse([]).Apply(new EngineOptions { GameName = "Test" }).TimeScale);
         Assert.Throws<ArgumentException>(() => GameHostOptions.Parse(["--time-scale", "-2"]));
         Assert.Throws<ArgumentException>(() => GameHostOptions.Parse(["--time-scale", "fast"]));

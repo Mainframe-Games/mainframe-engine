@@ -83,6 +83,35 @@ public struct WorldPosition(WorldCell cell, Vector3 offset) : IEquatable<WorldPo
     /// <summary>Metres from the middle of the cell.</summary>
     public Vector3 Offset = offset;
 
+    /// <summary>The place that is <paramref name="metres"/> from the middle of cell (0, 0, 0), as cell and offset.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">It is not a number, or farther out than cells go: 137 million kilometres.</exception>
+    public WorldPosition(Vector3D metres)
+        : this(default, default) => (Cell, Offset) = Split(metres);
+
+    /// <summary>Metres from the middle of cell (0, 0, 0): exact to a tenth of a millimetre as far out as cells go.</summary>
+    public readonly Vector3D ToVector3D() => (new Vector3D(Cell.X, Cell.Y, Cell.Z) * WorldCell.Size) + Offset;
+
+    /// <summary>How far two places are apart, in metres, however far that is.</summary>
+    public static double Distance(WorldPosition a, WorldPosition b) => Difference(a, b).Length();
+
+    /// <summary>From <paramref name="b"/> to <paramref name="a"/> in metres, for places that are far apart; the operator gives floats.</summary>
+    public static Vector3D Difference(WorldPosition a, WorldPosition b) =>
+        (new Vector3D((double)a.Cell.X - b.Cell.X, (double)a.Cell.Y - b.Cell.Y, (double)a.Cell.Z - b.Cell.Z) * WorldCell.Size) + ((Vector3D)a.Offset - b.Offset);
+
+    private static (WorldCell Cell, Vector3 Offset) Split(Vector3D metres)
+    {
+        var (x, y, z) = (Of(metres.X), Of(metres.Y), Of(metres.Z));
+        return (new WorldCell(x.Cell, y.Cell, z.Cell), new Vector3(x.Offset, y.Offset, z.Offset));
+
+        static (int Cell, float Offset) Of(double metres)
+        {
+            var cell = Math.Floor((metres / WorldCell.Size) + 0.5);
+            if (!(Math.Abs(cell) <= int.MaxValue))
+                throw new ArgumentOutOfRangeException(nameof(metres), metres, "No cell reaches there.");
+            return ((int)cell, (float)(metres - (cell * WorldCell.Size)));
+        }
+    }
+
     /// <summary>The same position with the cell it is in, so that the offset is at most 32 m on every axis.</summary>
     public readonly WorldPosition Normalized()
     {
@@ -109,6 +138,16 @@ public struct WorldPosition(WorldCell cell, Vector3 offset) : IEquatable<WorldPo
     /// <summary>The position <paramref name="offset"/> metres on, normalised.</summary>
     public static WorldPosition operator +(WorldPosition position, Vector3 offset) =>
         new WorldPosition(position.Cell, position.Offset + offset).Normalized();
+
+    /// <summary>The position <paramref name="offset"/> metres on, normalised, however far that is.</summary>
+    public static WorldPosition operator +(WorldPosition position, Vector3D offset)
+    {
+        var step = new WorldPosition(offset + position.Offset);
+        checked
+        {
+            return new WorldPosition(new WorldCell(position.Cell.X + step.Cell.X, position.Cell.Y + step.Cell.Y, position.Cell.Z + step.Cell.Z), step.Offset);
+        }
+    }
 
     public static bool operator ==(WorldPosition a, WorldPosition b) => a.Equals(b);
 

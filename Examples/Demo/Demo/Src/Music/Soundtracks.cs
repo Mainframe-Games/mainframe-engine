@@ -66,6 +66,6 @@ public static partial class Soundtracks
                 picture.Beat(it.Beat);
         }
 
-        picture.Show(now, time.Value.Delta);
+        picture.Show(now, (float)time.Value.Delta);
     }
 }

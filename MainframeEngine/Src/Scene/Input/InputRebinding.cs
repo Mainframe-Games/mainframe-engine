@@ -89,5 +89,5 @@ public sealed class InputRebinding
 
     internal bool Handle(InputEvent inputEvent) => _capture.Handle(inputEvent);
 
-    internal void Process(float delta) => _capture.Process(delta);
+    internal void Process(double delta) => _capture.Process(delta);
 }

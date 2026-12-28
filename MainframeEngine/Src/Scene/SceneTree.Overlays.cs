@@ -25,7 +25,7 @@ public sealed partial class SceneTree
         return null;
     }
 
-    private void ProcessOverlays(float delta)
+    private void ProcessOverlays(double delta)
     {
         foreach (var overlay in _overlays)
         {

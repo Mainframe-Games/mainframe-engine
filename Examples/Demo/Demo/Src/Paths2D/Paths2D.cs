@@ -85,7 +85,7 @@ public static partial class Paths2D
         var distance = way.Length();
         if (distance <= 1e-3f)
             return;
-        place.Translation += way * (MathF.Min(guard.Speed * Pace.Of(pages.Value, scene.Value) * time.Value.Delta, distance) / distance);
+        place.Translation += way * (MathF.Min(guard.Speed * Pace.Of(pages.Value, scene.Value) * (float)time.Value.Delta, distance) / distance);
         place.Rotation = MathF.Atan2(way.Y, way.X);
     }
 

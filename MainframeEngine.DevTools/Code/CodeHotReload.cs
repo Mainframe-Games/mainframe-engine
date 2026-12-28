@@ -77,7 +77,7 @@ internal sealed class CodeHotReload : IHotReload
     /// <summary>Builds the game's code as it is on disk now, and reloads it when that is done.</summary>
     public void Reload() => _wanted = true;
 
-    public void Update(float delta)
+    public void Update(double delta)
     {
         _updates.Apply();
         if (_build is null && _wanted)

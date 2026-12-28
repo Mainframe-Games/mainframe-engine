@@ -52,6 +52,18 @@ public sealed class DayCycleTests : IDisposable
         }
     }
 
+    // As floats, the step of a fast frame was lost at once in the hours, and a long day never went on.
+    [Fact]
+    public void ALongDayPassesAtAnyFrameRate()
+    {
+        const double year = 365 * 86400.0;
+        var day = Spawn(new DayCycle { DayLengthSeconds = year, TimeOfDay = 23 });
+        for (var i = 0; i < 1000; i++)
+            _tree.Tick(new GameTime { DeltaTime = 1.0 / 1000 });
+
+        Assert.Equal(23 + (24 / year), World.Read<DayCycle>(day).TimeOfDay, 1e-11);
+    }
+
     [Fact]
     public void TheSunReddensAndGoesOutAtTheHorizon()
     {
@@ -113,8 +125,8 @@ public sealed class DayCycleTests : IDisposable
         var after = At(day, 24.01f); // over 24 is the next day
         Assert.InRange(after.SunSteps - before.SunSteps, 0, 1);
         Assert.True(MathF.Abs(Quaternion.Dot(turn, World.Read<LocalTransform>(after.Sun).Rotation)) > 0.99996f);
-        Assert.Equal((23f, 1f, 0f), (DayCycle.Wrap(-1f), DayCycle.Wrap(25f), DayCycle.Wrap(48f)));
-        Assert.InRange(DayCycle.Wrap(-1e-9f), 0f, 23.999999f);
+        Assert.Equal((23.0, 1.0, 0.0), (DayCycle.Wrap(-1), DayCycle.Wrap(25), DayCycle.Wrap(48)));
+        Assert.InRange(DayCycle.Wrap(-1e-20), 0, Math.BitDecrement(24.0));
     }
 
     [Fact]

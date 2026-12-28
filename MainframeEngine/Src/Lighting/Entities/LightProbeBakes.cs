@@ -225,7 +225,7 @@ public sealed class LightProbeBakes
             {
                 var cycle = chunk.ReadColumn<DayCycle>()[0];
                 var radiance = world.TryGet<DirectionalLightSource>(cycle.Sun, out var light) ? ColorSpace.SrgbToLinear(light.Color) * light.Energy : Vector3.Zero;
-                sun = new ProbeSun(new ProbeSunPath(cycle.Latitude, cycle.DayOfYear, cycle.NorthDegrees), cycle.SunSteps, cycle.StepTimeOfDay, radiance);
+                sun = new ProbeSun(new ProbeSunPath(cycle.Latitude, cycle.DayOfYear, cycle.NorthDegrees), cycle.SunSteps, (float)cycle.StepTimeOfDay, radiance);
                 return true;
             }
 

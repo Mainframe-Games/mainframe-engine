@@ -435,7 +435,7 @@ public sealed record GameHostOptions
             options.MaxFrames = MaxFrames;
         options.LoadsCellsHere = !AsyncCells && (SyncLoad || FixedFps > 0);
         if (FixedFps > 0)
-            options.FixedDeltaTime = 1f / FixedFps;
+            options.FixedDeltaTime = 1.0 / FixedFps;
         options.TimeScale = TimeScale;
         if (Hidden)
             options.WindowVisible = false;

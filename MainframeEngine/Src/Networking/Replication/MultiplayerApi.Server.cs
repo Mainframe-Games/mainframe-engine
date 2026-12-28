@@ -102,7 +102,7 @@ public sealed partial class MultiplayerApi
     // Frame (server)
     // ------------------------------------------------------------------------------------------------
 
-    private void ServerProcess(float delta)
+    private void ServerProcess(double delta)
     {
         CheckPeerTimeouts();
 

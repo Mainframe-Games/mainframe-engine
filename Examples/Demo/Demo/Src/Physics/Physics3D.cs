@@ -81,8 +81,8 @@ public static partial class Physics3D
     [System(Schedule.FixedUpdate)]
     private static void Push(ref Pusher3D pusher, ref BodyVelocity3D velocity, Res<ScheduleTime> time)
     {
-        pusher.Time += time.Value.Delta;
-        velocity.Linear = new Vector3(MathF.Cos(pusher.Time * 0.6f) * pusher.Amplitude * 0.6f, velocity.Linear.Y - 9.81f * time.Value.Delta, 0f);
+        pusher.Time += (float)time.Value.Delta;
+        velocity.Linear = new Vector3(MathF.Cos(pusher.Time * 0.6f) * pusher.Amplitude * 0.6f, velocity.Linear.Y - 9.81f * (float)time.Value.Delta, 0f);
     }
 
     [System(Schedule.FixedUpdate)]

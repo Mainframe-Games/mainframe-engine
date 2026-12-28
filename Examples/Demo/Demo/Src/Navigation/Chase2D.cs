@@ -118,7 +118,7 @@ public static partial class Chase2D
     {
         var goal = rolling.Back ? rolling.A : rolling.B;
         var way = goal - place.Translation;
-        if (way.Length() <= rolling.Speed * time.Value.Delta)
+        if (way.Length() <= rolling.Speed * (float)time.Value.Delta)
         {
             place.Translation = goal;
             rolling.Back = !rolling.Back;

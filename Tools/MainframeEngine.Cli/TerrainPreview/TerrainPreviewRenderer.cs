@@ -27,7 +27,7 @@ internal sealed class TerrainPreviewRenderer : Engine
             WindowVisible = false,
             EnableFrameCapture = true,
             VSync = false,
-            FixedDeltaTime = 1f / 60f,
+            FixedDeltaTime = 1.0 / 60,
             MaxFrames = views.Count * 400 + 240, // a safety net: never hang
             Audio = new AudioOptions { Device = AudioDeviceMode.Null, BusLayoutPath = null },
             DevOverlayVisible = false,

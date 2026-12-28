@@ -185,7 +185,7 @@ public sealed class CrashPrompt : UiOverlay
         _model?.Dirty("sending");
     }
 
-    internal override void Process(float delta)
+    internal override void Process(double delta)
     {
         if (_sending is not { IsCompleted: true } sending)
             return;

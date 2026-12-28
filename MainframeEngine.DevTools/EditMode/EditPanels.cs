@@ -168,7 +168,7 @@ internal sealed class EditPanels : ToolShell
     }
 
     // The tree's time, which stands still in here: edit mode calls Update.
-    internal override void Process(float delta)
+    internal override void Process(double delta)
     {
     }
 

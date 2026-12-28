@@ -82,15 +82,15 @@ public partial class CharacterBenchmarks
     [System(Schedule.FixedUpdate)]
     [With(typeof(Character2D))]
     private static void Steer2D(ref BodyVelocity2D velocity, Res<ScheduleTime> time) =>
-        velocity.Linear = new Vector2(Pace.X, velocity.Linear.Y + 980f * time.Value.Delta);
+        velocity.Linear = new Vector2(Pace.X, velocity.Linear.Y + 980f * (float)time.Value.Delta);
 
     [System(Schedule.FixedUpdate)]
     [With(typeof(Character3D))]
     private static void Steer(ref BodyVelocity3D velocity, Res<ScheduleTime> time)
     {
         // It turns by the same angle every step from the way it went last.
-        var angle = MathF.Atan2(velocity.Linear.Z, velocity.Linear.X) + time.Value.Delta;
-        velocity.Linear = WalkAt(angle, velocity.Linear.Y - 9.81f * time.Value.Delta);
+        var angle = MathF.Atan2(velocity.Linear.Z, velocity.Linear.X) + (float)time.Value.Delta;
+        velocity.Linear = WalkAt(angle, velocity.Linear.Y - 9.81f * (float)time.Value.Delta);
     }
 
     [GlobalCleanup]

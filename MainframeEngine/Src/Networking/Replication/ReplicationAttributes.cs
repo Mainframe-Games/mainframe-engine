@@ -7,7 +7,7 @@ namespace MainframeEngine;
 /// reflection runs.
 /// </summary>
 /// <remarks>
-/// Supported types: <c>bool</c>, integer and floating-point primitives, <c>decimal</c>, <c>char</c>, enums, <c>Vector2/3/4</c>, <c>Quaternion</c>,
+/// Supported types: <c>bool</c>, integer and floating-point primitives, <c>decimal</c>, <c>char</c>, enums, <c>Vector2/3/4</c>, <c>Vector2D/3D</c>, <c>Quaternion</c>,
 /// <c>System.Drawing.Color</c>, <see cref="Transform3D"/>, <see cref="Transform2D"/>, <see cref="Networking.PeerId"/> and structs implementing both
 /// <see cref="Networking.INetworkTransferable"/> and <see cref="IEquatable{T}"/>. A component may have at most 64.
 /// </remarks>
@@ -17,7 +17,7 @@ public sealed class ReplicatedAttribute : Attribute
     /// <summary>
     /// Clients render the value <see cref="Networking.MultiplayerApi.InterpolationDelay"/> in the past, blending
     /// between snapshots (and extrapolating briefly when they are late) instead of snapping. For <c>float</c>,
-    /// <c>double</c>, <c>Vector2/3/4</c> and <c>Quaternion</c> (slerp).
+    /// <c>double</c>, <c>Vector2/3/4</c>, <c>Vector2D/3D</c> and <c>Quaternion</c> (slerp).
     /// </summary>
     public bool Interpolate { get; set; }
 }

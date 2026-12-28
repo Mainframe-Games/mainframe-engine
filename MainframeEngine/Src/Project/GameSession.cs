@@ -20,7 +20,7 @@ public sealed class GameSession : IDisposable
 
     private EditorLinkLogSink? _linkSink;
     private EditorLinkCrashSink? _crashSink;
-    private float _sinceStatus;
+    private double _sinceStatus;
     private float _framesPerSecond;
     private GameRunState _reportedState = GameRunState.Starting;
     private bool _disposed;

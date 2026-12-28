@@ -25,7 +25,7 @@ internal sealed class Animators : IJobChunk
     private int _targetsVersion;
     private ulong _lastTargets;
     private uint _step;
-    private float _delta;
+    private double _delta;
 
     public Animators(World world)
     {
@@ -134,7 +134,7 @@ internal sealed class Animators : IJobChunk
     /// <param name="delta">Seconds.</param>
     /// <param name="fixedStep">Which animators: those with this <see cref="Animator.FixedStep"/>.</param>
     /// <param name="jobs">The workers; null for the shared ones.</param>
-    public void Advance(float delta, bool fixedStep, JobScheduler? jobs = null)
+    public void Advance(double delta, bool fixedStep, JobScheduler? jobs = null)
     {
         using var scope = s_marker.Auto();
         FindTargets();

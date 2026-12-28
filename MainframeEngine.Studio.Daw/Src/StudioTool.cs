@@ -66,7 +66,7 @@ internal sealed class StudioTool : IStudio, IDebugMethods
             _tree.Release();
     }
 
-    public void Update(float delta)
+    public void Update(double delta)
     {
         if (_window!.WantsToClose)
         {
@@ -76,7 +76,7 @@ internal sealed class StudioTool : IStudio, IDebugMethods
 
         _wasAsked = _window.IsDialogOpen;
         _tree.Frames.Request(); // a game that draws on demand draws every frame meanwhile
-        _window.Update(delta);
+        _window.Update((float)delta);
     }
 
     public void HandleInput(InputEvent inputEvent) => _window!.HandleInput(inputEvent);

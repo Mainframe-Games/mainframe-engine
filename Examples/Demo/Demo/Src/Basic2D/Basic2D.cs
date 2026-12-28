@@ -53,7 +53,7 @@ public static partial class Basic2D
     private static void Turn(ref LocalTransform2D place, ResMut<UiPages> pages, Res<SceneEntities> scene, Res<ScheduleTime> time)
     {
         if (!pages.Value[scene.Value["panel"]].Get(s_paused, false))
-            place.Rotation += float.DegreesToRadians(DegreesPerSecond) * time.Value.Delta;
+            place.Rotation += float.DegreesToRadians(DegreesPerSecond) * (float)time.Value.Delta;
     }
 
     [System]
@@ -61,7 +61,7 @@ public static partial class Basic2D
     private static void Shine(in Drawing drawing, ResMut<UiPages> pages, Res<SceneEntities> scene, Res<ScheduleTime> time)
     {
         if (!pages.Value[scene.Value["panel"]].Get(s_paused, false))
-            (drawing.Picture.Value as SunRays)?.Advance(time.Value.Delta);
+            (drawing.Picture.Value as SunRays)?.Advance((float)time.Value.Delta);
     }
 
     [System]

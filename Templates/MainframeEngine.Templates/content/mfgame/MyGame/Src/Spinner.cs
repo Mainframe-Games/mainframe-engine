@@ -18,12 +18,12 @@ public static partial class SpinSystems
     /// <summary>The "spin_faster" and "spin_slower" actions come from the input map in project.mfproj.</summary>
     [System]
     private static void Steer(ref Spinner spinner, Res<InputState> input, Res<ScheduleTime> time) =>
-        spinner.DegreesPerSecond += input.Value.GetAxis("spin_slower", "spin_faster") * 90f * time.Value.Delta;
+        spinner.DegreesPerSecond += input.Value.GetAxis("spin_slower", "spin_faster") * 90f * (float)time.Value.Delta;
 
     [System, After(typeof(SpinSystems), nameof(Steer))]
     private static void Spin(ref LocalTransform transform, in Spinner spinner, Res<ScheduleTime> time)
     {
-        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(spinner.DegreesPerSecond * time.Value.Delta));
+        var turn = Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(spinner.DegreesPerSecond * (float)time.Value.Delta));
         transform.Rotation = Quaternion.Normalize(turn * transform.Rotation);
     }
 }

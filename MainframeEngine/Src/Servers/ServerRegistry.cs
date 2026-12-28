@@ -16,7 +16,7 @@ public interface IFrameServer : IServer
 /// <summary>A server that steps with the fixed physics tick, after <see cref="Ecs.Schedule.FixedUpdate"/> (physics).</summary>
 public interface IFixedStepServer : IServer
 {
-    void FixedStep(float delta);
+    void FixedStep(double delta);
 }
 
 /// <summary>

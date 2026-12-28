@@ -10,7 +10,16 @@ namespace MainframeEngine;
 public struct ScheduleTime
 {
     /// <summary>Seconds of game time: the fixed step in <see cref="Schedule.FixedUpdate"/>, the frame's in the others.</summary>
-    public float Delta;
+    public double Delta;
+
+    /// <summary>
+    /// Seconds of game time since the tree began, with this step: the sum of the deltas that <see cref="Schedule.Update"/> had, or the fixed steps' in
+    /// <see cref="Schedule.FixedUpdate"/>. Stands still while the game does. As a double it is exact to a microsecond after a hundred years.
+    /// </summary>
+    public double Elapsed;
+
+    /// <summary>Which step of its schedule this is: frames in <see cref="Schedule.Update"/>, fixed steps in <see cref="Schedule.FixedUpdate"/>, from 1 on.</summary>
+    public ulong Tick;
 }
 
 /// <content>The tree's ECS world and schedules (docs/engine/ecs.md#in-a-scene-tree).</content>
@@ -119,12 +128,14 @@ public sealed partial class SceneTree
         return _world;
     }
 
-    private void RunSchedule(Schedule schedule, float delta)
+    private void RunSchedule(Schedule schedule, double delta)
     {
         if (_schedules is null || _schedules.Count(schedule) == 0)
             return;
         _world!.Skeletons.Prepare();
-        _world.SetResource(new ScheduleTime { Delta = delta });
+        _world.SetResource(schedule == Schedule.FixedUpdate
+            ? new ScheduleTime { Delta = delta, Elapsed = FixedSeconds, Tick = FixedSteps }
+            : new ScheduleTime { Delta = delta, Elapsed = GameSeconds, Tick = GameFrames });
         var paused = Paused;
         _world.Resource<GamePause>().Paused = paused;
         _world.Resource<SettingsScreen>().Open = Overlay<SettingsMenu>() is not null;
@@ -172,7 +183,7 @@ public sealed partial class SceneTree
     }
 
     /// <summary>The systems that finish the frame's transforms, then the transforms themselves.</summary>
-    private void PostUpdateWorld(float delta)
+    private void PostUpdateWorld(double delta)
     {
         if (_world is null)
             return;
@@ -180,7 +191,7 @@ public sealed partial class SceneTree
         Animate(delta, fixedStep: false);
         MoveSun(delta);
         if (!Paused)
-            _world.Walkers.Process(this, delta);
+            _world.Walkers.Process(this, (float)delta);
         RunSchedule(Schedule.PostUpdate, delta);
         if (_schedules is not null && _schedules.Count(Schedule.PostUpdate) > 0)
             return; // ends by working them out
@@ -206,7 +217,7 @@ public sealed partial class SceneTree
     }
 
     // The clips of the entities, while nothing stands still.
-    private void Animate(float delta, bool fixedStep)
+    private void Animate(double delta, bool fixedStep)
     {
         if (_world is null || Paused)
             return;
@@ -216,7 +227,7 @@ public sealed partial class SceneTree
             return;
         _spriteAnimators ??= new SpriteAnimators(_world);
         _spriteAnimators.Advance(delta);
-        _world.SpineFigures.Advance(delta);
+        _world.SpineFigures.Advance((float)delta);
     }
 
     /// <summary>The particles of the entities, for tests; null before the first frame with a world.</summary>
@@ -241,7 +252,7 @@ public sealed partial class SceneTree
     internal void ForgetCanvas() => _canvas = null;
 
     // The entities' lights, decals, probes and camera, once the frame's transforms are done.
-    private void GatherLighting(float delta)
+    private void GatherLighting(double delta)
     {
         if (_world is null)
             return;
@@ -249,32 +260,32 @@ public sealed partial class SceneTree
         _lighting.Gather(); // finds the camera too
         _world.SetResource(SceneView.Of(Root));
         var view = Root.ViewCamera;
-        _world.Terrains.Show(Root.CameraOverride?.Position ?? view?.Eye, delta);
+        _world.Terrains.Show(Root.CameraOverride?.Position ?? view?.Eye, (float)delta);
         _world.Oceans.Show(Root.CameraOverride?.Position ?? view?.Eye, (Root.CameraOverride as PerspectiveCamera)?.FieldOfView ?? view?.Fov ?? 0f, Root.Size.Y);
-        _world.Surfs.Advance(Root.CameraOverride?.Position ?? view?.Eye, Paused ? 0f : delta);
+        _world.Surfs.Advance(Root.CameraOverride?.Position ?? view?.Eye, Paused ? 0f : (float)delta);
         _world.SpineFigures.Gather(Root.World3D, Servers.Render);
         _world.ReferenceGrids.Gather(Root.World3D, Servers.Render);
         _world.Forests.Gather(Root.World3D);
     }
 
     // The 2D camera of the entities, once the frame's transforms are done.
-    private void MoveCanvas(float delta)
+    private void MoveCanvas(double delta)
     {
         if (_world is null)
             return;
         _camera2D ??= new EntityCamera2D(Root, _world);
-        _camera2D.Update(Paused ? 0f : delta);
+        _camera2D.Update(Paused ? 0f : (float)delta);
     }
 
     // The sun and the moon of the entities. A game that starts paused has them too.
-    private void MoveSun(float delta)
+    private void MoveSun(double delta)
     {
         _days ??= new DayCycles(_world!);
         _days.Advance(_world!.HasResource<SceneEnvironment>() ? _world.Resource<SceneEnvironment>() : null, Paused ? 0f : delta);
     }
 
     // The clouds of an environment that is a resource.
-    private void DriftClouds(float delta)
+    private void DriftClouds(double delta)
     {
         if (_world is not null && _world.HasResource<SceneEnvironment>())
             _world.Resource<SceneEnvironment>()?.Advance(delta);
@@ -282,22 +293,22 @@ public sealed partial class SceneTree
 
     // The entities' particles, once the frame's transforms are done: on the CPU now, on the GPU queued for the frame. While the tree is paused they
     // stand still but are still drawn.
-    private void ProcessParticles(float delta)
+    private void ProcessParticles(double delta)
     {
         if (_world is null)
             return;
-        Particles(_world).Process(Paused ? 0f : delta);
+        Particles(_world).Process(Paused ? 0f : (float)delta);
         _particles2D ??= new ParticleEmitters2D(Servers, _world);
-        _particles2D.Process(Paused ? 0f : delta);
+        _particles2D.Process(Paused ? 0f : (float)delta);
     }
 
     // The pictures that entities draw of this world and of others, once all else in this one is where it belongs.
-    private void ProcessViews(float delta)
+    private void ProcessViews(double delta)
     {
         if (_world is null)
             return;
         _views ??= new OffscreenViews(this, _world);
-        _views.Process(Paused ? 0f : delta);
+        _views.Process(Paused ? 0f : (float)delta);
     }
 
     private void DisposeWorld()

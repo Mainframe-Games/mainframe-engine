@@ -92,7 +92,7 @@ public class LitShapesScene(HostOptions host) : RenderTestGame(host)
 
     protected override void UpdateScene(in GameTime gameTime)
     {
-        _spinningBox.RotationDegrees += new Vector3(30f, 45f, 0) * gameTime.DeltaTime;
+        _spinningBox.RotationDegrees += new Vector3(30f, 45f, 0) * (float)gameTime.DeltaTime;
     }
 
     protected override void DisposeScene()

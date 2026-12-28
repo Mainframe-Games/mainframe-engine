@@ -56,8 +56,8 @@ public static partial class CitySystems
         flight.Started |= streaming.Value.IsSettled;
         if (!flight.Started)
             return;
-        transform.Translation.Z -= flight.Speed * time.Value.Delta;
-        transform.Translation.Y = float.Lerp(height, transform.Translation.Y, MathF.Exp(-time.Value.Delta));
+        transform.Translation.Z -= flight.Speed * (float)time.Value.Delta;
+        transform.Translation.Y = float.Lerp(height, transform.Translation.Y, MathF.Exp(-(float)time.Value.Delta));
         RunReport.Check("the world near the camera is there", streaming.Value.IsSettled);
     }
 
@@ -65,7 +65,7 @@ public static partial class CitySystems
     private static void Walk(ref LocalTransform transform, ref Pedestrian pedestrian, Res<ScheduleTime> time)
     {
         var side = pedestrian.HalfSide * 2f;
-        pedestrian.Distance = (pedestrian.Distance + pedestrian.Speed * time.Value.Delta) % (side * 4f);
+        pedestrian.Distance = (pedestrian.Distance + pedestrian.Speed * (float)time.Value.Delta) % (side * 4f);
         var along = pedestrian.Distance % side - pedestrian.HalfSide;
         var place = (int)(pedestrian.Distance / side) switch
         {

@@ -139,7 +139,7 @@ public static partial class PathFollowers
     /// <param name="transform">The entity's transform.</param>
     /// <param name="follower">The follower.</param>
     /// <param name="delta">Seconds.</param>
-    public static void Advance(ref LocalTransform transform, ref PathFollower3D follower, float delta)
+    public static void Advance(ref LocalTransform transform, ref PathFollower3D follower, double delta)
     {
         follower.Event = PathStepEvent.None;
         if (follower.Curve.Value is not { } curve || curve.GetBakedLength() is not (> 0f and var length))
@@ -154,8 +154,8 @@ public static partial class PathFollowers
             transform.Rotation = Quaternion.Normalize(basis.GetRotation());
     }
 
-    /// <inheritdoc cref="Advance(ref LocalTransform, ref PathFollower3D, float)"/>
-    public static void Advance(ref LocalTransform2D transform, ref PathFollower2D follower, float delta)
+    /// <inheritdoc cref="Advance(ref LocalTransform, ref PathFollower3D, double)"/>
+    public static void Advance(ref LocalTransform2D transform, ref PathFollower2D follower, double delta)
     {
         follower.Event = PathStepEvent.None;
         if (follower.Curve.Value is not { } curve || curve.GetBakedLength() is not (> 0f and var length))

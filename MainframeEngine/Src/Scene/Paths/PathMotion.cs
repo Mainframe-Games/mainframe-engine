@@ -43,10 +43,10 @@ internal static class PathMotion
     /// <paramref name="wrap"/>, turns back when <paramref name="pingPong"/> (flipping <paramref name="direction"/>), else
     /// stops; <paramref name="atEnd"/> keeps a stop from reporting twice.
     /// </summary>
-    public static PathStepEvent Step(float progress, float speed, float delta, float length, bool wrap, bool pingPong,
+    public static PathStepEvent Step(float progress, float speed, double delta, float length, bool wrap, bool pingPong,
         ref float direction, ref bool atEnd, out float next)
     {
-        next = progress + speed * direction * delta;
+        next = progress + speed * direction * (float)delta;
         if (wrap)
             return next >= length || next < 0 ? PathStepEvent.Looped : PathStepEvent.None;
 

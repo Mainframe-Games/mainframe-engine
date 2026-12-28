@@ -200,5 +200,5 @@ public sealed partial class ProceduralWalkScene(HostOptions host) : ShadowSceneB
 
     [System(Schedule.FixedUpdate)]
     private static void Fall(ref BodyVelocity3D velocity, in Character3D character, Res<ScheduleTime> time) =>
-        velocity.Linear -= character.Up * (9.81f * time.Value.Delta);
+        velocity.Linear -= character.Up * (9.81f * (float)time.Value.Delta);
 }

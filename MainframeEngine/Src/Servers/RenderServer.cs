@@ -585,7 +585,7 @@ public sealed partial class RenderServer : IServer, ITranslucentDepthAndVelocity
         var requests = TextureRequests || TextureStreaming || meshes.Streamer.Entries.Count > 0;
         meshes.TextureRequests = requests;
         if (requests && camera is not null)
-            meshes.BeginTextureRequests(camera.Position, root.Tree?.ProcessDeltaTime ?? 0f);
+            meshes.BeginTextureRequests(camera.Position, (float)(root.Tree?.ProcessDeltaTime ?? 0));
         else
             meshes.ResetTextureRequestCamera();
     }
