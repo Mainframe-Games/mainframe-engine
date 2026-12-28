@@ -130,7 +130,7 @@ their `LastGpuMilliseconds` read the shared zones. Code that wants GPU timing op
 |---|---|---|
 | `GpuBuffer` | `Create(ctx, size, usage, GpuMemoryUsage)`, `CreateStatic<T>(ctx, data, usage)` | Mapped buffers: `Write<T>`, `MappedSpan`; device-local: `Upload` (upload queue). `Descriptor(offset, range)`. |
 | `GpuImage` | `Create(ctx, GpuImageDesc)` | Optimal tiling, initial layout UNDEFINED, default view over every layer and mip (`ViewType`, optional `ViewFormat` with MUTABLE_FORMAT). `CreateView(...)` for faces/layers (owned). |
-| `GpuTexture` | `Create2D`, `CreateCube`, `Load(path)` (StbImageSharp, `ContentPaths`) | RGBA8 in `TextureColorSpace.Srgb` (`R8G8B8A8_SRGB`) or `Linear` (`R8G8B8A8_UNORM`), optional generated mips, own sampler; `Descriptor` for a combined image sampler. |
+| `GpuTexture` | `Create2D`, `CreateCube`, `Load(path)` (StbImageSharp, `ContentPaths`) | RGBA8 in `TextureColorSpace.Srgb` (`R8G8B8A8_SRGB`) or `Linear` (`R8G8B8A8_UNORM`), optional generated mips, a sampler shared by all textures with the same settings (`SamplerCache`: drivers allow only some thousands); `Descriptor` for a combined image sampler. |
 
 ## Pipeline cache
 

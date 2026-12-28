@@ -81,6 +81,9 @@ flowchart LR
 Every Vulkan call that returns a `Result` in init, per-frame and recreation paths is checked
 (`.Check("vkXxx (what)")` → `VulkanException`).
 
+**Which GPU.** `PickPhysicalDevice` takes only GPUs that can present to the window and have what the renderer needs, and of those a discrete one before an integrated, a virtual and a
+software one (`GpuCandidate`). `MAINFRAME_GPU=<part of its name>` in the environment prefers another one. The log says which it is.
+
 ## Render passes
 
 | Pass | Target | Attachments | Pipelines built against it |
@@ -218,7 +221,6 @@ renderer; renderer-owned objects defer to the deletion queue, so their `Dispose`
 
 ## Known issues
 
-- Physical device selection does not prefer discrete GPUs or check swapchain support.
 - `EndFrame` ends the render pass without checking that one was begun (the engine always begins it).
 - A surface-format change on recreation is fatal (no pipeline-recreation callbacks for the swapchain passes yet).
 

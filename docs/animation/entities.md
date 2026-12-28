@@ -99,7 +99,7 @@ world.Get<Animator>(guard) = new Animator(clips, "walk") { RootBone = "Hips", Fi
 private static void Go(ref LocalTransform place, ref BodyVelocity3D velocity, in Animator animator, Res<ScheduleTime> time)
 {
     var motion = Vector3.Transform(animator.RootPosition, place.Rotation) / time.Value.Delta;
-    velocity.Linear = motion with { Y = velocity.Linear.Y - 9.81f * time.Value.Delta };
+    velocity.Linear = motion with { Y = velocity.Linear.Y - 9.81f * (float)time.Value.Delta };
     place.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, animator.RootYaw);
 }
 ```

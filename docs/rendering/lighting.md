@@ -544,7 +544,7 @@ sunset because the atmosphere says so, not because of a colour curve.
 
 - **Lights.** It has two entities with a `DirectionalLightSource`, `Sun` and `Moon`. Its sun is always the world's first directional light (the physical sky's sun
   and the light shafts' light), all day and night. Neither is ever hidden. Lights are placed by direction only.
-- **Inputs:** `TimeOfDay` (hours, wrapped into [0, 24); solar time), `DayLengthSeconds` (real seconds per 24 h; 0, the
+- **Inputs:** `TimeOfDay` (hours, a double, wrapped into [0, 24); solar time), `DayLengthSeconds` (real seconds per 24 h; 0, the
   default, pauses), `Latitude` (40), `DayOfYear` (172, the June solstice), `NorthDegrees` (rotates the path about +Y),
   `SunStepDegrees` (0.25), `SunIlluminance` (1.2, the sun's energy at full transmittance), `MoonEnergy` (0.25),
   `MoonColor` (0.55, 0.65, 1; sRGB), `NightAmbientFloor` (0.6). **Outputs** for game code: `SunElevation` (degrees),

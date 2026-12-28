@@ -181,7 +181,7 @@ world.Despawn(world.Query<Enemy>());                      // the other way: all 
 ## Change ticks
 
 The world has a clock, `ChangeTick`, starting at 1, and every chunk stores one tick per column: the clock's value at
-the last write to that column in that chunk. A system keeps the tick of its previous run and asks
+the last write to that column in that chunk. Ticks are `ulong`, so they never wrap. A system keeps the tick of its previous run and asks
 `chunk.HasChanged<T>(lastRun)` to skip chunks nobody wrote since.
 
 ```csharp
@@ -409,7 +409,7 @@ The world has these resources from the start:
 
 | Resource | What a system does with it |
 |---|---|
-| `ScheduleTime` | `Res`: the seconds the running schedule advances by |
+| `ScheduleTime` | `Res`: `Delta`, the seconds the running schedule advances by, `Elapsed`, the game's clock, and `Tick`; [in doubles](double-precision.md#time) |
 | `InputState` | `Res`: the [input actions](project-and-gamehost.md#input-actions). "Just pressed" is true for one frame in `Update` and for one step in `FixedUpdate`. `ResMut` to set the `MouseMode` |
 | `SceneView`, `CanvasView` | `Res`: the ray, or the place on the canvas, [under the mouse](#input), and where the camera is |
 | `PhysicsDirectSpaceState3D`, `PhysicsDirectSpaceState2D` | `ResMut`: [rays and other queries](../physics/physics.md#queries) against the bodies of the tree's root |
@@ -485,7 +485,7 @@ paused. Where entities are: [Transforms in the ECS](transforms.md).
 
 ```csharp
 Countdowns.AddSystems(tree.Schedules);                         // counts in Update
-world.Spawn(new Countdown(0.5f), new Turret());                // new Countdown(3f, oneShot: true) stops after the first
+world.Spawn(new Countdown(0.5), new Turret());                // new Countdown(3, oneShot: true) stops after the first
 
 [System(Schedule.Update)]
 static void Fire(in Countdown countdown, ref Turret turret) { if (countdown.TimedOut) turret.Shots++; }

@@ -126,5 +126,5 @@ The first run writes the cells. `mfe run` and `mfe perf` have a fixed frame time
 
 ## Testing
 
-`WorldStreamingTests`: what `Split` writes; what is there in the first frame, near, far and in between; workers; parts per frame; references; meshes that go along; events; a change of level; stand-ins, and that a place never has neither; ground in tiles, under a source that walks over it; a damaged
+`WorldStreamingTests`: what `Split` writes; what is there in the first frame, near, far and in between; workers; parts per frame; references; meshes that go along; events; a change of level; stand-ins, and that a place never has neither; a cell that was told to stop loading and is wanted again; ground in tiles, under a source that walks over it; a damaged
 file; a place far from the origin; an exported pack; 0 B. The render test `streamed-land` walks to and fro over a generated land and limits what the tiles that come allocate.

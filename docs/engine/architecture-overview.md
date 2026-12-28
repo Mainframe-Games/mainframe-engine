@@ -72,7 +72,7 @@ updates its entry here.
   and `.mfpak` packs (`PackWriter`, `PackReader`, `PackContentSource`, AES-256-CTR `PackCipher`; exports ship an encrypted
   `Assets.mfpak`, which `GameHost` mounts with the key the generator compiled into the game from `-p:MainframePackKey`,
   `PackKeys`; the project's `packKey`, format 6; `docs/assets/asset-pipeline.md#packs`, ADRs 0240, 0247)
-- `MainframeEngine/Src/Math/` — 2D value types from GodotSharp (MIT): `Mathf`, `Vector2I`, `Rect2I`, `Color`/`Colors`, Godot's
+- `MainframeEngine/Src/Math/` — `Vector2D`, `Vector3D`, `VectorDoubleOperators` (ADR 0457, `docs/engine/double-precision.md`); 2D value types from GodotSharp (MIT): `Mathf`, `Vector2I`, `Rect2I`, `Color`/`Colors`, Godot's
   `Vector2` members as extensions on `System.Numerics.Vector2` (the one 2D vector). See `docs/math/math.md`
 - `MainframeEngine/Src/Scene/` — `SceneTree` (the frame: `docs/engine/scene-graph-and-nodes.md`), `SceneViewport`, `World3D`, transforms, `NodePath`,
   input events, and what entities show in 2D and 3D (sprites, tiles, paths, terrain, water, particles)

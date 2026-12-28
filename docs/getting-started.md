@@ -190,7 +190,7 @@ public static partial class SpinSystems
 {
     [System]
     private static void Turn(ref LocalTransform place, in Spin spin, Res<ScheduleTime> time) =>
-        place.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(spin.DegreesPerSecond) * time.Value.Delta);
+        place.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, float.DegreesToRadians(spin.DegreesPerSecond) * (float)time.Value.Delta);
 }
 
 var level = ResourceLoader.Load<EntityScene>("Assets/Scenes/Level.mfscene").Spawn(world);

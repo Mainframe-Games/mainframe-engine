@@ -47,7 +47,7 @@ world.SetResource(new SceneEnvironment
 
 [System]
 static void Storm(ResMut<SceneEnvironment> environment, Res<ScheduleTime> time) =>
-    environment.Value.WindStrength += 0.1f * time.Value.Delta;
+    environment.Value.WindStrength += 0.1f * (float)time.Value.Delta;
 ```
 
 It has the [sky](sky.md), ambient and reflected light, wind, [fog](lighting.md) and [post-processing](post-processing.md). Its clouds drift while the game runs and stand still while it is paused.
