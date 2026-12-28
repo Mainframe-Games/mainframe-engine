@@ -31,6 +31,9 @@ requests are welcome.
 It is also an experiment in agentic development: AI coding agents build the engine and its games under my direction. The
 question it tries to answer is whether they can take a game from the ground up, engine included, to something shippable.
 
+The engine was inspired by my work as Technical Producer on the [BRUTAL](https://github.com/ahwootech/BRUTAL) framework at
+RocketWerkz.
+
 ---
 
 ## Why Mainframe?
