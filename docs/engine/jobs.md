@@ -76,7 +76,7 @@ A system that does not take the `World` is a job itself, and a job cannot schedu
 | `JobsProjectSettings` | `Src/Project/ProjectSettings.cs` | The `jobs` section of `project.mfproj` |
 
 `Jobs` is static, like `Profiler` and `Log`, not a server in `Tree.Servers`: worker threads belong to the process, tests
-and tools have no tree, and two engines in one process (render tests, the editor's play mode) must not start two pools.
+and tools have no tree, and two engines in one process (render tests, a tool that plays a game) must not start two pools.
 
 ## API
 

@@ -29,8 +29,8 @@ version as this template package; `--engine-version` picks another release.
 
 ## Player builds
 
-Export presets in `project.mfproj` (the editor's **File › Export…** writes them) describe each player build. The
-`MainframeEngine` package ships `mf-export`, the same exporter the editor runs; `MainframeExportTool` gives its path:
+[Export presets](https://engine.mainframe.games/docs/export/game-export/) in `project.mfproj` describe each player build. The
+`MainframeEngine` package ships the exporter, `mf-export`; `MainframeExportTool` gives its path:
 
 ```bash
 mf_export="$(dotnet msbuild MyGame.Desktop -getProperty:MainframeExportTool)"

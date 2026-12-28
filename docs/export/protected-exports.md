@@ -26,7 +26,7 @@ in. The goal is to remove the low-hanging fruit: no readable files, no decompila
 - Packs are encrypted by default, with a stable key per project, so rebuilds are byte-identical and Steam patches stay
   small.
 - A `nativeAot` preset key, once the engine is trim- and AOT-clean, so shipped game code is machine code.
-- Nothing changes for game code, the editor or Play. Only exports change.
+- Nothing changes for game code or a run from source. Only exports change.
 
 ## Non-goals
 
@@ -157,7 +157,7 @@ Built (2026-11-06); see "Changes from the proposal, phase 3" below.
   game assembly.
   - Never put the key in the runtimeconfig, an AppContext switch or any file beside the executable: those are plain
     JSON.
-  - Builds without the property (the editor, Play, `dotnet run`) register no key and read loose files.
+  - Builds without the property (`dotnet run`, for one) register no key and read loose files.
   - Until phase 4 the key is recoverable from the IL. That is accepted: the pack still defeats "read the folder", and
     NativeAOT buries the key in machine code.
 
@@ -169,7 +169,7 @@ and [Game export → NativeAOT](game-export.md#nativeaot).
 - Set `IsAotCompatible` on `MainframeEngine` (and the generator's output), turning the trim and AOT analyzers on, then
   fix the warnings. Known sites: `TypeRegistry` fallbacks, JSON outside source-generated contexts, `SteamworksLoader`
   (loads a shim assembly by path; under AOT the shim must be linked statically per RID), Assimp and Silk.NET interop,
-  SoundFlow, GetText.NET, Jitter2 and Box2D.NET.
+  SoundFlow, GetText.NET, Jolt and Box2D.NET.
 - `nativeAot: true` publishes with `-p:PublishAot=true`. NativeAOT does not cross-compile between OSes, so the validator
   errors when the host OS is not the target's, and CI builds each OS on its own runner.
 - Symbols: NativeAOT's `.pdb`/`.dbg`/`.dSYM` go into the `symbols: separate` zip, and `mf-symbolicate` learns native
@@ -230,14 +230,14 @@ and [Game export → NativeAOT](game-export.md#nativeaot).
 - Given a format-5 project, when it is migrated, then it gains a pack key; when the saved project is loaded again,
   then the key is unchanged. Test: `FormatSixMigrationAddsAPackKeyOnce`.
 - Given a project file on disk without a pack key, when `mf-export` runs a preset with `encrypt: true`, then validation
-  fails with `PackKeyMissing` and a fix (`mf-export --init-pack-key`, or open the project in the editor). Test:
+  fails with `PackKeyMissing` and a fix (`mf-export --init-pack-key`). Test:
   `ExportWithoutASavedPackKeyFailsWithAFix`.
 - Given `MF_PACK_KEY` is set, when exporting, then the pack is encrypted with it, not the project's key. Test:
   `PackKeyEnvironmentVariableOverridesTheProject`.
 - Given an encrypted export, when every output file is searched for the key's raw bytes and its base64, then none
   contains them, and the packed `project.mfproj` has no key and no presets. Tests:
   `ExportedFilesDoNotContainThePackKey`, `ExportedProjectFileOmitsThePackKey`.
-- Given a game library built without `MainframePackKey`, when it is run from the editor or Play, then no key is
+- Given a game library built without `MainframePackKey`, when it is run from source, then no key is
   registered and loose files load as today. Test: `BuildsWithoutAPackKeyReadLooseFiles`.
 
 ### Phase 4: NativeAOT
@@ -340,13 +340,11 @@ and [Game export → NativeAOT](game-export.md#nativeaot).
 - **Module initializers** do not run on `typeof(X).Assembly`, so `GameHost.Run` runs the game assemblies' (and the entry
   assembly's) with `RuntimeHelpers.RunModuleConstructor` before mounting. Only `MainframeGame.props` makes
   `MainframePackKey` compiler-visible, so a checkout build never compiles the key into the engine.
-- **The editor saves the key** on the first encrypted export from File › Export (#222: until then it saved it when it
-  opened a project whose file had none, which wrote to projects just by opening them). `mf-export --init-pack-key` never
-  replaces a saved key. The template stays format 5 without a key; each new game gets its own on its first encrypted
-  editor export (or `--init-pack-key`; the template smoke runs it).
+- **`mf-export --init-pack-key` saves the key**, once, and never replaces a saved one. The template stays format 5 without a
+  key; each new game gets its own that way (the template smoke runs it).
 - **Tests:** `WrongKeyFailsAtMountWithAClearError` checks `PackReader`; `GameHost` reports a `PackKeyException` like any
   failed start (exit 1) through its existing catch, not a test of its own. `BuildsWithoutAPackKeyReadLooseFiles` is
-  covered by the loose demo export of `ExportsATemplateGameForThisMachineAndRunsIt` and every Play/editor run, which
+  covered by the loose demo export of `ExportsATemplateGameForThisMachineAndRunsIt` and every run from source, which
   register no key. `--pack-list`/`--pack-extract` take `--project` or `MF_PACK_KEY`.
 - **`ContentLoadBenchmarks`** gains `Encrypted`.
 

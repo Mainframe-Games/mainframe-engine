@@ -1,7 +1,7 @@
 # Tools and debugging
 
-The engine ships its own tools for looking inside a running game: the F12 developer overlay with its profiler,
-gameplay recording to video, and crash reports that can be symbolicated. The engine itself is checked by unit tests,
+The engine ships its own tools for looking inside a running game: edit mode on F9, the F12 developer overlay with its
+profiler, the `mfe` command line that runs, tests and questions a game, gameplay recording to video, and crash reports that can be symbolicated. The engine itself is checked by unit tests,
 render tests against golden images and allocation gates, and the Demo project has one scene for each feature.
 
 ## Pages
@@ -14,7 +14,7 @@ render tests against golden images and allocation gates, and the Demo project ha
 | [Perf runs](perf-runs.md) | `mfe perf`: frame times against a recorded baseline, and the city of half a million pieces it times |
 | [Debug link](debug-link.md) | `mfe debug`: hold a running game, step it, look at and change its entities, press its inputs |
 | [Code reload](code-reload.md) | Changed C# in the running game: `reload.code`, `--watch-code` and `dotnet watch` |
-| [Edit mode](edit-mode.md) | F9: fly around a running game, hold and step it, select what is in it |
+| [Edit mode](edit-mode.md) | F9: fly around a running game, hold and step it, select what is in it, change it and keep it |
 | [Shell of the developer tools](tool-shell.md) | What edit mode and Studio's DAW are built on: documents, menus, tooltips, messages, icons |
 | [Frame profiler](profiler.md) | CPU and GPU markers, counters, spikes and trace export |
 | [Gameplay recording](recording.md) | `--record`, recording through ffmpeg and the capture sidecar file |
@@ -37,4 +37,4 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 - [Demo project](../proposals/demo-project.md): the proposal the Demo was built from
 - [Remove ImGui](../proposals/remove-imgui.md): how the overlay and gizmos moved to RmlUi and Vulkan
 - [Agent-first tooling](../proposals/agent-tooling.md): how the run reports, scenarios, replays and debug link of 2.0 were designed
-- [In-game edit mode](../proposals/in-game-editor.md): the inspector, gizmos and keep/revert review still to come in [edit mode](edit-mode.md)
+- [In-game edit mode](../proposals/in-game-editor.md): the proposal [edit mode](edit-mode.md) was built from

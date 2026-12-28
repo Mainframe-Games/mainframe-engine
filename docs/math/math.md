@@ -23,7 +23,7 @@ match Godot's.
   `Get/SetBit`, `SetBitRect`, `GetTrueBitCount`, `Resize`, `GrowMask`/`ShrinkMask` (a disc of radius n inside a rect),
   `OpaqueToPolygons(rect, epsilon = 2)` (one outline per 8-connected region, marching squares split where the outline
   touches itself, then Ramer–Douglas–Peucker; holes are not traced), `ConvertToImage`, `Blit`. Built at run time, not
-  saved in scenes. Typical use: a sprite's alpha → `GrowMask` → `OpaqueToPolygons` → a `CollisionPolygon2D` or a
+  saved in scenes. Typical use: a sprite's alpha → `GrowMask` → `OpaqueToPolygons` → a `Collider2D` polygon or a
   `PolygonDrawing`.
 - `Geometry2D` (ADR 0203): Godot's polygon helpers. `MergePolygons`, `ClipPolygons`, `IntersectPolygons`,
   `ExcludePolygons`, `ClipPolylineWithPolygon`, `IntersectPolylineWithPolygon`, `OffsetPolygon(delta, join)`,

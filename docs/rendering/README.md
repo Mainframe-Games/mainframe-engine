@@ -1,6 +1,6 @@
 # Rendering
 
-The renderer is Vulkan 1.2 (through MoltenVK on macOS). Scenes are lit with physically based materials in a forward
+The renderer is Vulkan 1.4, and a 1.2 driver is enough (through MoltenVK on macOS). Scenes are lit with physically based materials in a forward
 pass into an HDR target, then post-processed and tonemapped. Lights are components and the sky is a resource of the world, shadows come from cascades,
 an atlas and cube maps, and many small lights are binned into clusters. Around that sit the features a 3D game
 expects: particles, reflections, clouds, level of detail, decals and texture streaming.
@@ -43,7 +43,7 @@ Proposals for work that is not built yet, or that records how a shipped feature 
 - [Speed and image quality](../proposals/speed-and-image-quality.md): renderer architecture and photoreal lighting
 - [Reflection probes](../proposals/reflection-probes.md): the proposal behind probes that follow the time of day
 - [Texture streaming](../proposals/texture-streaming.md): the proposal behind streaming and its later phases
-- [DLSS upscaling for RTX cards](../proposals/dlss.md): NVIDIA's upscaler in the engine, TAAU everywhere else
+- [DLSS upscaling for RTX cards](../proposals/dlss.md): built under Linux; Windows and DLSS 5 are still to come
 - [TAA resolve in compute](../proposals/taa-compute-resolve.md): tried, measured and dropped
 
 ## Related

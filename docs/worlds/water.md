@@ -7,8 +7,8 @@ The current state of water in the engine: `Curve3D`, [rivers](#rivers) and the w
 caustics through a [scene copy](#scene-textures), falls with spray (G8e.6,
 [ADR 0173](../../memory/decisions/0173-water-scene-copy-refraction-ssr-falls.md)); an [open ocean](#open-ocean): waves,
 distance-stable ripples and foam, surf and a grid that follows the camera (G8c.10–G8c.11,
-[ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md)). The full design (pond joins, the
-editor tool, audio) is the proposal [future/water.md](../proposals/water.md); what is not built is listed under
+[ADR 0298](../../memory/decisions/0298-open-ocean-gerstner-waves.md)). The full design (pond joins,
+audio) is the proposal [future/water.md](../proposals/water.md); what is not built is listed under
 [Not yet](#not-yet).
 
 ## Water of entities
@@ -233,7 +233,7 @@ visuals): `WaterSceneTextures.SplitScenePass` ends the pass on its target (`Rend
 records the copy, and begins `ResumePass` (colour and depth `LOAD`, from and back to their sampled layouts; render-pass
 compatible with the scene pass: the same attachments and dependencies), so every scene pipeline and the target's
 framebuffer keep working; the blended draws and debug lines follow. The main view (`vk.SceneTarget`)
-and every `SubViewport` (`targets.Hdr`, so the editor shows it as the game) have their own copy, created the first frame
+and every `SubViewport` (`targets.Hdr`, so a second view shows it as the first) have their own copy, created the first frame
 they draw refracting water. Views without refracting water are untouched.
 
 **The copy** (`WaterSceneTextures`, `Src/Rendering/Water/`): one `R16G16B16A16_SFLOAT` image at the target's size,
@@ -326,7 +326,7 @@ marched in equal steps before):
   the sky's reflection (issue #298). That variance blurs the reflected scene instead. Unreal fades its SSR by the
   G-buffer's (the material's) roughness, too.
 
-Quality is `RenderServer.WaterSsr` (`rendering.waterSsr`, the editor viewport follows the project): `Off` (sky only),
+Quality is `RenderServer.WaterSsr` (`rendering.waterSsr`): `Off` (sky only),
 `Low` or `High` (the Forest). It runs per water pixel at full resolution against the half-resolution level, rather
 than as a separate half-resolution pass: water is forward-shaded and not in any G-buffer, so a separate pass would
 need its normals first.
@@ -722,7 +722,7 @@ rungs over the reef at 2300 m (the band filter moves them by a pixel or two); th
 
 ## Related
 
-[Physics](../physics/physics.md) · [Materials & meshes](../rendering/materials-and-meshes.md) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md) ·
+[Physics](../physics/physics.md) · [Materials & meshes](../rendering/materials-and-meshes.md) · [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) ·
 [future/water.md](../proposals/water.md) · [ADR 0149](../../memory/decisions/0149-terrain-trees-water-engine-features.md) ·
 [ADR 0155](../../memory/decisions/0155-curve3d-river3d-forest-project.md) ·
 [ADR 0159](../../memory/decisions/0159-watermaterial3d-and-stream-carving.md) ·

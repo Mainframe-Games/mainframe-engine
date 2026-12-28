@@ -40,7 +40,7 @@ not an error, so that a file saved half-way does not end a run with `--fail-on e
 ## How a file gets there
 
 A game reads the copy of its files in the build output. In Debug builds the project's assembly names its source folder (`MainframeContentSource`, as in the template), and that is what is watched. When a
-file settles, it is copied to the output with its time, so the next build has nothing to copy. One that is the same there already, because the editor wrote both or a build copied it, is not reloaded.
+file settles, it is copied to the output with its time, so the next build has nothing to copy. One that is the same there already, because a tool wrote both or a build copied it, is not reloaded.
 
 Changes are applied on the main thread, before a frame. A game that is [held](../tools/debug-link.md#holding) or draws on demand gets them as well.
 

@@ -14,7 +14,7 @@ Files: [Debugging/DevOverlay/](../../MainframeEngine/Src/Debugging/DevOverlay/) 
 
 | Aspect | Detail |
 |---|---|
-| Toggle | F12 (`Engine.DevOverlayKey`). `EngineOptions.DevOverlayVisible` sets the start state (default hidden); `Engine.DevOverlayVisible` reads and sets it at runtime. The editor keeps it off. |
+| Toggle | F12 (`Engine.DevOverlayKey`). `EngineOptions.DevOverlayVisible` sets the start state (default hidden); `Engine.DevOverlayVisible` reads and sets it at runtime. |
 | Access | `Engine.DevOverlay`, or `Tree.Servers.Get<DevOverlay>()` (null when `EngineOptions.EnableUi` is off). Works for `GameHost` games and `Engine` subclasses alike: no hook to override. |
 | Layer | One screen named `DevOverlay` at `DevOverlay.LayerOrder` (`int.MaxValue`, above every game layer) with one document composed from the panels (`DevOverlayDocument`, a `UiOverlay`). It is created the first time the overlay is shown; hidden, it does no work. It is a `UiScaleMode.Project` layer: it scales with the game's UI ([Game UI → Scaling](../ui/game-ui.md#scaling), ADR 0181) — 1:1 at 1920×1080 in a game scaling from 1080p, 2× at 4K. |
 | Layout | A 504 dp column at the top right (17 dp text), at most 50 % of the viewport wide, scrolling when taller than the window. Each panel is a collapsible section: its title toggles the body. Only the column takes the mouse; the rest of the overlay passes input through to the game. |
@@ -47,7 +47,7 @@ their fields, private ones too. The values follow the game four times a second, 
 
 While the section is collapsed or the overlay hidden, nothing is read and nothing allocated. Open, it makes text, which allocates. A game exported with NativeAOT may lack the names of some fields; those are left out.
 
-`WorldInspector` is what reads the world, also for a tool of your own: `Archetypes(world)`, `Entities(world, archetype, skip, span)`, `Describe(world, entity)`, `NameOf(world, entity)`. Editors get the same over the
+`WorldInspector` is what reads the world, also for a tool of your own: `Archetypes(world)`, `Entities(world, archetype, skip, span)`, `Describe(world, entity)`, `NameOf(world, entity)`. Tools get the same over the
 [editor link](../engine/project-and-gamehost.md#editor-link).
 
 ### Opening the tools from a game

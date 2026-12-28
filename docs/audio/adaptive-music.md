@@ -47,8 +47,7 @@ transitions those stems live, beat-quantized, from parameters.
 - **Play it in games** with a `MusicPlayer` on an entity: `SetParameter`, `Play`/`Stop`, `TriggerStinger`,
   `GoToSection`, and [events](audio.md#adaptive-music) for section, beat, bar and marker. Scheduling is sample-accurate on the audio thread.
   Stems are streamed, and steady-state playback allocates nothing.
-- **Tweak a running game**: drive its parameters from the editor's Adaptive panel over the editor link, or from a
-  dev overlay panel.
+- **Tweak a running game**: drive its parameters from the dev overlay's Music panel, or from a tool over the editor link.
 
 ## Non-goals (v1)
 
@@ -326,12 +325,11 @@ with `beat` quantization it adds at most one beat.
 ### The Adaptive panel
 
 The right-hand panel from Phase 1 becomes a two-tab panel, **Browser** (F) | **Adaptive** (A); both share its width
-and splitter. The Adaptive tab (`Music/Adaptive/AdaptivePanel.cs`, `Assets/Editor/song_adaptive.rml`) lists, top
+and splitter. The Adaptive tab (`Src/Adaptive/AdaptivePanel.cs` in `MainframeEngine.Studio.Daw`) lists, top
 to bottom:
 
 - **Now.**
   - **Mode switch:** Live | Baked (see [Live preview](#live-preview-in-the-songengine)).
-  - **Target:** *Editor* or a connected game's player (see [Editor link](#editor-link-and-dev-overlay)).
   - **State:** the current section, bar.beat, and the pending transition with its countdown.
   - **Last bake:** its time, and an "out of date" badge when the song changed since.
 - **Parameters.** One row each: name, kind badge, and an audition control (a slider for continuous, a stepper for
@@ -732,12 +730,9 @@ the audio for that graph but never crashes the process. A stem that fails to dec
 - **Game → editor, a new `Music` message.** It is latest-wins like `Status`, at up to 10 Hz while watched and only on
   change. For up to 8 playing instances it carries: the entity and its name, manifest UID, song UID, section, bar.beat, seconds into
   the section, the pending transition and its countdown, the parameter values and the layer gains.
-- **The Adaptive panel's Target menu** lists *Editor* plus every connected game's instances whose song UID matches the
-  open song.
-  - **Targeting a game:** the sliders and Fire buttons send commands, the Now row shows the game's state, and the
-    Sections lane draws the game's position.
-  - **Copy to Defaults** turns the game's current values into the parameters' defaults, as one undo entry.
-- **Bake while a game plays.** The editor sends `ReloadMusic`. Players using that manifest load it in the background
+- **No Target menu.** The separate editor could steer a game from its Adaptive panel. Studio opens inside the running game
+  instead, and the dev overlay's Music panel steers its players.
+- **Bake while a game plays.** The bake reaches the game through `ReloadMusic`, from a tool or from [hot reload](../assets/hot-reload.md). Players using that manifest load it in the background
   and switch at the next section boundary, continuing with the same section id when it still exists.
 
 **Dev overlay.** A **Music** panel (`DevOverlayMusic`, added when the first instance plays) shows each instance:
@@ -1116,7 +1111,7 @@ WAV stems or `FakePluginHost` as the encoder, and no audio device. They cover:
 ## As built: A4
 
 A4 is the editor's adaptive UI and the Live preview. Baked audition (Live | Baked), the curve editor and the transition
-popover came in A5 ([As built: A5](#as-built-a5)); the editor link's Target menu is A6.
+popover came in A5 ([As built: A5](#as-built-a5)).
 
 **Live preview** (`Music/Engine/SongEngine.Adaptive.cs`, `AdaptiveSnapshot`)
 
@@ -1152,7 +1147,7 @@ popover came in A5 ([As built: A5](#as-built-a5)); the editor link's Target menu
   (`MusicAdaptiveTab`). Its markup is rebuilt only when the song, the selection, the playback state, the audition
   values or a bake changes; live values are written on change. Transitions are edited with menus on their chips (from,
   to, one condition, timing, fade): A5's popover adds several conditions, entry, segment, stinger and fade-in. No Live
-  | Baked switch and no Target menu yet.
+  | Baked switch yet.
 - **Commands**: `song.adaptive_play` (Shift+Space), `song.adaptive_play_here` (Alt+Shift+Space), `song.fire_stinger`
   (T), `song.make_adaptive`, `music.adaptive` (A); the toolbar's Render is Bake on adaptive songs with a split menu
   (`song.render_menu`).
@@ -1163,7 +1158,7 @@ popover came in A5 ([As built: A5](#as-built-a5)); the editor link's Target menu
 
 ## As built: A5
 
-A5 adds the Curves pane, the transition popover and Baked audition. The editor link's Target menu, the dev overlay's
+A5 adds the Curves pane, the transition popover and Baked audition. The dev overlay's
 Music panel and the Demo scene are A6.
 
 **Curves pane** (`Music/Adaptive/SongCurves.cs` for geometry and gestures, `CurvesCanvas` for drawing)
@@ -1240,8 +1235,8 @@ Music panel and the Demo scene are A6.
 ## As built: A6
 
 A6 is the editor link (`MainframeEngine/Src/EditorLink/`: the protocol, `EditorLinkClient.ReportMusic`, `MusicLink`), the
-dev overlay's Music panel (`Debugging/DevOverlay/DevOverlayMusic.cs`), the editor's Target menu
-(`Music/Adaptive/GameMusicTarget.cs`, `AdaptivePanel`, `SongTab.GameTarget`, `PlayService`) and the Demo's Music scene.
+dev overlay's Music panel (`Debugging/DevOverlay/DevOverlayMusic.cs`), and the Demo's Music scene. The Target menu it had in the
+separate editor went with that editor.
 
 **Protocol 6, not 5.** Version 5 shipped first, with the crash report (G15) and the profiler (G10), so the music frames
 are version 6 (`EditorLinkProtocol.MusicVersion`).
@@ -1252,9 +1247,8 @@ are version 6 (`EditorLinkProtocol.MusicVersion`).
 - **The `Music` message** (type 13) is `EditorLinkMusicInstance[]`: the entity and its name, `mus_` and `sng_` UIDs, section id, bar,
   beat, seconds into the section, pending section and seconds (−1: none), every parameter (name, smoothed value, at most
   32) and every layer (id, gain in dB).
-- **Older games.** A version 5 game's decoder refuses a command kind it does not know and drops the link, so the editor
-  sends music commands, `WatchMusic` and `ReloadMusic` only to games whose hello says 8 or later
-  (`PlayInstance.CanMusic`).
+- **Older games.** A version 5 game's decoder refuses a command kind it does not know and drops the link, so a tool
+  sends music commands, `WatchMusic` and `ReloadMusic` only to games whose hello says 8 or later.
 
 **The game side** (`MusicLink`, created by `GameSession` at the first music command):
 
@@ -1284,24 +1278,6 @@ built-in panels.
 - **Next** takes the transition that matches now; when none does, the first rule from the current section, so the panel
   can walk the music without changing parameters. It uses the rule's quantize and fade.
 
-**The editor.**
-
-- **Watching.** `PlayService.WatchMusic` is on while the active song tab is an adaptive song (`SongView`), so the Target
-  menu and the Sections lane always have fresh reports; it sends `WatchMusic` to each new connection and
-  `UnwatchMusic` when it turns off.
-- **Target menu** (the Now row: an icon button, then Copy to Defaults while a game is targeted). It lists *Editor* and
-  `GameMusicTarget.For(service, song.Uid)`: every connected protocol 6 game's reported instance whose song UID is this
-  song's ("Game #1 · Music").
-- **Targeting a game** stops what the editor plays. Audition values and Fire go to the game (`SongTab.SetAudition`,
-  `TriggerStinger`); the Now row shows "Explore · bar 2.3 · in the game", the pending transition's countdown (moved on
-  from the report), the layer meters and ghost thumbs from the report, and the rule the game's values would fire. The
-  Sections lane outlines the game's section and the playhead is its section's start plus the report's seconds, moved on
-  by the time since it arrived (at most 1 s). When the game goes away, the target falls back to Editor.
-- **Copy to Defaults** is `SongDocument.SetParameterDefaults`: one undo entry for every changed default; nothing when the
-  defaults already are the game's values.
-- **After a bake** (`SongView`), every protocol 6 game is sent `ReloadMusic` with the manifest's UID and the project
-  folder; the Output panel says how many.
-
 **The Demo** has a Music tab (`adaptive_music`, [Demo](../tools/demo.md)): `Assets/Music/adaptive_theme.mfsong` (voiced with
 the wavetable synth; Intro → Explore and Combat, looping, a Hit stinger; Perc and Lead layers over `intensity`, the Lead's
 low-pass opening with it; `area` moves Explore to Combat at the next bar and back with the stinger), baked with
@@ -1317,10 +1293,6 @@ the panel has the intensity slider, the area select, the stinger and a music tog
   bake read from another project folder, keeping the parameters, and the new body is heard.
 - `DevOverlayMusicTests`: the panel appears when music plays, its label buttons and Fire drive the instance, Next, and the
   0-byte refresh.
-- `AdaptiveTargetTests` (editor): a watched protocol 6 game reports and receives every command; a version 5 game is never
-  sent one and keeps its link; the Target menu lists only this song's players, the panel shows the game's state, the
-  playhead follows it, audition values and stingers reach the game, Copy to Defaults is one undo entry, and a stopped
-  game drops the target.
 - `AdaptiveMusicSceneTests` (Demo): the committed bake loads with no missing stem, Intro continues to Explore, intensity
   brings the layers in and opens the filter, area moves to Combat on the bar and back, the stinger is heard, the music
   stops at a bar and starts again.

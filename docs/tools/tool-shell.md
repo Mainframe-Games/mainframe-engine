@@ -1,6 +1,6 @@
 # The shell of the developer tools
 
-**Status:** ✅ in `2.0`, used by [edit mode](edit-mode.md) and [Studio](../audio/daw.md) ([ADR 0427](../../memory/decisions/0427-developer-tools-share-a-shell.md))
+**Status:** ✅ since 2.0, used by [edit mode](edit-mode.md) and [Studio](../audio/daw.md) ([ADR 0427](../../memory/decisions/0427-developer-tools-share-a-shell.md))
 
 ## Purpose
 

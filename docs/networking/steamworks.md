@@ -215,14 +215,14 @@ Set `EngineOptions.SteamAppId` and `Engine.OnLoad` registers a `SteamServer` (an
 
 ## Project settings
 
-Games set Steam in `project.mfproj` (`steam` section; the editor's Project Settings › Steamworks), and `GameHost`
+Games set Steam in `project.mfproj` (`steam` section), and `GameHost`
 applies it:
 
 | Setting | Default | Effect |
 | --- | --- | --- |
 | `appId` (App ID) | 0 | The full game's app id. 0 leaves Steam off. |
 | `demoAppId` (Demo App ID) | 0 | The demo's own app id (a Steam demo is a separate app), used when the build is a demo (`isDemo`, [demo builds](../engine/project-and-gamehost.md#demo-builds)). 0 leaves Steam off in the demo. |
-| `devAppIdFile` (Run Outside Steam in Development) | true | Development runs — started by the editor's Play (`--editor-port`) or a Debug build (`GameHost.IsDevelopmentRun`) — set `EngineOptions.SteamWriteDevAppIdFile`, so Steam starts without the game being launched by Steam. Never in Release builds run on their own. |
+| `devAppIdFile` (Run Outside Steam in Development) | true | Development runs — started by a tool (`--editor-port`) or a Debug build (`GameHost.IsDevelopmentRun`) — set `EngineOptions.SteamWriteDevAppIdFile`, so Steam starts without the game being launched by Steam. Never in Release builds run on their own. |
 | `restartThroughSteam` (Relaunch Through Steam) | false | Shipped runs (not development) call `Steam.RestartAppIfNecessary` in `GameHost.Run` before the window opens and exit when Steam relaunches the game, so ownership checks and the overlay always apply. |
 
 `ProjectSettings.SteamAppId` (read-only) is the id the build uses: `demoAppId` for a demo, else `appId`.

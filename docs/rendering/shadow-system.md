@@ -505,7 +505,7 @@ create GPU resources, like `ShadowsEnabled`.
 
 **Per view (issue #303).** `CameraView.ShadowQualityLimit` (default `High`) lowers the level for the view the
 shadow pass draws for: `RenderServer.RenderShadows` applies `ViewShadowQuality(ShadowQuality, camera)`, the lower of
-the project's level and the limit of that view's current camera (a `SceneViewport.CameraOverride`, the editor's, has
+the project's level and the limit of that view's current camera (a `SceneViewport.CameraOverride` has
 none). A camera only lowers the level, so the player's settings-menu choice stays the ceiling; `Off` is refused (the
 shadow system cannot be removed per view). The shadow system changes only when the applied level does, so settings
 changed by hand on `RenderServer.Shadows` are kept until then. Unreal has no per-camera shadow level (its scalability
@@ -535,7 +535,7 @@ Per-light settings live on `Light`, set from the `Shadow` of a light component (
 | `ShadowCascadeBlend` (`CascadeBlend`) | directional | 0.1 | 0–0.5 |
 | `ShadowCacheMode` (`CacheMode`) | directional | `Off` | `Off`, `Staggered`, `Alternating` |
 | `ShadowCoarseCascades` (`CoarseCascades`) | directional | 0 | 0–3 |
-| `LightAngularDistance` (`AngularDistance`) | directional | 0° | 0–90 (the editor offers 0–10) |
+| `LightAngularDistance` (`AngularDistance`) | directional | 0° | 0–90 (0–10 is useful) |
 | `ContactShadows`, `ContactShadowLength` | directional | false, 0.5 m | 0.01–10 m |
 | `FarShadowEnabled`, `FarShadowDistance` | directional | false, 0 | ≥ 0 |
 
@@ -563,7 +563,7 @@ Planning alone ([baseline.json](../../Tests/MainframeEngine.Benchmarks/baseline.
 
 The showcase scene ran at the display's 120 fps in Release when this was measured.
 
-**G8e.2 in the Forest** (`just forest-bench`, 1920 × 1080, busy machine; [forest.md → Performance](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#performance)):
+**G8e.2 in the Forest** (`just forest-bench`, 1920 × 1080, busy machine; [forest.md → Performance](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#performance)):
 4 × 1024² to 140 m staggered with coarse level-1 trees, PCSS, contact shadows and the far shadow: shadow pass 3.7–4.0 ms
 GPU p50 against 2.1 ms for the old 2 × 1024² to 60 m, frame p50 14.1–15.4 ms against 15.4 ms (the prepass the contact
 shadows turn on pays for PCSS). Every cascade every frame: 15 ms; 2048² staggered: +4–6 ms. The far shadow renders once
@@ -631,7 +631,7 @@ Before M4, 116 MiB was allocated whatever the lights.
   viewer shows them.
 - Spine and other non-batched visuals have no bounds: they are drawn into every pass and keep every pass alive.
 - Offscreen views (`SubViewport`) of other worlds have no shadows, except one view with `SubViewport.Shadows` while the
-  main world has no visuals (the editor): `RenderServer.RenderShadows` then plans and draws the maps for that view's
+  main world has no visuals (a tool): `RenderServer.RenderShadows` then plans and draws the maps for that view's
   world and camera instead.
 - Shadow quality changes per view (`CameraView.ShadowQualityLimit`) but not with distance inside one view: a game that
   wants a coarser level far from the scene sets the camera's limit from its distance (with a margin, so maps are not

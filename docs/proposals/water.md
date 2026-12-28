@@ -5,7 +5,7 @@
 `IEditorViewportTool`), [Rendering features](../rendering/rendering-features.md) (G6.1 PBR and G6.2 IBL for `WaterMaterial3D`;
 G6.3 particles for spray; G6.6's depth prepass), [Shaders](../shaders/shaders.md)
 ([ADR 0144](../../memory/decisions/0144-slang-shader-language.md)) · **Related:**
-[Procedural trees](../worlds/procedural-trees.md) (G8b: the shared wind), [Forest showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md) (G8d: streams,
+[Procedural trees](../worlds/procedural-trees.md) (G8b: the shared wind), [Forest showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) (G8d: streams,
 fog), [Editor viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tools) (G7: handle style), [Mobile core](mobile.md) (TBDR rules),
 [Audio](../audio/audio.md), [ADR 0149](../../memory/decisions/0149-terrain-trees-water-engine-features.md) · **Open ocean:**
 G8c.10–G8c.11 shipped ([Water § Open ocean](../worlds/water.md#open-ocean)); G8c.12 [below](#open-ocean)
@@ -631,7 +631,7 @@ for the decision (a 12-wave Gerstner sum; questions 2–8 took the recommended a
 
 ## Related
 
-- [Terrain](terrain.md) (G8a), [Procedural trees](../worlds/procedural-trees.md) (G8b), [Forest showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md)
+- [Terrain](terrain.md) (G8a), [Procedural trees](../worlds/procedural-trees.md) (G8b), [Forest showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md)
   (G8d), [ADR 0149](../../memory/decisions/0149-terrain-trees-water-engine-features.md)
 - [Rendering features](../rendering/rendering-features.md) (G6), [Rendering backend abstraction](rendering-backend-abstraction.md)
   (M11), [Mobile core](mobile.md) (M12), [Editor viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tools) (G7)

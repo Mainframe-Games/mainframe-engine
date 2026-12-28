@@ -1,18 +1,18 @@
 # Mainframe Engine
 
-A modular C# game engine on Vulkan: a Godot-style scene tree with source-generated serialization, PBR materials,
-cascaded shadows, RmlUi game UI, Jolt/Box2D physics, SoundFlow audio, multiplayer, gettext localization and Spine
+A modular C# game engine on Vulkan: entities, components and parallel systems with source-generated serialization,
+PBR materials, cascaded shadows, RmlUi game UI, Jolt/Box2D physics, SoundFlow audio, multiplayer, gettext localization and Spine
 animation.
 
-This package is everything a game needs to build and run, with no engine checkout and no editor required:
+This package is everything a game needs to build and run, with no engine checkout:
 
 - `MainframeEngine.dll` (and the bundled `spine-csharp.dll`)
-- the source generator for `[System]` methods and `[Export]`, `[Signal]` and `[Replicated]` members
+- the source generator for `[System]` methods and `[Export]` and `[Replicated]` members
 - the native libraries for `win-x64`, `linux-x64` and `osx-arm64`/`osx-x64`, Valve's `steam_api` included
 - Steam integration over Facepunch.Steamworks (bundled), which starts when the Steam client runs, Apple Silicon too
 - the engine content (compiled shaders, UI widgets, fonts), which is copied into your app's `Assets/` folder
 - build integration: `.po` → `.mo` localization, the `DEMO` define from `project.mfproj`, and macOS development app bundles
-- player builds: `tools/mf-export`, the exporter the editor's File › Export runs (see below)
+- player builds: `tools/mf-export`, the exporter for games (see below)
 - surface shaders: `tools/mf-shaders` and the engine's Slang modules (`import mainframe.spatial;`), run through the
   `MainframeShaders` target (see below)
 
@@ -20,8 +20,14 @@ This package is everything a game needs to build and run, with no engine checkou
 
 ## Start a game
 
-The quickest way is the `mfgame` template from the engine repository, or **New Project** in the optional Mainframe
-Editor. Both create a game library, a desktop project and `project.mfproj` that reference this package.
+The quickest way is the `mfgame` template: a game library, a desktop project and `project.mfproj` that reference this
+package.
+
+```bash
+dotnet new install MainframeEngine.Templates
+dotnet new mfgame -n MyGame
+dotnet run --project MyGame/MyGame.Desktop
+```
 
 To add the engine to an existing project:
 
@@ -58,7 +64,7 @@ for the shader-slang VS Code extension (`slang.additionalSearchPaths`).
 
 ## Player builds
 
-Player builds come from export presets in `project.mfproj` (the editor's File › Export… writes them). The package
+Player builds come from [export presets](https://engine.mainframe.games/docs/export/game-export/) in `project.mfproj`. The package
 ships `mf-export`; `MainframeExportTool` gives its path:
 
 ```bash
@@ -73,6 +79,6 @@ platform's natives. macOS presets sign (ad hoc, or a Developer ID) and notarize;
 ## Links
 
 - [Website](https://engine.mainframe.games/) and [documentation](https://engine.mainframe.games/docs/)
-- [Source, editor downloads and releases](https://github.com/Mainframe-Games/mainframe-engine)
+- [Source and releases](https://github.com/Mainframe-Games/mainframe-engine)
 - MIT licence; the bundled third-party code keeps its own licences (Valve's `steam_api` natives: the Steamworks SDK
   Access Agreement)

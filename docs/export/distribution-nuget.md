@@ -1,7 +1,6 @@
 # Distribution via NuGet — how games consume the engine
 
-Games reference the engine as the **`MainframeEngine` NuGet package** (nuget.org), with no checkout of this repo
-and no editor needed; **`MainframeEngine.Templates`** (same version) provides `dotnet new mfgame`, and **`MainframeEngine.SteamAudio`** (same version) adds
+Games reference the engine as the **`MainframeEngine` NuGet package** (nuget.org), with no checkout of this repo; **`MainframeEngine.Templates`** (same version) provides `dotnet new mfgame`, and **`MainframeEngine.SteamAudio`** (same version) adds
 [Steam Audio](../audio/steam-audio.md) to a game that wants it, **`MainframeEngine.Studio`** (same version) the music editor to its Debug builds ([Studio](#studio)). All four are owned by the
 [Mainframe-Games](https://www.nuget.org/profiles/Mainframe-Games) organization on nuget.org. Project references into a checkout remain for working on the engine itself
 (`dotnet new mfgame --engine-source project`). Decision: [ADR 0188](../../memory/decisions/0188-engine-nuget-package.md).
@@ -72,7 +71,7 @@ The checkout's game-facing build files are packed unchanged, so package and chec
 - **`MainframeGame.props`**, which checkout games import from their `Directory.Build.props`, provides the `DEMO` define
   and `AssemblyMetadata` from `"isDemo"`, the app name and icon from `project.mfproj`, the macOS development `.app`
   bundle, `CopyLocalLockFileAssemblies`, and the `_MainframeExcludeEditorOnlyContent` target, which keeps the
-  editor-only `Assets/Video` folder (video mode's media, ADR 0241) and songs (`.mfsong`, ADR 0429) out of the game's `Assets/**` copy, so builds,
+  `Assets/Video` folder (source media, ADR 0241) and songs (`.mfsong`, ADR 0429) out of the game's `Assets/**` copy, so builds,
   publishes and exports never contain it. All of it is inert without a `project.mfproj` above the project. It also
   sets `MainframeExportTool`: the package's `tools/mf-export/mf-export.dll`, or the checkout's `mf-export` project, and
   `MainframeShadersTool` and `MainframeShaderInclude` the same way for surface shaders.
@@ -242,8 +241,6 @@ verified check mark and stops others from using `MainframeEngine.*`.
 
 - **An "upgrade project" action.** Moving a package game to another engine version means editing
   `MainframeEngineVersion` in its `Directory.Build.props`; scene `format` migrations already handle the data.
-- **The Demo/Forest example downloads** still reference a checkout (`EnginePathRewriter`). Shipping them package-based
-  is a follow-up.
 - **`MainframeEngine.Sdk`** (`<Project Sdk="MainframeEngine.Sdk/X.Y.Z">`), which would hold the content rules,
   localization and RID defaults so that game projects become one-liners.
 - **Pre-release packages** from `main` (`-preview.N`).

@@ -16,13 +16,13 @@ builds: `isDemo` in `project.mfproj` (or `-p:MainframeDemo=true`) defines `DEMO`
 `--scene`, `--editor-port`, `--max-frames`, `--hidden`, `--fixed-fps`, `--time-scale` (`SceneTree.TimeScale`), `--headless` (`HeadlessHost`: dedicated servers, no window/Vulkan/audio device),
 `--seed <n>` (`GameRandom`), `--record-input`/`--replay-input <file.mfinput>` and `--screenshot-at <frames>` (seeded runs and input replay, `docs/input/input-replay.md`),
 `--watch-out <file.jsonl>` with `--watch <file.json>` (`WatchRun`: watched values per update and the run's events, for `mfe upgrade baseline`),
-`--record <file.mp4>` (gameplay recording through the user's ffmpeg, with `--record-scale <n>` and `--ffmpeg <path>`; the editor records with F10 and passes `--frame-capture` on every launch; `docs/tools/recording.md`). Input actions: `Input.IsActionPressed("jump")`
+`--record <file.mp4>` (gameplay recording through the user's ffmpeg, with `--record-scale <n>` and `--ffmpeg <path>`; a tool that wants to start a recording later launches with `--frame-capture`; `docs/tools/recording.md`). Input actions: `Input.IsActionPressed("jump")`
 / `SceneTree.Input`. Logs are `LogEntry`s routed to `ILogSink`s (`Log.AddSink`; console, `FileLogSink`,
-`MemoryLogSink`); filtered `Log.X($"...")` costs nothing. Editor-facing: `EditorLinkServer`/`EditorLinkClient`,
+`MemoryLogSink`); filtered `Log.X($"...")` costs nothing. For tools: `EditorLinkServer`/`EditorLinkClient`,
 `GameAssemblyLoader` (collectible, GC-verified unload — never keep game objects in locals of the unloading method).
 See `docs/engine/project-and-gamehost.md`.
 
-**Engine subclass (the editor, tests):** subclass `Engine` (not an interface) and put entities in the world of the engine-owned
+**Engine subclass (tools, tests):** subclass `Engine` (not an interface) and put entities in the world of the engine-owned
 `SceneTree`; the tree runs the systems and the engine draws. Behaviour is [systems](ecs.md#systems), not code in the `Engine` subclass:
 
 ```csharp

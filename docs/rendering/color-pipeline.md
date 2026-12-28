@@ -68,7 +68,7 @@ IEC 61966-2-1 curves.
 - **Exposure:** `IVulkanContext.Exposure` multiplies the HDR colour first. Default
   `IVulkanContext.DefaultExposure = 1.3`, calibrated so a white surface lit at ~0.75 (the test scenes'
   sun) shows about as bright as before the HDR pipeline; adjust it with the Demo's Basic 3D **Exposure** slider
-  (or `RendererDebugWindow`).
+  (or the developer overlay's Renderer panel).
 - **Ambient default:** `LightEnvironment.DefaultAmbientColor` is sRGB (0.22, 0.22, 0.25) — linear
   ≈ 0.04, which after ACES' toe lights unlit surfaces like the old gamma-space (0.08, 0.08, 0.10) did.
   `SceneEnvironment.AmbientColor` defaults to the same value.
@@ -109,8 +109,8 @@ cleared on `Begin(cb, clearValues)`. `Resize(extent)` recreates the images and f
 deletion queue but keeps the render pass, so pipelines stay valid (callers rewrite descriptor sets that
 sample it). Subpass dependencies order this frame's writes after the previous frame's sampling/copies
 of the same images and make the writes visible to fragment sampling and transfers. The renderer's
-scene target is one (`IVulkanContext.SceneTarget`); the editor viewport's colour + depth + object-ID
-target will be another.
+scene target is one (`IVulkanContext.SceneTarget`); a `SubViewport`'s colour + depth + object-ID
+target is another.
 
 ## Testing
 
@@ -170,7 +170,7 @@ target will be another.
   ordering artefact.
 - No HDR display output.
 - SubViewports always use the engine curve without glow, auto exposure, light shafts, FXAA, TAA or any other post
-  effect (ADR 0124, ADR 0154, ADR 0160, ADR 0163, ADR 0166), so the editor viewport shows no grade, DoF or film effects
+  effect (ADR 0124, ADR 0154, ADR 0160, ADR 0163, ADR 0166), so they show no grade, DoF or film effects
   either.
 - Volumetric fog (ADR 0171): sun only (no local lights; froxels wait for M11's compute); one shadow tap per step (no
   PCSS, no cascade blend: a faint step at a cascade boundary in thin fog); transparent surfaces that write no depth (glass, waterfalls, spray,
@@ -381,7 +381,7 @@ ones. The Forest turns them off (its R1 glade was milky with both).
 ## Cinematic post (ADR 0168)
 
 The film look, all of it off by default ([ADR 0168](../../memory/decisions/0168-cinematic-post-chain.md); G8e.4 of the
-[Forest → Visual quality](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#visual-quality-g8e)). In frame order:
+[Forest → Visual quality](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#visual-quality-g8e)). In frame order:
 
 ```mermaid
 flowchart LR
@@ -507,7 +507,7 @@ with it, 0.35 ms without) within their resolution on MoltenVK, which samples tim
 
 **The Forest** applies `Assets/Grading/forest-morning.cube` (`ForestGrade`, generated: warm white balance sparing the
 sky, a fitted tone curve, split toning, olive foliage, film saturation), vignette 0.2 and grain 0.015; R4 and R5 are photo
-shots with subtle depth of field ([forest.md](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#the-look-forestscenecreateenvironment-the-sun-contentpostprocessmres)).
+shots with subtle depth of field ([forest.md](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#the-look-forestscenecreateenvironment-the-sun-assetspostprocessmfres)).
 
 **The grade choice (G8e.7, [ADR 0175](../../memory/decisions/0175-forest-art-pass.md)).** ACES (the engine curve) stays
 the Forest's tonemapper. AgX, compared on R1, R3, R5 and R6 (`TonemapExposure` 1.6, a little brighter than ACES: R3's mean luminance 103

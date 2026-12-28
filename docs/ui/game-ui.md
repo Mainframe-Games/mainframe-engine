@@ -96,8 +96,7 @@ model.Dirty("health");                                                      // v
   can emit without closures.
 - `BindVariable(name, kind, RmlVariableSource)` binds a variable whose structure is decided as RmlUi walks it: every
   node is a token (0 = root) that reports its kind (`Scalar`, `Array`, `Struct`) from `Child`, its value from
-  `Read`/`Write` and its length from `Size` — for tools that do not know the data's shape in advance (the editor's
-  UI preview stand-ins).
+  `Read`/`Write` and its length from `Size` — for tools that do not know the data's shape in advance.
 - Every binding holds a `GCHandle` freed by the shim's release callback, exactly once, when the model is removed, its
   context destroyed or RmlUi shut down.
 
@@ -142,7 +141,7 @@ from project.mfproj's `ui` section — [Projects](../engine/project-and-gamehost
 
 | `Mode` | 1 dp = |
 |---|---|
-| `ConstantPixelSize` (`UiScaling.ConstantPixelSize`: the engine default, the editor, tests, projects older than format 3) | `UiServer.ContentScale` (2 on Retina, or the fixed `EngineOptions.ContentScale`) — the UI keeps its size whatever the window |
+| `ConstantPixelSize` (`UiScaling.ConstantPixelSize`: the engine default, tests, projects older than format 3) | `UiServer.ContentScale` (2 on Retina, or the fixed `EngineOptions.ContentScale`) — the UI keeps its size whatever the window |
 | `ScaleWithScreenSize` (`UiScaling.ScaleWithScreenSize`: new projects, the Forest, the template) | `2^lerp(log2(w / refW), log2(h / refH), MatchWidthOrHeight)` of the layer's **pixel** size, clamped by `MinScale`/`MaxScale` (0 = none) |
 
 - With the 1920×1080 reference and `MatchWidthOrHeight` 1 (height, the default): 1280×720 → 0.667, 1920×1080 → 1,
@@ -159,9 +158,7 @@ from project.mfproj's `ui` section — [Projects](../engine/project-and-gamehost
   they are drawn at any scale.
 - **Authoring.** Write sizes in `dp` for the reference resolution; `px` stay framebuffer pixels. Use `%`, `right`/
   `bottom` anchoring and `max-width` for anything that must adapt to other aspects.
-- The **editor** is a desktop tool: its server keeps `ConstantPixelSize` and its layers are pinned to `Dpi`, so panels
-  never scale with the window. Its UI preview tab lays the previewed document out with the open project's scale at the
-  preview's size (`UiScreen.Scaling`). Games started with Play are their own processes and use their project's setting.
+- **Tools over the game** (edit mode, Studio, the developer overlay) set `UiScreen.IgnoreUserScale`, so the player's scale leaves their panels alone.
 - **Player scale.** `UiServer.UserScale` (default 1, clamped to 0.25–4, NaN = 1) multiplies the dp ratio of every
   `Project`, `Dpi` and `ReferenceResolution` layer on top of `Scaling`, re-laying out on the next frame like a new
   `Scaling`. `Pixels` layers (1 dp is one pixel by definition), layers with `UiScreen.IgnoreUserScale` and the RmlUi
@@ -219,7 +216,7 @@ flowchart LR
   that peak into an intermittent per-frame allocation.
 - **Textures.** Images load through the UI file interface (StbImageSharp). An `src` that is an absolute path to an
   existing file (`<img src="/home/me/Game/Assets/icon.png">`, `C:\…`) loads as written (the `JoinPath` callback keeps
-  it instead of joining it onto the document's folder; the editor's Project Manager shows project icons this way).
+  it instead of joining it onto the document's folder).
   Textures are cached by source: `RmlCore.ReleaseTextures()` drops them so a changed file is re-read.
   **Preloading ([ADR 0140](../../memory/decisions/0140-ui-image-preload.md)):** when a document loads, its `<img src>`
   images (hidden ones included) are decoded and uploaded at once, keyed by the source RmlUi will request

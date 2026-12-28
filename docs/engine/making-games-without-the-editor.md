@@ -12,7 +12,7 @@ A game is made, run, debugged and exported with the engine alone. There is no se
 | Check a change | `.mainframe/mfe run` and `.mainframe/mfe test`, as the game's `AGENTS.md` says ([Tools](../tools/README.md#mfe)) |
 | Look inside a running game | `.mainframe/mfe debug` ([Debug link](../tools/debug-link.md)) |
 | Debug | Any .NET debugger on `MyGame.Desktop` (Rider, Visual Studio, VS Code with the C# extension) |
-| Build a level | A `.mfscene` file of entities ([Scenes of entities](../assets/entity-scenes.md)), or code that spawns entities and prefabs ([recipes](#recipes)). Scenes can be generated from code, as the Demo does (`--write-scenes`, [Demo](../tools/demo.md)) |
+| Build a level | A `.mfscene` file of entities ([Scenes of entities](../assets/entity-scenes.md)), or code that spawns entities and prefabs ([recipes](#recipes)). Scenes can be generated from code, as the Demo does (`--write-scenes`, [Demo](../tools/demo.md)). Press F9 in the running game to move and change what is in it and keep it in the file ([edit mode](../tools/edit-mode.md)) |
 | Project settings | Edit `project.mfproj` (versioned JSON, migrated on load) |
 | Export | `mf-export` / `just export` with the presets in `project.mfproj` ([Game export](../export/game-export.md)) |
 | Profile | F12 dev overlay → Profiler ([Developer overlay](../tools/dev-overlay.md)); `--profile-trace` for a Chrome trace ([Profiler](../tools/profiler.md)) |
@@ -76,8 +76,8 @@ static void Collect(EventReader<TriggerEntered> entered, ResMut<Score> score, Co
 
 ## Not covered yet
 
-A live preview of a scene or a `.rml` document while it is edited: run the game with `--scene` instead (Debug builds
-hot-reload `.rml`/`.rcss`, [Game UI](../ui/game-ui.md)).
+A preview of a scene or a `.rml` document outside a game: run the game with `--scene` instead. Debug builds reload scenes,
+models, shaders, textures and UI files as they change ([Hot reload](../assets/hot-reload.md)).
 
 Terrains, tile maps, sprite animations and trees are built in code (`TerrainData`, `TileMap`, `SpriteFrames`,
-`TreeOptions`) or as JSON; there is no tool that paints them by hand.
+`TreeOptions`) or as JSON, and landscapes from a [recipe](../worlds/terrain-generation.md); there is no tool that paints them by hand.

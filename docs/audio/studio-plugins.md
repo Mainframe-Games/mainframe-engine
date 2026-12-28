@@ -1,6 +1,6 @@
 # VST3 plugins in Studio
 
-**Status:** ✅ in `2.0`; plugin windows only on macOS so far ([ADR 0438](../../memory/decisions/0438-vst3-plugins-in-studio.md))
+**Status:** ✅ since 2.0; plugin windows only on macOS so far ([ADR 0438](../../memory/decisions/0438-vst3-plugins-in-studio.md))
 
 A song of [Studio](studio.md) can use the VST3 instruments and effects that are installed on the computer, beside the built-in ones. They play, render and bake. A game never runs them: it plays the files that
 Studio makes. So a plugin is needed where a song is worked on, and nowhere else.
