@@ -65,6 +65,18 @@ public class ForestFeatureTests
     }
 
     [Fact]
+    public void PlantsOfAKindThatComesNearForTheFirstTimeAllocateNothing()
+    {
+        const int warmup = 60, measured = 120;
+        var result = HostRunner.Run("plants-come-near", Output("plants-come-near-alloc"), "--alloc", $"{warmup}:{measured}", "--hidden");
+
+        Assert.True(result.SceneCheckFailures.Count == 0, string.Join("\n", result.SceneCheckFailures));
+        Gates.AssertAllocationWindow(result, measured);
+        Assert.True(result.AllocatedBytes == 0, $"Plants that came near allocated {result.AllocatedBytes} managed bytes over {result.MeasuredFrames} frames.");
+        Gates.AssertValidationClean(result);
+    }
+
+    [Fact]
     public void HiddenMeshesShownForTheFirstTimeAllocateNothing()
     {
         const int warmup = 60, measured = 120;

@@ -869,7 +869,7 @@ internal sealed unsafe partial class MeshRenderer : IDisposable, IPipelineFactor
                 : MaterialParams.From(standard, flags);
             if (gpu.Params is null)
             {
-                gpu.Params = GpuBuffer.Create(_ctx, MaterialParams.Size, BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.DeviceLocal);
+                gpu.Params = gpu.TakeBuffer().Make(_ctx, MaterialParams.Size, BufferUsageFlags.UniformBufferBit, GpuMemoryUsage.DeviceLocal);
                 rewrite = true;
             }
 

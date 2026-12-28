@@ -19,6 +19,7 @@ internal sealed unsafe partial class MeshRenderer
     {
         public int Users;
         public TextureGpu?[] Textures;
+        public MaterialGpu Gpu; // so that the first draw allocates nothing
     }
 
     /// <summary>How many textures of materials that are not drawn yet are still to be prepared or uploaded.</summary>
@@ -47,6 +48,8 @@ internal sealed unsafe partial class MeshRenderer
             StandardMaterial3D it => [Ahead(it.AlbedoTexture, TextureSlot.Albedo), Ahead(it.NormalTexture, TextureSlot.Normal), Ahead(it.EmissionTexture, TextureSlot.Albedo), Ahead(it.OrmTexture, TextureSlot.Data)],
             _ => [],
         };
+        expected.Gpu = AcquireMaterial(material);
+        expected.Gpu.Reserve();
     }
 
     void IEntityLooks.Forget(Material material)
@@ -67,6 +70,7 @@ internal sealed unsafe partial class MeshRenderer
             return;
         foreach (var texture in expected.Textures)
             ReleaseTexture(texture);
+        ReleaseMaterial(expected.Gpu);
         _expected.Remove(material);
     }
 
