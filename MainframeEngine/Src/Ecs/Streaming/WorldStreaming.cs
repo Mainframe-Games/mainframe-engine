@@ -315,9 +315,9 @@ public sealed class WorldStreaming : IDisposable
                 Miss(key.IsFar, distance);
         }
 
-        foreach (var cell in _cells) // told to stop while it was read, and wanted again: the next frame reads it
+        foreach (var cell in _cells) // told to go, and wanted again before it had: it is read once it is gone
         {
-            if (cell.State == StreamedCellState.Gone && cell.IsWanted)
+            if (cell.State is (StreamedCellState.Gone or StreamedCellState.Leaving) && cell.IsWanted)
                 Miss(cell.IsFar, cell.Distance);
         }
 

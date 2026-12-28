@@ -1076,7 +1076,10 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
                 return false;
         }
 
-        _vk!.GetPhysicalDeviceFeatures(device, out var features);
+        _vk!.GetPhysicalDeviceProperties(device, out var properties);
+        if (properties.ApiVersion < Vk.Version11)
+            return false; // the shaders are SPIR-V 1.3 (ADR 0285)
+        _vk.GetPhysicalDeviceFeatures(device, out var features);
         return features.ImageCubeArray; // point-light shadows need it
     }
 

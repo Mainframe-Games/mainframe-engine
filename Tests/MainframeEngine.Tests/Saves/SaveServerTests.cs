@@ -284,6 +284,24 @@ public sealed class SaveServerTests : SaveTestBase
     }
 
     [Fact]
+    public void ASaveThatThisBuildCannotReadOutlivesTheSavesThatFollow()
+    {
+        var broken = new SaveSchema<TestSave>(SaveTestJson.Default.TestSave, 2,
+            new JsonMigration(1, static root => throw new InvalidOperationException("this migration is broken")));
+        using var server = CreateServer();
+        server.Save("slot1", new OldSave("months of play"), new SaveSchema<OldSave>(SaveTestJson.Default.OldSave, 1));
+        var before = File.ReadAllBytes(PathOf("slot1.mfsave"));
+        Assert.Equal(LoadStatus.Unreadable, server.Load("slot1", broken).Status);
+
+        for (var i = 0; i < 5; i++) // more than there are backups
+            Assert.True(server.Save("slot1", Data($"new game {i}"), Schema).IsOk);
+
+        Assert.Equal(before, File.ReadAllBytes(Assert.Single(Directory.GetFiles(Root, "slot1.mfsave.unreadable-*"))));
+        Assert.Equal("new game 4", server.Load("slot1", Schema).Data!.Name);
+        Assert.Single(server.ListSlots());
+    }
+
+    [Fact]
     public void AnInterruptedFirstSaveIsRecoveredFromItsTempFile()
     {
         using var server = CreateServer();

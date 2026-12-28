@@ -37,13 +37,13 @@ internal static class DepthConvention
     /// <param name="fieldOfView">The vertical field of view, in radians.</param>
     /// <param name="aspect">Width over height.</param>
     /// <param name="near">The near plane, in metres.</param>
-    /// <param name="far">The far plane, in metres.</param>
+    /// <param name="far">The far plane, in metres; infinity for none.</param>
     public static Matrix4x4 Perspective(float fieldOfView, float aspect, float near, float far)
     {
         var m = Matrix4x4.CreatePerspectiveFieldOfView(fieldOfView, aspect, near, far);
-        var depth = (double)far - near;
-        m.M33 = (float)(near / depth);
-        m.M43 = (float)((double)near * far / depth);
+        var ratio = near / ((double)far - near); // 0 when the far plane is at infinity
+        m.M33 = (float)ratio;
+        m.M43 = (float)(near * (1.0 + ratio));
         return m;
     }
 

@@ -71,7 +71,7 @@ flowchart LR
 |---|---|
 | Instance | Asks for API 1.4, or the validation layer's version when that is older (`ApiVersionToRequest`); a device with less still works ([ADR 0456](../../memory/decisions/0456-the-engine-asks-for-vulkan-1-4.md)). Window-required extensions (SDL), `VK_EXT_debug_utils` whenever it is available (the validation messenger when validating; command-buffer labels always, G10), `VK_KHR_portability_enumeration` + flag when available (macOS). Layer `VK_LAYER_KHRONOS_validation` (dropped with a warning if missing). Validation is requested when `EngineOptions.EnableValidation` is set — **on by default in Debug builds, off in Release**. |
 | Debug messenger | Warning/Error × General/Performance/Validation → static `[UnmanagedCallersOnly]` function pointer (no delegate to keep alive) → `VulkanValidationLog` (`IVulkanContext.Validation`: counts + first 64 messages, rooted by a `GCHandle` passed as user data) and `Log.Warning`/`Log.Error`. Verbose/info are not subscribed (they would allocate a string per message). |
-| Physical device | First device with graphics + present queue families. No feature or extension scoring. |
+| Physical device | The best that can run the engine: see "Which GPU" below |
 | Logical device | One queue per unique family. Extensions: `VK_KHR_swapchain` (+ `VK_KHR_portability_subset` if advertised; + `VK_KHR_swapchain_mutable_format`/`VK_KHR_image_format_list` only when the sRGB+UNORM-view swapchain is requested). Features: **`shaderSampledImageArrayDynamicIndexing`** when supported (the lit shaders index their shadow sampler arrays with a loop counter; a warning is logged otherwise). |
 | Swapchain | `ChooseSurfaceFormat`: an 8-bit UNORM format in `SrgbNonlinear` (the tonemap shader encodes sRGB), else sRGB formats — see [Color pipeline](color-pipeline.md#swapchain). VSync (initially `EngineOptions.VSync`) → FIFO; else Mailbox → Immediate → FIFO. `minImageCount + 1`, with Mailbox `+ 2`: with one less a frame can wait up to a whole refresh for an image although the GPU has time (Forest demo on an RTX 3070 Ti, Wayland, 165 Hz: 9.4 % of frames over 16.7 ms, none with four images). Extent from the surface, or `Engine.FramebufferSize` (pixels) when the surface leaves it to the app. Usage `ColorAttachment`, plus `TransferSrc` when `EngineOptions.EnableFrameCapture` is set and supported (frame capture, see [Testing](../tools/testing.md#frame-capture)). |
 | Scene target | `RenderTarget` with `R16G16B16A16Sfloat` colour (sampled) + depth (first of `D32Sfloat`, `D32SfloatS8Uint`, `D24UnormS8Uint`; stored and sampled, ADR 0160), swapchain-sized, shared by both frames in flight (render-pass dependencies order the reuse). |
@@ -81,7 +81,7 @@ flowchart LR
 Every Vulkan call that returns a `Result` in init, per-frame and recreation paths is checked
 (`.Check("vkXxx (what)")` → `VulkanException`).
 
-**Which GPU.** `PickPhysicalDevice` takes only GPUs that can present to the window and have what the renderer needs, and of those a discrete one before an integrated, a virtual and a
+**Which GPU.** `PickPhysicalDevice` takes only GPUs that can present to the window and have what the renderer needs (Vulkan 1.1, the device extensions, `imageCubeArray`), and of those a discrete one before an integrated, a virtual and a
 software one (`GpuCandidate`). `MAINFRAME_GPU=<part of its name>` in the environment prefers another one. The log says which it is.
 
 ## Render passes

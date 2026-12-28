@@ -192,6 +192,34 @@ public sealed partial class WorldStreamingTests : IDisposable
     }
 
     [Fact]
+    public void AWorldWhoseGroundIsStillLeavingIsNotSettled()
+    {
+        MakeTown(20, static world =>
+        {
+            for (var i = 0; i < 2000; i++)
+                world.Spawn(new LocalTransform(new Vector3(1f, i * 0.001f, 0f)), new House { Number = 1000 + i });
+        });
+        Start();
+        Tick(3);
+        var all = Houses().Length;
+        Assert.True(Streaming.IsSettled);
+        Streaming.EntitiesPerFrame = 500;
+        MoveTo(5000f);
+        Tick(2);
+        MoveTo(0f);
+        Tick();
+        Assert.InRange(Houses().Length, 1, all - 1);
+        Assert.False(Streaming.IsSettled);
+        for (var i = 0; i < 5000 && !Streaming.IsSettled; i++)
+        {
+            Tick();
+            Thread.Sleep(1);
+        }
+
+        Assert.InRange(Houses().Length, 2001, all);
+    }
+
+    [Fact]
     public void WhatIsNotNeededYetComesInParts()
     {
         MakeTown(20, static world =>

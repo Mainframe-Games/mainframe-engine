@@ -77,6 +77,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
     {
         public DescriptorSet Set;
         public DescriptorPool Pool;
+        public ShaderEntry? Shader;          // what the set was laid out for
         public Texture2D?[] Textures = [];
         public GpuTexture?[] Uploads = [];   // the GPU textures the set points at (a texture whose pixels changed re-uploads)
         public GpuBuffer? Ring;
@@ -150,6 +151,9 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
 
     /// <summary>Textures currently uploaded for the canvas.</summary>
     public int TextureCount => _textures.Count;
+
+    /// <summary>Shader materials with a descriptor set (tests).</summary>
+    internal int MaterialCount => _materials.Count;
 
     // ── Frame step ───────────────────────────────────────────────────────────────────────────────────────────
 
@@ -1003,12 +1007,12 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         foreach (var u in program.Uniforms)
             if (u.IsSampler)
                 textures[t++] = material.GetShaderParameter(u.Name) as Texture2D;
-        if (!_materials.TryGetValue(material, out var entry) || !ReferenceEquals(entry.Ring, _ring) || !SameTextures(entry, textures))
+        var shaderEntry = GetShader(shader);
+        if (!_materials.TryGetValue(material, out var entry) || !ReferenceEquals(entry.Shader, shaderEntry) || !ReferenceEquals(entry.Ring, _ring) || !SameTextures(entry, textures))
         {
             if (entry is not null && entry.Set.Handle != 0)
                 _ctx.Deletions.Enqueue(GpuDeletion.Of(entry.Pool, entry.Set));
-            entry = new MaterialEntry { Textures = textures, Ring = _ring, Uploads = textures.Select(UploadOf).ToArray() };
-            var shaderEntry = GetShader(shader);
+            entry = new MaterialEntry { Shader = shaderEntry, Textures = textures, Ring = _ring, Uploads = textures.Select(UploadOf).ToArray() };
             AllocateMaterialSet(shaderEntry, entry);
             var bufferInfo = new DescriptorBufferInfo { Buffer = _ring!.Handle, Offset = 0, Range = blockSize };
             var write = new WriteDescriptorSet

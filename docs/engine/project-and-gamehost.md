@@ -66,7 +66,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   "physics": {
     "ticksPerSecond": 120, "maxStepsPerFrame": 8,
     "3d": { "gravity": [0, -20, 0], "substeps": 2, "velocitySteps": 12, "positionSteps": 3,
-            "allowDeactivation": false, "maxBodies": 65536, "maxContacts": 65536 },
+            "allowDeactivation": false, "maxBodies": 500000, "maxContacts": 100000 },
     "2d": { "gravity": [0, -500], "pixelsPerMeter": 64, "substeps": 8, "allowSleep": false, "continuous": false }
   },
   "input": {
@@ -573,7 +573,8 @@ foreach (var slot in saves.ListSlots()) { /* slot.Description, slot.PlayTime, sl
   deleted, so a player can send it to support), then the `.tmp` of an interrupted write and `.bak1` … `.bakN` are tried
   in order: the first valid copy is restored as the slot and returned as `RecoveredFromBackup` with its own header
   ("Restored the save from 10:02"). No valid copy: `Corrupt`. A `TooNew` file is left untouched, and so is one that is whole but that this build cannot
-  make sense of (a failed migration, a payload its types do not fit): `Unreadable`, for the next build to read. A successful load sets
+  make sense of (a failed migration, a payload its types do not fit): `Unreadable`, for the next build to read. Writing to such a slot first keeps
+  a copy, `slot1.mfsave.unreadable-{utc}`. A successful load sets
   `PlayTime`.
 - **Threading and allocation.** Saving and loading allocate freely. `Process` advances `PlayTime` while the tree is not
   paused and checks a pending count: **0 B** when idle (allocation gate). Storage is touched by one thread at a time (a

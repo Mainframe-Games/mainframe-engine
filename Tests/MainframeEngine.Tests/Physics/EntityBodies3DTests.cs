@@ -323,6 +323,20 @@ public sealed class EntityBodies3DTests : IDisposable
         Assert.Equal(7, h.Space.ObjectCount);
         Assert.All(walls.Where(h.World.IsAlive), wall => Assert.True(HasBody(wall)));
 
+        // A full space notices that a body was written anew, which gives its entity another one.
+        var extra = Enumerable.Range(0, 3).Select(i => h.AddStaticBox(new Vector3(50 + i * 2, 0, 0), Vector3.One)).ToArray();
+        h.Run(2);
+        Assert.Equal(1, extra.Count(HasBody));
+        var written = walls.Last(HasBody);
+        h.World.Set(written, new Body3D { Mode = BodyMode.Static });
+        h.Run(4);
+        Assert.Equal(8, h.Space.ObjectCount);
+        Assert.Equal(8, walls.Concat(extra).Append(falling).Count(HasBody));
+        foreach (var entity in extra)
+            h.World.Despawn(entity);
+        h.Run(2);
+        Assert.All(walls.Where(h.World.IsAlive), wall => Assert.True(HasBody(wall)));
+
         // One comes in the step in which another goes.
         h.World.Despawn(falling);
         var more = h.AddStaticBox(new Vector3(-10, 0, 0), Vector3.One);

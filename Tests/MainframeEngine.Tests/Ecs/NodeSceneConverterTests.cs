@@ -180,7 +180,7 @@ public sealed class NodeSceneConverterTests : IDisposable
     public void ADayKeepsItsLightsAndTheAmbientLightOfTheEnvironment()
     {
         var root = new Node3D { Name = "Island" };
-        var cycle = new DayNightCycle { Name = "Cycle", TimeOfDay = 18f, DayLengthSeconds = 60f };
+        var cycle = new DayNightCycle { Name = "Cycle", TimeOfDay = 6.3f, DayLengthSeconds = 60f };
         cycle.Sun.ShadowResolution = 512;
         root.AddChild(cycle);
         root.AddChild(new ReflectionProbe3D { Name = "Probe", UpdateMode = ReflectionProbeUpdateMode.SunStep });
@@ -192,7 +192,7 @@ public sealed class NodeSceneConverterTests : IDisposable
         using var world = new World();
         var island = EntityScene.Parse(scene!.ToJson()).Spawn(world);
         var day = world.Read<DayCycle>(island["Cycle"]);
-        Assert.Equal((18f, 60f, 0.7f, 0L), (day.TimeOfDay, day.DayLengthSeconds, day.DayAmbient, day.SunSteps));
+        Assert.Equal((6.3, 60.0, 0.7f, 0L), (day.TimeOfDay, day.DayLengthSeconds, day.DayAmbient, day.SunSteps));
         Assert.Equal(512, world.Read<DirectionalLightSource>(day.Sun).Shadow.Resolution);
         Assert.True(world.Read<ReflectionProbe>(island["Probe"]).FollowsSun);
         Assert.True(world.Read<AudioListener>(island["Ears"]).Enabled);

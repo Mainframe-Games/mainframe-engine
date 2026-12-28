@@ -143,7 +143,7 @@ public sealed class HeadlessHost : IDisposable
                 }
 
                 var now = Stopwatch.GetTimestamp();
-                Step((float)((now - last) / (double)Stopwatch.Frequency));
+                Step((now - last) / (double)Stopwatch.Frequency);
                 last = now;
                 if (_options.MaxFrames > 0 && Frames >= _options.MaxFrames)
                     break;

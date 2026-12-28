@@ -37,6 +37,7 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     private float _delta;
     private bool _loggedShape;
     private bool _isFull; // some entities have no body, as there was no room for it
+    private uint _takenBackAt; // World.StructureVersion then
     private bool _hasSkipped;
     private readonly EntityRagdolls3D _ragdolls;
     private readonly EntityJoints3D _joints;
@@ -186,13 +187,18 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         var retry = _isFull && _backend.Room > 0;
         _hasSkipped = false;
         var rows = 0;
+        var bodiesChanged = false;
         foreach (var chunk in _query)
         {
             rows += chunk.Count;
             var attached = chunk.Has<Parent>() && chunk.Has<GlobalTransform>();
             var changes = Changes.None;
             if (chunk.HasChanged<Body3D>(_lastRun))
+            {
                 changes |= Changes.Settings;
+                bodiesChanged = true;
+            }
+
             if (chunk.HasChanged<Collider3D>(_lastRun))
                 changes |= Changes.Shape;
             if (attached ? chunk.HasChanged<GlobalTransform>(_lastRun) : chunk.HasChanged<LocalTransform>(_lastRun))
@@ -208,8 +214,15 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         }
 
         AddNew(ref rows, retry);
-        if (rows != _count) // every row has a body of its own now, so the rest are of entities that are gone
+
+        // Every row has a body of its own now, so the rest are of entities that are gone. In a full space some rows have none: then it looks only when
+        // something may have gone, not each step.
+        if (rows != _count && (!_isFull || bodiesChanged || _world.StructureVersion != _takenBackAt))
+        {
             TakeBack();
+            _takenBackAt = _world.StructureVersion;
+        }
+
         foreach (var slot in _wereDriven)
             Stop(slot);
         _ragdolls.Join();

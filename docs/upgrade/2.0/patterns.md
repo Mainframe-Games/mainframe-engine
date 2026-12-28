@@ -617,3 +617,4 @@ static void Turn(ref Dial dial, Res<ScheduleTime> time) => dial.Angle += dial.Sp
 **Automated:** nothing. The compiler names each place (CS0266, CS1503); add `(float)`, or make the field a double.
 
 **Sameness:** the numbers differ in their last digits, so a replay recorded in 1.x can part from 2.0 after a while.
+Recordings with state hashes from a 2.0 preview part at once, because countdowns and day cycles have other bytes: record them again.

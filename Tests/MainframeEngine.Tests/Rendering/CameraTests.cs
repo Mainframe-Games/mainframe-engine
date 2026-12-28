@@ -90,6 +90,17 @@ public class CameraTests
     }
 
     [Fact]
+    public void AFarPlaneAtInfinityIsNone()
+    {
+        var projection = new PerspectiveCamera { AspectRatio = 1f, Near = 0.5f, Far = float.PositiveInfinity }.ProjectionMatrix;
+
+        Assert.Equal((0f, 0.5f), (projection.M33, projection.M43));
+        var clip = Vector4.Transform(new Vector4(0f, 0f, -1e12f, 1f), projection);
+        Assert.InRange(clip.Z / clip.W, float.Epsilon, 1e-9f);
+        Assert.True(Matrix4x4.Invert(projection, out _));
+    }
+
+    [Fact]
     public void Camera3DProjectsRightAndUpToPositiveNdc()
     {
         var camera = new PerspectiveCamera { AspectRatio = 1f };

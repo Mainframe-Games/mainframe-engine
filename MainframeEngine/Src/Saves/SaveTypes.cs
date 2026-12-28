@@ -84,8 +84,8 @@ public enum LoadStatus
 
     /// <summary>
     /// The file is whole, but this build cannot turn it into the payload: a migration threw or is missing, or the type does not fit
-    /// (<see cref="SaveLoad{T}.Error"/>). It is a mistake in the game and not in the file, which is left untouched, so a fixed build loads it. Do not
-    /// save to the slot before that.
+    /// (<see cref="SaveLoad{T}.Error"/>). It is a mistake in the game and not in the file, which is left untouched, so a fixed build loads it. Saving to
+    /// the slot first keeps a copy as <c>.unreadable-{utc}</c>.
     /// </summary>
     Unreadable,
 }

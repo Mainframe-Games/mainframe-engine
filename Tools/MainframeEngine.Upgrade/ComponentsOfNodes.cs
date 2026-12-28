@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using MainframeEngine.Ecs;
 
@@ -6,6 +7,9 @@ namespace MainframeEngine.Upgrade;
 /// <summary>What a node becomes: the component, or the settings behind it, with the values of its properties.</summary>
 internal static class ComponentsOfNodes
 {
+    /// <summary>The double that reads as <paramref name="value"/> does: 0.1 and not 0.10000000149011612.</summary>
+    internal static double AsWritten(float value) => double.Parse(value.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+
     extension(CameraView)
     {
         /// <summary>The settings of a node.</summary>
@@ -88,8 +92,8 @@ internal static class ComponentsOfNodes
             ArgumentNullException.ThrowIfNull(node);
             return new DayCycle
             {
-                TimeOfDay = DayCycle.Wrap(node.TimeOfDay),
-                DayLengthSeconds = node.DayLengthSeconds,
+                TimeOfDay = DayCycle.Wrap(AsWritten(node.TimeOfDay)),
+                DayLengthSeconds = AsWritten(node.DayLengthSeconds),
                 Latitude = node.Latitude,
                 DayOfYear = node.DayOfYear,
                 NorthDegrees = node.NorthDegrees,

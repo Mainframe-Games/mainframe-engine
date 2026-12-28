@@ -61,6 +61,7 @@ public sealed partial class SaveServer : IFrameServer
     private readonly Action<FrameCapture> _onCaptured;
     private readonly ArrayBufferWriter<byte> _serializeBuffer = new(4096);                    // main thread
     private Utf8JsonWriter? _serializeWriter;
+    private readonly Dictionary<string, List<string>> _unread = []; // under _storageLock: whole copies of a slot that this build could not read
     private volatile IReadOnlyList<SaveSlotInfo>? _slots;
     private int _completed;
     private double _playTimeSeconds;
@@ -415,6 +416,7 @@ public sealed partial class SaveServer : IFrameServer
                     return new SaveResult(slot, SaveStatus.TooLarge, $"The save header is over {SaveFile.MaxHeaderBytes} bytes.", null);
 
                 // 2. Temp file, flush to disk, rotate backups, replace.
+                KeepUnread(slot);
                 Storage.WriteDurable(MainPath(slot), file, Options.Backups);
                 _slots = null;
             }
@@ -473,6 +475,7 @@ public sealed partial class SaveServer : IFrameServer
         var main = MainPath(slot);
         lock (_storageLock)
         {
+            _unread.Remove(slot);
             var first = TryLoadCopy(main, slot, schema);
             switch (first.Status)
             {
@@ -483,6 +486,8 @@ public sealed partial class SaveServer : IFrameServer
                     goto case LoadStatus.TooNew;
                 case LoadStatus.TooNew:
                 case LoadStatus.IoError:
+                    if (first.Status != LoadStatus.IoError)
+                        _unread[slot] = [main];
                     return new SaveLoad<T>(first.Status, default, first.Info, first.Error);
             }
 
@@ -508,12 +513,20 @@ public sealed partial class SaveServer : IFrameServer
                 if (copy.Status != LoadStatus.Ok)
                 {
                     isUnreadable |= copy.Status == LoadStatus.Unreadable;
+                    if (copy.Status is LoadStatus.Unreadable or LoadStatus.TooNew)
+                    {
+                        if (!_unread.TryGetValue(slot, out var unread))
+                            _unread[slot] = unread = [];
+                        unread.Add(candidate);
+                    }
+
                     errors = errors is null ? $"{candidate}: {copy.Error}" : $"{errors}; {candidate}: {copy.Error}";
                     continue;
                 }
 
                 try
                 {
+                    KeepUnread(slot);
                     Storage.WriteDurable(main, copy.File, 0);
                     _slots = null;
                 }
@@ -653,6 +666,25 @@ public sealed partial class SaveServer : IFrameServer
         }
     }
 
+    // Under _storageLock, before the slot is written: a copy of what this build could not read, for one that can. The new save would push it out of the
+    // backups. Throws when it cannot be written, so the save fails instead.
+    private void KeepUnread(string slot)
+    {
+        if (!_unread.TryGetValue(slot, out var paths))
+            return;
+        foreach (var path in paths)
+        {
+            using var stream = Storage.OpenRead(path);
+            if (stream is null)
+                continue;
+            var target = UniqueAside(path, "unreadable");
+            Storage.WriteDurable(target, ReadAll(stream, SaveFile.MaxHeaderBytes + 1 + Options.MaxBytes), 0);
+            Log.Warning($"[Saves] Slot '{slot}' is written over a save that this build could not read; that one is kept as {target}.");
+        }
+
+        _unread.Remove(slot);
+    }
+
     // Under _storageLock: path.{suffix}-{utc} that does not exist yet.
     private string UniqueAside(string path, string suffix)
     {
@@ -668,7 +700,7 @@ public sealed partial class SaveServer : IFrameServer
     // ----------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Deletes <paramref name="slot"/>: its file, temp file, backups and thumbnail (damaged and conflict copies are kept).
+    /// Deletes <paramref name="slot"/>: its file, temp file, backups and thumbnail (damaged, unreadable and conflict copies are kept).
     /// Waits for queued saves first. False when there was nothing to delete.
     /// </summary>
     public bool Delete(string slot)

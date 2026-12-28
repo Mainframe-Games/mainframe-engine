@@ -10,12 +10,15 @@ stays in floats, close to the camera or to the middle of a [cell](transforms.md#
 |---|---|---|
 | `ScheduleTime.Delta` | `double` | The seconds the running schedule advances by |
 | `ScheduleTime.Elapsed` | `double` | The game's clock: the sum of those steps. It stands still while the game is paused |
-| `ScheduleTime.Tick` | `ulong` | How many times the schedule has run |
+| `ScheduleTime.Tick` | `ulong` | Which step it is, from 1 on |
 | `SceneTree.GameSeconds`, `FixedSeconds` | `double` | The same clocks, for code outside a system |
 | `GameTime.DeltaTime`, `EngineOptions.FixedDeltaTime` | `double` | The frame's own time |
 | `Countdown`, `SceneTree.CreateTimer`, `DayCycle.TimeOfDay` and `DayLengthSeconds` | `double` | |
 
-A float clock that has run for three days steps by 16 ms, a whole frame. A double steps by less than a nanosecond after a hundred years.
+`FixedUpdate` has the clock of the fixed steps, every other schedule that of `Update`. `PostUpdate` and `Extract` also run while the game is paused: `Elapsed` and `Tick` then stay as they
+were, though `Delta` is not 0.
+
+A float clock that has run for three days steps by 16 ms, a whole frame. A double steps by half a microsecond after a hundred years.
 
 ```csharp
 [System(Schedule.FixedUpdate)]
