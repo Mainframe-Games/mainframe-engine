@@ -63,8 +63,8 @@ changes, and drawn by the batched text renderer (below). Its text is translated 
   aligns inside the block.
 - **`FixedSize`.** The renderer scales the model matrix per view (`Billboard.FixedSize`, after the billboard) so one
   label pixel covers one framebuffer pixel at any distance. Like the billboard, it is CPU-side: the colour pass and picking see the same quad.
-- **Picking and the editor.** Labels pick through the object-ID pass (the batched renderer draws their quads with the
-  label's id; cutouts discard their holes) and draw in the scene view.
+- **Picking.** Labels pick through the object-ID pass (the batched renderer draws their quads with the
+  label's id; cutouts discard their holes).
 
 ### Batched text renderer
 
@@ -215,7 +215,7 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
   blur, a swatch panel and a sub-viewport monitor; the same-frame check: the swatch turns green in the frame its document
   changes; 0 B per frame with a panel updating).
 - Benchmarks: `WorldUiBenchmarks.Markers100Frame` (a tree tick with 100 markers moving on screen, RmlUi update included)
-  and `Label3DRebuild`.
+  and `LabelRebuild`.
 
 ## Non-goals
 
@@ -264,9 +264,9 @@ occlusion, distance scale, the debug tags and a camera orbit. Translated into Sp
 - **`IgnoreExposure`** (open question 2, ADR 0257) divides by an exposure the CPU reads back from auto exposure a couple
   of frames late, rather than sampling the adapted luminance in the shader.
 - **Not built:** SDF/MSDF text (open question 1 stays coverage bitmaps), depth-buffer marker occlusion (open question 5:
-  no), a bundled CJK face (the Demo shows Spanish and `qps`; the fallback golden uses Cyrillic through Roboto Mono), the
-  `WorldUiAllocationTests` combined case (each part has its own 0 B test or render test), and the benchmarks' 1 000-label
-  prepare and panel update cases. `baseline.json` has no `WorldUiBenchmarks` entries yet (quiet machine only).
+  no), a bundled CJK face (the Demo shows Spanish and `qps`; the fallback golden uses Cyrillic through Roboto Mono), a combined
+  allocation test (each part has its own 0 B test or render test), and the benchmarks' 1 000-label
+  prepare and panel update cases.
 
 ## Decided questions
 

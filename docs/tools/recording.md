@@ -184,9 +184,9 @@ protocol 4 cannot record this way. The engine side:
   recorder exists, before a `--record` start) forwards `GameRecorder.Started` and `Stopped` as `Recording` events, so a
   `--record` launch reports too. `Started` carries `GameRecorder.OutputPath`; `Stopped` carries the result, and a
   `RecordingResult` with an error is sent as `Failed` with its message. A start that throws (no ffmpeg, bad path, already
-  recording finalising) is also answered `Failed`, so the editor never waits for a `Started` that cannot come. A start
-  that reaches a game **already recording** (a `--record` launch whose `Started` crossed the editor's F10) is answered
-  `Started` with the running recording's path, and the editor keeps that recording's start time. A `--record` start that
+  recording finalising) is also answered `Failed`, so the tool never waits for a `Started` that cannot come. A start
+  that reaches a game **already recording** (a `--record` launch whose `Started` crossed the tool's command) is answered
+  `Started` with the running recording's path, and the tool can keep that recording's start time. A `--record` start that
   fails on the first update (no ffmpeg, say) is reported `Failed` through the session before the game quits with its
   error code (`GameSession.ReportRecordingFailed`); the session waits up to about 3 s for the link to connect so the
   report and the goodbye are not lost when the game quits before it has. Stopping a game that is recording finalises in

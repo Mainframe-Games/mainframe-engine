@@ -440,7 +440,7 @@ allocation gates (3D and 2D). Render tests: `physics` (frames 30 and 150), `phys
 - Resting bodies settle up to 2 cm into what they rest on (Jolt's penetration slop); Godot's margin is about a millimetre.
 - Characters climb steps only in 3D with `MaxStepHeight` set (2D snaps down only), and have no
   constant-speed-on-slopes option.
-- `DebugLinesRenderer` draws one batch per frame (one viewport); editor views will need per-call buffer offsets.
+- `DebugLinesRenderer` draws one batch per frame (one viewport); more views would need per-call buffer offsets.
 - No physics-aware replication: bodies simulate wherever they run, so a networked game simulates on the
   server and replicates places through its own [`[Replicated]` components](../networking/replication-of-entities.md); on clients their
   copies are kinematic or have no body. Client-side prediction for characters is a later concern.

@@ -1,6 +1,6 @@
 # Debug link
 
-**Status:** ✅ shipped on `2.0` (steps A3 and A4 of [Agent-first tooling](../proposals/agent-tooling.md),
+**Status:** ✅ since 2.0 (steps A3 and A4 of [Agent-first tooling](../proposals/agent-tooling.md),
 [ADR 0434](../../memory/decisions/0434-a-running-game-answers-questions.md))
 
 ## Purpose

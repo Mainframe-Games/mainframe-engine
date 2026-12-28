@@ -344,8 +344,8 @@ sequenceDiagram
     boxing.
   - Unit tests assert 0 bytes with `GC.GetAllocatedBytesForCurrentThread`: 1000 loopback rounds and 500 real ENet
     reliable round trips.
-  - **Replication gate:** `ReplicationAllocationTests` runs a server and a client (100 replicated, interpolated boxes
-    moving every frame, RPCs both ways every 10 frames) for 240 frames after warm-up: **0 bytes**.
+  - **Replication gate:** `EntityReplicationTests` and `InterestTests` (`ANetworkTickAllocatesNothing`): **0 bytes** per network tick
+    after warm-up.
 - **Buffers.**
   - `NetBufferWriter` implements `IBufferWriter<byte>` and grows by renting a bigger array.
   - `NetBufferReader.SetData` copies the input, so a reader outlives the native packet.
@@ -354,7 +354,7 @@ sequenceDiagram
 - **Logging.** Connections, disconnects, drops and send failures are logged through `Log`. Per-packet logging is
   off; set `MessageBus.LogPackets` to log every message at debug level (this allocates).
 - **Benchmarks.** `MessageBenchmarks` (encode a snapshot; decode and dispatch one), `NetBufferBenchmarks` and
-  `ReplicationBenchmarks` live in [`Tests/MainframeEngine.Benchmarks`](../../Tests/MainframeEngine.Benchmarks/).
+  `EntityReplicationBenchmarks` live in [`Tests/MainframeEngine.Benchmarks`](../../Tests/MainframeEngine.Benchmarks/).
   Baselines are in `baseline.json`. Replication in 1.x, every node changed (Apple M5, 0 B each; [entities](replication-of-entities.md) are faster):
 
   | Benchmark | 100 nodes | 1000 nodes |

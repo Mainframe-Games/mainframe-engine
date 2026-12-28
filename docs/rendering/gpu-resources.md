@@ -61,7 +61,7 @@ flowchart LR
 | Granularity | `bufferImageGranularity`: a linear resource (buffer, linear image) and an optimal-tiling image never share a granularity page; padding goes in where they would. |
 | Memory type | `GpuMemoryUsage`: `DeviceLocal` (prefer DEVICE_LOCAL, avoid HOST_VISIBLE), `Dynamic` (HOST_VISIBLE + COHERENT, prefer DEVICE_LOCAL — uniform rings, streamed vertices), `Staging` (host-coherent, avoid DEVICE_LOCAL), `Readback` (host-coherent, prefer HOST_CACHED). Best score among allowed types; if that type's heap is exhausted the next type is tried. |
 | Mapping | Host-visible blocks are mapped once, persistently; `GpuAllocation.MappedPointer` is the CPU address of the allocation. Only coherent memory is used, so no flushes. |
-| Stats | `Totals` and `GetMemoryTypeStats(i)` are O(1) counters (allocations, blocks, dedicated, reserved and used bytes) — `RendererDebugWindow` shows them every frame without allocating. |
+| Stats | `Totals` and `GetMemoryTypeStats(i)` are O(1) counters (allocations, blocks, dedicated, reserved and used bytes) — the developer overlay's GPU memory panel shows them every frame without allocating. |
 | Threading | Not thread-safe: render thread only (the creating thread; asserted in Debug builds). |
 
 ## Upload queue

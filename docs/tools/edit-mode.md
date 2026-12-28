@@ -1,6 +1,6 @@
 # Edit mode
 
-**Status:** ✅ all steps of the [in-game editor](../proposals/in-game-editor.md) are in `2.0`: look around, play, select, change components, move things by handles, copy, delete, and keep or revert what was changed
+**Status:** ✅ all steps of the [in-game editor](../proposals/in-game-editor.md) are built, since 2.0: look around, play, select, change components, move things by handles, copy, delete, and keep or revert what was changed
 ([ADR 0317](../../memory/decisions/0317-in-game-editor.md), [ADR 0450](../../memory/decisions/0450-edit-mode-holds-the-game.md), [ADR 0451](../../memory/decisions/0451-kept-edits-are-put-into-the-source-file.md))
 
 ## Purpose

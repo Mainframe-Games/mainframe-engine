@@ -1,6 +1,6 @@
 # Scenario tests
 
-**Status:** ✅ shipped on `2.0` (step A2 of [Agent-first tooling](../proposals/agent-tooling.md),
+**Status:** ✅ since 2.0 (step A2 of [Agent-first tooling](../proposals/agent-tooling.md),
 [ADR 0432](../../memory/decisions/0432-a-game-says-what-must-hold-in-a-scenario.md))
 
 ## Purpose

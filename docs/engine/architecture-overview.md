@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Mainframe Engine is a C# (.NET 11) game engine built on Vulkan 1.4 through Silk.NET. It is a
-learning-oriented engine built on an [ECS](ecs.md): a game is a project (`project.mfproj`) of components and systems that
+Mainframe Engine is a C# (.NET 11) game engine built on Vulkan 1.4 through Silk.NET. It is
+built on an [ECS](ecs.md): a game is a project (`project.mfproj`) of components and systems that
 `GameHost` runs (or, for tests, an `Engine` subclass), with its entities in the world of the engine's `SceneTree`,
 usually loaded from a scene file. The engine provides windowing, a Vulkan renderer, the ECS with servers behind
 it, scene/resource files, materials and model import, lighting, cascaded shadows, skies, Spine skeletal animation,
@@ -21,8 +21,13 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | [`MainframeEngine.L10n`](../../Tools/MainframeEngine.L10n/MainframeEngine.L10n.csproj) (`mf-l10n`) | exe (build tool) | Localization tooling: RML/scene extraction, `.po` update, pseudo-locale, `.po` → `.mo` compiler run by `build/Localization.targets`. See [Localization](../localization/localization.md). |
 | [`MainframeEngine.Testing`](../../Tools/MainframeEngine.Testing/MainframeEngine.Testing.csproj) | class library (no game ships it) | Scenario files, golden images and their comparison, results; `mfe test` and the render tests use it. See [Scenario tests](../tools/scenario-tests.md). |
 | [`MainframeEngine.DevTools`](../../MainframeEngine.DevTools/MainframeEngine.DevTools.csproj) | class library (Debug builds of games only) | The debug server behind `--debug-port` and `mfe debug`, and edit mode (F9). See [Debug link](../tools/debug-link.md) and [Edit mode](../tools/edit-mode.md). |
-| [`MainframeEngine.Studio.Daw`](../../MainframeEngine.Studio.Daw/MainframeEngine.Studio.Daw.csproj) | class library (Debug builds of games that want it) | Studio's window, in which songs are made. See [Studio's window](../audio/daw.md). |
+| [`MainframeEngine.Studio`](../../MainframeEngine.Studio/MainframeEngine.Studio.csproj) | class library (tools and Debug builds that want it) | Songs, their engine, synth, effects and baking. See [Studio](../audio/studio.md). |
+| [`MainframeEngine.Studio.Daw`](../../MainframeEngine.Studio.Daw/MainframeEngine.Studio.Daw.csproj) | class library (Debug builds of games that want it) | Studio's window, in which songs are made; packed as `MainframeEngine.Studio`. See [Studio's window](../audio/daw.md). |
+| [`MainframeEngine.SteamAudio`](../../MainframeEngine.SteamAudio/MainframeEngine.SteamAudio.csproj) | class library (optional package) | HRTF and room acoustics. See [Steam Audio](../audio/steam-audio.md). |
+| [`MainframeEngine.Steamworks`](../../MainframeEngine.Steamworks/) | class library (one build for Windows, one for macOS and Linux) | The shim over Facepunch.Steamworks. See [Steamworks](../networking/steamworks.md). |
+| [`Tools/*`](../../Tools/) | exes and libraries | `mfe` (`Cli`), `mf-export` (`Export`, `Export.Cli`), `mf-shaders` (`ShaderBuild`), `mf-symbolicate` (`Symbolicate`) and `Upgrade`, which reads the scenes of 1.x. |
 | [`Examples/Demo`](../../Examples/Demo/) | game project (own solution, not in `MainframeEngine.slnx`) | The Demo: a `GameHost` game with one scene per engine feature. See [Demo](../tools/demo.md). |
+| [`Examples/Beach`](../../Examples/Beach/), [`Examples/Scale`](../../Examples/Scale/), [`Examples/UpgradeSample`](../../Examples/UpgradeSample/) | game projects (own solutions) | The simulated beach, the city that [`mfe perf`](../tools/perf-runs.md) times, and the game that checks the [upgrade](../upgrade/README.md) from 1.x. |
 | [`mainframe-engine-showcase`](https://github.com/Mainframe-Games/mainframe-engine-showcase) | separate repository (the engine as a submodule) | The Forest and Neon showcases, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). |
 | [`Templates/MainframeEngine.Templates`](../../Templates/MainframeEngine.Templates/) | `dotnet new` template package (not in the solution) | `mfgame`: a game's library of components and systems + `GameHost` desktop project + `project.mfproj`. See [Projects & GameHost](project-and-gamehost.md). |
 | `Tests/*` | xUnit v3 test projects, render-test host, BenchmarkDotNet | See [Testing](../tools/testing.md). |
@@ -55,7 +60,7 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | `Audio/` | `AudioServer` (SoundFlow), buses, components for sounds and music, streams, decoders | [Audio](../audio/audio.md) |
 | `Recording/` | `GameRecorder` (`SceneTree.Recorder`), ffmpeg child-process backend, `.mfcap.json` sidecar | [Recording](../tools/recording.md) |
 | `UI/` | `Rml/` binding over `mfrmlui`, `VulkanUiRenderer`, `UiServer`, `UiPage` | [Game UI](../ui/game-ui.md) |
-| `Project/`, `EditorLink/` | `ProjectSettings`, `GameHost`/`GameSession`, `InputMap`, `GameAssemblyLoader`; the game ↔ editor protocol | [Projects & GameHost](project-and-gamehost.md) |
+| `Project/`, `EditorLink/` | `ProjectSettings`, `GameHost`/`GameSession`, `InputMap`, `GameAssemblyLoader`; the protocol between a game and a tool | [Projects & GameHost](project-and-gamehost.md) |
 | `Imaging/` | `Png` codec | [Testing](../tools/testing.md#frame-capture) |
 | `Steamworks/` | Static Steam wrappers, `SteamServer` | [Steamworks](../networking/steamworks.md) |
 | `Localization/` | `Tr`, `LocalizationOptions`, `LocaleId`, catalogs, `RmlLocalization`, `ITextTranslator`, `FontFallbackTable` | [Localization](../localization/localization.md) |
@@ -141,8 +146,7 @@ updates its entry here.
   `JobGraph` (a fixed graph replayed each frame, ADR 0321), `IJobChunk` (thread
   index for per-thread scratch), the internal `JobScheduler` (dedicated workers, per-worker allocation totals for the
   gates); navigation's async queries run on it; see `docs/engine/jobs.md`
-- `MainframeEngine/Src/Ecs/` — the ECS core 2.0 moves the engine onto (ADR 0319, `docs/proposals/ecs-migration.md`; used by
-  the render world and beside the scene tree so far): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
+- `MainframeEngine/Src/Ecs/` — the ECS core that the engine and its games run on (ADR 0319, `docs/engine/ecs.md`): `World` (entities as generational `Entity` handles; `Spawn`/`Despawn`/`Add`/`Remove` are
   structural and refused while a query iterates), `Archetype`s of native struct-of-arrays `Chunk`s (16 KB, then 128 KB), `Query` /
   `QueryBuilder` handing out `ChunkView` columns as spans, `ComponentType<T>`, `ITag`; `Commands` (structural changes
   recorded in a loop, applied at `World.ApplyCommands`; spawns reserve their handle at once); `Prefab` (captured from a world, copied in
@@ -202,8 +206,8 @@ updates its entry here.
 - `MainframeEngine/Src/Audio/` — `AudioServer` (SoundFlow; null device when there is no audio device), buses,
   `AudioStream`, the sounds of entities in `Emitters/` (#370, ADR 0338: `AudioEmitter3D`/`2D`, `AudioEmitter` without a place,
   `AudioBusName`, `AudioListener`, and `MusicPlayer` + `MusicPlayers` for adaptive music, ADR 0390; gathered by `AudioServer.Process`; which of them have a voice: `AudioServer.Virtual.cs`, ADR 0415; what walls do to them: `AudioServer.Occlusion.cs`, ADR 0416); adaptive music in `Music/` (`MusicDirector`,
-  `.mfmusic`, ADR 0196, shared with the editor's songs; the runtime: `AdaptiveMusic` resource, `AdaptiveMusicInstance`,
-  `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with the editor in
+  `.mfmusic`, ADR 0196, shared with Studio's songs; the runtime: `AdaptiveMusic` resource, `AdaptiveMusicInstance`,
+  `MusicVoice` in `Graph/` per `AudioBusInfo.MusicVoices`); DSP shared with Studio in
   `Dsp/` (`Svf`); audio-thread code in `Graph/`, lock-free
   rings + streaming in `Threading/`, decoders in `Decoding/`. Game code never calls SoundFlow: it goes through
   `AudioServer` (commands to the audio thread). `Synthesis/GranularSound.cs` + `Graph/GranularSource.cs`: textures of
@@ -235,7 +239,7 @@ updates its entry here.
 - `MainframeEngine.Steamworks/` — the only code that touches Facepunch.Steamworks: `Src/` built twice under one assembly
   name (`Win64/`, `Posix/`, against Facepunch's two builds), copied to `<output>/steamworks/{win64,posix}/`
 - `MainframeEngine/Src/Rendering/` — Vulkan renderer, meshes/materials/textures, camera math, sky, shadows, scene grids,
-  Spine renderer, `DebugLines`, `Gizmos/` (`GizmoDrawList`: the editor's pixel-wide anti-aliased lines, shaded solids and
+  Spine renderer, `DebugLines`, `Gizmos/` (`GizmoDrawList`: the tools' pixel-wide anti-aliased lines, shaded solids and
   SVG icons, `docs/rendering/gizmos.md`; `ScreenGizmos`: light + axis gizmos), `Post/` (ADR 0163: `PostEffect` stages and
   stack, the depth prepass and motion vectors, auto exposure, glow, light shafts, FXAA; `docs/rendering/post-processing.md`),
   `UpscalerEffect` with `TemporalUpscaler`, DLSS's place in the frame, and `Rendering/Dlss/` (ADR 0445, its shim in `Tools/MainframeEngine.Cli/Dlss/`, `docs/rendering/post-processing.md#dlss`),
@@ -300,7 +304,7 @@ updates its entry here.
 - `MainframeEngine.DevTools/` (#423, ADR 0434, `docs/tools/debug-link.md`: `DebugServer`, `DebugMethods`, `EcsMethods`, `EntityJson`), found by name from `MainframeEngine/Src/Debugging/Link/`; `Src/Scene/SceneTree.Hold.cs` (hold and step);
   `Tools/MainframeEngine.Cli/DebugCommand.cs` and `DebugClient.cs` (`mfe debug`); hot reload of the game's files (#431, ADR 0441, `docs/assets/hot-reload.md`: `AssetHotReload`, `SceneDiff`, `SpawnedScenes`, `ModelReload`, `ShaderBuilds`); reload of the game's code (#435, ADR 0442, `docs/tools/code-reload.md`: `MainframeEngine.DevTools/Code`, `Src/Ecs/World.Swap.cs`)
 - `MainframeEngine/Src/Project/` — `ProjectSettings` (`project.mfproj`), `UserSettings` (`settings.json`), `GameHost`/`GameSession`, `GameAssemblyLoader`
-  (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — game ↔ editor protocol (version 7: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`; entities through `Ecs/WorldInspector.cs`, which the overlay's Entities panel shows too), client and server
+  (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — the protocol between a game and a tool (version 9: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`; entities through `Ecs/WorldInspector.cs`, which the overlay's Entities panel shows too), client and server
 - `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template (a game of systems: `Game.Setup`, a level of entities in `Assets/Scenes`), the `MainframeEngine.Templates` NuGet package
   (defaults to the `MainframeEngine` package of its own version, `--engine-source project`
   for a checkout; `build/template-smoke.sh`)
@@ -354,7 +358,7 @@ updates its entry here.
   `ci-success` is the required check; docs-only PRs skip the heavy jobs, `build/ci-changes.sh`), `publish.yml` (releases), `natives.yml` (native shims), `docs.yml` (docs site → Pages after each release)
 - `docs/images/brand/` — the logo (SVG sources, PNG/ICO/ICNS; `just brand` regenerates); app copies in `MainframeEngine/Assets/Brand/`
 - `docs/` — design docs, one folder per engine area (`docs/audio/`, `docs/rendering/`, `docs/physics/`, …; each has a `README.md` overview that lists its pages, one topic per file), proposals in `docs/proposals/`, and the roadmap (`docs/milestones.md`); update the matching doc when changing a subsystem
-- `docs-site/` — the engine's website (Astro Starlight, editor theme): a landing page at `/` (`src/pages/index.astro`,
+- `docs-site/` — the engine's website (Astro Starlight, in the look of the engine's tools): a landing page at `/` (`src/pages/index.astro`,
   `src/components/landing/`: the key features as screenshots) and the docs under `/docs/`, whose
   pages `scripts/sync-docs.mjs` generates from `docs/` (never edit `src/content/docs`; title = latest release tag; `docs/` can be written as an Obsidian vault: wikilinks, embeds, callouts, properties and tags render, `scripts/obsidian.mjs`, `docs/tools/docs-site.md#obsidian-syntax`); `.github/workflows/docs.yml` deploys it to GitHub Pages only
   after a release (`publish.yml`; PRs build it) (`docs/tools/docs-site.md`)
@@ -403,7 +407,7 @@ flowchart LR
 - **Per-frame-slot resources.** Uniform buffers, dynamic vertex buffers and their descriptor sets are
   indexed by `IVulkanContext.FrameSlot` (`MaxFramesInFlight = 2`), never by swapchain image, so they
   survive swapchain image-count changes (see [Vulkan renderer](../rendering/vulkan-renderer.md#per-frame-slot-resources)).
-- **No static service locators.** Per-world state lives in `World3D` and in the resources of the ECS world, so the editor can render several worlds.
+- **No static service locators.** Per-world state lives in `World3D` and in the resources of the ECS world, so one engine can render several worlds.
 
 ## Ownership & disposal
 

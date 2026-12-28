@@ -1,6 +1,6 @@
 # Run reports
 
-**Status:** ✅ shipped on `2.0` (step A0 of [Agent-first tooling](../proposals/agent-tooling.md),
+**Status:** ✅ since 2.0 (step A0 of [Agent-first tooling](../proposals/agent-tooling.md),
 [ADR 0430](../../memory/decisions/0430-a-run-says-whether-it-worked.md))
 
 ## Purpose

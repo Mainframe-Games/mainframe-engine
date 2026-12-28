@@ -47,7 +47,7 @@ Code: [`Src/Animation/`](../../MainframeEngine/Src/Animation/) (`Animation`, tra
 ## Clips and tracks
 
 `Animation` (resource; name = `ResourceName`): `Length`, `LoopMode` (`None`, `Linear`, `PingPong`), `Step` (the
-editor's snap, 1/30 s) and `Tracks`. Every track has `Path`, which an [`AnimationTarget`](entities.md#clips) names, `Enabled` and
+snap of a tool that edits it, 1/30 s) and `Tracks`. Every track has `Path`, which an [`AnimationTarget`](entities.md#clips) names, `Enabled` and
 ascending `Times` in seconds; values are parallel arrays:
 
 | Track | Target | Values |
@@ -168,7 +168,7 @@ sequenceDiagram
 
 The first step of [animation authoring](../proposals/animation-authoring.md) (G1.12, ADR 0281), in
 `MainframeEngine/Src/Animation/Humanoid/`. It describes any humanoid `Rig` in one canonical space, so later steps
-(the pose baker, `mfe anim describe`, checks, the editor's sliders) speak one set of angles on every rig.
+(the pose baker, `mfe anim describe`, checks) speak one set of angles on every rig.
 
 - **Canonical space:** Y up, +Z forward, +X the character's left; the canonical T-pose is the reference.
   `HumanoidBone` is VRM 1.0's humanoid set (55 bones); `HumanoidBones` gives each one's parent, side, mirror, direction
@@ -397,7 +397,7 @@ capture point at most 3 m/s faster than it moves: measuring the pushed body (who
 turned a standing character's heading towards the push and twisted its stepping knee, and a capture point that jumped
 on a shove mid-swing snapped the swinging leg (`StandingStaggerHasNoPop`).
 
-The Demo's Procedural Walk has the skinned characters on active ragdolls (built at run time by `ActiveRagdoll`: the ragdoll builder's trigonometry differs in its last digit between arm64 and x64, so a saved copy would not match the scene builder everywhere) and a `Shover`: a click shoves the character
+The Demo's Procedural Walk has the skinned characters on active ragdolls (a [`Ragdoll`](entities.md) with drive and hold strength, added at run time) and a `Shover`: a click shoves the character
 under it away from the camera (150 N·s), on the chest to stagger it or knock it down, on a leg to hurt the leg.
 
 #### Changes from the proposal
@@ -919,7 +919,7 @@ terms and changes it with an edit script on top of its current keys, hand fixes 
 ## Checks (G1c)
 
 G1.15 ([animation authoring → Checks](../proposals/animation-authoring.md#checks)), `AnimationChecks.Run` in
-`MainframeEngine/Src/Animation/Authoring/AnimationChecks.cs`. Claude cannot see the editor, so a clip is measured on its
+`MainframeEngine/Src/Animation/Authoring/AnimationChecks.cs`. An agent cannot watch a clip play, so it is measured on its
 rig at 60 Hz and at every key time, and each problem comes back as an `AnimationCheckFinding`: the check, its severity,
 the time range (consecutive failing samples merge), the subject, the worst value, a message and a suggested fix.
 `AnimationCheckReport.HasErrors` is what fails `mfe anim check`; warnings never do.
@@ -956,7 +956,7 @@ checkout (`MainframeEnginePath`) and in a package game (an engine checkout with 
 check.
 
 G1.16 ([animation authoring → The `mfe` CLI](../proposals/animation-authoring.md#the-mfe-cli)): `Tools/MainframeEngine.Cli/`
-builds `mfe`, the engine/editor command-line tool; `anim` is its first command group. In this repo `just mfe …` runs it in
+builds `mfe`, the engine's command-line tool; `anim` is one of its command groups. In this repo `just mfe …` runs it in
 the current directory; a game project runs `dotnet run --project <engine checkout>/Tools/MainframeEngine.Cli -c Release
 -- …`. `MfeCli.Run(args, output, error)` is the whole program (tests run it in-process).
 

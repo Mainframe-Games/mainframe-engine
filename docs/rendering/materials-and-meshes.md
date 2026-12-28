@@ -626,7 +626,7 @@ allocator's pools are freeable and their live counts are exact.
 `RenderServer.PickAsync(x, y)` returns a `Task<PickResult>` (`ObjectId`, `Entity`, `Hit`) for a pixel of the main
 view: framebuffer pixels, origin top-left. `RequestPick` and `TryGetPickResult` are the polling form, and
 `SubViewport.PickAsync`/`RequestPick` pick within an offscreen view. `SubViewport.RequestPickRegion(x, y, w, h)` and
-`TryGetPickRegionResult(handle, entities)` return the distinct entities a rectangle shows (the editor's box selection): one
+`TryGetPickRegionResult(handle, entities)` return the distinct entities a rectangle shows (a box selection): one
 region per frame slot is copied with one `vkCmdCopyImageToBuffer` into a transient readback `GpuBuffer` sized w × h ids,
 scanned and released (deletion queue) once the frame's fence has signalled.
 
@@ -642,7 +642,7 @@ scanned and released (deletion queue) once the frame's fence has signalled.
 The frame never waits. Tasks complete on the render thread, at the start of `PrepareFrame`, after every result has
 been gathered: continuations run inline on the main thread and may pick again or change the world. The root view
 renders the ID pass only on frames with pending picks. A `SubViewport` renders it every frame when `ObjectIds` is
-set, for editor hover. A view whose colour updates are disabled still answers picks: the frame renders only its ID
+set, for a tool's hover. A view whose colour updates are disabled still answers picks: the frame renders only its ID
 pass. A view without a camera answers every pick with a miss.
 
 <a id="offscreen-views-subviewport"></a>
@@ -688,7 +688,7 @@ particle materials, spatial shader samplers), Godot's `material.albedo_texture =
 
 There is one set of shadow maps. It belongs to the main world, so offscreen worlds are lit without shadows
 (`counts.w`) — unless the main world has no visuals and a rendering `SubViewport` sets `Shadows`: the first such view
-then gets the shadow maps for its own world and camera (the editor's view). Up to
+then gets the shadow maps for its own world and camera (a tool's view). Up to
 `FrameContext.MaxViews - 1` (7) offscreen views render per frame.
 
 ## Compatibility
@@ -709,7 +709,7 @@ Measured on an Apple M5 with MoltenVK:
   - **0 B** of managed allocation per frame (render test `TenThousandInstancesAllocateNothingPerFrame`).
 - **CPU side** ([baseline.json](../../Tests/MainframeEngine.Benchmarks/baseline.json)), for 10k instances:
   - culling and batching: see [Render world → Cost](render-world.md#cost);
-  - `WriteInstances10k` ≈ 0.05 ms;
+  - writing the instances ≈ 0.05 ms;
   - 0 B allocated.
 
 ## Testing

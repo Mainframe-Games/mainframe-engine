@@ -87,7 +87,7 @@ world.Get<ParticleEmitter3D>(anvil).Emitting = false; // what is in the air ends
 
 **Headless.** A `Gpu` emitter simulates only when its tree has a render server: under `HeadlessHost` (a dedicated
 server) nothing is stepped, preprocessed or allocated, and `EmitParticle` does nothing. A `Cpu` emitter simulates there
-too, so a server sees the particles gameplay reads. Unit tests set the internal `SimulateWithoutRenderer`.
+too, so a server sees the particles gameplay reads.
 
 ## `ParticleProcessMaterial`
 
@@ -199,8 +199,8 @@ mesh batcher.
 
 ## GPU simulation
 
-ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a render server; otherwise (`Cpu`, headless,
-`SimulateWithoutRenderer`) the CPU target runs. The path is picked each frame by
+ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a render server; otherwise (`Cpu`,
+headless) the CPU target runs. The path is picked each frame by
 `ParticleEmitterDriver`; switching restarts the emitter.
 
 - **`ParticleSimulator`** (`Src/Rendering/Particles/ParticleSimulator.cs`, `ParticleRenderer.Simulator`), built like
@@ -238,8 +238,8 @@ ADR 0303. A `Gpu` emitter simulates in compute shaders when its tree has a rende
   L(L + 3) / 2 + 1 passes for L = log₂(N / 1,024) (1 up to 1,024 particles, 6 for 4,096, 66 for 1,048,576;
   `ParticleSimulator.SortPass` lists them). Every sorted emitter's pass *r* records in round *r*, with one barrier per
   round. A scatter then writes the instance of sorted entry *i* into `instances[i]`. Keys use the camera of the first
-  view of the emitter's world that renders this frame: the root viewport's when it sees that world, otherwise (the
-  editor) its scene sub-viewport's. Other views draw in that order.
+  view of the emitter's world that renders this frame: the root viewport's when it sees that world, otherwise
+  a sub-viewport's. Other views draw in that order.
 - **`EmitParticle`** (phase 3). `EmitParticle` queues requests; the driver hands them to the emitter, and the dispatch writes
   them into this frame slot's request buffer. The simulate pass's last chunk appends the slots it left dead to the free
   list; then the simulate kernel in manual mode gives request *r* the slot `free[r]`, or drops it when fewer are free.
@@ -318,8 +318,7 @@ Release, a machine shared with other builds:
 - **Unit** (`Tests/MainframeEngine.Tests/Scene/ParticleSimulation3DTests.cs`): emission shapes in bounds and uniform; spread
   cone and flatness; the gravity mapping (and local coordinates); hue rotation; randomness within each slot's slice, seeded
   determinism; lifetime randomness, damping and turbulence; instance order (view depth, lifetime), curves, ramps and interpolation; 0 B steps and writes;
-  under `HeadlessHost` a `Cpu` effect simulates and a `Gpu` one stays inert; `.mfres` load, including a 2D-era file. Editor:
-  `InspectorModelTests.AnAabbEditsAsItsMinAndMaxCorners`.
+  under `HeadlessHost` a `Cpu` effect simulates and a `Gpu` one stays inert; `.mfres` load, including a 2D-era file.
 - **Render** (`Tests/MainframeEngine.RenderTests/ParticleTests.cs`, scenes in `RenderTests.Host/Scenes/ParticleScenes.cs`):
   `particles-campfire` (additive flames and embers, lit smoke sorted back to front, glow on; golden), its glow-off run
   (the halo must be brighter with glow) and a TAA run (validation-clean, flames drawn), a determinism check, and
@@ -370,7 +369,7 @@ built:
   warning. Phase 3 removed both.
 - **Sort keys.** `Lifetime` keys are the life left in seconds, as the CPU target sorts, not age / life.
 - **No `ParticleEmit` kernel.** Emission reuses the simulate kernel in a manual mode.
-- **The sort camera** is the first view of the emitter's world that renders this frame (the editor's scene
+- **The sort camera** is the first view of the emitter's world that renders this frame (a
   sub-viewport when the root viewport does not see it), not always the main camera.
 - **Push constants.** The frame's values fit 112 bytes; the material's constants and tables ride in a per-frame-slot
   buffer rather than a buffer uploaded on material changes.
@@ -390,7 +389,7 @@ built:
 
 Sorting per view (sub-viewports draw the main view's
 order), trails, collision, attractors, sub-emitters, `CpuParticles3D`, particle shadows, picking an
-emitter in the editor's viewport (it is not in the object-ID pass), motion vectors, sorting emitters against blended
+emitter (it is not in the object-ID pass), motion vectors, sorting emitters against blended
 meshes (they all draw after them, so an emitter behind water draws over it), `Sub`/`Mul`/premultiplied blend modes,
 animated (flipbook) textures.
 

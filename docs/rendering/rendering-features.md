@@ -289,7 +289,7 @@ subsurface and sheen.
   library's ABI, halving with ascending errors, locked borders, authored, skinned and shared meshes),
   `ModelPbrImportTests` (factors, packed and separate ORM, the `shading` setting, PBR by default, format-1 sidecars),
   `PbrDefaultTests` (the `StandardMaterial3D` v1 migration in scenes and `.mfres` files), `DecalTests` (defaults, fades, selection, nearest 32, masks, the UBO entry, the
-  atlas packer), `HdrSkyTests`, `ImageBasedLightingTests` (binding budget), `HandleTests.DecalHandlesSizeTheBoxOnEachAxis`,
+  atlas packer), `HdrSkyTests`, `ImageBasedLightingTests` (binding budget),
   `VisibilityRangeFadeTests` (#309: the centred bands, complementary keeps, `Self` vs `Disabled`, sort keys).
 - **Render:** `lod` (golden; levels grow with distance at both pixel scales, a low bias, an index-only level, a
   visibility range), `decals` (golden; atlas rebuilt once, four decals selected), `pbr-ibl-hdr` (golden; RGBA16F sky),

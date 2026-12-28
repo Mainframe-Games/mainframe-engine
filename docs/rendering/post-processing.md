@@ -10,7 +10,7 @@ upscaled main view ([ADR 0174](../../memory/decisions/0174-taa-upscaling.md), [R
 Auto exposure, glow, light shafts, FXAA, TAA (ADR 0166) and its upscaling TAAU, FSR 1, SSAO ([ADR 0165](../../memory/decisions/0165-ssao-gtao.md)) and ADR 0168's depth of field and colour grade
 are effects in this system. The world's settings are a `PostProcessProfile` resource ([ADR 0169](../../memory/decisions/0169-post-processing-profile-and-editor-preview.md),
 [The profile](#the-profile)), and an offscreen view can run the same stack for its own world
-([Sub-viewports](#sub-viewports)): the editor previews post-processing that way. Code: [`Src/Rendering/Post/`](../../MainframeEngine/Src/Rendering/Post/).
+([Sub-viewports](#sub-viewports)): a tool previews post-processing that way. Code: [`Src/Rendering/Post/`](../../MainframeEngine/Src/Rendering/Post/).
 
 ## Frame
 
@@ -474,10 +474,10 @@ A game ships with DLSS when its export preset says [`dlss: true`](../export/game
   downstream with the flow that carries its near ripples (the far ones run at half of it). Without this it gets the motion of the bed below. Waterfalls and spray still do.
 - **Against TAAU** on the 3070 Ti at 1440p it takes 1.1 ms more, so at the same scale it is slower, with cleaner edges and calmer water. DLSS at 0.65 runs about as fast as TAAU at 0.75
   ([measurements](../proposals/dlss.md#measurements)).
-- **Not scaled:** sub-viewports (the editor's views, `SubViewport` with post-processing) and the object-ID picking pass.
+- **Not scaled:** sub-viewports (`SubViewport` with post-processing) and the object-ID picking pass.
 - **Cost** (the Forest, `just forest-bench`, Apple M5, MoltenVK): 0.75 renders a 2560-wide window about 26 % faster
   than native (p50 19.3–19.9 vs 26.3–26.5 ms) and a 1920 × 1080 one 16 % faster (15.3 vs 18.2 ms);
-  [Forest → Performance](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#performance).
+  [Forest → Performance](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#performance).
 
 ## Ambient occlusion binding
 
@@ -599,14 +599,13 @@ packed into `PostEffectSettings.VolumetricFog` by the render server. A `BeforeTo
 - **Noise.** With temporal reprojection the step offset rotates every frame and the history averages it; without, it is
   fixed per pixel (a still image shows a fine dither instead of banding).
 - **Quality** (G8e.3, [ADR 0276](../../memory/decisions/0276-volumetric-fog-quality-tier.md);
-  `rendering.volumetricFogQuality`, `RenderServer.VolumetricFogQuality`, every view; the editor's view follows the
-  project): `High` (default) is the table above; `Medium` marches 12 steps (`MediumSteps`) into quarter-resolution
+  `rendering.volumetricFogQuality`, `RenderServer.VolumetricFogQuality`, every view): `High` (default) is the table above; `Medium` marches 12 steps (`MediumSteps`) into quarter-resolution
   targets (`volumetric fog march medium`, `volumetric fog medium`) and composites from them: about a quarter of the
   march's cost, softer shaft edges and more step banding. The passes take the scale (2 or 4 scene pixels per fog texel,
   `ScaleFor`) as a push constant (`include/volumetric_fog.slang`'s `volumetricPixel`). Each tier has its own targets
   and sets, made the first time it is used, so a switch starts a new history.
 - **Cost** and the Forest's values: [ADR 0171](../../memory/decisions/0171-volumetric-fog.md#consequences),
-  [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md). `RenderServer.VolumetricFogGpuMilliseconds` times the three passes (the Forest benchmark reports it).
+  [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md). `RenderServer.VolumetricFogGpuMilliseconds` times the three passes (the Forest benchmark reports it).
 
 ## Auto exposure
 
@@ -637,7 +636,7 @@ decodes exactly (`VelocityDebugView.Decode`); still is 128 grey. `RenderDebugVie
 (red as grey) on frames SSAO drew. `RenderDebugView.IndirectLight` (ADR 0275) is not a post effect: the view's lights UBO
 is written without lights, so it shows the ambient term alone ([Lighting → Debugging the
 probes](lighting.md#debugging-the-probes)). `MAINFRAME_DEBUG_VIEW=velocity|ao|indirect` sets the view at start-up.
-A `SubViewport` has its own (`SubViewport.DebugView`, runtime only; the editor's View menu sets it on the scene's view):
+A `SubViewport` has its own (`SubViewport.DebugView`, runtime only):
 velocity and AO need the view's `PostProcessing`.
 
 ## Settings
@@ -785,7 +784,7 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 - Volumetric fog: see [Color pipeline → Known issues](color-pipeline.md#known-issues) (sun only, one shadow tap per
   step, transparent surfaces fogged as the air behind them, unoccluded sky ambient, no quality setting).
 
-- Sub-viewports without `PostProcessing` have no post effects, prepass or velocity. Hidden editor tabs keep their post state (TAA history, pool).
+- Sub-viewports without `PostProcessing` have no post effects, prepass or velocity. Hidden ones keep their post state (TAA history, pool).
 - What the prepass does not draw has no velocity of its own (see above). Water, falls and spray mark themselves reactive
   for TAA and transparent `StandardMaterial3D`s mark their presence; particles (G6.3) and Spine do not yet, so they may
   smear under TAA when they animate. `TextLabel`s write their own depth and velocity; billboards, lit
@@ -805,4 +804,4 @@ pipeline helpers. Game effects would get the same `SceneTextures`, pool and came
 
 [Color pipeline](color-pipeline.md) · [Vulkan renderer](vulkan-renderer.md) · [Materials & meshes](materials-and-meshes.md) ·
 [Lighting](lighting.md) · [Rendering features (G6.6)](post-processing.md#ssao) ·
-[Forest showcase (G8d.8)](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#rendering-phases-g8d1g8d8) · [Profiler](../tools/profiler.md)
+[Forest showcase (G8d.8)](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#rendering-phases-g8d1g8d8) · [Profiler](../tools/profiler.md)

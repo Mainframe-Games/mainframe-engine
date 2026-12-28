@@ -62,7 +62,7 @@ dotnet new mfgame -n MyGame --engine-source project --engine-path "$PWD/mainfram
 This creates `MyGame/` (your components and systems: start from `Src/Game.cs`), `MyGame.Desktop/`
 (`GameHost.Run(args, ...)`), `project.mfproj` (window, physics, input actions, …) and `Assets/`. The [recipes](engine/making-games-without-the-editor.md#recipes) show the next steps; see
 [Projects & GameHost](engine/project-and-gamehost.md) for the project file, `GameHost` flags
-(`--scene`, `--max-frames`, `--hidden`, `--editor-port`) and the editor link, and
+(`--scene`, `--max-frames`, `--hidden`, …), and
 [Distribution via NuGet](export/distribution-nuget.md) for the packages.
 
 ### Edit it while it runs
@@ -113,7 +113,7 @@ all of it.
 ## The Demo
 
 [Examples/Demo](../Examples/Demo) is a standalone game project (`project.mfproj`, a library of components and systems and its desktop
-project) with one scene per feature: Basic 3D and 2D, Audio 2D and 3D, UI, Physics 2D and 3D, and Spine. A
+project) with one scene per feature, from Basic 3D to Music and Settings ([all scenes](tools/demo.md)). A
 navigation bar switches scenes and every scene has a small RmlUi panel with its controls. Press F12 in the Demo (or in
 any game) to open the developer overlay: frame, renderer, shadow-map, GPU, audio, physics and network panels, plus
 light and axis gizmo toggles ([Developer overlay](tools/dev-overlay.md)). Its scenes, localization catalogs and tests
@@ -127,11 +127,11 @@ just demo --scene Assets/Scenes/physics_2d.mfscene # any scene (--max-frames, --
 ```
 
 Two larger games live in [mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase), with the engine as a submodule: the
-[Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Forest), a first-person walk
-through a generated valley (Esc opens a pause menu with live graphics, audio and control settings and its cameras: a
-fly-over, the reference shots R1–R8 and a free camera), and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Neon), a cyberpunk loft 20 floors up in a rainy
+[Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Forest), a world of 8 × 8 km to
+walk or fly through, with a beach, woods, rivers and caves (M opens the map, Esc a pause menu with live graphics, audio and
+control settings), and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/tree/main/Examples/Neon), a cyberpunk loft 20 floors up in a rainy
 city (E uses things, Esc pauses). `just forest` and `just neon` run them in
-that repository. See [Demo](tools/demo.md), [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md) and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/neon.md).
+that repository; `just forest-valley` runs the small valley that is the Forest's benchmark. See [Demo](tools/demo.md), [Forest](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md) and [Neon](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/neon.md).
 
 ## A tour of the code
 
@@ -200,8 +200,7 @@ world.Get<Spin>(level["fan"]).DegreesPerSecond = 90;
 Scenes (`.mfscene`) and resources (`.mfres`) are JSON with stable UIDs, scenes within scenes with overrides, and only
 non-default values. Components and `[Export]` members of resources are registered by the `MainframeEngine.Generators` source
 generator (no runtime reflection). See [Scenes of entities](assets/entity-scenes.md) and
-[Scene serialization](assets/scene-serialization.md). The `Node` types that are left go before 2.0 ships
-([the plan](proposals/ecs-migration.md)).
+[Scene serialization](assets/scene-serialization.md).
 
 ### Multiplayer
 
@@ -241,9 +240,10 @@ world.Add(car, new AudioEmitter3D(hum)                      // attenuated and pa
 Servers.Get<AudioServer>()!.PlayOneShot(click, bus: "UI");  // fire and forget
 ```
 
-The engine ships no sound effects and no synthesiser: bring recordings (`.ogg`, `.wav`, `.mp3`, `.flac`) from CC0
+The engine ships no sound effects: bring recordings (`.ogg`, `.wav`, `.mp3`, `.flac`) from CC0
 packs such as [Kenney's](https://kenney.nl/assets) or Freesound filtered to CC0, and set `PitchRandomness` on a stream
-played often so it does not repeat. See [Audio](audio/audio.md#sounds-and-generators).
+played often so it does not repeat. Hits, scrapes and
+footsteps can be made as they happen ([Impact sounds](audio/impacts.md)), and [Studio](audio/daw.md) writes music. See [Audio](audio/audio.md#sounds-and-generators).
 
 ### Localization
 
@@ -267,7 +267,7 @@ See [Localization](localization/localization.md).
 
 `Log` — severity levels (Debug, Info, Warning, Error, Fatal); every message becomes a structured `LogEntry` (UTC time,
 `[Category]`, message, call site) routed to `ILogSink`s: colored console (default), a rotating `FileLogSink` in the
-per-user data folder, a `MemoryLogSink` ring for tools, and the editor link. Filtered-out messages — including
+per-user data folder, a `MemoryLogSink` ring for tools, and a connected tool. Filtered-out messages — including
 interpolated `$"..."` ones — allocate nothing. See [Projects & GameHost](engine/project-and-gamehost.md).
 
 ## Repository layout
@@ -277,6 +277,10 @@ mainframe-engine/
 ├── MainframeEngine/             # Core engine library
 │   ├── Src/
 │   │   ├── Core/                # Engine base class, EngineOptions, timing
+│   │   ├── Ecs/, Jobs/          # World, components, queries, systems, schedules; the job system
+│   │   ├── Animation/           # Clips, Animator, skinning, walkers, motion matching
+│   │   ├── Navigation/          # Grids, navigation meshes, agents, avoidance, paths
+│   │   ├── Trees/, Text/, Math/ # Procedural trees; fonts; value types
 │   │   ├── Scene/               # SceneTree, World3D, transforms, sprites, tiles, terrain, water, particles, input
 │   │   ├── Resources/           # Resource, ResourceLoader/Saver, AssetDatabase, UIDs, importers
 │   │   ├── Serialization/       # [Export] attribute, TypeRegistry, JSON scene reader/writer
@@ -290,22 +294,26 @@ mainframe-engine/
 │   │   ├── Networking/          # MultiplayerApi replication, messages, transports, pooled buffers
 │   │   ├── Localization/        # Tr (gettext catalogs, locale switching), RML text, font fallback
 │   │   ├── Saves/               # SaveServer, SaveSchema<T>, save storage
-│   │   ├── Project/, EditorLink/ # project.mfproj, GameHost, game-assembly loading; game <-> editor protocol
+│   │   ├── Project/, EditorLink/ # project.mfproj, GameHost, game-assembly loading; a game's link to a tool
 │   │   ├── Steamworks/          # Steam API wrappers (over the MainframeEngine.Steamworks shim)
-│   │   ├── Debugging/           # Log + ILogSink sinks, the F12 dev overlay (DevOverlay)
+│   │   ├── Debugging/           # Log + ILogSink sinks, the F12 dev overlay, links to DevTools and Studio
 │   │   └── Imaging/, Utils/     # PNG codec, helpers
 │   ├── Assets/                 # Shaders (Slang + committed SPIR-V), UI widgets and fonts, brand icons
-│   └── runtimes/                # Native libraries per RID (mfrmlui, ENet, Valve's steam_api)
-├── MainframeEngine.Generators/  # Roslyn source generator: components, systems, resources, replication, editor icons
-├── Examples/                    # Demo (one scene per feature; README screenshots)
+│   └── runtimes/                # Native libraries per RID (mfrmlui, mfjolt, ENet, Valve's steam_api, …)
+├── MainframeEngine.Generators/  # Roslyn source generator: components, systems, resources, replication, icons
+├── MainframeEngine.DevTools/    # Edit mode (F9), the debug link, hot reload; not in exported games
+├── MainframeEngine.Studio/      # Studio's songs, synth and effects; MainframeEngine.Studio.Daw is its window
+├── MainframeEngine.SteamAudio/  # Optional package: Steam Audio
+├── MainframeEngine.Steamworks/  # Shim over Facepunch.Steamworks
+├── Examples/                    # Demo (one scene per feature), Beach, Scale (the city of `mfe perf`), UpgradeSample
 ├── Templates/                   # `dotnet new mfgame` game template
-├── Tools/MainframeEngine.L10n/  # mf-l10n: extract (RML, scenes), update, pseudo-locale, .po -> .mo compiler
-├── Native/                      # Native shim sources (mfrmlui over RmlUi + FreeType, ENet), built by natives.yml
+├── Tools/                       # mfe (Cli), mf-export, mf-l10n, mf-shaders, mf-symbolicate, scenario tests, the 1.x upgrade
+├── Native/                      # Native shim sources (RmlUi + FreeType, Jolt, ThorVG, meshoptimizer, bc7enc, VST3 host, ENet), built by natives.yml
 ├── Tests/                       # Unit and render (+ host) tests, benchmarks
 ├── build/                       # Scripts shared by the justfile and CI (shaders, template smoke, packaging, Linux Docker)
 ├── docs/                        # Design docs and the roadmap (the docs site's pages)
 ├── docs-site/                   # The website: landing page + docs (Astro Starlight)
-└── Plugins/Spine/               # Spine C# runtime (vendored submodule)
+└── Plugins/                     # Spine C# runtime (submodule), Facepunch.Steamworks (vendored)
 ```
 
 The layers, assemblies and who owns what are in [Architecture overview](engine/architecture-overview.md).
@@ -342,9 +350,9 @@ requests skip all of that (`build/ci-changes.sh`). `ci-success` is the single re
 ## Releases and versioning
 
 The version lives only in git tags (`vX.Y.Z`, SemVer, first release **v1.0.0**).
-[`publish.yml`](../.github/workflows/publish.yml) (manual, `main` only) re-runs CI, bumps the patch of the latest
-tag, attaches the Demo zip and the packages to a GitHub Release, and pushes the `MainframeEngine` and
-`MainframeEngine.Templates` packages to nuget.org. `just publish-local` builds the same files locally.
+[`publish.yml`](../.github/workflows/publish.yml) (manual, `main` only) re-runs CI, bumps the patch, minor or
+major part of the latest tag, attaches the Demo zip and the packages to a GitHub Release, and pushes the packages
+(`MainframeEngine`, `.Templates`, `.SteamAudio` and `.Studio`) to nuget.org. `just publish-local` builds the same files locally.
 See [Release & versioning](export/release.md).
 
 ## The docs site

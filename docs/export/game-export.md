@@ -43,7 +43,7 @@ written, like every other section.
 
 | Key | Platforms | Default | Meaning |
 |---|---|---|---|
-| `name` | all | required, unique | Shown in the dialog; `mf-export --preset` selects presets by it. |
+| `name` | all | required, unique | `mf-export --preset` selects presets by it. |
 | `platform` | all | required | `windows`, `macos`, `linux` (M12.7 adds `android`, `ios`). Selects the known keys. |
 | `rid` | desktop | the platform's first supported RID | `win-x64`, `linux-x64`, `osx-arm64`, `osx-x64`: the RIDs with engine natives under `MainframeEngine/runtimes/`. |
 | `output` | all | `export/<name as a slug>` | Output folder, project-relative or absolute. Not inside `Assets/`. |
@@ -85,13 +85,14 @@ The C# model is [`ExportPreset`](../../MainframeEngine/Src/Project/ExportPreset.
 preset warns like any unknown key), duplicate names and bad values throw `InvalidDataException` with the key path. The
 reader and writer are hand-written `Utf8JsonWriter`/`JsonObject` code in `ProjectSettingsFormat`, AOT-safe.
 
-### Format 5 (and 6)
+<a id="format-5-and-6"></a>
 
-Format 6 (G19 phase 3) adds the top-level `packKey` ([Packed content](#packed-content)); the step 5 → 6 generates it.
-Before that, `ProjectSettingsFormat.Current` was **5**. The step 4 → 5 does not change the tree: the bump only makes an older editor
+### Formats 5 and 6
+
+Presets came with format 5 of `project.mfproj` (it is at 9 today). The step 4 → 5 does not change the tree: the bump only makes an older engine
 reject the file ("Update the engine.") instead of reading it, dropping the section it does not model, and deleting every
-preset on its next save. The template's `project.mfproj` is format 5 with no presets (the dialog adds one for this
-machine), and its `.gitignore` has `export/` and `.mainframe/`. The Demo has Windows, macOS, Linux and Linux server
+preset on its next save. Format 6 (G19 phase 3) adds the top-level `packKey` ([Packed content](#packed-content)); the step
+5 → 6 generates it. The template's `project.mfproj` is format 5 with no presets, and its `.gitignore` has `export/` and `.mainframe/`. The Demo has Windows, macOS, Linux and Linux server
 presets. `MainframeGame.props`' regex reads of `window.icon` and the top-level `version` stop at `"export"`, whose
 presets have icons and versions of their own.
 
@@ -126,7 +127,7 @@ The steps of one preset:
    -o <stage>/publish -nologo -v:minimal -clp:NoSummary -p:GenerateFullPaths=true` through the tool runner; lines stream
    to `onLine`, diagnostics are parsed with `MsBuildOutputParser.ParseAll`. `--artifacts-path` moves the bin/ and obj/
    of the desktop project, the game library and the engine projects, so the full and demo defines, other RIDs and
-   Release never rebuild or race the editor's Debug output. The engine finds its Steamworks shim builds under the
+   Release never rebuild or race a Debug build's output. The engine finds its Steamworks shim builds under the
    artifacts path too (`MainframeEngine.csproj`). The stage is `<project>/.mainframe/export/stage/<preset slug>`,
    emptied first.
 4. **Stage.**
@@ -194,7 +195,7 @@ and no `Assets/` folder or `project.mfproj`. The pack holds the game's and the e
 fonts, `.mo` catalogs, the asset index) and the exported project file, at the paths they had in the stage.
 
 - **Only the stage is packed.** `PackWriter.GameFiles(stage, …)` reads the stage, never the project's `Assets/`, so
-  the editor-only `Assets/Video` folder (which the build never copies) cannot ship, and `include`/`exclude` have already
+  the `Assets/Video` folder of source media (which the build never copies) cannot ship, and `include`/`exclude` have already
   run.
 - **At run time** `GameHost.Run` calls `GameHost.MountExportPack()` before it reads `project.mfproj`: the pack is
   mounted with `ContentFiles` at `ContentPaths.BaseDirectory` (`Contents/MonoBundle` in a macOS bundle), so every
@@ -252,8 +253,7 @@ needs nothing new; its own reflection shows up as analyzer errors in the export.
 ### Steam
 
 App ids stay in the `steam` section. The preset only has `steam: true|false` (`ProjectSettings.SteamAppId` already picks
-`demoAppId` or `appId` by the built demo flag). The dialog shows the effective id read-only with an icon button to
-Project Settings › Steamworks. For `steam: true`:
+`demoAppId` or `appId` by the built demo flag). For `steam: true`:
 
 | Check | Severity | Why |
 |---|---|---|
@@ -284,14 +284,14 @@ before a commercial release. The export's log says so each time.
 | `linux-x64` | ✅ | ✅ (modes set in the tar) | ✅ |
 | `osx-arm64`, `osx-x64` | ✅ ad hoc, Developer ID, notarization | ❌ `host-unsupported` | ❌ `host-unsupported` |
 
-Self-contained cross-publishing works from any host; on .NET 10 the SDK also writes the Win32 icon resource into the
+Self-contained cross-publishing works from any host; the SDK also writes the Win32 icon resource into the
 apphost from macOS and Linux (the spike found no NETSDK1074), and ReadyToRun cross-compiles `win-x64` and `linux-x64`
 from macOS. Other RIDs appear when `MainframeEngine/runtimes/<rid>/native` exists.
 
 ### Validation
 
 `ExportValidator.Validate` starts no process (the SDK check comes from the environment, detected once per session).
-The dialog re-runs it on every edit; the CLI before each preset.
+`mf-export` runs it before each preset, and `--list` shows what it says.
 
 | Code | Severity | Condition |
 |---|---|---|

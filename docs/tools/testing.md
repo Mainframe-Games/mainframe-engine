@@ -27,8 +27,7 @@ Unit tests cover pure logic: `GameTime`/`FPSCounter`, `EngineOptions` defaults (
 Debug, off in Release, `ContentScale` 0), the fixed-content-scale size math (`WindowPixelsTests`: layout points ×
 scale → pixels, pixels ÷ display scale → OS window points; `UiServerTests`: a fixed `ContentScale` is the dp ratio of
 `Dpi` layers while input keeps the display's pixels per point), the macOS Vulkan loader probe order, the shadow light-VP ring offsets and pass
-indices, `ChooseUp`, the shadow-fallback matrix, `SpineRenderer` (scale, `SetAnimation` replace vs
-`QueueAnimation`, Spine's update order, vertex growth past the initial capacity, atlas pixel release —
+indices, `ChooseUp`, the shadow-fallback matrix, `SpineRenderer` (scale, Spine's update order, vertex growth past the initial capacity, atlas pixel release —
 SpineBoy is linked into the test output and a non-Vulkan `IRenderer` skips GPU work), `NetBuffer` round trips
 and the pool, `PeerId`, `Log` filtering, camera matrices against
 [Coordinate conventions](../math/coordinate-conventions.md), the 1200-byte std140 lights UBO (linear colours), the
@@ -100,7 +99,7 @@ table, so the 2D suites share the non-parallel `SerialBox2D` collection.
 | `EntityContacts3DTests`, `EntityContacts2DTests` | contact and trigger events, their order, despawned bodies |
 | `PhysicsSerializationTests` | every 3D/2D shape round-trips through `.mfscene` in a collider (shared resources stay shared), every type is registered |
 | `Navigation/` suites (G3a) | grid A* and JPS (optimality against Dijkstra on 200 seeded grids, golden maze), point graphs, maps and sync points, bakes, the RLE data, agents, avoidance; `NavigationAllocationTests`: **0 bytes** over 300 ticks of 64 agents that avoid each other on a grid with cell edits and the debug draw ([Navigation → Tests](../navigation/navigation.md#tests)) |
-| `PhysicsAllocationTests`, `Physics2DAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, contacts, triggers, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
+| `PhysicsAllocationTests` | **0 bytes** per steady-state frame with ~500 bodies, contacts, triggers, characters, debug draw and every query (3D single- and multi-threaded); 2D: 0 bytes beyond Box2D.NET's own step allocations (one joint of each 2D type included) |
 | `Joints3DTests`, `EntityJoints3DTests`, `EntityJoints2DTests`, `EntityRagdollTests`, `BoneDriveTests`, `JointAllocationTests` | joints, breaking, ragdolls and their drives ([Physics joints → Tests](../physics/physics-joints.md#tests)); 0 bytes per frame with 320 3D joints  |
 | `JobSystem/` (#242) | the [job system](../engine/jobs.md): every chunk once, dependencies, completion on the caller, failures, stale handles, the thread index, worker-count changes, profiler zones per thread; `ScheduleAndCompleteAllocateNothing`: **0 bytes** on the caller and the workers (`JobScheduler.WorkerAllocatedBytes`: `GC.GetAllocatedBytesForCurrentThread` sees one thread) over 100 rounds of a three-job chain |
 | `DebugDrawTests` | `DebugLines` primitives and cap, server debug draw |
@@ -224,7 +223,7 @@ sequenceDiagram
   `ui-panel3d` (ADR 0252: an angled `UiPanel` terminal with a gradient, clip mask and blur, a swatch panel, a
   sub-viewport monitor; the swatch turns green in the frame its document changes, the same-frame check; `--count 1`: the
   terminal's text changes every frame, 0 B), `gizmos` /
-  `gizmos-taa` (the editor's gizmo list: 3 and 8 px lines, a shaded cone and box, debug lines lying on a crate and on a
+  `gizmos-taa` (a tool's gizmo list: 3 and 8 px lines, a shaded cone and box, debug lines lying on a crate and on a
   floor seen at a grazing angle; `GizmoRenderTests`: line widths and blended edges, the outlines under TAA, 0 B per
   frame; [Gizmos](../rendering/gizmos.md#tests)), `depth-precision` (ADR 0288: a red wall 1.5 km away with a green panel 2 cm in
   front of it, near plane 0.05 m; `DepthPrecisionTests.ReversedDepthResolvesDistantLayers` counts wall pixels inside
@@ -265,7 +264,7 @@ sequenceDiagram
   `River`, a baked terrain-following probe volume, the physical sky, height and volumetric fog, histogram auto exposure,
   staggered PCSS cascades with contact shadows, under TAAU 0.75; self-checks the terrain under each tree, the stream as
   water, the splat tags, the grass, the bake and the sky's LUTs; golden at frame 90; a 0 B gate over 300 frames with the
-  camera walking round the glade, on lavapipe without sun shadows; `ForestMiniTests`, [Forest → tests](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#tests)), and the post-processing scenes (ADR 0163)
+  camera walking round the glade, on lavapipe without sun shadows; `ForestMiniTests`, [Forest → tests](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/design/forest.md#tests)), and the post-processing scenes (ADR 0163)
   `velocity` (a yawing camera and a gravity-less rigid body under the velocity view, self-checked against the camera's
   matrices; `--count 1` still with jitter, `--count 2` the allocation run) and `post-copy` (a test `BeforeTonemap` effect
   writing the scene colour through a pooled history; self-checked) ([Post-processing → testing](../rendering/post-processing.md#testing)),
@@ -510,7 +509,7 @@ checks a budget rather than 0 says why on its line with `// alloc-direct:`.
 Localization (M9) has its suites under [`Localization/`](../../Tests/MainframeEngine.Tests/Localization/) (collection
 `LocalizationState`, since `Tr` is process-wide), with a fixture project (RML, scenes, a C# file) copied to the test
 output: `TrTests` (catalogs, fallback chain, contexts, Polish/Russian plurals, format safety, interpolation, 0-byte
-lookups), `RmlLocalizationTests`, `NodeLocalizationTests` (re-translation immediate/deferred/cross-thread),
+lookups), `RmlLocalizationTests`, `TreeLocalizationTests` (re-translation immediate/deferred/cross-thread),
 `GettextFormatTests` (`.po`/`.mo`, byte equality with GNU `msgfmt` when installed — CI installs gettext on Linux),
 `ExtractionTests` (runs the pinned `GetText.Extractor` local tool: `dotnet tool restore`) and `L10nCliTests`
 (end-to-end `mf-l10n`); the game UI's translation (`UI/UiLocalizationTests`, in the `SerialRmlUi` collection, restoring

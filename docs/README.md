@@ -3,7 +3,7 @@
 How Mainframe Engine works, one folder per part of the engine: open [Audio](audio/README.md),
 [Rendering](rendering/README.md) or [Physics](physics/README.md) to see how the engine handles it. Each area starts
 with an overview and links to its pages, which describe the engine exactly as it exists in the code today (including
-its known bugs). [Proposals](#proposals) are designs for work that is not built yet. [`milestones.md`](milestones.md)
+its known bugs). [Proposals](#proposals) are designs for work that is not built yet, or that record how a shipped part was designed. [`milestones.md`](milestones.md)
 ties the two together.
 
 > Status: 2.0, the release that moves from nodes to entities; M11–M13 are proposals. When code changes, update the matching
@@ -26,9 +26,9 @@ Every area is a folder with a `README.md` (its overview) and one page per topic.
 |---|---|
 | [2D](2d/README.md) | The canvas, sprites, tile maps and Spine |
 | [Animation](animation/README.md) | Clips, skinning, humanoid rigs, procedural locomotion and motion matching |
-| [Assets](assets/README.md) | Importers, scene and resource files, packs and texture compression |
-| [Audio](audio/README.md) | The audio server, buses, emitters and adaptive music |
-| [Engine core](engine/README.md) | Architecture, the frame loop, the ECS and the scene tree, projects and jobs |
+| [Assets](assets/README.md) | Importers, scene and resource files, hot reload, packs and texture compression |
+| [Audio](audio/README.md) | The audio server, buses, emitters, impact and granular sounds, adaptive music and Studio, the music editor |
+| [Engine core](engine/README.md) | Architecture, the frame loop, the ECS, world streaming, projects and jobs |
 | [Export and platforms](export/README.md) | Exporting games, the NuGet package, native libraries, builds and releases |
 | [Input](input/README.md) | Input events, actions and cameras |
 | [Localization](localization/README.md) | Translations, catalogs and the `mf-l10n` tool |
@@ -38,29 +38,26 @@ Every area is a folder with a `README.md` (its overview) and one page per topic.
 | [Physics](physics/README.md) | 2D and 3D bodies, shapes, queries, joints and ragdolls |
 | [Rendering](rendering/README.md) | The Vulkan renderer, materials, lighting, shadows, sky, post-processing and particles |
 | [Shaders](shaders/README.md) | Slang shaders, surface shaders and compute |
-| [Tools and debugging](tools/README.md) | The developer overlay, profiler, recording, crash reports, testing and the Demo |
+| [Tools and debugging](tools/README.md) | Edit mode, the developer overlay, the profiler, the `mfe` command line, recording, crash reports, testing and the Demo |
 | [Upgrading](upgrade/README.md) | Moving a game to the next engine version: `mfe upgrade`, the 2.0 guide and its `MF2xxx` diagnostics |
 | [User interface](ui/README.md) | Game UI with RmlUi and UI in the 3D world |
-| [Terrain and worlds](worlds/README.md) | Terrain, water and procedural trees |
+| [Terrain and worlds](worlds/README.md) | Terrain, generated landscapes, worlds of many kilometres, water, surf and trees |
 
 ## Proposals
 
 Located in [`proposals/`](proposals/); each area's overview lists the ones that belong to it. Each one has: Problem · Goals / Non-goals ·
-Proposed design · Diagram · Task list · Open questions. See [milestones.md](milestones.md) for order.
+Proposed design · Diagram · Task list · Open questions. See [milestones.md](milestones.md) for order. The table has what is not
+built, or not all of it; the other files there are the plans of parts that shipped, and the area's pages say how those work now.
 
 | Proposal | Milestone |
 |---|---|
 | [Rendering backend abstraction (D3D12, WebGPU)](proposals/rendering-backend-abstraction.md) | M11 |
-| [Mobile core (Android + iOS)](proposals/mobile.md): platform layer, lifecycle and safe areas, TBDR rendering and quality tiers, touch/gestures/virtual controls, ASTC/KTX2 asset cooking, AOT and size budgets, editor deploy and live preview, store pipeline | M12 |
+| [Mobile core (Android + iOS)](proposals/mobile.md): platform layer, lifecycle and safe areas, TBDR rendering and quality tiers, touch/gestures/virtual controls, ASTC/KTX2 asset cooking, AOT and size budgets, deploy and live preview, store pipeline | M12 |
 | [Mobile platform services](proposals/mobile-services.md): IAP, achievements/leaderboards/cloud saves, consent + ads, notifications, analytics/crash reporting via `mfplatform` shims | M13 |
 | [Consoles (PS5 + Xbox Series)](proposals/consoles.md): public readiness (M11 shaped for D3D12 and a console API, NativeAOT, platform seams, console-ready checklist), private ports after program access | — |
-| [Terrain](proposals/terrain.md): `Terrain`, Faceted and Realistic profiles, Terrain dock, `MultiMesh` scatter | G8a |
-| [Terrain generation](proposals/terrain-generation.md): recipes, erosion, rivers and surfaces from a simulation, `mfe terrain` | — |
-| [Procedural trees](worlds/procedural-trees.md): Ez Tree port, LowPoly and Realistic styles, wind, impostors | G8b |
-| [Water](proposals/water.md): ponds and lakes, `River` streams, `WaterMaterial3D`, open ocean G8c.12 | G8c |
-| [A beach that simulates its water and sand](proposals/beach-simulation-demo.md): a demo with a shallow-water grid, wet sand and floating bodies | — |
-| [DLSS upscaling for RTX cards](proposals/dlss.md): NVIDIA's upscaler in the engine, with TAAU everywhere else | — |
-| [Forest visual quality](https://github.com/Mainframe-Games/mainframe-engine-showcase/blob/main/docs/tools/forest.md#visual-quality-g8e): the Unreal look in eight phases (probe GI, shadows, volumetrics, post, Ez Tree foliage, water, art, upscaling) | G8e |
+| [DLSS upscaling for RTX cards](proposals/dlss.md): built under Linux ([DLSS](rendering/post-processing.md#dlss)); Windows and DLSS 5 are still to come | — |
+| [Player accessibility](proposals/accessibility.md) | G14 |
+| [Haptics and input glyphs](proposals/input-haptics-and-glyphs.md) | G12 |
 | [2D skeletal animation](proposals/skeleton-2d.md): engine-owned Spine-style rigs and clips, compute skinning, Spine JSON import · [Animation graph](proposals/animation-graph.md) | G17 |
 
 ## Conventions

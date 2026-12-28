@@ -1,8 +1,7 @@
 # Studio
 
 `MainframeEngine.Studio` is the engine's music workstation as a library: songs, the engine that plays them, a wavetable
-synth, effects, rendering and baking. It has no window; the view that opens songs in a game is the next part of the
-[plan](../proposals/studio-package.md). A game never loads it: games play what it renders or bakes
+synth, effects, rendering and baking. [Its window](daw.md) opens songs in a running Debug build. An exported game never has it: games play what it renders or bakes
 ([adaptive music](adaptive-music.md)). Decision: ADR 0425.
 
 ZzFX instruments are gone (ADR 0304).

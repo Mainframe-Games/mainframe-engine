@@ -188,7 +188,7 @@ Glyph placement is `Font.Layout` (one line into `GlyphQuad`s: pixel rectangle, a
 characters the face lacks (into the same atlas pages), and `TextLayout` breaks the lines of a `TextLabel`
 (newlines and Godot's autowrap modes; [World-space UI](../ui/world-space-ui.md#text-layout-and-fallback-fonts)). `Font.RenderLine(text,
 size, outlineRadius, padding)` rasterises one line on the CPU into a `TextBitmap` (coverage bytes, baseline row, pen
-origin) with no atlas or GPU: the editor's video titles are drawn from it, so a headless run makes the same pixels.
+origin) with no atlas or GPU: a tool can draw text with it, and a headless run makes the same pixels.
 
 ## Polygons and bones (ADR 0202)
 

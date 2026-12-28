@@ -551,17 +551,16 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
   shading moves to PBR (G6); the proposal used Blinn-Phong only.
 - The palette lives on the material (`Surfaces`), not on `TerrainData`; a Faceted terrain without a material gets its own
   default instance rather than the shared grey `DefaultMaterial`.
-- The cell modes (`Cell` / `Triangle`) and the editor overlays (Id-channel legend tint, a soft brush disc in the material)
+- The cell modes (`Cell` / `Triangle`) and overlays for painting (Id-channel legend tint, a soft brush disc in the material)
   are not built: cells are the 1 m surface cells (`SurfaceAt`'s).
 - Edits re-upload a map into the same GPU image (in place, 0 B) instead of recreating it; sub-rectangle uploads (G8a.1)
   remain open.
-- Chunk sizes for new terrains are picked so they divide the map (`TerrainEditorTool.ChunkMetersFor`): the profile
-  defaults (16 or 64 quads) only fit some sizes.
+- Pick a chunk size that divides the map: the profile defaults (16 or 64 quads) only fit some sizes.
 
 ## Known gaps (next waves)
 
 - Painting re-uploads whole maps (in place since G8a.4, 0 B); `Texture2D.SetPixelsRect` + region uploads (G8a.1/G8a.15)
-  would upload only the touched rectangle. The Faceted material's `Triangle` cell mode and editor overlays (Id-channel
+  would upload only the touched rectangle. The Faceted material's `Triangle` cell mode and painting overlays (Id-channel
   legend tint, brush disc) are not built.
 - The splat material has no per-layer triplanar/anti-tiling flags (every layer goes triplanar on
   slopes, every layer hex-tiles near) and no Blinn-Phong fallback; packing (decoding and resampling every layer image)

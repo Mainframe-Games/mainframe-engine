@@ -8,12 +8,12 @@
 | `png/logo-macos-{16…1024}.png` | Rendered from `logo-macos.svg` (the `.icns` iconset) |
 | `png/logo-{16,24,32,48}.png` | Rendered from `logo-small.svg` |
 | `png/logo-{64,128,256,512,1024}.png` | Rendered from `logo.svg` |
-| `logo.ico` | Windows icon (16–256, 7 sizes) — the editor's `ApplicationIcon` |
-| `logo.icns` | macOS icon, from `logo-macos.svg` — the editor app bundle's `CFBundleIconFile` |
+| `logo.ico` | Windows icon (16–256, 7 sizes), for an `ApplicationIcon` |
+| `logo.icns` | macOS icon, from `logo-macos.svg`, for an app bundle's `CFBundleIconFile` |
 
 Engine content carries copies for apps (`ContentPaths`: `Assets/Brand/logo-{32,48,256,512}.png`,
 `logo-macos-512.png`): window icons (`EngineOptions.IconPath` — `logo-macos-512.png` on macOS, where it is the Dock icon;
-`logo-48.png` elsewhere) and the editor splash screen (RmlUi renders PNG, not SVG). Windows `.ico` and Linux PNGs stay
+`logo-48.png` elsewhere) and RmlUi documents. Windows `.ico` and Linux PNGs stay
 full-bleed, as is their convention.
 
 ## Colours

@@ -11,6 +11,7 @@ same pull request, and CI checks it ([the Upgrade impact check](2.0/README.md#th
 | [Upgrading to 2.0](2.0/README.md) | The path from 1.x to 2.0, in order, and how the guide is kept |
 | [Node patterns in 2.0](2.0/patterns.md) | Every `MF2xxx` diagnostic, and what each node pattern becomes |
 | [Files and formats](2.0/files.md) | `mfe upgrade`, the `FileFormats` table and the legacy file names |
+| [Converting a game](2.0/converting.md) | `mfe upgrade --to 2.0`: what it turns a game's scenes and node classes into |
 | [Keeping the game the same](2.0/sameness.md) | What makes a run differ between versions, and how to avoid it |
 
 ## Planned

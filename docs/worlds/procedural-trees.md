@@ -455,7 +455,7 @@ differed here:
 
 - **Port** ([ADR 0152](../../memory/decisions/0152-ez-tree-port.md)): as proposed, a literal port in doubles with
   continuous bark V by default and Ez Tree's mode for parity. `Custom0.y` is `level / 4` (the forest-slice contract), not
-  `level / (levels + 1)`. Leaf and bark textures live in the engine's content, not the editor's, and are not copied into
+  `level / (levels + 1)`. Leaf and bark textures live in the engine's content and are not copied into
   projects. The trellis is not ported (its slot is `TreeParams.ExtraForce`).
 - **Levels of detail** ([ADR 0158](../../memory/decisions/0158-tree3d-tree-materials-treescatter.md)): three
   levels with visibility ranges and shared bounds, not a G6.4 `MeshLod` chain ending in the

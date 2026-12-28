@@ -78,8 +78,8 @@ one `TypeRegistration_<Assembly>` class, a `[ModuleInitializer]` that calls `Typ
   and a codec chosen at compile time (`Codecs.Get<float>()`, `Codecs.EnumOf<T>()`, `Codecs.ResourceOf<T>()`,
   `Codecs.ListOf(...)`, `Codecs.ArrayOf(...)`), hints and group;
 - `MigrationInfo`s, the serialized version and whether the type is abstract;
-- editor metadata: the type's `[EditorIcon]` name and family (`ResourceTypeInfo.Icon`/`IconFamily`, declared only — the
-  editor resolves inheritance) and its doc summary (`Description`); per member `ExportHints.Icon` and
+- metadata for tools: the type's `[EditorIcon]` name and family (`ResourceTypeInfo.Icon`/`IconFamily`, declared only — the
+  tool resolves inheritance) and its doc summary (`Description`); per member `ExportHints.Icon` and
   `ExportHints.Description`. Summaries are read from the `///` trivia (no documentation file needed), stripped to
   plain text (`<see cref>` → the name, tags dropped, at most 600 characters); `<inheritdoc/>` gives none.
 
@@ -97,7 +97,7 @@ content](../export/game-export.md#packed-content)).
   `Changed` event. A lookup miss runs the module initializers of loaded assemblies that reference the engine
   (registration happens on first access to an assembly); `EnsureRegistered(assembly)` forces it.
 - `UnregisterAssembly(assembly)` before unloading a game assembly; the reloaded assembly registers again
-  (a same-named type from a newer load replaces the old one). This is the editor's code-reload path.
+  (a same-named type from a newer load replaces the old one). This is the path of [code reload](../tools/code-reload.md).
 - `ResourceTypeInfo.Properties` includes base types (base first), `FindProperty`,
   `CreateInstance()`, and `DefaultInstance` — a pristine instance (created once)
   that defines "default" for saving.
@@ -192,7 +192,7 @@ returns a `SceneLoad`. Most of the work runs on a worker thread:
 - **Cancellation**: `SceneLoad.Cancel()`, a newer `ChangeScene*`/`UnloadCurrentScene` or `Shutdown` cancel a load in
   progress; the worker stops at its next check and releases the scene. **Errors** (a missing file, a scene of nodes) end in
   `Failed` with the current scene untouched.
-- **Late textures and pacing** (ADR 0238; `SceneLoadOptions.PaceWarmUp`, off by default, on for the editor's tabs):
+- **Late textures and pacing** (ADR 0238; `SceneLoadOptions.PaceWarmUp`, off by default):
   from `WarmingUp` on, the load's `ImagePrefetch` also takes textures that
   process-wide caches created before the load (model imports, tree materials, the same scene opened again): when the
   first GPU upload of such a file texture finds no prepared pixels, `ImagePrefetch.Defer` queues its decode on the pool
@@ -263,7 +263,7 @@ through an internal `IDurableFileOps` shim, which the tests use to simulate a cr
   used 32).
 - Scene and resource files carry their own `uid`. Other assets get a **`<file>.mfmeta`** sidecar
   (`AssetMeta`: `uid`, `importer`, `settings`), written only when something needs one: import settings, a tool or a bake (`WriteMeta`, `ReadOrCreateMeta`,
-  `Scan(createMissingMeta: true)`). The editor never writes one just because it opened a project or saw a new file
+  `Scan(createMissingMeta: true)`). Nothing writes one just because a project was opened or a file is new
   (#222): an asset without one has no UID, and scenes refer to it by `path` alone. Files being
   written (`*.tmp`: saves, bake stages; anything inside a `*.partial/` folder: a recording's streams while it records
   into `Assets/Video/Recordings`) are never assets and get none; that scan also deletes a `*.tmp.mfmeta` whose temporary
