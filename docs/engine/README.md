@@ -19,8 +19,8 @@ fixed-step physics, then the systems, then rendering. Heavy work runs on a job s
 | [What is near a place](nearby-entities.md) | `NearbyEntities`: which entities are within a distance, in a box or the nearest, for thousands of askers a step |
 | [World streaming](world-streaming.md) | Worlds in cells that load near the camera and go again: `StreamedCells`, `StreamingSource`, `WorldStreaming` |
 | [ECS comparison](ecs-comparison.md) | How the ECS measured against Friflo.Engine.ECS and Arch, and why 2.0 keeps its own |
-| [Making games without the editor](making-games-without-the-editor.md) | Creating, running, debugging and exporting a game with the engine alone |
-| [Repository split](repo-split.md) | Why the editor and the showcase games live in their own repositories |
+| [Making games with the engine alone](making-games-without-the-editor.md) | Creating, running, debugging and exporting a game with the engine alone |
+| [Repository split](repo-split.md) | Why the showcase games live in their own repository |
 
 ## Planned
 

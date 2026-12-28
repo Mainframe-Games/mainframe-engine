@@ -4,11 +4,11 @@
 
 Mainframe Engine is a C# (.NET 11) game engine built on Vulkan 1.2 through Silk.NET. It is a
 learning-oriented engine built on an [ECS](ecs.md): a game is a project (`project.mfproj`) of components and systems that
-`GameHost` runs (or, for the editor and tests, an `Engine` subclass), with its entities in the world of the engine's `SceneTree`,
+`GameHost` runs (or, for tests, an `Engine` subclass), with its entities in the world of the engine's `SceneTree`,
 usually loaded from a scene file. The engine provides windowing, a Vulkan renderer, the ECS with servers behind
 it, scene/resource files, materials and model import, lighting, cascaded shadows, skies, Spine skeletal animation,
-RmlUi game UI, physics, audio, replication, localization and an RmlUi developer overlay (F12); the
-[editor](https://github.com/Mainframe-Games/mainframe-editor), in its own repository, is built on the same engine and UI stack.
+RmlUi game UI, physics, audio, replication, localization and an RmlUi developer overlay (F12) and
+[edit mode](../tools/edit-mode.md) (F9).
 
 ![Architecture layers](../images/architecture-layers.svg)
 
@@ -24,7 +24,6 @@ RmlUi game UI, physics, audio, replication, localization and an RmlUi developer 
 | [`MainframeEngine.Studio.Daw`](../../MainframeEngine.Studio.Daw/MainframeEngine.Studio.Daw.csproj) | class library (Debug builds of games that want it) | Studio's window, in which songs are made. See [Studio's window](../audio/daw.md). |
 | [`Examples/Demo`](../../Examples/Demo/) | game project (own solution, not in `MainframeEngine.slnx`) | The Demo: a `GameHost` game with one scene per engine feature. See [Demo](../tools/demo.md). |
 | [`mainframe-engine-showcase`](https://github.com/Mainframe-Games/mainframe-engine-showcase) | separate repository (the engine as a submodule) | The Forest and Neon showcases, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). |
-| [`mainframe-editor`](https://github.com/Mainframe-Games/mainframe-editor) | separate repository (the engine as a submodule) | The editor and its video library, moved out with their history ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)). It loads game projects' assemblies into collectible contexts and plays them in separate processes over the [editor link](project-and-gamehost.md). |
 | [`Templates/MainframeEngine.Templates`](../../Templates/MainframeEngine.Templates/) | `dotnet new` template package (not in the solution) | `mfgame`: a game's library of components and systems + `GameHost` desktop project + `project.mfproj`. See [Projects & GameHost](project-and-gamehost.md). |
 | `Tests/*` | xUnit v3 test projects, render-test host, BenchmarkDotNet | See [Testing](../tools/testing.md). |
 | `Plugins/Spine/spine-csharp` | class library (git submodule) | Spine C# runtime. Vendored — do not modify. |
@@ -281,8 +280,8 @@ updates its entry here.
   `ProfilerMarker`/`ProfilerScope`/`ProfilerCounter`, 0 B recording; other threads record once `SetThreadName`d), history ring
   + spikes (`ProfilerSnapshot`), trace export (`ChromeTraceWriter`, `--profile`/`--profile-trace`/`--profile-frames`),
   `EngineMarkers`/`EngineCounters`; GPU zones in `Rendering/Vulkan/GpuProfiler.cs` (the one timestamp pool, debug-utils labels;
-  pass-level timing always on); the overlay's Profiler section (`DevOverlay/DevOverlayProfiler.cs`); the editor's Profiler tab
-  reads it over the editor link. See `docs/tools/profiler.md`
+  pass-level timing always on); the overlay's Profiler section (`DevOverlay/DevOverlayProfiler.cs`); the
+  editor link streams it. See `docs/tools/profiler.md`
 - `MainframeEngine/Src/Localization/` — `Tr` (gettext catalogs, locale switching), RML text contract, font fallback
 - `MainframeEngine/Src/Saves/` — G4 save games: `SaveServer` (slots, `.mfsave` header + payload, worker, durable writes with
   backups, recovery, thumbnails), `SaveSchema<T>` (game `JsonTypeInfo` + `JsonMigration`s; trim/AOT analyzers are errors
@@ -303,7 +302,7 @@ updates its entry here.
 - `MainframeEngine/Src/Project/` — `ProjectSettings` (`project.mfproj`), `UserSettings` (`settings.json`), `GameHost`/`GameSession`, `GameAssemblyLoader`
   (collectible code reload), `DebouncedFileWatcher`; `Src/EditorLink/` — game ↔ editor protocol (version 7: includes `StartRecording`/`StopRecording` and the `Recording` message, the profiler's `ProfilerStart`/`ProfilerStop` with `ProfileMarkers`/`ProfileFrame`/`ProfileDropped`; `ProfilerStreamer`; G15's `CrashReport` message; and adaptive music's watch/parameter/stinger/section/reload commands and `Music` message, `MusicLink`; entities through `Ecs/WorldInspector.cs`, which the overlay's Entities panel shows too), client and server
 - `Templates/MainframeEngine.Templates/` — `dotnet new mfgame` template (a game of systems: `Game.Setup`, a level of entities in `Assets/Scenes`), the `MainframeEngine.Templates` NuGet package
-  (the editor ships a copy too; defaults to the `MainframeEngine` package of its own version, `--engine-source project`
+  (defaults to the `MainframeEngine` package of its own version, `--engine-source project`
   for a checkout; `build/template-smoke.sh`)
 - `build/package/` — the engine package's `buildTransitive` props/targets (content copy, localization; ADR 0188,
   `docs/export/distribution-nuget.md`); `build/pack-nuget.sh` packs both packages
@@ -316,8 +315,6 @@ updates its entry here.
   standalone like the Demo (`UpgradeSample.slnx`). `just upgrade-sample` compares the two (`docs/upgrade/2.0/sameness.md`)
 - The Forest and Neon showcases are not here: they live in `Mainframe-Games/mainframe-engine-showcase` with the engine as a
   submodule (ADR 0289); `build/check-moved-paths.sh` (CI) fails on a project, script, recipe or workflow that names them
-- The editor and its video mode are not here: they live in `Mainframe-Games/mainframe-editor` with the engine as a
-  submodule (ADR 0289). The engine keeps the parts the editor talks to: `EditorLink`, `GameSession`, `ProfilerStreamer`
 - `Tools/MainframeEngine.Upgrade/` — scenes of 1.x (ADR 0403, `docs/assets/entity-scenes.md#from-nodes`): the node types as data without behaviour (`Nodes/`; `NodeTypes` reads them by reflection), `NodeScene` (formats 1 and 2, models),
   `NodeSceneConverter` (#376: node types to components, `mfe scene upgrade`; an engine component that replaces a node gets an entry) with `ComponentsOfNodes`;
   `GameTypes`, `GameNodeType` and `GameSceneParts` for a game's own node classes (#433)
@@ -334,7 +331,7 @@ updates its entry here.
   (MF2002–MF2007, never a warning before its replacement ships). A PR that edits `CompatibilitySuppressions.xml` or
   `Tests/Assets/Formats/` fills in its `## Upgrade impact` section or adds a guide entry (`build/upgrade-impact.sh`, CI)
 - `Tools/MainframeEngine.L10n/` — `mf-l10n` localization tool (extract, update, pseudo, `.po` → `.mo`)
-- `Tools/MainframeEngine.Export/` + `.Export.Cli/` — the shared game `ExportRunner` (File › Export in the editor) and `mf-export`
+- `Tools/MainframeEngine.Export/` + `.Export.Cli/` — the shared game `ExportRunner` and `mf-export`
   (presets in `project.mfproj`, publish, macOS bundle/signing, archives, `nativeAot`; replaces `package-game.sh`; ADRs
   0229/0230, 0259); `Tools/MainframeEngine.Symbolicate/` — `mf-symbolicate` for crash reports (G15; NativeAOT frames through
   `NativeSymbols`/`NativeSymbolizer` and `llvm-symbolizer`/`atos`/`addr2line`, ADR 0260)
@@ -358,7 +355,7 @@ updates its entry here.
 - `docs/images/brand/` — the logo (SVG sources, PNG/ICO/ICNS; `just brand` regenerates); app copies in `MainframeEngine/Assets/Brand/`
 - `docs/` — design docs, one folder per engine area (`docs/audio/`, `docs/rendering/`, `docs/physics/`, …; each has a `README.md` overview that lists its pages, one topic per file), proposals in `docs/proposals/`, and the roadmap (`docs/milestones.md`); update the matching doc when changing a subsystem
 - `docs-site/` — the engine's website (Astro Starlight, editor theme): a landing page at `/` (`src/pages/index.astro`,
-  `src/components/landing/`: the key features as screenshots, an Editor card linking to the editor repo) and the docs under `/docs/`, whose
+  `src/components/landing/`: the key features as screenshots) and the docs under `/docs/`, whose
   pages `scripts/sync-docs.mjs` generates from `docs/` (never edit `src/content/docs`; title = latest release tag; `docs/` can be written as an Obsidian vault: wikilinks, embeds, callouts, properties and tags render, `scripts/obsidian.mjs`, `docs/tools/docs-site.md#obsidian-syntax`); `.github/workflows/docs.yml` deploys it to GitHub Pages only
   after a release (`publish.yml`; PRs build it) (`docs/tools/docs-site.md`)
 
@@ -367,7 +364,6 @@ updates its entry here.
 ```mermaid
 flowchart LR
     Demo["Examples/Demo<br/>(GameHost desktop project)"] --> Engine["MainframeEngine"]
-    Editor["mainframe-editor<br/>(engine as a submodule)"] --> Engine
     Game["mfgame projects<br/>(GameHost desktop project)"] --> Engine
     Game -. analyzer .-> Gen
     Demo -. analyzer .-> Gen["MainframeEngine.Generators"]
@@ -390,7 +386,7 @@ flowchart LR
 ## Design principles in the current code
 
 - **Games are libraries of components and systems.** `GameHost` runs a game from its setup and `project.mfproj` (no
-  `Engine` subclass). An `Engine` subclass is still supported (the editor, the render-test host).
+  `Engine` subclass). An `Engine` subclass is still supported (the render-test host).
 - **The engine owns the scene.** A `SceneTree` has the world and runs its schedules, physics, scene changes, deferred
   calls and input once a frame; behaviour is systems. Scenes are data (`.mfscene`) loaded through `ResourceLoader`;
   components and properties are discovered by a source generator, not reflection.

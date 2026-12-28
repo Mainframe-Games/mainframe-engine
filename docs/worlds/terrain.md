@@ -16,8 +16,7 @@ Built so far: the data and its files, both profiles' knobs, the Realistic profil
 geomipmapped chunk LOD with skirts), collision (`CollisionMode.All`), queries, the edit API with undo tiles, the
 layers saved beside the scene, the Realistic look (`TerrainSplatMaterial3D` with `TerrainLayer`s), the [Faceted look](#faceted-look)
 (`TerrainMaterial3D`), [foliage scatter](#foliage) (grass, ferns, pebbles), [object scatter](#objects) (scenes with
-stable ids), and the editor's [Terrain dock](#editing) (create, sculpt, paint, water, foliage, objects; ADR 0270) with
-painted foliage density, and [worlds of several terrains](#tiles-several-terrains-one-material) sharing one splat
+stable ids), and [worlds of several terrains](#tiles-several-terrains-one-material) sharing one splat
 material. [Terrain generation](terrain-generation.md) makes the heights from a recipe. Not yet: the objects' `MultiMesh` render mode, a foliage build radius outside a [world of tiles](terrain-worlds.md),
 `CollisionMode.NearBodies` (a stub that builds every chunk) and sub-rectangle texture uploads.
 
@@ -404,12 +403,9 @@ object, so a game can remove one (a felled tree) and remember that in its save.
 - **Removal.** `TerrainData.RemoveObject(id)` removes the record, and the entity is despawned the same frame, also when a system of the object's own asks for it. A
   change to the type list or to a type (a new variant, another sink depth) spawns every object again. An object whose type has no variant keeps its record and
   draws nothing.
-- **Limits.** One full prefab per object: keep to about 2,000 per terrain (the dock warns above that). Forests of
+- **Limits.** One full prefab per object: keep to about 2,000 per terrain. Forests of
   thousands of trees are a [`Forest`](procedural-trees.md#trees-of-entities), not
   terrain objects (ADR 0274).
-- **Trees.** The tree inspector's Bake Variants writes tree scenes (a static body with the baked tree and its trunk
-  capsule) and a `ScatterObjectType` listing them; add it to `ObjectTypes` and the Objects mode scatters them
-  ([Procedural trees → Variants and scatter scenes](procedural-trees.md#variants-and-scatter-scenes), G8b.7).
 
 ## Collision
 
@@ -469,53 +465,6 @@ collision; paint rebuilds nothing. `TerrainGround.Edit.Begin(layers)` records, t
 tile of each recorded layer (heights `(ChunkQuads + 1)²`, cells per splat image); `End()` rebuilds the deferred
 collision and returns a `TerrainEditRecord` whose `Undo()` / `Redo()` write the tiles back (raised with `FromUndo`).
 
-## Editing
-
-> The editor and its panels know the scenes of 1.x: a `Terrain3D` below is that node. See [Editor phase-out](../proposals/editor-phase-out.md).
-
-The editor's **Terrain dock** ([`MainframeEngine.Editor/Src/Terrain/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Terrain) in the editor repo, on the [viewport-tool API](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tool-api),
-[ADR 0270](../../memory/decisions/0270-viewport-tool-api.md)): while a `Terrain3D` is the only selection in a 3D tab, the
-inspector shows a **Terrain** tab (`mountain` icon) and the view's left button edits the ground under a brush ring.
-
-![The Terrain dock: Sculpt mode with the Raise tool, the brush settings, and the brush ring draped over a raised hill with its label](../images/editor-terrain.png)
-
-- **No data:** the tab shows **Create terrain data** (profile, size, spacing); Create sets `Data` to
-  `TerrainData.Create(...)` as one undo entry. The scene save writes the folder (`<scene>_terrain/`) through
-  `Terrain3D`'s save hook.
-- **Modes** (icon tabs): **Sculpt** (`mountain`): Raise, Lower, Smooth, Flatten (toward the first stamp's weighted mean),
-  Set height (toward a target; Cmd/Ctrl+click picks it), Ramp (two clicks: a slope one brush wide between the two
-  heights). **Paint** (`brush`): Faceted surface ids (crisp: a cell takes the id where the shape ≥ max(1 − strength,
-  0.05)) or Realistic splat layers (the layer moves toward 1 by the weight, the others scale, renormalised to 255), and
-  user channels (Value: blend toward a value; Id: write it under ≥ half the brush). **Water** (`droplet`): depth above the
-  bed moves toward the Level. **Foliage** (`plant-2`): the chosen `FoliageType`'s painted density (types 0–7) moves
-  toward the Density (Shift clears; see [Foliage](#foliage)). **Objects** (`cube`): the chosen `ScatterObjectType`
-  (the list shows each type's count, and the total turns red above 2,000) with **Scatter** (`grain`: every grid cell of
-  the type's spacing under the brush gets an instance when the brush weight is above the cell's hash and it holds none
-  of the type yet, so painting over the same ground adds nothing; slope and water limits) or **Place** (`target`: one
-  object per click); Shift removes the type's objects under the brush (Place: the nearest one), Cmd/Ctrl+click picks the
-  type of the nearest object (see [Objects](#objects)). Paint, Water and Foliage also fill a dragged **rectangle**
-  (snapped to cells or vertices).
-- **Brush** (`TerrainBrush`): circle or square, size 1–256 m, strength (remembered per group: Sculpt 25 %, Paint and
-  Water 100 %), falloff (the fraction of the radius that fades, smoothstep), spacing (5–100 % of the size), slope limits.
-  Weight = shape × strength × slope pass. `TerrainStroke` lays stamps along the drag every spacing × size with the
-  leftover carried over (at most 32 per move), so the stamps do not depend on the event rate; height tools also stamp
-  under the pointer whenever 0.1 s passes without one, so holding the button keeps raising.
-- **Keys and modifiers** (pointer over the view): Shift inverts (Smooth for Raise/Lower/Flatten/Set height, the eraser
-  surface or layer, 0 for channels, dry for water), Cmd/Ctrl+click picks (height, surface, channel value, depth),
-  `[` / `]` resize, `-` / `=` change strength (Alt+wheel and Shift+wheel too), Esc drops a ramp start or a rectangle.
-- **Cursor:** a 48-point ring draped 5 cm above the ground (on top, not depth-tested) and an inner ring where the fade
-  starts; blue, orange while Shift inverts, green while Cmd/Ctrl picks. The label beside the pointer reads
-  "Raise · 16 m · 25 % · h 3.4 m · 12°" and is rebuilt only when a shown value changes.
-- **Undo:** a stroke, ramp or rectangle runs inside `Terrain3D.Edit.Begin/End` and commits one `TerrainEditAction`
-  (the chunk tiles before and after, uncompressed); undo and redo write them back, so foliage and collision follow. An
-  Objects stroke or click commits one `TerrainObjectsAction` (the added and removed records), whose undo and redo put the
-  same ids back.
-- Every stamp reads its rectangle once and writes once (`TerrainBrushOps`), so undo is bit-exact and stamps have no
-  order bias. The terrain's collision trimesh is hidden from Visible Collision Shapes (it is the drawn triangles).
-
-Tested in the editor repo's `Tests/MainframeEngine.Editor.Tests/Terrain/` (brush, spacing, every tool through the real input path, undo,
-save) and its `editor-walkthrough.qa` Terrain steps.
-
 ## Performance
 
 Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of 64 quads, 524k collision triangles):
@@ -552,8 +501,7 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
   save writes `<scene>_terrain/`, reload); `TerrainAllocationTests` (0 B queries and frames).
 - Objects: `TerrainObjectsTests` (ids never reused and restored as they were, lookup by name, `objects.json` written only
   when changed, kept for the next id once emptied, carried to a new folder, a bad file reported; a copy of its prefab per object on the ground with its yaw and scale, coming and
-  going with the list, height edits put them back on the ground, variants by id, type edits spawn again); the dock's Scatter, Shift removal and Place in
-  `TerrainDockTests`.
+  going with the list, height edits put them back on the ground, variants by id, type edits spawn again).
 - Foliage: `TerrainFoliageTests` (bit-identical placement wherever the terrain is and whatever the tiling, instances
   on `HeightAt`, density = the masked weights ± 6 %, water/slope/height exclusions, edits rebuild only nearby tiles,
   distance thinning monotonic within ± 8 % of the factor and hidden past the cull distance, unsaved, list changes);
@@ -582,19 +530,6 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
   materials of plain tints; the captured frame shows layers 0, 4, 9 and 11 where painted on the one with a third map,
   and no layer 8 read from the second map on the one without.
 
-## Changes from the proposal (editing)
-
-- The dock is the inspector's third icon tab with generated RML (`data-tool-action`, `data-tool-field`), not a separate
-  "Inspector | Terrain" strip over an RmlUi `viewport_tool` data model (ADR 0270).
-- Undo tiles are kept uncompressed (no Deflate); TerraBrush-style brush mask PNGs, the X/Z axis lock and the Ramp's two
-  extra edge-smoothing passes are not built (the band's cross-section is the brush fade).
-- Height tools repeat every 0.1 s while the button is held, moving or not (the proposal: only while still), so a slow
-  drag raises as much as a held click.
-- Set height steps with the dock field, not Ctrl+wheel (Command keys belong to the view); Alt+wheel resizes and
-  Shift+wheel changes strength.
-- Falloff is the fraction of the radius that fades (0: a hard edge), the proposal's "fraction where the fade begins"
-  read from the edge; the default 0.5 is the same.
-
 ## Changes from the proposal (objects)
 
 - The list is `objects.json` (plain JSON like the carve records), not `objects.mfres` (ADR 0273).
@@ -617,7 +552,7 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
 - The palette lives on the material (`Surfaces`), not on `TerrainData`; a Faceted terrain without a material gets its own
   default instance rather than the shared grey `DefaultMaterial`.
 - The cell modes (`Cell` / `Triangle`) and the editor overlays (Id-channel legend tint, a soft brush disc in the material)
-  are not built: cells are the 1 m surface cells (`SurfaceAt`'s), and the dock draws its ring as overlay lines.
+  are not built: cells are the 1 m surface cells (`SurfaceAt`'s).
 - Edits re-upload a map into the same GPU image (in place, 0 B) instead of recreating it; sub-rectangle uploads (G8a.1)
   remain open.
 - Chunk sizes for new terrains are picked so they divide the map (`TerrainEditorTool.ChunkMetersFor`): the profile
@@ -636,8 +571,8 @@ Apple M5, Release, the forest's 256 m at 0.5 m (513² vertices, 8 × 8 chunks of
 - Objects: `AlignToNormal`, per-chunk containers, painting a forest from a terrain density layer (ADR 0274).
 - `CollisionMode.NearBodies`, the analytic physics-ray registration (decision 2 of the proposal), brush mask PNGs and
   the X/Z axis lock.
-- Inspector edits of a loaded `TerrainData`'s layout knobs throw (the dock's Create terrain data sets them for new data).
-- Inline (never saved) terrain data does not survive an editor code reload (snapshots carry knobs, not pixels).
+- Inspector edits of a loaded `TerrainData`'s layout knobs throw.
+- Inline (never saved) terrain data does not survive a code reload (snapshots carry knobs, not pixels).
 - When G6.4 lands, the per-level meshes can become index-only `MeshSurface.Lods` over one vertex buffer.
 
 ## Related docs

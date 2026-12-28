@@ -140,7 +140,7 @@ written back (temp file + rename) when the renderer is disposed, unless nothing 
 
 | | |
 |---|---|
-| File | `pipelines-<application>-<vendor>-<device>-<driverVersion>-<pipelineCacheUUID>.bin`. The application is the entry assembly's name (`Forest.Desktop`, `MainframeEngine.Editor`, a test host), so each program keeps its own working set; a driver update or another GPU starts a new file instead of feeding the driver foreign data. The pre-ADR 0176 shared file (`pipelines-<vendor>-…`) is deleted when found |
+| File | `pipelines-<application>-<vendor>-<device>-<driverVersion>-<pipelineCacheUUID>.bin`. The application is the entry assembly's name (`Forest.Desktop`, a test host), so each program keeps its own working set; a driver update or another GPU starts a new file instead of feeding the driver foreign data. The pre-ADR 0176 shared file (`pipelines-<vendor>-…`) is deleted when found |
 | Directory | `$MAINFRAME_PIPELINE_CACHE_DIR` (`off` disables), else `~/Library/Caches/MainframeEngine` (macOS), `%LOCALAPPDATA%\MainframeEngine\Cache` (Windows), `$XDG_CACHE_HOME/mainframe-engine` or `~/.cache/mainframe-engine` (Linux) |
 | Validation | The `VkPipelineCacheHeaderVersionOne` header must match the device (vendor, device, UUID); data the driver rejects is dropped; I/O errors are logged, never fatal |
 | Size cap | A file over `MaxLoadBytes` (4 MiB on MoltenVK, 64 MiB elsewhere) is not loaded, so the next save writes only what that run created. This bounds the file: entries are never removed, so each shader edit would otherwise add to it for ever |

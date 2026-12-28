@@ -16,8 +16,7 @@ dotnet run --project MyGame/MyGame.Desktop
 - `Assets/`, with the icon, audio buses and a sample shader.
 
 The game references the [`MainframeEngine`](https://www.nuget.org/packages/MainframeEngine) package of the same
-version as this template package; `--engine-version` picks another release. The optional Mainframe Editor (on
-[GitHub Releases](https://github.com/Mainframe-Games/mainframe-engine/releases)) opens these projects.
+version as this template package; `--engine-version` picks another release.
 
 **Requirements:** the .NET 11 SDK, and a GPU with Vulkan 1.2 (MoltenVK is included on macOS).
 

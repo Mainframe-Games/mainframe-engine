@@ -2,12 +2,10 @@
 
 ## Purpose
 
-The engine's website is built with [Astro Starlight](https://starlight.astro.build/) and themed like the editor: the
-same palette, fonts, icons and logo. It has three parts:
+The engine's website is built with [Astro Starlight](https://starlight.astro.build/) and themed like the
+engine's tools: the same palette, fonts, icons and logo. It has three parts:
 
-- **The landing page** at `/`: the engine at a glance, features, screenshots and an Editor section that links to the
-  editor's repository and releases
-  (see [Landing page](#landing-page)).
+- **The landing page** at `/`: the engine at a glance, features and screenshots (see [Landing page](#landing-page)).
 - **The showcase** at `/showcase/`: the Forest, and games made with the engine "coming soon"
   (see [Showcase page](#showcase-page)).
 - **The docs** under `/docs/`: the repository's Markdown in `docs/`, searchable.
@@ -180,8 +178,7 @@ github.io project site instead of the custom domain.
 
 ## Theme
 
-`theme.css` maps Starlight's colour variables onto the editor palette
-(the [editor repo](https://github.com/Mainframe-Games/mainframe-editor)'s `MainframeEngine.Editor/Assets/Editor/theme.rcss`):
+`theme.css` maps Starlight's colour variables onto the palette of the engine's tools:
 
 | Role | Dark (default) | Light |
 |---|---|---|
@@ -209,7 +206,7 @@ The rest of the editor's look carries over too:
 `src/pages/index.astro` is a `StarlightPage` with the splash template, so it keeps Starlight's header, theme picker and
 fonts (not the search: `Search.astro` shows it only on the docs). Starlight's `Hero` component is overridden: on `/` it renders `LandingHero`, on any other page
 Starlight's own hero. The sections are marked `not-content`, so Starlight's Markdown styles leave them alone. In page
-order: the hero, the features, why Mainframe, the Editor section and a closing call to action.
+order: the hero, the features, why Mainframe and a closing call to action.
 
 - **Hero.** A full-width canvas (`grid.ts`) draws the editor's scene grid in perspective: minor and major lines
   scrolling toward the viewer, data pulses running down them, stars above a glowing horizon. The vanishing point
@@ -217,11 +214,7 @@ order: the hero, the features, why Mainframe, the Editor section and a closing c
   changes. The inline logo (`src/assets/logo.svg`, from `docs/images/brand/logo.svg`) builds itself (`logo.ts` tags
   its parts for `landing.css`): the dots fade in from the core, the "M" draws, its joints pop, the core pulses, and a
   ripple runs out through the dots. The logo tilts toward the pointer.
-- **Editor.** The editor lives in its own repository
-  ([mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), ADR 0289), so the page has no downloads of
-  its own: one card links to the editor's latest release, and the text links to its repository. The hero's **Get the
-  editor** button and the header's **Editor** link scroll to it.
-- **Features**, first after the hero (the eye-catching section leads, the Editor section comes last): the key features
+- **Features**, first after the hero (the eye-catching section leads): the key features
   only, about nine rows, each a screenshot or short clip from `docs/images` beside a title, one sentence and a link to
   its design doc, the picture's side alternating. Show, don't tell: the page is high level, and the full list is the
   README's Features tables and the docs. A row's `media` in `Features.astro` is an image (a `.gif` too) or an `.mp4`/

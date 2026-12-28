@@ -259,14 +259,6 @@ branch). `Mesh.vk.frag` computes the mapped normal and the ORM before the shadin
 Blinn-Phong and PBR; without decals the result is bit-identical to before. `TerrainSplat.vk.frag` applies decals after
 its layer blend.
 
-### Editor
-
-A scene icon (`Assets/gizmos/decal.svg`) with a projection arrow, clickable to select; when selected, `DecalHandles` draws
-the box and the projection arrow, with a handle on the +X, +Y and +Z faces that sets that `Size` component (the box stays
-centred). One undo step per drag.
-
-![A Decal added under the blue light: its projection box and handles in the view, its textures and fades in the Inspector](../images/editor-decal.png)
-
 ### Performance
 
 `DecalAssignBenchmarks.Assign32x10k`: selecting 32 of 64 decals and masking 10 000 instances, ≈ 0.35 ms, 0 B. Pixels pay

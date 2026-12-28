@@ -22,7 +22,6 @@ navigation along paths (`AStar3D` covers waypoint graphs) and network prediction
 | `CurveBaker` (internal) | `MainframeEngine/Src/Resources/CurveBaker.cs` | The bake both curves share: adaptive subdivision, equal-arc resampling, tangents |
 | `PathMotion` (internal) | `MainframeEngine/Src/Scene/Paths/PathMotion.cs` | The followers' shared wrap, clamp, loop and ping-pong rules |
 | `CurveTerrainFit` | `MainframeEngine/Src/Scene/Paths/CurveTerrainFit.cs` | Puts a curve's points on a terrain (Fit to Ground, `Rivers.FitToTerrain`) |
-| `CurveEditor`, `CurveEditing`, `ICurveTarget` (`Curve2DTarget`, `Curve3DTarget`) | [`MainframeEngine.Editor/Src/Viewport/Curves/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Viewport/Curves) (editor repo) | The editor's curve tool, 2D and 3D |
 
 A follower is an entity with the curve. Its children ride along:
 
@@ -144,55 +143,6 @@ A [`Character3D`](../physics/physics.md#characters-of-entities) and a `Character
 
 `EntityCharacters3DTests` and `EntityCharacters2DTests` have a lift, a turntable and each `PlatformOnLeave`.
 
-## Editor
-
-Every path in an edited scene draws its baked curve in the viewport: depth-tested in its colour, or on top in the
-selection colour when selected (`ViewportController.DrawPath`), and every `Path2D` in a 2D tab the same way
-(`DrawPath2D`). A path made with Add Node starts with an inline curve (`NewNodeDefaults`: a `Curve2D`, or a `Curve3D`
-with `UpVectorEnabled`).
-
-A `River3D` is edited by the same tool in 3D, with bank and depth handles and its own ground snap
-([Water → Editor](../worlds/water.md#editor)).
-
-**The curve tool (2D).** While a `Path2D` is the selection in a 2D tab, the curve bar shows over the view (the tile
-map's bar slot) and `CurveEditor` takes the view's clicks:
-
-| Bar button | Does |
-|---|---|
-| Select Points (`pointer`) | Drag a point, or a tangent handle (mirrored; Shift breaks the mirror). Cmd/Ctrl+drag a point pulls new, mirrored handles; Cmd/Ctrl+click on empty space adds a point; a right click on a point removes it; a click elsewhere selects nodes as usual |
-| Add Point (`circle-plus`) | A click adds a point at the end (and can be dragged straight away) |
-| Insert Point (`plus`) | A click on the curve splits that segment there by de Casteljau, so the shape does not change; a ghost marks the spot |
-| Delete Point (`trash`) | A click on a point removes it; Delete or Backspace removes the selected point |
-| Close / Open Curve (`repeat`) | Toggles `Closed` |
-| Reverse (`arrows-exchange`) | `Curve2D.Reverse` |
-| Smooth (`wave-sine`) | Smooth, mirrored handles (Catmull-Rom) on the selected point, or on every point when none is selected |
-
-Moves snap to the toolbar's translate step when Snap is on. Every gesture is one undo step (`SetCurvePointsAction`:
-the whole point array before and after, applied as copies so later in-place edits never reach the history); Esc or a
-right click during a drag puts the curve back. The tool works on an `ICurveTarget` (points and handles in local 3D
-coordinates, 2D with z = 0, plus the path's transform), so the 3D curve tool (G13.6) adds a target for `Curve3D` rather
-than a second tool.
-
-![A new Path2D in the Demo's Paths 2D scene: a closed, smoothed curve with points and tangent handles under the curve bar](../images/editor-path2d.png)
-
-**The curve tool (3D, G13.6).** With a 3D path selected in a 3D view the same bar and gestures edit its `Curve3D`
-through a `Curve3DTarget`. Points and handles are hit on screen; a drag moves in the plane through the grabbed point
-facing the camera, and Alt+drag on a point moves it only up and down (Alt elsewhere still orbits). New points go level
-with the last point (or the path), or onto the terrain. Moves snap to the translate step on all three axes. The bar
-adds:
-
-| Bar button | Does |
-|---|---|
-| Tilt Handles (`rotate`) | The selected point's tilt ring: a circle around the curve's tangent through its untilted up vector, with a handle at the tilt. Dragging it rolls the curve there ("Tilt 30.0°" by the mouse; snaps to the rotate step) |
-| Snap to Ground (`mountain`) | New and dragged points go onto the scene's first `Terrain3D` under the mouse (`Terrain3D.Raycast`), Height Above it |
-| Lower / Raise (`minus`, `plus`) and the value | Height Above the terrain, in 0.5 m steps |
-| Fit to Ground (`arrow-bar-to-down`) | Every point onto the terrain, Height Above it, in one undo step (`CurveTerrainFit.Fit`, which `Rivers.FitToTerrain` uses too) |
-
-Without a terrain the two terrain buttons say so in their tooltips. Each gesture, including a tilt drag and Fit to
-Ground, is one `SetCurvePointsAction`.
-
-![The Demo's camera rail selected in Paths 3D: its points, mirrored handles and point 3's tilt ring, with the curve bar's 3D tools](../images/editor-path3d.png)
-
 ## Demo and the Forest
 
 - `paths_2d` (Paths 2D, [Demo](../tools/demo.md)): cars lapping a closed track at their own speeds, a lift that ping-pongs along
@@ -215,20 +165,11 @@ clamp, offsets, every rotation mode, tilt, `Speed` with loop, stop and ping-pong
 serialization, 0 B with 16 followers), `Curve2DTests` (Godot's API, closed curves, tangents and rotation, smooth points,
 `Reverse`, closest points, serialization, a committed bake hash, 0 B), `PathFollowerTests` too (the same follower cases
 in 2D), `PathFollowerTests` (#369: a curve changed under 5,000 followers, released
-handles, 0 B), `ClosestPointTests` (grid against scan, hinted, 0 B) and `MovingPlatformTests`. The editor's
-`Curves/CurveEditorTests` and `CurveEditor3DTests` cover each gesture and command with its undo and redo, insert
-keeping the shape, snapping, cancel, the history never sharing the curve's storage, camera-plane and vertical drags,
-the tilt ring, ground snap and Fit to Ground. `Demo.Tests/Paths2DSceneTests` and `Paths3DSceneTests` check laps, lifts
-and the guards' laps; the editor repo's `Tests/QA/editor-walkthrough.qa` draws, closes, smooths, drags and undoes a 2D path (captures
-`26e`–`26g`) and shows the 3D bar and a tilt ring (`26h`). `PathBenchmarks` times the queries, 1 000 and 10 000 followers, and 10 000 as entities.
+handles, 0 B), `ClosestPointTests` (grid against scan, hinted, 0 B) and `MovingPlatformTests`. `Demo.Tests/Paths2DSceneTests` and `Paths3DSceneTests` check laps, lifts
+and the guards' laps. `PathBenchmarks` times the queries, 1 000 and 10 000 followers, and 10 000 as entities.
 
 ## Changes from the proposal
 
-- **Curve tool.** Built 2D first and wired like the tile map editor (`CurveEditor` owned by the workspace, the paint
-  bar's slot), not as a G8a.2 `IEditorViewportTool`, which is still unbuilt. One tool serves 2D and 3D through
-  `ICurveTarget`; `River3DTool` (G8c.4) is not built, but the river's fit to the terrain is the tool's
-  (`CurveTerrainFit`). Reverse, Smooth, Height Above and Fit to Ground sit on the bar rather than in the inspector; a
-  right click on a point removes it (Godot). Ground snap targets only `Terrain3D` (the proposal's open question 4).
 - **Platforms carry by displacement, not velocity.** The rider moves by the platform's exact rigid motion for the
   step after its slide (the proposal moved it by `v + ω × r` before the slide), so turntables do not fling riders
   outward and lifts do not fight recovery.

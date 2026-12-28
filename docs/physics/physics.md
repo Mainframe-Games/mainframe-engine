@@ -444,11 +444,9 @@ allocation gates (3D and 2D). Render tests: `physics` (frames 30 and 150), `phys
 - No physics-aware replication: bodies simulate wherever they run, so a networked game simulates on the
   server and replicates places through its own [`[Replicated]` components](../networking/replication-of-entities.md); on clients their
   copies are kinematic or have no body. Client-side prediction for characters is a later concern.
-- The [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) draws collision shapes in its edit-mode worlds; shape handles and "create collision from mesh"
-  are [open items](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/editor.md).
 
 ## Related docs
 
 [Milestones](../milestones.md) · [Scene tree](../engine/scene-graph-and-nodes.md) ·
-[Scene serialization](../assets/scene-serialization.md) · [Testing](../tools/testing.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) ·
+[Scene serialization](../assets/scene-serialization.md) · [Testing](../tools/testing.md) ·
 [Networking](../networking/networking.md) · [Water](../worlds/water.md) (`World3D.Water`: depth, surface and flow queries for wading characters)

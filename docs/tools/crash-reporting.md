@@ -1,19 +1,16 @@
-# Crash reporting (desktop, editor and games)
+# Crash reporting (desktop)
 
 **Milestone:** [Developer tools](../milestones.md#developer-tools-) (G15) · **Status:** ✅ shipped (G15.1–G15.8; hang
 detection and per-draw markers are G15.9, later) · **Decisions:** [ADR 0221](../../memory/decisions/0221-native-crash-capture-in-house.md)
 (native capture: in-house, no new dependency), [ADR 0222](../../memory/decisions/0222-crash-report-policies.md) (fail-fast,
 both upload formats, shipped PDBs, logs on) · **Related:** [Project and GameHost](../engine/project-and-gamehost.md),
-[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md), [Game UI](../ui/game-ui.md), [Native libraries](../export/natives.md), [Release](../export/release.md), [Testing](testing.md),
+[Game UI](../ui/game-ui.md), [Native libraries](../export/natives.md), [Release](../export/release.md), [Testing](testing.md),
 [M13 mobile services](../proposals/mobile-services.md#analytics-and-crash-reporting) (layer 1 is this API)
 
-When a game or the editor dies, it leaves a report bundle: the exception chain with its frames, the system it
+When a game dies, it leaves a report bundle: the exception chain with its frames, the system it
 left, versions, OS, GPU and driver, the scene, frame counts and the last log entries. A native crash, a stack overflow,
 a kill or a power loss is noticed on the next start. The player's next start offers the report (open the folder, copy
-it, or send it to the game's own endpoint, never without their agreement), and the editor shows a game crash as one
-expandable Output row with click-to-source frames and a decoded exit signal.
-
-![Crash reporting: the editor's crash row and the player's prompt](../images/crash-reporting.svg)
+it, or send it to the game's own endpoint, never without their agreement).
 
 ## Overview
 
@@ -30,7 +27,7 @@ expandable Output row with click-to-source frames and a decoded exit signal.
 | `CrashPrompt` + `Assets/UI/crash/` | `Src/UI/Crash/` | The player's next-launch prompt |
 | `ICrashUploader`, `HttpCrashUploader`, `SentryEnvelope`, `SentryDsn` | `Src/Debugging/Crash/Upload/` | Opt-in sending (the only crash code that opens a connection) |
 | `ExitCodes` | `Src/Core/ExitCodes.cs` | Exit code → signal or NTSTATUS name (the editor, reports) |
-| Link `CrashReport` (protocol 5), `PlayService.Crashed`, `OutputCrash`, `CrashDialog`, `EditorCrashReporting` | `Src/EditorLink/`; the rest in the [editor repo](https://github.com/Mainframe-Games/mainframe-editor) | Game crashes in the editor; the editor's own next-start dialog |
+| Link `CrashReport` (protocol 5) | `Src/EditorLink/` | A game's crash report, sent to the tool it is connected to |
 | `mf-symbolicate` (`Symbolicator`) | `Tools/MainframeEngine.Symbolicate/` | Frames' MVID + method token + IL offset → file and line from PDBs |
 
 ```mermaid
@@ -260,24 +257,19 @@ runs log the pending reports instead.
   only with `includeDumps`; `includeLog` (default true) drops the logs for games whose logs hold chat or names. The
   server sees the player's IP address: the game's privacy policy must say so. Self-hosted Sentry is a ready receiver.
 
-## Editor: game crashes and its own
+## Crash reports over the editor link
 
 - **Link protocol 5** adds `CrashReport = 9` (game → editor): `report.json` (at most 256 KB; larger is not sent) and the
   bundle folder. `EditorLinkCrashSink` (registered by `GameSession` while the link is up) sends it on the way down after
   the queued logs, waiting at most 1 s — also for a link still connecting — before the goodbye. An older game still
   works; it sends no report (the editor warns about the protocol, as before).
-- **In the editor** ([mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), [Editor → Play](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#play)):
-  `PlayService.Crashed` fires once per crashed instance after its exit (without a report, the editor looks for the
-  game's dump), and the crash becomes one expandable Output row with click-to-source game frames. The editor reports
-  its own crashes with this API (`~/.mainframe/crashes`), keeps recovery copies of unsaved scenes in the report and
-  offers them in a dialog on the next start. Project Settings › Crash Reports edits the `crash` section.
 
 ## Symbols
 
 - **Managed:** portable PDBs stay next to the assemblies in editor releases and game packages (ADR 0222).
   An export preset's `"symbols": "separate"` ([Game export](../export/game-export.md); `mf-export --symbols separate`) moves them,
   with their assemblies, into `<exe>-<version>-<rid>-symbols.zip` (`SymbolCollector`, the C# twin of
-  `build/collect-symbols.sh`, which the editor's release keeps using).
+  `build/collect-symbols.sh`).
   `mf-symbolicate <report.json> --symbols <folder> [--out <file>]` matches each frame's module MVID to an assembly in the
   folder and maps its method token and IL offset to the sequence point at or before it.
 - **NativeAOT** (G19 phase 4, [ADR 0260](../../memory/decisions/0260-native-crash-frames.md)): a build exported with
@@ -349,7 +341,6 @@ gate (`SceneTreeAllocationTests`) and the render tests' allocation gates stay at
   completed, none in flight; the previous frame's marks read `begin == end`; teardown is validation-clean. Every other
   render test runs with breadcrumbs on: goldens unchanged, validation and allocation gates green.
   `UiRenderTests.TheCrashPromptMatchesGolden` (`ui-crash-prompt`).
-- **Editor:** `GameCrashTests` and `CrashUiTests` run in the editor repo.
 
 ## Changes from the proposal
 
@@ -377,8 +368,8 @@ gate (`SceneTreeAllocationTests`) and the render tests' allocation gates stay at
 ## Related
 
 - [Project and GameHost](../engine/project-and-gamehost.md) (`GameHost.Run`, log routing, editor link, user data),
-  [Scene tree](../engine/scene-graph-and-nodes.md) (exception policy), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) (Play, Output, crash
-  dialog), [Native libraries](../export/natives.md) and [Release](../export/release.md) (symbols), [Testing](testing.md)
+  [Scene tree](../engine/scene-graph-and-nodes.md) (exception policy),
+  [Native libraries](../export/natives.md) and [Release](../export/release.md) (symbols), [Testing](testing.md)
 - [Mobile services](../proposals/mobile-services.md#analytics-and-crash-reporting) (M13): layer 1, Sentry native SDKs
 - [Consoles](../proposals/consoles.md): the plumbing checklist (no processes or HTTP in runtime code)
 - Gameplay toolkit siblings: [Save games and settings](../proposals/save-and-settings.md) (G4: `UserSettings`),

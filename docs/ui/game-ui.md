@@ -3,8 +3,8 @@
 ## Purpose
 
 HTML/CSS-style game UI: documents (`.rml`) and style sheets (`.rcss`) laid out by [RmlUi](https://github.com/mikke89/RmlUi)
-**6.3**, bound to C# state, fed the engine's input and rendered on the engine's Vulkan device after the tonemap. The
-same stack is the [editor's](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#ui) UI. Milestone M8 ([Milestones](../milestones.md#m8--game-ui-rmlui-)).
+**6.3**, bound to C# state, fed the engine's input and rendered on the engine's Vulkan device after the tonemap.
+Milestone M8 ([Milestones](../milestones.md#m8--game-ui-rmlui-)).
 
 | Layer | Where | What |
 |---|---|---|
@@ -129,8 +129,8 @@ window) confines a layer to a rectangle of the window: its context is laid out a
 `ReferenceResolution` layers, and of `Project` layers scaling with the screen, follows it), every draw is offset to the region's origin and clipped to it, and the mouse
 reaches it only inside the region (or while it drags) in region coordinates — leaving the region sends it a
 mouse-leave. The renderer records the region with every command (an index into a per-frame region table), so
-transforms, clip masks, filters and saved layers work unchanged inside it. Uses: split-screen HUDs, the editor's UI
-preview tab ([Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#ui-preview)). The region may change every frame. `UiServer.Reload(document, kind)`
+transforms, clip masks, filters and saved layers work unchanged inside it. Uses: split-screen HUDs and
+previews. The region may change every frame. `UiServer.Reload(document, kind)`
 applies file changes to one document only (the preview's own file watcher), where `Reload(kind)` reloads them all.
 
 ### Scaling
@@ -462,4 +462,4 @@ Every [Demo](../tools/demo.md) scene has a small RmlUi panel (a [`UiPage`](ui-of
 
 [Milestones](../milestones.md) · [Native libraries](../export/natives.md) · [Color pipeline](../rendering/color-pipeline.md) ·
 [GPU resources](../rendering/gpu-resources.md) · [Scene tree](../engine/scene-graph-and-nodes.md#input) ·
-[Developer overlay](../tools/dev-overlay.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Localization](../localization/localization.md)
+[Developer overlay](../tools/dev-overlay.md) · [Localization](../localization/localization.md)

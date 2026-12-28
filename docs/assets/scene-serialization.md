@@ -3,7 +3,7 @@
 ## Purpose
 
 Scenes and shared data are stored as text files with stable UIDs, so they can be loaded, instanced,
-diffed in git and edited by the [editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md):
+diffed in git and changed in [edit mode](../tools/edit-mode.md):
 
 - **`*.mfscene`** — entities with their components (`EntityScene`). [Scenes of entities](entity-scenes.md) has that format,
   and how to load, change and save scenes. This page is about what scenes and resources share.
@@ -57,8 +57,7 @@ The fields of a [component](entity-scenes.md) need no attribute; `[Export]` on o
 - `[EditorIcon("tabler-name", Family = EditorIconFamily.Space3D)]` on a type gives it an editor icon and colour
   family (types without one inherit their nearest base type's; `""` keeps the icon and sets only the family);
   `[Export(Icon = "…")]` or `[EditorIcon("…")]` on a member sets its inspector icon. The XML doc `<summary>` of
-  types and exported members becomes the editor's description and inspector tooltip. See
-  [Editor: icons](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#icons).
+  types and exported members becomes the type's description and the member's tooltip.
 
 ### Source generator
 
@@ -366,5 +365,5 @@ The engine's own value types register built-in codecs in `Codecs`: `ShaderParame
 ## Related docs
 
 [Scene tree](../engine/scene-graph-and-nodes.md) · [Demo](../tools/demo.md) · [Testing](../tools/testing.md) ·
-[Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Networking: replication](../networking/networking.md#replication) ·
+[Networking: replication](../networking/networking.md#replication) ·
 [Shaders](../shaders/shaders.md)

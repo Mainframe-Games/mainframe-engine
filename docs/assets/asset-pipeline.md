@@ -24,8 +24,7 @@ covers everything `ResourceLoader` *imports*.
   through the database first, and the path is only a hint.
 - The content folder is `Assets/` (ADR 0197; `ContentPaths.FolderName`). Before project format 4 it was `Content/`;
   `ContentPaths.UpgradeLegacyPath` still reads `Content/…` as `Assets/…`, in `ContentPaths.Resolve`, the RmlUi file
-  interface and `AssetDatabase.ToAbsolutePath`. The editor renames an old project's folder when it opens it
-  ([Projects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#projects)).
+  interface and `AssetDatabase.ToAbsolutePath`.
 
 ## File extensions
 
@@ -240,8 +239,7 @@ meshoptimizer (skinned surfaces excepted; ADR 0256). Details:
 `Animator` **before** its imported clips (a model without clips of its own gets an animator),
 so every instance plays them and a library clip wins over an imported clip of the same name. The pose baker adds the
 library it writes ([Animation and skinning → Pose scripts and baking](../animation/animation.md#pose-scripts-and-baking-g1c)). A
-library that fails to load is skipped with a warning. The editor follows changes to both: a rewritten library reloads in place and a model whose `.mfmeta`
-now links one reopens the clean scenes that use it ([Editor → Files changed on disk](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#files-changed-on-disk)).
+library that fails to load is skipped with a warning.
 
 #### Humanoid map overrides (G1c)
 

@@ -1,9 +1,7 @@
 # Release & versioning
 
 How the `MainframeEngine` NuGet packages and the Demo zip are versioned, built and released. What the package contains
-and how games consume it: [Distribution via NuGet](distribution-nuget.md). The editor releases from its own repository,
-[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), with its own version, tags and self-updates
-([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)).
+and how games consume it: [Distribution via NuGet](distribution-nuget.md).
 
 ## Branch rules
 
@@ -26,11 +24,9 @@ Each publish bumps the latest `vX.Y.Z` tag ([`build/next-version.sh`](../../buil
 `gh workflow run publish.yml --ref main -f bump=minor`. `just next-version [patch|minor|major]` prints what the next
 publish would create.
 
-The editor has a version of its own ([ADR 0289](../../memory/decisions/0289-editor-and-showcase-repos.md)).
 `-p:MainframeEngineVersion=X.Y.Z` sets the engine's projects' version alone (`Directory.Build.props`), so a build that
-stamps another version on its own projects, such as the editor's, keeps the engine's. `EngineInfo.Version` is the
-engine's version: the editor records it in new projects' `project.mfproj` (`engineVersion`) and references the
-`MainframeEngine` package of that version, the editor link handshake carries it, and the package
+stamps another version on its own projects keeps the engine's. `EngineInfo.Version` is the
+engine's version: the editor link handshake carries it, and the package
 ([distribution via NuGet](distribution-nuget.md)) uses it as its package version.
 
 ## Publishing
@@ -53,8 +49,8 @@ flowchart LR
   allows `main` only. (Required reviewers on environments need GitHub Enterprise for private repos, so the
   actor check is the gate.)
 - **Tests first.** The full CI suite runs again (`workflow_call`) before anything is packed.
-- **Symbols** (G15.8, [Crash reporting](../tools/crash-reporting.md#symbols)). The engine package's symbols ship as its `.snupkg`;
-  the editor's releases attach their own symbols zip. Games choose with an export preset's `symbols` (`ship` or
+- **Symbols** (G15.8, [Crash reporting](../tools/crash-reporting.md#symbols)). The engine package's symbols ship as its `.snupkg`.
+  Games choose with an export preset's `symbols` (`ship` or
   `separate`: a `<exe>-<version>-<rid>-symbols.zip` beside the export, PDBs out of it; [Game export](game-export.md)).
 - **NuGet packages.** The `package` job runs [`build/pack-nuget.sh`](../../build/pack-nuget.sh) with the release
   version: `MainframeEngine.X.Y.Z.nupkg` + `.snupkg` (engine, generator, natives, content, mf-l10n) and
@@ -75,8 +71,7 @@ flowchart LR
   `bin/`/`obj/`, failing on LFS pointer files) under a top folder `MainframeEngine.Demo/` as
   `MainframeEngine.Demo-vX.Y.Z.zip` (plus a generated `Directory.Packages.props` with the versions of the packages the
   Demo references, read from the repo's, since the Demo builds outside it), attached to the release under its versioned
-  name only. The editor's **Download Example** menu fetches the zip of the engine version it was built against, and the
-  editor repo's CI checks a Demo zip (`--validate-demo-zip`). The Forest and Neon zips release from
+  name only. The Forest and Neon zips release from
   [mainframe-engine-showcase](https://github.com/Mainframe-Games/mainframe-engine-showcase).
 
 ## Release notes
@@ -101,7 +96,7 @@ LaunchServices ([ADR 0096](../../memory/decisions/0096-macos-app-name.md)). One 
 [`build/macos/Info.plist.in`](../../build/macos/Info.plist.in) (`@NAME@`, `@BUNDLE_ID@`, `@EXECUTABLE@`, `@ICON_FILE@`,
 `@VERSION@`), feeds the release bundles and the development bundles that
 [`build/macos/DevAppBundle.targets`](../../build/macos/DevAppBundle.targets) assembles after a macOS build of an
-executable that sets `MacAppDisplayName` (games, and the editor in its own repository).
+executable that sets `MacAppDisplayName` (games).
 
 In development the build output stays where it is: the bundle's `Contents/MacOS/<exe>` is a symlink to the apphost, and
 the .NET apphost resolves its own path with `realpath`, so the app base directory (assemblies, `Assets/`) is still
@@ -129,8 +124,7 @@ by every game project) reads `project.mfproj` and imports the targets:
 The props also set `Product` (every game assembly) and the executable's `AssemblyTitle` (the Windows file description)
 to the name; the Windows exe icon is the desktop project's `ApplicationIcon` (an `.ico`). On Windows the SDK writes
 the icon and version strings into the apphost only when building on Windows. Bundles are built for executables only
-(not `IsTestProject`), skipped for RID-specific builds and with `-p:MacDevAppBundle=false`. The editor's Play launches
-the game through `<name>.app/Contents/MacOS/<assembly>` when it exists (`ProcessGameLauncher.FindLauncherProgram`).
+(not `IsTestProject`), skipped for RID-specific builds and with `-p:MacDevAppBundle=false`.
 
 On macOS an SDL window icon only replaces the Dock icon, so `GameHost` skips `window.icon` when the process runs from a
 bundle that names an icon (`MacAppBundle.HasIcon`, CoreFoundation's main bundle `CFBundleIconFile`): the Dock keeps the
@@ -139,8 +133,7 @@ Windows and Linux. The template smoke test (`just template-smoke`) checks `Smoke
 
 ## macOS bundle layout
 
-Release bundles, a game's `<Name>.app` (the [export](game-export.md)'s `AppBundleWriter`) and the editor's
-`Mainframe Editor.app` (built in its own repository), pass
+Release bundles, a game's `<Name>.app` (the [export](game-export.md)'s `AppBundleWriter`), pass
 `codesign --verify --deep --strict` (issue #105) with this layout:
 
 | Path | Holds |
@@ -159,37 +152,36 @@ signing step signs each Mach-O in it.
 
 How the apphost finds its app: the SDK writes the app's path, relative to the apphost, into the apphost
 ("`<assembly>.dll`", beside it). An osx publish with `-p:MacBundleAppDirectory=MonoBundle`
-([`build/macos/BundleAppHost.targets`](../../build/macos/BundleAppHost.targets), imported by `MainframeGame.props` and
-the editor repo's project) rewrites the published apphost with the SDK's own `CreateAppHost` task (and its ad-hoc signature,
+([`build/macos/BundleAppHost.targets`](../../build/macos/BundleAppHost.targets), imported by `MainframeGame.props`)
+rewrites the published apphost with the SDK's own `CreateAppHost` task (and its ad-hoc signature,
 on any OS) as "`../MonoBundle/<assembly>.dll`". The host resolves that path and takes its folder as the app's root, so
 `AppContext.BaseDirectory` is `Contents/MonoBundle/` and everything resolved against it works unchanged: `ContentPaths`,
 `SilkNativeResolver`, `VulkanLoaderBootstrap` (MoltenVK), `mfrmlui`/`enet` (`DllImport`, the app folder is a native
 search directory), `SteamworksLoader` (`steamworks/posix/`), `ModelImporter` (assimp). The export passes the
-property for osx RIDs; the editor's project sets it, so any osx publish of the editor is for the bundle (its folder does
-not start on its own). No symlink is involved: an earlier layout reached `Contents/Resources/<assembly>.dll` through a
+property for osx RIDs. No symlink is involved: an earlier layout reached `Contents/Resources/<assembly>.dll` through a
 `Contents/MacOS` symlink, which breaks if a copy dereferences it (some archivers and uploaders do).
 
-Signing ([`build/macos/sign-app.sh`](../../build/macos/sign-app.sh), which the editor repo uses; its C# twin `MacSigner` in the
+Signing ([`build/macos/sign-app.sh`](../../build/macos/sign-app.sh); its C# twin `MacSigner` in the
 [export](game-export.md) for games) goes inside out and never
 uses `--deep`: every Mach-O except the main executable, deepest first, then the bundle (which signs the apphost and seals
 the rest), then `codesign --verify --deep --strict --verbose=2`. Ad hoc by default (Apple Silicon refuses unsigned code;
 no hardened runtime). With a Developer ID every Mach-O gets the hardened runtime and a secure timestamp; the main
 executable the .NET entitlements (`allow-jit`, `allow-unsigned-executable-memory`, `disable-library-validation`), and
-a `--helper` its own entitlements (the editor's `mfplughost`). On Linux and Windows there is
+a `--helper` its own entitlements (such as `mfplughost`). On Linux and Windows there is
 no `codesign`, so a game's macOS preset does not validate
 (`host-unsupported`), so build macOS packages on a Mac.
 
 ## Games
 
 Games are exported from **export presets** in `project.mfproj` with one C# pipeline, `ExportRunner`
-([Game export](game-export.md)): the editor's **File › Export…**, `mf-export` (`just export --project <dir> --preset
-"<name>" | --all | --list`), the editor's `--export-release`/`--export-debug`/`--export-all` flags and CI all run it.
+([Game export](game-export.md)): `mf-export` (`just export --project <dir> --preset
+"<name>" | --all | --list`) and CI both run it.
 `just package-game <Desktop.csproj> <rid> <out-dir> [--name] [--exe] [--version] [--bundle-id] [--copyright] [--icon]
 [--sign] [--notarize] [--demo] [--steam] [--symbols ship|separate]` keeps the old `build/package-game.sh` arguments
 (gone) as an unsaved preset.
 
 An export is a self-contained (by default), ReadyToRun, untrimmed `dotnet publish` for one RID with its intermediates
-under the project's `.mainframe/export/obj/<rid>-<full|demo>` (`--artifacts-path`, away from the editor's `bin/`/`obj/`),
+under the project's `.mainframe/export/obj/<rid>-<full|demo>` (`--artifacts-path`, away from development's `bin/`/`obj/`),
 the apphost renamed to the player-facing executable, the engine's natives and `steamworks/` folder of other platforms
 removed, the game's `Assets/` filtered by the preset's globs, `Assets/assets.index.json` written, and a `project.mfproj`
 without presets (Steam's app ids zeroed when the preset has Steam off). It fails if the stage holds a `steam_appid.txt`.
@@ -221,6 +213,5 @@ headless, and packages a package game for linux-x64 and win-x64 with the package
 contents, Steam files included ([Distribution via NuGet → Tests](distribution-nuget.md#tests)).
 
 ## Related docs
-[Editor updates](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor-updates.md) (editor repo) ·
 [Build & platforms](build-and-platforms.md) · [Testing](../tools/testing.md) ·
 [Distribution via NuGet](distribution-nuget.md)

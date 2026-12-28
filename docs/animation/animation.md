@@ -164,57 +164,6 @@ sequenceDiagram
 - Silk.NET's key structs are larger than the bundled Assimp's (`mInterpolation`); the importer detects the native key
   stride from the key times and reads through it.
 
-## Editor
-
-The editor lives in [its own repository](https://github.com/Mainframe-Games/mainframe-editor). Its Animation panel edits the `AnimationPlayer`s of 1.x
-scenes; it has not been moved to entities.
-
-### Animation panel
-
-> The editor and its panels know the scenes of 1.x: a node below is one of those. See [Editor phase-out](../proposals/editor-phase-out.md).
-
-![The Animation panel](../images/editor-animation.png)
-
-Selecting a 1.x `AnimationPlayer` adds an **Animation** tab to the bottom dock (Output | Profiler | Tile Map | Animation);
-the pin keeps the panel on that player while other nodes are selected for keying. Code:
-[`MainframeEngine.Editor/Src/Animation/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Animation) (`AnimationEditor` the model,
-`AnimationPanel` the RmlUi panel over `Assets/Editor/animation.rml`, `AnimationTimelineCanvas`), the undo actions in
-`Undo/AnimationActions.cs`, the shared timeline in [`Src/Timeline/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Timeline).
-
-- **Header** (icon buttons with tooltips): play from start, play/pause, stop, the playhead; the animation picker, new
-  (into the player's default library, created when missing), duplicate, rename, delete; length − / +, loop mode (one
-  button cycling none / linear / ping-pong), snap to the step, frames on the ruler; add a method track or an audio track
-  for the selected node; zoom; pin.
-- **Track list:** a row per track with its kind's icon and `path · property`, and buttons for interpolation (nearest /
-  linear / cubic), loop wrap, enable and remove.
-- **Timeline:** the seconds (or frames) ruler (click or drag to scrub), keys as diamonds (selected blue), method keys
-  labelled, audio keys as clips, the area past the length shaded. Click selects (Shift/Cmd adds), drag moves keys
-  (snapped), drag on empty space draws a rubber band, double-click a row inserts a key: the current value, the audio
-  player's stream, or a method picked from the node's `[AnimationMethod]`s. Wheel scrolls, Cmd/Ctrl+wheel zooms
-  around the mouse. Delete removes the selected keys; K keys the selected 3D nodes' transforms.
-- **Key row:** the selected key's time, its value per component (X/Y/Z coloured) and its easing.
-- **Inspector key buttons:** while an animation is edited, every animatable inspector row gets a `key` button that
-  inserts the current value at the playhead, creating the track: `Position`/`RotationDegrees`/`Scale` of a `Node3D`
-  make transform tracks, other rows value tracks.
-- **Preview:** the scene is in edit mode, so the player does not process; the panel poses it with
-  `Seek(t, update: true)` (scrub) or each frame while playing (looping by the loop mode). Method and audio keys do not
-  fire in the editor. Before the first preview the panel records the values the animation touches and puts them back on
-  Stop, when the edited player changes, and around every save, so saved scenes hold authored values, never a preview
-  frame (Godot's `RESET` animation is not needed).
-- **Instanced models** (G1.18): selecting an instance (an imported model, a sub-scene) whose scene has an
-  `AnimationPlayer` shows that player in the panel **read-only** (a lock and the scene's name in the header): its clips,
-  baked ones from linked libraries included, play, scrub and loop, and nothing is edited (no history, no key buttons, the
-  edit controls hidden). They belong to the model and its libraries: change them with `mfe anim bake` or by opening the
-  scene. When a library changes on disk ([Editor → Files changed on disk](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#files-changed-on-disk)) a running
-  preview restarts from its time on the new keys.
-- **Undo:** every edit (keys, tracks, animation settings, library changes) is one step in the scene tab's history
-  (`AnimationEditAction` snapshots the animation's tracks, `AnimationLibraryAction` the library); a key drag is one step,
-  Esc cancels it.
-
-The timeline component is shared with the song editor: `TimelineZoom` (scroll, pixels per unit, `X`/`TimeAt`,
-`ZoomAround`), `TimelineSnap`, `TimelineRuler` (adaptive steps, cached labels), `TimelineHost.Place` (sizes the canvas
-`SubViewport` and publishes it) and `TimelineCanvasBase` (ruler, shaded regions, playhead).
-
 ## Humanoid map (G1c)
 
 The first step of [animation authoring](../proposals/animation-authoring.md) (G1.12, ADR 0281), in
@@ -1094,14 +1043,6 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
   option errors) and `ContactSheetLayoutTests` (frames, geometry, the canvas, a composed sheet). Render:
   `ContactSheetTests` runs `mfe.dll` out of process on a temp project (every cell of a shaded and a `--flat` sheet
   shows the character; `--frame` with `--json`).
-- **Editor:** `EditorReloadTests` (G1.18: a linked library rewritten on disk reloads into the open scene's player, the
-  editor's own save is no reload, unsaved edits ask first, a model that now links a library reopens the clean scene and
-  asks for a dirty one, an instanced model's player previews read-only), `AnimationNodesTests` (warnings, icons), `AnimationEditorTests` (every undo action, key buttons and K,
-  drags with snap and cancel, rubber band, method and audio keys, preview capture and restore, saving while previewing),
-  `TimelineTests` (zoom around the mouse, ruler steps); the song tab's tests run on the shared timeline.
-- **QA:** [`Tests/QA/animation-walkthrough.qa`](https://github.com/Mainframe-Games/mainframe-editor/blob/main/Tests/QA/animation-walkthrough.qa) (editor
-  repo): create an animation on a player, key a node's position from the inspector at two
-  times, scrub, capture the panel.
 - **Test asset:** `Tests/Assets/Models/Character/character.glb`, written by
   [`SkinnedCharacter`](../../Tests/MainframeEngine.Tests/TestAssets/SkinnedCharacter.cs) (31 bones, two primitives,
   ~6 000 triangles, ten actions (`jump` and `circle` carry root motion in the hips), both event forms, a `.mfmeta` clip); `TheCommittedCharacterMatchesTheGenerator` keeps it
@@ -1116,14 +1057,9 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 
 - No blend trees, IK beyond the two-bone [`BoneIk`](entities.md#ik) or morph targets ([Animation graph](../proposals/animation-graph.md),
   [Animation authoring](../proposals/animation-authoring.md)).
-- The panel has no curve view for bezier tracks (their handles are edited as data), no copy/paste or duplicate of keys,
-  no play-backwards button and no track filter; tracks are added from the inspector's key buttons, K and the method and
-  audio buttons, not a `+` menu. Imported libraries are edited with the scene; there is no "Save animations as `.mfres`"
-  yet ([Editor viewport tools](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport-tools), G7).
 - Normals are skinned with the palette's 3×3 (renormalised), not its inverse transpose: non-uniform bone scale shades
   slightly wrong.
 - Skinned instances draw one by one (no instancing of identical characters).
-- The editor's viewport focus and selection box use the mesh's bind-pose bounds.
 - Skinned surfaces with vertex colours draw their prepass without skinned motion vectors (the `MeshDepthExt` path).
 - Root motion comes from bone tracks only (not a target's), has no accumulators (Godot's
   `get_root_motion_position_accumulator`), and a hips-as-root rig hands the hips' sideways sway to the body. The G1c
@@ -1133,17 +1069,6 @@ Blender, importing, playing clips with crossfades, events and a hand attachment.
 
 G1a followed the Keyframe animation proposal (now folded into this page) with these differences:
 
-- **Timeline extraction:** one `Src/Timeline/` with `TimelineZoom` (not `TimelineViewState`, which the video timeline
-  already names), `TimelineRuler`, `TimelineSnap`, `TimelineHost` and `TimelineCanvasBase`. The song tab's gestures stay
-  its own; the press/drag state machine (`TimelineGestures`) was not extracted, because the song and animation gestures
-  share little beyond the threshold.
-- **Undo** is two snapshot actions (`AnimationEditAction` over an animation's tracks and settings,
-  `AnimationLibraryAction` over a library's list) instead of seven fine-grained ones: an animation's key arrays are small,
-  and one shape covers every edit.
-- **Track list** is part of the panel's chrome, not a separate data-bound list; the `+` add-track menu became the
-  inspector key buttons, K, and two header buttons for method and audio tracks.
-- **Not built:** the curve view, Alt-duplicate, key copy/paste and Cmd/Ctrl+D, play backwards, the track filter and the
-  missing-target warning icon, persisting the tab and pin in `editor_layout.json`. They are follow-ups (see Known issues).
 - **Events** stay an `EventTrack` beside method tracks.
 
 Still open from the proposal: compute versus vertex-shader skinning on mobile; Assimp versus a glTF reader; large clips

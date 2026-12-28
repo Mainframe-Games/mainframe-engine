@@ -28,7 +28,7 @@ are `just` recipes: run `just` for the list with what each does; CI calls `dotne
 what a game has is entities with components, and what it does is `[System]`s. The node tree of 1.x is gone; its node types live
 on as data in `Tools/MainframeEngine.Upgrade`, which converts old scenes and describes the render tests.
 
-The editor and the showcase games live in their own repositories, with this one as a submodule (ADR 0289).
+The showcase games live in their own repository, with this one as a submodule (ADR 0289).
 
 ## Verify a change
 

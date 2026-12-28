@@ -678,7 +678,7 @@ world.SetResource(new SceneEnvironment { PostProcess = look, CameraAttributes = 
 `SubViewport.PostProcessing` (default off; ADR 0169) runs the post stack for the view's world: its environment's
 `PostProcessSettings`, the view camera's lens when the view has no `CameraOverride`, `SubViewport.AntiAliasing` (Godot's
 per-viewport `screen_space_aa` / `use_taa`) and `SubViewport.TaaSharpness`. Ignored with `TransparentBg` (the chain
-writes opaque images). The editor's scene view is the user ([Editor → Viewport](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#viewport)).
+writes opaque images).
 
 - **One stack per view.** `SubViewportTargets.Post` is a `SubViewportPost`: a `PostProcessStack` with its own instance of
   every built-in effect (the list is `VulkanRenderer.RegisterPostEffects`'; the `subviewport-post` render test checks they
@@ -708,9 +708,7 @@ writes opaque images). The editor's scene view is the user ([Editor → Viewport
   one goes to `DeletionQueue.EnqueueDispose` (disposed once the frames that used it finished; its effects destroy objects
   directly). Turning `PostProcessing` off retires it; a view that stops rendering keeps it.
 - **Cost.** What the main view's post costs, at the view's size (never upscaled): every pass scales with the view's
-  pixels. The editor's view renders one pixel per point by default (Editor Settings › 3D view, Auto: a quarter of a 2×
-  display's pixels), which took the Forest from 30 to 61–69 fps with the preview ([Editor →
-  Performance](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#performance)). Views use one extra frame-set view slot when they have debug visuals.
+  pixels. Views use one extra frame-set view slot when they have debug visuals.
 
 ## Game-defined effects (later)
 

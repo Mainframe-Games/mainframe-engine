@@ -1,9 +1,9 @@
-# Game export — File › Export, presets, mf-export
+# Game export — presets, mf-export
 
 **Milestone:** [Shipping games](../milestones.md#shipping-games-) (G5) · **Status:** ✅ shipped ·
 **Decisions:** [ADR 0229](../../memory/decisions/0229-export-runner-in-csharp.md) (runner, library, format 5, spike
 outcomes), [ADR 0230](../../memory/decisions/0230-export-open-questions.md) (the open questions) · **Related:**
-[Release → Games](release.md#games), [Editor → Export](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#export), [Project and GameHost](../engine/project-and-gamehost.md),
+[Release → Games](release.md#games), [Project and GameHost](../engine/project-and-gamehost.md),
 [Steamworks](../networking/steamworks.md), [Crash reporting → Symbols](../tools/crash-reporting.md#symbols),
 [Distribution via NuGet](distribution-nuget.md), [Mobile core](../proposals/mobile.md) (M12.7 extends the presets)
 
@@ -13,17 +13,14 @@ point, so they all produce the same output:
 
 ```mermaid
 flowchart LR
-    D["Editor: File › Export…<br/>ExportDialog + ExportService"] --> R
     C["mf-export CLI<br/>just export · just package-game · CI"] --> R
-    E["Editor --export-release / --export-debug / --export-all<br/>(no window, SDL or engine)"] --> R
     R["ExportRunner<br/>(Tools/MainframeEngine.Export)"] --> V["validate"] --> P["dotnet publish -r RID<br/>--artifacts-path · -p:MainframeDemo"]
     P --> S["stage: rename apphost · prune natives<br/>filter Assets · asset index · project.mfproj · symbols"]
     S --> B["macOS: .app + Info.plist + .icns · codesign · notarize"]
     B --> A["archive: .zip / .tar.gz / folder"]
 ```
 
-`build/package-game.sh` is gone; `just package-game` keeps its arguments and runs `mf-export`. The editor, which drives
-the first and third entry points, lives in [mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor).
+`build/package-game.sh` is gone; `just package-game` keeps its arguments and runs `mf-export`.
 
 ## Preset schema (`project.mfproj` → `export`)
 
@@ -51,7 +48,7 @@ written, like every other section.
 | `rid` | desktop | the platform's first supported RID | `win-x64`, `linux-x64`, `osx-arm64`, `osx-x64`: the RIDs with engine natives under `MainframeEngine/runtimes/`. |
 | `output` | all | `export/<name as a slug>` | Output folder, project-relative or absolute. Not inside `Assets/`. |
 | `configuration` | all | `Release` | `Debug` exports are development runs (see [Steam](#steam)). |
-| `demo` | all | `false` | `-p:MainframeDemo=true\|false`: one project ships the full game and its demo. The top-level `isDemo` stays the editor and Play setting. |
+| `demo` | all | `false` | `-p:MainframeDemo=true\|false`: one project ships the full game and its demo. The top-level `isDemo` stays the setting of development runs. |
 | `steam` | desktop | `false` | Off: the exported `project.mfproj` gets app ids 0 (Steam stays inert). On: validated, see [Steam](#steam). |
 | `dlss` | desktop | `false` | Ship NVIDIA's DLSS library with the game, see [DLSS](#dlss). Linux only so far. |
 | `version` | all | `""` = project `version`, else `0.0.0` | Names the archive and fills `CFBundleShortVersionString`. Mobile maps it to `versionName`. |
@@ -101,9 +98,7 @@ presets have icons and versions of their own.
 ## The export library and `ExportRunner`
 
 [`Tools/MainframeEngine.Export`](../../Tools/MainframeEngine.Export) (namespace `MainframeEngine.Export`, references the
-engine) holds the pipeline, plus the tool helpers the editor already used, moved out of it unchanged except for
-namespaces: `ProcessRunner`, `DotnetSdk`, `GameProjectLayout`, `MsBuildOutputParser`/`BuildDiagnostic`. The editor
-references the library (a global `using`). `ThumbnailCache.Downscale` moved to the engine as
+engine) holds the pipeline, plus its tool helpers: `ProcessRunner`, `DotnetSdk`, `GameProjectLayout`, `MsBuildOutputParser`/`BuildDiagnostic`. Icons are scaled with
 [`ImageResize.Downscale`](../../MainframeEngine/Src/Imaging/ImageResize.cs). The thin
 [`Tools/MainframeEngine.Export.Cli`](../../Tools/MainframeEngine.Export.Cli) is `mf-export`.
 
@@ -117,7 +112,7 @@ references the library (a global `using`). `ThumbnailCache.Downscale` moved to t
 | `ExportRunner : IExportRunner` | `Validate`, `RunAsync`, `RunAllAsync` (a failed or invalid preset does not stop the rest); never throws for export failures |
 | `ExportPlan` | pure: effective values, folders and the `dotnet publish` arguments |
 | `ExportValidator`, `ContentFilter`/`Glob`, `NativesPruner`, `ExportedProjectFile`, `ReferenceScanner`, `IconWriter`, `AppBundleWriter`, `MacSigner`, `Archiver`, `SymbolCollector` | the steps |
-| `ExportCli` | the command line of `mf-export` and of the editor's export flags |
+| `ExportCli` | the command line of `mf-export` |
 
 The steps of one preset:
 
@@ -138,7 +133,7 @@ The steps of one preset:
    - Rename the apphost to `exe` (`.exe` on Windows; mode 755 elsewhere).
    - `NativesPruner` deletes every engine native of the other platforms and the other `steamworks/{win64,posix}`
      folder. The list is `MainframeEngine/runtimes/*/native/*`, baked into the library at build time
-     (`EngineNatives.g.cs`), so the package's and the released editor's exporter know it and new natives are pruned.
+     (`EngineNatives.g.cs`), so the package's exporter knows it and new natives are pruned.
    - With `steam: true`, the RID's `steam_api` native and `steamworks/<variant>/MainframeEngine.Steamworks.dll` must be
      there (else the export fails: `Steam.TryInitialize` would report `NativeLibraryMissing`).
    - `ContentFilter` applies `include`/`exclude` to the game's files.
@@ -157,8 +152,7 @@ The steps of one preset:
    `IconWriter`'s PNG chunks `icp4`…`ic10`, 16 to 1024 px, never enlarged), and an XML Info.plist with the keys the old
    script wrote (name, bundle id, executable, icon, version, copyright, `LSMinimumSystemVersion` 11.0,
    `NSHighResolutionCapable`, games category).
-6. **Sign / Notarize (macOS host).** `MacSigner` does what `build/macos/sign-app.sh` does (the editor's own release
-   still uses the script): every Mach-O (by its magic number) but the main executable, deepest first, then the bundle;
+6. **Sign / Notarize (macOS host).** `MacSigner` does what `build/macos/sign-app.sh` does: every Mach-O (by its magic number) but the main executable, deepest first, then the bundle;
    never `--deep`; ad hoc by default; a Developer ID adds the hardened runtime, a timestamp and the .NET entitlements on
    the bundle; then `codesign --verify --deep --strict`. With `notaryProfile`: `ditto` zip, `xcrun notarytool submit
    --wait`, `stapler staple`, re-zip.
@@ -205,7 +199,7 @@ fonts, `.mo` catalogs, the asset index) and the exported project file, at the pa
 - **At run time** `GameHost.Run` calls `GameHost.MountExportPack()` before it reads `project.mfproj`: the pack is
   mounted with `ContentFiles` at `ContentPaths.BaseDirectory` (`Contents/MonoBundle` in a macOS bundle), so every
   content read comes from it and loose files are the disk fallthrough. A damaged pack is a failed start (exit code 1,
-  logged). Builds without a pack (the editor, Play, `dotnet run`) read loose files as before.
+  logged). Builds without a pack (`dotnet run`) read loose files as before.
 - **Encryption** (phase 3, `encrypt: true` by default). The pack's entries and index are AES-256-CTR encrypted with the
   project's `packKey` (`MF_PACK_KEY` overrides it, like `MF_SIGN_IDENTITY`), so no file name or content is readable.
   The publish passes `-p:MainframePackKey=<key>` (printed as `***`); `MainframeGame.props` makes it a
@@ -313,7 +307,7 @@ The dialog re-runs it on every edit; the CLI before each preset.
 | `glob` | error | a glob is empty, absolute, has `\` or `..` |
 | `loose-outside-assets` | error | a `loose` glob does not start with `Assets/` |
 | `content-case-collision` | error | a game folder differs from an engine folder only by case (`Assets/ui` and `Assets/UI`): on macOS and Windows the build merges them and the pack keeps one spelling (#232); the engine's folders are baked into the tool (`EngineContent.g.cs`) |
-| `pack-key-missing` | error | `pack` and `encrypt` on, but the project file has no saved `packKey` (fix: `mf-export --init-pack-key`, or open it in the editor) |
+| `pack-key-missing` | error | `pack` and `encrypt` on, but the project file has no saved `packKey` (fix: `mf-export --init-pack-key`) |
 | `pack-key-invalid` | error | `MF_PACK_KEY` is set but is not 32 bytes in base64 |
 | `loose-without-pack` | warning | `loose` globs with `pack: false` (everything ships loose anyway) |
 | `steam-app-id` / `steam-debug` | error / warning | see [Steam](#steam) |
@@ -329,14 +323,6 @@ The dialog re-runs it on every edit; the CLI before each preset.
 | `meta-excluded` | warning | an `exclude` drops `.mfmeta` sidecars of shipped files |
 | `icon` | warning | the icon is missing, not a PNG, or under 256 px (where the platform needs one) |
 | `version` | warning | not `MAJOR.MINOR.PATCH[-suffix]` |
-
-The editor saves every scene before an export (`EditorCommands.SaveAll`, as Play does) and does not start when a save
-fails.
-
-## Editor: File › Export…
-
-See [Editor → Export](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#export) for the dialog, `ExportService`, the toolbar chip and the Output lines. File ›
-Export… (`file.export`, Ctrl/Cmd+Shift+E, `package-export`) is enabled when the project has a desktop project.
 
 ## Headless export: CLI, `just`, CI
 
@@ -355,9 +341,6 @@ Export… (`file.export`, Ctrl/Cmd+Shift+E, `package-export`) is enabled when th
   runtimeconfig, like `mf-l10n`; `build/pack-nuget.sh` builds it first). `MainframeGame.props` sets
   `MainframeExportTool` to it (in a checkout: the CLI's `.csproj`): `dotnet "$(dotnet msbuild MyGame.Desktop
   -getProperty:MainframeExportTool)" --project . --preset Windows`.
-- **Editor flags** (Godot's names, in the editor repo): `MainframeEngine.Editor --project <dir> --export-release "<preset>" [<out>]`,
-  `--export-debug "<preset>" [<out>]` (configuration `Debug`, the file unchanged) and `--export-all` run `ExportCli` from
-  `Program.cs` before an `EditorApp` exists (no window, SDL or engine), so the released editor exports from scripts.
 - **CI.** `build/template-smoke.sh` (the `template` job, both engine sources) writes a preset for the host RID into the
   generated game's `project.mfproj`, runs `mf-export --list` and `--preset`, unpacks the archive, checks that only
   `Assets.mfpak` ships (no `Assets/` folder, no loose `project.mfproj`), checks it cannot be listed without the
@@ -376,14 +359,12 @@ Export… (`file.export`, Ctrl/Cmd+Shift+E, `package-export`) is enabled when th
 - **Version name:** the mobile draft's `versionName` is the common `version`.
 - **Pipeline:** `ExportRunner` gains platform steps behind an `IExportPlatform` interface (desktop: publish → stage →
   bundle → archive; Android: cook → publish → APK/AAB signing; iOS: cook → build → archive). Validation, progress,
-  Output, cancel, the CLI and the editor flags are shared. The Add Preset menu already lists Android and iOS, disabled.
+  cancel and the CLI are shared.
 - **Format:** no bump is needed for new platform values.
 
 ## Threading and allocation
 
-Export is editor and tool code; nothing runs per game frame. The runner works on the thread pool; `ExportService.Update`
-drains its queues on the main thread and allocates only when there is something to report (a test checks an idle
-`Update` allocates 0 bytes); RmlUi updates happen on the main thread. The runner never touches RmlUi, a scene tree or
+Export is tool code; nothing runs per game frame. The runner works on the thread pool. The runner never touches RmlUi, a scene tree or
 `AssetDatabase.Current`: it builds its own `AssetDatabase` over the stage.
 
 ## Testing
@@ -398,21 +379,13 @@ drains its queues on the main thread and allocates only when there is something 
   arguments for every option and platform; every validation code; `ExportRunner` end to end over a fake `dotnet publish`
   and fake `codesign`/`ditto`/`xcrun` (Linux tar, Windows zip with icon, folder with separate symbols, macOS bundle
   ad hoc and notarized, invalid presets, missing Steam files, build errors, cancel, Run All, repeatable entries);
-  `mf-export` parsing (presets, legacy form, editor flags), exit codes and MSBuild-format errors.
-- **Editor** (`ExportEditorTests`, editor repo): `ExportService` raises events only from `Update` on the main thread, an idle
-  `Update` allocates 0 bytes, an export waits for a running build and cancels; the presets model with undo; the Add
-  menu; File › Export with its shortcut and enablement; the dialog edits, saves and exports; Play and Build & Reload wait;
-  Output lines and diagnostics with their source.
-- **Integration** (`ExportIntegrationTests`, editor repo, `Slow`, skipped without the .NET 11 SDK): a game from the template (temp
-  folder), exported for this machine's RID to a folder, its layout checked and run with `--headless`; a demo export
-  whose assembly carries `MainframeDemo=true` and whose runtimeconfig disables the profiler.
+  `mf-export` parsing (presets, legacy form), exit codes and MSBuild-format errors.
 - **Packs** (G19 phase 2): `PackTests` and the mounted-content theories (engine tests, see
   [Asset pipeline → Packs](../assets/asset-pipeline.md#packs)); `ADefaultExportShipsTheContentAndTheProjectFileInAPack`,
   `PackFalseKeepsLooseAssets` and `LooseGlobsShipBesideThePackAndStillLoad` (runner); the integration export is packed
   (the demo one loose) and its run logs `Content from Assets.mfpak`. `just export-smoke` (local, needs a display and
   ImageMagick) exports the Demo packed and compares its screenshots with the loose Release build's; the physics,
   particle and tile-map scenes vary run to run, so they are checked for errors only.
-- **QA:** the editor repo's `Tests/QA/export.qa` creates a game, adds a preset for this machine and exports it.
 
 ## Changes from the proposal
 
@@ -425,8 +398,8 @@ drains its queues on the main thread and allocates only when there is something 
 - **`--artifacts-path` needed an engine fix.** The engine copied its Steamworks shim builds from their projects'
   `bin/<cfg>/<tfm>/`; under the artifacts layout it now takes them from the artifacts path.
 - **Content filter scope.** Only files that exist in the project's `Assets/` are filtered, so engine content always ships.
-- **Signing ported to C#** (`MacSigner`) rather than run through `sign-app.sh`, so exports from the package and the
-  released editor need no script; `sign-app.sh` stays for the editor's release. Likewise `SymbolCollector` and
+- **Signing ported to C#** (`MacSigner`) rather than run through `sign-app.sh`, so exports from the package
+  need no script. Likewise `SymbolCollector` and
   `collect-symbols.sh`.
 - **`main-scene-excluded` also covers the bus layout; `glob`, `include-empty`, `configuration`
   codes added; `single-file` is an error on macOS** (a single-file apphost cannot live in a bundle).
@@ -434,12 +407,10 @@ drains its queues on the main thread and allocates only when there is something 
   `--configuration` were added to the legacy form.
 - **Mac exports in CI's Linux template job** are no longer packaged (they need a Mac); the fake-host runner tests cover
   the bundle layout and the template smoke covers it on macOS.
-- **The Output panel** shows each result line but has no Show in Finder link (its rows open code); the dialog's result
-  rows have the reveal button.
 - **Mobile platforms** are rejected by the reader for now (the proposal's enum listed them as M12.7 values).
 
 ## Related
 
-- [Release → Games](release.md#games) · [Editor → Export](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#export) · [Project and GameHost → Demo builds](../engine/project-and-gamehost.md#demo-builds)
+- [Release → Games](release.md#games) · [Project and GameHost → Demo builds](../engine/project-and-gamehost.md#demo-builds)
 - [Steamworks → Export](../networking/steamworks.md#export) · [Crash reporting → Symbols](../tools/crash-reporting.md#symbols) · [Distribution via NuGet → Player builds](distribution-nuget.md#player-builds)
 - [Mobile core → Editor integration](../proposals/mobile.md#editor-integration), the M12.7 presets that extend the schema

@@ -29,8 +29,8 @@ only — see [Scene serialization](../assets/scene-serialization.md#source-gener
 the Steamworks shim's two builds, and the solution folders `Plugins` (`spine-csharp`), `Tools` (`mfe`, `mf-export` and
 its library, `mf-l10n`, the shader build tool and `mf-symbolicate`) and `Tests` (`MainframeEngine.Tests`,
 `MainframeEngine.RenderTests`, `MainframeEngine.RenderTests.Host`, `MainframeEngine.CrashTests.Fixture` and
-`MainframeEngine.Benchmarks`; see [Testing](../tools/testing.md)). The editor is in its own repository,
-[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), with its own solution. The template package
+`MainframeEngine.Benchmarks`; see [Testing](../tools/testing.md)).
+The template package
 `Templates/MainframeEngine.Templates` is not in the solution (it is packed on its own: `just template-pack`), nor is
 its `mfgame` content, which CI's `template` job instantiates and builds (`just template-smoke`). Configurations: `Debug|Any CPU` and `Release|Any CPU` only.
 
@@ -246,8 +246,8 @@ The Vulkan SDK (lunarg.com) is recommended for development: it has the validatio
 `just qa` need the display awake (`caffeinate -u -t 600 &`).
 
 On macOS only a bundle's Info.plist sets an app's name (Dock tooltip, menu bar). `build/macos/DevAppBundle.targets`
-([ADR 0096](../../memory/decisions/0096-macos-app-name.md)) assembles a development `.app`, a symlink to the apphost, for the editor's repository
-and for games. Games get theirs through `build/MainframeGame.props`, named and iconed from `name` and `window.icon` in
+([ADR 0096](../../memory/decisions/0096-macos-app-name.md)) assembles a development `.app`, a symlink to the apphost,
+for games. They get it through `build/MainframeGame.props`, named and iconed from `name` and `window.icon` in
 `project.mfproj` ([app name and icon](../engine/project-and-gamehost.md#app-name-and-icon-adr-0182)).
 
 **Rule:** never call bare `Vk.GetApi()` in engine code; take `Vk` from `IVulkanContext`.

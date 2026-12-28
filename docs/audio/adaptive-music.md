@@ -5,20 +5,19 @@
 records the baked-stems decision. The design below is the proposal as it was built: each PR's specifics and deviations
 are in its "As built" section ([A1](#as-built-a1), [A2](#as-built-a2), [A3](#as-built-a3), [A4](#as-built-a4),
 [A5](#as-built-a5), [A6](#as-built-a6)), and [Changes from the proposal](#changes-from-the-proposal) collects them.
-· **Built on:** [Music editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/music-editor.md) (songs, `SongEngine`, Render), [Audio](audio.md#adaptive-music)
-(`AudioServer`, streaming, the command queue), [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#song-tab-music-editor) (Music mode, the Song tab),
-[Music effects](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/music-effects.md) · **Related:** [Project and GameHost](../engine/project-and-gamehost.md#editor-link) (editor link),
-[Developer overlay](../tools/dev-overlay.md), [Sound designer](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/sound-designer.md), [Demo](../tools/demo.md) (the Music scene)
+· **Built on:** [Studio](studio.md) (songs, `SongEngine`, Render), [Audio](audio.md#adaptive-music)
+(`AudioServer`, streaming, the command queue),
+[Studio's window](daw.md) · **Related:** [Project and GameHost](../engine/project-and-gamehost.md#editor-link) (editor link),
+[Developer overlay](../tools/dev-overlay.md), [Demo](../tools/demo.md) (the Music scene)
 
 The runtime (`MainframeEngine/Src/Audio/Music/`, the `AdaptiveMusic` resource and `AdaptiveMusicInstance`, the editor
 link's music messages) and the authoring side (the song model and the baker, `MainframeEngine.Studio/Src/Adaptive/`, see
-[Studio](studio.md)) are in this repository. The Adaptive panel and the curve editor are still in
-[mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor), which this page calls the editor.
+[Studio](studio.md)). The Adaptive panel and the curve editor are in [Studio's window](daw.md)
+(`MainframeEngine.Studio.Daw/Src/Adaptive/`), which this page calls the editor.
 
 ## Problem
 
-Games can only play the music editor's output as one rendered `.ogg`
-([music-editor.md, Non-goals](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/future/music-editor.md#non-goals)). Game music is rarely one fixed loop: exploration should
+Games can only play the music editor's output as one rendered `.ogg`. Game music is rarely one fixed loop: exploration should
 build up as danger rises, combat should start on the next bar instead of cutting in, a boss needs its own section, and
 a victory sting has to land on the beat. Today a game can only do this by hand: several renders, two players
 cross-faded by script, and loop points and bar lengths copied around as numbers. FMOD Studio and Wwise solve this with
@@ -123,7 +122,7 @@ The design rests on four decisions:
 
 ## The adaptive song model
 
-New editor types in [`MainframeEngine.Editor/Src/Music/Adaptive/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Music/Adaptive) (`SongAdaptive`, `SongSection`, `SongParameter`,
+New editor types in [`MainframeEngine.Studio/Src/Adaptive/`](../../MainframeEngine.Studio/Src/Adaptive/) (`SongAdaptive`, `SongSection`, `SongParameter`,
 `SongLayer`, `SongCurve`, `SongTransition`, `SongMarker`). The enums and condition types are the engine's own (see
 [Shared logic](#shared-logic-mainframeengineaudiomusic)), so the editor and the runtime cannot disagree about what a
 value means.
@@ -807,7 +806,7 @@ Audio panel. Release builds keep it (the dev overlay is a development tool every
   parameter sweeps, a miss and pause/resume, and requires 0 B on the game thread and the audio thread. The
   render-test `showcase` scene also plays an adaptive player, so the frame allocation gate covers it in a real frame.
 
-**Editor** (the editor repo's `Tests/MainframeEngine.Editor.Tests/Music/Adaptive/`):
+**Editor:**
 
 - **Model:**
   - JSON round trip of the `adaptive` block and the track `layer`
@@ -833,8 +832,6 @@ Audio panel. Release builds keep it (the dev overlay is a development tool every
 - **UI** (workspace tests): Sections lane gestures (create, resize snapping to bars, rename, kind menu), layer chips,
   the Adaptive panel rows and popovers, and the curve editor's point drags as one undo entry each. Goldens: an
   `editor-music-adaptive` capture on both drivers.
-- **QA:** the editor repo's `editor-walkthrough.qa` adds `song section`, `song layer`, `song param` and `song bake` verbs, and checks
-  the captures by eye.
 - **Link:** round trips of the version 6 frames, and a version 5 game never being sent a music command.
 
 **Demo:** a new "Adaptive music" scene (the Music tab) with an intensity slider, an area select and a stinger button, captured by
@@ -871,7 +868,7 @@ A2 and A3 touch disjoint files and can run in parallel; A4 can start as soon as 
 ## As built: A1
 
 A1 is in `MainframeEngine/Src/Audio/Music/` (`MusicTypes`, `MusicGrid`, `MusicParameterSet`, `MusicCurve`, `MusicPlan`,
-`MusicDirector`, `MusicManifest`) and [`MainframeEngine.Editor/Src/Music/Adaptive/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Music/Adaptive) (`SongAdaptive`,
+`MusicDirector`, `MusicManifest`) and [`MainframeEngine.Studio/Src/Adaptive/`](../../MainframeEngine.Studio/Src/Adaptive/) (`SongAdaptive`,
 `SongAdaptiveCompiler`, `SongAdaptiveValidator`, `SongDocument.Adaptive`). It assumes the recommended answers to open
 questions 2 (curves drive only layer volume and one filter) and 7 (`.mfmusic` with the `mus_` prefix).
 
@@ -1032,7 +1029,7 @@ filtered and summed in three separate passes.
 
 ## As built: A3
 
-A3 is [`MainframeEngine.Editor/Src/Music/Adaptive/`](https://github.com/Mainframe-Games/mainframe-editor/tree/main/MainframeEngine.Editor/Src/Music/Adaptive) `SongBaker` (`SongBaker.cs`, `SongBaker.Render.cs`), `SongBakeJob` and
+A3 is [`MainframeEngine.Studio/Src/Adaptive/`](../../MainframeEngine.Studio/Src/Adaptive/) `SongBaker` (`SongBaker.cs`, `SongBaker.Render.cs`), `SongBakeJob` and
 `SongBakeCommand`. It follows [The bake](#the-bake) with the [decided](#decided-questions) answers to questions 1 (master inserts are
 not baked), 3 (one stereo stem per layer per section), 4 (fades plus optional tail points), 5 (stingers are one mixed
 stem) and 10 (explicit Bake, with an out-of-date badge).

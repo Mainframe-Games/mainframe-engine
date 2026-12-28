@@ -173,5 +173,5 @@ On an M5, one thread (`JointBenchmarks`): a chain of 100 pins 104 µs, 100 six-D
 
 ## Related
 
-[Physics](physics.md) · [Animation](../animation/animation.md) · [Editor](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md) · [Demo](../tools/demo.md) · [Testing](../tools/testing.md) ·
+[Physics](physics.md) · [Animation](../animation/animation.md) · [Demo](../tools/demo.md) · [Testing](../tools/testing.md) ·
 [Scene tree](../engine/scene-graph-and-nodes.md) · [Networking](../networking/networking.md)

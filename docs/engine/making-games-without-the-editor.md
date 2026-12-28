@@ -1,8 +1,6 @@
-# Making games without the editor
+# Making games with the engine alone
 
-A game is made, run, debugged and exported with the engine alone. The editor's Game mode is frozen
-([ADR 0291](../../memory/decisions/0291-editor-game-mode-frozen.md)) and nothing here needs it. The plan for the editor
-is [Editor phase-out](../proposals/editor-phase-out.md).
+A game is made, run, debugged and exported with the engine alone. There is no separate editor.
 
 ## The tools
 
@@ -81,6 +79,5 @@ static void Collect(EventReader<TriggerEntered> entered, ResMut<Score> score, Co
 A live preview of a scene or a `.rml` document while it is edited: run the game with `--scene` instead (Debug builds
 hot-reload `.rml`/`.rcss`, [Game UI](../ui/game-ui.md)).
 
-The editor's Terrain, Tiles, Sprites and Trees panels paint content by hand. Without them, those are built in code
-(`TerrainData`, `TileMap`, `SpriteFrames`, `TreeOptions`) or as JSON. Whether they need a tool of their own is
-an open question in [Editor phase-out](../proposals/editor-phase-out.md#open-questions).
+Terrains, tile maps, sprite animations and trees are built in code (`TerrainData`, `TileMap`, `SpriteFrames`,
+`TreeOptions`) or as JSON; there is no tool that paints them by hand.

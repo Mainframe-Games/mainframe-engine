@@ -7,7 +7,6 @@ name: publish
 # nuget.org Trusted Publishing (no stored API key): a policy owned by the Mainframe-Games organization trusts this
 # repository's publish.yml in the "release" environment; NuGet/login exchanges the job's OIDC token for a 1-hour key.
 # NUGET_USER below is the nuget.org username (not a secret) of the organization member who created that policy.
-# The editor releases from its own repository, Mainframe-Games/mainframe-editor (ADR 0289).
 # See docs/export/release.md and docs/export/distribution-nuget.md.
 on:
   workflow_dispatch:

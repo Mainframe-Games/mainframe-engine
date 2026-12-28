@@ -4,7 +4,7 @@
 
 Records a running game to an H.264 `.mp4` plus a `.mfcap.json` **sidecar** that says what the engine knew while it
 recorded: when the player gave input, when the game was loading or paused, and what the game marked as worth keeping or
-cutting. The editor's [video mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md) and [Cutback](https://github.com/brogan89/Cutback) read the sidecar
+cutting. [Cutback](https://github.com/brogan89/Cutback) reads the sidecar
 to trim idle play, loading and pauses. Two modes:
 
 - **Live** (`--record file.mp4`): real time. Frames are resampled to a constant rate, audio is tapped from the master
@@ -27,8 +27,8 @@ Command line (documented in `GameHostOptions` and [Projects & GameHost](../engin
 | `--record-scale <n>` | `EngineOptions.ContentScale`: pixels per point of the window size (a 1920×1080-point window at 2 is 3840×2160). Needs a display big enough for the scaled window, see [Known issues](#known-issues). |
 | `--ffmpeg <path>` | The ffmpeg to use; else `MAINFRAME_FFMPEG`, then `PATH`, then common install folders. |
 
-`--frame-capture` (no recording by itself) makes the swapchain readable so `Recorder.Start` works mid-session; the editor passes it
-on every launch ([Recording from the editor](#recording-from-the-editor)).
+`--frame-capture` (no recording by itself) makes the swapchain readable so `Recorder.Start` works mid-session
+([Recording over the editor link](#recording-over-the-editor-link)).
 
 Game code uses `SceneTree.Recorder` (`GameRecorder`; null under `--headless`): `Start(RecordingOptions)`, `Stop()`,
 `Mark(label)`, `Keep(label)` / `Skip(label)` (scopes, `IDisposable`), `IsRecording`, `Elapsed`, and the `Started` /
@@ -168,18 +168,15 @@ flowchart LR
 | Video writer | `FfmpegRecordingBackend.WriteFrames`: takes frames off the bounded queue and writes them to the encoder's stdin; keeps draining (without writing) after a failure so a producer blocked on a full queue is released |
 | Thread-pool task | Finalising after `Stop`: finish the encoder, pad the WAV, mux, sidecar, cleanup. `Stop` returns without waiting for the encode and mux (it flushes the frame stream, drains audio and, live, waits about 20 ms for the last audio block); the next update raises `Stopped` on the main thread. A new `Start` throws until then, because the previous recording still owns its files |
 
-## Recording from the editor
+## Recording over the editor link
 
-The editor ([mainframe-editor](https://github.com/Mainframe-Games/mainframe-editor),
-[Editor → Play](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/editor.md#play)) records a game it launched over the [editor link](../engine/project-and-gamehost.md#editor-link) (protocol version 4), so promo
-footage needs no command line. F10 launches the main scene with `--record <path>`, so the file covers the game from its
-first frame, or starts and stops a recording in a game that already runs. Recordings go to the project's
-`Assets/Video/Recordings`, an editor-only folder that builds and exports never include (ADR 0241), and the editor's
-video mode opens them. A game below protocol 4 cannot record from the editor, and the editor says so. The engine side:
+A tool that launched a game can record it over the [editor link](../engine/project-and-gamehost.md#editor-link)
+(protocol version 4): from its first frame with `--record <path>`, or by starting and stopping a recording in a game that
+already runs. `Assets/Video/Recordings` is a folder that builds and exports never include (ADR 0241). A game below
+protocol 4 cannot record this way. The engine side:
 
-- **`--frame-capture` on every editor launch.** `PlayService` passes it, before `--editor-port`, on every play launch, so
-  `StartRecording` works mid-session: the swapchain must be created with `TRANSFER_SRC` usage, which `--record` implies
-  but a plain run does not. The cost is that one usage flag on the games the editor launches (the copy itself happens
+- **`--frame-capture` at launch.** `StartRecording` works mid-session only in a game started with it: the swapchain must be created with `TRANSFER_SRC` usage, which `--record` implies
+  but a plain run does not. The cost is that one usage flag (the copy itself happens
   only while recording).
 - **Messages** (protocol v4). Editor → game: `Command StartRecording` (argument: the `.mp4` path) and `Command
   StopRecording`. Game → editor: `Recording` with a state (`Started`, `Stopped`, `Failed`), the path, elapsed seconds,
@@ -274,13 +271,12 @@ Rules:
 - The WAV header's sizes are unsigned 32-bit, exact up to 4 GiB of data (about 3.1 hours of 48 kHz stereo float). Past
   that both are written as `0xFFFFFFFF` ("unknown length"), which ffmpeg reads to the end of the file, so the mux keeps
   all of the audio; other tools may not accept such a WAV, but it never leaves `.partial/` on success.
-- `StartRecording` mid-session needs the game launched with `--frame-capture` (the swapchain needs `TRANSFER_SRC`). The
-  editor always passes it (see [Recording from the editor](#recording-from-the-editor)); a game started by hand without
-  it answers `Failed` to the editor's start.
+- `StartRecording` mid-session needs the game launched with `--frame-capture` (the swapchain needs `TRANSFER_SRC`). A game
+  started without it answers `Failed`.
 - Recording requires a stereo audio mix; a device that mixes other channel counts ends a live recording with an error.
 
 ## Related docs
 
 [Vulkan renderer](../rendering/vulkan-renderer.md) (frame stream) · [Audio](../audio/audio.md) (capture tap) ·
 [Projects & GameHost](../engine/project-and-gamehost.md) (host flags) · [Engine lifecycle](../engine/engine-lifecycle.md) ·
-[Testing](testing.md) · [Video editing mode](https://github.com/Mainframe-Games/mainframe-editor/blob/main/docs/design/video-editor.md) · [ADR 0190](../../memory/decisions/0190-gameplay-recording-ffmpeg-child-process.md)
+[Testing](testing.md) · [ADR 0190](../../memory/decisions/0190-gameplay-recording-ffmpeg-child-process.md)

@@ -1,11 +1,11 @@
 <Project>
   <!--
-    macOS development app bundle (docs/export/release.md#macos-app-name, ADR 0096, ADR 0182): the editor and every game
+    macOS development app bundle (docs/export/release.md#macos-app-name, ADR 0096, ADR 0182): every game
     executable (through build/MainframeGame.props).
 
     macOS names a running app (Dock tooltip, bold app menu next to the Apple menu, Cmd+Tab, Activity Monitor) from the
     Info.plist of the bundle its executable lives in, read once when the process registers with LaunchServices. An
-    unbundled executable gets its file name ("MainframeEngine.Editor", "Forest.Desktop") and a generic icon, and nothing
+    unbundled executable gets its file name ("Forest.Desktop") and a generic icon, and nothing
     in-process can change the name later: -[NSProcessInfo setProcessName:] (even before NSApplication exists) and SDL hints
     do not touch the LaunchServices name; only private LaunchServices calls do. So development runs launch the executable
     from inside a bundle, the same way a release archive does:
