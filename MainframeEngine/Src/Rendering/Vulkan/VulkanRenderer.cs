@@ -108,6 +108,15 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
     private readonly double?[] _streamPending = new double?[MaxFramesInFlight];
     private Extent2D _streamExtent;
 
+    /// <summary>
+    /// The newest Vulkan version the engine may use, not the one it needs: an older device still starts, and what is
+    /// newer than 1.1 is used only after asking the device for it (ADR 0456). Silk.NET 2.23 has no constant for 1.4.
+    /// </summary>
+    internal static readonly uint NewestApiVersion = Vk.MakeVersion(1, 4);
+
+    /// <summary>The spec version of the installed validation layer, read by <see cref="CheckValidationLayerSupport"/>.</summary>
+    private uint _validationLayerVersion;
+
     private readonly string[] _deviceExtensions = [KhrSwapchain.ExtensionName];
 
     // "No shadows" descriptor set (set 2) for lit pipelines when the game has no ShadowSystem.
@@ -849,7 +858,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             ApplicationVersion = EngineInfo.VulkanVersion,
             PEngineName = (byte*)Marshal.StringToHGlobalAnsi("Mainframe Engine"),
             EngineVersion = EngineInfo.VulkanVersion, // drivers may key per-engine workarounds on it
-            ApiVersion = Vk.Version12
+            ApiVersion = ApiVersionToRequest(_enableValidationLayers ? _validationLayerVersion : null)
         };
 
         var createInfo = new InstanceCreateInfo
@@ -994,7 +1003,22 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             _vk!.EnumerateInstanceLayerProperties(ref count, ptr);
 
         var names = layers.Select(l => Marshal.PtrToStringAnsi((IntPtr)l.LayerName)).ToHashSet();
+        foreach (var layer in layers)
+            if (Marshal.PtrToStringAnsi((IntPtr)layer.LayerName) == _validationLayers[0])
+                _validationLayerVersion = layer.SpecVersion;
         return _validationLayers.All(names.Contains);
+    }
+
+    /// <summary>
+    /// The version to ask for: 1.4, or the validation layer's own when that one is older. A layer cannot check a version
+    /// it does not know, and the loader warns about it (Ubuntu 24.04 ships layer 1.3.275).
+    /// </summary>
+    /// <param name="validationLayer">The layer's version when validation is on, otherwise null.</param>
+    internal static uint ApiVersionToRequest(uint? validationLayer)
+    {
+        if (validationLayer is not { } layer)
+            return NewestApiVersion;
+        return Math.Min(NewestApiVersion, layer & ~0xFFFu); // without the patch number, as the API wants it
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
