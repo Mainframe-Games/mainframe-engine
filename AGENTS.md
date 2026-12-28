@@ -12,7 +12,7 @@ They are not loaded automatically. `memory/context/progress-log.md` is the older
 
 ## What this is
 
-A C# (.NET 11) game engine on Vulkan 1.2. The solution is `MainframeEngine.slnx` (XML; there is no `.sln`). Local commands
+A C# (.NET 11) game engine on Vulkan 1.4 (it asks for 1.4 and runs on less, ADR 0456). The solution is `MainframeEngine.slnx` (XML; there is no `.sln`). Local commands
 are `just` recipes: run `just` for the list with what each does; CI calls `dotnet` directly.
 
 | To find | Read |

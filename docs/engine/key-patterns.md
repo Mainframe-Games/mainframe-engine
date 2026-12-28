@@ -149,7 +149,7 @@ and stored untranslated. After changing strings: `just l10n-extract`, translate 
 
 ## Rendering Backend
 
-Vulkan 1.2 only for now. `IVulkanContext` must be cast from `IRenderer` to access Vulkan-specific operations (begin render pass, shadow system). Always guard casts:
+Vulkan only for now. `IVulkanContext` must be cast from `IRenderer` to access Vulkan-specific operations (begin render pass, shadow system). Always guard casts:
 
 ```csharp
 if (Renderer is IVulkanContext vk) { ... }

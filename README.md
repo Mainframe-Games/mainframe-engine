@@ -10,7 +10,7 @@
   <a href="https://github.com/Mainframe-Games/mainframe-engine/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/Mainframe-Games/mainframe-engine/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://engine.mainframe.games/docs/"><img src="https://img.shields.io/badge/docs-engine.mainframe.games-blue?logo=astro" alt="Documentation"></a>
   <img src="https://img.shields.io/badge/.NET-11-512BD4?logo=dotnet" alt=".NET 11">
-  <img src="https://img.shields.io/badge/Vulkan-1.2-AC162C?logo=vulkan" alt="Vulkan 1.2">
+  <img src="https://img.shields.io/badge/Vulkan-1.4-AC162C?logo=vulkan" alt="Vulkan 1.4">
   <a href="LICENSE"><img src="https://img.shields.io/github/license/Mainframe-Games/mainframe-engine" alt="MIT licence"></a>
 </p>
 
@@ -166,7 +166,7 @@ The short version. Each row links to the doc that describes that part as it is i
 
 | Feature | What you get |
 |---|---|
-| [Vulkan renderer](docs/rendering/vulkan-renderer.md) | Vulkan 1.2 on macOS, Windows and Linux, HDR with linear lighting, no allocations per frame |
+| [Vulkan renderer](docs/rendering/vulkan-renderer.md) | Vulkan 1.4 on macOS, Windows and Linux (a 1.2 driver is enough), HDR with linear lighting, no allocations per frame |
 | [Materials & meshes](docs/rendering/materials-and-meshes.md) | PBR materials, [compressed](docs/assets/texture-compression.md) and [streamed](docs/rendering/texture-streaming.md) textures, instancing, [levels of detail and decals](docs/rendering/rendering-features.md) |
 | [Lighting & sky](docs/rendering/lighting.md) | Thousands of lights, a physical [sky](docs/rendering/sky.md) with a day/night cycle and [clouds](docs/rendering/clouds.md), light and [reflection probes](docs/rendering/reflection-probes.md) |
 | [Shadows](docs/rendering/shadow-system.md) | Sun cascades, spot and point light shadows, soft edges |
