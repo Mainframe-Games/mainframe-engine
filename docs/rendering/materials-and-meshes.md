@@ -425,7 +425,8 @@ none) would draw; trees and forests give every level the union of their bounds (
   count the buffer is rewritten in place through the upload queue (0 B; the copy is recorded after earlier frames'
   reads); otherwise a new buffer replaces the old one, which the deletion queue frees after frames in flight. A static multimesh costs one comparison per frame. A
   moving entity uploads it again every frame it moves. In a world with up to 4,096 multimeshes it is made at once; in a larger one when a view first draws the entity or a
-  shadow of it reaches the view. The managed objects for it are made when the entity comes, or by the worker that reads its cell ([streaming](../engine/world-streaming.md)), so that first draw allocates nothing. What is hidden, out of its range or outside the frustum is not written again when the [render origin](render-origin.md) moves. The buffer belongs to the entity: two that share a `MultiMesh` have
+  shadow of it reaches the view. The managed objects for it are made when the entity comes, or by the worker that reads its cell ([streaming](../engine/world-streaming.md)), so that first draw allocates nothing.
+  That holds for its mesh and material too when nothing has drawn them yet, and for those of the plants that a terrain may grow. What is hidden, out of its range or outside the frustum is not written again when the [render origin](render-origin.md) moves. The buffer belongs to the entity: two that share a `MultiMesh` have
   one each.
 - Shadow casters draw the same buffer instanced (one run per surface per pass); the object-ID pass writes the entity's
   id for every instance, so picking selects the entity.

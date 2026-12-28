@@ -174,11 +174,14 @@ internal sealed class MeshGpu
     /// order, then every surface's coarser levels (G6.4), a level with its own geometry appending its vertices too.
     /// Returns the largest level count of any surface.
     /// </summary>
-    internal static int Layout(Mesh mesh, out SurfaceRange[] ranges, out LodRange[][] lods, out int vertexCount, out int indexCount)
+    /// <param name="room">Arrays to fill, when they fit.</param>
+    internal static int Layout(Mesh mesh, out SurfaceRange[] ranges, out LodRange[][] lods, out int vertexCount, out int indexCount, Room? room = null)
     {
         var surfaceCount = mesh.SurfaceCount;
-        ranges = new SurfaceRange[surfaceCount];
-        lods = new LodRange[surfaceCount][];
+        if (room?.Ranges.Length != surfaceCount)
+            room = null;
+        ranges = room?.Ranges ?? new SurfaceRange[surfaceCount];
+        lods = room?.Lods ?? new LodRange[surfaceCount][];
         vertexCount = 0;
         indexCount = 0;
         for (var s = 0; s < surfaceCount; s++)
@@ -194,7 +197,7 @@ internal sealed class MeshGpu
         for (var s = 0; s < surfaceCount; s++)
         {
             var surfaceLods = mesh.GetSurface(s).Lods;
-            var levels = surfaceLods.Length == 0 ? [] : new LodRange[surfaceLods.Length];
+            var levels = lods[s]?.Length == surfaceLods.Length ? lods[s] : surfaceLods.Length == 0 ? [] : new LodRange[surfaceLods.Length];
             for (var l = 0; l < surfaceLods.Length; l++)
             {
                 var lod = surfaceLods[l];
@@ -217,10 +220,55 @@ internal sealed class MeshGpu
         return maxLevels;
     }
 
+    /// <summary>The objects of an upload, made before it.</summary>
+    internal sealed class Room
+    {
+        public readonly SurfaceRange[] Ranges;
+        public readonly LodRange[][] Lods;
+        public readonly float[] MetresPerUv;
+        private readonly GpuBuffer?[] _buffers = [GpuBuffer.Reserve(), GpuBuffer.Reserve(), GpuBuffer.Reserve(), GpuBuffer.Reserve()]; // vertices, indices and the two streams
+
+        public Room(Mesh mesh)
+        {
+            var surfaces = mesh.SurfaceCount;
+            Ranges = new SurfaceRange[surfaces];
+            Lods = new LodRange[surfaces][];
+            MetresPerUv = new float[surfaces];
+            for (var s = 0; s < surfaces; s++)
+                Lods[s] = mesh.GetSurface(s).Lods.Length is > 0 and var levels ? new LodRange[levels] : [];
+        }
+
+        public GpuBuffer? TakeBuffer()
+        {
+            foreach (ref var buffer in _buffers.AsSpan())
+            {
+                if (buffer is not { } taken)
+                    continue;
+                buffer = null;
+                return taken;
+            }
+
+            return null;
+        }
+    }
+
+    private Room? _room;
+
+    /// <summary>Makes the objects that the first upload needs, so that the frame with it allocates nothing. The GPU gets nothing.</summary>
+    public void Reserve()
+    {
+        if (_source is null && _uploadedVersion != Mesh.Version && Vertices is null)
+            _room ??= new Room(Mesh);
+    }
+
+    private GpuBuffer MakeBuffer<T>(ReadOnlySpan<T> data, BufferUsageFlags usage) where T : unmanaged =>
+        (_room?.TakeBuffer() ?? GpuBuffer.Reserve()).MakeStatic(_ctx, data, usage);
+
     private void Upload()
     {
         var surfaceCount = Mesh.SurfaceCount;
-        var maxLevels = Layout(Mesh, out var ranges, out var lods, out var vertexCount, out var indexCount);
+        var room = Generation == 1 ? _room : null; // views may still have its arrays later
+        var maxLevels = Layout(Mesh, out var ranges, out var lods, out var vertexCount, out var indexCount, room);
         var streams = false;
         foreach (var range in ranges)
             streams |= range.HasStreams;
@@ -229,7 +277,7 @@ internal sealed class MeshGpu
         Lods = lods;
         MaxLevels = maxLevels;
         Bounds = Mesh.Bounds;
-        var metresPerUv = new float[surfaceCount];
+        var metresPerUv = room?.MetresPerUv.Length == surfaceCount ? room.MetresPerUv : new float[surfaceCount];
         for (var s = 0; s < surfaceCount; s++)
             metresPerUv[s] = TextureMipRequest.MetresPerUv(Mesh.GetSurface(s));
         MetresPerUv = metresPerUv;
@@ -257,8 +305,8 @@ internal sealed class MeshGpu
                 }
             }
 
-            Vertices = GpuBuffer.CreateStatic<MeshVertex>(_ctx, vertices.AsSpan(0, vertexCount), BufferUsageFlags.VertexBufferBit);
-            Indices = GpuBuffer.CreateStatic<uint>(_ctx, indices.AsSpan(0, indexCount), BufferUsageFlags.IndexBufferBit);
+            Vertices = MakeBuffer<MeshVertex>(vertices.AsSpan(0, vertexCount), BufferUsageFlags.VertexBufferBit);
+            Indices = MakeBuffer<uint>(indices.AsSpan(0, indexCount), BufferUsageFlags.IndexBufferBit);
         }
         finally
         {
@@ -282,17 +330,19 @@ internal sealed class MeshGpu
             destination[i] = (uint)source[i];
     }
 
-    // Every block of the mesh's vertices: each surface's, then the LODs with their own geometry (upload time only).
-    private IEnumerable<(MeshSurface Surface, int Offset)> VertexBlocks()
+    private delegate void BlockWriter<T>(MeshSurface surface, Span<T> into);
+
+    // Writes every block of the mesh's vertices: each surface's, then the LODs with their own geometry (upload time only).
+    private void WriteBlocks<T>(Span<T> data, BlockWriter<T> write)
     {
         for (var s = 0; s < Surfaces.Length; s++)
         {
             var surface = Mesh.GetSurface(s);
-            yield return (surface, Surfaces[s].VertexOffset);
+            write(surface, data.Slice(Surfaces[s].VertexOffset, surface.VertexCount));
             var levels = Lods[s];
             for (var l = 0; l < levels.Length; l++)
                 if (surface.Lods[l].Geometry is { } geometry)
-                    yield return (geometry, levels[l].Range.VertexOffset);
+                    write(geometry, data.Slice(levels[l].Range.VertexOffset, geometry.VertexCount));
         }
     }
 
@@ -301,8 +351,7 @@ internal sealed class MeshGpu
         var data = ArrayPool<SkinVertex>.Shared.Rent(_vertexCount);
         try
         {
-            foreach (var (surface, offset) in VertexBlocks())
-                surface.WriteSkinVertices(data.AsSpan(offset, surface.VertexCount));
+            WriteBlocks<SkinVertex>(data, static (surface, into) => surface.WriteSkinVertices(into));
 
             SkinSource = GpuBuffer.CreateStatic<SkinVertex>(_ctx, data.AsSpan(0, _vertexCount), BufferUsageFlags.StorageBufferBit);
         }
@@ -335,10 +384,9 @@ internal sealed class MeshGpu
         var data = ArrayPool<MeshVertexExt>.Shared.Rent(_vertexCount);
         try
         {
-            foreach (var (surface, offset) in VertexBlocks())
-                surface.WriteVertexStreams(data.AsSpan(offset, surface.VertexCount));
+            WriteBlocks<MeshVertexExt>(data, static (surface, into) => surface.WriteVertexStreams(into));
 
-            Streams = GpuBuffer.CreateStatic<MeshVertexExt>(_ctx, data.AsSpan(0, _vertexCount), BufferUsageFlags.VertexBufferBit);
+            Streams = MakeBuffer<MeshVertexExt>(data.AsSpan(0, _vertexCount), BufferUsageFlags.VertexBufferBit);
         }
         finally
         {
@@ -348,10 +396,9 @@ internal sealed class MeshGpu
         var wind = ArrayPool<MeshVertexWind>.Shared.Rent(_vertexCount);
         try
         {
-            foreach (var (surface, offset) in VertexBlocks())
-                surface.WriteWindStreams(wind.AsSpan(offset, surface.VertexCount));
+            WriteBlocks<MeshVertexWind>(wind, static (surface, into) => surface.WriteWindStreams(into));
 
-            WindStreams = GpuBuffer.CreateStatic<MeshVertexWind>(_ctx, wind.AsSpan(0, _vertexCount), BufferUsageFlags.VertexBufferBit);
+            WindStreams = MakeBuffer<MeshVertexWind>(wind.AsSpan(0, _vertexCount), BufferUsageFlags.VertexBufferBit);
         }
         finally
         {
@@ -1025,7 +1072,39 @@ internal sealed class MaterialGpu
 
     /// <summary>The pipeline for a kind of draw, empty until it is made.</summary>
     public ref PipelineEntry Pipeline(ShaderSetId shaders, bool extraPass, bool mirrored, bool streams = false, bool prepassed = false) =>
-        ref (_pipelines[(int)shaders] ??= new PipelineEntry[16])[(extraPass ? 8 : 0) + (mirrored ? 4 : 0) + (streams ? 2 : 0) + (prepassed ? 1 : 0)];
+        ref (_pipelines[(int)shaders] ??= TakeTable())[(extraPass ? 8 : 0) + (mirrored ? 4 : 0) + (streams ? 2 : 0) + (prepassed ? 1 : 0)];
+
+    // What Reserve has made and nothing has needed yet.
+    private PipelineEntry[]? _colorTable, _depthTable;
+    private GpuBuffer? _buffer;
+
+    /// <summary>Makes the objects that the first colour and depth draws with the material need, so that the frame with them allocates nothing. The GPU gets nothing.</summary>
+    public void Reserve()
+    {
+        if (Params is not null)
+            return;
+        _colorTable ??= new PipelineEntry[16];
+        _depthTable ??= new PipelineEntry[16];
+        _buffer ??= GpuBuffer.Reserve();
+    }
+
+    /// <summary>The object for <see cref="Params"/>.</summary>
+    public GpuBuffer TakeBuffer()
+    {
+        var buffer = _buffer ?? GpuBuffer.Reserve();
+        _buffer = null;
+        return buffer;
+    }
+
+    private PipelineEntry[] TakeTable()
+    {
+        var table = _colorTable ?? _depthTable ?? new PipelineEntry[16];
+        if (_colorTable is not null)
+            _colorTable = null;
+        else
+            _depthTable = null;
+        return table;
+    }
 
     /// <summary>
     /// The depth prepass draws this material's opaque and cutout surfaces (ADR 0163): lit, unshaded, foliage and terrain

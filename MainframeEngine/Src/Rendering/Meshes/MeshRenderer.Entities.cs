@@ -21,8 +21,25 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
 
     void IEntityLooks.Release(EntityLook look)
     {
-        if (!_disposed) // which has destroyed everything already
-            Release(look);
+        if (_disposed) // which has destroyed everything already
+            return;
+        ReleaseExpected(look);
+        Release(look);
+    }
+
+    void IEntityLooks.Expect(EntityLook look)
+    {
+        if (look.ExpectedMesh is not null || look.Source is not { } mesh)
+            return;
+        look.ExpectedMesh = AcquireMesh(mesh);
+        look.ExpectedMesh.Reserve();
+    }
+
+    private void ReleaseExpected(EntityLook look)
+    {
+        if (look.ExpectedMesh is { } mesh)
+            ReleaseMesh(mesh);
+        look.ExpectedMesh = null;
     }
 
     void IEntityLooks.Skin(EntityLook look)
@@ -79,6 +96,7 @@ internal sealed unsafe partial class MeshRenderer : IEntityLooks
 
             look.ResolvedMesh = mesh;
             look.Gpu = AcquireMesh(mesh);
+            ReleaseExpected(look);
             var created = Refresh(look, mesh, look.Gpu);
             EndCreation(started);
             return created;

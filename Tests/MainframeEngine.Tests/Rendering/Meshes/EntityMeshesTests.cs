@@ -42,6 +42,14 @@ public sealed class EntityMeshesTests : IDisposable
 
         public void Release(EntityLook look) => Assert.True(_places.Remove(look) || !look.Ready); // one out of reach was never updated
 
+        public List<Mesh?> ExpectedMeshes { get; } = [];
+
+        public void Expect(EntityLook look)
+        {
+            if (look.ExpectedMesh is null)
+                ExpectedMeshes.Add(look.Source);
+        }
+
         public List<Material> Expected { get; } = [];
 
         public void Expect(Material material) => Expected.Add(material);
@@ -170,6 +178,23 @@ public sealed class EntityMeshesTests : IDisposable
         _world.Terrains.Sync(world3D);
         Frame();
         Assert.Empty(_looks.Expected);
+    }
+
+    [Fact]
+    public void TheRendererKnowsTheMeshesOfMultiMeshesOutOfReachAndOfWhatMayGrow()
+    {
+        var plant = new BoxMesh();
+        var trees = new MultiMesh { Mesh = _box, InstanceCount = 3, Range = new Between(new Aabb(new Vector3(-1f), new Vector3(1f)), 10f, 50f) };
+        _world.Spawn(new LocalTransform(new Vector3(100, 0, 0)), new MultiMeshInstance(ResourceHandle.Of(trees)));
+        _world.Spawn(LocalTransform.Identity, new global::MainframeEngine.Ecs.Terrain(ResourceHandle.Of(new TerrainData { FoliageTypes = [new FoliageType { Mesh = plant }] })));
+        _world.Terrains.Sync(new World3D());
+        Frame();
+        Assert.Empty(Shown());
+        Assert.Contains(_box, _looks.ExpectedMeshes);
+        Assert.Contains(plant, _looks.ExpectedMeshes);
+        var count = _looks.ExpectedMeshes.Count;
+        Frame();
+        Assert.Equal(count, _looks.ExpectedMeshes.Count);
     }
 
     [Fact]

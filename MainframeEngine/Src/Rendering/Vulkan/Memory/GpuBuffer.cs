@@ -55,10 +55,11 @@ public sealed unsafe class GpuBuffer : IDisposable
         _binding = null;
     }
 
-    /// <summary>A buffer with nothing on the GPU yet, for <see cref="MakeStatic"/> in a frame that must not allocate. Any thread may make it.</summary>
+    /// <summary>A buffer with nothing on the GPU yet, for <see cref="Make"/> or <see cref="MakeStatic"/> in a frame that must not allocate. Any thread may make it.</summary>
     internal static GpuBuffer Reserve() => new();
 
-    private GpuBuffer Make(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage, bool onWorker)
+    /// <summary>As <see cref="Create"/>, for a buffer of <see cref="Reserve"/>, once.</summary>
+    internal GpuBuffer Make(IVulkanContext ctx, ulong size, BufferUsageFlags usage, GpuMemoryUsage memoryUsage, bool onWorker = false)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         _ctx = ctx;

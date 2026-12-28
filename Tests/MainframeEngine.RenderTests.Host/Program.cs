@@ -185,6 +185,7 @@ RenderTestGame game = options.Scene switch
     "vertex-colors" => new VertexColorsScene(options),
     "multimesh" => new MultiMeshScene(options),
     "many-multimeshes" => new ManyMultiMeshesScene(options),
+    "plants-come-near" => new PlantsComeNearScene(options),
     "hidden-meshes" => new HiddenMeshesScene(options),
     "streamed-land" => new StreamedLandScene(options),
     "foliage-wind" => new FoliageWindScene(options),

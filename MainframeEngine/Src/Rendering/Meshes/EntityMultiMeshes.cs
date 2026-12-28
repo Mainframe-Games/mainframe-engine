@@ -18,6 +18,7 @@ internal sealed class EntityMultiMeshes(World world)
     private readonly EntitySlots<Item> _slots = new();
     private readonly List<Item> _fresh = [];
     private readonly List<Material> _plants = []; // the materials of what may grow, which the renderer was told of
+    private readonly List<EntityLook> _plantLooks = []; // for their meshes
     private FoliageType[] _plantsRead = [];
     private Reach[] _reaches = new Reach[16]; // by slot
     private Action<Item>? _release;
@@ -229,6 +230,11 @@ internal sealed class EntityMultiMeshes(World world)
 
             if (item.Expected is null)
                 Expect(item, item.Given.Material.Value);
+            if (item.Look is { ExpectedMesh: null, Gpu: null } look)
+            {
+                look.Multi = item.Given.Instances.Value;
+                _renderer!.Expect(look);
+            }
 
             _reaches[slot] = ReachOf(item);
             if (!item.IsFresh && item.Look.GpuMulti is null && item.Given.Visible && item.Given.Instances.Value is { GpuInstances: null })
@@ -286,9 +292,16 @@ internal sealed class EntityMultiMeshes(World world)
     // Plants are spawned when the camera is so near that they are to be seen at once, and despawned behind it: the renderer keeps what they need meanwhile.
     private void ExpectPlants(FoliageType[] types)
     {
-        var before = _plants.Count;
+        var (before, looksBefore) = (_plants.Count, _plantLooks.Count);
         foreach (var type in types)
         {
+            if (type.Mesh is not null)
+            {
+                var look = new EntityLook(default, default, default) { Multi = new MultiMesh { Mesh = type.Mesh } };
+                _plantLooks.Add(look);
+                _renderer?.Expect(look);
+            }
+
             if (type.Material is { } one)
             {
                 _plants.Add(one);
@@ -306,7 +319,10 @@ internal sealed class EntityMultiMeshes(World world)
             _renderer?.Expect(_plants[i]);
         for (var i = 0; i < before; i++)
             _renderer?.Forget(_plants[i]);
+        for (var i = 0; i < looksBefore; i++)
+            _renderer?.Release(_plantLooks[i]);
         _plants.RemoveRange(0, before);
+        _plantLooks.RemoveRange(0, looksBefore);
         _plantsRead = types;
     }
 
