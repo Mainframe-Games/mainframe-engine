@@ -26,12 +26,7 @@ public class PerspectiveCamera : ICamera
 
     /// <summary>The projection, with reversed depth (ADR 0288): the near plane at depth 1, the far plane at 0.</summary>
     public Matrix4x4 ProjectionMatrix =>
-        DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(
-            float.DegreesToRadians(FieldOfView),
-            AspectRatio,
-            Near,
-            Far
-        ));
+        DepthConvention.Perspective(float.DegreesToRadians(FieldOfView), AspectRatio, Near, Far);
 
     public void ModifyZoom(float zoomAmount)
     {

@@ -38,8 +38,8 @@ internal sealed unsafe partial class EntityBodies2D : IJobChunk
     private int _slots;
     private int _count;
     private long _step;
-    private uint _lastRun;
-    private uint _tick;
+    private ulong _lastRun;
+    private ulong _tick;
     private float _delta;
     private bool _loggedShape;
     private readonly EntityJoints2D _joints;

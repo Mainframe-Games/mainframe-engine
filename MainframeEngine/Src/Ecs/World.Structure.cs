@@ -236,7 +236,7 @@ public sealed unsafe partial class World
         }
 
         if (_smallPool.Count == 0)
-            _smallPool.Push(new Chunk(_freeChunkIds.TryPop(out var id) ? id : _chunkIdCount++, false) { Ticks = new uint[Math.Max(8, ungrouped.Ids.Length)] });
+            _smallPool.Push(new Chunk(_freeChunkIds.TryPop(out var id) ? id : _chunkIdCount++, false) { Ticks = new ulong[Math.Max(8, ungrouped.Ids.Length)] });
     }
 
     /// <summary>The group the entity is in, or null.</summary>
@@ -424,7 +424,7 @@ public sealed unsafe partial class World
         chunk.IndexInArchetype = archetype.ChunkCount;
         chunk.Count = 0;
         if (chunk.Ticks.Length < archetype.Ids.Length)
-            chunk.Ticks = new uint[archetype.Ids.Length];
+            chunk.Ticks = new ulong[archetype.Ids.Length];
         archetype.Chunks[archetype.ChunkCount++] = chunk;
         return chunk;
     }

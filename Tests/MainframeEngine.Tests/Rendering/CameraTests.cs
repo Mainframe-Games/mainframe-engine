@@ -69,6 +69,26 @@ public class CameraTests
         }
     }
 
+    [Theory]
+    [InlineData(1_000f)]
+    [InlineData(2_000_000f)]
+    [InlineData(1e9f)]
+    public void TheFarPlaneIsWhereItWasAskedFor(float far)
+    {
+        var projection = new PerspectiveCamera { AspectRatio = 1f, Near = 0.1f, Far = far }.ProjectionMatrix;
+
+        var (near, found) = FrameData.ClipPlanes(projection);
+        Assert.Equal(0.1f, near, 1e-6f);
+        Assert.Equal(1f, found / far, 1e-5f);
+        var previous = 1f;
+        for (var z = 1f; z < far; z *= 10f) // farther is always a smaller depth above 0
+        {
+            var clip = Vector4.Transform(new Vector4(0f, 0f, -z, 1f), projection);
+            Assert.InRange(clip.Z / clip.W, float.Epsilon, MathF.BitDecrement(previous));
+            previous = clip.Z / clip.W;
+        }
+    }
+
     [Fact]
     public void Camera3DProjectsRightAndUpToPositiveNdc()
     {

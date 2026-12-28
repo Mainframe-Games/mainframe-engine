@@ -23,7 +23,7 @@ internal sealed class Animators : IJobChunk
     private int _runningCount;
     private int _targetCount;
     private int _targetsVersion;
-    private uint _lastTargets;
+    private ulong _lastTargets;
     private uint _step;
     private float _delta;
 

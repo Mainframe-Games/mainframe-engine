@@ -220,7 +220,7 @@ internal sealed unsafe class ReflectionProbeAtlas : IDisposable, IRenderResource
 
     /// <summary>The capture's 90° projection (reversed depth, ADR 0288).</summary>
     public static Matrix4x4 CaptureProjection =>
-        DepthConvention.Reverse(Matrix4x4.CreatePerspectiveFieldOfView(MathF.PI / 2f, 1f, CaptureNear, CaptureFar));
+        DepthConvention.Perspective(MathF.PI / 2f, 1f, CaptureNear, CaptureFar);
 
     /// <summary>
     /// Once a frame, before the world's views: frees the slots of probes that left, gives slots to new ones (and polls

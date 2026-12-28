@@ -11,16 +11,16 @@ namespace MainframeEngine.Ecs;
 public readonly unsafe struct ChunkView
 {
     private readonly Chunk _chunk;
-    private readonly uint _tick; // what writes through this view stamp
+    private readonly ulong _tick; // what writes through this view stamp
     private readonly int _start;
     private readonly int _count;
 
-    internal ChunkView(Chunk chunk, uint tick)
+    internal ChunkView(Chunk chunk, ulong tick)
         : this(chunk, tick, 0, chunk.Count)
     {
     }
 
-    private ChunkView(Chunk chunk, uint tick, int start, int count)
+    private ChunkView(Chunk chunk, ulong tick, int start, int count)
     {
         _chunk = chunk;
         _tick = tick;
@@ -39,7 +39,7 @@ public readonly unsafe struct ChunkView
 
     internal Chunk Chunk => _chunk;
 
-    internal ChunkView At(uint tick) => new(_chunk, tick, _start, _count);
+    internal ChunkView At(ulong tick) => new(_chunk, tick, _start, _count);
 
     internal ChunkView Slice(int start, int count) => new(_chunk, _tick, _start + start, count);
 
@@ -95,7 +95,7 @@ public readonly unsafe struct ChunkView
     /// or moved in. A tag's tick moves only with its rows. Throws when the chunk has no <typeparamref name="T"/>.
     /// </summary>
     /// <typeparam name="T">The component or tag type.</typeparam>
-    public uint ChangeTick<T>()
+    public ulong ChangeTick<T>()
         where T : unmanaged
     {
         var column = _chunk.Archetype.ColumnOf(ComponentType<T>.Id);
@@ -111,7 +111,7 @@ public readonly unsafe struct ChunkView
     /// <typeparam name="T">The component or tag type.</typeparam>
     /// <param name="since">A tick read from <see cref="World.ChangeTick"/> earlier; 0 sees everything.</param>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool HasChanged<T>(uint since)
+    public bool HasChanged<T>(ulong since)
         where T : unmanaged => World.IsNewer(ChangeTick<T>(), since);
 
     /// <summary>The column of an optional component, for writing (marks it changed); false when this chunk's entities do not have it.</summary>

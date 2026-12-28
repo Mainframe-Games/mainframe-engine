@@ -39,14 +39,14 @@ internal sealed unsafe class Chunk
     public int Count;
 
     /// <summary>The world's change tick at the last write to each column (docs/engine/ecs.md#change-ticks).</summary>
-    public uint[] Ticks = new uint[8];
+    public ulong[] Ticks = new ulong[8];
 
     /// <summary>The change tick at which a row was last added or moved in.</summary>
-    public uint RowsTick;
+    public ulong RowsTick;
 
     /// <summary>Marks every column changed at <paramref name="tick"/>: rows were added or moved in.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public void MarkAll(uint tick)
+    public void MarkAll(ulong tick)
     {
         // Runs for every row added or moved. Ticks holds at least 8, and more only for more columns.
         RowsTick = tick;

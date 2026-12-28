@@ -112,6 +112,37 @@ public sealed class PhysicsOriginTests : IDisposable
         Assert.True(World.Read<BodyVelocity3D>(box).Sleeping);
     }
 
+    [Theory]
+    [InlineData(200_000f, 2_100f)]
+    [InlineData(10_000_000f, 500_000f)]
+    [InlineData(1e9f, 5e7f)]
+    public void AJourneyThereAndBackLeavesEverythingWhereItWas(float distance, float step)
+    {
+        var floor = Spawn(_h, default, new Vector3(3.37f, -0.4877f, 7.77f), new Vector3(20, 1, 20), BodyMode.Static);
+        var box = Spawn(_h, default, new Vector3(3.37f, 0.5123f, 7.77f), Vector3.One);
+        var player = World.Spawn(new LocalTransform(Vector3.Zero), default(WorldCell), new StreamingSource());
+        _h.RunSeconds(3);
+        Assert.Equal(0, _h.Space.ActiveBodyCount);
+        var places = (PlaceOf(_h, floor), PlaceOf(_h, box));
+        var steps = (int)(distance / step);
+        for (var i = 1; i <= steps * 2; i++)
+        {
+            var away = step * (i <= steps ? i : steps * 2 - i);
+            var place = new WorldPosition(default, new Vector3(away, 0, away * 0.7f)).Normalized();
+            World.Get<WorldCell>(player) = place.Cell;
+            World.Get<LocalTransform>(player).Translation = place.Offset;
+            _h.Run(1);
+        }
+
+        Assert.Equal(default, _h.Space.Origin);
+        Assert.True(_h.Query.RayCast(new Vector3(-50, -0.4f, 7.77f), new Vector3(50, -0.4f, 7.77f), out var side));
+        Assert.Equal(-6.63f, side.Position.X, 0.0005f);
+        _h.Space.ApplyImpulse(box, new Vector3(0, 0.01f, 0)); // wakes it
+        _h.RunSeconds(1);
+        Assert.Equal(places.Item1, PlaceOf(_h, floor));
+        Assert.True((places.Item2 - PlaceOf(_h, box)).Length() < 0.005f, $"{places.Item2}, {PlaceOf(_h, box)}");
+    }
+
     [Fact]
     public void TakingAwayWhatSomethingRestsOnWakesItInTheStepOfAMove()
     {

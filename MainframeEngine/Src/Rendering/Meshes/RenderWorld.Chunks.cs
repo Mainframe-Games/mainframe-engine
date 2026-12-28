@@ -11,7 +11,7 @@ internal struct RenderChunk
     /// <summary>Casting sets are compared with this many before; a chunk with more sets lists some twice, which costs little.</summary>
     private const int RecentSets = 16;
 
-    private uint _tick;
+    private ulong _tick;
     private int _count;
     private int _setChanges;
 
@@ -43,7 +43,7 @@ internal struct RenderChunk
     /// Reads the instances again when one changed. <paramref name="tick"/> is a value of the world's clock that no later write has;
     /// <paramref name="setChanges"/> goes up when a set in use casts with other surfaces.
     /// </summary>
-    public void Update(in ChunkView chunk, uint tick, RenderSetInfo[] sets, int setChanges)
+    public void Update(in ChunkView chunk, ulong tick, RenderSetInfo[] sets, int setChanges)
     {
         // Every write to an instance goes through RenderInstance, and one that left changed the count.
         if (_count == chunk.Count && _setChanges == setChanges && !chunk.HasChanged<RenderInstance>(_tick))
@@ -141,7 +141,7 @@ internal sealed partial class RenderWorld
     /// Prepares <see cref="Shared"/> for <paramref name="culling"/>, whose sets it depends on. Returns a value of the change clock that
     /// is older than any later write.
     /// </summary>
-    public uint BeginShared(RenderCulling culling)
+    public ulong BeginShared(RenderCulling culling)
     {
         if (!ReferenceEquals(_sharedOf, culling))
         {
@@ -156,7 +156,7 @@ internal sealed partial class RenderWorld
     }
 
     /// <summary>What the instances of chunk <paramref name="chunk"/> of <see cref="Rows"/> have in common. One thread per chunk.</summary>
-    public ref readonly RenderChunk Shared(int chunk, uint tick, RenderSetInfo[] sets, int setChanges)
+    public ref readonly RenderChunk Shared(int chunk, ulong tick, RenderSetInfo[] sets, int setChanges)
     {
         ref readonly var view = ref _chunks[chunk];
         ref var shared = ref _shared[view.Chunk.Id];

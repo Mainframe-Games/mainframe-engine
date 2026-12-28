@@ -18,7 +18,7 @@ internal sealed partial class EntityReplication
     private Query? _networked;
     private SceneEntities? _numberedLevel;
     private uint _levelHash;
-    private uint _since;
+    private ulong _since;
     private uint _structure;
     private uint _walk;
 

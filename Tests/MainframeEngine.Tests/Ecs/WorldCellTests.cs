@@ -119,7 +119,7 @@ public class WorldCellTests
         world.PropagateTransforms();
         Assert.True(Changed(seen));
 
-        bool Changed(uint since)
+        bool Changed(ulong since)
         {
             var changed = false;
             foreach (var chunk in world.Query<WorldCell, LocalTransform>())

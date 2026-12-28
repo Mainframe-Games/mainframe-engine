@@ -151,6 +151,9 @@ public interface IVulkanContext
     /// <summary>Destroys GPU objects once the frames that may use them have finished (use instead of vkDeviceWaitIdle).</summary>
     DeletionQueue Deletions { get; }
 
+    /// <summary>The samplers that textures share.</summary>
+    internal SamplerCache Samplers => throw new NotSupportedException("This context has no sampler cache.");
+
     /// <summary>The persisted <c>VkPipelineCache</c>; create every pipeline through it.</summary>
     PipelineCache Pipelines { get; }
 

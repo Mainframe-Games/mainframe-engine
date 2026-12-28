@@ -49,7 +49,8 @@ internal sealed class JoltBackend3D : IDisposable
     private uint[] _ids = new uint[8];
     private int _added; // bodies since the search tree was last rebuilt
     private long _step;
-    private JoltStepProblems _logged;
+    private long _logNextAt;
+    private const int StepsBetweenLogs = 600;
 
     public JoltBackend3D(PhysicsSettings3D settings)
     {
@@ -59,6 +60,10 @@ internal sealed class JoltBackend3D : IDisposable
             Gravity = settings.Gravity,
             VelocitySteps = (uint)settings.VelocitySteps,
             PositionSteps = (uint)settings.PositionSteps,
+            MaxBodies = (uint)settings.MaxBodies,
+            MaxBodyPairs = (uint)settings.MaxContacts * 2, // bodies whose boxes meet, which is more than touch
+            MaxContacts = (uint)settings.MaxContacts,
+            TempBytes = (8u << 20) + (uint)settings.MaxContacts * 1024, // each step makes room there for all contacts there may be
         });
         Gravity = settings.Gravity;
     }
@@ -116,7 +121,19 @@ internal sealed class JoltBackend3D : IDisposable
         return slot;
     }
 
-    /// <summary>Makes the bodies in one batch. <see cref="JoltBodyDesc.UserData"/> is the slot each goes to.</summary>
+    public int MaxBodies => _settings.MaxBodies;
+
+    /// <summary>How many more bodies there is room for.</summary>
+    public int Room => _settings.MaxBodies - _world.BodyCount;
+
+    /// <summary>Gives a slot back whose body was not made.</summary>
+    public void GiveBack(int slot)
+    {
+        _entities[slot] = Entity.Null;
+        _free.Push(slot);
+    }
+
+    /// <summary>Makes the bodies in one batch, of at most <see cref="Room"/>. <see cref="JoltBodyDesc.UserData"/> is the slot each goes to.</summary>
     public void AddBodies(ReadOnlySpan<JoltBodyDesc> bodies)
     {
         if (_ids.Length < bodies.Length)
@@ -197,10 +214,14 @@ internal sealed class JoltBackend3D : IDisposable
             _states[slot].Position += by;
     }
 
-    /// <summary>A better number for where the body is; one that is further off than <paramref name="within"/> is another place and does not count.</summary>
-    public void Refine(int slot, Vector3 position, float within)
+    /// <summary>
+    /// A better number for where the body is, after a move of the origin by <paramref name="by"/>. One that is further off than the rounding of that move
+    /// and of the place it had before is another place, and does not count.
+    /// </summary>
+    public void Refine(int slot, Vector3 position, Vector3 by)
     {
         ref var state = ref _states[slot];
+        var within = 1e-5f + 2.5e-7f * ((state.Position - by).Length() + by.Length());
         if (Vector3.DistanceSquared(state.Position, position) <= within * within)
             state.Position = position;
     }
@@ -360,11 +381,11 @@ internal sealed class JoltBackend3D : IDisposable
         }
 
         var workers = Math.Min(_world.ActiveCount / BodiesPerWorker, _settings.MaxWorkers);
-        var problems = _world.Step(delta, _settings.SubstepCount, workers) & ~_logged;
-        if (problems != JoltStepProblems.None)
+        var problems = _world.Step(delta, _settings.SubstepCount, workers);
+        if (problems != JoltStepProblems.None && _step >= _logNextAt)
         {
-            _logged |= problems;
-            Log.Error($"[Physics] Too many bodies touch each other ({problems}); some contacts were ignored.");
+            _logNextAt = _step + StepsBetweenLogs;
+            Log.Error($"[Physics] Too many bodies touch each other ({problems}); some contacts were ignored, so bodies may pass through others. Raise PhysicsSettings3D.MaxContacts ({_settings.MaxContacts}).");
         }
 
         _step++;

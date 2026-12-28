@@ -131,7 +131,7 @@ internal sealed class EntityMeshes : IJobChunk
     private IEntityLooks? _renderer;
     private RenderWorld? _render;
     private WorldCell _origin;
-    private uint _lastRun;
+    private ulong _lastRun;
     private uint _frame;
     private int _hiddenLeft;
     private bool _moves;

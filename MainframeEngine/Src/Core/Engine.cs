@@ -1127,8 +1127,30 @@ public abstract class Engine : IDisposable
     private bool NoteRunFailed()
     {
         _runFailed = true;
-        _lane?.Dispose(); // nothing is recorded while what it reads goes away
+        try
+        {
+            _lane?.Dispose(); // nothing is recorded while what it reads goes away
+        }
+        finally
+        {
+            FinishSaves();
+        }
+
         return false;
+    }
+
+    // What the player was told is being saved is written, also when the game ends with an exception. Runs in the exception filter, before the process can end.
+    private void FinishSaves()
+    {
+        try
+        {
+            if (Servers.Get<SaveServer>() is { } saves && !saves.Flush(SaveServer.DisposeFlushTimeout))
+                Log.Warning("[Saves] Queued saves did not finish before the game ended.");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Log.Error($"[Saves] Queued saves could not be finished: {e.Message}");
+        }
     }
 
     /// <summary>

@@ -42,6 +42,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
     // GPU memory, uploads and deferred destruction (created right after the device)
     private GpuAllocator? _allocator;
     private DeletionQueue? _deletions;
+    private SamplerCache? _samplers;
     private UploadQueue? _uploads;
     private PipelineCache? _pipelineCache;
     private ShaderModuleCache? _shaderModules;
@@ -906,7 +907,10 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         _uploads = new UploadQueue(this, _allocator, _deletions);
         _pipelineCache = new PipelineCache(_vk!, _physicalDevice, _device);
         _shaderModules = new ShaderModuleCache(_vk!, _device);
+        _samplers = new SamplerCache(this);
     }
+
+    SamplerCache IVulkanContext.Samplers => _samplers ?? throw new InvalidOperationException("The device is not initialised.");
 
     private string[] GetRequiredExtensions()
     {
@@ -1020,20 +1024,37 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
 
     private void PickPhysicalDevice()
     {
-        foreach (var d in _vk!.GetPhysicalDevices(_instance))
+        var devices = _vk!.GetPhysicalDevices(_instance).ToArray();
+        var candidates = new GpuCandidate[devices.Length];
+        for (var i = 0; i < devices.Length; i++)
         {
-            if (IsDeviceSuitable(d))
-            {
-                _physicalDevice = d;
-                Log.Debug("[Vulkan] Physical device selected.");
-                return;
-            }
+            _vk.GetPhysicalDeviceProperties(devices[i], out var properties);
+            candidates[i] = new GpuCandidate(SilkMarshal.PtrToString((nint)properties.DeviceName) ?? "", properties.DeviceType, IsDeviceSuitable(devices[i]));
         }
-        throw new VulkanException("[Vulkan] Failed to find a suitable GPU!");
+
+        var best = GpuCandidate.Choose(candidates, Environment.GetEnvironmentVariable(GpuVariable));
+        if (best < 0)
+            throw new VulkanException($"[Vulkan] No GPU here can run the engine ({(candidates.Length == 0 ? "there is none" : string.Join(", ", candidates.Select(static c => c.Name)))}).");
+        _physicalDevice = devices[best];
+        Log.Info($"[Vulkan] GPU: {candidates[best].Name}{(candidates.Length > 1 ? $" (of {candidates.Length})" : "")}.");
     }
 
+    /// <summary>A part of the name of the GPU to use, on a machine with several.</summary>
+    internal const string GpuVariable = "MAINFRAME_GPU";
+
     private bool IsDeviceSuitable(PhysicalDevice device)
-        => FindQueueFamilies(device).IsComplete();
+    {
+        if (!FindQueueFamilies(device).IsComplete())
+            return false;
+        foreach (var extension in _deviceExtensions)
+        {
+            if (!IsDeviceExtensionAvailable(device, extension))
+                return false;
+        }
+
+        _vk!.GetPhysicalDeviceFeatures(device, out var features);
+        return features.ImageCubeArray; // point-light shadows need it
+    }
 
     private QueueFamilyIndices FindQueueFamilies(PhysicalDevice device)
     {
@@ -1569,6 +1590,7 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
             _uploads?.Dispose();
             _allocator?.Dispose();
             _shaderModules?.Dispose();
+            _samplers?.Dispose();
             _pipelineCache?.Dispose(); // saves the cache file
 
             for (int i = 0; i < MaxFramesInFlight; i++)

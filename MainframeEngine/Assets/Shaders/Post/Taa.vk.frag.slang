@@ -62,11 +62,21 @@ static const float kResampleCut = 0.3;
 static const float kHistorySharpness = 0.75; // the history fetch's cubic (B = 0, C = this; Catmull-Rom is 0.5): sharper, its overshoot clipped by the box
 static const float kNoMoments = -64.0;     // the moments' variance where a blended surface covered the pixel: unusable next frame
 
+// The history's alpha is a half float, which ends at 65,504: farther is all the same surface to the depth tests. Without the limit the stored depth is
+// infinity there, no test passes, and what is far away has no history and flickers.
+static const float kMaxDepth = 65000.0;
+
 struct TaaOutput
 {
     float4 color : SV_Target0;   // linear HDR, a = view depth
     float4 moments : SV_Target1; // the reconstruction's temporal YCoCg mean (weighted space), a = its variance
 };
+
+// A view depth as the history can hold it. inverseW is 1 / this frame's view depth, down to rounding errors (also below 0) at a far plane that is very far.
+float storableDepth(float depth, float inverseW)
+{
+    return inverseW > 1.0 / kMaxDepth ? min(depth, kMaxDepth) : kMaxDepth;
+}
 
 float3 toWeighted(float3 c)
 {
@@ -195,8 +205,8 @@ TaaOutput main(float4 fragCoord : SV_Position)
     float2 closestUv = (float2(closestTexel) + 0.5) / float2(inputSize);
     float4 ndc = float4(closestUv.x * 2.0 - 1.0 - pc.jitterNdc.x, 1.0 - closestUv.y * 2.0 - pc.jitterNdc.y, closest, 1.0);
     float inverseW = dot(ndc, pc.depthCurrent);
-    float viewDepth = 1.0 / inverseW;
-    float previousDepth = dot(ndc, pc.depthPrevious) / inverseW;
+    float viewDepth = storableDepth(1.0 / inverseW, inverseW);
+    float previousDepth = storableDepth(dot(ndc, pc.depthPrevious) / inverseW, inverseW);
 
     float2 velocity = velocityImage.Load(int3(closestTexel, 0)).xy;
     float2 previousUv = uv - velocity;
@@ -235,7 +245,8 @@ TaaOutput main(float4 fragCoord : SV_Position)
             int2 t = clamp(centre + int2(k % 5 - 2, k / 5 - 2), int2(0), last);
             float2 tUv = (float2(t) + 0.5) / float2(inputSize);
             float4 tNdc = float4(tUv.x * 2.0 - 1.0 - pc.jitterNdc.x, 1.0 - tUv.y * 2.0 - pc.jitterNdc.y, sceneDepth.Load(int3(t, 0)), 1.0);
-            float pd = dot(tNdc, pc.depthPrevious) / dot(tNdc, pc.depthCurrent);
+            float tInverseW = dot(tNdc, pc.depthCurrent);
+            float pd = storableDepth(dot(tNdc, pc.depthPrevious) / tInverseW, tInverseW);
             seenNearby = seenNearby || abs(storedDepth - pd) <= pc.depthTolerance * max(abs(pd), 1e-4);
             moving = moving || length(velocityImage.Load(int3(t, 0)).xy * pc.outputSize) >= 0.01;
         }

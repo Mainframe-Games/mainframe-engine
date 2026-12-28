@@ -47,7 +47,7 @@ public sealed partial class SaveServer : IFrameServer
     /// <summary>How long a save waits for its thumbnail frame before it is written without one.</summary>
     private static readonly TimeSpan CaptureTimeout = TimeSpan.FromSeconds(2);
 
-    private static readonly TimeSpan DisposeFlushTimeout = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan DisposeFlushTimeout = TimeSpan.FromSeconds(5);
 
     private readonly SceneTree? _tree;
     private readonly Lock _storageLock = new();
@@ -478,6 +478,9 @@ public sealed partial class SaveServer : IFrameServer
             {
                 case LoadStatus.Ok:
                     return new SaveLoad<T>(LoadStatus.Ok, first.Data, first.Info, null);
+                case LoadStatus.Unreadable:
+                    Log.Error($"[Saves] Slot '{slot}' is whole, but this build cannot read it: {first.Error}");
+                    goto case LoadStatus.TooNew;
                 case LoadStatus.TooNew:
                 case LoadStatus.IoError:
                     return new SaveLoad<T>(first.Status, default, first.Info, first.Error);
@@ -493,6 +496,7 @@ public sealed partial class SaveServer : IFrameServer
             }
 
             var errors = damage;
+            var isUnreadable = false;
             var candidates = new List<string>(Options.Backups + 1) { DurableFile.TempPath(main) };
             for (var i = 1; i <= Options.Backups; i++)
                 candidates.Add(DurableFile.BackupPath(main, i));
@@ -503,6 +507,7 @@ public sealed partial class SaveServer : IFrameServer
                     continue;
                 if (copy.Status != LoadStatus.Ok)
                 {
+                    isUnreadable |= copy.Status == LoadStatus.Unreadable;
                     errors = errors is null ? $"{candidate}: {copy.Error}" : $"{errors}; {candidate}: {copy.Error}";
                     continue;
                 }
@@ -524,7 +529,7 @@ public sealed partial class SaveServer : IFrameServer
 
             return errors is null
                 ? new SaveLoad<T>(LoadStatus.NotFound, default, null, $"No save in slot '{slot}'.")
-                : new SaveLoad<T>(LoadStatus.Corrupt, default, null, errors);
+                : new SaveLoad<T>(isUnreadable ? LoadStatus.Unreadable : LoadStatus.Corrupt, default, null, errors);
         }
     }
 
@@ -570,9 +575,18 @@ public sealed partial class SaveServer : IFrameServer
                 $"The save has payload version {header.Version}; this build reads up to {schema.Version}.", []);
         }
 
+        ReadOnlyMemory<byte> payload;
         try
         {
-            var payload = SaveFile.OpenPayload(file, payloadOffset, header, Options.MaxBytes);
+            payload = SaveFile.OpenPayload(file, payloadOffset, header, Options.MaxBytes);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return Corrupt<T>(e.Message);
+        }
+
+        try
+        {
             T? data;
             if (header.Version == schema.Version)
             {
@@ -590,8 +604,8 @@ public sealed partial class SaveServer : IFrameServer
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            // Bad JSON, a payload the type cannot hold, or a migration step that threw: all leave the copy unusable.
-            return Corrupt<T>(e is JsonException ? $"the payload is not valid: {e.Message}" : e.Message);
+            // The checksum has just matched, so this is what the game wrote: a payload the type cannot hold, or a migration step that threw.
+            return new LoadAttempt<T>(LoadStatus.Unreadable, default, slotInfo, e is JsonException ? $"the payload is not valid: {e.Message}" : e.Message, []);
         }
     }
 

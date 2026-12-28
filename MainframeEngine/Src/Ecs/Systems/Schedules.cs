@@ -448,4 +448,4 @@ public sealed class Schedules
 internal readonly record struct PlannedSystem(EcsSystem System, EcsSystem[] After, int Sync);
 
 /// <summary>Where a system was when it was taken out of its schedule: its place, when it last ran, and up to which event it had read of each kind.</summary>
-internal readonly record struct TakenSystem(Schedule Schedule, int Index, uint LastRun, List<(object Events, long Position)> Cursors);
+internal readonly record struct TakenSystem(Schedule Schedule, int Index, ulong LastRun, List<(object Events, long Position)> Cursors);

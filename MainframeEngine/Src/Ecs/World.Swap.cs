@@ -109,7 +109,7 @@ public sealed unsafe partial class World
             chunk.Archetype = target;
             chunk.Offsets = layout.Offsets;
             chunk.Capacity = layout.Capacity;
-            chunk.Ticks = new uint[Math.Max(8, target.Ids.Length)];
+            chunk.Ticks = new ulong[Math.Max(8, target.Ids.Length)];
             chunk.Ticks.AsSpan().Fill(chunk.RowsTick);
             chunk.RowsTick = _changeTick; // whoever has pointers into the chunk looks at this
             for (var from = 0; from < source.Ids.Length; from++)

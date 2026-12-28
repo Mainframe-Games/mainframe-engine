@@ -175,8 +175,8 @@ public abstract class EcsSystem
     internal ProfilerMarker Marker;
     internal Schedules? Owner;
 
-    internal uint LastRun;
-    internal uint RunTick;
+    internal ulong LastRun;
+    internal ulong RunTick;
     internal Commands? Buffer;
     internal readonly List<IEventCursor> Cursors = [];
 
@@ -190,7 +190,7 @@ public abstract class EcsSystem
     /// The change tick this system last ran at, 0 before its first run: pass it to
     /// <see cref="ChunkView.HasChanged{T}"/> to skip chunks nothing wrote since.
     /// </summary>
-    protected uint LastRunTick => LastRun;
+    protected ulong LastRunTick => LastRun;
 
     /// <summary>
     /// The system's own command buffer, applied at the next sync point. Only for systems that declared

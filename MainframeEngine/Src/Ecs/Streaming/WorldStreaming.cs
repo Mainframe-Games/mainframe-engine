@@ -33,6 +33,7 @@ public sealed class WorldStreaming : IDisposable
     private readonly List<ResourceHandle<StreamedCells>> _streamed = [];
     private readonly List<StreamedCell> _cells = []; // nearest first, and their stand-ins after them
     private readonly List<(Key Key, double Distance)> _wanted = [];
+    private readonly Dictionary<Key, int> _wantedAt = []; // the index in it, with several sources
     private readonly Dictionary<Key, StreamedCell> _byPlace = [];
     private bool _paces;
 
@@ -173,6 +174,7 @@ public sealed class WorldStreaming : IDisposable
     private void Want()
     {
         _wanted.Clear();
+        _wantedAt.Clear();
         foreach (var handle in _streamed)
         {
             foreach (var source in _sources)
@@ -231,13 +233,16 @@ public sealed class WorldStreaming : IDisposable
     // Once, however many sources are near it.
     private void AddWanted(in Key key, double distance)
     {
-        for (var i = 0; i < _wanted.Count && _sources.Count > 1; i++)
+        if (_sources.Count > 1)
         {
-            if (_wanted[i].Key != key)
-                continue;
-            if (distance < _wanted[i].Distance)
-                _wanted[i] = (key, distance);
-            return;
+            if (_wantedAt.TryGetValue(key, out var at))
+            {
+                if (distance < _wanted[at].Distance)
+                    _wanted[at] = (key, distance);
+                return;
+            }
+
+            _wantedAt.Add(key, _wanted.Count);
         }
 
         _wanted.Add((key, distance));
@@ -308,6 +313,12 @@ public sealed class WorldStreaming : IDisposable
         {
             if (!(_byPlace.TryGetValue(key, out var cell) && cell.State == StreamedCellState.Loaded))
                 Miss(key.IsFar, distance);
+        }
+
+        foreach (var cell in _cells) // told to stop while it was read, and wanted again: the next frame reads it
+        {
+            if (cell.State == StreamedCellState.Gone && cell.IsWanted)
+                Miss(cell.IsFar, cell.Distance);
         }
 
         // The renderer spreads the buffers and textures of new meshes over frames meanwhile.

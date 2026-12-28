@@ -81,6 +81,13 @@ public enum LoadStatus
 
     /// <summary>The storage failed (<see cref="SaveLoad{T}.Error"/>).</summary>
     IoError,
+
+    /// <summary>
+    /// The file is whole, but this build cannot turn it into the payload: a migration threw or is missing, or the type does not fit
+    /// (<see cref="SaveLoad{T}.Error"/>). It is a mistake in the game and not in the file, which is left untouched, so a fixed build loads it. Do not
+    /// save to the slot before that.
+    /// </summary>
+    Unreadable,
 }
 
 /// <summary>A save slot's header (<see cref="SaveServer.ListSlots"/>), read without loading the payload.</summary>

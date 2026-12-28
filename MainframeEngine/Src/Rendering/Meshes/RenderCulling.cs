@@ -165,7 +165,7 @@ internal sealed unsafe class RenderCulling(JobScheduler? jobs = null) : IJobChun
     private float _lightRange;
     private byte _passMask;
     private RenderRows? _rows;
-    private uint _tick;
+    private ulong _tick;
     private DecalSelection? _decals;
     private void* _target;
 

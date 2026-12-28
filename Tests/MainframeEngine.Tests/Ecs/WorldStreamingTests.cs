@@ -166,6 +166,31 @@ public sealed partial class WorldStreamingTests : IDisposable
         Assert.Equal(25, Houses().Length);
     }
 
+    // A source that leaves and comes back while the worker still reads: the cell must not stay away for good.
+    [Fact]
+    public void ACellThatWasToldToStopAndIsWantedAgainIsRead()
+    {
+        MakeTown(400);
+        Start(here: false);
+        for (var i = 0; i < 40; i++)
+        {
+            MoveTo(0f);
+            Tick();
+            MoveTo(5000f);
+            Tick();
+        }
+
+        MoveTo(0f);
+        for (var i = 0; i < 5000 && (i == 0 || Streaming.LoadedCells < 5); i++) // settled is what is within the radius: the fifth is only ahead
+        {
+            Tick();
+            Thread.Sleep(1);
+        }
+
+        Assert.True(Streaming.IsSettled);
+        Assert.Equal(25, Houses().Length);
+    }
+
     [Fact]
     public void WhatIsNotNeededYetComesInParts()
     {
