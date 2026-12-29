@@ -105,16 +105,17 @@ public class TaauTests
     public void TheUpscaledPathsSurviveResizesAndScaleChanges()
     {
         // TAAU from 0.75 to 0.5 at frame 20, a window resize at 40; FSR from 0.75 back to native at 20 and a resize at 40;
-        // native TAA to 0.75 TAAU at 20. Validation-clean, every capture at the window's size, the ghost's trail still the wall.
+        // native TAA to 0.75 TAAU at 20. Validation-clean, every capture at the window's size, the ghost's trail still the wall, also in the
+        // first frames after the resize (one was black on macOS).
         var taau = HostRunner.Run("taa-ghost", Output("taau-changes"), "--aa", "taa", "--scaling", "taau", "--render-scale", "0.75",
-            "--render-scale-at", "0.5@20", "--resize", "300x220@40", "--capture", "30,60", "--hidden");
+            "--render-scale-at", "0.5@20", "--resize", "300x220@40", "--capture", "30,40,41,42,43,60", "--hidden");
         var fsr = HostRunner.Run("taa-ghost", Output("fsr1-changes"), "--aa", "none", "--scaling", "fsr", "--render-scale", "0.75",
-            "--render-scale-at", "1@20", "--resize", "300x220@40", "--capture", "60", "--hidden");
+            "--render-scale-at", "1@20", "--resize", "300x220@40", "--capture", "40,41,42,43,60", "--hidden");
         var native = HostRunner.Run("taa-ghost", Output("taau-from-native"), "--aa", "none", "--scaling", "taau",
             "--render-scale-at", "0.75@20", "--capture", "60", "--hidden");
         AssertClean(taau);
         AssertClean(native);
-        Gates.AssertValidationClean(fsr);
+        AssertClean(fsr);
     }
 
     [Fact]

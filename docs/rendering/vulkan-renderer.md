@@ -198,6 +198,8 @@ Triggered by OutOfDate/Suboptimal, `OnResize`, or setting `VSync` (present mode)
 2. `DeviceWaitIdle`.
 3. Destroy the swapchain framebuffers and views; create the new swapchain with **`OldSwapchain`** =
    the current one, then destroy the old one.
+   On macOS the old one is destroyed first: MoltenVK sets the window's layer to 1×1 when a swapchain
+   goes, and a new one made from the old one does not set it back, which gave a black frame after each resize.
 4. If the surface format changed, throw `VulkanException`: the tonemap and overlay pipelines are built
    against the swapchain passes. `ChooseSurfaceFormat` is deterministic per surface, so this does not
    happen on the supported platforms. (Scene pipelines no longer depend on the swapchain format.)

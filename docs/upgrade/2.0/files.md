@@ -18,7 +18,7 @@ mfe upgrade                  # rewrite old files in the current format, rename l
 |---|---|
 | `--check` | List the files that would change and the code diagnostics; write nothing |
 | `--json` | Print the report as JSON instead of text |
-| `--force` | Run when git has uncommitted changes in the project |
+| `--force` | Run when git has uncommitted changes in the project, or, with `--to 2.0`, when the project is in no git repository |
 | `--no-code` | Skip the build that collects the `MF2xxx` code diagnostics |
 | `--solution <file>` | The solution or project to build for the code diagnostics (default: the one in the project folder) |
 | `--to 2.0` | Also turn the nodes of scenes and code into entities ([Converting a game](converting.md)) |
@@ -27,7 +27,8 @@ mfe upgrade                  # rewrite old files in the current format, rename l
 The rules it keeps:
 
 - **It refuses a dirty tree.** With uncommitted changes in the project it stops (exit code 2) unless `--force` is given,
-  so the upgrade is one clean diff to review and `git checkout` undoes it.
+  so the upgrade is one clean diff to review and `git checkout` undoes it. `--to 2.0`, which rewrites code, also stops when the project is
+  in no git repository, or git is not installed.
 - **It is idempotent.** A second run changes nothing and writes no report.
 - **It never writes a newer format than this engine reads,** and it never touches a file that is newer than it knows:
   it reports the file and writes nothing at all (exit code 1). Update `mfe` with the engine.

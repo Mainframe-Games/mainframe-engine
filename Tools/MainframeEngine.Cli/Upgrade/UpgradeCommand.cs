@@ -54,11 +54,19 @@ internal static class UpgradeCommand
             throw new UsageException($"unexpected argument '{command.Positionals[0]}'");
 
         var plan = ProjectUpgrade.Plan(root);
-        if (!check && plan.Errors.Count == 0 && (plan.Files.Count > 0 || to is not null) && !force && ProjectUpgrade.UncommittedChanges(root) is { Count: > 0 } dirty)
+        if (!check && plan.Errors.Count == 0 && (plan.Files.Count > 0 || to is not null) && !force)
         {
-            throw new InputException(
-                $"{root} has uncommitted changes ({dirty[0]}{(dirty.Count > 1 ? $" and {dirty.Count - 1} more" : string.Empty)}). "
-                + "Commit or stash them so the upgrade is one reviewable diff, or pass --force.");
+            var changes = ProjectUpgrade.UncommittedChanges(root);
+            if (changes is { Count: > 0 })
+            {
+                throw new InputException(
+                    $"{root} has uncommitted changes ({changes[0]}{(changes.Count > 1 ? $" and {changes.Count - 1} more" : string.Empty)}). "
+                    + "Commit or stash them so the upgrade is one reviewable diff, or pass --force.");
+            }
+
+            // This rewrites the game's code, and only git has it as it was.
+            if (changes is null && to is not null)
+                throw new InputException($"{root} is not in a git repository, so nothing could undo the upgrade. Commit the game to one, or make a copy of it and pass --force.");
         }
 
         if (to is not null)

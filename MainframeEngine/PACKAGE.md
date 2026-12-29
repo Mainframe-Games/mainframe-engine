@@ -37,6 +37,7 @@ dotnet add package MainframeEngine
 
 ```csharp
 using MainframeEngine;
+using MainframeEngine.Ecs;
 
 // Reads project.mfproj next to the app (window, input map) and runs the game; the setup adds systems and entities.
 return GameHost.Run(args, static game =>
@@ -46,7 +47,8 @@ return GameHost.Run(args, static game =>
 }, typeof(MySystems).Assembly);
 ```
 
-Copy `project.mfproj` and your `Assets/` to the output folder, as the template's desktop project does.
+`MySystems` stands for your own class with `[System]` methods. The game does not start without a `project.mfproj`: copy it and
+your `Assets/` to the output folder, as the template's desktop project does.
 
 ## Surface shaders
 
