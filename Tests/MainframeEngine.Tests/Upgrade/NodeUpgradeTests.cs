@@ -22,7 +22,8 @@ public sealed partial class NodeUpgradeTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private int Run(params string[] args) => MfeCli.Run(["upgrade", "--project", _root, "--to", "2.0", .. args], _output, _error);
+    // The folder is in no git repository.
+    private int Run(params string[] args) => MfeCli.Run(["upgrade", "--project", _root, "--to", "2.0", "--force", .. args], _output, _error);
 
     private void Write(string relative, string text)
     {
@@ -63,6 +64,100 @@ public sealed partial class NodeUpgradeTests : IDisposable
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
             File.Copy(file, to);
         }
+    }
+
+    [Fact]
+    public void WithoutGitItNeedsForce()
+    {
+        WriteGame("""{ "id": "Root", "type": "Node" }""", "public class Door : Node { }");
+        var before = Snapshot();
+
+        Assert.Equal(2, MfeCli.Run(["upgrade", "--project", _root, "--to", "2.0"], _output, _error));
+        Assert.Contains("not in a git repository", _error.ToString());
+        Assert.Equal(before, Snapshot());
+        Assert.Equal(0, Run());
+        Assert.NotEqual(before, Snapshot());
+    }
+
+    [Fact]
+    public void CodeInAnInactiveConditionIsKeptAndSaid()
+    {
+        WriteGame("""{ "id": "Root", "type": "Node" }""", """
+            public class Player : Node
+            {
+                [Export] public float Speed { get; set; } = 3f;
+            #if STEAM
+                private int _achievements;
+                private void Unlock() => _achievements++;
+            #endif
+                public override void OnReady() { }
+            #if DEBUG
+                private void Cheat() { }
+            #else
+                private void Ship() { }
+            #endif
+            }
+
+            public class Plain : Node
+            {
+                public override void OnReady()
+                {
+            #if STEAM
+                    Greet();
+            #endif
+                }
+            }
+            """);
+        Assert.Equal(0, Run());
+
+        var code = Read("Game/Nodes.cs");
+        Assert.Contains("// #if STEAM\n//     private int _achievements;\n//     private void Unlock() => _achievements++;\n// #endif", code);
+        Assert.Contains("//     private void Cheat() { }\n// #else\n//     private void Ship() { }", code);
+        Assert.Contains("Greet();", code);
+        Assert.Contains("#if", Work("Player")["notes"]!.ToJsonString());
+        Assert.DoesNotContain("#if", Work("Plain")["notes"]?.ToJsonString() ?? ""); // it is in the system's comment
+    }
+
+    [Fact]
+    public void OrdinaryCommentsAndCodeInAccessorsAreKept()
+    {
+        WriteGame("""{ "id": "Root", "type": "Node" }""", """
+            public class Player : Node
+            {
+                // Tuned with the designers.
+                [Export] public float Speed { get; set; } = 3f; // metres a second
+
+                private float _health;
+
+                [Export]
+                public float Health
+                {
+                    get => _health;
+                    set { _health = value; Redraw(); }
+                }
+
+                // Runs before the level.
+                public override void OnReady() { }
+
+                /* Not nice,
+                   but it works. */
+                private void Redraw() { }
+
+                // To do: swim.
+            }
+            """);
+        Write("Game/Player.More.cs", "// The licence of the file.\nusing MainframeEngine;\n\nnamespace Old;\n\n// Above the other part.\npublic partial class Other : Node { }\n");
+        Write("Game/Other.cs", "using MainframeEngine;\n\nnamespace Old;\n\npublic partial class Other { }\n");
+        Assert.Equal(0, Run());
+
+        var code = Read("Game/Nodes.cs");
+        Assert.Contains("    // Tuned with the designers.\n    public float Speed = 3f; // metres a second", code);
+        Assert.Contains("set { _health = value; Redraw(); }", code);
+        Assert.Contains("// Runs before the level.", code);
+        Assert.Contains("// /* Not nice,\n// but it works. */", code);
+        Assert.Contains("// // To do: swim.", code);
+        Assert.Contains("Health does more", Work("Player")["notes"]!.ToJsonString());
+        Assert.Contains("// Above the other part.", Read("Game/Player.More.cs"));
     }
 
     [Fact]

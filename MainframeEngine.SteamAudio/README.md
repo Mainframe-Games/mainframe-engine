@@ -4,6 +4,10 @@ Places the sounds of a [Mainframe Engine](https://engine.mainframe.games/) game 
 [Steam Audio](https://valvesoftware.github.io/steam-audio/): above, below, ahead and behind, not only left and right. And gives them the reverb of the room, tunnel or field where the player is.
 
 ```csharp
+using MainframeEngine;
+using MainframeEngine.SteamAudio;
+
+var audio = game.Tree.Servers.Get<AudioServer>()!; // in the setup of GameHost.Run
 audio.Spatializer = new SteamAudioSpatializer();
 audio.Acoustics = new SteamAudioAcoustics();
 ```

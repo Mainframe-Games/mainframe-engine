@@ -297,6 +297,11 @@ internal sealed class CodeScaffold
             }
 
             fields.Add((export, initializer));
+            if (DoesMore(export.Member))
+            {
+                notes.Add($"{export.Name} does more than keep a value, which a field of a component does not");
+                left.Add(export.Member);
+            }
         }
 
         if (node.SceneName != node.Name)
@@ -318,7 +323,7 @@ internal sealed class CodeScaffold
             foreach (var (export, initializer) in fields)
             {
                 var docs = DocsOf(export.Member);
-                text.Block(1, $"{docs}public {export.Type} {export.Name}{(initializer is null ? "" : $" = {initializer}")};", blank);
+                text.Block(1, $"{docs}public {export.Type} {export.Name}{(initializer is null ? "" : $" = {initializer}")};{CommentAfter(export.Member)}", blank);
                 blank = true;
             }
 
@@ -356,7 +361,35 @@ internal sealed class CodeScaffold
                 notes.Add($"overrides {callback.Identifier.Text} of {node.Base.Name}, whose system runs on it too: give that one [Without(typeof({name}))] unless this called the base");
         }
 
-        if (left.Count > 0)
+        // What a member is written with is not lost. The rest of a class is, when its text is replaced.
+        var written = kept.Concat(left).Concat(callbacks).Concat(fields.Select(static field => field.Export.Member)).ToHashSet();
+        var comments = new List<string>();
+        var isConditional = false;
+        foreach (var (_, syntax) in node.Parts)
+        {
+            foreach (var trivia in syntax.DescendantTrivia().Where(trivia => syntax.Span.Contains(trivia.SpanStart)))
+            {
+                var member = trivia.Token.Parent?.AncestorsAndSelf().OfType<MemberDeclarationSyntax>().FirstOrDefault(written.Contains);
+                if (IsCondition(trivia))
+                    isConditional |= member?.Span.Contains(trivia.SpanStart) != true;
+                else if (IsComment(trivia) && member is null)
+                    comments.Add(CommentText(trivia).TrimEnd('\n'));
+            }
+        }
+
+        comments.AddRange(node.Parts.Skip(1).SelectMany(static part => part.Syntax.GetLeadingTrivia()).Where(IsDocs).Select(static it => CommentText(it).TrimEnd('\n')));
+        if (isConditional)
+        {
+            notes.Add("has members in #if. The component and its systems have those of a debug build, for every build; the comment below them has the class as it was, with the others");
+            text.Line("");
+            text.Line($"// 1.x: {node.Name} as it was, for its #if. Port it, then delete this comment.");
+            foreach (var (_, syntax) in node.Parts)
+            {
+                text.Line("//");
+                text.Comment(Dedent(syntax.ToString(), syntax));
+            }
+        }
+        else if (left.Count > 0)
         {
             text.Line("");
             text.Line($"// 1.x: what else {node.Name} had. Port it, then delete this comment.");
@@ -364,6 +397,17 @@ internal sealed class CodeScaffold
             {
                 text.Line("//");
                 text.Comment(WithDocs(member));
+            }
+        }
+
+        if (!isConditional && comments.Count > 0)
+        {
+            text.Line("");
+            text.Line($"// 1.x: other comments that {node.Name} had.");
+            foreach (var comment in comments)
+            {
+                text.Line("//");
+                text.Comment(comment);
             }
         }
 
@@ -389,7 +433,20 @@ internal sealed class CodeScaffold
 
         Edit(file, first.SpanStart, first.Span.End, text.ToString().TrimStart(' ').TrimEnd('\r', '\n'));
         foreach (var (other, syntax) in node.Parts.Skip(1))
-            Edit(other, syntax.FullSpan.Start, syntax.FullSpan.End, "");
+        {
+            // A condition around the class, or the head of its file, stays.
+            var above = syntax.GetLeadingTrivia();
+            if (above.Any(static it => it.IsDirective || it.IsKind(SyntaxKind.DisabledTextTrivia) || (IsComment(it) && !IsDocs(it))))
+            {
+                foreach (var docs in above.Where(IsDocs))
+                    Edit(other, docs.FullSpan.Start, docs.FullSpan.End, "");
+                Edit(other, syntax.SpanStart, syntax.Span.End, "");
+            }
+            else
+            {
+                Edit(other, syntax.FullSpan.Start, syntax.FullSpan.End, "");
+            }
+        }
 
         var syntaxes = node.Parts.Select(static part => (SyntaxNode)part.Syntax).ToArray();
         var paths = Arguments(syntaxes, "GetNode", "GetNodeOrNull", "HasNode", "FindChild");
@@ -480,7 +537,7 @@ internal sealed class CodeScaffold
             var comment = new Writer("    ", "\n");
             comment.Line($"// 1.x, to be ported here ({Guide}{(id.Length > 0 ? "#" + id : "")}):");
             foreach (var method in methods)
-                comment.Comment(Dedent(method.ToString(), method));
+                comment.Comment(WithDocs(method));
             return comment.ToString().TrimEnd('\n');
         }
     }
@@ -660,11 +717,46 @@ internal sealed class CodeScaffold
         return [.. guide];
     }
 
-    private static string DocsOf(MemberDeclarationSyntax member) => string.Concat(member.GetLeadingTrivia().Where(static it => it.HasStructure && it.GetStructure() is DocumentationCommentTriviaSyntax)
-        .SelectMany(static it => it.ToFullString().Split('\n', StringSplitOptions.RemoveEmptyEntries)).Select(static line => line.Trim()).Where(static line => line.Length > 0)
-        .Select(static line => (line.StartsWith("///", StringComparison.Ordinal) ? line : "/// " + line) + "\n"));
+    // With the ordinary comments above it.
+    private static string DocsOf(MemberDeclarationSyntax member) => string.Concat(member.GetLeadingTrivia().Where(IsComment).Select(CommentText));
 
-    private static string WithDocs(MemberDeclarationSyntax member) => DocsOf(member) + Dedent(member.ToString(), member);
+    private static string WithDocs(MemberDeclarationSyntax member) => DocsOf(member) + Dedent(member.ToString(), member) + CommentAfter(member);
+
+    private static string CommentAfter(MemberDeclarationSyntax member) => string.Concat(member.GetTrailingTrivia().Where(IsComment).Select(static it => " " + it.ToString().TrimEnd()));
+
+    private static bool IsDocs(SyntaxTrivia trivia) => trivia.HasStructure && trivia.GetStructure() is DocumentationCommentTriviaSyntax;
+
+    private static bool IsComment(SyntaxTrivia trivia) => IsDocs(trivia) || trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia);
+
+    private static bool IsCondition(SyntaxTrivia trivia) => trivia.Kind() is SyntaxKind.IfDirectiveTrivia or SyntaxKind.ElifDirectiveTrivia or SyntaxKind.ElseDirectiveTrivia
+        or SyntaxKind.EndIfDirectiveTrivia or SyntaxKind.DisabledTextTrivia;
+
+    // Its lines, each with its end.
+    private static string CommentText(SyntaxTrivia trivia)
+    {
+        var isDocs = IsDocs(trivia);
+        return string.Concat(trivia.ToFullString().Split('\n').Select(static line => line.Trim()).Where(static line => line.Length > 0)
+            .Select(line => (!isDocs || line.StartsWith("///", StringComparison.Ordinal) ? line : "/// " + line) + "\n"));
+    }
+
+    // An exported property with code in its accessors, or with comments or conditions inside, which a field does not have.
+    private static bool DoesMore(MemberDeclarationSyntax member) =>
+        member.DescendantTrivia().Any(trivia => member.Span.Contains(trivia.SpanStart) && (IsComment(trivia) || IsCondition(trivia)))
+        || (member as PropertyDeclarationSyntax)?.AccessorList?.Accessors.Any(static accessor => !OnlyKeeps(accessor)) == true;
+
+    private static bool OnlyKeeps(AccessorDeclarationSyntax accessor)
+    {
+        if (accessor.Body is null && accessor.ExpressionBody is null)
+            return true;
+        var does = accessor.ExpressionBody?.Expression ?? accessor.Body?.Statements switch
+        {
+            [ReturnStatementSyntax { Expression: { } returned }] => returned,
+            [ExpressionStatementSyntax { Expression: var only }] => only,
+            _ => null,
+        };
+        return does is IdentifierNameSyntax or FieldExpressionSyntax
+            or AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression, Left: IdentifierNameSyntax or FieldExpressionSyntax, Right: IdentifierNameSyntax { Identifier.Text: "value" } };
+    }
 
     // As it is at the start of a line.
     private static string Dedent(string text, SyntaxNode syntax)

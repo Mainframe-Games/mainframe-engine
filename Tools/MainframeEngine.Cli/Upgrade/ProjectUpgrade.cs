@@ -123,9 +123,9 @@ internal static class ProjectUpgrade
 
     /// <summary>
     /// The paths <c>git status</c> reports under <paramref name="root"/> (the report file aside); empty when the tree is
-    /// clean, when <paramref name="root"/> is not in a git repository, or when git is not installed.
+    /// clean, null when <paramref name="root"/> is not in a git repository, or when git is not installed.
     /// </summary>
-    public static IReadOnlyList<string> UncommittedChanges(string root)
+    public static IReadOnlyList<string>? UncommittedChanges(string root)
     {
         try
         {
@@ -136,14 +136,14 @@ internal static class ProjectUpgrade
             var output = git.StandardOutput.ReadToEnd();
             git.WaitForExit();
             if (git.ExitCode != 0)
-                return [];
+                return null;
             return [.. output.Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(static line => line.Length > 3 ? line[3..].Trim('"') : line)
                 .Where(static path => System.IO.Path.GetFileName(path) != ReportFileName)];
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return [];
+            return null;
         }
     }
 

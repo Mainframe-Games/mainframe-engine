@@ -118,6 +118,8 @@ The code is read, not compiled, so a type is known by its name. Look over what w
 - **Members that are gone from a type that stays** are compile errors: `ModelImporter.ImportNodes` is `ImportEntities` now, and returns an `EntityScene`.
 - **Top-level code** is switched off statement by statement. A statement after it that uses its variables does not compile (`CS0103`). This hits small tool projects beside the game; port them, or take
   them out of the solution until then.
+- **Code in `#if`** is read as a debug build has it (`DEBUG` and `TRACE`). A node class with members in another condition, such as `#if STEAM`, is written with those of the debug build, and a comment
+  below it has the whole class as it was; the worklist says so. A class that is as a whole in such a condition stays as it is: port it by hand.
 - **`engineVersion` in `project.mfproj`** stays, and the game logs a warning at each start. Set it by hand.
 
 ## The worklist
