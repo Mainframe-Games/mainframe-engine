@@ -320,6 +320,10 @@ public class CinematicPostTests
         Gates.AssertValidationClean(result);
         var after = Capture(result, 30);
         Assert.Equal((int)(400 * result.ContentScale), after.Width);
+        var (least, most) = (byte.MaxValue, byte.MinValue);
+        for (var i = 1; i < after.Pixels.Length; i += 4)
+            (least, most) = (Math.Min(least, after.Pixels[i]), Math.Max(most, after.Pixels[i]));
+        Assert.True(most - least > 30, $"The picture after the resize is one colour: green from {least} to {most}.");
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────

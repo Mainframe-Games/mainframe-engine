@@ -1525,8 +1525,20 @@ internal sealed unsafe partial class VulkanRenderer : IRenderer, IVulkanContext,
         var oldImageCount = _swapChainImages?.Length ?? 0;
 
         DestroySwapchainDependents();
-        CreateSwapchain(oldSwapchain);
-        _khrSwapChain!.DestroySwapchain(_device, oldSwapchain, null);
+        if (OperatingSystem.IsMacOS())
+        {
+            // MoltenVK flushes the frames of a swapchain that goes by making the window's layer 1×1. When the new one is
+            // made from the old, it is there already and the layer keeps that size: a black frame after each resize. The
+            // device is idle, so nothing needs the old one.
+            _khrSwapChain!.DestroySwapchain(_device, oldSwapchain, null);
+            _swapChain = default;
+            CreateSwapchain();
+        }
+        else
+        {
+            CreateSwapchain(oldSwapchain);
+            _khrSwapChain!.DestroySwapchain(_device, oldSwapchain, null);
+        }
 
         // The window changed size between the query above and CreateSwapchain's own: the device is idle and the
         // stream's buffers still hold old-size copies, so ending it here is just as safe.
