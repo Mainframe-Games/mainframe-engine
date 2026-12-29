@@ -31,7 +31,7 @@
           (regenerate: dotnet pack -p:ApiCompatGenerateSuppressionFile=true, then review the diff).
         -->
         <EnablePackageValidation>true</EnablePackageValidation>
-        <PackageValidationBaselineVersion>1.2.3</PackageValidationBaselineVersion>
+        <PackageValidationBaselineVersion>2.0.0</PackageValidationBaselineVersion>
         <!-- CP0003: only a release stamps the version (publish.yml); local and CI packs are 0.0.0-dev, below the baseline's assembly version. -->
         <NoWarn>$(NoWarn);CP0003</NoWarn>
         <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);_MainframePackReferencedAssemblies</TargetsForTfmSpecificBuildOutput>
