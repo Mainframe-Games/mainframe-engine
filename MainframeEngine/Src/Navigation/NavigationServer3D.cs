@@ -63,7 +63,7 @@ public sealed class NavigationServer3D : IFixedStepServer, IFrameServer
         return map;
     }
 
-    public void FixedStep(float delta)
+    public void FixedStep(double delta)
     {
         SyncMaps();
         _syncedThisFrame = true;

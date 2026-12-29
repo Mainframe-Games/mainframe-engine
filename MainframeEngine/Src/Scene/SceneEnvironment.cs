@@ -241,14 +241,14 @@ public sealed class SceneEnvironment : Resource, IRenderResourceOwner
     /// <see cref="Sky.CloudWindSpeed"/> × <paramref name="delta"/> seconds, wrapped to the field's period. A vertical or zero
     /// wind direction does not drift.
     /// </summary>
-    internal void Advance(float delta)
+    internal void Advance(double delta)
     {
         if (Sky is not { CloudsActive: true } sky || sky.CloudWindSpeed == 0f)
             return;
         var xz = new Vector2(WindDirection.X, WindDirection.Z);
         if (xz.LengthSquared() < 1e-8f)
             return;
-        var step = Vector2.Normalize(xz) * (sky.CloudWindSpeed * delta);
+        var step = Vector2.Normalize(xz) * (sky.CloudWindSpeed * (float)delta);
         sky.CloudOffset = CloudField.WrapOffset(sky.CloudOffset + step, sky.CloudScale);
     }
 

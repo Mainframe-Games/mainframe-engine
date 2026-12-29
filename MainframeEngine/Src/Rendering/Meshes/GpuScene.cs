@@ -143,7 +143,7 @@ internal struct GpuRowList
 /// <summary>What the GPU scene knows of a chunk of the render world: where its rows are, and which sets the GPU draws of them.</summary>
 internal struct GpuSceneChunk
 {
-    private uint _tick;
+    private ulong _tick;
     private int _count;
     private int _setChanges;
 
@@ -166,7 +166,7 @@ internal struct GpuSceneChunk
     public int Listed;
 
     /// <summary>Reads the rows again when one changed; the parameters are <see cref="RenderChunk.Update"/>'s.</summary>
-    public void Update(in ChunkView chunk, uint tick, RenderSetInfo[] sets, int setChanges)
+    public void Update(in ChunkView chunk, ulong tick, RenderSetInfo[] sets, int setChanges)
     {
         var changed = _count != chunk.Count || chunk.HasChanged<RenderInstance>(_tick);
         if (!changed && _setChanges == setChanges)
@@ -244,7 +244,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
 
     // Whose row a place of the tables holds, and as of when (RenderInstance.Revision). The rows of a chunk are often others in the next frame, because instances
     // move from area to area.
-    private readonly record struct Held(int Slot, uint Revision);
+    private readonly record struct Held(int Slot, ulong Revision);
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly struct ScatterPush(uint rows)
@@ -383,7 +383,7 @@ internal sealed unsafe class GpuScene(IVulkanContext ctx, ulong largest) : IJobC
     private ulong MaxRows => largest / GpuSceneRow.Size;
 
     /// <summary>Chunk <paramref name="chunk"/> of the world's rows, read again if it changed. Threads may each take different ones.</summary>
-    public ref readonly GpuSceneChunk Update(int chunk, uint tick, RenderSetInfo[] sets, int setChanges)
+    public ref readonly GpuSceneChunk Update(int chunk, ulong tick, RenderSetInfo[] sets, int setChanges)
     {
         ref readonly var view = ref _world!.ChunkAt(chunk);
         ref var known = ref _chunks[view.Chunk.Id];

@@ -174,7 +174,7 @@ internal abstract class ToolShell : UiOverlay
     private void OnFocusChanged(bool focused) =>
         _isCommandLeft = _isCommandRight = _isShiftLeft = _isShiftRight = _isAltLeft = _isAltRight = false; // nobody says when they are let go of now
 
-    internal override void Process(float delta) => Tips.Update(delta);
+    internal override void Process(double delta) => Tips.Update((float)delta);
 
     /// <summary>Has to see every event first. True when it took it.</summary>
     internal override bool HandleInput(InputEvent inputEvent)

@@ -35,7 +35,7 @@ public static partial class Audio3D
         emitter.AttenuationModel = (AttenuationModel)values.Get(s_model, (int)AttenuationModel.Inverse);
         emitter.LowPassAtMaxDistance = values.Get(s_lowPass, true) ? LowPassHz : 0f;
         emitter.DopplerTracking = values.Get(s_doppler, true);
-        orbit.Angle += float.DegreesToRadians(values.Get(s_speed, 40f)) * time.Value.Delta;
+        orbit.Angle += float.DegreesToRadians(values.Get(s_speed, 40f)) * (float)time.Value.Delta;
         place.Translation = new Vector3(MathF.Cos(orbit.Angle) * orbit.Radius, place.Translation.Y, MathF.Sin(orbit.Angle) * orbit.Radius);
     }
 

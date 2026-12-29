@@ -167,10 +167,11 @@ internal sealed class StreamedCell(StreamedCells cells, ResourceHandle<StreamedC
         }
 
         var error = _worker.Exception?.GetBaseException();
-        if (error is not (null or OperationCanceledException))
+        if (error is not (null or OperationCanceledException) && !_cancel.IsCancellationRequested)
             Log.Error($"[Streaming] The cell {place.X}, {place.Y} of '{cells.ResourcePath}' cannot be loaded: {error.Message}");
         Release();
-        State = StreamedCellState.Failed;
+        // One that was told to stop and is wanted again by now has nothing wrong with it: it is read again at once.
+        State = _cancel.IsCancellationRequested ? StreamedCellState.Gone : StreamedCellState.Failed;
     }
 
     /// <summary>Spawns the next slice.</summary>

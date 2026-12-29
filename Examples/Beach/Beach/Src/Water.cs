@@ -236,5 +236,5 @@ public static partial class WaterSystems
 {
     [System]
     [With(typeof(WaterPatch))]
-    private static void Advance(ResMut<Water> water, Res<ScheduleTime> time) => water.Value.Advance(time.Value.Delta);
+    private static void Advance(ResMut<Water> water, Res<ScheduleTime> time) => water.Value.Advance((float)time.Value.Delta);
 }

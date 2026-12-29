@@ -245,7 +245,7 @@ internal static partial class EntityWalkSystems
     {
         transform.Translation += velocity.Safe * time.Value.Delta;
         var to = goal.Value - transform.Translation;
-        var speed = MathF.Min(100f, to.Length() / time.Value.Delta);
+        var speed = MathF.Min(100f, to.Length() / (float)time.Value.Delta);
         velocity.Preferred = speed > 0.01f ? Vector2.Normalize(to) * speed : Vector2.Zero;
     }
 }
@@ -258,6 +258,6 @@ internal static partial class CrowdSystems
         transform.Translation += velocity.Safe * time.Value.Delta;
         var to = agent.State == PathAgentState.Following ? agent.Next - transform.Translation : Vector2.Zero;
         var distance = to.Length();
-        velocity.Preferred = distance < 0.01f ? Vector2.Zero : to / distance * MathF.Min(90f, distance / time.Value.Delta);
+        velocity.Preferred = distance < 0.01f ? Vector2.Zero : to / distance * MathF.Min(90f, distance / (float)time.Value.Delta);
     }
 }

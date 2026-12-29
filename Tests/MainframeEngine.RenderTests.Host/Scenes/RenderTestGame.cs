@@ -50,7 +50,7 @@ public abstract class RenderTestGame : Engine
         EnableValidation = !host.NoValidation,
         EnableFrameCapture = true,
         VSync = false,
-        FixedDeltaTime = 1f / 60f,
+        FixedDeltaTime = 1.0 / 60,
         MaxFrames = host.MaxFrames,
         // The silent null device: CI machines have no audio device, and render tests should not make noise.
         Audio = new AudioOptions { Device = AudioDeviceMode.Null, BusLayoutPath = null },

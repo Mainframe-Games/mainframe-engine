@@ -204,21 +204,17 @@ public sealed class SaveServerTests : SaveTestBase
         Assert.False(slots.Single(s => s.Slot == "bad").IsReadable);
     }
 
-    public enum Damage { Truncated, FlippedByte, BadJson, FailedMigration }
+    public enum Damage { Truncated, FlippedByte }
 
     [Theory]
     [InlineData(Damage.Truncated)]
     [InlineData(Damage.FlippedByte)]
-    [InlineData(Damage.BadJson)]
-    [InlineData(Damage.FailedMigration)]
     public void ADamagedSlotIsQuarantinedAndRecoveredFromTheBackup(Damage damage)
     {
-        var v2 = new SaveSchema<TestSave>(SaveTestJson.Default.TestSave, 2,
-            new JsonMigration(1, static root => throw new InvalidOperationException("this migration is broken")));
         using var server = CreateServer();
-        Assert.True(server.Save("slot1", Data("first"), v2).IsOk);
+        Assert.True(server.Save("slot1", Data("first"), Schema).IsOk);
         Thread.Sleep(5);
-        Assert.True(server.Save("slot1", Data("second"), v2).IsOk);
+        Assert.True(server.Save("slot1", Data("second"), Schema).IsOk);
         var main = PathOf("slot1.mfsave");
         var bak1 = File.ReadAllBytes(PathOf("slot1.mfsave.bak1"));
 
@@ -233,29 +229,76 @@ public sealed class SaveServerTests : SaveTestBase
                 bytes[^5] ^= 0x20;
                 File.WriteAllBytes(main, bytes);
                 break;
-            case Damage.BadJson:
-                var junk = "{\"name\": \"half"u8.ToArray(); // valid checksum, invalid JSON
-                var header = new SaveHeader { Kind = SaveFile.Kind, Format = 1, Slot = "slot1", Version = 2, SavedUtc = DateTimeOffset.UtcNow, PayloadBytes = junk.Length, Sha256 = SaveFile.Hash(junk) };
-                File.WriteAllBytes(main, SaveFile.Build(header, junk));
-                break;
-            case Damage.FailedMigration:
-                Assert.True(server.Save("slot1", new OldSave("old"), new SaveSchema<OldSave>(SaveTestJson.Default.OldSave, 1)).IsOk); // v1 payload; bak1 is "second"
-                bak1 = File.ReadAllBytes(PathOf("slot1.mfsave.bak1"));
-                break;
         }
 
         var damaged = File.ReadAllBytes(main);
-        var load = server.Load("slot1", v2);
+        var load = server.Load("slot1", Schema);
 
         Assert.Equal(LoadStatus.RecoveredFromBackup, load.Status);
         Assert.True(load.IsOk);
-        Assert.Equal(damage == Damage.FailedMigration ? "second" : "first", load.Data!.Name);
+        Assert.Equal("first", load.Data!.Name);
         Assert.NotNull(load.Error);
         Assert.Equal(load.Info!.SavedUtc, server.ListSlots().Single().SavedUtc);
         var corrupt = Assert.Single(Directory.GetFiles(Root, "slot1.mfsave.corrupt-*"));
         Assert.Equal(damaged, File.ReadAllBytes(corrupt)); // kept for support, never deleted
         Assert.Equal(bak1, File.ReadAllBytes(main));       // the backup is the slot again
-        Assert.Equal(LoadStatus.Ok, server.Load("slot1", v2).Status);
+        Assert.Equal(LoadStatus.Ok, server.Load("slot1", Schema).Status);
+    }
+
+    // An update with a mistake in it must not put the player's newest save aside for an older one.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // a payload that the type cannot hold
+    public void ASaveThatThisBuildCannotReadStaysWhereItIsForTheNextBuild(bool isBadJson)
+    {
+        var broken = new SaveSchema<TestSave>(SaveTestJson.Default.TestSave, 2,
+            new JsonMigration(1, static root => throw new InvalidOperationException("this migration is broken")));
+        var v1 = new SaveSchema<OldSave>(SaveTestJson.Default.OldSave, 1);
+        using var server = CreateServer();
+        Assert.True(server.Save("slot1", new OldSave("older"), v1).IsOk);
+        Assert.True(server.Save("slot1", new OldSave("newest"), v1).IsOk);
+        var main = PathOf("slot1.mfsave");
+        if (isBadJson)
+        {
+            var junk = "{\"name\": \"half"u8.ToArray(); // valid checksum, invalid JSON
+            var header = new SaveHeader { Kind = SaveFile.Kind, Format = 1, Slot = "slot1", Version = 2, SavedUtc = DateTimeOffset.UtcNow, PayloadBytes = junk.Length, Sha256 = SaveFile.Hash(junk) };
+            File.WriteAllBytes(main, SaveFile.Build(header, junk));
+        }
+
+        var before = File.ReadAllBytes(main);
+        var load = server.Load("slot1", broken);
+
+        Assert.Equal(LoadStatus.Unreadable, load.Status);
+        Assert.False(load.IsOk);
+        Assert.NotNull(load.Error);
+        Assert.Equal(before, File.ReadAllBytes(main));
+        Assert.Empty(Directory.GetFiles(Root, "*.corrupt-*"));
+        if (isBadJson)
+            return;
+
+        var hotfixed = new SaveSchema<TestSave>(SaveTestJson.Default.TestSave, 2,
+            new JsonMigration(1, static _ => { }));
+        var again = server.Load("slot1", hotfixed);
+        Assert.Equal(LoadStatus.Ok, again.Status);
+        Assert.Equal("newest", again.Data!.Name);
+    }
+
+    [Fact]
+    public void ASaveThatThisBuildCannotReadOutlivesTheSavesThatFollow()
+    {
+        var broken = new SaveSchema<TestSave>(SaveTestJson.Default.TestSave, 2,
+            new JsonMigration(1, static root => throw new InvalidOperationException("this migration is broken")));
+        using var server = CreateServer();
+        server.Save("slot1", new OldSave("months of play"), new SaveSchema<OldSave>(SaveTestJson.Default.OldSave, 1));
+        var before = File.ReadAllBytes(PathOf("slot1.mfsave"));
+        Assert.Equal(LoadStatus.Unreadable, server.Load("slot1", broken).Status);
+
+        for (var i = 0; i < 5; i++) // more than there are backups
+            Assert.True(server.Save("slot1", Data($"new game {i}"), Schema).IsOk);
+
+        Assert.Equal(before, File.ReadAllBytes(Assert.Single(Directory.GetFiles(Root, "slot1.mfsave.unreadable-*"))));
+        Assert.Equal("new game 4", server.Load("slot1", Schema).Data!.Name);
+        Assert.Single(server.ListSlots());
     }
 
     [Fact]

@@ -25,7 +25,7 @@ internal sealed unsafe class StateHash(World world)
     private static ulong[] s_nameHashes = [];
 
     private Known[] _known = [];
-    private uint _since;
+    private ulong _since;
 
     /// <summary>The world it is of.</summary>
     public World World => world;

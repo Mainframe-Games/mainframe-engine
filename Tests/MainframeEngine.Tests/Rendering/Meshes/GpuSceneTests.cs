@@ -135,7 +135,7 @@ public sealed class GpuSceneTests : IDisposable
         _world.Write(_rows[1], Matrix4x4.Identity, default, default, 2, moves: true);
         Assert.NotEqual(before[1], Revisions()[1]);
 
-        uint[] Revisions() => [.. _rows.Select(r => _world.ChunkAt(0).ReadColumn<RenderInstance>().ToArray().Single(i => i.Slot == _rows.IndexOf(r)).Revision)];
+        ulong[] Revisions() => [.. _rows.Select(r => _world.ChunkAt(0).ReadColumn<RenderInstance>().ToArray().Single(i => i.Slot == _rows.IndexOf(r)).Revision)];
     }
 
     [Fact]

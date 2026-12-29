@@ -21,10 +21,10 @@ public struct DayCycle(Entity sun, Entity moon) : IEntityReferences
     public Entity Moon = moon;
 
     /// <summary>Hours since midnight. It goes on from 24 at 0.</summary>
-    public float TimeOfDay = 12f;
+    public double TimeOfDay = 12;
 
     /// <summary>Real seconds that a day takes; 0 stops the clock.</summary>
-    public float DayLengthSeconds;
+    public double DayLengthSeconds;
 
     /// <summary>Degrees north of the equator.</summary>
     public float Latitude = 40f;
@@ -69,7 +69,7 @@ public struct DayCycle(Entity sun, Entity moon) : IEntityReferences
     public float Daylight { readonly get; private set; }
 
     /// <summary>The <see cref="TimeOfDay"/> of the last step.</summary>
-    public float StepTimeOfDay { readonly get; private set; }
+    public double StepTimeOfDay { readonly get; private set; }
 
     /// <summary>How often the lights changed.</summary>
     public long SunSteps { readonly get; private set; }
@@ -88,27 +88,27 @@ public struct DayCycle(Entity sun, Entity moon) : IEntityReferences
     internal readonly record struct Lights(Quaternion SunTurn, Vector3 SunColor, float SunEnergy, Vector4 SkyIlluminance, Quaternion MoonTurn, Vector3 MoonColor, float MoonEnergy, bool SunCasts);
 
     /// <summary>Hours from 0 to 24.</summary>
-    internal static float Wrap(float hours)
+    internal static double Wrap(double hours)
     {
-        var t = hours - 24f * MathF.Floor(hours / 24f);
-        return t is >= 24f or < 0f ? 0f : t;
+        var t = hours - 24 * Math.Floor(hours / 24);
+        return t is >= 24 or < 0 ? 0 : t;
     }
 
     /// <summary>Lets time pass.</summary>
-    internal void Advance(float delta)
+    internal void Advance(double delta)
     {
-        if (DayLengthSeconds > 0f)
-            TimeOfDay = Wrap(TimeOfDay + 24f * delta / DayLengthSeconds);
+        if (DayLengthSeconds > 0)
+            TimeOfDay = Wrap(TimeOfDay + 24 * delta / DayLengthSeconds);
     }
 
     /// <summary>Whether the sun has moved far enough, or something was set.</summary>
     internal readonly bool IsDue()
     {
-        if (!float.IsFinite(TimeOfDay))
+        if (!double.IsFinite(TimeOfDay))
             return false;
         if (_applied != SettingsNow)
             return true;
-        var cos = Math.Clamp(Vector3.Dot(SolarPosition.SunDirection(Wrap(TimeOfDay), Latitude, DayOfYear, NorthDegrees), _lastSun), -1f, 1f);
+        var cos = Math.Clamp(Vector3.Dot(SolarPosition.SunDirection((float)Wrap(TimeOfDay), Latitude, DayOfYear, NorthDegrees), _lastSun), -1f, 1f);
         return MathF.Acos(cos) * (180f / MathF.PI) >= SunStepDegrees;
     }
 
@@ -117,11 +117,12 @@ public struct DayCycle(Entity sun, Entity moon) : IEntityReferences
     /// <summary>Works out the lights, and gives the environment its night.</summary>
     internal Lights Step(SceneEnvironment? environment)
     {
-        var hours = Wrap(TimeOfDay);
+        var now = Wrap(TimeOfDay);
+        var hours = (float)now; // enough for an angle: a tenth of a second
         var sunDir = SolarPosition.SunDirection(hours, Latitude, DayOfYear, NorthDegrees);
         _applied = SettingsNow;
         _lastSun = sunDir;
-        StepTimeOfDay = hours;
+        StepTimeOfDay = now;
         SunSteps++;
 
         var elevation = Elevation(sunDir);

@@ -95,7 +95,7 @@ internal sealed class AssetHotReload : IHotReload
     /// <summary>Whether shaders are being compiled, which are reloaded when they are done.</summary>
     public bool IsBuilding => _shaders.IsBuilding;
 
-    public void Update(float delta)
+    public void Update(double delta)
     {
         RememberScene();
         _music.Update(delta, null);

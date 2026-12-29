@@ -37,6 +37,7 @@ The node tree is gone since [#381](https://github.com/Mainframe-Games/mainframe-
 | `Session.Node`, `NodeType`, `Callback` of a `CrashReport` | `System` and `Schedule` ([Crash reporting](../../tools/crash-reporting.md#capture-points)) | A tool that reads `report.json` finds `system` and `schedule` | |
 | `RequestTree` and `Tree` of the editor link | `RequestEntities` and `RequestEntity` | Protocol 9 | |
 | Autoloads | What the game's [setup](../../engine/project-and-gamehost.md#a-game-of-systems) makes: resources, entities and systems | The setup runs after a start scene of entities is loaded, not before | [MF2014](#MF2014) |
+| A `float` delta | A `double`: [`(float)`](../../engine/double-precision.md#time) where a float is needed, `ScheduleTime.Elapsed` for a clock | Last digits differ | [MF2015](#MF2015) |
 | `Timer` | [`Countdown`](../../engine/ecs.md#countdowns) | `TimedOut` for one step instead of a signal | `mfe scene upgrade`, with `Autostart` |
 | `StaticBody3D`, `RigidBody3D`, `AnimatableBody3D`, `CollisionShape3D` and their 2D twins | [`Body3D`, `Collider3D`, `BodyVelocity3D`](../../physics/physics.md#bodies-of-entities), `Body2D` and so on | One collider for a body: several shapes are a `CompoundShape3D`. `Freeze` is another `Mode`; `Teleport` is a written `LocalTransform`; `ApplyImpulse` is on the space, or a changed velocity; the drawn place is in `GlobalTransform` | `mfe scene upgrade` |
 | `CharacterBody3D`, `CharacterBody2D`, `MoveAndSlide` | [`Character3D`, `Character2D`](../../physics/physics.md#characters-of-entities) on a kinematic body; a system writes its velocity in `FixedUpdate` | The step after the system moves it, so `OnFloor` and the others are of the step before. `Velocity` has gravity added by the system, as before | `mfe scene upgrade`; the system is the game's |
@@ -584,3 +585,36 @@ Remove `autoloads` from `project.mfproj`. Until then every start logs an error t
 
 **Sameness:** entities of the setup stay when the scene changes, as autoloads did. A start scene of entities is loaded first, so the setup finds its entities; with the loading
 screen, what the setup makes appears after it.
+
+<a id="MF2015"></a>
+
+### MF2015: The delta is a double
+
+**Why:** a clock that adds up floats stops being exact after some hours. Time is counted in doubles, and there are
+[vectors of doubles](../../engine/double-precision.md).
+
+**Before:**
+
+```csharp
+protected override void OnProcess(GameTime time) => _angle += Speed * time.DeltaTime;      // float
+```
+
+**After:**
+
+```csharp
+[System]
+static void Turn(ref Dial dial, Res<ScheduleTime> time) => dial.Angle += dial.Speed * (float)time.Value.Delta;
+```
+
+| 1.x | 2.0 |
+|---|---|
+| `GameTime.DeltaTime`, `EngineOptions.FixedDeltaTime`, `SceneTree.ProcessDeltaTime`, `PhysicsDeltaTime`, a timer's seconds | `double` |
+| `velocity * delta` with a `Vector2` or `Vector3` | The same: the result stays a float vector |
+| `_time += delta` in a game | `Res<ScheduleTime>` has the game's clock: `Elapsed` |
+| `DayNightCycle.TimeOfDay`, `DayLengthSeconds` | `double`, in `DayCycle` |
+| `LoadStatus.Corrupt` for a save whose migration fails | `LoadStatus.Unreadable`: the file stays where it is |
+
+**Automated:** nothing. The compiler names each place (CS0266, CS1503); add `(float)`, or make the field a double.
+
+**Sameness:** the numbers differ in their last digits, so a replay recorded in 1.x can part from 2.0 after a while. `mfe upgrade verify` runs the game with `--float-delta`, which rounds the delta as 1.x did.
+Recordings with state hashes from a 2.0 preview part at once, because countdowns and day cycles have other bytes: record them again.

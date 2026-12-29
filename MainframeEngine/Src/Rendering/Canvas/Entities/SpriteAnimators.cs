@@ -75,7 +75,7 @@ namespace MainframeEngine
         private readonly HashSet<(ResourceHandle<SpriteFrames>, StringName)> _reported = [];
 
         /// <summary>Plays on by <paramref name="delta"/> seconds.</summary>
-        public void Advance(float delta)
+        public void Advance(double delta)
         {
             if (_query.IsEmpty)
                 return;

@@ -40,7 +40,7 @@ public sealed partial class MultiplayerApi
         _lastServerMessage = _time;
     }
 
-    private void ClientProcess(float delta)
+    private void ClientProcess(double delta)
     {
         // Lifecycle: the handshake must finish, and the server must keep talking (snapshots every tick).
         if (!_welcomed && _time - _clientStartedAt > HandshakeTimeout)
@@ -107,7 +107,7 @@ public sealed partial class MultiplayerApi
             Disconnected?.Invoke(reason);
     }
 
-    private void AdvanceClock(float delta)
+    private void AdvanceClock(double delta)
     {
         if (_clockStarted)
             _serverTickEstimate += delta * _serverTickRate;

@@ -47,7 +47,7 @@ public sealed partial class SaveServer : IFrameServer
     /// <summary>How long a save waits for its thumbnail frame before it is written without one.</summary>
     private static readonly TimeSpan CaptureTimeout = TimeSpan.FromSeconds(2);
 
-    private static readonly TimeSpan DisposeFlushTimeout = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan DisposeFlushTimeout = TimeSpan.FromSeconds(5);
 
     private readonly SceneTree? _tree;
     private readonly Lock _storageLock = new();
@@ -61,6 +61,7 @@ public sealed partial class SaveServer : IFrameServer
     private readonly Action<FrameCapture> _onCaptured;
     private readonly ArrayBufferWriter<byte> _serializeBuffer = new(4096);                    // main thread
     private Utf8JsonWriter? _serializeWriter;
+    private readonly Dictionary<string, List<string>> _unread = []; // under _storageLock: whole copies of a slot that this build could not read
     private volatile IReadOnlyList<SaveSlotInfo>? _slots;
     private int _completed;
     private double _playTimeSeconds;
@@ -415,6 +416,7 @@ public sealed partial class SaveServer : IFrameServer
                     return new SaveResult(slot, SaveStatus.TooLarge, $"The save header is over {SaveFile.MaxHeaderBytes} bytes.", null);
 
                 // 2. Temp file, flush to disk, rotate backups, replace.
+                KeepUnread(slot);
                 Storage.WriteDurable(MainPath(slot), file, Options.Backups);
                 _slots = null;
             }
@@ -473,13 +475,19 @@ public sealed partial class SaveServer : IFrameServer
         var main = MainPath(slot);
         lock (_storageLock)
         {
+            _unread.Remove(slot);
             var first = TryLoadCopy(main, slot, schema);
             switch (first.Status)
             {
                 case LoadStatus.Ok:
                     return new SaveLoad<T>(LoadStatus.Ok, first.Data, first.Info, null);
+                case LoadStatus.Unreadable:
+                    Log.Error($"[Saves] Slot '{slot}' is whole, but this build cannot read it: {first.Error}");
+                    goto case LoadStatus.TooNew;
                 case LoadStatus.TooNew:
                 case LoadStatus.IoError:
+                    if (first.Status != LoadStatus.IoError)
+                        _unread[slot] = [main];
                     return new SaveLoad<T>(first.Status, default, first.Info, first.Error);
             }
 
@@ -493,6 +501,7 @@ public sealed partial class SaveServer : IFrameServer
             }
 
             var errors = damage;
+            var isUnreadable = false;
             var candidates = new List<string>(Options.Backups + 1) { DurableFile.TempPath(main) };
             for (var i = 1; i <= Options.Backups; i++)
                 candidates.Add(DurableFile.BackupPath(main, i));
@@ -503,12 +512,21 @@ public sealed partial class SaveServer : IFrameServer
                     continue;
                 if (copy.Status != LoadStatus.Ok)
                 {
+                    isUnreadable |= copy.Status == LoadStatus.Unreadable;
+                    if (copy.Status is LoadStatus.Unreadable or LoadStatus.TooNew)
+                    {
+                        if (!_unread.TryGetValue(slot, out var unread))
+                            _unread[slot] = unread = [];
+                        unread.Add(candidate);
+                    }
+
                     errors = errors is null ? $"{candidate}: {copy.Error}" : $"{errors}; {candidate}: {copy.Error}";
                     continue;
                 }
 
                 try
                 {
+                    KeepUnread(slot);
                     Storage.WriteDurable(main, copy.File, 0);
                     _slots = null;
                 }
@@ -524,7 +542,7 @@ public sealed partial class SaveServer : IFrameServer
 
             return errors is null
                 ? new SaveLoad<T>(LoadStatus.NotFound, default, null, $"No save in slot '{slot}'.")
-                : new SaveLoad<T>(LoadStatus.Corrupt, default, null, errors);
+                : new SaveLoad<T>(isUnreadable ? LoadStatus.Unreadable : LoadStatus.Corrupt, default, null, errors);
         }
     }
 
@@ -570,9 +588,18 @@ public sealed partial class SaveServer : IFrameServer
                 $"The save has payload version {header.Version}; this build reads up to {schema.Version}.", []);
         }
 
+        ReadOnlyMemory<byte> payload;
         try
         {
-            var payload = SaveFile.OpenPayload(file, payloadOffset, header, Options.MaxBytes);
+            payload = SaveFile.OpenPayload(file, payloadOffset, header, Options.MaxBytes);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return Corrupt<T>(e.Message);
+        }
+
+        try
+        {
             T? data;
             if (header.Version == schema.Version)
             {
@@ -590,8 +617,8 @@ public sealed partial class SaveServer : IFrameServer
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            // Bad JSON, a payload the type cannot hold, or a migration step that threw: all leave the copy unusable.
-            return Corrupt<T>(e is JsonException ? $"the payload is not valid: {e.Message}" : e.Message);
+            // The checksum has just matched, so this is what the game wrote: a payload the type cannot hold, or a migration step that threw.
+            return new LoadAttempt<T>(LoadStatus.Unreadable, default, slotInfo, e is JsonException ? $"the payload is not valid: {e.Message}" : e.Message, []);
         }
     }
 
@@ -639,6 +666,25 @@ public sealed partial class SaveServer : IFrameServer
         }
     }
 
+    // Under _storageLock, before the slot is written: a copy of what this build could not read, for one that can. The new save would push it out of the
+    // backups. Throws when it cannot be written, so the save fails instead.
+    private void KeepUnread(string slot)
+    {
+        if (!_unread.TryGetValue(slot, out var paths))
+            return;
+        foreach (var path in paths)
+        {
+            using var stream = Storage.OpenRead(path);
+            if (stream is null)
+                continue;
+            var target = UniqueAside(path, "unreadable");
+            Storage.WriteDurable(target, ReadAll(stream, SaveFile.MaxHeaderBytes + 1 + Options.MaxBytes), 0);
+            Log.Warning($"[Saves] Slot '{slot}' is written over a save that this build could not read; that one is kept as {target}.");
+        }
+
+        _unread.Remove(slot);
+    }
+
     // Under _storageLock: path.{suffix}-{utc} that does not exist yet.
     private string UniqueAside(string path, string suffix)
     {
@@ -654,7 +700,7 @@ public sealed partial class SaveServer : IFrameServer
     // ----------------------------------------------------------------------------------------------------
 
     /// <summary>
-    /// Deletes <paramref name="slot"/>: its file, temp file, backups and thumbnail (damaged and conflict copies are kept).
+    /// Deletes <paramref name="slot"/>: its file, temp file, backups and thumbnail (damaged, unreadable and conflict copies are kept).
     /// Waits for queued saves first. False when there was nothing to delete.
     /// </summary>
     public bool Delete(string slot)

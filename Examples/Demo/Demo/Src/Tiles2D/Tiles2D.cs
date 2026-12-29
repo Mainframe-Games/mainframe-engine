@@ -85,11 +85,11 @@ public static partial class Tiles2D
         if (!pages.Value[scene.Value["panel"]].Get(s_chase, true) || agent.State != PathAgentState.Following || Vector2.Distance(place.Translation, agent.Target) <= shadow.CatchDistance)
             return;
         var way = agent.Next - place.Translation;
-        var stride = shadow.Speed * time.Value.Delta;
+        var stride = shadow.Speed * (float)time.Value.Delta;
         if (way.Length() > stride)
             way = Vector2.Normalize(way) * stride;
         place.Translation += way;
-        shadow.Going = way / time.Value.Delta;
+        shadow.Going = way / (float)time.Value.Delta;
     }
 
     [System]

@@ -129,7 +129,7 @@ public sealed class SettingsMenu : UiOverlay
 
     // Display revert prompt: the mode and size before an unconfirmed change.
     private bool _revertPending;
-    private float _revertLeft;
+    private double _revertLeft;
     private WindowMode _revertMode;
     private Vector2I? _revertSize;
     private string _revertText = "";
@@ -275,12 +275,12 @@ public sealed class SettingsMenu : UiOverlay
         _model?.DirtyAll();
     }
 
-    internal override void Process(float delta)
+    internal override void Process(double delta)
     {
         _capture.Process(delta);
         if (!_revertPending)
             return;
-        var before = (int)MathF.Ceiling(_revertLeft);
+        var before = (int)Math.Ceiling(_revertLeft);
         _revertLeft -= delta;
         if (_revertLeft <= 0f)
         {
@@ -288,7 +288,7 @@ public sealed class SettingsMenu : UiOverlay
             return;
         }
 
-        var seconds = (int)MathF.Ceiling(_revertLeft);
+        var seconds = (int)Math.Ceiling(_revertLeft);
         if (seconds != before)
         {
             _revertText = Tr.N("Reverting in {0} second", "Reverting in {0} seconds", seconds);

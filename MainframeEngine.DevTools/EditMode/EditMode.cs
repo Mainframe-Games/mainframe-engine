@@ -167,8 +167,9 @@ internal sealed class EditMode : IEngineTool
             Camera.Frame(box.IsEmpty ? new Aabb(place.Translation - new Vector3(0.5f), place.Translation + new Vector3(0.5f)) : box.Transform(place));
     }
 
-    public void Update(float delta)
+    public void Update(double delta)
     {
+        var seconds = (float)delta;
         Inspector.UpdateRecipes();
         if (!IsOpen)
             return;
@@ -187,12 +188,12 @@ internal sealed class EditMode : IEngineTool
         _tree.Frames.Request(); // a game that draws on demand draws every frame meanwhile
         TakePick();
         if (IsLooking)
-            Camera.Fly(FlyDirection(), IsDown(Key.ShiftLeft, Key.ShiftRight), delta);
-        Entities.Update(delta);
+            Camera.Fly(FlyDirection(), IsDown(Key.ShiftLeft, Key.ShiftRight), seconds);
+        Entities.Update(seconds);
         UpdateHandles();
-        Inspector.Update(Selected, delta);
+        Inspector.Update(Selected, seconds);
         Review.Update();
-        _panels?.Update(delta);
+        _panels?.Update(seconds);
         DrawSelection();
     }
 

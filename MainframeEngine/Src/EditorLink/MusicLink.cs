@@ -19,7 +19,7 @@ internal sealed class MusicLink(SceneTree tree)
     public const float ReportInterval = 0.1f;
 
     private readonly List<Reload> _reloads = [];
-    private float _sinceReport = ReportInterval;
+    private double _sinceReport = ReportInterval;
     private int _reportedHash;
     private bool _mustReport;
 
@@ -68,7 +68,7 @@ internal sealed class MusicLink(SceneTree tree)
     }
 
     /// <summary>Once per frame: finishes reloads and, while watched, reports at <see cref="ReportInterval"/>.</summary>
-    public void Update(float delta, EditorLinkClient? link)
+    public void Update(double delta, EditorLinkClient? link)
     {
         if (_reloads.Count > 0)
             UpdateReloads();

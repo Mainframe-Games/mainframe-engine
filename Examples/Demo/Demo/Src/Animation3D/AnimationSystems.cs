@@ -143,7 +143,7 @@ public static partial class AnimationSystems
             }
         }
 
-        var step = time.Value.Delta / Fade;
+        var step = (float)time.Value.Delta / Fade;
         ragdoll.DriveStrength = Math.Clamp(dummy.Active ? 1f : 0f, ragdoll.DriveStrength - step, ragdoll.DriveStrength + step);
         ragdoll.HoldStrength = ragdoll.DriveStrength;
 
@@ -166,7 +166,7 @@ public static partial class AnimationSystems
     [System(Schedule.FixedUpdate)]
     private static void GoRound(ref LocalTransform place, ref BodyVelocity3D velocity, ref Animator animator, ref Rounds rounds, Res<ScheduleTime> time)
     {
-        var delta = time.Value.Delta;
+        var delta = (float)time.Value.Delta;
         var motion = Vector3.Transform(animator.RootPosition, place.Rotation) / delta;
         velocity.Linear = motion with { Y = velocity.Linear.Y - 9.81f * delta };
         place.Rotation = Quaternion.Normalize(place.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, animator.RootYaw));
@@ -214,7 +214,7 @@ public static partial class AnimationSystems
     [System]
     private static void Flicker(ref OmniLightSource lamp, ref Flickers flickers, EventReader<ClipEvent> events, Res<ScheduleTime> time)
     {
-        flickers.Since += time.Value.Delta;
+        flickers.Since += (float)time.Value.Delta;
         foreach (ref readonly var it in events)
         {
             if (it.Name == s_flicker)

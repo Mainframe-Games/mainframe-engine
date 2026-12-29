@@ -81,7 +81,7 @@ public static partial class WorldUiSystems
     private static void Walk(ref LocalTransform place, ref Stroll walk, ref UiMarker plate, Res<ScheduleTime> time)
     {
         var start = walk.Start ??= place.Translation;
-        walk.Time += time.Value.Delta;
+        walk.Time += (float)time.Value.Delta;
         var (sin, cos) = MathF.SinCos(walk.Time * walk.Speed / walk.Range);
         place.Translation = start + new Vector3(sin * walk.Range, 0, 0);
         walk.Velocity = cos * walk.Speed;
@@ -155,7 +155,7 @@ public static partial class WorldUiSystems
         camera.BeforeAiming = null;
         if (!switches.Value.Orbit)
             return;
-        camera.Angle += time.Value.Delta * 0.25f;
+        camera.Angle += (float)time.Value.Delta * 0.25f;
         var radius = new Vector2(start.Translation.X, start.Translation.Z).Length();
         place.Translation = new Vector3(MathF.Sin(camera.Angle) * radius, start.Translation.Y, MathF.Cos(camera.Angle) * radius);
         place.Rotation = EntityBuild.Facing(place.Translation, new Vector3(0, 1.5f, 0));
@@ -167,7 +167,7 @@ public static partial class WorldUiSystems
         foreach (ref readonly var it in actions)
             gate.Open ^= it.Action == s_gate;
         var closed = gate.Closed ??= place.Translation.Y;
-        var step = time.Value.Delta * 2.5f;
+        var step = (float)time.Value.Delta * 2.5f;
         place.Translation.Y += Math.Clamp(closed + (gate.Open ? gate.Lift : 0f) - place.Translation.Y, -step, step);
     }
 

@@ -43,6 +43,32 @@ public class CanvasRenderTests
         Assert.False(image.Pixels[i] == 77 && image.Pixels[i + 1] == 77 && image.Pixels[i + 2] == 77, "the rest strip is missing");
     }
 
+    // 300 materials drawn at once, then 300 others while the GPU still reads the first, then the first again after their descriptor sets have gone.
+    [Fact]
+    public void ACanvasTakesAnyNumberOfMaterials()
+    {
+        var result = HostRunner.Run("canvas-many-materials", Output("canvas-many-materials"), "--capture", "4,420,764", "--size", "320x240", "--hidden");
+        Gates.AssertValidationClean(result);
+
+        var first = Png.ReadRgba8(result.Captures.Single(c => c.Frame == 4).Path);
+        var later = Png.ReadRgba8(result.Captures.Single(c => c.Frame == 420).Path);
+        var back = Png.ReadRgba8(result.Captures.Single(c => c.Frame == 764).Path);
+        var cell = first.Width / CanvasManyMaterialsScene.Columns;
+        for (var row = 0; row < CanvasManyMaterialsScene.Rows; row++)
+        {
+            for (var column = 0; column < CanvasManyMaterialsScene.Columns; column++)
+            {
+                var i = ((((row * cell) + (cell / 2)) * first.Width) + (column * cell) + (cell / 2)) * 4;
+                Assert.Equal((row, column) == (0, 0) ? 0 : 1, Strongest(first, i));
+                Assert.Equal(2, Strongest(later, i));
+                Assert.Equal(Strongest(first, i), Strongest(back, i));
+            }
+        }
+
+        static int Strongest(PngImage image, int i) =>
+            image.Pixels[i] > 150 ? 0 : image.Pixels[i + 1] > 150 ? 1 : image.Pixels[i + 2] > 150 ? 2 : -1;
+    }
+
     [Fact]
     public void CanvasGroupsFadeAsOneImageLikeGodot()
     {

@@ -35,7 +35,7 @@ public sealed class LoadingScreen : UiOverlay
     private int _percent = -1;
     private string _stage = "";
     private string _title = "";
-    private float _fade = -1f; // < 0: not fading; else seconds into the fade
+    private double _fade = -1; // < 0: not fading; else seconds into the fade
 
     /// <summary>A screen that is still to be shown.</summary>
     /// <param name="source">The document (<c>.rml</c>); null for <see cref="DefaultSource"/>.</param>
@@ -109,9 +109,9 @@ public sealed class LoadingScreen : UiOverlay
 
     private protected override void OnClosed(SceneTree tree) => tree.RemoveLoadingScreen();
 
-    internal override void Process(float delta)
+    internal override void Process(double delta)
     {
-        delta = Math.Max(0f, delta);
+        var step = (float)Math.Max(0, delta);
         Read(out var target, out var stage);
         var done = Load is { IsCompleted: true };
         if (done && Load!.IsDone)
@@ -120,7 +120,7 @@ public sealed class LoadingScreen : UiOverlay
         // Glide towards the target (never back): fast enough to keep up, smooth enough not to jump between stages.
         var previous = _shown;
         if (target > _shown)
-            _shown = Math.Min(target, _shown + Math.Max((target - _shown) * Math.Min(1f, delta * 6f), delta * 0.08f));
+            _shown = Math.Min(target, _shown + Math.Max((target - _shown) * Math.Min(1f, step * 6f), step * 0.08f));
         if (done)
             _shown = Math.Max(_shown, target);
         var percent = Percent(_shown);
@@ -170,10 +170,10 @@ public sealed class LoadingScreen : UiOverlay
         View.Modal = false; // the game gets input while the screen fades
     }
 
-    private void AdvanceFade(float delta)
+    private void AdvanceFade(double delta)
     {
         _fade += delta;
-        var alpha = FadeSeconds <= 0f ? 0f : 1f - Math.Clamp(_fade / FadeSeconds, 0f, 1f);
+        var alpha = FadeSeconds <= 0f ? 0f : 1f - (float)Math.Clamp(_fade / FadeSeconds, 0, 1);
         if (View.IsLoaded)
             View.Document.AsElement().SetProperty("opacity", alpha.ToString("0.###", CultureInfo.InvariantCulture));
         if (alpha <= 0f)

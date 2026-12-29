@@ -67,8 +67,8 @@ public static partial class ShaderShowSystems
         now.Animate = values.Get(s_animate, true);
         now.Dissolve = values.Get(s_dissolve, 0.4f);
         now.Wind = values.Get(s_wind, 0.4f);
-        now.Time += time.Value.Delta;
-        now.Flash = MathF.Max(0f, now.Flash - time.Value.Delta / FlashSeconds);
+        now.Time += (float)time.Value.Delta;
+        now.Flash = MathF.Max(0f, now.Flash - (float)time.Value.Delta / FlashSeconds);
         foreach (ref readonly var it in actions)
         {
             if (it.Action == s_hit)

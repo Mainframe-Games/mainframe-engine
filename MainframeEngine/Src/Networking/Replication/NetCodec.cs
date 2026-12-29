@@ -33,6 +33,21 @@ public static class NetCodec
     public static void Write(NetBufferWriter w, Vector2 v) => w.Write(in v);
     public static void Write(NetBufferWriter w, Vector3 v) => w.Write(in v);
 
+    /// <summary>Two float64 (16 bytes).</summary>
+    public static void Write(NetBufferWriter w, Vector2D v)
+    {
+        w.Write(v.X);
+        w.Write(v.Y);
+    }
+
+    /// <summary>Three float64 (24 bytes).</summary>
+    public static void Write(NetBufferWriter w, Vector3D v)
+    {
+        w.Write(v.X);
+        w.Write(v.Y);
+        w.Write(v.Z);
+    }
+
     public static void Write(NetBufferWriter w, Vector4 v)
     {
         w.Write(v.X);
@@ -156,6 +171,19 @@ public static class NetCodec
     public static void Read(NetBufferReader r, out Vector2 v) => v = r.ReadVector2();
     public static void Read(NetBufferReader r, out Vector3 v) => v = r.ReadVector3();
 
+    public static void Read(NetBufferReader r, out Vector2D v)
+    {
+        var x = r.ReadDouble();
+        v = new Vector2D(x, r.ReadDouble());
+    }
+
+    public static void Read(NetBufferReader r, out Vector3D v)
+    {
+        var x = r.ReadDouble();
+        var y = r.ReadDouble();
+        v = new Vector3D(x, y, r.ReadDouble());
+    }
+
     public static void Read(NetBufferReader r, out Vector4 v)
     {
         var x = r.ReadSingle();
@@ -206,6 +234,10 @@ public static class NetLerp
     public static Vector2 Lerp(Vector2 a, Vector2 b, float t) => a + (b - a) * t;
 
     public static Vector3 Lerp(Vector3 a, Vector3 b, float t) => a + (b - a) * t;
+
+    public static Vector2D Lerp(Vector2D a, Vector2D b, float t) => a + (b - a) * t;
+
+    public static Vector3D Lerp(Vector3D a, Vector3D b, float t) => a + (b - a) * t;
 
     public static Vector4 Lerp(Vector4 a, Vector4 b, float t) => a + (b - a) * t;
 

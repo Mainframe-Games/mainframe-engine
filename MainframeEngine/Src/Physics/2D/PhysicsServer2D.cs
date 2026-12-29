@@ -131,14 +131,14 @@ public sealed class PhysicsServer2D : IFixedStepServer, IFrameServer
         return server;
     }
 
-    public void FixedStep(float delta)
+    public void FixedStep(double delta)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (Tree is not { WorldOrNull: { } world } tree)
             return;
         if (Space is null && EntityBodies2D.AnyIn(world))
             Space = new PhysicsSpace2D(tree.Root.World2D, world, Settings);
-        Space?.Step(delta);
+        Space?.Step((float)delta);
     }
 
     /// <summary>Per frame (after transform sync): debug drawing.</summary>

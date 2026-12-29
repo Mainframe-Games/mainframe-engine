@@ -38,6 +38,7 @@ internal static class TypeModelBuilder
         "System.Numerics.Vector2", "System.Numerics.Vector3", "System.Numerics.Vector4", "System.Numerics.Quaternion",
         "System.Drawing.Color", "MainframeEngine.Transform3D", "MainframeEngine.Transform2D", "MainframeEngine.NodePath",
         "MainframeEngine.Rect2", "MainframeEngine.Rect2I", "MainframeEngine.Vector2I", "MainframeEngine.Color",
+        "MainframeEngine.Vector2D", "MainframeEngine.Vector3D",
         "MainframeEngine.Aabb",
     ];
 
@@ -309,7 +310,7 @@ internal static class TypeModelBuilder
         if (interpolate && !IsInterpolatable(valueType))
         {
             diagnostics.Add(new DiagnosticInfo(Diagnostics.InvalidReplicated.Id, location, member.Name,
-                $"has type '{valueType.ToDisplayString()}', which cannot be interpolated (float, double, Vector2/3/4, Quaternion)"));
+                $"has type '{valueType.ToDisplayString()}', which cannot be interpolated (float, double, Vector2/3/4, Vector2D/3D, Quaternion)"));
             return null;
         }
 
@@ -320,11 +321,13 @@ internal static class TypeModelBuilder
     [
         "System.Numerics.Vector2", "System.Numerics.Vector3", "System.Numerics.Vector4", "System.Numerics.Quaternion",
         "System.Drawing.Color", "MainframeEngine.Networking.PeerId", "MainframeEngine.Transform3D", "MainframeEngine.Transform2D",
+        "MainframeEngine.Vector2D", "MainframeEngine.Vector3D",
     ];
 
     private static readonly HashSet<string> InterpolatableTypes =
     [
         "System.Numerics.Vector2", "System.Numerics.Vector3", "System.Numerics.Vector4", "System.Numerics.Quaternion",
+        "MainframeEngine.Vector2D", "MainframeEngine.Vector3D",
     ];
 
     /// <summary>How the network codec handles <paramref name="type"/>, or null (with <paramref name="error"/>).</summary>
@@ -376,7 +379,7 @@ internal static class TypeModelBuilder
         }
 
         error = $"has type '{type.ToDisplayString()}', which the network codec cannot send (bool, integers, float, double, decimal, " +
-                "char, string, enums, Vector2/3/4, Quaternion, Color, Transform3D/2D, PeerId and INetworkTransferable structs)";
+                "char, string, enums, Vector2/3/4, Vector2D/3D, Quaternion, Color, Transform3D/2D, PeerId and INetworkTransferable structs)";
         return null;
     }
 

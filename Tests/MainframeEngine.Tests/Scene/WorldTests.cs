@@ -91,7 +91,7 @@ public sealed class WorldTests : IDisposable
         public bool Disposed { get; private set; }
 
         public void Process(in GameTime gameTime) => Frames++;
-        public void FixedStep(float delta) => Steps++;
+        public void FixedStep(double delta) => Steps++;
         public void Dispose() => Disposed = true;
     }
 }

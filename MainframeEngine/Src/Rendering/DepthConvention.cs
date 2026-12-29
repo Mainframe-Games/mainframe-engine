@@ -30,6 +30,24 @@ internal static class DepthConvention
     public const float TowardsCamera = 1f;
 
     /// <summary>
+    /// A perspective projection with reversed depth. Its two depth terms are worked out for themselves: taken as 1 minus the standard ones
+    /// (<see cref="Reverse"/>) they lose all their digits once the far plane is some million times as far as the near one, and everything is then
+    /// at depth 0 or beyond the far plane.
+    /// </summary>
+    /// <param name="fieldOfView">The vertical field of view, in radians.</param>
+    /// <param name="aspect">Width over height.</param>
+    /// <param name="near">The near plane, in metres.</param>
+    /// <param name="far">The far plane, in metres; infinity for none.</param>
+    public static Matrix4x4 Perspective(float fieldOfView, float aspect, float near, float far)
+    {
+        var m = Matrix4x4.CreatePerspectiveFieldOfView(fieldOfView, aspect, near, far);
+        var ratio = near / ((double)far - near); // 0 when the far plane is at infinity
+        m.M33 = (float)ratio;
+        m.M43 = (float)(near * (1.0 + ratio));
+        return m;
+    }
+
+    /// <summary>
     /// <paramref name="standard"/> (a System.Numerics projection: near → 0, far → 1) with its depth reversed: clip z
     /// becomes w − z, so near → 1 and far → 0. Works for perspective and orthographic projections.
     /// </summary>

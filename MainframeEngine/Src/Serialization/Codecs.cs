@@ -76,6 +76,8 @@ public static class Codecs
         Cache<string>.Value = new StringCodec();
         Cache<Vector2>.Value = new FloatArrayCodec<Vector2>(2, static (v, d) => { d[0] = v.X; d[1] = v.Y; }, static s => new Vector2(s[0], s[1]));
         Cache<Vector3>.Value = new FloatArrayCodec<Vector3>(3, static (v, d) => { d[0] = v.X; d[1] = v.Y; d[2] = v.Z; }, static s => new Vector3(s[0], s[1], s[2]));
+        Cache<Vector2D>.Value = new DoubleArrayCodec<Vector2D>(2, static (v, i) => v[i], static s => new Vector2D(s[0], s[1]));
+        Cache<Vector3D>.Value = new DoubleArrayCodec<Vector3D>(3, static (v, i) => v[i], static s => new Vector3D(s[0], s[1], s[2]));
         Cache<Vector4>.Value = new FloatArrayCodec<Vector4>(4, static (v, d) => { d[0] = v.X; d[1] = v.Y; d[2] = v.Z; d[3] = v.W; }, static s => new Vector4(s[0], s[1], s[2], s[3]));
         Cache<Quaternion>.Value = new FloatArrayCodec<Quaternion>(4, static (v, d) => { d[0] = v.X; d[1] = v.Y; d[2] = v.Z; d[3] = v.W; }, static s => new Quaternion(s[0], s[1], s[2], s[3]));
         Cache<DrawingColor>.Value = new FloatArrayCodec<DrawingColor>(4,
@@ -397,6 +399,28 @@ public static class Codecs
             var i = 0;
             foreach (var item in element.EnumerateArray())
                 values[i++] = ReadFloat(item);
+            return pack(values);
+        }
+    }
+
+    // As FloatArrayCodec, without rounding.
+    private sealed class DoubleArrayCodec<T>(int count, Func<T, int, double> part, Func<double[], T> pack) : ValueCodec<T>
+    {
+        public override void Write(Utf8JsonWriter writer, T value, SerializationContext context)
+        {
+            writer.WriteStartArray();
+            for (var i = 0; i < count; i++)
+                Cache<double>.Value!.Write(writer, part(value, i), context);
+            writer.WriteEndArray();
+        }
+
+        public override T Read(JsonElement element, DeserializationContext context)
+        {
+            if (element.ValueKind != JsonValueKind.Array || element.GetArrayLength() != count)
+                throw new JsonException($"Expected an array of {count} numbers for {typeof(T).Name}, got {element.ValueKind}.");
+            var values = new double[count];
+            for (var i = 0; i < count; i++)
+                values[i] = Cache<double>.Value!.Read(element[i], context);
             return pack(values);
         }
     }

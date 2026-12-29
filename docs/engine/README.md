@@ -16,6 +16,7 @@ fixed-step physics, then the systems, then rendering. Heavy work runs on a job s
 | [Jobs](jobs.md) | The job system: scheduling, dependencies and worker threads |
 | [ECS](ecs.md) | The data-oriented core: worlds, entities, archetype chunks, queries, commands, systems and schedules |
 | [Transforms in the ECS](transforms.md) | `LocalTransform`, `GlobalTransform` and `Parent`, the hierarchy index and the parallel propagation |
+| [Double precision](double-precision.md) | Time in doubles, the game clock, `Vector2D` and `Vector3D`, `WorldPosition` in doubles, and what stays a float |
 | [What is near a place](nearby-entities.md) | `NearbyEntities`: which entities are within a distance, in a box or the nearest, for thousands of askers a step |
 | [World streaming](world-streaming.md) | Worlds in cells that load near the camera and go again: `StreamedCells`, `StreamingSource`, `WorldStreaming` |
 | [ECS comparison](ecs-comparison.md) | How the ECS measured against Friflo.Engine.ECS and Arch, and why the engine keeps its own |

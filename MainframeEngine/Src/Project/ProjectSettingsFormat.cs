@@ -278,7 +278,8 @@ public static class ProjectSettingsFormat
         var p2 = s.Physics2D;
         var d2 = d.Physics2D;
         var changed3 = p3.Gravity != d3.Gravity || p3.SubstepCount != d3.SubstepCount || p3.VelocitySteps != d3.VelocitySteps
-                       || p3.PositionSteps != d3.PositionSteps || p3.AllowDeactivation != d3.AllowDeactivation;
+                       || p3.PositionSteps != d3.PositionSteps || p3.AllowDeactivation != d3.AllowDeactivation
+                       || p3.MaxBodies != d3.MaxBodies || p3.MaxContacts != d3.MaxContacts;
         var changed2 = p2.Gravity != d2.Gravity || p2.PixelsPerMeter != d2.PixelsPerMeter || p2.SubstepCount != d2.SubstepCount
                        || p2.AllowSleep != d2.AllowSleep || p2.EnableContinuous != d2.EnableContinuous;
         if (s.TicksPerSecond == d.TicksPerSecond && s.MaxStepsPerFrame == d.MaxStepsPerFrame && !changed3 && !changed2)
@@ -302,6 +303,10 @@ public static class ProjectSettingsFormat
                 w.WriteNumber("positionSteps", p3.PositionSteps);
             if (p3.AllowDeactivation != d3.AllowDeactivation)
                 w.WriteBoolean("allowDeactivation", p3.AllowDeactivation);
+            if (p3.MaxBodies != d3.MaxBodies)
+                w.WriteNumber("maxBodies", p3.MaxBodies);
+            if (p3.MaxContacts != d3.MaxContacts)
+                w.WriteNumber("maxContacts", p3.MaxContacts);
             w.WriteEndObject();
         }
 
@@ -784,7 +789,7 @@ public static class ProjectSettingsFormat
             s.MaxStepsPerFrame = Int(o, "maxStepsPerFrame", "physics.maxStepsPerFrame", s.MaxStepsPerFrame, 1, 100);
             if (Object(o, "3d") is { } p3)
             {
-                Known(p3, "physics.3d.", "gravity", "substeps", "velocitySteps", "positionSteps", "allowDeactivation");
+                Known(p3, "physics.3d.", "gravity", "substeps", "velocitySteps", "positionSteps", "allowDeactivation", "maxBodies", "maxContacts");
                 var g = Floats(p3, "gravity", "physics.3d.gravity", 3);
                 if (g is not null)
                     s.Physics3D.Gravity = new Vector3(g[0], g[1], g[2]);
@@ -792,6 +797,8 @@ public static class ProjectSettingsFormat
                 s.Physics3D.VelocitySteps = Int(p3, "velocitySteps", "physics.3d.velocitySteps", s.Physics3D.VelocitySteps, 1, 256);
                 s.Physics3D.PositionSteps = Int(p3, "positionSteps", "physics.3d.positionSteps", s.Physics3D.PositionSteps, 1, 256);
                 s.Physics3D.AllowDeactivation = Bool(p3, "allowDeactivation", "physics.3d.allowDeactivation", s.Physics3D.AllowDeactivation);
+                s.Physics3D.MaxBodies = Int(p3, "maxBodies", "physics.3d.maxBodies", s.Physics3D.MaxBodies, 1, PhysicsSettings3D.MostBodies);
+                s.Physics3D.MaxContacts = Int(p3, "maxContacts", "physics.3d.maxContacts", s.Physics3D.MaxContacts, 1, PhysicsSettings3D.MostContacts);
             }
 
             if (Object(o, "2d") is { } p2)

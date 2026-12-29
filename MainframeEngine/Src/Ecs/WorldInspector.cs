@@ -183,6 +183,10 @@ public static class WorldInspector
                 return $"{Text(v.X, format)}, {Text(v.Y, format)}";
             case Vector3 v:
                 return $"{Text(v.X, format)}, {Text(v.Y, format)}, {Text(v.Z, format)}";
+            case Vector2D v:
+                return $"{v.X.ToString(format, CultureInfo.InvariantCulture)}, {v.Y.ToString(format, CultureInfo.InvariantCulture)}";
+            case Vector3D v:
+                return $"{v.X.ToString(format, CultureInfo.InvariantCulture)}, {v.Y.ToString(format, CultureInfo.InvariantCulture)}, {v.Z.ToString(format, CultureInfo.InvariantCulture)}";
             case Vector4 v:
                 return $"{Text(v.X, format)}, {Text(v.Y, format)}, {Text(v.Z, format)}, {Text(v.W, format)}";
             case Quaternion v:

@@ -69,7 +69,7 @@ public static partial class Figures
         // The model faces +Z.
         var goal = MathF.Atan2(way.X, way.Y);
         var yaw = figure.Yaw ?? goal;
-        yaw += MathF.IEEERemainder(goal - yaw, MathF.Tau) * (1f - MathF.Exp(-TurnRate * time.Value.Delta));
+        yaw += MathF.IEEERemainder(goal - yaw, MathF.Tau) * (1f - MathF.Exp(-TurnRate * (float)time.Value.Delta));
         figure.Yaw = yaw;
         place.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw);
     }

@@ -65,7 +65,7 @@ public static partial class CoastSystems
     [System]
     private static void Walk(ref LocalTransform place, ref CoastWalk walk, Res<ScheduleTime> time, Res<Terrains> terrains)
     {
-        walk.Walked += walk.MetersPerSecond * time.Value.Delta;
+        walk.Walked += walk.MetersPerSecond * (float)time.Value.Delta;
         var shore = Waterline(walk, terrains.Value, 0f, out var out3D);
         var stands = shore - out3D * Beside;
         terrains.Value.TryGetHeight(stands.X, stands.Z, out var ground);

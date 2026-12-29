@@ -49,6 +49,41 @@ public sealed class PhysicsSettings3D
         }
     } = 2;
 
+    /// <summary>
+    /// The most bodies the space holds at once, static ones and characters included (default 262,144; at most 8,388,607). The room is taken when the
+    /// space is made, about 10 bytes for each. Entities past it have no body until others go; the log says so.
+    /// </summary>
+    public int MaxBodies
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MostBodies);
+            field = value;
+        }
+    } = 262_144;
+
+    /// <summary>
+    /// The most pairs of bodies that touch each other in one step (default 65,536). Past it some pass through each other, which the log says. About 1 KB of
+    /// memory for each, taken when the space is made.
+    /// </summary>
+    public int MaxContacts
+    {
+        get;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MostContacts);
+            field = value;
+        }
+    } = 65_536;
+
+    /// <summary>What Jolt can name.</summary>
+    internal const int MostBodies = 0x7fffff;
+
+    internal const int MostContacts = 1 << 20;
+
     /// <summary>Lets resting bodies sleep (deactivate) until something wakes them.</summary>
     public bool AllowDeactivation { get; set; } = true;
 

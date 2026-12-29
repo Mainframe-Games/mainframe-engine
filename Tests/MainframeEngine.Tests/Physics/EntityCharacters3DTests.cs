@@ -340,5 +340,5 @@ internal static partial class WalkSystems
 {
     [System(Schedule.FixedUpdate)]
     private static void Steer(ref BodyVelocity3D velocity, in Walk walk, Res<ScheduleTime> time) =>
-        velocity.Linear = new Vector3(walk.Velocity.X, velocity.Linear.Y - 9.81f * time.Value.Delta, walk.Velocity.Z);
+        velocity.Linear = new Vector3(walk.Velocity.X, velocity.Linear.Y - 9.81f * (float)time.Value.Delta, walk.Velocity.Z);
 }

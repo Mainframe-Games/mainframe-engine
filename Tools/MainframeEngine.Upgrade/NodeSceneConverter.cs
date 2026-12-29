@@ -411,7 +411,7 @@ public static class NodeSceneConverter
             {
                 if (!node.Autostart)
                     to.Problem("a timer without Autostart is started by code; add a Countdown there");
-                to.Entity(new Countdown { WaitTime = node.WaitTime, OneShot = node.OneShot });
+                to.Entity(new Countdown { WaitTime = ComponentsOfNodes.AsWritten(node.WaitTime), OneShot = node.OneShot });
             },
             "WaitTime", "OneShot", "Autostart");
         AddPhysics3D();

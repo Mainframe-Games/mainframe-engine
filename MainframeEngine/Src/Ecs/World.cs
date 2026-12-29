@@ -32,7 +32,7 @@ public sealed unsafe partial class World : IDisposable
     private long _structuralChanges;
     private long _commandsApplied;
     private int _iterations;
-    private uint _changeTick = 1;
+    private ulong _changeTick = 1;
     private uint _structureVersion;
     private int _chunkIdCount;
     private readonly Stack<int> _freeChunkIds = new();
@@ -79,7 +79,7 @@ public sealed unsafe partial class World : IDisposable
     /// The world's clock for change detection (docs/engine/ecs.md#change-ticks), starting at 1. Every write to a
     /// column stamps it with this value; <see cref="AdvanceChangeTick"/> moves it on.
     /// </summary>
-    public uint ChangeTick => _changeTick;
+    public ulong ChangeTick => _changeTick;
 
     /// <summary>Which entities hang from which by their <see cref="Parent"/> (docs/engine/transforms.md).</summary>
     public Hierarchy Hierarchy => _hierarchy ??= new Hierarchy(this);
@@ -103,10 +103,10 @@ public sealed unsafe partial class World : IDisposable
     /// The change tick before the last physics step wrote what it moved; 0 without bodies. Chunks whose <see cref="BodyVelocity3D"/> is newer
     /// have some that are between two steps, <see cref="StepFraction"/> of the way.
     /// </summary>
-    internal uint BodiesMovedSince { get; set; }
+    internal ulong BodiesMovedSince { get; set; }
 
     /// <summary>The same for <see cref="BodyVelocity2D"/>.</summary>
-    internal uint Bodies2DMovedSince { get; set; }
+    internal ulong Bodies2DMovedSince { get; set; }
 
     /// <summary>How far the frame is from the step before to the last one, from 0 to 1.</summary>
     internal float StepFraction { get; set; } = 1f;
@@ -196,17 +196,12 @@ public sealed unsafe partial class World : IDisposable
     /// Moves <see cref="ChangeTick"/> on and returns the new value. Call it after each system: a system that kept the
     /// tick of its previous run then sees, through <see cref="ChunkView.HasChanged{T}"/>, exactly the writes made since.
     /// </summary>
-    public uint AdvanceChangeTick()
-    {
-        // 0 means "before everything" to HasChanged: skip it when the counter wraps.
-        if (++_changeTick == 0)
-            _changeTick = 1;
-        return _changeTick;
-    }
+    public ulong AdvanceChangeTick()
+        => ++_changeTick; // 64 bits never run out; 32 did after a week or two of play, and changes were then missed
 
-    /// <summary>True when <paramref name="tick"/> is after <paramref name="since"/>, also across the counter's wrap; always for 0.</summary>
+    /// <summary>True when <paramref name="tick"/> is after <paramref name="since"/>; always for 0.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal static bool IsNewer(uint tick, uint since) => since == 0 || (int)(tick - since) > 0;
+    internal static bool IsNewer(ulong tick, ulong since) => tick > since || since == 0;
 
     /// <summary>True when <paramref name="entity"/> was spawned by this world and has not been despawned.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -83,7 +83,7 @@ public sealed partial class SceneTree
     } = 5;
 
     /// <summary>Frame deltas are clamped to this (seconds) before feeding the physics accumulator.</summary>
-    public float MaxFrameDelta { get; set; } = 0.25f;
+    public double MaxFrameDelta { get; set; } = 0.25;
 
     /// <summary>
     /// How far (0..1) the current frame is between the last physics step and the next, for interpolating
@@ -95,7 +95,7 @@ public sealed partial class SceneTree
     /// Delta time (seconds) <see cref="Tick"/> gave <see cref="Ecs.Schedule.Update"/> for the frame being (or last) processed: the frame's
     /// delta minus the physics time it dropped (see <see cref="Tick"/>), times <see cref="TimeScale"/>.
     /// </summary>
-    public float ProcessDeltaTime { get; private set; }
+    public double ProcessDeltaTime { get; private set; }
 
     /// <summary>
     /// How fast game time runs against real time (Godot's <c>Engine.time_scale</c>; default 1). It multiplies the delta
@@ -116,7 +116,21 @@ public sealed partial class SceneTree
     } = 1f;
 
     /// <summary>The delta of one physics step in game time: <c>TimeScale / PhysicsTicksPerSecond</c> (Godot's <c>get_physics_process_delta_time</c>).</summary>
-    public float PhysicsDeltaTime => (float)(TimeScale / (double)PhysicsTicksPerSecond);
+    public double PhysicsDeltaTime => TimeScale / (double)PhysicsTicksPerSecond;
+
+    /// <summary>
+    /// The clock of the game: the seconds that <see cref="Ecs.Schedule.Update"/> was given since the tree began, scaled by <see cref="TimeScale"/>. It stands
+    /// still while the game is <see cref="Paused"/>. Systems have it as <see cref="ScheduleTime.Elapsed"/>.
+    /// </summary>
+    public double GameSeconds { get; private set; }
+
+    /// <summary>The same for the fixed steps: what <see cref="Ecs.Schedule.FixedUpdate"/> was given.</summary>
+    public double FixedSeconds { get; private set; }
+
+    // How often each ran, which is ScheduleTime.Tick.
+    private ulong GameFrames { get; set; }
+
+    private ulong FixedSteps { get; set; }
 
     /// <summary>Frames processed by <see cref="Tick"/>.</summary>
     public ulong ProcessFrames { get; private set; }
@@ -250,7 +264,7 @@ public sealed partial class SceneTree
 
             var step = 1.0 / PhysicsTicksPerSecond;
             var clamped = Math.Clamp(gameTime.DeltaTime, 0f, MaxFrameDelta);
-            var dropped = (double)gameTime.DeltaTime - clamped;
+            var dropped = gameTime.DeltaTime - clamped;
             _accumulator += clamped;
 
             // A tolerance so a frame delta equal to the step (fixed-delta runs) always steps exactly once.
@@ -280,7 +294,7 @@ public sealed partial class SceneTree
             // Godot's rule (main.cpp, Main::iteration): process sees the frame's time minus the physics steps it dropped, so a
             // long hitch (a load, the first frame) reads as at most the steps physics ran, not the whole stall.
             var processTime = gameTime;
-            processTime.DeltaTime = (float)Math.Max(0, gameTime.DeltaTime - dropped) * TimeScale;
+            processTime.DeltaTime = Math.Max(0, gameTime.DeltaTime - dropped) * TimeScale;
             ProcessDeltaTime = processTime.DeltaTime;
             using (EngineMarkers.Deferred.Auto())
                 FlushDeferred(); // Godot's process: the message queue flushes first (calls queued by input)
@@ -294,6 +308,8 @@ public sealed partial class SceneTree
 
             if (!Paused)
             {
+                GameSeconds += processTime.DeltaTime;
+                GameFrames++;
                 RunSchedule(Ecs.Schedule.Update, processTime.DeltaTime);
                 RenderLane.JoinAfterUpdate(); // from here on, what the last frame reads is written for the next (ADR 0437)
                 DriftClouds(processTime.DeltaTime);
@@ -331,7 +347,7 @@ public sealed partial class SceneTree
         }
     }
 
-    private void RunPhysicsStep(float delta)
+    private void RunPhysicsStep(double delta)
     {
         using var stepScope = EngineMarkers.PhysicsStep.Auto();
         IsInPhysicsStep = true;
@@ -345,7 +361,7 @@ public sealed partial class SceneTree
         }
     }
 
-    private void RunPhysicsStepCore(float delta)
+    private void RunPhysicsStepCore(double delta)
     {
         if (PhysicsFrame is { } physicsFrame)
         {
@@ -363,8 +379,10 @@ public sealed partial class SceneTree
         {
             Animate(delta, fixedStep: true);
             SortNearby();
+            FixedSeconds += delta;
+            FixedSteps++;
             RunSchedule(Ecs.Schedule.FixedUpdate, delta);
-            _world?.Walkers.Drive(this, delta);
+            _world?.Walkers.Drive(this, (float)delta);
             Float(delta);
             var fixedServers = Servers.FixedStepServers;
             var fixedMarkers = Servers.FixedStepServerMarkers;
@@ -380,11 +398,11 @@ public sealed partial class SceneTree
     }
 
     // Bodies in water, before the physics takes their velocities.
-    private void Float(float delta)
+    private void Float(double delta)
     {
         if (_world is null || Root.World3D is not { PhysicsSpace: { } space } world3D)
             return;
-        _world.Floaters.Drive(world3D.Water, world3D.OriginCell, -space.Gravity.Y, delta);
+        _world.Floaters.Drive(world3D.Water, world3D.OriginCell, -space.Gravity.Y, (float)delta);
     }
 
     private void ShowWorldToServers()
@@ -538,7 +556,7 @@ public sealed partial class SceneTree
     }
 
     // Godot's SceneTree::process_tweens: after timers, in creation order; finished or killed tweens leave the list.
-    private void UpdateTweens(float delta, bool physics)
+    private void UpdateTweens(double delta, bool physics)
     {
         if (_tweens.Count == 0)
             return;
@@ -559,14 +577,14 @@ public sealed partial class SceneTree
     /// A one-shot timer owned by the tree (Godot's <c>create_timer</c>): <see cref="SceneTreeTimer.Timeout"/>
     /// fires after <paramref name="seconds"/>. Paused with the tree unless <paramref name="processAlways"/>.
     /// </summary>
-    public SceneTreeTimer CreateTimer(float seconds, bool processAlways = true, bool processInPhysics = false)
+    public SceneTreeTimer CreateTimer(double seconds, bool processAlways = true, bool processInPhysics = false)
     {
         var timer = new SceneTreeTimer(seconds, processAlways, processInPhysics);
         _timers.Add(timer);
         return timer;
     }
 
-    private void UpdateTimers(float delta, bool physics)
+    private void UpdateTimers(double delta, bool physics)
     {
         for (var i = _timers.Count - 1; i >= 0; i--)
         {
@@ -576,7 +594,7 @@ public sealed partial class SceneTree
             if (timer.ProcessInPhysics != physics || (Paused && !timer.ProcessAlways))
                 continue;
             timer.TimeLeft -= delta;
-            if (timer.TimeLeft > 0)
+            if (timer.TimeLeft >= Ecs.Countdown.Rounding)
                 continue;
             _timers.RemoveAt(i);
             timer.TimeLeft = 0;
@@ -640,7 +658,7 @@ public sealed partial class SceneTree
 /// <summary>A one-shot timer from <see cref="SceneTree.CreateTimer"/>.</summary>
 public sealed class SceneTreeTimer
 {
-    internal SceneTreeTimer(float seconds, bool processAlways, bool processInPhysics)
+    internal SceneTreeTimer(double seconds, bool processAlways, bool processInPhysics)
     {
         TimeLeft = seconds;
         ProcessAlways = processAlways;
@@ -648,7 +666,7 @@ public sealed class SceneTreeTimer
     }
 
     /// <summary>Seconds until <see cref="Timeout"/>.</summary>
-    public float TimeLeft { get; set; }
+    public double TimeLeft { get; set; }
 
     public bool ProcessAlways { get; }
     public bool ProcessInPhysics { get; }

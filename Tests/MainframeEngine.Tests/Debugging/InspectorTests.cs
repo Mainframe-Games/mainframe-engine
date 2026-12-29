@@ -129,7 +129,7 @@ public sealed class InspectorTests : IDisposable
     {
         var entity = World.Spawn(new LocalTransform());
         var changes = 0;
-        var since = 0u;
+        var since = 0ul;
         _tree.Schedules.Add(new CallSystem(Schedule.Update, world =>
         {
             foreach (var chunk in world.Query<LocalTransform>())

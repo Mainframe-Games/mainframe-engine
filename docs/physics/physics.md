@@ -107,7 +107,7 @@ tree.World.Add(guard, new Character3D { MaxStepHeight = 0.3f });
 [System(Schedule.FixedUpdate)]
 static void Walk(ref BodyVelocity3D velocity, in Character3D character, in Orders orders, Res<ScheduleTime> time)
 {
-    var fall = character.OnFloor && orders.Jump ? 5f : velocity.Linear.Y - 9.81f * time.Value.Delta;
+    var fall = character.OnFloor && orders.Jump ? 5f : velocity.Linear.Y - 9.81f * (float)time.Value.Delta;
     velocity.Linear = new Vector3(orders.Direction.X * 3f, fall, orders.Direction.Y * 3f);
 }
 ```
@@ -216,7 +216,7 @@ flowchart LR
   after the render server. Trees without them (tools, tests) get a default one from `PhysicsServer3D.For(tree)`.
 - Each server has one `Space`, that of the tree's root, made when it is first needed. `World3D.PhysicsSpace` and `World2D.PhysicsSpace` point at it.
 - **Settings** (`PhysicsSettings3D`): `Gravity` (−9.81 Y), `SubstepCount` (1 collision step), `VelocitySteps` (10) and
-  `PositionSteps` (2) of the solver, `AllowDeactivation`; bodies with joints always get at least 10 position steps. (`PhysicsSettings2D`):
+  `PositionSteps` (2) of the solver, `AllowDeactivation`, `MaxBodies` (262,144) and `MaxContacts` (65,536 touching pairs), for which memory is set aside at the start; bodies with joints always get at least 10 position steps. (`PhysicsSettings2D`):
   `Gravity` (+980 px/s² Y: 2D is Y-down, ADR 0110), **`PixelsPerMeter` (100)**, `SubstepCount` (4), `AllowSleep`, `EnableContinuous`.
 - **Units**: 3D is metres. Box2D is tuned for 0.1–10 m objects, so 2D components are in pixels and the space converts
   with `PixelsPerMeter` at its boundary: positions, velocities, forces (kg·px/s²), torques and query results.

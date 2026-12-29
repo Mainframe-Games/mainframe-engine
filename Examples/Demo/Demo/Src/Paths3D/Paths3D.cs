@@ -82,7 +82,7 @@ public static partial class Paths3D
     [System(Schedule.FixedUpdate)]
     private static void Turn(ref LocalTransform place, in Turntable table, ResMut<UiPages> pages, Res<SceneEntities> scene, Res<ScheduleTime> time)
     {
-        var angle = float.DegreesToRadians(table.DegreesPerSecond) * Pace.Of(pages.Value, scene.Value) * time.Value.Delta;
+        var angle = float.DegreesToRadians(table.DegreesPerSecond) * Pace.Of(pages.Value, scene.Value) * (float)time.Value.Delta;
         place.Rotation = Quaternion.Normalize(Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle) * place.Rotation);
     }
 
@@ -99,7 +99,7 @@ public static partial class Paths3D
     private static void Ride(ref LocalTransform place, ref BodyVelocity3D velocity, ref Rider rider, in Character3D character, Res<InputState> input, Res<ScheduleTime> time)
     {
         var walk = input.Value.GetVector("move_left", "move_right", "move_up", "move_down") * rider.WalkSpeed;
-        var up = rider.Jumps && character.OnFloor ? rider.JumpSpeed : velocity.Linear.Y - Gravity * time.Value.Delta;
+        var up = rider.Jumps && character.OnFloor ? rider.JumpSpeed : velocity.Linear.Y - Gravity * (float)time.Value.Delta;
         velocity.Linear = new Vector3(walk.X, up, walk.Y);
         rider.Jumps = false;
         if (place.Translation.Y < -20f)
@@ -124,7 +124,7 @@ public static partial class Paths3D
         way.Y = 0;
         var speed = guard.Speed * Pace.Of(pages.Value, scene.Value);
         var walk = way.LengthSquared() > 1e-4f ? Vector3.Normalize(way) * speed : Vector3.Zero;
-        velocity.Linear = new Vector3(walk.X, velocity.Linear.Y - Gravity * time.Value.Delta, walk.Z);
+        velocity.Linear = new Vector3(walk.X, velocity.Linear.Y - Gravity * (float)time.Value.Delta, walk.Z);
         if (walk != Vector3.Zero)
             place.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Atan2(-walk.X, -walk.Z));
     }

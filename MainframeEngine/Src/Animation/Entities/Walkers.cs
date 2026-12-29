@@ -20,7 +20,7 @@ public sealed class Walkers : IJobChunk
     private readonly Dictionary<Entity, List<(Entity Entity, HumanoidBone Bone)>> _jointsOf = [];
     private int _jointCount;
     private int _jointsVersion;
-    private uint _lastJoints;
+    private ulong _lastJoints;
     private readonly EntitySlots<Walking> _slots = new();
     private readonly WalkerBatch _batch = new();
     private readonly ConditionalWeakTable<Rig, StrongBox<(int Version, HumanoidMap Map)>> _maps = [];

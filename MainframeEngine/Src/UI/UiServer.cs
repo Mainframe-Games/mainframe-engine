@@ -153,8 +153,8 @@ public sealed partial class UiServer : IFrameServer, IInputServer
     private int _gameMouseButtons;   // buttons pressed while the game had the mouse
     private UiScreen? _hoverScreen;
     private RmlKey _navKey;
-    private float _navHeldFor;
-    private float _navRepeatIn;
+    private double _navHeldFor;
+    private double _navRepeatIn;
     private RmlKey _stickKey;
 
     /// <summary>Godot's <c>gui/timers/tooltip_delay_sec</c>.</summary>
@@ -1219,7 +1219,7 @@ public sealed partial class UiServer : IFrameServer, IInputServer
 
     private static bool IsDirection(RmlKey key) => key is RmlKey.Up or RmlKey.Down or RmlKey.Left or RmlKey.Right;
 
-    private void UpdateNavigationRepeat(float delta)
+    private void UpdateNavigationRepeat(double delta)
     {
         if (_navKey == RmlKey.Unknown)
             return;

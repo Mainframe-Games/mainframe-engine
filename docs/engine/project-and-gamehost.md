@@ -66,7 +66,7 @@ commas tolerated). Only values that differ from the defaults are written, except
   "physics": {
     "ticksPerSecond": 120, "maxStepsPerFrame": 8,
     "3d": { "gravity": [0, -20, 0], "substeps": 2, "velocitySteps": 12, "positionSteps": 3,
-            "allowDeactivation": false },
+            "allowDeactivation": false, "maxBodies": 500000, "maxContacts": 100000 },
     "2d": { "gravity": [0, -500], "pixelsPerMeter": 64, "substeps": 8, "allowSleep": false, "continuous": false }
   },
   "input": {
@@ -229,6 +229,7 @@ does not load), 64 (bad command line), 70 (unhandled exception) or the game's ow
 | `--editor-port <n>` | connect to a tool on `localhost:n` ([editor link](#editor-link)) |
 | `--headless` | no window, renderer or audio device: a dedicated server (`HeadlessHost`, below) |
 | `--max-frames <n>` · `--fixed-fps <n>` · `--hidden` · `--no-vsync` · `--validation` | headless/CI runs |
+| `--float-delta` | with `--fixed-fps`: a delta rounded to a float, as in 1.x. `mfe upgrade verify` passes it |
 | `--time-scale <x>` | start with `SceneTree.TimeScale` x (0–100; Godot's `Engine.time_scale`): smokes speed through slow parts. With `--fixed-fps n` each update is still 1/n s of real time (the same step count) and x/n s of game time |
 | `--no-log-file` | no log file |
 | `--locale <name>` | start in this locale (overrides `localization.defaultLocale`) |
@@ -540,7 +541,7 @@ foreach (var slot in saves.ListSlots()) { /* slot.Description, slot.PlayTime, sl
   `ArgumentException`, and games show their own labels from `SaveInfo.Description` (at most 1 024 characters).
   `SaveResult` is the slot, `SaveStatus` (`Ok`, `TooLarge`, `IoError`, `Cancelled`), the error, the written header
   (`SaveSlotInfo`) and `CloudTooLarge`; `SaveLoad<T>` is `LoadStatus` (`Ok`, `RecoveredFromBackup`, `NotFound`,
-  `Corrupt`, `TooNew`, `IoError`), the data, the header of the copy that loaded and the error.
+  `Corrupt`, `Unreadable`, `TooNew`, `IoError`), the data, the header of the copy that loaded and the error.
 - **File format.** A `.mfsave` is UTF-8 in two parts: line 1 is a compact JSON header (at most 64 KiB, ending with `\n`),
   the rest the payload JSON, optionally gzip. Builds before ADR 0249 wrote `.msave`: the server renames those files (and
   their `.tmp`, `.bakN` and `.corrupt-…` copies) once at start, unless the new name is taken. Both are readable in any editor:
@@ -566,16 +567,18 @@ foreach (var slot in saves.ListSlots()) { /* slot.Description, slot.PlayTime, sl
   an `await` in game code continue on the main thread.
 - **Load and recovery.** The header is checked (`kind`, `format`, `version`), then `payloadBytes` and `sha256`; the
   payload is decompressed (the size limit includes the decompressed size), migrated and deserialized. On any failure
-  (truncated, bad checksum, bad JSON, a failed migration) the file is renamed `slot1.mfsave.corrupt-{utc}` (never
+  (truncated, bad checksum, a damaged header) the file is renamed `slot1.mfsave.corrupt-{utc}` (never
   deleted, so a player can send it to support), then the `.tmp` of an interrupted write and `.bak1` … `.bakN` are tried
   in order: the first valid copy is restored as the slot and returned as `RecoveredFromBackup` with its own header
-  ("Restored the save from 10:02"). No valid copy: `Corrupt`. A `TooNew` file is left untouched. A successful load sets
+  ("Restored the save from 10:02"). No valid copy: `Corrupt`. A `TooNew` file is left untouched, and so is one that is whole but that this build cannot
+  make sense of (a failed migration, a payload its types do not fit): `Unreadable`, for the next build to read. Writing to such a slot first keeps
+  a copy, `slot1.mfsave.unreadable-{utc}`. A successful load sets
   `PlayTime`.
 - **Threading and allocation.** Saving and loading allocate freely. `Process` advances `PlayTime` while the tree is not
   paused and checks a pending count: **0 B** when idle (allocation gate). Storage is touched by one thread at a time (a
   lock around every call: the worker, the cloud worker, or the caller of a blocking method). Call the methods from the
   main thread. `Dispose` (engine close, after `SceneTree.CloseRequested`) calls `Flush(5 s)`, so a quit right after
-  `SaveAsync` still writes the save; mobile's `OnApplicationPause` will call `Flush` too.
+  `SaveAsync` still writes the save; an engine that ends by an exception also waits for them. mobile's `OnApplicationPause` will call `Flush` too.
 - **Thumbnails.** `SaveInfo.Thumbnail`, or an earlier `CaptureThumbnail()` (e.g. as the pause menu opens, before it
   covers the game), captures the frame with `SceneTree.CaptureFrame`; the save waits for it (at most 2 s, or until a
   `Flush`), and the worker crops it to the thumbnail's aspect, box-filters it to `saves.thumbnail` (320×180) and encodes

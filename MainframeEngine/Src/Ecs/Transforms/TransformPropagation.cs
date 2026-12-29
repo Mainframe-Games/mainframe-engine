@@ -29,7 +29,7 @@ internal sealed unsafe class TransformPropagation
     private bool[] _written = []; // by chunk id: a global transform came out different
     private bool[] _cellsWritten = []; // by chunk id: world cells changed, and with them the local transforms of roots
     private bool _childrenChanged;
-    private uint _lastRun;
+    private ulong _lastRun;
 
     public TransformPropagation(World world, Hierarchy hierarchy)
     {
@@ -199,7 +199,7 @@ internal sealed unsafe class TransformPropagation
     }
 
     /// <summary>Marks the columns changed in which a transform came out different.</summary>
-    private void Stamp<TGlobal>(Query query, uint tick)
+    private void Stamp<TGlobal>(Query query, ulong tick)
         where TGlobal : unmanaged
     {
         foreach (var view in query)
@@ -212,7 +212,7 @@ internal sealed unsafe class TransformPropagation
         }
     }
 
-    private void StampCells(uint tick)
+    private void StampCells(ulong tick)
     {
         foreach (var chunk in _rootChunks.AsSpan(0, _firstChunk2D))
         {

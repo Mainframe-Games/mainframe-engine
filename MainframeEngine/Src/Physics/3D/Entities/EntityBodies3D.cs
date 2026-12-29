@@ -32,10 +32,13 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
     private List<int> _wereDriven = [];
     private int _count;
     private long _step;
-    private uint _lastRun;
-    private uint _tick;
+    private ulong _lastRun;
+    private ulong _tick;
     private float _delta;
     private bool _loggedShape;
+    private bool _isFull; // some entities have no body, as there was no room for it
+    private uint _takenBackAt; // World.StructureVersion then
+    private bool _hasSkipped;
     private readonly EntityRagdolls3D _ragdolls;
     private readonly EntityJoints3D _joints;
 
@@ -181,14 +184,21 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         _delta = delta;
 
         _ragdolls.Follow();
+        var retry = _isFull && _backend.Room > 0;
+        _hasSkipped = false;
         var rows = 0;
+        var bodiesChanged = false;
         foreach (var chunk in _query)
         {
             rows += chunk.Count;
             var attached = chunk.Has<Parent>() && chunk.Has<GlobalTransform>();
             var changes = Changes.None;
             if (chunk.HasChanged<Body3D>(_lastRun))
+            {
                 changes |= Changes.Settings;
+                bodiesChanged = true;
+            }
+
             if (chunk.HasChanged<Collider3D>(_lastRun))
                 changes |= Changes.Shape;
             if (attached ? chunk.HasChanged<GlobalTransform>(_lastRun) : chunk.HasChanged<LocalTransform>(_lastRun))
@@ -197,20 +207,55 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
                 changes |= Changes.Place;
             if (chunk.Has<BodyVelocity3D>() && chunk.HasChanged<BodyVelocity3D>(_lastRun))
                 changes |= Changes.Velocity;
+            if (retry)
+                changes |= Changes.Settings; // looks for those without a body
             if (changes != Changes.None || all)
                 PushChunk(chunk, changes, attached, all);
         }
 
-        if (_newCount > 0)
-            _backend.AddBodies(_new.AsSpan(0, _newCount));
-        _newCount = 0;
-        if (rows != _count) // every row has a body of its own now, so the rest are of entities that are gone
+        AddNew(ref rows, retry);
+
+        // Every row has a body of its own now, so the rest are of entities that are gone. In a full space some rows have none: then it looks only when
+        // something may have gone, not each step.
+        if (rows != _count && (!_isFull || bodiesChanged || _world.StructureVersion != _takenBackAt))
+        {
             TakeBack();
+            _takenBackAt = _world.StructureVersion;
+        }
+
         foreach (var slot in _wereDriven)
             Stop(slot);
         _ragdolls.Join();
         _joints.Join();
         MoveCharacters();
+    }
+
+    // As many of the new bodies as there is room for. The entities of the others are asked again once there is some.
+    private void AddNew(ref int rows, bool wasRetried)
+    {
+        var added = _new.AsSpan(0, _newCount);
+        _newCount = 0;
+        if (added.Length > _backend.Room)
+            TakeBack(); // first the room of those that are gone
+        var fits = Math.Min(added.Length, _backend.Room);
+        if (fits > 0)
+            _backend.AddBodies(added[..fits]);
+        var left = added[fits..];
+        foreach (ref readonly var body in left)
+        {
+            var slot = (int)body.UserData;
+            _world.Get<Body3D>(_backend.EntityOf(slot)).Slot = 0;
+            _reportingChanged |= _given[slot].Body.ReportsContacts;
+            _given[slot] = default;
+            _count--;
+            _backend.GiveBack(slot);
+        }
+
+        rows -= left.Length;
+        if (left.Length > 0 && !_isFull)
+            Log.Error($"[Physics] The 3D space is full: {left.Length} of the new bodies are left out until others go. Raise PhysicsSettings3D.MaxBodies ({_backend.MaxBodies}).");
+        if (wasRetried || left.Length > 0)
+            _isFull = left.Length > 0 || _hasSkipped;
     }
 
     [Flags]
@@ -247,6 +292,12 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
             {
                 if (attached && chunk.ReadColumn<GlobalTransform>()[row] == default)
                     continue; // spawned since the last propagation: nobody knows yet where it is
+                if (_isFull && _newCount >= _backend.Room)
+                {
+                    _hasSkipped = true;
+                    continue;
+                }
+
                 Create(chunk, row, attached, character);
                 continue;
             }
@@ -434,13 +485,14 @@ internal sealed unsafe partial class EntityBodies3D : IJobChunk
         _backend.ShiftPlaces(by);
         foreach (var chunk in _query)
         {
-            // What the simulation does not move is put where its components have it: near the new origin that is more precise than what it had from afar.
+            // Bodies are put where their components have them, the resting ones that the simulation moves too: near the new origin that is more precise
+            // than what it had from afar.
             var attached = chunk.Has<Parent>() && chunk.Has<GlobalTransform>();
             var bodies = chunk.ReadColumn<Body3D>();
             for (var row = 0; row < bodies.Length; row++)
             {
-                if (bodies[row].Mode != BodyMode.Dynamic && _backend.IsBodyOf(bodies[row].Slot - 1, chunk.Entities[row]))
-                    _backend.Refine(bodies[row].Slot - 1, PlaceOf(chunk, row, attached).Position, within: 1e-5f + 2.5e-7f * by.Length());
+                if (_backend.IsBodyOf(bodies[row].Slot - 1, chunk.Entities[row]))
+                    _backend.Refine(bodies[row].Slot - 1, PlaceOf(chunk, row, attached).Position, by);
             }
         }
 

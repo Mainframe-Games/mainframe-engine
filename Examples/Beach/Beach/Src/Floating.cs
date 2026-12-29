@@ -107,7 +107,7 @@ public static partial class FloatingSystems
     [System(Schedule.FixedUpdate)]
     private static void Float(in Floater floater, in LocalTransform place, ref BodyVelocity3D velocity, Res<Water> water, Res<ScheduleTime> time)
     {
-        water.Value.Place(floater, place, velocity, time.Value.Delta);
-        Floating.Push(floater, place.Translation, place.Rotation, water.Value.Probes(floater.Index), time.Value.Delta, ref velocity.Linear, ref velocity.Angular);
+        water.Value.Place(floater, place, velocity, (float)time.Value.Delta);
+        Floating.Push(floater, place.Translation, place.Rotation, water.Value.Probes(floater.Index), (float)time.Value.Delta, ref velocity.Linear, ref velocity.Angular);
     }
 }

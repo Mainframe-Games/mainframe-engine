@@ -44,7 +44,7 @@ public static partial class Chase3D
     [System(Schedule.FixedUpdate)]
     private static void Walk(in LocalTransform place, ref BodyVelocity3D velocity, in Character3D character, in Chaser3D chaser, in PathAgent3D agent, Res<ScheduleTime> time)
     {
-        var fall = velocity.Linear.Y - 9.8f * time.Value.Delta;
+        var fall = velocity.Linear.Y - 9.8f * (float)time.Value.Delta;
         var way = agent.State == PathAgentState.Following ? (agent.Next - place.Translation) with { Y = 0f } : Vector3.Zero;
         velocity.Linear = way.LengthSquared() > 1e-6f ? Vector3.Normalize(way) * chaser.Speed : Vector3.Zero;
         velocity.Linear.Y = character.OnFloor ? MathF.Max(fall, -1f) : fall;

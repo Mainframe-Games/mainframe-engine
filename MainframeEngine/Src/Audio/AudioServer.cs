@@ -728,12 +728,12 @@ public sealed partial class AudioServer : IFrameServer
         if (_disposed)
             return;
         FrameIndex++;
-        FrameDelta = gameTime.DeltaTime;
+        FrameDelta = (float)gameTime.DeltaTime;
         _clock += gameTime.DeltaTime;
 
         ReadMusicClocks();
         DrainEvents();
-        UpdateListener(gameTime.DeltaTime);
+        UpdateListener((float)gameTime.DeltaTime);
         UpdateBusGains();
 
         var paused = Tree is { Paused: true } or { Studio.IsOpen: true }; // Studio is to be heard alone
@@ -774,7 +774,7 @@ public sealed partial class AudioServer : IFrameServer
         }
 
         UpdateAcoustics();
-        UpdateMusic(gameTime.DeltaTime);
+        UpdateMusic((float)gameTime.DeltaTime);
         UpdateMeters();
         Flush();
         _streamer.Wake();

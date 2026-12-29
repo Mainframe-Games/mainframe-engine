@@ -105,7 +105,7 @@ internal sealed class ContactSheetRenderer : Engine
             WindowVisible = false,
             EnableFrameCapture = true,
             VSync = false,
-            FixedDeltaTime = 1f / 60f,
+            FixedDeltaTime = 1.0 / 60,
             MaxFrames = layout.Views.Count * layout.Frames.Count * 12 + 240, // a safety net: never hang
             Audio = new AudioOptions { Device = AudioDeviceMode.Null, BusLayoutPath = null },
             DevOverlayVisible = false,

@@ -54,7 +54,7 @@ internal struct RenderInstance
     public uint MovedFrame;
 
     /// <summary>The world's change tick when anything of the row was last written: with <see cref="Slot"/> it says whether a copy of the row is current.</summary>
-    public uint Revision;
+    public ulong Revision;
 }
 
 /// <summary>The instance's model matrix.</summary>

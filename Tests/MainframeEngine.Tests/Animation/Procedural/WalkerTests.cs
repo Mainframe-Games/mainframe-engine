@@ -212,5 +212,5 @@ public sealed class WalkerTests : IDisposable
 internal static partial class Gravity
 {
     [System(Schedule.FixedUpdate)]
-    private static void Fall(ref BodyVelocity3D velocity, in Character3D character, Res<ScheduleTime> time) => velocity.Linear.Y -= 9.81f * time.Value.Delta;
+    private static void Fall(ref BodyVelocity3D velocity, in Character3D character, Res<ScheduleTime> time) => velocity.Linear.Y -= 9.81f * (float)time.Value.Delta;
 }

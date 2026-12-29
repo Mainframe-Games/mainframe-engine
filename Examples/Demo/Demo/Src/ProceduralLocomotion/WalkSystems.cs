@@ -61,7 +61,7 @@ public static partial class WalkSystems
             patrol.Wait = patrol.Pause;
         }
 
-        patrol.Wait -= time.Value.Delta;
+        patrol.Wait -= (float)time.Value.Delta;
         if (patrol.Wait > 0f)
             return;
         walker.GoTo(loop.Points[patrol.Next % loop.Points.Length]);
@@ -72,7 +72,7 @@ public static partial class WalkSystems
 
     [System(Schedule.FixedUpdate)]
     [With(typeof(Patrol))]
-    private static void Fall(ref BodyVelocity3D velocity, Res<ScheduleTime> time) => velocity.Linear.Y -= 9.81f * time.Value.Delta;
+    private static void Fall(ref BodyVelocity3D velocity, Res<ScheduleTime> time) => velocity.Linear.Y -= 9.81f * (float)time.Value.Delta;
 
     [System]
     [With(typeof(LooksAtCamera))]

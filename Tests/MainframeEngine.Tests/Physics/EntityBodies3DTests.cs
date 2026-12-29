@@ -303,4 +303,63 @@ public sealed class EntityBodies3DTests : IDisposable
         tree.Shutdown();
         tree.Servers.Dispose();
     }
+
+    [Fact]
+    public void AFullSpaceGoesOnAndTakesTheOthersOnceThereIsRoom()
+    {
+        using var h = new PhysicsHarness3D(new PhysicsSettings3D { MaxBodies = 8 });
+        var falling = h.AddBox(new Vector3(0, 100, 0));
+        h.Run(1);
+        var walls = Enumerable.Range(0, 12).Select(i => h.AddStaticBox(new Vector3(10 + i * 2, 0, 0), Vector3.One)).ToArray();
+        h.Run(10);
+        Assert.Equal(8, h.Space.ObjectCount);
+        Assert.Equal(11, h.Space.StepCount);
+        Assert.True(h.PositionOf(falling).Y < 99.95f);
+        Assert.Equal(7, walls.Count(HasBody));
+
+        foreach (var wall in walls.Where(HasBody).Take(6).ToArray())
+            h.World.Despawn(wall);
+        h.Run(2);
+        Assert.Equal(7, h.Space.ObjectCount);
+        Assert.All(walls.Where(h.World.IsAlive), wall => Assert.True(HasBody(wall)));
+
+        // A full space notices that a body was written anew, which gives its entity another one.
+        var extra = Enumerable.Range(0, 3).Select(i => h.AddStaticBox(new Vector3(50 + i * 2, 0, 0), Vector3.One)).ToArray();
+        h.Run(2);
+        Assert.Equal(1, extra.Count(HasBody));
+        var written = walls.Last(HasBody);
+        h.World.Set(written, new Body3D { Mode = BodyMode.Static });
+        h.Run(4);
+        Assert.Equal(8, h.Space.ObjectCount);
+        Assert.Equal(8, walls.Concat(extra).Append(falling).Count(HasBody));
+        foreach (var entity in extra)
+            h.World.Despawn(entity);
+        h.Run(2);
+        Assert.All(walls.Where(h.World.IsAlive), wall => Assert.True(HasBody(wall)));
+
+        // One comes in the step in which another goes.
+        h.World.Despawn(falling);
+        var more = h.AddStaticBox(new Vector3(-10, 0, 0), Vector3.One);
+        var last = h.AddStaticBox(new Vector3(-12, 0, 0), Vector3.One);
+        h.Run(1);
+        Assert.True(HasBody(more) && HasBody(last));
+
+        bool HasBody(Entity entity) => h.World.IsAlive(entity) && h.World.Read<Body3D>(entity).Slot != 0;
+    }
+
+    [Fact]
+    public void TwentyThousandBoxesSideBySideAllStayOnTheFloor()
+    {
+        using var h = new PhysicsHarness3D();
+        h.AddStaticBox(new Vector3(150, -0.5f, 75), new Vector3(400, 1, 200));
+        var boxes = new Entity[20_000];
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            boxes[i] = h.AddBox(new Vector3(i % 200 * 1.5f, 0.6f, i / 200 * 1.5f));
+            h.BodyOf(boxes[i]).CanSleep = false;
+        }
+
+        h.Run(60);
+        Assert.All(boxes, box => Assert.InRange(h.PositionOf(box).Y, 0.45f, 0.65f));
+    }
 }

@@ -66,7 +66,8 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
     {
         public DescriptorSetLayout SetLayout;
         public PipelineLayout Layout;
-        public DescriptorPool Pool;
+        public int SamplerCount;
+        public readonly List<DescriptorPool> Pools = []; // of MaterialsPerPool sets each
         public int Version;                 // the Shader.Version it was made for
         public readonly Dictionary<PipelineKey, Pipeline> Pipelines = [];
     }
@@ -76,6 +77,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
     {
         public DescriptorSet Set;
         public DescriptorPool Pool;
+        public ShaderEntry? Shader;          // what the set was laid out for
         public Texture2D?[] Textures = [];
         public GpuTexture?[] Uploads = [];   // the GPU textures the set points at (a texture whose pixels changed re-uploads)
         public GpuBuffer? Ring;
@@ -84,6 +86,7 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
 
     private readonly Dictionary<Shader, ShaderEntry> _shaders = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<ShaderMaterial, MaterialEntry> _materials = new(ReferenceEqualityComparer.Instance);
+    private readonly List<ShaderMaterial> _materialEvict = [];
     private readonly Dictionary<ShaderMaterial, uint> _materialOffsets = new(ReferenceEqualityComparer.Instance);
     private GpuBuffer? _ring;
     private ulong _ringSlotSize;
@@ -149,6 +152,9 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
     /// <summary>Textures currently uploaded for the canvas.</summary>
     public int TextureCount => _textures.Count;
 
+    /// <summary>Shader materials with a descriptor set (tests).</summary>
+    internal int MaterialCount => _materials.Count;
+
     // ── Frame step ───────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>
@@ -185,6 +191,17 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
             }
 
             _evict.Clear();
+
+            foreach (var (material, entry) in _materials)
+                if (now - entry.LastUsed > EvictAfterFrames)
+                    _materialEvict.Add(material);
+            foreach (var material in _materialEvict)
+            {
+                _ctx.Deletions.Enqueue(GpuDeletion.Of(_materials[material].Pool, _materials[material].Set));
+                _materials.Remove(material);
+            }
+
+            _materialEvict.Clear();
 
             foreach (var (viewport, target) in _subTargets)
                 if (!viewport.IsLive || now - target.LastUsed > EvictAfterFrames)
@@ -870,28 +887,53 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         entry = new ShaderEntry { Version = shader.Version };
         entry.SetLayout = PipelineBuilder.CreateSetLayout(_ctx, bindings.ToArray(), "canvas material");
         entry.Layout = PipelineBuilder.CreateLayout(_ctx, [_textureSetLayout, entry.SetLayout, _lightSetLayout], PushSize, ShaderStageFlags.VertexBit | ShaderStageFlags.FragmentBit, "canvas shader");
-        var samplers = Math.Max(1, program.SamplerCount);
-        // Sets are freed one by one when a material's textures change: the pool needs FREE_DESCRIPTOR_SET.
+        entry.SamplerCount = Math.Max(1, program.SamplerCount);
+        _shaders[shader] = entry;
+        return entry;
+    }
+
+    private const uint MaterialsPerPool = 64;
+
+    // A set from a pool of the shader that has room, or from a new one.
+    private void AllocateMaterialSet(ShaderEntry shader, MaterialEntry material)
+    {
+        var layout = shader.SetLayout;
+        for (var i = shader.Pools.Count - 1; i >= 0; i--)
+        {
+            var info = new DescriptorSetAllocateInfo { SType = StructureType.DescriptorSetAllocateInfo, DescriptorPool = shader.Pools[i], DescriptorSetCount = 1, PSetLayouts = &layout };
+            var result = _ctx.Vk.AllocateDescriptorSets(_ctx.Device, in info, out material.Set);
+            if (result == Result.Success)
+            {
+                material.Pool = shader.Pools[i];
+                return;
+            }
+
+            if (result is not (Result.ErrorOutOfPoolMemory or Result.ErrorFragmentedPool))
+                result.Check("vkAllocateDescriptorSets (canvas material)");
+        }
+
+        // Sets are freed one by one when a material's textures change or it is no longer drawn: the pool needs FREE_DESCRIPTOR_SET.
         var sizes = stackalloc DescriptorPoolSize[2];
-        sizes[0] = new DescriptorPoolSize { Type = DescriptorType.UniformBufferDynamic, DescriptorCount = 64 };
-        sizes[1] = new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = (uint)(64 * samplers) };
+        sizes[0] = new DescriptorPoolSize { Type = DescriptorType.UniformBufferDynamic, DescriptorCount = MaterialsPerPool };
+        sizes[1] = new DescriptorPoolSize { Type = DescriptorType.CombinedImageSampler, DescriptorCount = MaterialsPerPool * (uint)shader.SamplerCount };
         var poolInfo = new DescriptorPoolCreateInfo
         {
             SType = StructureType.DescriptorPoolCreateInfo,
             Flags = DescriptorPoolCreateFlags.FreeDescriptorSetBit,
-            MaxSets = 64,
+            MaxSets = MaterialsPerPool,
             PoolSizeCount = 2,
             PPoolSizes = sizes,
         };
-        _ctx.Vk.CreateDescriptorPool(_ctx.Device, in poolInfo, null, out entry.Pool).Check("vkCreateDescriptorPool (canvas materials)");
-        _shaders[shader] = entry;
-        return entry;
+        _ctx.Vk.CreateDescriptorPool(_ctx.Device, in poolInfo, null, out var pool).Check("vkCreateDescriptorPool (canvas materials)");
+        shader.Pools.Add(pool);
+        material.Pool = pool;
+        material.Set = PipelineBuilder.AllocateSet(_ctx, pool, layout, "canvas material");
     }
 
     // Hot reload: another program, whose layout may be another. Frames in flight keep what they draw with.
     private void Retire(Shader shader, ShaderEntry entry)
     {
-        foreach (var material in _materials.Where(pair => pair.Value.Pool.Handle == entry.Pool.Handle).Select(static pair => pair.Key).ToArray())
+        foreach (var material in _materials.Where(pair => entry.Pools.Contains(pair.Value.Pool)).Select(static pair => pair.Key).ToArray())
             _materials.Remove(material); // their sets go with the pool
         Delete(entry);
         _shaders.Remove(shader);
@@ -905,7 +947,8 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
     {
         foreach (var pipeline in shader.Pipelines.Values)
             _ctx.Deletions.Enqueue(GpuDeletion.Of(pipeline));
-        _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.Pool));
+        foreach (var pool in shader.Pools)
+            _ctx.Deletions.Enqueue(GpuDeletion.Of(pool));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.Layout));
         _ctx.Deletions.Enqueue(GpuDeletion.Of(shader.SetLayout));
     }
@@ -964,14 +1007,13 @@ public sealed unsafe partial class VulkanCanvasRenderer : IOverlayRenderer, IDis
         foreach (var u in program.Uniforms)
             if (u.IsSampler)
                 textures[t++] = material.GetShaderParameter(u.Name) as Texture2D;
-        if (!_materials.TryGetValue(material, out var entry) || !ReferenceEquals(entry.Ring, _ring) || !SameTextures(entry, textures))
+        var shaderEntry = GetShader(shader);
+        if (!_materials.TryGetValue(material, out var entry) || !ReferenceEquals(entry.Shader, shaderEntry) || !ReferenceEquals(entry.Ring, _ring) || !SameTextures(entry, textures))
         {
             if (entry is not null && entry.Set.Handle != 0)
                 _ctx.Deletions.Enqueue(GpuDeletion.Of(entry.Pool, entry.Set));
-            entry = new MaterialEntry { Textures = textures, Ring = _ring, Uploads = textures.Select(UploadOf).ToArray() };
-            var shaderEntry = GetShader(shader);
-            entry.Pool = shaderEntry.Pool;
-            entry.Set = PipelineBuilder.AllocateSet(_ctx, shaderEntry.Pool, shaderEntry.SetLayout, "canvas material");
+            entry = new MaterialEntry { Shader = shaderEntry, Textures = textures, Ring = _ring, Uploads = textures.Select(UploadOf).ToArray() };
+            AllocateMaterialSet(shaderEntry, entry);
             var bufferInfo = new DescriptorBufferInfo { Buffer = _ring!.Handle, Offset = 0, Range = blockSize };
             var write = new WriteDescriptorSet
             {

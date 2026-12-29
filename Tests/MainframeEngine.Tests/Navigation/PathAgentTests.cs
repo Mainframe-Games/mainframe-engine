@@ -207,14 +207,14 @@ internal static partial class PathWalkSystems
     private static void Walk(ref LocalTransform2D transform, in PathAgent2D agent, Res<ScheduleTime> time)
     {
         if (agent.State == PathAgentState.Following)
-            transform.Translation = transform.Translation.MoveToward(agent.Next, 240f * time.Value.Delta);
+            transform.Translation = transform.Translation.MoveToward(agent.Next, 240f * (float)time.Value.Delta);
     }
 
     [System(Schedule.FixedUpdate)]
     private static void Walk3D(ref LocalTransform transform, in PathAgent3D agent, Res<ScheduleTime> time)
     {
         var to = agent.Next - transform.Translation;
-        var step = 4f * time.Value.Delta;
+        var step = 4f * (float)time.Value.Delta;
         if (agent.State == PathAgentState.Following)
             transform.Translation = to.Length() <= step ? agent.Next : transform.Translation + Vector3.Normalize(to) * step;
     }

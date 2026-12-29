@@ -24,7 +24,7 @@ public sealed unsafe class Hierarchy
     private int _count = 1;
     private int _attached; // slots of entities with a Parent
     private uint _structure;
-    private uint _seen; // the change tick of the last Update
+    private ulong _seen; // the change tick of the last Update
 
     // Scratch of a rebuild: one entry per node, 0 for "no parent".
     private Entity[] _nodes = new Entity[1];

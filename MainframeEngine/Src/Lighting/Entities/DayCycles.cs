@@ -9,7 +9,7 @@ internal sealed class DayCycles(World world)
 
     /// <param name="environment">What the world is rendered with.</param>
     /// <param name="delta">Seconds since the last frame; 0 while the game is paused.</param>
-    public void Advance(SceneEnvironment? environment, float delta)
+    public void Advance(SceneEnvironment? environment, double delta)
     {
         foreach (var chunk in _query)
         {

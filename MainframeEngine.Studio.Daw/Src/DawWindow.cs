@@ -109,7 +109,7 @@ internal sealed partial class DawWindow : ToolShell, IDisposable
     }
 
     // Edit mode and this do not get their frames from the tree, whose time stands still meanwhile.
-    internal override void Process(float delta)
+    internal override void Process(double delta)
     {
     }
 

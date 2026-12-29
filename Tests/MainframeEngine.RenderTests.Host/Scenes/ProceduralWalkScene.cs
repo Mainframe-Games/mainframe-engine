@@ -41,7 +41,7 @@ public sealed partial class ProceduralWalkScene(HostOptions host) : ShadowSceneB
         {
             var from = StairsStart + (i - 1) * Tread;
             const float end = 10f;
-            Block(ground, $"Stair{i}", new Vector3(StairsX, i * Rise / 2f, (from + end) / 2f), new Vector3(2f * StairsHalfWidth, i * Rise, end - from),
+            Block(ground, $"Stair{i}", new Vector3(StairsX, i * Rise / 2f, (from + end) / 2f), new Vector3(2f * StairsHalfWidth - (i * 0.004f), i * Rise, end - from), // narrower each, or their sides fight for the same depth
                 default, Plain(i % 2 == 0 ? 175 : 160, 160, 150));
         }
 
@@ -200,5 +200,5 @@ public sealed partial class ProceduralWalkScene(HostOptions host) : ShadowSceneB
 
     [System(Schedule.FixedUpdate)]
     private static void Fall(ref BodyVelocity3D velocity, in Character3D character, Res<ScheduleTime> time) =>
-        velocity.Linear -= character.Up * (9.81f * time.Value.Delta);
+        velocity.Linear -= character.Up * (9.81f * (float)time.Value.Delta);
 }

@@ -49,7 +49,7 @@ The fields of a [component](entity-scenes.md) need no attribute; `[Export]` on o
   `mf-l10n`, stored as source text; see [Localization](../localization/localization.md#scene-strings)).
   `Storage` saves a member without an inspector row (Godot's `PROPERTY_USAGE_STORAGE`).
   `[ExportGroup("Name")]` starts an inspector group for this and the following members (empty name ends it).
-- Supported types: `bool`, integer and floating-point primitives, `string`, enums, `Vector2/3/4`,
+- Supported types: `bool`, integer and floating-point primitives, `string`, enums, `Vector2/3/4`, `Vector2D/3D`,
   `Quaternion`, `System.Drawing.Color`, `Transform3D`, `Transform2D`, `NodePath`, `Resource` subclasses
   (inline or external), and arrays / `List<T>` of these. Anything else is a compile error (MFG002).
 - `[TypeName("...")]` overrides the scene type name (default: the class name; names must be unique across

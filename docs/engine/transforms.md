@@ -113,7 +113,7 @@ Vector3 toShip = position - cameraPosition;                     // exact to micr
   has no effect. Transforms in a tree are never converted between cells.
 - **An entity without the component is in cell (0, 0, 0)** and stays there, however far it goes. 2D has no cells.
 - **`WorldPosition`** is a cell and an offset for code to pass around. `a - b` and `a.RelativeTo(cell)` give a `Vector3`; there is no
-  conversion that does not name an origin.
+  conversion to floats that does not name an origin. `ToVector3D()` and `new WorldPosition(Vector3D)` go to and from metres in [doubles](double-precision.md#places-in-the-world).
 - **`World3D.OriginCell`** is the cell that positions in one vector count from: those of queries, paths, orders and results. It is (0, 0, 0) unless the game sets it, and entities do not move with it.
 
 The renderer draws what is far from the origin without jitter ([render origin](../rendering/render-origin.md)).

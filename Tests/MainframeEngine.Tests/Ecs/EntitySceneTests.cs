@@ -60,6 +60,14 @@ public sealed partial class EntitySceneTests : IDisposable
         internal static void FromAmount(PropertyBag bag) => bag.Rename("Amount", "Litres");
     }
 
+    [Component]
+    internal struct SceneOrbit
+    {
+        public Vector3D Centre;
+        public Vector2D Radii;
+        public double Period;
+    }
+
     internal struct SceneUnsaved
     {
         public int Value;
@@ -158,6 +166,17 @@ public sealed partial class EntitySceneTests : IDisposable
         Assert.False(countdown.Advance(2.9f));
         Assert.True(countdown.Advance(0.2f));
         Assert.False(countdown.Running);
+    }
+
+    [Fact]
+    public void DoublesComeBackToTheLastDigit()
+    {
+        using var source = new World();
+        var orbit = new SceneOrbit { Centre = new Vector3D(149_597_870_700.123, -0.1, 1e-9), Radii = new Vector2D(384_400_000.25, 1.0 / 3), Period = 31_558_149.7635 };
+        source.Spawn(orbit);
+        using var world = new World();
+        var loaded = EntityScene.Parse(EntityScene.FromWorld(source).ToJson()).Spawn(world).All[0];
+        Assert.Equal(orbit, world.Read<SceneOrbit>(loaded));
     }
 
     [Fact]

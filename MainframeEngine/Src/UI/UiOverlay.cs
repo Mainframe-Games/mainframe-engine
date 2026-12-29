@@ -86,7 +86,7 @@ public abstract class UiOverlay
     }
 
     /// <summary>Every frame, also while the tree is paused.</summary>
-    internal virtual void Process(float delta)
+    internal virtual void Process(double delta)
     {
     }
 

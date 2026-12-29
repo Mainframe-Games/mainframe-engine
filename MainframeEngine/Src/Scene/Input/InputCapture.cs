@@ -24,7 +24,7 @@ internal sealed class InputCapture
 
     private byte[]? _inputs;
     private Phase _phase;
-    private float _elapsed;
+    private double _elapsed;
 
     private enum Phase : byte
     {
@@ -92,7 +92,7 @@ internal sealed class InputCapture
     }
 
     /// <summary>A frame went by.</summary>
-    public void Process(float delta)
+    public void Process(double delta)
     {
         switch (_phase)
         {

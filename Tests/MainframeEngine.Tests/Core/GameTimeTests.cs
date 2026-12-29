@@ -20,7 +20,7 @@ public class GameTimeTests
         Assert.Equal(1f / 60f, Engine.FrameDelta(1f / 60f, 0.3, discard: true));
         Assert.Equal(1f / 60f, Engine.FrameDelta(1f / 60f, 0.005, discard: false));
         // Real time: the measured delta, and zero for the start-up frame (its delta is the start-up time).
-        Assert.Equal(0.02f, Engine.FrameDelta(0f, 0.02, discard: false));
+        Assert.Equal(0.02, Engine.FrameDelta(0f, 0.02, discard: false));
         Assert.Equal(0f, Engine.FrameDelta(0f, 0.3, discard: true));
     }
 

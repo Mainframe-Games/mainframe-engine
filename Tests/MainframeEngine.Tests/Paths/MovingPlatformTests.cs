@@ -12,11 +12,11 @@ internal static partial class RiderSystems
 {
     [System(Schedule.FixedUpdate)]
     [With(typeof(Rider))]
-    private static void Fall3D(ref BodyVelocity3D velocity, Res<ScheduleTime> time) => velocity.Linear.Y -= 9.81f * time.Value.Delta;
+    private static void Fall3D(ref BodyVelocity3D velocity, Res<ScheduleTime> time) => velocity.Linear.Y -= 9.81f * (float)time.Value.Delta;
 
     [System(Schedule.FixedUpdate)]
     [With(typeof(Rider))]
-    private static void Fall2D(ref BodyVelocity2D velocity, Res<ScheduleTime> time) => velocity.Linear.Y += 980f * time.Value.Delta;
+    private static void Fall2D(ref BodyVelocity2D velocity, Res<ScheduleTime> time) => velocity.Linear.Y += 980f * (float)time.Value.Delta;
 }
 
 /// <summary>G13.5 in 3D: kinematic bodies that follow a path or that a system moves carry a <see cref="Character3D"/>.</summary>

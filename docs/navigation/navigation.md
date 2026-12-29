@@ -167,7 +167,7 @@ world.Spawn(new LocalTransform2D(place), new PathAgent2D(target: there));
 static void Walk(ref LocalTransform2D transform, in PathAgent2D agent, Res<ScheduleTime> time)
 {
     if (agent.State == PathAgentState.Following)
-        transform.Translation = transform.Translation.MoveToward(agent.Next, 120f * time.Value.Delta);
+        transform.Translation = transform.Translation.MoveToward(agent.Next, 120f * (float)time.Value.Delta);
 }
 ```
 

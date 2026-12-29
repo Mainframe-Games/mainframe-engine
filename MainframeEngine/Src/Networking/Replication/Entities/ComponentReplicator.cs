@@ -20,7 +20,7 @@ internal abstract class ComponentReplicator(int index, string name)
     public abstract void Release(int slot);
 
     /// <summary>Server: compares what may have changed since the world's tick <paramref name="since"/> and marks what did with the net tick <paramref name="tick"/>.</summary>
-    public abstract void Capture(uint since, uint tick);
+    public abstract void Capture(ulong since, uint tick);
 
     /// <summary>Server: marks the entities that no longer have the component. Only needed after a structural change.</summary>
     public abstract void CaptureRemovals(int slots, uint tick);
@@ -112,7 +112,7 @@ internal sealed class ComponentReplicator<T, TCodec> : ComponentReplicator
 
     // ---- server ----
 
-    public override void Capture(uint since, uint tick)
+    public override void Capture(ulong since, uint tick)
     {
         var world = _owner.World!;
         if (!ReferenceEquals(_world, world))

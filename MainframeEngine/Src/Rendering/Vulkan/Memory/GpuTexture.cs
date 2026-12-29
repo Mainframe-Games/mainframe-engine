@@ -25,7 +25,7 @@ public readonly record struct TextureSampling(Filter Filter, SamplerAddressMode 
 }
 
 /// <summary>
-/// A sampled RGBA8 texture (2D or cube): a <see cref="GpuImage"/>, its sampler, and the upload of its pixels
+/// A sampled RGBA8 texture (2D or cube): a <see cref="GpuImage"/>, a sampler it shares with others (<see cref="SamplerCache"/>), and the upload of its pixels
 /// through the <see cref="UploadQueue"/> (optionally with a generated mip chain). Ready to bind as a combined
 /// image sampler in <c>SHADER_READ_ONLY_OPTIMAL</c>.
 /// </summary>
@@ -99,7 +99,7 @@ public sealed unsafe class GpuTexture : IDisposable
         {
             ctx.Uploads.UploadImageMips(image, chain);
             ctx.Uploads.FlushIfRecording();
-            sampler = CreateSampler(ctx, sampling, mips);
+            sampler = ctx.Samplers.Get(sampling, mips);
         }
         catch
         {
@@ -144,7 +144,7 @@ public sealed unsafe class GpuTexture : IDisposable
         {
             ctx.Uploads.UploadImageLevels(image, levels);
             ctx.Uploads.FlushIfRecording();
-            sampler = CreateSampler(ctx, sampling, (uint)Math.Max(levels.Levels, samplerLevels));
+            sampler = ctx.Samplers.Get(sampling, (uint)Math.Max(levels.Levels, samplerLevels));
         }
         catch
         {
@@ -193,7 +193,7 @@ public sealed unsafe class GpuTexture : IDisposable
         {
             ctx.Uploads.UploadImage(image, texels);
             ctx.Uploads.FlushIfRecording();
-            sampler = CreateSampler(ctx, sampling, 1);
+            sampler = ctx.Samplers.Get(sampling, 1);
         }
         catch
         {
@@ -218,7 +218,7 @@ public sealed unsafe class GpuTexture : IDisposable
         {
             ctx.Uploads.UploadImage(image, texels);
             ctx.Uploads.FlushIfRecording();
-            sampler = CreateSampler(ctx, sampling, 1);
+            sampler = ctx.Samplers.Get(sampling, 1);
         }
         catch
         {
@@ -261,7 +261,7 @@ public sealed unsafe class GpuTexture : IDisposable
         {
             ctx.Uploads.UploadImage(image, rgba);
             ctx.Uploads.FlushIfRecording();
-            sampler = CreateSampler(ctx, sampling, mips);
+            sampler = ctx.Samplers.Get(sampling, mips);
         }
         catch
         {
@@ -326,7 +326,6 @@ public sealed unsafe class GpuTexture : IDisposable
         _disposed = true;
         if (_borrowed)
             return;
-        _ctx.Deletions.Enqueue(GpuDeletion.Of(Sampler));
         Image.Dispose();
     }
 }

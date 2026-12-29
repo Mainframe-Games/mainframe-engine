@@ -121,7 +121,7 @@ private static void Drive(Res<MultiplayerApi> net, EventReader<Received<Drive>> 
 
 ## Which fields
 
-Fields and properties of `bool`, integers, `float`, `double`, `decimal`, `char`, enums, `Vector2/3/4`, `Quaternion`, `System.Drawing.Color`, `Transform3D`, `Transform2D`, `PeerId`, and structs that implement
+Fields and properties of `bool`, integers, `float`, `double`, `decimal`, `char`, enums, `Vector2/3/4`, `Vector2D/3D`, `Quaternion`, `System.Drawing.Color`, `Transform3D`, `Transform2D`, `PeerId`, and structs that implement
 `INetworkTransferable` **and** `IEquatable<T>` (finding changes must not box). No strings and other references: a component has none. At most 64 to a component. `Interpolate` blends `float`, `double`, vectors and quaternions, 0.1 s behind;
 the others are set as they arrive. The generator (`ReplicatedComponentGenerator`) writes an `IReplicationCodec<T>` for each component and reports what it cannot send (MFG007, also for `[Replicated]` in a class; MFG009).
 

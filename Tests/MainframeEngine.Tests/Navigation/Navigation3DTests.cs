@@ -212,7 +212,7 @@ internal static partial class PathCharacterSystems
     {
         var to = (agent.Next - transform.Translation) * new Vector3(1, 0, 1);
         var along = agent.State == PathAgentState.Following && to.LengthSquared() > 1e-6f ? Vector3.Normalize(to) * 4f : Vector3.Zero;
-        velocity.Linear = along with { Y = velocity.Linear.Y - 9.8f * time.Value.Delta };
+        velocity.Linear = along with { Y = velocity.Linear.Y - 9.8f * (float)time.Value.Delta };
     }
 
     [System(Schedule.FixedUpdate)]

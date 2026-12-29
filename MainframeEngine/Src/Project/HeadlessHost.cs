@@ -143,7 +143,7 @@ public sealed class HeadlessHost : IDisposable
                 }
 
                 var now = Stopwatch.GetTimestamp();
-                Step((float)((now - last) / (double)Stopwatch.Frequency));
+                Step((now - last) / (double)Stopwatch.Frequency);
                 last = now;
                 if (_options.MaxFrames > 0 && Frames >= _options.MaxFrames)
                     break;
@@ -161,7 +161,7 @@ public sealed class HeadlessHost : IDisposable
     }
 
     /// <summary>One update of <paramref name="delta"/> seconds (the fixed delta with <c>--fixed-fps</c>): the session, the tree, the draws.</summary>
-    public void Step(float delta)
+    public void Step(double delta)
     {
         Profiler.BeginFrame();
         try
@@ -178,7 +178,7 @@ public sealed class HeadlessHost : IDisposable
 
     private EngineCounters.State _counterState;
 
-    private void StepFrame(float delta)
+    private void StepFrame(double delta)
     {
         using var updateScope = EngineMarkers.Update.Auto();
         _fps.Update();

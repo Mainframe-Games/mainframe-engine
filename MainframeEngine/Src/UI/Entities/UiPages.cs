@@ -206,7 +206,7 @@ public sealed class UiPages
                 if (_screen?.Context is not { } context)
                     return;
                 markers.Gather(_rows.Markers, tree.Root.World3D.OriginCell);
-                _rows.Update(tree.Root.ViewCamera, new System.Numerics.Vector2(context.Width, context.Height), context.DensityIndependentPixelRatio, tree.ProcessDeltaTime, _board);
+                _rows.Update(tree.Root.ViewCamera, new System.Numerics.Vector2(context.Width, context.Height), context.DensityIndependentPixelRatio, (float)tree.ProcessDeltaTime, _board);
             };
         }
 

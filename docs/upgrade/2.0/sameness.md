@@ -163,6 +163,7 @@ HUD, audio, an autoload and a save. `v2` is the same game of entities and system
 | Wall clock | `DateTime.Now` and stopwatch reads in gameplay differ every run | Use the `GameTime` the callbacks pass |
 | 3D physics after a contact | 2.0 runs on Jolt: piles and thrown props end up elsewhere | Watch what the game decides (a goal reached, a door open), not where a crate stopped ([MF2010](patterns.md#MF2010)) |
 | The display's scale | On a Retina display the pictures have twice the size; `verify` stops at the first one and names both sizes | Record and compare on the same display. Without the PNGs in the baseline's folder only values and events are compared |
+| The time of a frame | 1.x rounded 1/60 s to a float, 2.0 has it as a double: after ten seconds a thing drawn between two physics steps is 0.0001 px off | `mfe upgrade verify` runs the game with `--float-delta`, which rounds as 1.x did ([MF2015](patterns.md#MF2015)) |
 | Float sums | Parallel systems may add floats in another order | Compare with a tolerance, never exact equality |
 
 ## Tolerances

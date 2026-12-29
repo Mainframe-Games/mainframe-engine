@@ -43,7 +43,7 @@ public static partial class Audio2D
     [System]
     private static void Sweep(ref LocalTransform2D place, ref Sweeping sweep, ref AudioEmitter2D emitter, ResMut<UiPages> pages, Res<SceneEntities> scene, Res<ScheduleTime> time)
     {
-        sweep.Time += time.Value.Delta;
+        sweep.Time += (float)time.Value.Delta;
         place.Translation.X = MathF.Sin(sweep.Time * MathF.Tau * sweep.Speed) * sweep.HalfWidth;
         var values = pages.Value[scene.Value["panel"]];
         emitter.PanningStrength = values.Get(s_panning, 1f);
@@ -86,7 +86,7 @@ public static partial class Audio2D
     [System]
     private static void Fade(Entity entity, ref LocalTransform2D place, ref Drawing drawing, ref FadingRing ring, Res<ScheduleTime> time, Commands commands)
     {
-        ring.Age += time.Value.Delta;
+        ring.Age += (float)time.Value.Delta;
         if (ring.Age >= 1f)
             commands.Despawn(entity);
         place.Scale = new Vector2(float.Lerp(0.3f, 1f, ring.Age));

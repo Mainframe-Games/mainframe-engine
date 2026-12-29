@@ -603,6 +603,49 @@ public sealed class WorldTests
         Assert.Equal(entities.Length, world.EntityCount);
     }
 
+    // The columns are in the order of their types' ids, so the last of eight and more have to be marked as the first is.
+    [Fact]
+    public void ANewRowMarksEveryColumn()
+    {
+        using var world = new World();
+        var entity = world.Spawn(new Bytes<byte>(), new Bytes<short>(), new Bytes<int>(), new Bytes<long>());
+        world.Add(entity, new Bytes<float>());
+        world.Add(entity, new Bytes<double>());
+        world.Add(entity, new Bytes<ushort>());
+        world.Add(entity, new Bytes<ulong>());
+        AllChange();
+        world.Add(entity, new Bytes<sbyte>()); // more than eight
+        AllChange();
+
+        void AllChange()
+        {
+            var before = world.ChangeTick;
+            world.AdvanceChangeTick();
+            var copy = world.Spawn(new Bytes<byte>(), new Bytes<short>(), new Bytes<int>(), new Bytes<long>());
+            world.Add(copy, new Bytes<float>());
+            world.Add(copy, new Bytes<double>());
+            world.Add(copy, new Bytes<ushort>());
+            world.Add(copy, new Bytes<ulong>());
+            if (world.Has<Bytes<sbyte>>(entity))
+                world.Add(copy, new Bytes<sbyte>());
+            foreach (var chunk in world.Query<Bytes<ulong>>())
+            {
+                if (!chunk.Entities.Contains(copy))
+                    continue;
+                Assert.True(chunk.HasChanged<Bytes<byte>>(before));
+                Assert.True(chunk.HasChanged<Bytes<short>>(before));
+                Assert.True(chunk.HasChanged<Bytes<int>>(before));
+                Assert.True(chunk.HasChanged<Bytes<long>>(before));
+                Assert.True(chunk.HasChanged<Bytes<float>>(before));
+                Assert.True(chunk.HasChanged<Bytes<double>>(before));
+                Assert.True(chunk.HasChanged<Bytes<ushort>>(before));
+                Assert.True(chunk.HasChanged<Bytes<ulong>>(before));
+            }
+
+            world.Despawn(copy);
+        }
+    }
+
     [Fact]
     public void AGroupHasItsOwnChunks()
     {

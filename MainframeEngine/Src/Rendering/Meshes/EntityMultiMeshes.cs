@@ -70,7 +70,7 @@ internal sealed class EntityMultiMeshes(World world)
     public int Count => _slots.InUse;
 
     /// <summary>Reads what changed since <paramref name="lastRun"/>, before the first view of a frame.</summary>
-    public void Extract(IEntityLooks renderer, WorldCell origin, uint lastRun)
+    public void Extract(IEntityLooks renderer, WorldCell origin, ulong lastRun)
     {
         _renderer = renderer;
         _frame++;

@@ -258,7 +258,8 @@ internal sealed unsafe class TaaEffect() : PostEffect("taa", PostStage.BeforeTon
 
     /// <summary>
     /// The view depth of a point from its unjittered NDC position and depth, through <see cref="TaaParams.DepthCurrent"/>
-    /// (now) or <see cref="TaaParams.DepthPrevious"/> (last frame): what <c>Taa.vk.frag</c> computes (tests).
+    /// (now) or <see cref="TaaParams.DepthPrevious"/> (last frame): what <c>Taa.vk.frag</c> computes (tests),
+    /// before it limits them to what a half float holds.
     /// </summary>
     internal static (float Now, float Previous) ViewDepths(in TaaParams p, Vector3 ndc)
     {

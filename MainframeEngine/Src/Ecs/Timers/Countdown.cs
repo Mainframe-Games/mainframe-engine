@@ -7,12 +7,17 @@ namespace MainframeEngine.Ecs;
 /// <param name="waitTime">Seconds from the start to the timeout.</param>
 /// <param name="oneShot">Stops after the first timeout instead of starting again.</param>
 [Component]
-public struct Countdown(float waitTime, bool oneShot = false)
+public struct Countdown(double waitTime, bool oneShot = false)
 {
+    /// <summary>
+    /// Less than this is no time left: 90 steps of 1/60 s add up to a hair less than 1.5 s, and it ends in the 90th all the same.
+    /// </summary>
+    internal const double Rounding = 1e-9;
+
     private double _timeLeft = waitTime;
 
     /// <summary>Seconds from the start to the timeout.</summary>
-    public float WaitTime = waitTime;
+    public double WaitTime = waitTime;
 
     /// <summary>Stops after the first timeout instead of starting again.</summary>
     public bool OneShot = oneShot;
@@ -27,7 +32,7 @@ public struct Countdown(float waitTime, bool oneShot = false)
     public bool TimedOut { readonly get; private set; }
 
     /// <summary>Seconds left; 0 when it is stopped.</summary>
-    public readonly float TimeLeft => Running ? (float)Math.Max(double.IsNaN(_timeLeft) ? WaitTime : _timeLeft, 0) : 0f;
+    public readonly double TimeLeft => Running ? Math.Max(double.IsNaN(_timeLeft) ? WaitTime : _timeLeft, 0) : 0;
 
     /// <summary>A second long, and counting from the <see cref="WaitTime"/> that it is given afterwards (a scene file does that).</summary>
     public Countdown()
@@ -48,7 +53,7 @@ public struct Countdown(float waitTime, bool oneShot = false)
     /// </summary>
     /// <param name="delta">Seconds.</param>
     /// <returns><see cref="TimedOut"/>.</returns>
-    public bool Advance(float delta)
+    public bool Advance(double delta)
     {
         TimedOut = false;
         if (Paused || !Running)
@@ -56,7 +61,7 @@ public struct Countdown(float waitTime, bool oneShot = false)
         if (double.IsNaN(_timeLeft)) // its first step
             _timeLeft = WaitTime;
         _timeLeft -= delta;
-        if (_timeLeft >= 0) // not at zero (ADR 0135)
+        if (_timeLeft >= Rounding)
             return false;
         if (OneShot)
             Running = false;

@@ -164,11 +164,11 @@ public sealed partial class DemoNav
                 all[panel].Visible = false;
         }
 
-        self._sinceFps += time.Value.Delta;
+        self._sinceFps += (float)time.Value.Delta;
         if (self._sinceFps < 0.5f)
             return;
         self._sinceFps = 0f;
-        values.Set(s_fps, (int)MathF.Round(1f / MathF.Max(time.Value.Delta, 1e-4f)));
+        values.Set(s_fps, (int)MathF.Round(1f / MathF.Max((float)time.Value.Delta, 1e-4f)));
     }
 
     // Later the song that is open by then stays, with what is not saved.

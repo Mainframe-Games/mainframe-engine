@@ -32,7 +32,7 @@ internal static class UpgradeCommand
         if (args.Length > 0 && args[0] == "baseline")
             return BaselineCommand.Run(args[1..], output, error);
         if (args.Length > 0 && args[0] == "verify")
-            return BaselineCommand.Run(["--check", .. args[1..]], output, error);
+            return BaselineCommand.Run(["--check", .. args[1..]], output, error, from1x: true);
         if (args.Length > 0 && args[0] is "help" or "--help" or "-h")
         {
             output.WriteLine(Usage);

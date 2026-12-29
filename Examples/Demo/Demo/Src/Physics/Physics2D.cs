@@ -118,7 +118,7 @@ public static partial class Physics2D
     [System(Schedule.FixedUpdate)]
     private static void Lift(ref Lift2D lift, ref JointPull2D pull, Res<ScheduleTime> time)
     {
-        lift.Time += time.Value.Delta;
+        lift.Time += (float)time.Value.Delta;
         var phase = lift.Time * MathF.Tau / lift.Period;
         pull.Offset = new Vector2(0f, -lift.Travel * 0.5f * (1f - MathF.Cos(phase)));
         pull.Velocity = new Vector2(0f, -lift.Travel * 0.5f * MathF.Tau / lift.Period * MathF.Sin(phase));

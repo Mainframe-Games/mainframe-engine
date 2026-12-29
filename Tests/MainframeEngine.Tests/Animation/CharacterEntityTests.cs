@@ -221,8 +221,8 @@ internal static partial class ByRootMotion
     [System(Schedule.FixedUpdate)]
     private static void Go(ref LocalTransform place, ref BodyVelocity3D velocity, in Animator animator, Res<ScheduleTime> time)
     {
-        var motion = Vector3.Transform(animator.RootPosition, place.Rotation) / time.Value.Delta;
-        velocity.Linear = motion with { Y = velocity.Linear.Y - (9.81f * time.Value.Delta) };
+        var motion = Vector3.Transform(animator.RootPosition, place.Rotation) / (float)time.Value.Delta;
+        velocity.Linear = motion with { Y = velocity.Linear.Y - (9.81f * (float)time.Value.Delta) };
         place.Rotation *= Quaternion.CreateFromAxisAngle(Vector3.UnitY, animator.RootYaw);
     }
 

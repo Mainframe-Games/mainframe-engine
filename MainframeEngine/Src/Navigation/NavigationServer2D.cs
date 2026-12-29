@@ -93,7 +93,7 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
         return map;
     }
 
-    public void FixedStep(float delta)
+    public void FixedStep(double delta)
     {
         SyncMaps();
         _syncedThisFrame = true;
@@ -102,7 +102,7 @@ public sealed class NavigationServer2D : IFixedStepServer, IFrameServer
         if (entities is not null && _pathAgents.HasAgents(entities))
             _pathAgents.Step(entities, RootMap(Tree!));
         if (entities is not null && AvoidanceSimulation2D.IsIn(entities))
-            RootMap(Tree!).StepAvoidance(delta, entities);
+            RootMap(Tree!).StepAvoidance((float)delta, entities);
     }
 
     private void SyncMaps()

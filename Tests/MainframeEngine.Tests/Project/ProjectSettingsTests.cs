@@ -61,6 +61,8 @@ public sealed class ProjectSettingsTests : IDisposable
         s.Physics.Physics3D.VelocitySteps = 12;
         s.Physics.Physics3D.PositionSteps = 3;
         s.Physics.Physics3D.AllowDeactivation = false;
+        s.Physics.Physics3D.MaxBodies = 500_000;
+        s.Physics.Physics3D.MaxContacts = 100_000;
         s.Physics.Physics2D.Gravity = new Vector2(0, -500);
         s.Physics.Physics2D.PixelsPerMeter = 64;
         s.Physics.Physics2D.SubstepCount = 8;

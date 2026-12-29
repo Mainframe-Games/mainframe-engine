@@ -134,7 +134,7 @@ public struct EngineOptions()
     /// When greater than zero, every update receives this delta time instead of wall-clock time, so
     /// simulation and animation are deterministic (golden-image tests, QA captures).
     /// </summary>
-    public float FixedDeltaTime;
+    public double FixedDeltaTime;
 
     /// <summary>Fixed rate of <see cref="Ecs.Schedule.FixedUpdate"/> and the physics servers (M2).</summary>
     public int PhysicsTicksPerSecond = 60;
@@ -620,7 +620,7 @@ public abstract class Engine : IDisposable
     /// <param name="song">A song; null for the one that was open.</param>
     internal void OpenStudio(string? song = null, string? view = null) => _studioRequest = (song ?? "", view);
 
-    private void UpdateTools(float delta)
+    private void UpdateTools(double delta)
     {
         if (_toggleEditMode)
         {
@@ -807,8 +807,8 @@ public abstract class Engine : IDisposable
     /// The delta the tree ticks with: the fixed delta when there is one (every update, the first included: Godot's
     /// <c>--fixed-fps</c>), else the measured one, or zero for a discarded frame (start-up time never reaches the game).
     /// </summary>
-    internal static float FrameDelta(float fixedDelta, double measured, bool discard) =>
-        fixedDelta > 0f ? fixedDelta : discard ? 0f : (float)measured;
+    internal static double FrameDelta(double fixedDelta, double measured, bool discard) =>
+        fixedDelta > 0 ? fixedDelta : discard ? 0 : measured;
 
     /// <summary>
     /// The tree ticks this frame with a zero delta (call from <see cref="OnHostUpdate"/>): for the frame that
@@ -832,7 +832,7 @@ public abstract class Engine : IDisposable
         if (Renderer is IVulkanContext vulkan)
         {
             // Auto exposure adapts over this frame's delta (ADR 0154), and to where edit mode looks while the game stands still.
-            vulkan.FrameDeltaTime = Tree.OpenTool is not null ? Tree.RealDelta : _gameTime.DeltaTime;
+            vulkan.FrameDeltaTime = (float)(Tree.OpenTool is not null ? Tree.RealDelta : _gameTime.DeltaTime);
             vulkan.Frame.Time = (float)Tree.ShaderTime;
         }
 
@@ -1127,8 +1127,30 @@ public abstract class Engine : IDisposable
     private bool NoteRunFailed()
     {
         _runFailed = true;
-        _lane?.Dispose(); // nothing is recorded while what it reads goes away
+        try
+        {
+            _lane?.Dispose(); // nothing is recorded while what it reads goes away
+        }
+        finally
+        {
+            FinishSaves();
+        }
+
         return false;
+    }
+
+    // What the player was told is being saved is written, also when the game ends with an exception. Runs in the exception filter, before the process can end.
+    private void FinishSaves()
+    {
+        try
+        {
+            if (Servers.Get<SaveServer>() is { } saves && !saves.Flush(SaveServer.DisposeFlushTimeout))
+                Log.Warning("[Saves] Queued saves did not finish before the game ended.");
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Log.Error($"[Saves] Queued saves could not be finished: {e.Message}");
+        }
     }
 
     /// <summary>
