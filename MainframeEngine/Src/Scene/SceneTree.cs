@@ -594,7 +594,7 @@ public sealed partial class SceneTree
             if (timer.ProcessInPhysics != physics || (Paused && !timer.ProcessAlways))
                 continue;
             timer.TimeLeft -= delta;
-            if (timer.TimeLeft > 0)
+            if (timer.TimeLeft >= Ecs.Countdown.Rounding)
                 continue;
             _timers.RemoveAt(i);
             timer.TimeLeft = 0;

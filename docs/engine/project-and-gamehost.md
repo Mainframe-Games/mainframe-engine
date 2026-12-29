@@ -229,6 +229,7 @@ does not load), 64 (bad command line), 70 (unhandled exception) or the game's ow
 | `--editor-port <n>` | connect to a tool on `localhost:n` ([editor link](#editor-link)) |
 | `--headless` | no window, renderer or audio device: a dedicated server (`HeadlessHost`, below) |
 | `--max-frames <n>` · `--fixed-fps <n>` · `--hidden` · `--no-vsync` · `--validation` | headless/CI runs |
+| `--float-delta` | with `--fixed-fps`: a delta rounded to a float, as in 1.x. `mfe upgrade verify` passes it |
 | `--time-scale <x>` | start with `SceneTree.TimeScale` x (0–100; Godot's `Engine.time_scale`): smokes speed through slow parts. With `--fixed-fps n` each update is still 1/n s of real time (the same step count) and x/n s of game time |
 | `--no-log-file` | no log file |
 | `--locale <name>` | start in this locale (overrides `localization.defaultLocale`) |

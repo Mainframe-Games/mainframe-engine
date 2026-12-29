@@ -10,6 +10,7 @@ namespace MainframeEngine;
 /// <item><term><c>--editor-port &lt;n&gt;</c></term><description>connect to the editor on <c>localhost:n</c> (logs, status, commands)</description></item>
 /// <item><term><c>--max-frames &lt;n&gt;</c></term><description>quit after n rendered frames (CI smoke runs)</description></item>
 /// <item><term><c>--fixed-fps &lt;n&gt;</c></term><description>every update gets a 1/n s delta (deterministic runs)</description></item>
+/// <item><term><c>--float-delta</c></term><description>with <c>--fixed-fps</c>, a delta rounded to a float as in 1.x, for a comparison with it</description></item>
 /// <item><term><c>--time-scale &lt;x&gt;</c></term><description>start with <see cref="SceneTree.TimeScale"/> x (0–100): game time runs x times as fast; with <c>--fixed-fps</c> each update is still 1/n s of real time and x/n s of game time</description></item>
 /// <item><term><c>--headless</c></term><description>no window, Vulkan or audio device: a dedicated server (<see cref="HeadlessHost"/>)</description></item>
 /// <item><term><c>--hidden</c></term><description>create the window hidden</description></item>
@@ -63,6 +64,9 @@ public sealed record GameHostOptions
     public int MaxFrames { get; init; }
 
     public int FixedFps { get; init; }
+
+    /// <summary><c>--float-delta</c>: with <see cref="FixedFps"/>, the delta is rounded to a float, as every delta was in 1.x.</summary>
+    public bool FloatDelta { get; init; }
 
     /// <summary><c>--time-scale</c>: the tree's starting <see cref="SceneTree.TimeScale"/>.</summary>
     public float TimeScale { get; init; } = 1f;
@@ -279,6 +283,9 @@ public sealed record GameHostOptions
                 case "--fixed-fps":
                     options = options with { FixedFps = Int(args, ref i, 1, 1000) };
                     break;
+                case "--float-delta":
+                    options = options with { FloatDelta = true };
+                    break;
                 case "--time-scale":
                     options = options with { TimeScale = TimeScaleArg(args, ref i) };
                     break;
@@ -435,7 +442,7 @@ public sealed record GameHostOptions
             options.MaxFrames = MaxFrames;
         options.LoadsCellsHere = !AsyncCells && (SyncLoad || FixedFps > 0);
         if (FixedFps > 0)
-            options.FixedDeltaTime = 1.0 / FixedFps;
+            options.FixedDeltaTime = FloatDelta ? (float)(1.0 / FixedFps) : 1.0 / FixedFps;
         options.TimeScale = TimeScale;
         if (Hidden)
             options.WindowVisible = false;

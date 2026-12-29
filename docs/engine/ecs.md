@@ -491,6 +491,8 @@ world.Spawn(new Countdown(0.5), new Turret());                // new Countdown(3
 static void Fire(in Countdown countdown, ref Turret turret) { if (countdown.TimedOut) turret.Shots++; }
 ```
 
+Steps that add up to the time but for their rounding are the time: 90 steps of 1/60 s end one of 1.5 s.
+
 `TimedOut` is true for one step, so every system that runs once a frame sees each timeout once, whether it runs before the count or after it. An
 entity has one `Countdown`; for a second one, or one on the fixed tick, put it in a field of a component of the game and call
 `Advance(delta)` from a system.

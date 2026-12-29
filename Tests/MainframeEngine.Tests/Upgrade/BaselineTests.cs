@@ -149,6 +149,8 @@ public sealed class BaselineTests : IDisposable
         Assert.Equal(["--scene", "Assets/Scenes/Menu.mfscene", "--seed", "5", "--fixed-fps", "60", "--sync-load"], plain[^7..]);
         Assert.Equal("60,120,180,240", plain[plain.IndexOf("--screenshot-at") + 1]);
         Assert.DoesNotContain("--watch", plain);
+        Assert.DoesNotContain("--float-delta", plain);
+        Assert.Contains("--float-delta", BaselineCommand.GameArguments("Assets/Scenes/Menu.mfscene", replay: null, 300, seed: 5, "/out", watch: null, from1x: true));
     }
 
     [Fact]

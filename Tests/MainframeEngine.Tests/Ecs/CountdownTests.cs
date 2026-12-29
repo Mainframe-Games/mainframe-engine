@@ -29,6 +29,28 @@ public sealed class CountdownTests
         tree.Shutdown();
     }
 
+    [Theory]
+    [InlineData(0.1, 6)]
+    [InlineData(0.25, 15)]
+    [InlineData(1.0, 60)]
+    [InlineData(1.5, 90)]
+    [InlineData(5.0, 300)]
+    public void SixtyStepsAreASecondHoweverTheyRound(double wait, int steps)
+    {
+        var tree = new SceneTree();
+        var countdown = new Countdown(wait);
+        var fired = 0;
+        tree.CreateTimer(wait).Timeout += () => fired++;
+        for (var step = 1; step <= steps; step++)
+        {
+            Assert.Equal(step == steps, countdown.Advance(1.0 / 60));
+            tree.Tick(new GameTime { DeltaTime = 1.0 / 60 });
+            Assert.Equal(step == steps ? 1 : 0, fired);
+        }
+
+        tree.Shutdown();
+    }
+
     [Fact]
     public void ItPausesStopsAndStartsAgain()
     {

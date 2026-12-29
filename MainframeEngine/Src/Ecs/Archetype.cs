@@ -52,7 +52,7 @@ internal sealed unsafe class Chunk
         RowsTick = tick;
         var ticks = Ticks;
         if (ticks.Length <= 8)
-            Vector256.Create(tick).CopyTo(ticks);
+            Vector512.Create(tick).CopyTo(ticks); // all 8
         else
             ticks.AsSpan().Fill(tick);
     }

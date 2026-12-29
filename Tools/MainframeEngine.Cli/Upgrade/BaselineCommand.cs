@@ -17,7 +17,8 @@ internal static class BaselineCommand
           mfe upgrade baseline            Run each scene and save upgrade/baseline/<name>/: watch.jsonl (watched values per
                                           tick, and scene changes, sounds started and saves written) and four screenshots.
           mfe upgrade baseline --check    Run them again and compare with the saved baseline. Exit code 1 on a difference.
-          mfe upgrade verify              The same as --check, for a game that was brought to 2.0.
+          mfe upgrade verify              The same as --check, for a game that was brought to 2.0: runs with
+                                          --float-delta, as 1.x rounded the time of a frame.
 
         Scenes: the project's main scene and every scene with a replay in upgrade/replays/<name>.mfinput (record one with
         the game's --record-input). A scene with a replay runs it; one without runs its first frames with no input.
@@ -39,7 +40,11 @@ internal static class BaselineCommand
 
     private sealed record Unit(string Name, string Scene, string? Replay, int Frames);
 
-    public static int Run(string[] args, TextWriter output, TextWriter error)
+    /// <param name="args">The arguments after the command.</param>
+    /// <param name="output">Where results go.</param>
+    /// <param name="error">Where the output of the game goes.</param>
+    /// <param name="from1x">The baseline is one of 1.x, whose deltas were floats.</param>
+    public static int Run(string[] args, TextWriter output, TextWriter error, bool from1x = false)
     {
         if (args.Length > 0 && args[^1] is "help" or "--help" or "-h")
         {
@@ -85,7 +90,7 @@ internal static class BaselineCommand
                         File.Delete(old);
                 }
 
-                var gameArgs = GameArguments(unit.Scene, unit.Replay, unit.Frames, seed, target, File.Exists(watch) ? watch : null);
+                var gameArgs = GameArguments(unit.Scene, unit.Replay, unit.Frames, seed, target, File.Exists(watch) ? watch : null, from1x);
                 if (RunGame(executable, noBuild, gameArgs, error) is var code and not 0)
                 {
                     error.WriteLine($"mfe: {unit.Scene}: the game exited with code {code}.");
@@ -183,7 +188,7 @@ internal static class BaselineCommand
             : throw new InputException($"{root} has {found.Length} *.Desktop.csproj projects; pass --desktop <csproj>.");
     }
 
-    internal static List<string> GameArguments(string scene, string? replay, int frames, int seed, string target, string? watch)
+    internal static List<string> GameArguments(string scene, string? replay, int frames, int seed, string target, string? watch, bool from1x = false)
     {
         var shots = string.Join(',', Enumerable.Range(1, Shots).Select(i => Math.Max(i, frames * i / (Shots + 1))).Distinct());
         List<string> args =
@@ -191,6 +196,8 @@ internal static class BaselineCommand
             "--hidden", "--no-log-file", "--max-frames", frames.ToString(CultureInfo.InvariantCulture),
             "--screenshot-at", shots, "--screenshot-dir", target, "--watch-out", Path.Combine(target, Baseline.WatchFile),
         ];
+        if (from1x)
+            args.Add("--float-delta");
         if (watch is not null)
             args.AddRange(["--watch", watch]);
         if (replay is not null) // the replay's header sets the scene, the seed, the fixed rate and the synchronous load

@@ -9,6 +9,11 @@ namespace MainframeEngine.Ecs;
 [Component]
 public struct Countdown(double waitTime, bool oneShot = false)
 {
+    /// <summary>
+    /// Less than this is no time left: 90 steps of 1/60 s add up to a hair less than 1.5 s, and it ends in the 90th all the same.
+    /// </summary>
+    internal const double Rounding = 1e-9;
+
     private double _timeLeft = waitTime;
 
     /// <summary>Seconds from the start to the timeout.</summary>
@@ -56,7 +61,7 @@ public struct Countdown(double waitTime, bool oneShot = false)
         if (double.IsNaN(_timeLeft)) // its first step
             _timeLeft = WaitTime;
         _timeLeft -= delta;
-        if (_timeLeft >= 0) // not at zero (ADR 0135)
+        if (_timeLeft >= Rounding)
             return false;
         if (OneShot)
             Running = false;
