@@ -16,7 +16,8 @@ Release tags (`v*`) are immutable (`release-tags-immutable` ruleset: no update, 
 
 ## Versioning
 
-[SemVer](https://semver.org). The version lives **only in git tags** `vX.Y.Z`; nothing in the repo is
+[SemVer](https://semver.org), except for the low-level Vulkan API: `IVulkanContext` and the Vulkan types it hands out may change in a minor
+release, because the [render graph](../proposals/speed-and-image-quality.md) will replace render passes. The version lives **only in git tags** `vX.Y.Z`; nothing in the repo is
 bumped. Local builds are `0.0.0-dev` (`Directory.Build.props`); releases pass `-p:Version=X.Y.Z`.
 
 Each publish bumps the latest `vX.Y.Z` tag ([`build/next-version.sh`](../../build/next-version.sh); first release
