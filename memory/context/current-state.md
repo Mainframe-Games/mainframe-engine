@@ -13,11 +13,11 @@ changes merged since then are in `just state-pending`.
 
 - **2.0 is an ECS:** entities, components and systems; there are no nodes (`docs/engine/ecs.md`). The 1.x node types
   live on as data in `Tools/MainframeEngine.Upgrade` (ADR 0403), for `mfe scene upgrade` and the render tests.
+- **2.0.0 is released** (2026-12-30): four packages on nuget.org, the Demo on the GitHub release.
 - **Milestones:** M0–M10, 2.0, Demo & polish and most of the gameplay toolkit's milestones (G rows, ADR 0283) are done
   (`docs/milestones.md`).
-- **Engine** (`MainframeEngine`, .NET 11, Vulkan 1.2; MoltenVK bundled on macOS, SDL2 windowing via Silk.NET 2.23):
-  the subsystem map is the structure map in
-  `docs/engine/architecture-overview.md`.
+- **Engine** (`MainframeEngine`, .NET 11; it asks for Vulkan 1.4 and runs on 1.2, ADR 0456; MoltenVK bundled on macOS,
+  SDL2 windowing via Silk.NET 2.23): the subsystem map is the structure map in `docs/engine/architecture-overview.md`.
 - **Editor:** in `Mainframe-Games/mainframe-editor` (ADR 0289), frozen (ADR 0291). It stays on engine 1.3 and does not
   open 2.0 projects. Edit mode (F9) and Studio, inside a game's Debug builds, replace its Game and Music modes.
 - **Showcases:** the Demo is here; the Forest (ADR 0209) and Neon (ADR 0218) are in `mainframe-engine-showcase`, on a 1.x
@@ -40,11 +40,12 @@ changes merged since then are in `just state-pending`.
 - **Bounced light and upscaling:** `VoxelGi` (ADR 0448), screen-space GI (ADR 0444), DLSS on Linux (ADR 0445; NVIDIA's files
   are not in the repo or the package). All are off by default.
 - **The standard humanoid** of the Demo is the scaffold dummy (ADR 0455).
+- **Time is double:** delta times and clocks, with `Vector2D` and `Vector3D` for positions far out (ADR 0457, MF2015).
 - **Seeded runs and replay:** `--seed` feeds `GameRandom` (MF2001 warns on unseeded `Random`); `.mfinput` record
   and replay (`--record-input`, `--replay-input`), `--screenshot-at`, `--watch` (`docs/input/input-replay.md`).
 - **Upgrading:** `mfe upgrade --to 2.0` and `verify`, `Examples/UpgradeSample/v1` and `v2`, `docs/upgrade/2.0`.
 - **Tools in Debug builds only:** `MainframeEngine.DevTools` (edit mode, debug link, code reload) and Studio.
-- **API compatibility:** `just pack` validates the package against v1.2.3 (`CompatibilitySuppressions.xml`); a PR that
+- **API compatibility:** `just pack` validates the package against v2.0.0 (`CompatibilitySuppressions.xml`); a PR that
   edits it or a format fixture fills in "Upgrade impact" (`build/upgrade-impact.sh`).
 - **Particles:** `GpuParticles3D`/`2D` run on the GPU by default; `SimulationTarget.Cpu` is for readback and headless.
 - **Solution:** `MainframeEngine.slnx` (no `.sln`). Everything local goes through `just` (see AGENTS.md).
@@ -111,7 +112,7 @@ Priorities, not a feature list: what remains inside each milestone is its rows i
    `forest-bench` at 1440p and an RTX 3060 run, then GPU culling for trees.
 2. The gameplay toolkit's open rows (the 🚧 and ⬜ G milestones in `docs/milestones.md`), owner-pending ones first;
    rows the owner does not need become ⏭ skipped.
-3. After the 2.0 release: the API baseline 2.0.0 (#436), DLSS on Windows (#674), terrain leftovers (#723), and the games' ports.
+3. After the 2.0 release: DLSS on Windows (#674), terrain leftovers (#723), and the games' ports.
 4. M11 — backend-neutral GPU API + D3D12 + WebGPU (`docs/proposals/rendering-backend-abstraction.md`).
 5. M12 — mobile core, Android + iOS (`docs/proposals/mobile.md`, ADR 0100; spikes M12.0 first; M12.6's AOT work
    builds on G19 phase 4's NativeAOT exports, ADR 0259); follow the

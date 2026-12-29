@@ -495,7 +495,7 @@ The editor's Video mode, a timeline editor inside the game project ([ADR 0241](.
 
 ## 2.0 — Entities, scale and tools ✅
 
-The engine is an entity component system: games have entities with components and systems, and there are no nodes. The rows
+Released as v2.0.0 on 2026-12-30. The engine is an entity component system: games have entities with components and systems, and there are no nodes. The rows
 above that name nodes say how a feature was first built; the linked pages say how it is now.
 
 | Feature | Status | Design doc |
@@ -510,7 +510,7 @@ above that name nodes say how a feature was first built; the linked pages say ho
 | Simulated water: surf that runs up a beach, wets the sand, carries what floats and keeps tracks | ✅ B0–B3 in `Examples/Beach`, B5 in the engine; spray (B4) is open | [Surf](worlds/surf.md), [plan](proposals/beach-simulation-demo.md) |
 | DLSS and DLAA on RTX cards, TAAU everywhere else | 🚧 done for Linux, with the export (ADR 0445); left: Windows (#674) | [Plan](proposals/dlss.md) |
 | Agent tooling: run reports, replays with state hashes, scenario tests, `mfe perf`, the debug link | ✅ | [Run reports](tools/run-reports.md), [Debug link](tools/debug-link.md) |
-| Upgrade path: `mfe upgrade --to 2.0`, `mfe upgrade verify`, the guide, hot reload of assets and code | ✅; the API baseline 2.0.0 follows the release (#436) | [Upgrading to 2.0](upgrade/2.0/README.md) |
+| Upgrade path: `mfe upgrade --to 2.0`, `mfe upgrade verify`, the guide, hot reload of assets and code | ✅; the public API is compared with 2.0.0 in CI (#436) | [Upgrading to 2.0](upgrade/2.0/README.md) |
 
 ## M11 — Backend abstraction / WebGPU ⬜
 
