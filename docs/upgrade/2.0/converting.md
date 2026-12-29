@@ -13,10 +13,16 @@ against 2.0 without a warning, and `upgrade-report.json` lists what is left: the
 
 ## The command
 
+`mfe` is in the 2.0 package. `.mainframe/mfe`, which starts it, is written by a build that succeeds, so the first time ask for its path. In the game's folder, with the
+project of its executable for `MyGame.Desktop` (bash and PowerShell):
+
 ```bash
-mfe upgrade --to 2.0 --check          # what it would do, and what is in the way; writes nothing
-mfe upgrade --to 2.0                  # do it
+dotnet restore MyGame.Desktop
+dotnet "$(dotnet msbuild MyGame.Desktop -getProperty:MainframeCliTool)" upgrade --to 2.0 --check   # what it would do, and what is in the way; writes nothing
+dotnet "$(dotnet msbuild MyGame.Desktop -getProperty:MainframeCliTool)" upgrade --to 2.0           # do it
 ```
+
+Once the game builds, `.mainframe/mfe` is the same tool.
 
 `--json`, `--force` and `--project` are those of [`mfe upgrade`](files.md#mfe-upgrade), whose work is done first. A second run changes nothing.
 

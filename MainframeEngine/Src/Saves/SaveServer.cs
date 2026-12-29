@@ -22,10 +22,10 @@ namespace MainframeEngine;
 /// <see cref="Process"/> completes the task and raises <see cref="Saved"/>, so an <c>await</c> continues on the main thread.
 /// </para>
 /// <para>
-/// <b>Load path.</b> A damaged slot (truncated, bad checksum, bad JSON, failed migration) is moved aside as
+/// <b>Load path.</b> A damaged slot (truncated, bad checksum, bad JSON) is moved aside as
 /// <c>.corrupt-{utc}</c> (never deleted) and the newest valid copy — the <c>.tmp</c> of an interrupted write, then
 /// <c>.bak1</c> … — is restored and returned as <see cref="LoadStatus.RecoveredFromBackup"/>. A save from a newer build
-/// is <see cref="LoadStatus.TooNew"/> and left untouched.
+/// is <see cref="LoadStatus.TooNew"/> and one whose migration fails is <see cref="LoadStatus.Unreadable"/>: both are left untouched.
 /// </para>
 /// <para>
 /// Call the methods from the main thread. Storage is touched by one thread at a time (a lock around every call).

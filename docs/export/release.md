@@ -16,12 +16,13 @@ Release tags (`v*`) are immutable (`release-tags-immutable` ruleset: no update, 
 
 ## Versioning
 
-[SemVer](https://semver.org). The version lives **only in git tags** `vX.Y.Z`; nothing in the repo is
+[SemVer](https://semver.org), except for the low-level Vulkan API: `IVulkanContext` and the Vulkan types it hands out may change in a minor
+release, because the [render graph](../proposals/speed-and-image-quality.md) will replace render passes. The version lives **only in git tags** `vX.Y.Z`; nothing in the repo is
 bumped. Local builds are `0.0.0-dev` (`Directory.Build.props`); releases pass `-p:Version=X.Y.Z`.
 
 Each publish bumps the latest `vX.Y.Z` tag ([`build/next-version.sh`](../../build/next-version.sh); first release
 `v1.0.0`) by its `bump` input: **patch** by default, **minor** (`v1.0.1` → `v1.1.0`) or **major** (→ `v2.0.0`), e.g.
-`gh workflow run publish.yml --ref main -f bump=minor`. `just next-version [patch|minor|major]` prints what the next
+`gh workflow run publish.yml --ref main -f bump=minor`. While the last release is a 1.x, only `major` runs: `main` breaks the API of 1.x. `just next-version [patch|minor|major]` prints what the next
 publish would create.
 
 `-p:MainframeEngineVersion=X.Y.Z` sets the engine's projects' version alone (`Directory.Build.props`), so a build that
@@ -61,7 +62,10 @@ flowchart LR
   for a 1-hour key against a policy owned by the `Mainframe-Games` organization (workflow `publish.yml`, environment
   `release`), so there is no stored API key or secret and the packages belong to the organization; `NUGET_USER` in the
   workflow is the policy creator's nuget.org username ([setup](distribution-nuget.md#versioning-and-release)). The push comes after the tag because a nuget.org package
-  can only be unlisted, never deleted; `--skip-duplicate` makes a re-run harmless.
+  can only be unlisted, never deleted; `--skip-duplicate` passes over what is there already.
+- **When the push fails** (a policy that does not allow new package ids, nuget.org down), fix the cause and choose **Re-run failed jobs** on the same run,
+  within the 90 days that its artifacts are kept. The `release` job finds the release of its own commit and goes on to the push. Do not start a new run, and
+  do not choose "Re-run all jobs": both compute the next version, and the one whose push failed never gets to nuget.org.
 - **Docs site.** A successful run triggers [`docs.yml`](../../.github/workflows/docs.yml) (`workflow_run`), which
   builds the docs from the released commit and deploys them to GitHub Pages with the new version in the title. This is
   the only automatic docs deploy: merges to `main` do not publish docs ([Docs site](../tools/docs-site.md#deployment)).

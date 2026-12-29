@@ -248,6 +248,9 @@ if [ "$config" = "Debug" ]; then require "$out" "${dev_files[@]}" "$studio_host"
 steam_files=(steamworks/win64/MainframeEngine.Steamworks.dll steamworks/win64/Facepunch.Steamworks.Win64.dll
   steamworks/posix/MainframeEngine.Steamworks.dll steamworks/posix/Facepunch.Steamworks.Posix.dll)
 require "$out" "${steam_files[@]}"
+# The licences of the code in the engine go with every copy of the game.
+notices=THIRD_PARTY_NOTICES.MainframeEngine.md
+require "$out" "$notices"
 
 # Surface shaders (ADR 0237): the template's example ships its SPIR-V, the build copies the engine's shader modules to
 # .mainframe/shaders/include (for editors), and the MainframeShaders target checks the game's shaders with mf-shaders
@@ -321,17 +324,17 @@ if [ "$source" = "package" ]; then
     case "$package_rid" in
       linux-*) check_archive "$archive" "+$base/SmokeGame" "+$base/libsteam_api.so" "+$base/libmfrmlui.so" \
         "+$base/steamworks/posix/MainframeEngine.Steamworks.dll" "+$base/steamworks/posix/Facepunch.Steamworks.Posix.dll" \
-        "+$base/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools" "-MainframeEngine.Studio" "-mfplughost" "-.mfsong" ;;
+        "+$base/Assets.mfpak" "+$base/$notices" "-Assets/Settings" "-Assets/Video" "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools" "-MainframeEngine.Studio" "-mfplughost" "-.mfsong" ;;
       win-*) check_archive "$archive" "+$base/SmokeGame.exe" "+$base/steam_api64.dll" "+$base/mfrmlui.dll" \
         "+$base/steamworks/win64/MainframeEngine.Steamworks.dll" "+$base/steamworks/win64/Facepunch.Steamworks.Win64.dll" \
-        "+$base/Assets.mfpak" "-Assets/Settings" "-steamworks/posix" "-libsteam_api" "-steam_appid.txt" "-Assets/Video" "-MainframeEngine.DevTools" "-MainframeEngine.Studio" "-mfplughost" "-.mfsong" ;;
+        "+$base/Assets.mfpak" "+$base/$notices" "-Assets/Settings" "-steamworks/posix" "-libsteam_api" "-steam_appid.txt" "-Assets/Video" "-MainframeEngine.DevTools" "-MainframeEngine.Studio" "-mfplughost" "-.mfsong" ;;
       osx-*)
         # Only the apphost in Contents/MacOS; the rest of the publish in Contents/MonoBundle (issue #105).
         macos="SmokeGame.app/Contents/MacOS" app="SmokeGame.app/Contents/MonoBundle"
         check_archive "$archive" "+SmokeGame.app/Contents/Info.plist" "+$macos/SmokeGame" "-$macos/SmokeGame.Desktop.dll" \
           "+$app/SmokeGame.Desktop.dll" "+$app/libsteam_api.dylib" "+$app/libmfrmlui.dylib" "+$app/libcoreclr.dylib" \
           "+$app/steamworks/posix/MainframeEngine.Steamworks.dll" "+$app/steamworks/posix/Facepunch.Steamworks.Posix.dll" \
-          "+$app/Assets.mfpak" "-Assets/Settings" "-Assets/Video" "-$macos/libmfrmlui.dylib" "-$macos/steamworks" \
+          "+$app/Assets.mfpak" "+$app/$notices" "-Assets/Settings" "-Assets/Video" "-$macos/libmfrmlui.dylib" "-$macos/steamworks" \
           "-steamworks/win64" "-steam_api64.dll" "-steam_appid.txt" "-MainframeEngine.DevTools" "-MainframeEngine.Studio" "-mfplughost" "-.mfsong"
         # The apphost starts ../MonoBundle/SmokeGame.Desktop.dll (build/macos/BundleAppHost.targets).
         unzip -p "$archive" "$macos/SmokeGame" > "$work/packages/apphost"

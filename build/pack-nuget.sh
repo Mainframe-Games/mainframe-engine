@@ -56,4 +56,15 @@ if ((${#pointers[@]})); then
     exit 1
 fi
 
+# The licences of the code in a package ask that they go with it, and a published version cannot be replaced.
+for pkg in "MainframeEngine.$version.nupkg" "MainframeEngine.Studio.$version.nupkg"; do
+    for file in LICENSE THIRD_PARTY_NOTICES.md; do
+        [[ -s "$unpacked/$pkg/$file" ]] || { echo "pack-nuget: $pkg has no $file" >&2; exit 1; }
+    done
+done
+if grep -l '<description>Package Description</description>' "$unpacked"/*/*.nuspec >&2; then
+    echo "pack-nuget: a package has no <Description>" >&2
+    exit 1
+fi
+
 echo "pack-nuget: $out/MainframeEngine.$version.nupkg, $out/MainframeEngine.SteamAudio.$version.nupkg, $out/MainframeEngine.Studio.$version.nupkg, $out/MainframeEngine.Templates.$version.nupkg"

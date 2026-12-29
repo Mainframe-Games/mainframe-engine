@@ -601,7 +601,7 @@ An `Ocean` component, whose grid and queries are `OceanSurface` (`Src/Scene/Wate
 
 **`SceneTree.ShaderTime`** (public, read-only, wrapping at `SceneTree.ShaderTimePeriod` = 3600 s) is the clock
 `frame.clip.z` carries. `Engine` and `HeadlessHost` advance it before the tree ticks, so a query in a system sees
-the time the frame renders with, and servers and clients agree.
+the time the frame renders with. It counts from the start of each process: a server and its clients do not have the same waves.
 
 **`MultiMeshGpu`:** a multimesh rebuilt with the same instance count rewrites its instance buffer through the upload
 queue instead of creating a new one (the grid moves every frame the camera crosses a snap).

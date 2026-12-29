@@ -16,7 +16,7 @@ This package is everything a game needs to build and run, with no engine checkou
 - surface shaders: `tools/mf-shaders` and the engine's Slang modules (`import mainframe.spatial;`), run through the
   `MainframeShaders` target (see below)
 
-**Requirements:** .NET 11, plus a GPU with Vulkan 1.2 (MoltenVK is included on macOS).
+**Requirements:** .NET 11, plus a GPU with Vulkan 1.2 or newer (MoltenVK is included on macOS).
 
 ## Start a game
 
@@ -80,5 +80,15 @@ platform's natives. macOS presets sign (ad hoc, or a Developer ID) and notarize;
 
 - [Website](https://engine.mainframe.games/) and [documentation](https://engine.mainframe.games/docs/)
 - [Source and releases](https://github.com/Mainframe-Games/mainframe-engine)
-- MIT licence; the bundled third-party code keeps its own licences (Valve's `steam_api` natives: the Steamworks SDK
-  Access Agreement)
+
+## Licence
+
+The engine is MIT. The third-party code in this package keeps its own licences, which are in `THIRD_PARTY_NOTICES.md`. Two of
+them are not open source licences:
+
+- **Spine Runtimes** (`spine-csharp.dll`): the Spine Runtimes License. Whoever uses Spine in a product needs their own
+  [Spine Editor licence](https://esotericsoftware.com/spine-purchase).
+- **Valve's `steam_api`**: the Steamworks SDK Access Agreement.
+
+Builds and exports of a game have the notices as `THIRD_PARTY_NOTICES.MainframeEngine.md`: leave the file with the game. FreeType
+also asks for a line in the credits, which `Assets/UI/credits.rml` has.

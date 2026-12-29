@@ -16,6 +16,7 @@
         <IsPackable>true</IsPackable>
         <PackageId>MainframeEngine</PackageId>
         <Title>Mainframe Engine</Title>
+        <Description>A C# game engine on Vulkan: entities, components and parallel systems with source-generated serialization, PBR materials, global illumination and shadows, RmlUi game UI, Jolt and Box2D physics, streamed worlds, spatial audio, multiplayer, gettext localization and Spine animation. Includes the source generators, the native libraries, the command-line tools and the engine content; run a game with GameHost.</Description>
         <PackageTags>game;engine;gamedev;vulkan;3d;2d;rmlui;physics;mainframe</PackageTags>
         <PackageIcon>icon.png</PackageIcon>
         <PackageReadmeFile>README.md</PackageReadmeFile>
@@ -195,8 +196,13 @@
                                              the engine includes their generated entries include (ADR 0237); MainframeGame.props
                                              copies them to the game's .mainframe/shaders/include/ for editors
         README.md, icon.png
+        LICENSE, THIRD_PARTY_NOTICES.md      what the licences of the bundled code ask for. A game's output has the notices too, under a name
+                                             that cannot be that of a file of its own (MainframeEngine.targets for a package game)
     -->
     <ItemGroup>
+      <None Include="..\LICENSE" Pack="true" PackagePath="/" Visible="false" />
+      <None Include="..\THIRD_PARTY_NOTICES.md" Pack="true" PackagePath="/" Link="THIRD_PARTY_NOTICES.MainframeEngine.md"
+            CopyToOutputDirectory="PreserveNewest" Visible="false" />
       <None Include="PACKAGE.md" Pack="true" PackagePath="README.md" Visible="false" />
       <None Include="..\docs\images\brand\png\logo-256.png" Pack="true" PackagePath="icon.png" Visible="false" />
       <None Include="..\build\package\MainframeEngine.props;..\build\package\MainframeEngine.targets;..\build\MainframeGame.props;..\build\Localization.targets"
