@@ -376,6 +376,7 @@ public sealed partial class NodeUpgradeTests : IDisposable
     [Fact]
     public void TheListOfWhatIsGoneIsThatOfTheApiBaselineAndNothingThatTheEngineHas()
     {
+        // The breaks of 2.0 are out of the baseline's file since the release; a type that goes in 2.x is in it, and a 1.x game does not have it either.
         var suppressions = File.ReadAllText(Path.Combine(TestPaths.RepositoryRoot(), "MainframeEngine", "CompatibilitySuppressions.xml"));
         var removed = RemovedType().Matches(suppressions).Select(static match => match.Groups[1].Value.Split('.', '+')[^1].Split('`')[0]).ToHashSet(StringComparer.Ordinal);
         var here = typeof(Engine).Assembly.GetExportedTypes().Select(static type => type.Name.Split('`')[0]).ToHashSet(StringComparer.Ordinal);
