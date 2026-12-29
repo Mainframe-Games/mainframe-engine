@@ -7,6 +7,8 @@
     - Engine content: the package's mainframe/Assets/** (compiled shaders, UI widgets, fonts, ...) is copied to
       <output>/Assets/ and the publish folder, next to the game's own content, exactly where a checkout build puts it.
       ContentPaths resolves both from there. MainframeEngineCopyContent=false turns it off.
+    - Licences: THIRD_PARTY_NOTICES.md goes to <output>/THIRD_PARTY_NOTICES.MainframeEngine.md: the licences of the code in
+      the engine ask that it goes with the game.
     - Localization: Localization.targets, as checkout games import it, with the mf-l10n the package carries.
       Assets/locale/<locale>/LC_MESSAGES/*.po (LocaleContentRoot, default Assets) compile to .mo in the output.
 
@@ -23,6 +25,8 @@
   </PropertyGroup>
 
   <ItemGroup Condition="'$(_MainframeEngineAppProject)' == 'true'">
+    <None Include="$(_MainframeEnginePackageRoot)/THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.MainframeEngine.md"
+          CopyToOutputDirectory="PreserveNewest" Visible="false" />
     <None Include="$(_MainframeEnginePackageRoot)/mainframe/Assets/**" Link="Assets/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>

@@ -50,6 +50,11 @@ jobs:
           BUMP: ${{ inputs.bump || 'patch' }}
         run: |
           version="$(build/next-version.sh "${BUMP}")"
+          # main breaks the API of 1.x, and the input's default is patch: without this, a forgotten choice is 1.3.2 for good.
+          if (( ${version%%.*} < 2 )); then
+            echo "::error::main is 2.0 and this would release it as v${version}. Run it with bump=major."
+            exit 1
+          fi
           if git rev-parse -q --verify "refs/tags/v${version}" >/dev/null; then
             echo "::error::Tag v${version} already exists."
             exit 1
@@ -146,11 +151,21 @@ jobs:
           # GitHub's generated notes, "What's Changed" grouped by PR title prefix (docs/export/release.md#release-notes).
           build/release-notes.sh "v${VERSION}" "${GITHUB_SHA}" > "${RUNNER_TEMP}/notes.md"
           cat "${RUNNER_TEMP}/notes.md" >> "$GITHUB_STEP_SUMMARY"
-          gh release create "v${VERSION}" release/* nuget/*.nupkg \
-            --repo "${GITHUB_REPOSITORY}" \
-            --target "${GITHUB_SHA}" \
-            --title "Mainframe Engine v${VERSION}" \
-            --notes-file "${RUNNER_TEMP}/notes.md"
+          # "Re-run failed jobs" after a failed push finds the release that the first attempt made, and goes on to the push.
+          if gh release view "v${VERSION}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
+            released="$(gh api "repos/${GITHUB_REPOSITORY}/commits/v${VERSION}" -q .sha)"
+            if [[ "$released" != "$GITHUB_SHA" ]]; then
+              echo "::error::v${VERSION} is released from ${released}, not from ${GITHUB_SHA}."
+              exit 1
+            fi
+            echo "v${VERSION} is released already; only the packages are left."
+          else
+            gh release create "v${VERSION}" release/* nuget/*.nupkg \
+              --repo "${GITHUB_REPOSITORY}" \
+              --target "${GITHUB_SHA}" \
+              --title "Mainframe Engine v${VERSION}" \
+              --notes-file "${RUNNER_TEMP}/notes.md"
+          fi
 
       # After the tag and the release, so a failed release never leaves a published package behind (nuget.org packages
       # can be unlisted, never deleted). The .snupkg next to the engine package is pushed to the symbol server too.

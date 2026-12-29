@@ -20,7 +20,7 @@ Steps 1 to 5 are done on 1.3, before the game moves.
    size of the port.
 5. **Record a baseline:** `mfe upgrade baseline` saves what each scene does on 1.3 (watched values per tick, events
    and screenshots) to `upgrade/baseline/`; commit it ([Keeping the game the same](sameness.md#recording-a-baseline)).
-6. **Move to 2.0:** point the package references at 2.0 and run `mfe upgrade --to 2.0` ([Converting a game](converting.md)). It converts the scenes and turns each node class
+6. **Move to 2.0:** point the package references at 2.0 and run `mfe upgrade --to 2.0` ([Converting a game](converting.md#the-command) has the command, because the game does not build yet). It converts the scenes and turns each node class
    into a component with systems to fill, so the game builds again.
 7. **Port the behaviour:** fill those systems with [Node patterns in 2.0](patterns.md), and run [`mfe upgrade verify`](sameness.md#comparing-on-20) until the game matches its baseline.
 

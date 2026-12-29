@@ -31,6 +31,7 @@ source generator that game code must run, and build steps. The package carries a
 | `mainframe/shaders/include/**` | the engine's `Assets/Shaders/include/**/*.slang`: the `mainframe.*` modules game shaders import and the includes their generated passes use | `MainframeShaderInclude` (set by `MainframeGame.props`); every build of the game's executable copies it to `.mainframe/shaders/include/` for editors |
 | `buildTransitive/` | `MainframeEngine.props` (imports `MainframeGame.props`), `MainframeEngine.targets`, `Localization.targets`, `macos/` (the dev `.app` bundle, and `BundleAppHost.targets`: the apphost of a packaged `.app`, [Release → macOS bundle layout](release.md#macos-bundle-layout)) | imported by every project that references the package, directly or through a game library |
 | `README.md`, `icon.png` | the nuget.org page ([`MainframeEngine/PACKAGE.md`](../../MainframeEngine/PACKAGE.md)) and the logo | — |
+| `LICENSE`, `THIRD_PARTY_NOTICES.md` | the engine's licence, and [those of the code in it](../../THIRD_PARTY_NOTICES.md) (Spine, FreeType, MoltenVK, …), which have to go with every copy | `buildTransitive/MainframeEngine.targets` copies the notices to the app's folder as `THIRD_PARTY_NOTICES.MainframeEngine.md`, so exports have them. A checkout build does the same |
 
 Dependencies (Silk.NET, SoundFlow, Box2D.NET, GetText.NET, NVorbis, StbImageSharp, ENet-CSharp without its
 natives and build files) are ordinary package dependencies with the versions from `Directory.Packages.props`; exact pins
@@ -47,7 +48,7 @@ natives and build files) are ordinary package dependencies with the versions fro
 | `mainframe/studio/<rid>/` | the helper `mfplughost` |
 | `buildTransitive/MainframeEngine.Studio.targets` | references the assemblies and copies this platform's helper in Debug builds of the game's executable, under the conditions of `mainframe/devtools/`. Sets `MainframePluginHost`, which `.mainframe/mfe` passes on, so that `mfe music` can write `.ogg` files |
 
-It depends on `MainframeEngine` of its own version. `dotnet new mfgame --studio` and `mfe add studio` add it ([Adding Studio to a game](../audio/daw.md#adding-studio-to-a-game), [ADR 0429](../../memory/decisions/0429-studio-package.md)).
+The package has `LICENSE` and `THIRD_PARTY_NOTICES.md` too, for the libraries in `mfplughost`. It depends on `MainframeEngine` of its own version. `dotnet new mfgame --studio` and `mfe add studio` add it ([Adding Studio to a game](../audio/daw.md#adding-studio-to-a-game), [ADR 0429](../../memory/decisions/0429-studio-package.md)).
 
 ### Assets and natives: the same layout as a checkout
 
